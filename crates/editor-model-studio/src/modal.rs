@@ -9,6 +9,7 @@
 //! moves in move steps, turns in rotate steps, and scales in tenths.
 //! Holding Ctrl turns snapping the other way.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
 use eframe::egui;
 
@@ -27,9 +28,9 @@ impl ModalKind {
     /// The undo step it makes.
     pub fn label(self) -> &'static str {
         match self {
-            ModalKind::Grab => "Move",
-            ModalKind::Rotate => "Rotate",
-            ModalKind::Scale => "Scale",
+            ModalKind::Grab => tr("Move"),
+            ModalKind::Rotate => tr("Rotate"),
+            ModalKind::Scale => tr("Scale"),
         }
     }
 }
@@ -70,8 +71,8 @@ impl AxisLock {
         let name = |axis: usize| ["X", "Y", "Z"][axis];
         match self {
             AxisLock::Free => String::new(),
-            AxisLock::Global(axis) => format!(" along global {}", name(axis)),
-            AxisLock::Local(axis) => format!(" along local {}", name(axis)),
+            AxisLock::Global(axis) => tr_args(" along global {axis}", &[("axis", &name(axis))]),
+            AxisLock::Local(axis) => tr_args(" along local {axis}", &[("axis", &name(axis))]),
         }
     }
 }
@@ -244,10 +245,13 @@ impl Modal {
         } else {
             format!(" {}", self.typed)
         };
-        format!(
-            "{}{}{typed} · click or Enter to finish, right-click or Esc to cancel",
-            self.kind.label(),
-            self.lock.describe()
+        tr_args(
+            "{tool}{axis}{typed} · click or Enter to finish, right-click or Esc to cancel",
+            &[
+                ("tool", &self.kind.label()),
+                ("axis", &self.lock.describe()),
+                ("typed", &typed),
+            ],
         )
     }
 }
@@ -303,6 +307,7 @@ mod tests {
         collisions: false,
         join: false,
         points: false,
+        edges: false,
     };
 
     #[test]

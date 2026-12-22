@@ -7,6 +7,7 @@
 //! need a theme above them: [`theme_above`] says whether one is.
 
 use axcenity_core::{ClassName, InstanceId, UDim2, Value, World};
+use axcenity_locale::tr_key;
 
 use crate::arrange::UiClipboard;
 
@@ -29,7 +30,11 @@ impl Default for Look {
 }
 
 /// The sizes offered, as (class, name).
-pub const SIZES: &[(&str, &str)] = &[("sm", "Small"), ("", "Medium"), ("lg", "Large")];
+pub const SIZES: &[(&str, &str)] = &[
+    ("sm", tr_key("Small")),
+    ("", tr_key("Medium")),
+    ("lg", tr_key("Large")),
+];
 
 /// A component in the catalog.
 #[derive(Clone, Copy, Debug)]
@@ -49,14 +54,21 @@ impl PartialEq for Component {
 }
 
 /// The catalog's headings, in order.
-pub const GROUPS: &[&str] = &["Actions", "Feedback", "Loading", "Forms", "Layout", "Data"];
+pub const GROUPS: &[&str] = &[
+    tr_key("Actions"),
+    tr_key("Feedback"),
+    tr_key("Loading"),
+    tr_key("Forms"),
+    tr_key("Layout"),
+    tr_key("Data"),
+];
 
 /// Every component, by group.
 pub const COMPONENTS: &[Component] = &[
     Component {
-        name: "Button",
-        group: "Actions",
-        about: "A solid button in the tone",
+        name: tr_key("Button"),
+        group: tr_key("Actions"),
+        about: tr_key("A solid button in the tone"),
         build: |b, look| {
             b.root(
                 ClassName::TextButton,
@@ -68,9 +80,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Soft button",
-        group: "Actions",
-        about: "A quieter button: a tinted fill",
+        name: tr_key("Soft button"),
+        group: tr_key("Actions"),
+        about: tr_key("A quieter button: a tinted fill"),
         build: |b, look| {
             b.root(
                 ClassName::TextButton,
@@ -82,9 +94,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Outline button",
-        group: "Actions",
-        about: "A button drawn as an outline",
+        name: tr_key("Outline button"),
+        group: tr_key("Actions"),
+        about: tr_key("A button drawn as an outline"),
         build: |b, look| {
             b.root(
                 ClassName::TextButton,
@@ -96,9 +108,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Ghost button",
-        group: "Actions",
-        about: "Text that lights up on hover, for less important actions",
+        name: tr_key("Ghost button"),
+        group: tr_key("Actions"),
+        about: tr_key("Text that lights up on hover, for less important actions"),
         build: |b, look| {
             b.root(
                 ClassName::TextButton,
@@ -110,9 +122,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Round button",
-        group: "Actions",
-        about: "A circle with one symbol, such as + or ×",
+        name: tr_key("Round button"),
+        group: tr_key("Actions"),
+        about: tr_key("A circle with one symbol, such as + or ×"),
         build: |b, look| {
             b.root(
                 ClassName::TextButton,
@@ -124,9 +136,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Badge",
-        group: "Feedback",
-        about: "A small label: New, 3, Online",
+        name: tr_key("Badge"),
+        group: tr_key("Feedback"),
+        about: tr_key("A small label: New, 3, Online"),
         build: |b, look| {
             b.root(
                 ClassName::TextLabel,
@@ -138,9 +150,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Alert",
-        group: "Feedback",
-        about: "A message bar with an icon, in the tone (info by default)",
+        name: tr_key("Alert"),
+        group: tr_key("Feedback"),
+        about: tr_key("A message bar with an icon, in the tone (info by default)"),
         build: |b, look| {
             let tone = if look.tone == "primary" {
                 "info"
@@ -174,9 +186,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Toasts",
-        group: "Feedback",
-        about: "A column of short messages, for the corner of the screen",
+        name: tr_key("Toasts"),
+        group: tr_key("Feedback"),
+        about: tr_key("A column of short messages, for the corner of the screen"),
         build: |b, look| {
             let toast = b.root(ClassName::Frame, "Toasts", "toast", [300.0, 104.0], "");
             for (name, tone, text) in [
@@ -213,9 +225,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Key hint",
-        group: "Feedback",
-        about: "A key to press and what it does",
+        name: tr_key("Key hint"),
+        group: tr_key("Feedback"),
+        about: tr_key("A key to press and what it does"),
         build: |b, _| {
             let hint = b.root(ClassName::Frame, "KeyHint", "", [180.0, 30.0], "");
             b.transparent(hint);
@@ -234,9 +246,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Progress bar",
-        group: "Loading",
-        about: "How far something has got: set its Value, or Track a task from a script",
+        name: tr_key("Progress bar"),
+        group: tr_key("Loading"),
+        about: tr_key("How far something has got: set its Value, or Track a task from a script"),
         build: |b, look| {
             let bar = b.root(
                 ClassName::ProgressBar,
@@ -250,9 +262,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Ring",
-        group: "Loading",
-        about: "A progress bar drawn as a circle",
+        name: tr_key("Ring"),
+        group: tr_key("Loading"),
+        about: tr_key("A progress bar drawn as a circle"),
         build: |b, look| {
             let side = look.ring_side();
             let ring = b.root(
@@ -268,9 +280,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Spinner",
-        group: "Loading",
-        about: "A spinning ring, for waits with no known end",
+        name: tr_key("Spinner"),
+        group: tr_key("Loading"),
+        about: tr_key("A spinning ring, for waits with no known end"),
         build: |b, look| {
             let side = look.ring_side() * 0.75;
             let ring = b.root(
@@ -286,9 +298,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Loading bar",
-        group: "Loading",
-        about: "What's loading over a bar that slides until the work says how far it is",
+        name: tr_key("Loading bar"),
+        group: tr_key("Loading"),
+        about: tr_key("What's loading over a bar that slides until the work says how far it is"),
         build: |b, look| {
             let panel = b.root(ClassName::Frame, "Loading", "", [320.0, 44.0], "");
             b.transparent(panel);
@@ -315,15 +327,15 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Skeleton",
-        group: "Loading",
-        about: "A grey placeholder where something is still loading",
+        name: tr_key("Skeleton"),
+        group: tr_key("Loading"),
+        about: tr_key("A grey placeholder where something is still loading"),
         build: |b, _| b.root(ClassName::Frame, "Skeleton", "skeleton", [240.0, 16.0], ""),
     },
     Component {
-        name: "Text field",
-        group: "Forms",
-        about: "A box to type in",
+        name: tr_key("Text field"),
+        group: tr_key("Forms"),
+        about: tr_key("A box to type in"),
         build: |b, look| {
             let field = b.root(
                 ClassName::TextBox,
@@ -337,9 +349,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Dropdown",
-        group: "Forms",
-        about: "A choice from a list",
+        name: tr_key("Dropdown"),
+        group: tr_key("Forms"),
+        about: tr_key("A choice from a list"),
         build: |b, look| {
             let select = b.root(
                 ClassName::Dropdown,
@@ -354,9 +366,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Switch",
-        group: "Forms",
-        about: "On or off",
+        name: tr_key("Switch"),
+        group: tr_key("Forms"),
+        about: tr_key("On or off"),
         build: |b, look| {
             let switch = b.root(
                 ClassName::Toggle,
@@ -370,9 +382,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Checkbox",
-        group: "Forms",
-        about: "A box to tick",
+        name: tr_key("Checkbox"),
+        group: tr_key("Forms"),
+        about: tr_key("A box to tick"),
         build: |b, look| {
             let check = b.root(
                 ClassName::Toggle,
@@ -387,9 +399,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Slider",
-        group: "Forms",
-        about: "A value picked along a track",
+        name: tr_key("Slider"),
+        group: tr_key("Forms"),
+        about: tr_key("A value picked along a track"),
         build: |b, look| {
             let range = b.root(
                 ClassName::Slider,
@@ -403,9 +415,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Setting row",
-        group: "Forms",
-        about: "A setting's name with a switch beside it",
+        name: tr_key("Setting row"),
+        group: tr_key("Forms"),
+        about: tr_key("A setting's name with a switch beside it"),
         build: |b, look| {
             let row = b.root(ClassName::Frame, "Setting", "list-row", [320.0, 48.0], "");
             b.add(
@@ -429,9 +441,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Card",
-        group: "Layout",
-        about: "A panel with a title, text and buttons",
+        name: tr_key("Card"),
+        group: tr_key("Layout"),
+        about: tr_key("A panel with a title, text and buttons"),
         build: |b, look| {
             let card = b.root(ClassName::Frame, "Card", "card", [340.0, 190.0], "");
             b.add(
@@ -478,9 +490,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Modal",
-        group: "Layout",
-        about: "A dimmed screen with a box asking a question. It fills what it's put in",
+        name: tr_key("Modal"),
+        group: tr_key("Layout"),
+        about: tr_key("A dimmed screen with a box asking a question. It fills what it's put in"),
         build: |b, look| {
             let tone = if look.tone == "primary" {
                 "danger"
@@ -543,9 +555,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Navbar",
-        group: "Layout",
-        about: "A bar across the top with the game's name and links",
+        name: tr_key("Navbar"),
+        group: tr_key("Layout"),
+        about: tr_key("A bar across the top with the game's name and links"),
         build: |b, _| {
             let nav = b.root(ClassName::Frame, "Navbar", "navbar", [640.0, 56.0], "");
             b.add(
@@ -570,9 +582,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Tabs",
-        group: "Layout",
-        about: "Pages to switch between; the shown one has the class active",
+        name: tr_key("Tabs"),
+        group: tr_key("Layout"),
+        about: tr_key("Pages to switch between; the shown one has the class active"),
         build: |b, look| {
             let tabs = b.root(
                 ClassName::Frame,
@@ -596,9 +608,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Menu",
-        group: "Layout",
-        about: "A list of choices, such as a pause menu",
+        name: tr_key("Menu"),
+        group: tr_key("Layout"),
+        about: tr_key("A list of choices, such as a pause menu"),
         build: |b, look| {
             let menu = b.root(
                 ClassName::Frame,
@@ -634,9 +646,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Collapse",
-        group: "Layout",
-        about: "A heading with more under it",
+        name: tr_key("Collapse"),
+        group: tr_key("Layout"),
+        about: tr_key("A heading with more under it"),
         build: |b, _| {
             let collapse = b.root(ClassName::Frame, "Collapse", "collapse", [320.0, 96.0], "");
             b.add(
@@ -659,15 +671,15 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Divider",
-        group: "Layout",
-        about: "A thin line between parts",
+        name: tr_key("Divider"),
+        group: tr_key("Layout"),
+        about: tr_key("A thin line between parts"),
         build: |b, _| b.root(ClassName::Frame, "Divider", "divider", [320.0, 1.0], ""),
     },
     Component {
-        name: "Stat",
-        group: "Data",
-        about: "A number with a title and a note, such as coins or score",
+        name: tr_key("Stat"),
+        group: tr_key("Data"),
+        about: tr_key("A number with a title and a note, such as coins or score"),
         build: |b, _| {
             let stat = b.root(ClassName::Frame, "Stat", "stat", [220.0, 116.0], "");
             b.add(
@@ -698,9 +710,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Steps",
-        group: "Data",
-        about: "Where the player is in a sequence of steps",
+        name: tr_key("Steps"),
+        group: tr_key("Data"),
+        about: tr_key("Where the player is in a sequence of steps"),
         build: |b, look| {
             let steps = b.root(
                 ClassName::Frame,
@@ -741,9 +753,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "List",
-        group: "Data",
-        about: "Rows of items, such as players or saves",
+        name: tr_key("List"),
+        group: tr_key("Data"),
+        about: tr_key("Rows of items, such as players or saves"),
         build: |b, look| {
             let list = b.root(
                 ClassName::Frame,
@@ -787,9 +799,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Avatar",
-        group: "Data",
-        about: "A player's initials in a circle",
+        name: tr_key("Avatar"),
+        group: tr_key("Data"),
+        about: tr_key("A player's initials in a circle"),
         build: |b, look| {
             b.root(
                 ClassName::TextLabel,
@@ -801,9 +813,9 @@ pub const COMPONENTS: &[Component] = &[
         },
     },
     Component {
-        name: "Chat bubbles",
-        group: "Data",
-        about: "Messages from others and from the player (mine)",
+        name: tr_key("Chat bubbles"),
+        group: tr_key("Data"),
+        about: tr_key("Messages from others and from the player (mine)"),
         build: |b, _| {
             let chat = b.root(ClassName::Frame, "Chat", "", [260.0, 72.0], "");
             b.transparent(chat);

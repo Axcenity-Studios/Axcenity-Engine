@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::{tr, tr_args};
 
 /// The largest a picker's thumbnail is drawn, in points.
 const PICK_THUMBNAIL: f32 = 32.0;
@@ -29,21 +30,21 @@ pub(super) fn layer_editor(
         .filter(|pick| pick.entry.kind == AssetKind::Texture)
         .collect();
     ui.horizontal_wrapped(|ui| {
-        crate::widgets::menu_button(ui, Some(icons::SQUARES_FOUR), "Use texture set", |ui| {
+        crate::widgets::menu_button(ui, Some(icons::SQUARES_FOUR), tr("Use texture set"), |ui| {
             if let Some(entry) = texture_menu(
                 ui,
                 &sets,
                 search,
-                "No texture sets in the project yet. From Depot… below gets one.",
+                tr("No texture sets in the project yet. From Depot… below gets one."),
             ) {
                 actions.push(TerrainAction::UseTextureSet(layer, entry));
             }
             ui.separator();
             if ui
-                .button(theme::with_icon(icons::TOOLBOX, "From Depot…"))
-                .on_hover_text(
+                .button(theme::with_icon(icons::TOOLBOX, tr("From Depot…")))
+                .on_hover_text(tr(
                     "Find a texture on ambientCG or Poly Haven; the one you get fills this layer.",
-                )
+                ))
                 .clicked()
             {
                 actions.push(TerrainAction::FromToolbox(layer));
@@ -51,10 +52,10 @@ pub(super) fn layer_editor(
             }
         })
         .response
-        .on_hover_text(
+        .on_hover_text(tr(
             "Fill every map from a texture set in the project, or from the Depot. You can \
              also drag a set here from the Assets panel.",
-        );
+        ));
     });
     ui.add_space(2.0);
     let number = |name| {
@@ -65,7 +66,7 @@ pub(super) fn layer_editor(
     };
     let flag = |name| instance.property(name).and_then(Value::as_bool) == Some(true);
     responsive::form(ui, ("layer", layer), |ui| {
-        field(ui, "Tint");
+        field(ui, tr("Tint"));
         if let Some(color) = instance.property("Color").and_then(Value::as_color3)
             && let Some(color) = crate::properties::color_control(ui, color)
         {
@@ -77,11 +78,11 @@ pub(super) fn layer_editor(
         }
         ui.end_row();
         for (name, label) in LAYER_MAPS {
-            field(ui, label);
+            field(ui, tr(label));
             let row = ui.horizontal(|ui| {
                 ui.menu_button(icons::FOLDER_OPEN, |ui| {
                     if let Some(entry) =
-                        texture_menu(ui, &images, search, "No textures in the project yet.")
+                        texture_menu(ui, &images, search, tr("No textures in the project yet."))
                     {
                         actions.push(TerrainAction::SetLayer(
                             layer,
@@ -91,10 +92,10 @@ pub(super) fn layer_editor(
                     }
                     ui.separator();
                     if ui
-                        .button(theme::with_icon(icons::FOLDER_OPEN, "Browse files…"))
-                        .on_hover_text(
+                        .button(theme::with_icon(icons::FOLDER_OPEN, tr("Browse files…")))
+                        .on_hover_text(tr(
                             "Choose a file (PNG, JPEG, TGA or BMP), copied into the project",
-                        )
+                        ))
                         .clicked()
                     {
                         actions.push(TerrainAction::PickLayerTexture(layer, name));
@@ -102,17 +103,17 @@ pub(super) fn layer_editor(
                     }
                 })
                 .response
-                .on_hover_text("Use a texture in the project, or browse for a file");
+                .on_hover_text(tr("Use a texture in the project, or browse for a file"));
                 let path = instance
                     .property(name)
                     .and_then(Value::as_str)
                     .unwrap_or("");
                 if path.is_empty() {
-                    ui.weak("None");
+                    ui.weak(tr("None"));
                 } else {
                     if ui
                         .small_button(icons::X)
-                        .on_hover_text("Use no map")
+                        .on_hover_text(tr("Use no map"))
                         .clicked()
                     {
                         actions.push(TerrainAction::SetLayer(
@@ -162,15 +163,22 @@ pub(super) fn layer_editor(
             response
         };
         // With a map these scale it, so 1 is the map as it is.
-        for (name, map, label) in [
-            ("Roughness", "RoughnessMap", "Roughness"),
-            ("Metalness", "MetalnessMap", "Metalness"),
+        for (name, map, label, tip) in [
+            (
+                "Roughness",
+                "RoughnessMap",
+                tr("Roughness"),
+                tr("Scales the roughness map: 1 shows it as it is, lower is less."),
+            ),
+            (
+                "Metalness",
+                "MetalnessMap",
+                tr("Metalness"),
+                tr("Scales the metalness map: 1 shows it as it is, lower is less."),
+            ),
         ] {
             if has_map(map) {
-                slider(ui, name, label, 0.0..=1.0, " × map").on_hover_text(format!(
-                    "Scales the {} map: 1 shows it as it is, lower is less.",
-                    label.to_lowercase()
-                ));
+                slider(ui, name, label, 0.0..=1.0, " × map").on_hover_text(tip);
             } else {
                 slider(ui, name, label, 0.0..=1.0, "");
             }
@@ -179,19 +187,19 @@ pub(super) fn layer_editor(
         slider(ui, "TileSize", "Tile size", 0.25..=256.0, " units");
         // Typed, or one of the common angles (pushed below, once the
         // sliders are done with the actions).
-        field(ui, "Turn");
+        field(ui, tr("Turn"));
         let mut turn = number("TextureRotation");
         let turned = crate::texture_turn::turn_control(ui, &mut turn);
         ui.end_row();
         slider(ui, "AntiTiling", "Anti-tiling", 0.0..=1.0, "");
-        slider(ui, "MacroVariation", "Macro variation", 0.0..=1.0, "").on_hover_text(
+        slider(ui, "MacroVariation", "Macro variation", 0.0..=1.0, "").on_hover_text(tr(
             "Lets its colour and roughness drift in large patches, so a field isn't one flat tone.",
-        );
+        ));
         slider(ui, "HeightBlend", "Height blend", 0.0..=1.0, "");
-        slider(ui, "ParallaxDepth", "Parallax depth", 0.0..=0.5, " units").on_hover_text(
+        slider(ui, "ParallaxDepth", "Parallax depth", 0.0..=0.5, " units").on_hover_text(tr(
             "Draws the height map as real depth near the camera: stones stand out of the ground \
              and hide what's behind them. Needs a height map; 0 keeps the layer flat.",
-        );
+        ));
         if turned {
             actions.push(TerrainAction::SetLayer(
                 layer,
@@ -199,11 +207,13 @@ pub(super) fn layer_editor(
                 Value::Number(turn),
             ));
         }
-        field(ui, "Triplanar");
+        field(ui, tr("Triplanar"));
         let mut triplanar = flag("Triplanar");
         if ui
-            .checkbox(&mut triplanar, "Project from the sides too")
-            .on_hover_text("For cliffs and rock: textures aren't stretched on steep ground.")
+            .checkbox(&mut triplanar, tr("Project from the sides too"))
+            .on_hover_text(tr(
+                "For cliffs and rock: textures aren't stretched on steep ground.",
+            ))
             .changed()
         {
             actions.push(TerrainAction::SetLayer(
@@ -216,28 +226,30 @@ pub(super) fn layer_editor(
     });
     ui.horizontal_wrapped(|ui| {
         if ui
-            .button(theme::with_icon(icons::DOWNLOAD, "Import texture set…"))
-            .on_hover_text(
+            .button(theme::with_icon(icons::DOWNLOAD, tr("Import texture set…")))
+            .on_hover_text(tr(
                 "Pick a material's textures together (BaseColor, Normal, Roughness, ORM…): \
                  each goes to its map by its name.",
-            )
+            ))
             .clicked()
         {
             actions.push(TerrainAction::ImportTextureSet(layer));
         }
         if ui
-            .button(theme::with_icon(icons::IMAGE, "From SurfaceAppearance"))
-            .on_hover_text("Copy the maps of the SurfaceAppearance selected in the Explorer.")
+            .button(theme::with_icon(icons::IMAGE, tr("From SurfaceAppearance")))
+            .on_hover_text(tr(
+                "Copy the maps of the SurfaceAppearance selected in the Explorer.",
+            ))
             .clicked()
         {
             actions.push(TerrainAction::CopySurfaceAppearance(layer));
         }
         if ui
-            .button(theme::with_icon(icons::MAGIC_WAND, "Auto settings"))
-            .on_hover_text(
+            .button(theme::with_icon(icons::MAGIC_WAND, tr("Auto settings")))
+            .on_hover_text(tr(
                 "Set roughness, metalness and normal strength to suit this layer's maps, as a \
                  texture set does when it fills the layer.",
-            )
+            ))
             .clicked()
         {
             actions.push(TerrainAction::AutoLayerSettings(layer));
@@ -294,7 +306,7 @@ pub(super) fn texture_menu(
                 }
             }
             if shown == 0 {
-                ui.label(egui::RichText::new("Nothing matches.").color(palette.text_weak));
+                ui.label(egui::RichText::new(tr("Nothing matches.")).color(palette.text_weak));
             }
         });
     chosen
@@ -343,13 +355,13 @@ pub(super) fn rule_editor(
         );
         if first {
             ui.label(
-                egui::RichText::new("covers everything underneath")
+                egui::RichText::new(tr("covers everything underneath"))
                     .size(theme::type_scale::SMALL)
                     .color(palette.text_weak),
             );
             return;
         }
-        if ui.checkbox(&mut enabled, "automatic").changed() {
+        if ui.checkbox(&mut enabled, tr("automatic")).changed() {
             actions.push(TerrainAction::SetLayer(
                 layer,
                 "AutoEnabled",
@@ -379,27 +391,27 @@ pub(super) fn rule_editor(
         }
     };
     ui.horizontal_wrapped(|ui| {
-        ui.label("where the height is");
+        ui.label(tr("where the height is"));
         value(ui, "MinHeight", 0.5, -100000.0..=100000.0, "");
-        ui.label("to");
+        ui.label(tr("to"));
         value(ui, "MaxHeight", 0.5, -100000.0..=100000.0, " units,");
-        ui.label("fading over");
+        ui.label(tr("fading over"));
         value(ui, "HeightFade", 0.25, 0.0..=10000.0, " units");
     });
     ui.horizontal_wrapped(|ui| {
-        ui.label("and the slope is");
+        ui.label(tr("and the slope is"));
         value(ui, "MinSlope", 0.5, 0.0..=90.0, "°");
-        ui.label("to");
+        ui.label(tr("to"));
         value(ui, "MaxSlope", 0.5, 0.0..=90.0, "°,");
-        ui.label("fading over");
+        ui.label(tr("fading over"));
         value(ui, "SlopeFade", 0.25, 0.0..=90.0, "°");
     });
     ui.horizontal_wrapped(|ui| {
-        ui.label("covering");
+        ui.label(tr("covering"));
         value(ui, "RuleStrength", 0.01, 0.0..=1.0, "");
-        ui.label("with noise");
+        ui.label(tr("with noise"));
         value(ui, "RuleNoise", 0.01, 0.0..=1.0, "");
-        ui.label("in patches");
+        ui.label(tr("in patches"));
         value(ui, "NoiseScale", 0.5, 0.1..=10000.0, " units across");
     });
 }
@@ -408,17 +420,32 @@ pub(super) fn rule_editor(
 pub(super) fn masks_summary(ui: &mut egui::Ui, brush: &Brush) {
     let mut parts = Vec::new();
     if let Some((low, high)) = brush.height_limits {
-        parts.push(format!("heights {low:.0}–{high:.0} units"));
+        parts.push(tr_args(
+            "heights {low}–{high} units",
+            &[
+                ("low", &format!("{:.0}", low)),
+                ("high", &format!("{:.0}", high)),
+            ],
+        ));
     }
     if let Some((low, high)) = brush.slope_limits {
-        parts.push(format!("slopes {low:.0}–{high:.0}°"));
+        parts.push(tr_args(
+            "slopes {low}–{high}°",
+            &[
+                ("low", &format!("{:.0}", low)),
+                ("high", &format!("{:.0}", high)),
+            ],
+        ));
     }
     if !parts.is_empty() {
         let palette = theme::palette(ui.ctx());
         ui.label(
             egui::RichText::new(theme::with_icon(
                 icons::FUNNEL,
-                &format!("Masked: only {}.", parts.join(" and ")),
+                &tr_args(
+                    "Masked: only {parts}.",
+                    &[("parts", &parts.join(tr(" and ")))],
+                ),
             ))
             .size(theme::type_scale::SMALL)
             .color(palette.warning),
@@ -452,12 +479,12 @@ impl TerrainStudio {
         if self.open_layer.is_some_and(|open| !layers.contains(&open)) {
             self.open_layer = None;
         }
-        section(ui, "Layers", |ui| {
+        section(ui, tr("Layers"), |ui| {
             if layers.is_empty() {
                 ui.label(
-                    egui::RichText::new(
+                    egui::RichText::new(tr(
                         "No layers: the ground is plain grey. Add one to give it a material.",
-                    )
+                    ))
                     .size(theme::type_scale::SMALL)
                     .color(palette.text_weak),
                 );
@@ -511,19 +538,19 @@ impl TerrainStudio {
                         self.open_layer = if open { None } else { Some(layer) };
                     }
                     row.context_menu(|ui| {
-                        if ui.button("Select in Explorer").clicked() {
+                        if ui.button(tr("Select in Explorer")).clicked() {
                             actions.push(TerrainAction::Select(layer));
                             ui.close();
                         }
-                        if ui.button("Move up").clicked() {
+                        if ui.button(tr("Move up")).clicked() {
                             actions.push(TerrainAction::MoveLayer(layer, true));
                             ui.close();
                         }
-                        if ui.button("Move down").clicked() {
+                        if ui.button(tr("Move down")).clicked() {
                             actions.push(TerrainAction::MoveLayer(layer, false));
                             ui.close();
                         }
-                        if ui.button("Delete").clicked() {
+                        if ui.button(tr("Delete")).clicked() {
                             actions.push(TerrainAction::RemoveLayer(layer));
                             ui.close();
                         }
@@ -532,9 +559,9 @@ impl TerrainStudio {
                         if painting {
                             let locked = &mut self.locked[index];
                             let (icon, tip) = if *locked {
-                                (icons::LOCK, "Locked: painting doesn't take this layer away. Click to unlock.")
+                                (icons::LOCK, tr("Locked: painting doesn't take this layer away. Click to unlock."))
                             } else {
-                                (icons::LOCK_OPEN, "Lock this layer, so painting doesn't take it away.")
+                                (icons::LOCK_OPEN, tr("Lock this layer, so painting doesn't take it away."))
                             };
                             if widgets::icon_button(ui, icon, tip, *locked).clicked() {
                                 *locked = !*locked;
@@ -542,7 +569,7 @@ impl TerrainStudio {
                         }
                         if instance.property("AutoEnabled").and_then(Value::as_bool) == Some(true) {
                             ui.label(egui::RichText::new(icons::MAGIC_WAND).color(palette.text_weak))
-                                .on_hover_text("Laid down by its rule");
+                                .on_hover_text(tr("Laid down by its rule"));
                         }
                     });
                 });
@@ -573,11 +600,14 @@ impl TerrainStudio {
             if all_layers.len() > MAX_TERRAIN_LAYERS {
                 ui.colored_label(
                     palette.warning,
-                    format!("Only the first {MAX_TERRAIN_LAYERS} layers are drawn."),
+                    tr_args(
+                        "Only the first {count} layers are drawn.",
+                        &[("count", &MAX_TERRAIN_LAYERS)],
+                    ),
                 );
             }
             responsive::toolbar(ui, |ui| {
-                crate::widgets::menu_button(ui, Some(icons::PLUS), "Add layer", |ui| {
+                crate::widgets::menu_button(ui, Some(icons::PLUS), tr("Add layer"), |ui| {
                     for preset in presets::ALL {
                         if ui.button(preset.name).clicked() {
                             actions.push(TerrainAction::AddLayer(preset));
@@ -585,7 +615,9 @@ impl TerrainStudio {
                         }
                     }
                     ui.separator();
-                    ui.label(egui::RichText::new("A set for a landscape").color(palette.text_weak));
+                    ui.label(
+                        egui::RichText::new(tr("A set for a landscape")).color(palette.text_weak),
+                    );
                     for preset in Preset::ALL {
                         if preset == Preset::Custom {
                             continue;
@@ -600,12 +632,12 @@ impl TerrainStudio {
                     .add(widgets::button(
                         Role::Ghost,
                         Some(icons::ERASER),
-                        "Clear painted",
+                        tr("Clear painted"),
                         &palette,
                     ))
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Takes away all painting, leaving the automatic rules. You can undo it.",
-                    )
+                    ))
                     .clicked()
                 {
                     actions.push(TerrainAction::ClearPaint);
@@ -615,22 +647,22 @@ impl TerrainStudio {
     }
 
     pub(super) fn view_section(&mut self, ui: &mut egui::Ui) {
-        section(ui, "View", |ui| {
+        section(ui, tr("View"), |ui| {
             widgets::segmented(
                 ui,
                 &mut self.view,
                 &[
-                    (TerrainView::Shaded, None, "Shaded"),
-                    (TerrainView::Height, None, "Height"),
-                    (TerrainView::Slope, None, "Slope"),
+                    (TerrainView::Shaded, None, tr("Shaded")),
+                    (TerrainView::Height, None, tr("Height")),
+                    (TerrainView::Slope, None, tr("Slope")),
                 ],
             );
             widgets::segmented(
                 ui,
                 &mut self.view,
                 &[
-                    (TerrainView::Weights, None, "Layers"),
-                    (TerrainView::Grid, None, "Grid"),
+                    (TerrainView::Weights, None, tr("Layers")),
+                    (TerrainView::Grid, None, tr("Grid")),
                 ],
             );
         });
@@ -644,19 +676,19 @@ impl TerrainStudio {
         terrain: InstanceId,
         actions: &mut Vec<TerrainAction>,
     ) {
-        egui::CollapsingHeader::new(theme::with_icon(icons::GEAR, "Terrain data"))
+        egui::CollapsingHeader::new(theme::with_icon(icons::GEAR, tr("Terrain data")))
             .id_salt("terrain data")
             .default_open(false)
             .show(ui, |ui| {
                 let current = world.terrain(terrain).map_or(0, |data| data.size().0);
                 ui.horizontal_wrapped(|ui| {
-                    field(ui, "Resolution");
+                    field(ui, tr("Resolution"));
                     let mut samples = current;
                     egui::ComboBox::from_id_salt("terrain resample")
-                        .selected_text(format!("{samples} samples"))
+                        .selected_text(tr_args("{count} samples", &[("count", &samples)]))
                         .show_ui(ui, |ui| {
                             for option in RESOLUTIONS {
-                                ui.selectable_value(&mut samples, option, format!("{option} samples"));
+                                ui.selectable_value(&mut samples, option, tr_args("{count} samples", &[("count", &option)]));
                             }
                         });
                     if samples != current {
@@ -665,15 +697,15 @@ impl TerrainStudio {
                 });
                 responsive::toolbar(ui, |ui| {
                     if ui
-                        .button(theme::with_icon(icons::DOWNLOAD, "Import heightmap…"))
-                        .on_hover_text("A greyscale PNG (8 or 16-bit): black is the bottom of the height range, white the top.")
+                        .button(theme::with_icon(icons::DOWNLOAD, tr("Import heightmap…")))
+                        .on_hover_text(tr("A greyscale PNG (8 or 16-bit): black is the bottom of the height range, white the top."))
                         .clicked()
                     {
                         actions.push(TerrainAction::ImportHeightmap);
                     }
                     if ui
-                        .button(theme::with_icon(icons::UPLOAD, "Export…"))
-                        .on_hover_text("Save the heights as a 16-bit greyscale PNG.")
+                        .button(theme::with_icon(icons::UPLOAD, tr("Export…")))
+                        .on_hover_text(tr("Save the heights as a 16-bit greyscale PNG."))
                         .clicked()
                     {
                         actions.push(TerrainAction::ExportHeightmap);

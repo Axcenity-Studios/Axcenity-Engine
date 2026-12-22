@@ -18,6 +18,7 @@
 //! hides the masked triangles until Show All. Voxel Remesh and Subdivide replace the
 //! mesh, as an undo step each.
 
+use axcenity_locale::{tr, tr_args};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -423,7 +424,7 @@ impl ModelStudio {
             return;
         };
         if cache.sculpt.write_back(mesh) {
-            doc.record("Sculpt Stroke", before);
+            doc.record(tr("Sculpt Stroke"), before);
             // The sculpt is the mesh as it is now.
             cache.revision = doc.revision;
         }
@@ -520,15 +521,21 @@ impl ModelStudio {
             return;
         };
         let (label, result) = if remesh {
-            ("Voxel Remesh", voxel_remesh(mesh, self.sculpt.voxel_size))
+            (
+                tr("Voxel Remesh"),
+                voxel_remesh(mesh, self.sculpt.voxel_size),
+            )
         } else {
-            ("Subdivide", subdivide(mesh))
+            (tr("Subdivide"), subdivide(mesh))
         };
         self.sculpt.status = Some(match result {
             Ok(mesh) => {
                 let faces = mesh.face_count();
                 doc.replace_mesh(label, mesh);
-                format!("{label}: {faces} faces")
+                tr_args(
+                    "{label}: {faces} faces",
+                    &[("label", &label), ("faces", &faces)],
+                )
             }
             Err(why) => why,
         });
@@ -545,7 +552,10 @@ impl ModelStudio {
             return false;
         };
         if !cache.sculpt.filter(filter, amount) {
-            self.sculpt.status = Some(format!("{}: nothing moved", filter.label()));
+            self.sculpt.status = Some(tr_args(
+                "{filter}: nothing moved",
+                &[("filter", &filter.label())],
+            ));
             return false;
         }
         let Some(mesh) = doc
@@ -559,7 +569,10 @@ impl ModelStudio {
         if !cache.sculpt.write_back(mesh) {
             return false;
         }
-        doc.record(&format!("Mesh Filter: {}", filter.label()), before);
+        doc.record(
+            &tr_args("Mesh Filter: {filter}", &[("filter", &filter.label())]),
+            before,
+        );
         // The sculpt is the mesh as it is now.
         cache.revision = doc.revision;
         self.sculpt.status = None;
@@ -579,12 +592,12 @@ impl ModelStudio {
 
     /// The Sculpt panel: the brush, the mask and the detail.
     pub(super) fn sculpt_panel(&mut self, ui: &mut egui::Ui, editable: bool) {
-        widgets::section_label(ui, "Sculpt");
+        widgets::section_label(ui, tr("Sculpt"));
         let Some(doc) = &self.doc else {
             return;
         };
         let Some(mesh) = doc.mesh() else {
-            ui.weak("Pick an object with a mesh to sculpt.");
+            ui.weak(tr("Pick an object with a mesh to sculpt."));
             return;
         };
         let (vertices, faces) = (mesh.vertex_count(), mesh.face_count());
@@ -593,30 +606,35 @@ impl ModelStudio {
             .cache
             .as_ref()
             .map_or(0, |cache| cache.sculpt.hidden_count());
-        ui.weak(format!("{vertices} vertices, {faces} faces"));
+        ui.weak(tr_args(
+            "{vertices} vertices, {faces} faces",
+            &[("vertices", &vertices), ("faces", &faces)],
+        ));
         ui.add_enabled_ui(editable, |ui| {
             brush_ui(ui, &mut self.sculpt.brush);
             ui.add_space(8.0);
-            widgets::section_label(ui, "Mask");
+            widgets::section_label(ui, tr("Mask"));
             let mut mask_action: Option<fn(&mut Sculpt)> = None;
             responsive::toolbar(ui, |ui| {
                 if ui
-                    .button(theme::with_icon(icons::SWAP, "Invert"))
-                    .on_hover_text("Masked parts are free, and free parts masked")
+                    .button(theme::with_icon(icons::SWAP, tr("Invert")))
+                    .on_hover_text(tr("Masked parts are free, and free parts masked"))
                     .clicked()
                 {
                     mask_action = Some(Sculpt::invert_mask);
                 }
                 if ui
-                    .button(theme::with_icon(icons::ERASER, "Clear"))
-                    .on_hover_text("Nothing is masked")
+                    .button(theme::with_icon(icons::ERASER, tr("Clear")))
+                    .on_hover_text(tr("Nothing is masked"))
                     .clicked()
                 {
                     mask_action = Some(Sculpt::clear_mask);
                 }
                 if ui
-                    .button(theme::with_icon(icons::EYE_SLASH, "Hide Masked"))
-                    .on_hover_text("Hide the masked parts: brushes and the view pass them over")
+                    .button(theme::with_icon(icons::EYE_SLASH, tr("Hide Masked")))
+                    .on_hover_text(tr(
+                        "Hide the masked parts: brushes and the view pass them over",
+                    ))
                     .clicked()
                 {
                     mask_action = Some(|sculpt| {
@@ -626,7 +644,7 @@ impl ModelStudio {
                 if ui
                     .add_enabled(
                         hidden > 0,
-                        egui::Button::new(theme::with_icon(icons::EYE, "Show All")),
+                        egui::Button::new(theme::with_icon(icons::EYE, tr("Show All"))),
                     )
                     .clicked()
                 {
@@ -637,9 +655,9 @@ impl ModelStudio {
                 self.change_mask(action);
             }
             ui.add_space(8.0);
-            widgets::section_label(ui, "Mesh Filter");
+            widgets::section_label(ui, tr("Mesh Filter"));
             responsive::form(ui, "studio sculpt filter", |ui| {
-                ui.label("Filter");
+                ui.label(tr("Filter"));
                 egui::ComboBox::from_id_salt("studio sculpt filter kind")
                     .selected_text(self.sculpt.filter.label())
                     .show_ui(ui, |ui| {
@@ -649,7 +667,7 @@ impl ModelStudio {
                         }
                     });
                 ui.end_row();
-                ui.label("Amount");
+                ui.label(tr("Amount"));
                 ui.add(egui::Slider::new(
                     &mut self.sculpt.filter_amount,
                     -1.0..=1.0,
@@ -657,10 +675,10 @@ impl ModelStudio {
                 ui.end_row();
             });
             if ui
-                .button(theme::with_icon(icons::SPARKLE, "Apply Filter"))
-                .on_hover_text(format!(
-                    "{} over the whole object; the mask holds it back",
-                    self.sculpt.filter.tip()
+                .button(theme::with_icon(icons::SPARKLE, tr("Apply Filter")))
+                .on_hover_text(tr_args(
+                    "{filter} over the whole object; the mask holds it back",
+                    &[("filter", &self.sculpt.filter.tip())],
                 ))
                 .clicked()
             {
@@ -668,31 +686,31 @@ impl ModelStudio {
                 self.mesh_filter(filter, amount);
             }
             ui.add_space(8.0);
-            widgets::section_label(ui, "Detail");
+            widgets::section_label(ui, tr("Detail"));
             responsive::form(ui, "studio sculpt detail", |ui| {
-                ui.label("Voxel size");
+                ui.label(tr("Voxel size"));
                 ui.add(
                     egui::DragValue::new(&mut self.sculpt.voxel_size)
                         .speed(0.002)
                         .range(0.001..=100.0)
-                        .suffix(" units"),
+                        .suffix(tr(" units")),
                 );
                 ui.end_row();
             });
             let mut detail = None;
             responsive::toolbar(ui, |ui| {
                 if ui
-                    .button(theme::with_icon(icons::GRID_NINE, "Voxel Remesh"))
-                    .on_hover_text(
+                    .button(theme::with_icon(icons::GRID_NINE, tr("Voxel Remesh")))
+                    .on_hover_text(tr(
                         "Rebuild the surface as even quads a voxel apart (closed; uvs go)",
-                    )
+                    ))
                     .clicked()
                 {
                     detail = Some(true);
                 }
                 if ui
-                    .button(theme::with_icon(icons::SQUARES_FOUR, "Subdivide"))
-                    .on_hover_text("Split every face into four, smoothing the surface")
+                    .button(theme::with_icon(icons::SQUARES_FOUR, tr("Subdivide")))
+                    .on_hover_text(tr("Split every face into four, smoothing the surface"))
                     .clicked()
                 {
                     detail = Some(false);
@@ -710,7 +728,7 @@ impl ModelStudio {
 
 /// The brush, its settings and its keys.
 fn brush_ui(ui: &mut egui::Ui, brush: &mut SculptBrush) {
-    widgets::section_label(ui, "Brush");
+    widgets::section_label(ui, tr("Brush"));
     ui.horizontal_wrapped(|ui| {
         for tool in SculptTool::ALL {
             if ui
@@ -723,17 +741,17 @@ fn brush_ui(ui: &mut egui::Ui, brush: &mut SculptBrush) {
         }
     });
     responsive::form(ui, "studio sculpt brush", |ui| {
-        ui.label("Radius");
+        ui.label(tr("Radius"));
         ui.add(
             egui::Slider::new(&mut brush.radius, 1.0..=400.0)
                 .logarithmic(true)
                 .suffix(" pt"),
         );
         ui.end_row();
-        ui.label("Strength");
+        ui.label(tr("Strength"));
         ui.add(egui::Slider::new(&mut brush.strength, 0.0..=1.0));
         ui.end_row();
-        ui.label("Falloff");
+        ui.label(tr("Falloff"));
         egui::ComboBox::from_id_salt("studio sculpt falloff")
             .selected_text(brush.falloff.label())
             .show_ui(ui, |ui| {
@@ -742,29 +760,31 @@ fn brush_ui(ui: &mut egui::Ui, brush: &mut SculptBrush) {
                 }
             });
         ui.end_row();
-        ui.label("Spacing");
+        ui.label(tr("Spacing"));
         ui.add(egui::Slider::new(&mut brush.spacing, 0.02..=2.0).logarithmic(true));
         ui.end_row();
-        ui.label("Symmetry");
+        ui.label(tr("Symmetry"));
         ui.horizontal(|ui| {
             for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
                 ui.toggle_value(&mut brush.symmetry[axis], name);
             }
         });
         ui.end_row();
-        ui.label("Pressure");
+        ui.label(tr("Pressure"));
         ui.horizontal(|ui| {
-            ui.toggle_value(&mut brush.pressure_radius, "Radius")
-                .on_hover_text(
+            ui.toggle_value(&mut brush.pressure_radius, tr("Radius"))
+                .on_hover_text(tr(
                     "A pen's pressure changes the radius (where the platform reports it)",
-                );
-            ui.toggle_value(&mut brush.pressure_strength, "Strength")
-                .on_hover_text("A pen's pressure changes the strength");
+                ));
+            ui.toggle_value(&mut brush.pressure_strength, tr("Strength"))
+                .on_hover_text(tr("A pen's pressure changes the strength"));
         });
         ui.end_row();
     });
     if brush.tool.drags() {
-        ui.weak("Drags what's under the brush with the mouse; strength doesn't change it.");
+        ui.weak(tr(
+            "Drags what's under the brush with the mouse; strength doesn't change it.",
+        ));
     }
-    ui.weak("Ctrl: the other way · Shift: Smooth · [ ]: radius");
+    ui.weak(tr("Ctrl: the other way · Shift: Smooth · [ ]: radius"));
 }

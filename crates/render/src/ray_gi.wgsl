@@ -27,6 +27,21 @@
 // camera's probes start at 2 too) takes its next update whole, with nothing
 // kept. One a bake found inside a solid (w 1, R18.2) stays marked.
 //
+// Both also keep how far each probe's rays reach around each way of an
+// octahedral map (`gi_visibility`: the mean distance and mean squared
+// distance, capped at `PROBE_SEES_SPACINGS` of its grid's spacing; DDGI's
+// depth moments), from what they found, so the scene doesn't take light
+// from a probe behind a wall (lighting.wgsl's `probe_visibility`).
+//
+// A traced probe inside something is moved out of it (`gi_relocate`, as
+// DDGI's probe relocation does), and one too near a surface away from it,
+// up to `GI_MOST_MOVE` of its grid's spacing each way; kept after its
+// visibility map (lighting.wgsl's `probe_moved`). Its rays start from
+// there, so a probe whose grid point is in a wall or the ground lights the
+// room or the floor beside it instead of being left out (a corridor whose
+// probes all stood in its walls took its light from the coarser grid's
+// probes outside, sunlit). Relit probes keep where they were.
+//
 // Both passes write their probes into `gi_traced`, which `ray_gi_scatter.wgsl`
 // then writes over their places in the light probes' buffer.
 //
@@ -37,8 +52,25 @@
 // `enable wgpu_ray_query;` put first) or, on a GPU without them, software
 // (`ray_soft.wgsl` and `ray_gi_software.wgsl`, RL3; renderer/gpu.rs).
 
-// Threads a probe's rays are shared between, one workgroup a probe.
+// Threads a probe's rays are shared between, one workgroup a probe; also
+// one a texel of its visibility map (`PROBE_SEEN_SIZE`²).
 const GI_THREADS: u32 = 64u;
+// The most rays a probe has: High's. Must match `MOST_RAYS` in
+// renderer/ray_gi.rs.
+const GI_MOST_RAYS: u32 = 256u;
+// How sharply a visibility texel takes the rays near its way, as DDGI's
+// depth does: cos to this power.
+const GI_SEEN_SHARPNESS: f32 = 50.0;
+// What's kept of a probe in `gi_traced`: its four coefficients, then its
+// visibility map and where it was moved (`PROBE_SEEN_ENTRIES`).
+const GI_TRACED_ENTRIES: u32 = 37u;
+// Moving probes (`gi_relocate`): the share of a probe's rays finding the
+// backs of solid things past which it's moved out (DDGI's); how near a
+// surface it may stand and the most it's moved along each axis, in its
+// grid's spacings.
+const GI_MOVE_BACKS: f32 = 0.25;
+const GI_CLEARANCE: f32 = 0.1;
+const GI_MOST_MOVE: f32 = 0.45;
 // Instance masks (renderer/ray_tracing.rs): solid items, cut-outs and items
 // that don't cast shadows, solid (8) or cut-out (16). See-through ones let
 // light through.
@@ -86,6 +118,9 @@ struct RayGi {
     // z: `gi_cache`'s entries a probe (two, then one a ray), w: probes in
     // the batch, traced and relit.
     relight: vec4<u32>,
+    // x: where the probes' visibility starts in `light_probes`, in its
+    // vec4s (0: none kept); the rest unused.
+    visibility: vec4<u32>,
     // Each of the frame's first lamps' places among the lamps GI keeps
     // (its bit in a kept ray's lamps), four a vec4.
     lamp_slots: array<vec4<u32>, 4>,
@@ -109,26 +144,43 @@ struct GiHit {
 @group(1) @binding(1) var<uniform> gi: RayGi;
 // Two a probe of the batch: xyz where it stands, w its place in
 // `light_probes` (the bits of a u32), then x its slot in `gi_cache` (the
-// bits of a u32, or `GI_NO_SLOT`).
+// bits of a u32, or `GI_NO_SLOT`) and y how far apart its grid's probes
+// stand.
 @group(1) @binding(2) var<storage, read> gi_batch: array<vec4<f32>>;
 // Two a TLAS slot (renderer/ray_tracing.rs `SurfaceRaw`): rgb its color
 // (with its texture's average) and w 1 for a cut-out, then rgb its glow,
 // both linear, and w how much light from behind it lets through.
 @group(1) @binding(3) var<storage, read> gi_surfaces: array<vec4<f32>>;
-// Four a probe of the batch: what's written over its place in
-// `light_probes` once this pass is done (`ray_gi_scatter.wgsl`).
+// `GI_TRACED_ENTRIES` a probe of the batch: what's written over its place
+// in `light_probes` once this pass is done (`ray_gi_scatter.wgsl`), its four
+// coefficients then its visibility (`gi_visibility`) and where it's moved.
 @group(1) @binding(4) var<storage, read_write> gi_traced: array<vec4<f32>>;
 // What each kept probe's rays found when last traced, `gi.relight.z` a
 // probe from its slot: first xyz where it stood (bits of f32s) and w the
-// update it was traced in, then x its rays' turn (bits of an f32) and y 1;
-// then one a ray (`gi_keep`).
+// update it was traced in, then x its rays' turn (bits of an f32), y 1 and
+// zw how far it was moved off there (`gi_moved`, three f16s); then one a
+// ray (`gi_keep`).
 @group(1) @binding(9) var<storage, read_write> gi_cache: array<vec4<u32>>;
 
 // Each thread's sums of its rays: the four coefficients, then (x) how many
 // found the back of a solid thing.
 var<workgroup> gi_sums: array<array<vec3<f32>, 5>, GI_THREADS>;
+// Each of the probe's rays: its way and how far it reached (`gi_reach`),
+// for its visibility (`gi_visibility`).
+var<workgroup> gi_rays: array<vec4<f32>, GI_MOST_RAYS>;
+// How far each of a traced probe's rays went (`gi_hit_distance`), for
+// moving it (`gi_relocate`).
+var<workgroup> gi_hits: array<f32, GI_MOST_RAYS>;
+// Each texel of the probe's visibility map, as `gi_visibility` works it
+// out, one a thread.
+var<workgroup> gi_seen: array<vec2<f32>, GI_THREADS>;
 // Whether the probe a relighting workgroup has can be relit (1).
 var<workgroup> gi_usable: u32;
+// How many of a traced probe's rays found the backs of solid things, and
+// (w 1) where to trace it from again if they found it inside something
+// and moved it out (`cs_trace_probes`).
+var<workgroup> gi_backs: atomic<u32>;
+var<workgroup> gi_again: vec4<f32>;
 
 // Direction `i` of `count` spread evenly over the sphere (a spherical
 // Fibonacci spiral), rotated azimuthally around Y by `turn` (`gi_turn`).
@@ -346,7 +398,8 @@ fn gi_ray_light(origin: vec3<f32>, direction: vec3<f32>, kept: ptr<function, vec
     let color = gi_surfaces[surface];
     if !hit.front_face && color.w < 0.5 {
         // Inside something solid: no light.
-        *kept = vec4<u32>(0u, (GI_FOUND | GI_FOUND_INSIDE) << 24u, 0u, 0u);
+        *kept = vec4<u32>(pack2x16float(vec2<f32>(hit.t, 0.0)) & 0xffffu,
+            (GI_FOUND | GI_FOUND_INSIDE) << 24u, 0u, 0u);
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     let glow = gi_surfaces[surface + 1u].rgb;
@@ -445,6 +498,89 @@ fn gi_kept_light(origin: vec3<f32>, direction: vec3<f32>, kept: vec4<u32>, trace
     return vec4<f32>(bounced, 0.0);
 }
 
+// How far a kept ray (`gi_keep`) shows its probe sees, up to `cap`: all
+// the way where it missed; a fifth of the way to the back of something
+// solid it's inside, so the probe counts little past it (as DDGI does).
+fn gi_reach(kept: vec4<u32>, cap: f32) -> f32 {
+    let flags = kept.y >> 24u;
+    if (flags & GI_FOUND) == 0u {
+        return cap;
+    }
+    let t = unpack2x16float(kept.x & 0xffffu).x;
+    return min(select(t, 0.2 * t, (flags & GI_FOUND_INSIDE) != 0u), cap);
+}
+
+// How far a kept ray (`gi_keep`) went: to what it hit, negative if that's
+// the back of something solid; very far if it hit nothing.
+fn gi_hit_distance(kept: vec4<u32>) -> f32 {
+    let flags = kept.y >> 24u;
+    if (flags & GI_FOUND) == 0u {
+        return 1e30;
+    }
+    let t = unpack2x16float(kept.x & 0xffffu).x;
+    return select(t, -t, (flags & GI_FOUND_INSIDE) != 0u);
+}
+
+// How far the rays have moved probe `index` of the light probes' buffer
+// off its grid point (lighting.wgsl's `probe_moved`): none unless they move
+// probes and it's been traced (its third coefficient's w).
+fn gi_moved(index: u32) -> vec3<f32> {
+    if gi.visibility.x == 0u || gi.visibility.y == 0u || light_probes[4u * index + 2u].w < 0.5 {
+        return vec3<f32>(0.0);
+    }
+    return light_probes[gi.visibility.x + PROBE_SEEN_ENTRIES * index + PROBE_SEEN_MAP].xyz;
+}
+
+// Where a probe moved `moved` off its grid point (spaced `spacing`) goes
+// from what its `rays` found (`gi_rays`' ways and `gi_hits`), as DDGI's
+// probe relocation (Majercik et al. 2021) moves it: out through the
+// nearest back it sees if it's inside something; away from a surface it's
+// nearer than `GI_CLEARANCE`, toward where it sees furthest; back toward its
+// grid point when it's well clear; never more than `GI_MOST_MOVE` along
+// each axis. One thread works it out. w: 1 if it's moved out of something
+// it was inside and that took no more than that (so it's likely out).
+fn gi_relocate(moved: vec3<f32>, rays: u32, spacing: f32) -> vec4<f32> {
+    let clearance = GI_CLEARANCE * spacing;
+    var backs = 0u;
+    var back = vec4<f32>(0.0, 0.0, 0.0, 1e30);
+    var near = vec4<f32>(0.0, 0.0, 0.0, 1e30);
+    var far = vec4<f32>(0.0);
+    let count = min(rays, GI_MOST_RAYS);
+    for (var i = 0u; i < count; i++) {
+        let t = gi_hits[i];
+        let d = gi_rays[i].xyz;
+        if t < 0.0 {
+            backs += 1u;
+            if -t < back.w {
+                back = vec4<f32>(d, -t);
+            }
+        } else {
+            if t < near.w {
+                near = vec4<f32>(d, t);
+            }
+            if t > far.w {
+                far = vec4<f32>(d, t);
+            }
+        }
+    }
+    var to = moved;
+    var out = 0.0;
+    if f32(backs) > GI_MOVE_BACKS * f32(count) && back.w < 1e29 {
+        to += back.xyz * (back.w + 0.5 * clearance);
+        out = 1.0;
+    } else if near.w < 0.5 * clearance {
+        // Only if that doesn't take it toward the surface it's near.
+        if dot(near.xyz, far.xyz) <= 0.0 {
+            to += far.xyz * min(far.w, clearance);
+        }
+    } else if near.w > 1.5 * clearance && dot(moved, moved) > 1e-8 {
+        to -= normalize(moved) * min(near.w - clearance, length(moved));
+    }
+    let most = vec3<f32>(GI_MOST_MOVE * spacing);
+    let held = clamp(to, -most, most);
+    return vec4<f32>(held, select(0.0, out, all(held == to)));
+}
+
 // Adds what a ray along `d` found (`gi_ray_light`) to a thread's sums.
 fn gi_add(sums: ptr<function, array<vec3<f32>, 5>>, d: vec3<f32>, found: vec4<f32>) {
     let light = max(found.rgb, vec3<f32>(0.0));
@@ -456,8 +592,12 @@ fn gi_add(sums: ptr<function, array<vec3<f32>, 5>>, d: vec3<f32>, found: vec4<f3
 }
 
 // Sums every thread's `sums` into `gi_sums[0]`; then thread 0 blends them
-// over what probe `entry` of the batch had and writes it to `gi_traced`.
-fn gi_finish(thread: u32, sums: array<vec3<f32>, 5>, entry: u32, near: bool, rays: u32, relit: bool) {
+// over what probe `entry` of the batch had and writes it to `gi_traced`,
+// after every thread has worked out a texel of its visibility from
+// `gi_rays` (`gi_visibility`), with where it's moved: from `moved`, where its
+// rays started, by what a trace found (`gi_relocate`).
+fn gi_finish(thread: u32, sums: array<vec3<f32>, 5>, entry: u32, near: bool, rays: u32, relit: bool,
+    moved: vec3<f32>) {
     gi_sums[thread] = sums;
     workgroupBarrier();
     for (var stride = GI_THREADS / 2u; stride > 0u; stride = stride / 2u) {
@@ -468,6 +608,14 @@ fn gi_finish(thread: u32, sums: array<vec3<f32>, 5>, entry: u32, near: bool, ray
         }
         workgroupBarrier();
     }
+    let place = 4u * bitcast<u32>(gi_batch[2u * entry].w);
+    if gi.visibility.x != 0u {
+        // Kept as the light is, unless it had none or the probe was left
+        // out (it takes its next update whole).
+        let had = light_probes[place + 2u].w > 0.5 && light_probes[place].w < 0.5;
+        let keep = select(0.0, select(gi.settings.x, gi.settings.w, near), had);
+        gi_visibility(thread, entry, place / 4u, keep, rays);
+    }
     if thread != 0u {
         return;
     }
@@ -475,7 +623,6 @@ fn gi_finish(thread: u32, sums: array<vec3<f32>, 5>, entry: u32, near: bool, ray
     // cosine lobe's share of each band over pi: 1, then 2/3, as
     // light_probe_sum.wgsl stores them.
     let scale = 4.0 * PI / f32(max(rays, 1u));
-    let place = 4u * bitcast<u32>(gi_batch[2u * entry].w);
     let old0 = light_probes[place];
     let was_invalid = old0.w > 0.5;
     let inside_threshold = select(GI_INSIDE_ENTER, GI_INSIDE_EXIT, was_invalid);
@@ -505,6 +652,14 @@ fn gi_finish(thread: u32, sums: array<vec3<f32>, 5>, entry: u32, near: bool, ray
     let adaptive_keep = mix(steady_keep, kept, change_blend);
     let keep = select(adaptive_keep, 0.0, was_invalid);
     let baked_inside = abs(old0.w - 1.0) < 0.5;
+    let visibility = gi.visibility.x != 0u;
+    if visibility {
+        var to = moved;
+        if !relit && gi.visibility.y != 0u {
+            to = gi_relocate(moved, rays, gi_batch[2u * entry + 1u].y).xyz;
+        }
+        gi_traced[GI_TRACED_ENTRIES * entry + 4u + PROBE_SEEN_MAP] = vec4<f32>(to, 0.0);
+    }
     for (var k = 0u; k < 4u; k++) {
         let band = select(2.0 / 3.0, 1.0, k == 0u);
         let fresh = gi_sums[0][k] * scale * band;
@@ -512,11 +667,68 @@ fn gi_finish(thread: u32, sums: array<vec3<f32>, 5>, entry: u32, near: bool, ray
         // The first's w: a probe baked inside a solid (1, R18.2) stays
         // so; otherwise 2 while its rays find it inside something. The
         // second's w marks it traced, so its sky light kept apart isn't
-        // added again (R18.3).
+        // added again (R18.3); the third's that its visibility is kept.
         let flag = select(select(0.0, 2.0, inside), 1.0, baked_inside);
-        let flags = select(select(0.0, 1.0, k == 1u), flag, k == 0u);
-        gi_traced[4u * entry + k] = vec4<f32>(mix(fresh, old.rgb, keep), flags);
+        let flags = select(select(select(0.0, 1.0, visibility), 1.0, k == 1u), flag, k == 0u);
+        gi_traced[GI_TRACED_ENTRIES * entry + k] = vec4<f32>(mix(fresh, old.rgb, keep), flags);
     }
+}
+
+// Works out texel `thread` of the visibility map of probe `entry` of the
+// batch (probe `index` of the light probes' buffer) from its `rays` in
+// `gi_rays`: the mean distance and mean squared distance they reached,
+// each weighted by how near its way is to the texel's (cos to the
+// `GI_SEEN_SHARPNESS`), blended over what it had (`keep` of it). Then
+// writes the map into `gi_traced`, two texels a vec4 (lighting.wgsl's
+// `probe_visibility`). Every thread of the workgroup calls it.
+fn gi_visibility(thread: u32, entry: u32, index: u32, keep: f32, rays: u32) {
+    let size = f32(PROBE_SEEN_SIZE);
+    let texel = vec2<f32>(f32(thread % PROBE_SEEN_SIZE), f32(thread / PROBE_SEEN_SIZE));
+    let way = probe_seen_way((texel + 0.5) / size);
+    var sums = vec3<f32>(0.0);
+    for (var i = 0u; i < min(rays, GI_MOST_RAYS); i++) {
+        let ray = gi_rays[i];
+        let weight = pow(max(dot(way, ray.xyz), 0.0), GI_SEEN_SHARPNESS);
+        sums += weight * vec3<f32>(ray.w, ray.w * ray.w, 1.0);
+    }
+    let first = gi.visibility.x + PROBE_SEEN_ENTRIES * index;
+    let pair = light_probes[first + thread / 2u];
+    let old = select(pair.xy, pair.zw, (thread & 1u) != 0u);
+    var fresh = old;
+    if sums.z > 1e-6 {
+        fresh = sums.xy / sums.z;
+    }
+    gi_seen[thread] = mix(fresh, old, keep);
+    workgroupBarrier();
+    if thread < PROBE_SEEN_MAP {
+        gi_traced[GI_TRACED_ENTRIES * entry + 4u + thread] =
+            vec4<f32>(gi_seen[2u * thread], gi_seen[2u * thread + 1u]);
+    }
+}
+
+// Traces probe `entry` of the batch's rays from `moved` off its grid point
+// (`probe`): its thread's share of them, their light summed (`gi_add`),
+// each's way and reach (`gi_rays`, `gi_hits`) and, if `keeps`, what it found
+// (`gi_cache` from `base`).
+fn gi_trace_rays(thread: u32, entry: u32, probe: vec3<f32>, moved: vec3<f32>, turn: f32, base: u32,
+    keeps: bool) -> array<vec3<f32>, 5> {
+    let origin = probe + moved;
+    let rays = gi.counts.y;
+    let cap = PROBE_SEES_SPACINGS * gi_batch[2u * entry + 1u].y;
+    var sums = array<vec3<f32>, 5>();
+    for (var i = thread; i < rays; i += GI_THREADS) {
+        let d = gi_direction(i, rays, turn);
+        var kept: vec4<u32>;
+        gi_add(&sums, d, gi_ray_light(origin, d, &kept));
+        if i < GI_MOST_RAYS {
+            gi_rays[i] = vec4<f32>(d, gi_reach(kept, cap));
+            gi_hits[i] = gi_hit_distance(kept);
+        }
+        if keeps {
+            gi_cache[base + 2u + i] = kept;
+        }
+    }
+    return sums;
 }
 
 @compute @workgroup_size(64)
@@ -530,25 +742,43 @@ fn cs_trace_probes(
     let entry = group.x;
     let probe = gi_batch[2u * entry];
     let slot = bitcast<u32>(gi_batch[2u * entry + 1u].x);
-    let origin = probe.xyz;
+    // Its rays start where they last moved it, turned as at its grid point
+    // (`gi_cache` is kept by that).
+    var moved = gi_moved(bitcast<u32>(probe.w));
     let rays = gi.counts.y;
-    let turn = gi_turn(origin);
+    let turn = gi_turn(probe.xyz);
     let base = slot * gi.relight.z;
     let keeps = slot != GI_NO_SLOT && base + 2u + rays <= arrayLength(&gi_cache);
-    var sums = array<vec3<f32>, 5>();
-    for (var i = thread; i < rays; i += GI_THREADS) {
-        let d = gi_direction(i, rays, turn);
-        var kept: vec4<u32>;
-        gi_add(&sums, d, gi_ray_light(origin, d, &kept));
-        if keeps {
-            gi_cache[base + 2u + i] = kept;
+    var sums = gi_trace_rays(thread, entry, probe.xyz, moved, turn, base, keeps);
+    if gi.visibility.x != 0u && gi.visibility.y != 0u {
+        // Found inside something and moved out within reach: traced again
+        // from there at once, so it lights what's round it from this
+        // update on instead of its next trace's (a second or more later).
+        if thread == 0u {
+            atomicStore(&gi_backs, 0u);
+        }
+        workgroupBarrier();
+        atomicAdd(&gi_backs, u32(sums[4].x));
+        workgroupBarrier();
+        if thread == 0u {
+            var again = vec4<f32>(0.0);
+            if f32(atomicLoad(&gi_backs)) > GI_INSIDE_ENTER * f32(max(rays, 1u)) {
+                again = gi_relocate(moved, rays, gi_batch[2u * entry + 1u].y);
+            }
+            gi_again = again;
+        }
+        let again = workgroupUniformLoad(&gi_again);
+        if again.w > 0.5 {
+            moved = again.xyz;
+            sums = gi_trace_rays(thread, entry, probe.xyz, moved, turn, base, keeps);
         }
     }
     if keeps && thread == 0u {
-        gi_cache[base] = vec4<u32>(bitcast<vec3<u32>>(origin), gi.counts.z);
-        gi_cache[base + 1u] = vec4<u32>(bitcast<u32>(turn), 1u, 0u, 0u);
+        gi_cache[base] = vec4<u32>(bitcast<vec3<u32>>(probe.xyz), gi.counts.z);
+        gi_cache[base + 1u] = vec4<u32>(bitcast<u32>(turn), 1u, pack2x16float(moved.xy),
+            pack2x16float(vec2<f32>(moved.z, 0.0)));
     }
-    gi_finish(thread, sums, entry, entry < gi.counts.w, rays, false);
+    gi_finish(thread, sums, entry, entry < gi.counts.w, rays, false, moved);
 }
 
 @compute @workgroup_size(64)
@@ -581,17 +811,32 @@ fn cs_relight_probes(
         if thread == 0u {
             let place = 4u * bitcast<u32>(probe.w);
             for (var k = 0u; k < 4u; k++) {
-                gi_traced[4u * entry + k] = light_probes[place + k];
+                gi_traced[GI_TRACED_ENTRIES * entry + k] = light_probes[place + k];
+            }
+            if gi.visibility.x != 0u {
+                let first = gi.visibility.x + PROBE_SEEN_ENTRIES * (place / 4u);
+                for (var k = 0u; k < PROBE_SEEN_ENTRIES; k++) {
+                    gi_traced[GI_TRACED_ENTRIES * entry + 4u + k] = light_probes[first + k];
+                }
             }
         }
         return;
     }
     let header = gi_cache[base];
-    let turn = bitcast<f32>(gi_cache[base + 1u].x);
+    let more = gi_cache[base + 1u];
+    let turn = bitcast<f32>(more.x);
+    // Its rays' hits are where they were from where they started.
+    let moved = vec3<f32>(unpack2x16float(more.z), unpack2x16float(more.w).x);
+    let start = origin + moved;
+    let cap = PROBE_SEES_SPACINGS * gi_batch[2u * entry + 1u].y;
     var sums = array<vec3<f32>, 5>();
     for (var i = thread; i < rays; i += GI_THREADS) {
         let d = gi_direction(i, rays, turn);
-        gi_add(&sums, d, gi_kept_light(origin, d, gi_cache[base + 2u + i], header.w));
+        let kept = gi_cache[base + 2u + i];
+        gi_add(&sums, d, gi_kept_light(start, d, kept, header.w));
+        if i < GI_MOST_RAYS {
+            gi_rays[i] = vec4<f32>(d, gi_reach(kept, cap));
+        }
     }
-    gi_finish(thread, sums, entry, group.x < gi.relight.y, rays, true);
+    gi_finish(thread, sums, entry, group.x < gi.relight.y, rays, true, gi_moved(bitcast<u32>(probe.w)));
 }

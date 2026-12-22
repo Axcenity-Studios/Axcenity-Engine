@@ -5,6 +5,7 @@
 //! `axcenity_render_types::GraphicsSettings`.
 
 mod camera;
+pub mod clusters;
 mod dynamic_resolution;
 mod graphics;
 

@@ -67,7 +67,7 @@ Total: **M–L** (about seven PRs, two of them small).
 
 ## AXP2: native Android runtime and deployment (outline)
 
-**Scope.** `crates/player-android` (a `cdylib` with `android_main`, NativeActivity per Milestone 20, D3), reading `game.axgame` from the APK's assets through `AssetManager` into AXP1's bytes path; folders from the activity; suspend/resume (pause scripts, physics and audio, autosave); touch controls and `TouchEnabled` (Milestone 20 Phases 82–83); soft keyboard through JNI; a developer script that builds, packs, installs and runs a game over adb and streams its log; arm64 devices plus the x86_64 emulator. Vulkan 1.1 only (D4).
+**Scope.** `crates/player-mobile` (built as a `cdylib` with `android_main` for Android, NativeActivity per Milestone 20, D3; the same crate hosts iOS in AXP6; first called `player-android`), reading `game.axgame` from the APK's assets through `AssetManager` into AXP1's bytes path; folders from the activity; suspend/resume (pause scripts, physics and audio, autosave); touch controls and `TouchEnabled` (Milestone 20 Phases 82–83); soft keyboard through JNI; a developer script that builds, packs, installs and runs a game over adb and streams its log; arm64 devices plus the x86_64 emulator. Vulkan 1.1 only (D4).
 
 **Acceptance criteria.**
 - `part`, `character` and the Third Person template start on the reference Android phone and on the emulator, and every sample with game tests passes its tests on the phone (`axcenity-test` built for Android, run over adb).

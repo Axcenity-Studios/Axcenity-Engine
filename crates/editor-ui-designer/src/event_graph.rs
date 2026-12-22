@@ -14,6 +14,7 @@
 //! `Activated`, so the graph can be tried without Play. It starts again
 //! when the graph changes.
 
+use axcenity_locale::tr;
 use std::collections::BTreeMap;
 
 use axcenity_blocks::node_graph::NodeGraph;
@@ -199,15 +200,15 @@ impl UiDesigner {
         let mut tab = self.tab;
         let icon = |icon| (!narrow).then_some(icon);
         let graph_name = if width < 400.0 {
-            "Graph"
+            tr("Graph")
         } else {
-            "Event Graph"
+            tr("Event Graph")
         };
         let options = [
-            (DesignerTab::Design, icon(icons::LAYOUT), "Design"),
+            (DesignerTab::Design, icon(icons::LAYOUT), tr("Design")),
             (DesignerTab::EventGraph, icon(icons::GRAPH), graph_name),
-            (DesignerTab::Strings, icon(icons::TRANSLATE), "Strings"),
-            (DesignerTab::Pages, icon(icons::SLIDESHOW), "Pages"),
+            (DesignerTab::Strings, icon(icons::TRANSLATE), tr("Strings")),
+            (DesignerTab::Pages, icon(icons::SLIDESHOW), tr("Pages")),
         ];
         if width < 400.0 {
             // Two halves, which wrap onto their own rows if they must.
@@ -228,15 +229,17 @@ impl UiDesigner {
         let (icon, label, tip) = if live {
             (
                 icons::STOP,
-                "Stop Preview",
-                "Back to designing. Nothing the preview did is kept.",
+                tr("Stop Preview"),
+                tr("Back to designing. Nothing the preview did is kept."),
             )
         } else {
             (
                 icons::PLAY,
-                "Live Preview",
-                "Runs this Screen's Event Graph on a copy of the world: click its \
+                tr("Live Preview"),
+                tr(
+                    "Runs this Screen's Event Graph on a copy of the world: click its \
                  buttons on the artboard to try it, without Play",
+                ),
             )
         };
         // Narrow, it's its icon alone (its name is in the tooltip).
@@ -362,7 +365,7 @@ impl UiDesigner {
         actions: &mut Vec<DesignerAction>,
     ) {
         let Some(pane) = pane else {
-            ui.weak("Open a project to give this Screen an Event Graph.");
+            ui.weak(tr("Open a project to give this Screen an Event Graph."));
             return;
         };
         if let Some(who) = pane.locked_by {
@@ -448,7 +451,7 @@ impl UiDesigner {
         ui.separator();
         if errors.is_empty() {
             ui.label(
-                egui::RichText::new(theme::with_icon(icons::CHECK_CIRCLE, "Ready to run"))
+                egui::RichText::new(theme::with_icon(icons::CHECK_CIRCLE, tr("Ready to run")))
                     .color(palette.success),
             );
         } else {
@@ -482,11 +485,12 @@ impl UiDesigner {
         }
         ui.separator();
         ui.horizontal(|ui| {
-            ui.strong("Lua");
-            ui.toggle_value(&mut self.show_lua, "View").on_hover_text(
-                "The ClientScript this graph becomes, under the Screen. It's made \
+            ui.strong(tr("Lua"));
+            ui.toggle_value(&mut self.show_lua, tr("View"))
+                .on_hover_text(tr(
+                    "The ClientScript this graph becomes, under the Screen. It's made \
                      again each time the graph is saved, so it can't be edited here.",
-            );
+                ));
         });
         if self.show_lua {
             match compiled {
@@ -499,7 +503,7 @@ impl UiDesigner {
                     );
                 }
                 None => {
-                    ui.weak("Fix the problems above to see its Lua.");
+                    ui.weak(tr("Fix the problems above to see its Lua."));
                 }
             }
         }

@@ -23,6 +23,7 @@ flowchart BT
   br[blocks-runtime]
 
   render --> rt & platform
+  assets --> rt
   anim --> core & assets
   audio --> core & assets
   physics --> core & assets

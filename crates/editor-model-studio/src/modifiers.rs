@@ -5,6 +5,7 @@
 //! The modifiers themselves are `mesh_edit`'s; Generate LODs is in the
 //! Levels of detail fold (`lods.rs`).
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_mesh_edit::{Axis, MAX_COPIES, MAX_LEVELS, Modifier, ModifierKind, Purpose};
 use eframe::egui;
 
@@ -46,11 +47,11 @@ impl StudioDoc {
             .model
             .objects
             .get(self.active)
-            .ok_or("No object to apply it to")?;
-        let mesh = object.mesh.as_ref().ok_or("A group has no mesh")?;
-        let modifier = object.modifiers.get(index).ok_or("No such modifier")?;
+            .ok_or(tr("No object to apply it to"))?;
+        let mesh = object.mesh.as_ref().ok_or(tr("A group has no mesh"))?;
+        let modifier = object.modifiers.get(index).ok_or(tr("No such modifier"))?;
         let baked = modifier.kind.run(mesh, Purpose::Viewport)?;
-        let label = format!("Apply {}", modifier.kind.label());
+        let label = tr_args("Apply {modifier}", &[("modifier", &modifier.kind.label())]);
         let before = self.snapshot();
         let object = &mut self.model.objects[self.active];
         object.mesh = Some(baked);
@@ -71,12 +72,12 @@ pub(super) fn panel(
     editable: bool,
     notices: &mut Vec<String>,
 ) {
-    widgets::section_label(ui, "Modifiers");
+    widgets::section_label(ui, tr("Modifiers"));
     let Some(object) = doc.model.objects.get(doc.active) else {
         return;
     };
     if object.mesh.is_none() {
-        ui.weak("Pick an object with a mesh.");
+        ui.weak(tr("Pick an object with a mesh."));
         return;
     }
     let palette = theme::palette(ui.ctx());
@@ -84,15 +85,20 @@ pub(super) fn panel(
     let mut change: Option<String> = None;
     let mut apply = None;
     ui.add_enabled_ui(editable, |ui| {
-        axcenity_editor_kit::widgets::menu_button(ui, Some(icons::PLUS), "Add Modifier", |ui| {
-            for kind in ModifierKind::defaults() {
-                if ui.button(kind.label()).on_hover_text(tip(&kind)).clicked() {
-                    change = Some(format!("Add {}", kind.label()));
-                    stack.push(Modifier::new(kind));
-                    ui.close();
+        axcenity_editor_kit::widgets::menu_button(
+            ui,
+            Some(icons::PLUS),
+            tr("Add Modifier"),
+            |ui| {
+                for kind in ModifierKind::defaults() {
+                    if ui.button(kind.label()).on_hover_text(tip(&kind)).clicked() {
+                        change = Some(tr_args("Add {modifier}", &[("modifier", &kind.label())]));
+                        stack.push(Modifier::new(kind));
+                        ui.close();
+                    }
                 }
-            }
-        });
+            },
+        );
         let count = stack.len();
         let mut swap = None;
         let mut remove = None;
@@ -102,38 +108,45 @@ pub(super) fn panel(
                     ui.set_width(ui.available_width());
                     responsive::toolbar(ui, |ui| {
                         let (icon, tip) = if modifier.show {
-                            (icons::EYE, "Shown in the view and the saved model")
+                            (icons::EYE, tr("Shown in the view and the saved model"))
                         } else {
-                            (icons::EYE_SLASH, "Hidden from the view and the saved model")
+                            (
+                                icons::EYE_SLASH,
+                                tr("Hidden from the view and the saved model"),
+                            )
                         };
                         if widgets::icon_button(ui, icon, tip, modifier.show).clicked() {
                             modifier.show = !modifier.show;
-                            let verb = if modifier.show { "Show" } else { "Hide" };
+                            let verb = if modifier.show {
+                                tr("Show")
+                            } else {
+                                tr("Hide")
+                            };
                             change = Some(format!("{verb} {}", modifier.kind.label()));
                         }
                         ui.strong(modifier.kind.label());
                         if ui
                             .add_enabled(index > 0, egui::Button::new(icons::ARROW_UP))
-                            .on_hover_text("Move up")
+                            .on_hover_text(tr("Move up"))
                             .clicked()
                         {
                             swap = Some(index - 1);
                         }
                         if ui
                             .add_enabled(index + 1 < count, egui::Button::new(icons::ARROW_DOWN))
-                            .on_hover_text("Move down")
+                            .on_hover_text(tr("Move down"))
                             .clicked()
                         {
                             swap = Some(index);
                         }
                         if ui
                             .button(icons::CHECK)
-                            .on_hover_text("Apply: bake it into the mesh")
+                            .on_hover_text(tr("Apply: bake it into the mesh"))
                             .clicked()
                         {
                             apply = Some(index);
                         }
-                        if ui.button(icons::X).on_hover_text("Remove").clicked() {
+                        if ui.button(icons::X).on_hover_text(tr("Remove")).clicked() {
                             remove = Some(index);
                         }
                     });
@@ -141,17 +154,23 @@ pub(super) fn panel(
                         ui.colored_label(palette.warning, why);
                     }
                     if settings_ui(ui, &mut modifier.kind) {
-                        change = Some(format!("Change {}", modifier.kind.label()));
+                        change = Some(tr_args(
+                            "Change {modifier}",
+                            &[("modifier", &modifier.kind.label())],
+                        ));
                     }
                 });
             });
         }
         if let Some(upper) = swap {
             stack.swap(upper, upper + 1);
-            change = Some("Reorder Modifiers".to_owned());
+            change = Some(tr("Reorder Modifiers").to_owned());
         }
         if let Some(index) = remove {
-            change = Some(format!("Remove {}", stack[index].kind.label()));
+            change = Some(tr_args(
+                "Remove {modifier}",
+                &[("modifier", &stack[index].kind.label())],
+            ));
             stack.remove(index);
         }
     });
@@ -160,7 +179,7 @@ pub(super) fn panel(
     } else if let Some(index) = apply
         && let Err(why) = doc.apply_modifier(index)
     {
-        notices.push(format!("Could not apply it: {why}"));
+        notices.push(tr_args("Could not apply it: {why}", &[("why", &why)]));
     }
     // A drag or a typed number goes on changing the same step.
     let busy = ui.ctx().dragged_id().is_some() || ui.ctx().memory(|m| m.focused().is_some());
@@ -174,7 +193,7 @@ fn length(ui: &mut egui::Ui, value: &mut f32, min: f32) -> bool {
         egui::DragValue::new(value)
             .speed(0.01)
             .range(min..=10_000.0)
-            .suffix(" units"),
+            .suffix(tr(" units")),
     )
     .changed()
 }
@@ -189,36 +208,36 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, kind: &mut ModifierKind) -> bool {
             merge,
             merge_distance,
         } => {
-            ui.label("Axis");
+            ui.label(tr("Axis"));
             ui.horizontal(|ui| {
                 for option in Axis::ALL {
                     changed |= ui.radio_value(axis, option, option.label()).changed();
                 }
             });
             ui.end_row();
-            ui.label("Clipping");
+            ui.label(tr("Clipping"));
             changed |= ui
                 .checkbox(clip, "")
-                .on_hover_text("Keep vertices from crossing the mirror in Edit mode")
+                .on_hover_text(tr("Keep vertices from crossing the mirror in Edit mode"))
                 .changed();
             ui.end_row();
-            ui.label("Merge");
+            ui.label(tr("Merge"));
             changed |= ui.checkbox(merge, "").changed();
             ui.end_row();
-            ui.label("Distance");
+            ui.label(tr("Distance"));
             changed |= length(ui, merge_distance, 0.0);
             ui.end_row();
         }
         ModifierKind::Subdivision { viewport, export } => {
-            ui.label("Viewport levels");
+            ui.label(tr("Viewport levels"));
             changed |= ui
                 .add(egui::DragValue::new(viewport).range(0..=MAX_LEVELS))
                 .changed();
             ui.end_row();
-            ui.label("Export levels");
+            ui.label(tr("Export levels"));
             changed |= ui
                 .add(egui::DragValue::new(export).range(0..=MAX_LEVELS))
-                .on_hover_text("The levels the saved model has")
+                .on_hover_text(tr("The levels the saved model has"))
                 .changed();
             ui.end_row();
         }
@@ -228,33 +247,33 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, kind: &mut ModifierKind) -> bool {
             merge,
             merge_distance,
         } => {
-            ui.label("Count");
+            ui.label(tr("Count"));
             changed |= ui
                 .add(egui::DragValue::new(count).range(1..=MAX_COPIES))
                 .changed();
             ui.end_row();
-            ui.label("Offset");
+            ui.label(tr("Offset"));
             ui.horizontal(|ui| {
                 for value in offset.iter_mut() {
                     changed |= ui
                         .add(egui::DragValue::new(value).speed(0.01))
-                        .on_hover_text("In the mesh's own sizes: 1 puts copies side by side")
+                        .on_hover_text(tr("In the mesh's own sizes: 1 puts copies side by side"))
                         .changed();
                 }
             });
             ui.end_row();
-            ui.label("Merge");
+            ui.label(tr("Merge"));
             changed |= ui.checkbox(merge, "").changed();
             ui.end_row();
-            ui.label("Distance");
+            ui.label(tr("Distance"));
             changed |= length(ui, merge_distance, 0.0);
             ui.end_row();
         }
         ModifierKind::Solidify { thickness, offset } => {
-            ui.label("Thickness");
+            ui.label(tr("Thickness"));
             changed |= length(ui, thickness, -10_000.0);
             ui.end_row();
-            ui.label("Offset");
+            ui.label(tr("Offset"));
             changed |= ui.add(egui::Slider::new(offset, -1.0..=1.0)).changed();
             ui.end_row();
         }
@@ -263,31 +282,31 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, kind: &mut ModifierKind) -> bool {
             segments,
             angle,
         } => {
-            ui.label("Width");
+            ui.label(tr("Width"));
             changed |= length(ui, width, 0.0);
             ui.end_row();
-            ui.label("Segments");
+            ui.label(tr("Segments"));
             changed |= ui
                 .add(egui::DragValue::new(segments).range(1..=64))
                 .changed();
             ui.end_row();
-            ui.label("Angle");
+            ui.label(tr("Angle"));
             changed |= ui
                 .add(egui::Slider::new(angle, 0.0..=180.0).suffix("°"))
-                .on_hover_text("Edges sharper than this are beveled")
+                .on_hover_text(tr("Edges sharper than this are beveled"))
                 .changed();
             ui.end_row();
         }
         ModifierKind::Decimate { ratio } => {
-            ui.label("Ratio");
+            ui.label(tr("Ratio"));
             changed |= ui
                 .add(egui::Slider::new(ratio, 0.01..=1.0))
-                .on_hover_text("The share of triangles kept")
+                .on_hover_text(tr("The share of triangles kept"))
                 .changed();
             ui.end_row();
         }
         ModifierKind::Triangulate => {
-            ui.weak("Every face cut into triangles.");
+            ui.weak(tr("Every face cut into triangles."));
             ui.end_row();
         }
     });
@@ -299,15 +318,17 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, kind: &mut ModifierKind) -> bool {
 fn tip(kind: &ModifierKind) -> &'static str {
     match kind {
         ModifierKind::Mirror { .. } => {
-            "A reflected copy across the object's middle: model one half, get both"
+            tr("A reflected copy across the object's middle: model one half, get both")
         }
         ModifierKind::Subdivision { .. } => {
-            "Smooths the shape by splitting every face, so a few faces make a round surface"
+            tr("Smooths the shape by splitting every face, so a few faces make a round surface")
         }
-        ModifierKind::Array { .. } => "Copies in a row: fences, stairs, chains",
-        ModifierKind::Solidify { .. } => "Gives a flat surface thickness",
-        ModifierKind::Bevel { .. } => "Rounds the sharp edges a little, so they catch the light",
-        ModifierKind::Decimate { .. } => "Fewer triangles, for a lighter model",
-        ModifierKind::Triangulate => "Cuts every face into triangles, as the game draws them",
+        ModifierKind::Array { .. } => tr("Copies in a row: fences, stairs, chains"),
+        ModifierKind::Solidify { .. } => tr("Gives a flat surface thickness"),
+        ModifierKind::Bevel { .. } => {
+            tr("Rounds the sharp edges a little, so they catch the light")
+        }
+        ModifierKind::Decimate { .. } => tr("Fewer triangles, for a lighter model"),
+        ModifierKind::Triangulate => tr("Cuts every face into triangles, as the game draws them"),
     }
 }

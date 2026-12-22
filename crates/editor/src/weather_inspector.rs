@@ -12,6 +12,7 @@
 //! - Manual Interior / Exterior surface mask paint brush (`Interior`,
 //!   `Exterior`, `Erase`) with viewport overlay & raycast painting.
 
+use axcenity_locale::{tr, tr_args};
 use std::path::{Path, PathBuf};
 
 use axcenity_core::weather::WEATHER_PRESETS;
@@ -279,7 +280,7 @@ pub fn show(
 
     ui.add_space(theme::space::M);
     egui::CollapsingHeader::new(
-        egui::RichText::new(theme::with_icon(icons::CLOUD_RAIN, "Weather & Surface Detection"))
+        egui::RichText::new(theme::with_icon(icons::CLOUD_RAIN, tr("Weather & Surface Detection")))
             .family(theme::heading_family())
             .color(palette.text_strong),
     )
@@ -290,8 +291,8 @@ pub fn show(
         ui.horizontal(|ui| {
             let mut on = enabled;
             if ui
-                .checkbox(&mut on, "Weather Enabled")
-                .on_hover_text("Quickly enable or disable precipitation and weathered surfaces")
+                .checkbox(&mut on, tr("Weather Enabled"))
+                .on_hover_text(tr("Quickly enable or disable precipitation and weathered surfaces"))
                 .changed()
             {
                 action = Some(WeatherInspectorAction::ToggleEnabled(on));
@@ -299,8 +300,8 @@ pub fn show(
             if show_select_button && weather_id.is_some() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .small_button("Inspect")
-                        .on_hover_text("Select Lighting/Weather to inspect all properties")
+                        .small_button(tr("Inspect"))
+                        .on_hover_text(tr("Select Lighting/Weather to inspect all properties"))
                         .clicked()
                     {
                         action = Some(WeatherInspectorAction::SelectWeather);
@@ -312,12 +313,12 @@ pub fn show(
         // Quick precipitation type swap.
         ui.add_space(theme::space::XS);
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("Particles:").color(palette.text_weak));
+            ui.label(egui::RichText::new(tr("Particles:")).color(palette.text_weak));
             for (label, value) in [
-                ("None", "None"),
-                ("Rain", "Rain"),
-                ("Snow", "Snow"),
-                ("Sleet", "Sleet"),
+                (tr("None"), "None"),
+                (tr("Rain"), "Rain"),
+                (tr("Snow"), "Snow"),
+                (tr("Sleet"), "Sleet"),
             ] {
                 let active = enabled && precip == value;
                 if ui.selectable_label(active, label).clicked() {
@@ -330,7 +331,7 @@ pub fn show(
         if weather.is_some() {
             let mut int_val = intensity;
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Intensity").color(palette.text_weak));
+                ui.label(egui::RichText::new(tr("Intensity")).color(palette.text_weak));
                 if ui
                     .add(
                         egui::Slider::new(&mut int_val, 0.0..=1.0)
@@ -338,12 +339,12 @@ pub fn show(
                     )
                     .changed()
                 {
-                    action = Some(WeatherInspectorAction::SetNumber("Intensity", int_val));
+                    action = Some(WeatherInspectorAction::SetNumber(tr("Intensity"), int_val));
                 }
             });
             let mut thick_val = snow_thickness;
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Snow Depth").color(palette.text_weak));
+                ui.label(egui::RichText::new(tr("Snow Depth")).color(palette.text_weak));
                 if ui
                     .add(
                         egui::Slider::new(&mut thick_val, 0.0..=2.0)
@@ -360,7 +361,7 @@ pub fn show(
         // Quick presets grid.
         ui.add_space(theme::space::XS);
         ui.label(
-            egui::RichText::new("Presets")
+            egui::RichText::new(tr("Presets"))
                 .size(theme::type_scale::SMALL)
                 .color(palette.text_weak),
         );
@@ -387,9 +388,9 @@ pub fn show(
         ui.horizontal_wrapped(|ui| {
             let mut occ = occlusion;
             if ui
-                .checkbox(&mut occ, "Roof Occlusion")
+                .checkbox(&mut occ, tr("Roof Occlusion"))
                 .on_hover_text(
-                    "Auto-detect exposed exterior surfaces via sky raycasts and stop rain/snow under roofs",
+                    tr("Auto-detect exposed exterior surfaces via sky raycasts and stop rain/snow under roofs"),
                 )
                 .changed()
             {
@@ -397,8 +398,8 @@ pub fn show(
             }
             let mut fp = footprints;
             if ui
-                .checkbox(&mut fp, "Snow Footprints")
-                .on_hover_text("Stamp dynamic trails and footprints into snow as characters move")
+                .checkbox(&mut fp, tr("Snow Footprints"))
+                .on_hover_text(tr("Stamp dynamic trails and footprints into snow as characters move"))
                 .changed()
             {
                 action = Some(WeatherInspectorAction::SetBool("FootprintsEnabled", fp));
@@ -407,7 +408,7 @@ pub fn show(
 
         ui.add_space(theme::space::XS);
         ui.label(
-            egui::RichText::new("Surface Mask Paint Tool")
+            egui::RichText::new(tr("Surface Mask Paint Tool"))
                 .size(theme::type_scale::SMALL)
                 .color(palette.text_weak),
         );
@@ -415,18 +416,18 @@ pub fn show(
             for (mode, label, tip) in [
                 (
                     MaskBrushMode::Interior,
-                    "Paint Interior",
-                    "Click/drag in Scene View: the objects under the brush stay dry and snow-free (the ground takes interior cells)",
+                    tr("Paint Interior"),
+                    tr("Click/drag in Scene View: the objects under the brush stay dry and snow-free (the ground takes interior cells)"),
                 ),
                 (
                     MaskBrushMode::Exterior,
-                    "Paint Exterior",
-                    "Click/drag in Scene View: the objects under the brush get rain and snow even under a roof (the ground takes exterior cells)",
+                    tr("Paint Exterior"),
+                    tr("Click/drag in Scene View: the objects under the brush get rain and snow even under a roof (the ground takes exterior cells)"),
                 ),
                 (
                     MaskBrushMode::Erase,
-                    "Erase (Auto)",
-                    "Click/drag in Scene View: the objects and ground cells under the brush go back to automatic sky detection",
+                    tr("Erase (Auto)"),
+                    tr("Click/drag in Scene View: the objects and ground cells under the brush go back to automatic sky detection"),
                 ),
             ] {
                 let selected = state.brush.mode == mode;
@@ -444,7 +445,7 @@ pub fn show(
         };
         if state.brush.is_active() || mask_count > 0 {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Brush").color(palette.text_weak));
+                ui.label(egui::RichText::new(tr("Brush")).color(palette.text_weak));
                 ui.add(
                     egui::Slider::new(&mut state.brush.radius, 1.0..=16.0)
                         .suffix(" st")
@@ -452,17 +453,17 @@ pub fn show(
                 );
             });
             ui.horizontal(|ui| {
-                ui.checkbox(&mut state.brush.show_overlay, "Show Mask");
+                ui.checkbox(&mut state.brush.show_overlay, tr("Show Mask"));
                 if mask_count > 0 || object_count > 0 {
                     ui.label(
-                        egui::RichText::new(format!("{mask_count} cells, {object_count} objects"))
+                        egui::RichText::new(tr_args("{mask_count} cells, {object_count} objects", &[("mask_count", &mask_count), ("object_count", &object_count)]))
                             .size(theme::type_scale::SMALL)
                             .color(palette.text_weak),
                     );
                     if ui
-                        .small_button("Clear")
+                        .small_button(tr("Clear"))
                         .on_hover_text(
-                            "Set every painted object and ground cell back to automatic sky detection",
+                            tr("Set every painted object and ground cell back to automatic sky detection"),
                         )
                         .clicked()
                     {
@@ -476,20 +477,20 @@ pub fn show(
         ui.add_space(theme::space::S);
         ui.separator();
         ui.label(
-            egui::RichText::new("Custom Profiles")
+            egui::RichText::new(tr("Custom Profiles"))
                 .size(theme::type_scale::SMALL)
                 .color(palette.text_weak),
         );
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut state.new_profile_name)
-                    .hint_text("Profile name…")
+                    .hint_text(tr("Profile name…"))
                     .desired_width((ui.available_width() - 62.0).max(80.0)),
             );
             let can_save = !state.new_profile_name.trim().is_empty();
             if ui
-                .add_enabled(can_save, egui::Button::new("Save"))
-                .on_hover_text("Save current weather and wind settings as a reusable profile")
+                .add_enabled(can_save, egui::Button::new(tr("Save")))
+                .on_hover_text(tr("Save current weather and wind settings as a reusable profile"))
                 .clicked()
             {
                 let name = state.new_profile_name.trim().to_owned();
@@ -503,14 +504,14 @@ pub fn show(
             ui.horizontal(|ui| {
                 if ui
                     .small_button(&profile.name)
-                    .on_hover_text("Apply this custom weather profile")
+                    .on_hover_text(tr("Apply this custom weather profile"))
                     .clicked()
                 {
                     action = Some(WeatherInspectorAction::ApplyProfile(profile.clone()));
                 }
                 if ui
                     .small_button("×")
-                    .on_hover_text("Delete custom profile")
+                    .on_hover_text(tr("Delete custom profile"))
                     .clicked()
                 {
                     delete_index = Some(idx);
@@ -946,7 +947,7 @@ pub fn viewport_paint_and_overlay(
                 .map(|instance| instance.name().to_owned())
                 .unwrap_or_default()
         }
-        None => "Ground cells".to_owned(),
+        None => tr("Ground cells").to_owned(),
     };
     painter.text(
         pointer + egui::vec2(14.0, 14.0),

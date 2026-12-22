@@ -45,7 +45,6 @@ parking_lot = { version = "0.12", features = ["arc_lock"] }
 parry3d = { version = "0.31", default-features = false, features = ["alloc", "parallel", "required-features", "std"] }
 rapier3d = { path = "../../vendor/rapier3d", features = ["parallel"] }
 read-fonts = { version = "0.41", default-features = false, features = ["experimental_font_api", "std"] }
-regex = { version = "1" }
 regex-automata = { version = "0.4" }
 regex-syntax = { version = "0.8" }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }

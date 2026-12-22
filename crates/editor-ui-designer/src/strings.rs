@@ -6,6 +6,7 @@
 //! as `strings.json`.
 
 use axcenity_core::{ClassName, InstanceId, StringTable, Value};
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::{DesignerAction, DesignerScene, UiDesigner};
@@ -41,13 +42,13 @@ impl UiDesigner {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_enabled_ui(scene.editing, |ui| {
-                    ui.weak(
+                    ui.weak(tr(
                         "Text in each language. A label or button whose Key names an entry \
                          shows it in the language picked above (the first when the game \
                          starts), or its own Text when there's none. Saved as strings.json.",
-                    );
+                    ));
                     ui.add_space(4.0);
-                    widgets::section_label(ui, "Languages");
+                    widgets::section_label(ui, tr("Languages"));
                     responsive::toolbar(ui, |ui| {
                         for language in &table.languages {
                             responsive::room_for(ui, 120.0);
@@ -70,7 +71,7 @@ impl UiDesigner {
                     responsive::toolbar(ui, |ui| {
                         let typed = ui.add(
                             egui::TextEdit::singleline(&mut self.new_language)
-                                .hint_text("Language, e.g. English")
+                                .hint_text(tr("Language, e.g. English"))
                                 .desired_width(160.0),
                         );
                         let entered = typed.lost_focus()
@@ -79,7 +80,7 @@ impl UiDesigner {
                             .filter(|language| !table.has_language(language));
                         let add = ui.add_enabled(
                             language.is_some(),
-                            egui::Button::new(theme::with_icon(icons::PLUS, "Add language")),
+                            egui::Button::new(theme::with_icon(icons::PLUS, tr("Add language"))),
                         );
                         if let Some(language) = language
                             && (add.clicked() || entered)
@@ -92,11 +93,11 @@ impl UiDesigner {
                         }
                     });
                     ui.add_space(6.0);
-                    widgets::section_label(ui, "Keys");
+                    widgets::section_label(ui, tr("Keys"));
                     responsive::toolbar(ui, |ui| {
                         let typed = ui.add(
                             egui::TextEdit::singleline(&mut self.new_key)
-                                .hint_text("Key, such as menu.play")
+                                .hint_text(tr("Key, such as menu.play"))
                                 .desired_width(160.0),
                         );
                         let entered = typed.lost_focus()
@@ -105,7 +106,7 @@ impl UiDesigner {
                             trimmed(&self.new_key).filter(|key| !table.entries.contains_key(key));
                         let add = ui.add_enabled(
                             key.is_some(),
-                            egui::Button::new(theme::with_icon(icons::PLUS, "Add key")),
+                            egui::Button::new(theme::with_icon(icons::PLUS, tr("Add key"))),
                         );
                         if let Some(key) = key
                             && (add.clicked() || entered)
@@ -117,7 +118,7 @@ impl UiDesigner {
                         }
                     });
                     if table.languages.is_empty() && !table.entries.is_empty() {
-                        ui.weak("Add a language to type each key's text in it.");
+                        ui.weak(tr("Add a language to type each key's text in it."));
                     }
                     for (key, values) in &table.entries {
                         ui.add_space(4.0);
@@ -125,9 +126,9 @@ impl UiDesigner {
                             ui.strong(key);
                             if ui
                                 .small_button(icons::TRASH)
-                                .on_hover_text(
+                                .on_hover_text(tr(
                                     "Delete this key. Elements bound to it show their own Text.",
-                                )
+                                ))
                                 .clicked()
                             {
                                 let mut edited = (**table).clone();
@@ -182,7 +183,7 @@ pub(super) fn language_picker(
     let active = scene.world.language();
     responsive::room_for(ui, 170.0);
     ui.label(icons::TRANSLATE)
-        .on_hover_text("The language bound text is shown in");
+        .on_hover_text(tr("The language bound text is shown in"));
     egui::ComboBox::from_id_salt("ui designer language")
         .width(120.0)
         .selected_text(active)
@@ -215,15 +216,23 @@ pub(super) fn text_key_row(
         .unwrap_or("")
         .to_owned();
     let table = scene.world.strings();
-    ui.label("Key")
-        .on_hover_text("A key from the Strings tab: its text in the shown language replaces Text");
+    ui.label(tr("Key")).on_hover_text(tr(
+        "A key from the Strings tab: its text in the shown language replaces Text",
+    ));
     ui.vertical(|ui| {
         let mut picked = None;
         egui::ComboBox::from_id_salt(("ui designer text key", id))
             .width(ui.available_width().min(200.0))
-            .selected_text(if current.is_empty() { "None" } else { &current })
+            .selected_text(if current.is_empty() {
+                tr("None")
+            } else {
+                &current
+            })
             .show_ui(ui, |ui| {
-                if ui.selectable_label(current.is_empty(), "None").clicked() {
+                if ui
+                    .selectable_label(current.is_empty(), tr("None"))
+                    .clicked()
+                {
                     picked = Some(String::new());
                 }
                 for key in table.entries.keys() {
@@ -243,13 +252,13 @@ pub(super) fn text_key_row(
             let note = match scene.world.translate(&current) {
                 Some(_) => format!("Shows its {language} text"),
                 None if !table.entries.contains_key(&current) => {
-                    "Not in the string table: shows Text".to_owned()
+                    tr("Not in the string table: shows Text").to_owned()
                 }
                 None => format!("No {language} text yet: shows Text"),
             };
             ui.weak(note);
         } else if table.entries.is_empty() {
-            ui.weak("Add keys in the Strings tab");
+            ui.weak(tr("Add keys in the Strings tab"));
         }
     });
     ui.end_row();

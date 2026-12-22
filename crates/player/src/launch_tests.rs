@@ -62,6 +62,7 @@ fn version_and_help_return_without_a_window() {
             arguments: vec![flag.into()],
             game: Some(Game::Folder(part_sample())),
             event_loop: None,
+            safe_area: None,
         };
         run(launch).unwrap();
     }

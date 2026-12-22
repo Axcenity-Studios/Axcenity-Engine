@@ -87,11 +87,28 @@ fn view_position(uv: vec2<f32>, depth: f32) -> vec3<f32> {
 // share of `radius` (1 touching, 0 at the radius or nothing hit).
 // `near` is how near a cut-out may be and not count (`cut_out_near`).
 const AO_TIGHT: f32 = 1.35;
-fn hidden_along(origin: vec3<f32>, direction: vec3<f32>, radius: f32, near: f32) -> f32 {
-    let nearest = nearest_hit(origin, direction, min(near, radius), radius);
+fn hidden_along(origin: vec3<f32>, direction: vec3<f32>, n: vec3<f32>, radius: f32, near: f32)
+    -> f32 {
+    let nearest = nearest_hit(origin, direction, n, min(near, radius), radius);
     // Nearness counts more than in proportion, so the shade gathers tight
     // in the contact under a bucket or a tyre and thins quickly away from it.
     return pow(1.0 - nearest / radius, AO_TIGHT);
+}
+
+// How far over the surface (units) the back of a sheet a ray meets may lie
+// and be slipped under (`nearest_hit`).
+const AO_OVERLAY: f32 = 0.3;
+
+// The nearest solid item along the ray from `origin`, between `start` and
+// `radius`.
+fn nearest_solid(origin: vec3<f32>, direction: vec3<f32>, start: f32, radius: f32)
+    -> RayIntersection {
+    var solid: ray_query;
+    rayQueryInitialize(&solid, ray_scene, RayDesc(
+        0u, MASK_SOLID, start, radius, origin, direction));
+    while rayQueryProceed(&solid) {
+    }
+    return rayQueryGetCommittedIntersection(&solid);
 }
 
 // How far along the ray from `origin` the nearest thing is, within
@@ -104,15 +121,21 @@ fn hidden_along(origin: vec3<f32>, direction: vec3<f32>, radius: f32, near: f32)
 // (2026-11-25 to 2026-11-28), every cut-out candidate along the whole ray
 // came back, those nearer than `near` and those behind what's solid too:
 // 0.4-1.1 ms more of Overgrown Street's AO.
-fn nearest_hit(origin: vec3<f32>, direction: vec3<f32>, near: f32, radius: f32) -> f32 {
+fn nearest_hit(origin: vec3<f32>, direction: vec3<f32>, n: vec3<f32>, near: f32, radius: f32)
+    -> f32 {
     // The solid items first: their BLASes are opaque, so the query finds
     // the nearest without coming back here.
-    var solid: ray_query;
-    rayQueryInitialize(&solid, ray_scene, RayDesc(
-        0u, MASK_SOLID, 0.0, radius, origin, direction));
-    while rayQueryProceed(&solid) {
+    var blocked = nearest_solid(origin, direction, 0.0, radius);
+    // The back of a sheet laid just over the surface (a road's painted
+    // lines, less than `AO_OVERLAY` above it, the surface's own normal `n`):
+    // a ray leaving the surface slips under it, as under paint, so it goes
+    // on past. Until 2026-12-22 each of Midnight Avenue's lines, a few
+    // centimetres up, shaded the road in front of it like a curb's foot,
+    // and the lines looked raised.
+    if blocked.kind != RAY_QUERY_INTERSECTION_NONE && !blocked.front_face
+        && dot(direction, n) * blocked.t < AO_OVERLAY {
+        blocked = nearest_solid(origin, direction, blocked.t + 0.01, radius);
     }
-    let blocked = rayQueryGetCommittedIntersection(&solid);
     var nearest = radius;
     if blocked.kind != RAY_QUERY_INTERSECTION_NONE {
         nearest = blocked.t;
@@ -181,7 +204,7 @@ fn fs_ray_occlusion(@builtin(position) position: vec4<f32>) -> @location(0) vec4
         let angle = turn + f32(i) * 2.3999632;
         let side = sqrt(k);
         let direction = t * (cos(angle) * side) + b * (sin(angle) * side) + n * sqrt(1.0 - k);
-        hidden += hidden_along(origin, direction, radius, near);
+        hidden += hidden_along(origin, direction, n, radius, near);
     }
     let open = 1.0 - hidden / f32(count);
     let weight = 1.0 - smoothstep(reach * 0.85, reach, distance);

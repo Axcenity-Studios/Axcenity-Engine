@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Android app around an Axcenity game (cross-platform expansion AXP2).
+  scripts/android/build-apk.sh fills in the @NAMES@ for each game.
+
+  NativeActivity starts libaxcenity_player_mobile.so with no Java code
+  (hasCode="false", decision D3). configChanges keeps the activity alive
+  when the phone turns, folds or changes its keyboard: the engine handles a
+  new window size itself, where Android would otherwise restart the game.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="@ID@"
+    android:versionCode="@VERSION_CODE@"
+    android:versionName="@VERSION_NAME@">
+
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="@TARGET_SDK@" />
+
+    <!-- Vulkan 1.1 is the engine's floor on Android (decision D4). -->
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- Multiplayer: hosting, joining and the relay. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="@LABEL@"
+        android:hasCode="false"
+        android:extractNativeLibs="false"
+        android:allowBackup="true"
+        android:appCategory="game"
+        android:isGame="true"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <activity
+            android:name="android.app.NativeActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="@ORIENTATION@"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|layoutDirection">
+            <meta-data android:name="android.app.lib_name" android:value="axcenity_player_mobile" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

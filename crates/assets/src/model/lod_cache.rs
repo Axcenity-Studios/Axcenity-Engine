@@ -57,9 +57,12 @@ pub(super) fn write(at: InProject<'_>, key: u64, levels: &Levels) {
 
 /// The cached files of the project model `relative` made from it as it is
 /// now, as project paths with `/` between folders: what Build Game ships
-/// with it.
+/// with it, its cluster meshes too.
 pub fn cached_meshes(project: &Path, relative: &str) -> Vec<String> {
-    CACHE.current(project, relative)
+    let mut found = CACHE.current(project, relative);
+    // Its cluster meshes live beside its copies (`cluster_cache.rs`).
+    found.extend(super::cluster_cache::cached(project, relative));
+    found
 }
 
 /// The magic, the stamp, the key, then the primitive count and for each
