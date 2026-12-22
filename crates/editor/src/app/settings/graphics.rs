@@ -132,6 +132,34 @@ pub(super) fn graphics_page(
     responsive::form(ui, "graphics resolution", |ui| {
         row(
             ui,
+            tr_key("Upscaling"),
+            Cost::Low,
+            "Below 100% render scale, takes the scene to the window's size. FSR 1 took 0.13 ms \
+             at 1080p and 0.2 to 0.25 ms at 1440p and 4K. Temporal draws TAA at the window's \
+             size: sharper, and it smooths edges itself, so it turns TAA on. Automatic is \
+             Temporal with TAA and FSR 1 otherwise.",
+            |ui| {
+                choice(
+                    ui,
+                    "upscaler",
+                    &mut settings.upscaler,
+                    preset.upscaler(),
+                    &Upscaler::ALL,
+                    named(Upscaler::label),
+                );
+            },
+        );
+        row(
+            ui,
+            tr_key("Upscaling mode"),
+            Cost::High,
+            "Sets the render scale: Quality draws 44% of the pixels, Balanced 35%, \
+             Performance 25% and Ultra Performance 11%. Desert Homestead's GPU frame was 3.75 \
+             ms plus 1.09 ms for each million pixels drawn.",
+            |ui| upscaling_mode(ui, settings),
+        );
+        row(
+            ui,
             tr_key("Render scale"),
             Cost::High,
             "The pixels drawn grow with the square of the scale. Desert Homestead's GPU frame \
@@ -160,6 +188,28 @@ pub(super) fn graphics_page(
                         {
                             *scale = percent / 100.0;
                         }
+                    },
+                );
+            },
+        );
+        row(
+            ui,
+            tr_key("Upscale sharpness"),
+            Cost::None,
+            "How much the upscale's contrast-adaptive sharpen (FSR's RCAS) sharpens, part of \
+             the upscale pass: nothing measurable. 0.9 is FSR's default.",
+            |ui| {
+                custom_value(
+                    ui,
+                    &mut settings.upscale_sharpness,
+                    preset.upscale_sharpness(),
+                    tr("Off, FSR's default sharpness is used."),
+                    (format!("Preset ({:.2})", preset.upscale_sharpness()), None),
+                    |ui, sharpness| {
+                        ui.add(
+                            egui::Slider::new(sharpness, UPSCALE_SHARPNESS_RANGE).fixed_decimals(2),
+                        )
+                        .tip(tr("1 sharpens most; 0 leaves the upscale soft."));
                     },
                 );
             },
@@ -681,6 +731,28 @@ fn note(ui: &mut egui::Ui, text: &str) {
     );
 }
 
+/// The upscaling modes, each a render scale (Quality 67%, Balanced 59%...):
+/// picking one sets the render scale, and a scale that is none of them
+/// shows as Custom.
+fn upscaling_mode(ui: &mut egui::Ui, settings: &mut GraphicsSettings) {
+    let current = UpscalingMode::of_scale(settings.render_scale());
+    let label = |mode: UpscalingMode| match mode.scale() {
+        Some(scale) => format!("{} ({}%)", tr(mode.label()), (scale * 100.0).round()),
+        None => tr(mode.label()).to_owned(),
+    };
+    let mut chosen = current;
+    egui::ComboBox::from_id_salt("upscaling mode")
+        .selected_text(label(current))
+        .show_ui(ui, |ui| {
+            for mode in UpscalingMode::NAMED {
+                ui.selectable_value(&mut chosen, mode, label(mode));
+            }
+        });
+    if chosen != current {
+        settings.render_scale = chosen.scale();
+    }
+}
+
 /// A `label` method as a function giving a `String`, for [`choice`].
 fn named<T>(label: fn(T) -> &'static str) -> impl Fn(T) -> String {
     move |value| label(value).to_owned()
@@ -1067,6 +1139,14 @@ fn in_use_section(ui: &mut egui::Ui, settings: &GraphicsSettings, capabilities: 
                     &format!("Scale: {}%", (effective.render_scale * 100.0).round()),
                     neutral,
                 );
+                if effective.render_scale < 1.0 || effective.dynamic_resolution.is_some() {
+                    let upscaler = if effective.temporal_upscaling() {
+                        Upscaler::Temporal
+                    } else {
+                        Upscaler::Fsr1
+                    };
+                    pill(ui, &format!("Upscaled: {}", upscaler.label()), neutral);
+                }
                 pill(
                     ui,
                     &format!("AA: {}", effective.anti_aliasing.label()),

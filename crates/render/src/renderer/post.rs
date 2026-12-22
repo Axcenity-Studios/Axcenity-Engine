@@ -81,7 +81,13 @@ impl PostPasses {
 
         let upscale_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("upscale"),
-            entries: &[texture_entry(0)],
+            entries: &[texture_entry(0), entries[2]],
+        });
+        let upscale_settings = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("upscale settings"),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
         });
 
         let grading = GradingPass::new(device, compute);
@@ -192,6 +198,7 @@ impl PostPasses {
             easu: upscale("upscale", "fs_easu", UPSCALE_FORMAT),
             rcas: upscale("sharpen upscaled", "fs_rcas", color_format),
             upscale_layout,
+            upscale_settings,
             grading,
             depth_of_field: DepthOfFieldPass::new(device),
             sampler,
@@ -199,6 +206,13 @@ impl PostPasses {
             composite_layout,
             settings,
         }
+    }
+
+    /// Sets how far below its strongest the upscale's sharpen (RCAS)
+    /// sharpens, in stops (`EffectiveGraphics::sharpness_stops`).
+    pub(super) fn write_upscale(&self, queue: &wgpu::Queue, sharpness_stops: f32) {
+        let settings = [sharpness_stops, 0.0, 0.0, 0.0];
+        queue.write_buffer(&self.upscale_settings, 0, bytemuck::cast_slice(&settings));
     }
 
     /// Adds bloom (if `bloom`) to the scene and draws the result, tone
@@ -403,10 +417,11 @@ impl FrameTargets {
         });
         // Upscaled only when the scene is smaller than the output; a render
         // scale above 1 is scaled down by the composite pass's sampler. With
-        // TAA, TAA upscales (G9 stage 2), and what comes after it (bloom, the
-        // composite pass) works at the output's size.
+        // TAA, TAA upscales (G9 stage 2) unless the upscaler setting picks
+        // FSR 1, and what comes after it (bloom, the composite pass) works at
+        // the output's size.
         let upscaled = width < output.0 && height < output.1;
-        let taa_upscales = upscaled && occlusion.is_some() && temporal.taa;
+        let taa_upscales = upscaled && occlusion.is_some() && temporal.taa && temporal.upscale;
         let source = if taa_upscales {
             output
         } else {
@@ -536,10 +551,16 @@ impl FrameTargets {
                 device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("upscale"),
                     layout: &post.upscale_layout,
-                    entries: &[wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(view),
-                    }],
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: post.upscale_settings.as_entire_binding(),
+                        },
+                    ],
                 })
             };
             let target =

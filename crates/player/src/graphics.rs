@@ -126,6 +126,8 @@ mod tests {
                 min_scale: 0.6,
                 max_scale: 1.0,
             }),
+            upscaler: Some(axcenity_render::Upscaler::Temporal),
+            upscale_sharpness: Some(0.5),
             texture_quality: Some(TextureQuality::Half),
             texture_budget: Some(512),
             anti_aliasing: Some(AntiAliasing::Fxaa),

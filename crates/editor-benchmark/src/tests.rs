@@ -71,7 +71,7 @@ fn changes_list_only_what_apply_would_change() {
     // no change, and Automatic shows as such.
     let mut automatic = GraphicsSettings::preset(Quality::High);
     automatic.automatic = true;
-    automatic.anti_aliasing = Some(AntiAliasing::Msaa4);
+    automatic.anti_aliasing = Some(AntiAliasing::Taa);
     let listed = changes(&automatic, &high);
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].now, "High Quality (Automatic)");
@@ -104,6 +104,8 @@ fn changes_has_a_row_for_every_setting() {
         post_processing: _,
         render_scale: _,
         dynamic_resolution: _,
+        upscaler: _,
+        upscale_sharpness: _,
         texture_quality: _,
         texture_budget: _,
         anti_aliasing: _,
@@ -135,7 +137,7 @@ fn changes_has_a_row_for_every_setting() {
         ray_traced_reflections: _,
         ray_tracing: _,
     } = &high;
-    let edits: [fn(&mut GraphicsSettings); 37] = [
+    let edits: [fn(&mut GraphicsSettings); 39] = [
         |s| s.quality = Quality::Low,
         |s| s.automatic = !s.automatic,
         |s| s.shadow_quality = other(s.shadow_quality(), ShadowQuality::Low, ShadowQuality::Ultra),
@@ -143,6 +145,14 @@ fn changes_has_a_row_for_every_setting() {
         |s| s.post_processing = Some(!s.post_processing()),
         |s| s.render_scale = Some(s.render_scale() * 0.5),
         |s| s.dynamic_resolution = Some(axcenity_render::DynamicResolution::default()),
+        |s| {
+            s.upscaler = other(
+                s.upscaler(),
+                axcenity_render::Upscaler::Fsr1,
+                axcenity_render::Upscaler::Temporal,
+            )
+        },
+        |s| s.upscale_sharpness = Some(1.0 - s.upscale_sharpness()),
         |s| {
             s.texture_quality = other(
                 s.texture_quality(),

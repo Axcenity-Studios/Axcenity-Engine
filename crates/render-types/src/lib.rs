@@ -8,6 +8,7 @@ mod camera;
 pub mod clusters;
 mod dynamic_resolution;
 mod graphics;
+mod upscaling;
 
 pub use camera::{Camera, Projection, View};
 pub use dynamic_resolution::{
@@ -23,3 +24,7 @@ pub use graphics::{
     TextureQuality,
 };
 pub use graphics::{MESH_BUDGET_SHARE, texture_budget_for, whole_gib};
+pub use upscaling::{
+    DEFAULT_UPSCALE_SHARPNESS, TEMPORAL_EXTRA_MIP_BIAS, UPSCALE_SHARPNESS_RANGE, Upscaler,
+    UpscalingMode, sharpness_stops, texture_mip_bias,
+};

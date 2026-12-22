@@ -25,7 +25,8 @@ use axcenity_render_types::{
     DynamicResolution, GraphicsSettings, GrassDetail, MotionBlurQuality, Quality,
     RAY_TRACING_DISTANCE_RANGE, RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
     RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, ReflectionQuality,
-    ShadowQuality, TEXTURE_BUDGET_RANGE, TextureQuality,
+    ShadowQuality, TEXTURE_BUDGET_RANGE, TextureQuality, UPSCALE_SHARPNESS_RANGE, Upscaler,
+    UpscalingMode,
 };
 use mlua::{FromLua, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods};
 
@@ -149,6 +150,14 @@ pub(crate) fn motion_blur_quality_names() -> Vec<&'static str> {
     MotionBlurQuality::ALL
         .map(MotionBlurQuality::label)
         .to_vec()
+}
+
+pub(crate) fn upscaler_names() -> Vec<&'static str> {
+    Upscaler::ALL.map(Upscaler::script_name).to_vec()
+}
+
+pub(crate) fn upscaling_mode_names() -> Vec<&'static str> {
+    UpscalingMode::ALL.map(UpscalingMode::script_name).to_vec()
 }
 
 pub(crate) fn ray_traced_shadows_names() -> Vec<&'static str> {
@@ -716,6 +725,66 @@ impl UserData for LuaUserGameSettings {
                 value,
             )?;
             change(lua, |settings, _| settings.motion_blur = chosen);
+            Ok(())
+        });
+
+        // Upscaling (docs/rendering/upscaling.md): the upscaler, the named
+        // render scales and the upscale's sharpness.
+        fields.add_field_method_get("Upscaler", |lua, _| {
+            let name = settings(lua).upscaler().script_name();
+            Ok(item(EnumType::Upscaler, name))
+        });
+        fields.add_field_method_set("Upscaler", |lua, _, value: mlua::Value| {
+            let chosen = enum_choice(
+                lua,
+                "Upscaler",
+                EnumType::Upscaler,
+                &Upscaler::ALL,
+                Upscaler::script_name,
+                value,
+            )?;
+            change(lua, |settings, _| settings.upscaler = chosen);
+            Ok(())
+        });
+        // A named render scale: reading gives the render scale's mode
+        // (Custom for any other scale), setting one sets RenderScale (Custom
+        // leaves it as it is, nil goes back to the preset's scale).
+        fields.add_field_method_get("UpscalingMode", |lua, _| {
+            let mode = UpscalingMode::of_scale(settings(lua).render_scale());
+            Ok(item(EnumType::UpscalingMode, mode.script_name()))
+        });
+        fields.add_field_method_set("UpscalingMode", |lua, _, value: mlua::Value| {
+            let chosen = enum_choice(
+                lua,
+                "UpscalingMode",
+                EnumType::UpscalingMode,
+                &UpscalingMode::ALL,
+                UpscalingMode::script_name,
+                value,
+            )?;
+            match chosen {
+                None => change(lua, |settings, _| settings.render_scale = None),
+                Some(mode) => {
+                    if let Some(scale) = mode.scale() {
+                        change(lua, |settings, _| settings.render_scale = Some(scale));
+                    }
+                }
+            }
+            Ok(())
+        });
+        fields.add_field_method_get("UpscaleSharpness", |lua, _| {
+            Ok(f64::from(settings(lua).upscale_sharpness()))
+        });
+        fields.add_field_method_set("UpscaleSharpness", |lua, _, value: mlua::Value| {
+            let chosen = number_choice(lua, "UpscaleSharpness", value)?;
+            change(lua, |settings, _| {
+                settings.upscale_sharpness = chosen.map(|sharpness| {
+                    sharpness.clamp(
+                        *UPSCALE_SHARPNESS_RANGE.start(),
+                        *UPSCALE_SHARPNESS_RANGE.end(),
+                    )
+                })
+            });
             Ok(())
         });
 

@@ -24,6 +24,7 @@ Map only. `render` draws a draw list. It does not know about Instances. Open the
 - Cloth shading (characters' `Shading::Cloth`: Charlie sheen, anisotropic highlights, glTF `KHR_materials_sheen` and `KHR_materials_anisotropy`): [rendering/cloth.md](rendering/cloth.md)
 - Bloom, tone mapping, color grading (Lighting's `ColorCorrectionEffect`: brightness, contrast, saturation, tint, `.cube` and strip lookup tables, posterize, palettes) and lens effects (depth of field, vignette, film grain, chromatic aberration, sharpening): [rendering/post.md](rendering/post.md)
 - Motion vectors, TAA and motion blur (a `MotionBlurEffect`; what's kept between frames, and the render graph decision): [rendering/temporal.md](rendering/temporal.md)
+- Upscaling: the upscaler choice (FSR 1, Temporal), the Quality/Balanced/Performance modes, sharpness and the texture mip bias: [rendering/upscaling.md](rendering/upscaling.md)
 - Graphics volumes (a `GraphicsVolume`: a place's own exposure, fog, Atmosphere, bloom and color correction, blended in around the camera by `BlendDistance` and `Priority`): [rendering/volumes.md](rendering/volumes.md)
 - Sprites and particles: [rendering/particles.md](rendering/particles.md)
 - Decals (a Part's `Decal` on a face, `ProjectedDecal` boxes, `workspace:SpawnDecal`, decal quality): [rendering/decals.md](rendering/decals.md)

@@ -120,6 +120,7 @@ mod texture_jobs;
 mod ui_pass;
 mod undrawn;
 mod uploads;
+mod upscaling;
 mod virtual_geometry;
 mod water;
 

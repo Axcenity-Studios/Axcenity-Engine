@@ -585,6 +585,15 @@ fn vs_shadow_cut_out(
     return out;
 }
 
+// The mip bias surface textures are read with: below 100% render scale,
+// the mips the output's pixels would pick, not the scene's
+// (`render_types::texture_mip_bias`, `docs/rendering/upscaling.md`); 0
+// otherwise. Cut-out tests (`isotropic_sample`) keep the scene's mips, so
+// coverage, and the shadow maps that share them, don't change.
+fn mip_bias() -> f32 {
+    return frame.noise.z;
+}
+
 // `texture` at `uv` with no anisotropic filtering (`cut_out_sampler`).
 // Every cut-out test (opacity, in the shadow maps, the prepass and the
 // scene pass alike) reads it, so cut-outs keep the coverage and cost they
@@ -653,7 +662,7 @@ fn map_value(texel: vec4<f32>, mask: vec4<f32>, invert: f32) -> f32 {
 // The surface normal at `uv`, tipped by the normal map if there is one,
 // from the mesh's normal `n` (unit length) and `tangent`.
 fn surface_normal(n: vec3<f32>, tangent: vec4<f32>, uv: vec2<f32>) -> vec3<f32> {
-    let texel = textureSample(normal_texture, material_sampler, uv).xyz;
+    let texel = textureSampleBias(normal_texture, material_sampler, uv, mip_bias()).xyz;
     // A normal map's smaller mipmaps average bumpy normals into shorter
     // ones: how much shorter says how much they spread (Toksvig), for
     // `filtered_roughness`. Only a map with all three channels keeps it.
@@ -713,7 +722,7 @@ fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, texel: vec3<f32>, defined: ve
 // V. Its mipmaps average to no change, so far away it fades by itself.
 fn with_detail(surface: Surface, input: SurfaceInput) -> Surface {
     var out = surface;
-    let texel = textureSample(specular_texture, material_sampler, input.uv * maps.specular.z);
+    let texel = textureSampleBias(specular_texture, material_sampler, input.uv * maps.specular.z, mip_bias());
     let strength = maps.specular.w;
     out.base_color = saturate(out.base_color * mix(1.0, 2.0 * texel.r, strength));
     out.roughness = saturate(out.roughness - (texel.b - 0.5) * strength);
@@ -767,10 +776,10 @@ struct Surface {
 // `input.uv`. A custom surface can call it and change what it gives back.
 fn standard_surface(input: SurfaceInput) -> Surface {
     let uv = input.uv;
-    let texel = textureSample(base_color_texture, material_sampler, uv);
-    let metalness_texel = textureSample(metalness_texture, material_sampler, uv);
-    let roughness_texel = textureSample(roughness_texture, material_sampler, uv);
-    let emissive_texel = textureSample(emissive_texture, material_sampler, uv);
+    let texel = textureSampleBias(base_color_texture, material_sampler, uv, mip_bias());
+    let metalness_texel = textureSampleBias(metalness_texture, material_sampler, uv, mip_bias());
+    let roughness_texel = textureSampleBias(roughness_texture, material_sampler, uv, mip_bias());
+    let emissive_texel = textureSampleBias(emissive_texture, material_sampler, uv, mip_bias());
     // Opacity is read with no anisotropic filtering, as every cut-out test
     // reads it (`isotropic_sample`).
     let alpha = isotropic_sample(base_color_texture, uv).a;
@@ -782,7 +791,7 @@ fn standard_surface(input: SurfaceInput) -> Surface {
     // is in the occlusion map's place, read as colour, and `uv_offset.z`
     // of it shows. `maps` is uniform, so every pixel takes the same branch.
     if maps.shading.x == SHADING_SKIN && maps.uv_offset.z > 0.0 {
-        let second = textureSample(occlusion_texture, material_sampler, uv);
+        let second = textureSampleBias(occlusion_texture, material_sampler, uv, mip_bias());
         out.base_color = input.color * mix(texel.rgb, second.rgb, maps.uv_offset.z);
     }
     out.metalness = input.metalness * map_value(metalness_texel, maps.metalness, maps.invert.x);
@@ -1005,8 +1014,8 @@ fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
     let facing = select(-1.0, 1.0, front);
     let in = with_parallax(drawn, facing);
     let shaded = pixel_surface(in, facing);
-    let occlusion_texel = textureSample(occlusion_texture, material_sampler, in.uv);
-    let specular_texel = textureSample(specular_texture, material_sampler, in.uv);
+    let occlusion_texel = textureSampleBias(occlusion_texture, material_sampler, in.uv, mip_bias());
+    let specular_texel = textureSampleBias(specular_texture, material_sampler, in.uv, mip_bias());
     let data_texel = textureSample(metalness_texture, material_sampler, in.uv);
     let footprint = skin_footprint(in, shaded.normal, facing);
 
@@ -1037,8 +1046,8 @@ fn fs_prefilled(drawn: VertexOut, @builtin(front_facing) front: bool) -> @locati
     let facing = select(-1.0, 1.0, front);
     let in = with_parallax(drawn, facing);
     let shaded = pixel_surface(in, facing);
-    let occlusion_texel = textureSample(occlusion_texture, material_sampler, in.uv);
-    let specular_texel = textureSample(specular_texture, material_sampler, in.uv);
+    let occlusion_texel = textureSampleBias(occlusion_texture, material_sampler, in.uv, mip_bias());
+    let specular_texel = textureSampleBias(specular_texture, material_sampler, in.uv, mip_bias());
     let data_texel = textureSample(metalness_texture, material_sampler, in.uv);
     let footprint = skin_footprint(in, shaded.normal, facing);
     return lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel, footprint,
@@ -1074,8 +1083,8 @@ fn fs_probe_carried(in: VertexOut) -> @location(0) vec4<f32> {
 fn fs_probe_surface(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let facing = select(-1.0, 1.0, front);
     let shaded = pixel_surface(in, facing);
-    let occlusion_texel = textureSample(occlusion_texture, material_sampler, in.uv);
-    let specular_texel = textureSample(specular_texture, material_sampler, in.uv);
+    let occlusion_texel = textureSampleBias(occlusion_texture, material_sampler, in.uv, mip_bias());
+    let specular_texel = textureSampleBias(specular_texture, material_sampler, in.uv, mip_bias());
     let data_texel = textureSample(metalness_texture, material_sampler, in.uv);
     let rest = occlusion_texel.rgb + specular_texel.rgb + data_texel.rgb + shaded.normal
         + shaded.emissive + vec3<f32>(shaded.metalness, shaded.roughness, shaded.opacity);
