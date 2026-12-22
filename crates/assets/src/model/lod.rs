@@ -18,6 +18,12 @@
 //! of either are still used.
 //! A project's model also keeps them on disk ([`super::lod_cache`]), so
 //! loading it again doesn't simplify again.
+//!
+//! A primitive that gets clusters ([`super::clusters`]) isn't simplified
+//! here: its copies are fixed-error cuts of its clusters, made once they're
+//! built ([`copies_from_clusters`], VG6), so the shadows, the reflection
+//! probe and the ray traced scene draw the same levels the camera's
+//! clusters are made of.
 
 use super::cards;
 use super::lod_cache::{self, Levels};
@@ -89,9 +95,20 @@ pub(super) fn full_path(path: &str) -> Option<&str> {
 /// gives each full one its copies: the file's own, or simplified ones
 /// (from the mesh cache, for a model `in_project` that has them there).
 /// The primitives must already be fitted, so all of them are placed alike.
+#[cfg(test)]
 pub(super) fn attach(
     primitives: Vec<Primitive>,
     in_project: Option<InProject<'_>>,
+) -> Vec<Primitive> {
+    attach_leaving(primitives, in_project, false)
+}
+
+/// [`attach`], leaving the copies of primitives that will get clusters to
+/// them (`to_clusters`: [`copies_from_clusters`]).
+pub(super) fn attach_leaving(
+    primitives: Vec<Primitive>,
+    in_project: Option<InProject<'_>>,
+    to_clusters: bool,
 ) -> Vec<Primitive> {
     let (mut full, copies): (Vec<Primitive>, Vec<Primitive>) = primitives
         .into_iter()
@@ -134,6 +151,7 @@ pub(super) fn attach(
                 && full[index].indices.len() / 3 >= MIN_TRIANGLES
                 && !matches!(full[index].material.alpha_mode, AlphaMode::Mask { .. })
                 && full[index].morphs.is_empty()
+                && !(to_clusters && super::clusters::wanted(&full[index]))
         })
         .collect();
     if simplify.is_empty() {
@@ -202,6 +220,45 @@ fn key<'a>(primitives: impl Iterator<Item = &'a Primitive>) -> u64 {
         }
     }
     hasher.finish()
+}
+
+/// Gives `primitive`, which has clusters and no copies yet, copies made
+/// from fixed-error cuts of them (`ClusterMesh::cut_to`): each the least
+/// error with at most [`TARGETS`] of its triangles, kept only if it saves
+/// enough on the one before. A cut is closed wherever the mesh is, and
+/// keeps its triangles' winding.
+pub(super) fn copies_from_clusters(primitive: &mut Primitive) {
+    let Some(mesh) = primitive.clusters.clone() else {
+        return;
+    };
+    let triangles = primitive.indices.len() / 3;
+    let mut last = triangles;
+    let mut lods = Vec::new();
+    for target in TARGETS {
+        let Some(cut) = mesh.cut_to((triangles as f32 * target) as u32) else {
+            break;
+        };
+        let indices = mesh.triangles_of(&cut);
+        let kept = indices.len() / 3;
+        if kept == 0 || kept as f32 > last as f32 * MIN_SAVING {
+            break;
+        }
+        last = kept;
+        lods.push(primitive.with_triangles(&indices));
+    }
+    super::vertex_order::order(&mut lods);
+    primitive.lods = lods;
+}
+
+/// Gives `primitive` its simplified copies ([`simplified`]), for one that
+/// [`attach`] left to its clusters but that got none.
+pub(super) fn simplify_copies(primitive: &mut Primitive) {
+    let lods = simplified(primitive)
+        .iter()
+        .map(|indices| primitive.with_triangles(indices))
+        .collect::<Vec<_>>();
+    primitive.lods = lods;
+    super::vertex_order::order(&mut primitive.lods);
 }
 
 /// `primitive`'s triangles simplified to [`TARGETS`] of them, as lists of

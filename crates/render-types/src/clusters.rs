@@ -322,6 +322,43 @@ impl ClusterMesh {
         held_back
     }
 
+    /// The clusters of the cut whose every part is within `error` (in the
+    /// mesh's own units) of the full mesh: one level of the whole mesh at
+    /// a fixed error, crack-free as any cut, to use as a simpler copy of
+    /// it (VG6).
+    pub fn cut_at_error(&self, error: f32) -> Vec<u32> {
+        let view = CutView {
+            eye: Vec3::ZERO,
+            projection: CutProjection::Orthographic {
+                height: error.max(f32::MIN_POSITIVE),
+            },
+            height_pixels: 1.0,
+            max_error_pixels: 1.0,
+        };
+        self.cut(&view, &Mat4::IDENTITY)
+    }
+
+    /// The fixed-error cut ([`Self::cut_at_error`]) of the least error that
+    /// has at most `triangles` triangles, or `None` if even the simplest
+    /// level has more.
+    pub fn cut_to(&self, triangles: u32) -> Option<Vec<u32>> {
+        let mut errors: Vec<f32> = std::iter::once(0.0)
+            .chain(self.groups.iter().map(|group| group.simplified.error))
+            .filter(|error| *error < f32::MAX)
+            .collect();
+        errors.sort_by(f32::total_cmp);
+        errors.dedup();
+        let count = |cut: &[u32]| -> u64 {
+            cut.iter()
+                .map(|&index| u64::from(self.clusters[index as usize].triangle_count))
+                .sum()
+        };
+        // The more error, the fewer triangles: the first that fits.
+        let fits = |error: f32| count(&self.cut_at_error(error)) <= u64::from(triangles);
+        let first = errors.partition_point(|&error| !fits(error));
+        errors.get(first).map(|&error| self.cut_at_error(error))
+    }
+
     /// The depth from which this mesh's clusters are kept on the GPU even
     /// while no view needs finer ones (VG5): the shallowest whose groups
     /// and every deeper one's hold at most a quarter of the full mesh's
@@ -826,5 +863,15 @@ mod tests {
         mesh.clusters.truncate(4);
         mesh.groups[0].simplified.error = f32::MAX;
         assert_eq!(mesh.resident_depth(), None);
+    }
+
+    #[test]
+    fn a_fixed_error_cut_is_one_level_and_fits_its_triangles() {
+        let mesh = two_levels();
+        assert_eq!(mesh.cut_at_error(0.0), [0, 1, 2, 3]);
+        assert_eq!(mesh.cut_at_error(0.01), [4]);
+        assert_eq!(mesh.cut_to(4), Some(vec![0, 1, 2, 3]));
+        assert_eq!(mesh.cut_to(2), Some(vec![4]));
+        assert_eq!(mesh.cut_to(0), None);
     }
 }
