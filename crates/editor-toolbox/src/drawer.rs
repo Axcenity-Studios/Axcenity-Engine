@@ -3,6 +3,7 @@
 //! download size, whether it's in the library or this project, and Get,
 //! Favourite, Add to collection, Copy credit line and Make material.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_toolbox::provenance::{self, Snapshot};
 
 use super::*;
@@ -159,7 +160,9 @@ impl ToolboxPanel {
                     *listing = Listing::from_record(full);
                 }
             }
-            Ok(Err(err)) => drawer.said = Some(format!("Could not look it up: {err}")),
+            Ok(Err(err)) => {
+                drawer.said = Some(tr_args("Could not look it up: {err}", &[("err", &err)]))
+            }
             Err(TryRecvError::Empty) => drawer.lookup = Some(job),
             Err(TryRecvError::Disconnected) => {}
         }
@@ -218,7 +221,7 @@ impl ToolboxPanel {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                         if ui
                             .small_button(icons::X)
-                            .on_hover_text("Close the details")
+                            .on_hover_text(tr("Close the details"))
                             .clicked()
                         {
                             close = true;
@@ -236,7 +239,10 @@ impl ToolboxPanel {
                     .collect();
                 ui.horizontal_wrapped(|ui| {
                     if !authors.is_empty() {
-                        ui.label(format!("By {}", authors.join(", ")));
+                        ui.label(tr_args(
+                            "By {authors}",
+                            &[("authors", &(authors.join(", ")))],
+                        ));
                     }
                     if record.url.starts_with("https://") {
                         ui.hyperlink_to(
@@ -244,7 +250,7 @@ impl ToolboxPanel {
                             &record.url,
                         );
                     } else if !source_name.is_empty() {
-                        ui.label(format!("From {source_name}"));
+                        ui.label(tr_args("From {source}", &[("source", &source_name)]));
                     }
                 });
                 ui.add_space(4.0);
@@ -252,29 +258,35 @@ impl ToolboxPanel {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new(badge).strong());
                     if record.license_url.starts_with("https://") {
-                        ui.hyperlink_to("Licence", &record.license_url);
+                        ui.hyperlink_to(tr("Licence"), &record.license_url);
                     }
                 });
                 ui.add(egui::Label::new(license::plain_words(&record.license)).wrap());
                 if let Some(why) = license::commercial_block(&record.license) {
                     ui.colored_label(
                         palette.warning,
-                        format!("{} Not for a commercial game: {why}.", icons::WARNING),
+                        tr_args(
+                            "{icon} Not for a commercial game: {why}.",
+                            &[("icon", &(icons::WARNING)), ("why", &why)],
+                        ),
                     );
                 }
                 ui.add_space(4.0);
                 if let Some(size) = record.physical_size.as_deref().and_then(physical_text) {
-                    ui.label(format!("Real size: {size}"));
+                    ui.label(tr_args("Real size: {size}", &[("size", &size)]));
                 }
                 if !record.maps.is_empty() {
                     let maps: Vec<&str> = record.maps.iter().map(|map| map_label(map)).collect();
-                    ui.label(format!("Maps: {}", maps.join(", ")));
+                    ui.label(tr_args("Maps: {maps}", &[("maps", &(maps.join(", ")))]));
                 }
                 if record.polycount > 0 {
-                    ui.label(format!("Triangles: {}", record.polycount));
+                    ui.label(tr_args(
+                        "Triangles: {count}",
+                        &[("count", &record.polycount)],
+                    ));
                 }
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new("Packages").strong());
+                ui.label(egui::RichText::new(tr("Packages")).strong());
                 let packages: Vec<&Variant> = record
                     .variants
                     .iter()
@@ -283,10 +295,10 @@ impl ToolboxPanel {
                 if drawer.lookup.is_some() {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Looking up its packages…");
+                        ui.label(tr("Looking up its packages…"));
                     });
                 } else if packages.is_empty() {
-                    ui.weak("None the engine can use.");
+                    ui.weak(tr("None the engine can use."));
                 } else {
                     for variant in packages {
                         let size = variant
@@ -297,7 +309,7 @@ impl ToolboxPanel {
                             .downloaded
                             .iter()
                             .any(|(label, _)| label == &variant.label);
-                        let mark = if here { " · in library" } else { "" };
+                        let mark = if here { tr(" · in library") } else { "" };
                         ui.label(format!("{}{size}{mark}", variant.label));
                     }
                 }
@@ -307,12 +319,18 @@ impl ToolboxPanel {
                         .iter()
                         .map(|(label, bytes)| format!("{label} ({})", size_text(*bytes)))
                         .collect();
-                    ui.label(format!("In your library: {}", labels.join(", ")));
+                    ui.label(tr_args(
+                        "In your library: {list}",
+                        &[("list", &(labels.join(", ")))],
+                    ));
                 }
                 if drawer.in_project.is_empty() {
-                    ui.weak("Not in this project.");
+                    ui.weak(tr("Not in this project."));
                 } else {
-                    ui.label(format!("In this project: {}", drawer.in_project.join(", ")));
+                    ui.label(tr_args(
+                        "In this project: {list}",
+                        &[("list", &(drawer.in_project.join(", ")))],
+                    ));
                 }
                 ui.add_space(6.0);
                 responsive::toolbar(ui, |ui| {
@@ -321,15 +339,15 @@ impl ToolboxPanel {
                         widgets::button(
                             widgets::Role::Primary,
                             Some(icons::DOWNLOAD_SIMPLE),
-                            "Get",
+                            tr("Get"),
                             &palette,
                         ),
                     );
                     let button = match &plan {
                         Some(plan) => button.on_hover_text(plan),
-                        None => button.on_hover_text(
+                        None => button.on_hover_text(tr(
                             "Gets the nearest package to the resolution and format chosen.",
-                        ),
+                        )),
                     };
                     get = button.clicked();
                     if record.kind == Kind::Sound {
@@ -349,9 +367,9 @@ impl ToolboxPanel {
                     toggle_favourite = ui
                         .button(star)
                         .on_hover_text(if drawer.favourite {
-                            "Remove from favourites"
+                            tr("Remove from favourites")
                         } else {
-                            "Add to favourites"
+                            tr("Add to favourites")
                         })
                         .clicked();
                     ui.menu_button(icons::FOLDER_PLUS, |ui| {
@@ -367,13 +385,13 @@ impl ToolboxPanel {
                         ui.horizontal(|ui| {
                             ui.add(
                                 egui::TextEdit::singleline(&mut drawer.new_collection)
-                                    .hint_text("New collection")
+                                    .hint_text(tr("New collection"))
                                     .desired_width(120.0),
                             );
                             if ui
                                 .add_enabled(
                                     !drawer.new_collection.trim().is_empty(),
-                                    egui::Button::new("Add"),
+                                    egui::Button::new(tr("Add")),
                                 )
                                 .clicked()
                             {
@@ -384,10 +402,10 @@ impl ToolboxPanel {
                         });
                     })
                     .response
-                    .on_hover_text("Add to a collection");
+                    .on_hover_text(tr("Add to a collection"));
                     copy = ui
                         .button(icons::COPY)
-                        .on_hover_text("Copy its credit line")
+                        .on_hover_text(tr("Copy its credit line"))
                         .clicked();
                     if record.kind == Kind::Texture {
                         make_material = ui
@@ -396,12 +414,12 @@ impl ToolboxPanel {
                                 widgets::button(
                                     widgets::Role::Secondary,
                                     Some(icons::SPHERE),
-                                    "Make material",
+                                    tr("Make material"),
                                     &palette,
                                 ),
                             )
-                            .on_hover_text("Write a material file from its maps and open it.")
-                            .on_disabled_hover_text("Get it into this project first.")
+                            .on_hover_text(tr("Write a material file from its maps and open it."))
+                            .on_disabled_hover_text(tr("Get it into this project first."))
                             .clicked();
                     }
                 });
@@ -423,7 +441,7 @@ impl ToolboxPanel {
             if copy {
                 ui.ctx()
                     .copy_text(license::credit_line(&record, &source_name));
-                return Some("Credit line copied.".to_owned());
+                return Some(tr("Credit line copied.").to_owned());
             }
             if make_material {
                 actions.push(ToolboxAction::MakeMaterial {
@@ -440,14 +458,14 @@ impl ToolboxPanel {
             if toggle_favourite {
                 let favourite = !db.is_favourite(&key).unwrap_or(false);
                 return Some(match db.set_favourite(&key, favourite) {
-                    Ok(()) if favourite => "Added to favourites.".to_owned(),
-                    Ok(()) => "Removed from favourites.".to_owned(),
+                    Ok(()) if favourite => tr("Added to favourites.").to_owned(),
+                    Ok(()) => tr("Removed from favourites.").to_owned(),
                     Err(err) => err.to_string(),
                 });
             }
             if let Some(name) = &collect {
                 return Some(match db.add_to_collection(name, &key, None) {
-                    Ok(()) => format!("Added to {name}."),
+                    Ok(()) => tr_args("Added to {name}.", &[("name", &name)]),
                     Err(err) => err.to_string(),
                 });
             }

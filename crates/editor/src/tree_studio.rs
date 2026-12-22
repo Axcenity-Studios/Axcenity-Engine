@@ -15,7 +15,7 @@
 
 mod gallery;
 
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args, tr_key};
 use std::sync::mpsc;
 
 use axcenity_editor_tools::object_viewer::ObjectViewer;
@@ -472,12 +472,12 @@ impl TreeStudio {
                 .add(widgets::button(
                     Role::Secondary,
                     Some(icons::ARROW_U_UP_LEFT),
-                    "Reset",
+                    tr("Reset"),
                     &palette,
                 ))
-                .tip(format!(
-                    "Put every setting back to the {}'s own (one undo step).",
-                    species.name()
+                .tip(tr_args(
+                    "Put every setting back to the {species}'s own (one undo step).",
+                    &[("species", &species.name())],
                 ))
                 .clicked()
             {
@@ -576,20 +576,31 @@ impl TreeStudio {
             (Some(stats), None) => {
                 let copies: Vec<String> =
                     stats.triangles[1..].iter().map(|t| thousands(*t)).collect();
-                let mut text = format!(
-                    "{:.0} units tall, {:.0} wide · {} triangles",
-                    stats.size[1],
-                    stats.size[0].max(stats.size[2]),
-                    thousands(stats.triangles.first().copied().unwrap_or(0)),
+                let mut text = tr_args(
+                    "{height} units tall, {width} wide · {triangles} triangles",
+                    &[
+                        ("height", &format!("{:.0}", stats.size[1])),
+                        ("width", &format!("{:.0}", stats.size[0].max(stats.size[2]))),
+                        (
+                            "triangles",
+                            &thousands(stats.triangles.first().copied().unwrap_or(0)),
+                        ),
+                    ],
                 );
                 if !copies.is_empty() {
-                    text.push_str(&format!(" (farther: {})", copies.join(", ")));
+                    text.push_str(&tr_args(
+                        " (farther: {copies})",
+                        &[("copies", &(copies.join(", ")))],
+                    ));
                 }
-                text.push_str(&format!(" · grown in {} ms", stats.millis));
+                text.push_str(&tr_args(
+                    " · grown in {millis} ms",
+                    &[("millis", &stats.millis)],
+                ));
                 if self.waiting_for_drag() {
-                    text.push_str(" · let go to grow it");
+                    text.push_str(tr(" · let go to grow it"));
                 } else if self.growing() {
-                    text.push_str(" · growing…");
+                    text.push_str(tr(" · growing…"));
                 }
                 egui::RichText::new(text).color(palette.text_weak)
             }
@@ -797,15 +808,17 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
         (
             icons::RULER,
             "",
-            "How tall the tree is, how its trunk stands, and which tree of its kind it is.",
+            tr_key("How tall the tree is, how its trunk stands, and which tree of its kind it is."),
         ),
         |ui, recipe| {
             let height = Setting::new(
                 icons::ARROWS_VERTICAL,
-                "Height",
-                ("Short", "Tall"),
-                "How tall the whole tree stands. It scales as one, keeping its shape; leaves \
+                tr_key("Height"),
+                (tr_key("Short"), tr_key("Tall")),
+                tr_key(
+                    "How tall the whole tree stands. It scales as one, keeping its shape; leaves \
                  grow a little with it, so a big tree's crown stays full.",
+                ),
             );
             height.name(ui);
             let mut tall = recipe.height() * reach;
@@ -826,23 +839,23 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
             }
             Setting::new(
                 icons::CIRCLE,
-                "Thickness",
-                ("Slim", "Massive"),
-                "The trunk's radius at the ground, before its flare.",
+                tr_key("Thickness"),
+                (tr_key("Slim"), tr_key("Massive")),
+                tr_key("The trunk's radius at the ground, before its flare."),
             )
             .number(ui, &mut recipe.trunk.radius, 0.05..=6.0, " units");
             Setting::new(
                 icons::ARROW_ELBOW_RIGHT_UP,
-                "Lean",
-                ("Upright", "Leaning"),
-                "How far the trunk leans from upright, toward a random side.",
+                tr_key("Lean"),
+                (tr_key("Upright"), tr_key("Leaning")),
+                tr_key("How far the trunk leans from upright, toward a random side."),
             )
             .number(ui, &mut recipe.trunk.lean, 0.0..=45.0, "°");
             Setting::new(
                 icons::SPARKLE,
-                "Seed",
+                tr_key("Seed"),
                 ("", ""),
-                "Picks every random choice: another seed grows another tree of the same recipe.",
+                tr_key("Picks every random choice: another seed grows another tree of the same recipe."),
             )
             .name(ui);
             let mut seed = recipe.seed;
@@ -858,52 +871,54 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
             let trunk = &mut recipe.trunk;
             Setting::new(
                 icons::LINE_SEGMENTS,
-                "Taper",
-                ("Pointed", "Even"),
-                "How thick the trunk still is at its tip, as a share of its base.",
+                tr_key("Taper"),
+                (tr_key("Pointed"), tr_key("Even")),
+                tr_key("How thick the trunk still is at its tip, as a share of its base."),
             )
             .share(ui, &mut trunk.tip_radius);
             Setting::new(
                 icons::WAVE_SINE,
-                "Wander",
-                ("Straight", "Wandering"),
-                "How far the trunk bends from side to side as it grows.",
+                tr_key("Wander"),
+                (tr_key("Straight"), tr_key("Wandering")),
+                tr_key("How far the trunk bends from side to side as it grows."),
             )
             .number(ui, &mut trunk.wobble, 0.0..=5.0, " units");
             Setting::new(
                 icons::ARROWS_OUT_LINE_HORIZONTAL,
-                "Root flare",
-                ("None", "Wide"),
-                "How much wider the trunk spreads right at the ground.",
+                tr_key("Root flare"),
+                (tr_key("None"), tr_key("Wide")),
+                tr_key("How much wider the trunk spreads right at the ground."),
             )
             .number(ui, &mut trunk.flare, 0.0..=2.0, "×");
             Setting::new(
                 icons::SHAPES,
-                "Buttresses",
-                ("Round", "Ridged"),
-                "How far the root ridges at the trunk's foot stand out.",
+                tr_key("Buttresses"),
+                (tr_key("Round"), tr_key("Ridged")),
+                tr_key("How far the root ridges at the trunk's foot stand out."),
             )
             .number(ui, &mut trunk.buttress, 0.0..=1.5, "×");
             Setting::new(
                 icons::DOTS_NINE,
-                "Buttress count",
-                ("None", "Many"),
-                "How many root ridges go round the foot.",
+                tr_key("Buttress count"),
+                (tr_key("None"), tr_key("Many")),
+                tr_key("How many root ridges go round the foot."),
             )
             .count(ui, &mut trunk.buttress_count, 0..=12);
             Setting::new(
                 icons::KNIFE,
-                "Snapped top",
+                tr_key("Snapped top"),
                 ("", ""),
-                "The trunk's top is snapped off into splinters, as a dead tree's.",
+                tr_key("The trunk's top is snapped off into splinters, as a dead tree's."),
             )
             .toggle(ui, &mut trunk.broken);
             Setting::new(
                 icons::ARROW_FAT_UP,
-                "Thickening",
-                ("None", "Stout"),
-                "How much each limb thickens to carry those beyond it, so the trunk widens \
+                tr_key("Thickening"),
+                (tr_key("None"), tr_key("Stout")),
+                tr_key(
+                    "How much each limb thickens to carry those beyond it, so the trunk widens \
                  under a big crown (the pipe model).",
+                ),
             )
             .share(ui, &mut recipe.pipe);
         },
@@ -1006,8 +1021,8 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         ui.end_row();
         count(
             ui,
-            "Count",
-            "How many grow on each limb of the level below (or the trunk).",
+            tr("Count"),
+            tr("How many grow on each limb of the level below (or the trunk)."),
             &mut level.count,
             0..=80,
         );
@@ -1025,24 +1040,24 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         );
         number(
             ui,
-            "Angle",
-            "Degrees between a branch and the limb it grows from.",
+            tr("Angle"),
+            tr("Degrees between a branch and the limb it grows from."),
             &mut level.angle,
             0.0..=150.0,
             "°",
         );
         number(
             ui,
-            "Angle spread",
-            "How much each branch's angle varies, give or take.",
+            tr("Angle spread"),
+            tr("How much each branch's angle varies, give or take."),
             &mut level.angle_spread,
             0.0..=60.0,
             "°",
         );
         number(
             ui,
-            "Length",
-            "A branch's length as a share of the limb it grows on.",
+            tr("Length"),
+            tr("A branch's length as a share of the limb it grows on."),
             &mut level.length,
             0.02..=2.5,
             "×",
@@ -1062,16 +1077,16 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         );
         number(
             ui,
-            "Droop",
-            "How much branches bend down under their weight (weeping at 2 and more).",
+            tr("Droop"),
+            tr("How much branches bend down under their weight (weeping at 2 and more)."),
             &mut level.gravity,
             0.0..=4.0,
             "",
         );
         number(
             ui,
-            "Reach up",
-            "How much branches bend up toward the light.",
+            tr("Reach up"),
+            tr("How much branches bend up toward the light."),
             &mut level.upward,
             0.0..=2.0,
             "",
@@ -1084,9 +1099,11 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         );
         count(
             ui,
-            "Whorls",
-            "Grows branches in this many rings round the limb, evenly spaced, as a \
+            tr("Whorls"),
+            tr(
+                "Grows branches in this many rings round the limb, evenly spaced, as a \
              conifer's; 0 spreads them one by one.",
+            ),
             &mut level.whorls,
             0..=20,
         );
@@ -1104,15 +1121,17 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         );
         toggle(
             ui,
-            "Carry on at tip",
-            "One branch also grows on from each limb's tip, so none ends bare.",
+            tr("Carry on at tip"),
+            tr("One branch also grows on from each limb's tip, so none ends bare."),
             &mut level.terminal,
         );
         number(
             ui,
-            "Turn",
-            "Degrees each branch is turned round its limb from the last (137.5 spreads \
+            tr("Turn"),
+            tr(
+                "Degrees each branch is turned round its limb from the last (137.5 spreads \
              them evenly).",
+            ),
             &mut level.roll,
             0.0..=360.0,
             "°",
@@ -1142,14 +1161,18 @@ impl<'a> Setting<'a> {
 
     /// Its name with its icon, in the form's name column.
     fn name(&self, ui: &mut egui::Ui) {
-        name(ui, &theme::with_icon(self.icon, self.name), self.hint);
+        name(
+            ui,
+            &theme::with_icon(self.icon, tr(self.name)),
+            tr(self.hint),
+        );
     }
 
     /// `slider` with what its ends mean under it.
     fn control(&self, ui: &mut egui::Ui, slider: impl FnOnce(&mut egui::Ui) -> egui::Response) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            slider(ui).tip(self.hint);
+            slider(ui).tip(tr(self.hint));
             let (low, high) = self.ends;
             if low.is_empty() && high.is_empty() {
                 return;
@@ -1166,9 +1189,9 @@ impl<'a> Setting<'a> {
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.set_width(width);
-                    ui.label(small(low));
+                    ui.label(small(tr(low)));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(small(high));
+                        ui.label(small(tr(high)));
                     });
                 },
             );
@@ -1223,7 +1246,7 @@ impl<'a> Setting<'a> {
     /// On or off (its ends unused).
     fn toggle(&self, ui: &mut egui::Ui, value: &mut bool) {
         self.name(ui);
-        ui.checkbox(value, "").tip(self.hint);
+        ui.checkbox(value, "").tip(tr(self.hint));
         ui.end_row();
     }
 }
@@ -1243,13 +1266,13 @@ fn group<T>(
     // (no heading of its own when it's all its section has)
     if !title.is_empty() {
         ui.label(
-            egui::RichText::new(theme::with_icon(icon, title))
+            egui::RichText::new(theme::with_icon(icon, tr(title)))
                 .family(theme::medium_family())
                 .color(palette.text_secondary),
         );
     }
     ui.label(
-        egui::RichText::new(about)
+        egui::RichText::new(tr(about))
             .size(theme::type_scale::SMALL)
             .color(palette.text_weak),
     );
@@ -1282,71 +1305,79 @@ fn crown(ui: &mut egui::Ui, growth: &mut Growth) {
         growth,
         (
             icons::TREE,
-            "Crown shape",
-            "The outline the limbs grow to fill.",
+            tr_key("Crown shape"),
+            tr_key("The outline the limbs grow to fill."),
         ),
         |ui, growth| {
             Setting::new(
                 icons::ARROWS_VERTICAL,
-                "Crown starts",
-                ("Low", "High"),
-                "How far up the trunk the crown starts: bare trunk below it.",
+                tr_key("Crown starts"),
+                (tr_key("Low"), tr_key("High")),
+                tr_key("How far up the trunk the crown starts: bare trunk below it."),
             )
             .share(ui, &mut growth.crown_base);
             Setting::new(
                 icons::ARROWS_HORIZONTAL,
-                "Crown width",
-                ("Narrow", "Broad"),
-                "The crown's widest half-width, as a share of the tree's height.",
+                tr_key("Crown width"),
+                (tr_key("Narrow"), tr_key("Broad")),
+                tr_key("The crown's widest half-width, as a share of the tree's height."),
             )
             .number(ui, &mut growth.crown_width, 0.05..=1.0, "");
             Setting::new(
                 icons::SHAPES,
-                "Widest at",
-                ("Cone", "Vase"),
-                "Where the crown is widest, from its bottom to its top: low for a cone, high \
+                tr_key("Widest at"),
+                (tr_key("Cone"), tr_key("Vase")),
+                tr_key(
+                    "Where the crown is widest, from its bottom to its top: low for a cone, high \
                  for a vase.",
+                ),
             )
             .share(ui, &mut growth.widest);
             Setting::new(
                 icons::CIRCLE,
-                "Fullness",
-                ("Pointed", "Boxy"),
-                "How full the outline is: 1 a pointed diamond, 2 an oval, 4 a boxy dome or \
+                tr_key("Fullness"),
+                (tr_key("Pointed"), tr_key("Boxy")),
+                tr_key(
+                    "How full the outline is: 1 a pointed diamond, 2 an oval, 4 a boxy dome or \
                  column.",
+                ),
             )
             .number(ui, &mut growth.fullness, 1.0..=4.0, "");
         },
         |ui, growth| {
             Setting::new(
                 icons::CLOUD,
-                "Lobes",
-                ("Smooth", "Lumpy"),
-                "How lumpy the outline is: 0 a smooth shape, more for boughs standing out of it.",
+                tr_key("Lobes"),
+                (tr_key("Smooth"), tr_key("Lumpy")),
+                tr_key("How lumpy the outline is: 0 a smooth shape, more for boughs standing out of it."),
             )
             .share(ui, &mut growth.lobes);
             Setting::new(
                 icons::DOTS_NINE,
-                "Gaps",
-                ("Closed", "Open"),
-                "How much of the crown is left as open sky between the limbs.",
+                tr_key("Gaps"),
+                (tr_key("Closed"), tr_key("Open")),
+                tr_key("How much of the crown is left as open sky between the limbs."),
             )
             .share(ui, &mut growth.gaps);
             Setting::new(
                 icons::STACK,
-                "Tiers",
-                ("Even", "Plates"),
-                "Grows the crown in this many flat tiers up the trunk with open air between, \
+                tr_key("Tiers"),
+                (tr_key("Even"), tr_key("Plates")),
+                tr_key(
+                    "Grows the crown in this many flat tiers up the trunk with open air between, \
                  as a conifer's whorls of boughs: Droop sags them, Reach up turns their ends up \
                  and Lobes makes them uneven. 0 fills the crown evenly.",
+                ),
             )
             .count(ui, &mut growth.tiers, 0..=24);
             Setting::new(
                 icons::SHUFFLE,
-                "Seed variety",
-                ("Alike", "Varied"),
-                "How much each seed's tree differs in build: trunk length, crown width, where \
+                tr_key("Seed variety"),
+                (tr_key("Alike"), tr_key("Varied")),
+                tr_key(
+                    "How much each seed's tree differs in build: trunk length, crown width, where \
                  the crown starts and how far it leans. 0 keeps every seed to the same build.",
+                ),
             )
             .share(ui, &mut growth.variety);
         },
@@ -1356,44 +1387,52 @@ fn crown(ui: &mut egui::Ui, growth: &mut Growth) {
         growth,
         (
             icons::GIT_FORK,
-            "Trunk and main limbs",
-            "How the trunk parts into the limbs that carry the crown.",
+            tr_key("Trunk and main limbs"),
+            tr_key("How the trunk parts into the limbs that carry the crown."),
         ),
         |ui, growth| {
             Setting::new(
                 icons::GIT_FORK,
-                "Main limbs",
-                ("Anywhere", "Many"),
-                "How many great limbs leave the trunk (one more or fewer, tree by tree), its \
+                tr_key("Main limbs"),
+                (tr_key("Anywhere"), tr_key("Many")),
+                tr_key(
+                    "How many great limbs leave the trunk (one more or fewer, tree by tree), its \
                  top forking in two or three, as an oak's or a maple's. 0 lets limbs grow \
                  from anywhere on the trunk in the crown, as a conifer's.",
+                ),
             )
             .count(ui, &mut growth.scaffolds, 0..=12);
             Setting::new(
                 icons::ARROW_FAT_UP,
-                "Leader",
-                ("Spreading", "Spire"),
-                "How far up through the crown the trunk carries on as one stem: none for an \
+                tr_key("Leader"),
+                (tr_key("Spreading"), tr_key("Spire")),
+                tr_key(
+                    "How far up through the crown the trunk carries on as one stem: none for an \
                  oak's spreading forks, all the way for a spire.",
+                ),
             )
             .share(ui, &mut growth.leader);
         },
         |ui, growth| {
             Setting::new(
                 icons::KNIFE,
-                "Dead stubs",
-                ("None", "Many"),
-                "How many stumps of lost limbs are left on the bare trunk under the crown: \
+                tr_key("Dead stubs"),
+                (tr_key("None"), tr_key("Many")),
+                tr_key(
+                    "How many stumps of lost limbs are left on the bare trunk under the crown: \
                  short and stout on a broadleaf, a conifer's thin dead boughs.",
+                ),
             )
             .count(ui, &mut growth.stubs, 0..=24);
             Setting::new(
                 icons::PLANT,
-                "Side shoots for",
-                ("Always", "Long"),
-                "How many growth steps a shoot keeps putting out side shoots: a few, and limbs \
+                tr_key("Side shoots for"),
+                (tr_key("Always"), tr_key("Long")),
+                tr_key(
+                    "How many growth steps a shoot keeps putting out side shoots: a few, and limbs \
                  fork on out near their ends; 0, and old limbs sprout shoots deep in the crown \
                  as long as there's room.",
+                ),
             )
             .count(ui, &mut growth.sprouting, 0..=30);
         },
@@ -1403,62 +1442,70 @@ fn crown(ui: &mut egui::Ui, growth: &mut Growth) {
         growth,
         (
             icons::WAVE_SINE,
-            "Limbs",
-            "How each limb grows: its bends, how it hangs and how fast it thins.",
+            tr_key("Limbs"),
+            tr_key("How each limb grows: its bends, how it hangs and how fast it thins."),
         ),
         |ui, growth| {
             Setting::new(
                 icons::SCRIBBLE_LOOP,
-                "Crookedness",
-                ("Smooth", "Gnarled"),
-                "How crooked the limbs are: each runs straight a while, then turns at an \
+                tr_key("Crookedness"),
+                (tr_key("Smooth"), tr_key("Gnarled")),
+                tr_key(
+                    "How crooked the limbs are: each runs straight a while, then turns at an \
                  elbow, as an old oak's.",
+                ),
             )
             .share(ui, &mut growth.crooked);
             Setting::new(
                 icons::ARROW_BEND_RIGHT_DOWN,
-                "Droop",
-                ("Upright", "Weeping"),
-                "How much the outer limbs hang, as a weeping tree's do.",
+                tr_key("Droop"),
+                (tr_key("Upright"), tr_key("Weeping")),
+                tr_key("How much the outer limbs hang, as a weeping tree's do."),
             )
             .number(ui, &mut growth.droop, 0.0..=1.5, "");
             Setting::new(
                 icons::LINE_SEGMENTS,
-                "Limb thickness",
-                ("Stout", "Slender"),
-                "How quickly limbs thin at each fork: 2 keeps them stout out to the twigs, 3 \
+                tr_key("Limb thickness"),
+                (tr_key("Stout"), tr_key("Slender")),
+                tr_key(
+                    "How quickly limbs thin at each fork: 2 keeps them stout out to the twigs, 3 \
                  thins them fast.",
+                ),
             )
             .number(ui, &mut growth.exponent, 1.8..=3.2, "");
         },
         |ui, growth| {
             Setting::new(
                 icons::SUN,
-                "Reach up",
-                ("Level", "Skyward"),
-                "How much shoots turn up toward the light.",
+                tr_key("Reach up"),
+                (tr_key("Level"), tr_key("Skyward")),
+                tr_key("How much shoots turn up toward the light."),
             )
             .number(ui, &mut growth.up, 0.0..=1.5, "");
             Setting::new(
                 icons::PATH,
-                "Straightness",
-                ("Winding", "Straight"),
-                "How much a shoot keeps its own way instead of turning toward open room.",
+                tr_key("Straightness"),
+                (tr_key("Winding"), tr_key("Straight")),
+                tr_key("How much a shoot keeps its own way instead of turning toward open room."),
             )
             .number(ui, &mut growth.straightness, 0.0..=1.5, "");
             Setting::new(
                 icons::SCISSORS,
-                "Self-pruning",
-                ("Bushy", "Clean"),
-                "How many small shoots deep in the crown's shade are shed, leaving the big \
+                tr_key("Self-pruning"),
+                (tr_key("Bushy"), tr_key("Clean")),
+                tr_key(
+                    "How many small shoots deep in the crown's shade are shed, leaving the big \
                  limbs clean.",
+                ),
             )
             .share(ui, &mut growth.prune);
             Setting::new(
                 icons::SPARKLE,
-                "Density",
-                ("Sparse", "Dense"),
-                "How many buds the limbs grow toward: more make a denser crown of finer limbs.",
+                tr_key("Density"),
+                (tr_key("Sparse"), tr_key("Dense")),
+                tr_key(
+                    "How many buds the limbs grow toward: more make a denser crown of finer limbs.",
+                ),
             )
             .count(ui, &mut growth.buds, 200..=8000);
         },
@@ -1468,31 +1515,31 @@ fn crown(ui: &mut egui::Ui, growth: &mut Growth) {
         growth,
         (
             icons::PLANT,
-            "Twigs",
-            "Fine twigs along the outer shoots, where the leaves grow.",
+            tr_key("Twigs"),
+            tr_key("Fine twigs along the outer shoots, where the leaves grow."),
         ),
         |ui, growth| {
             Setting::new(
                 icons::PLANT,
-                "Twigs",
-                ("None", "Bushy"),
-                "Fine twigs along the outer shoots, per unit of their length.",
+                tr_key("Twigs"),
+                (tr_key("None"), tr_key("Bushy")),
+                tr_key("Fine twigs along the outer shoots, per unit of their length."),
             )
             .number(ui, &mut growth.twigs, 0.0..=5.0, "");
             Setting::new(
                 icons::RULER,
-                "Twig length",
-                ("Short", "Long"),
-                "How long each twig is.",
+                tr_key("Twig length"),
+                (tr_key("Short"), tr_key("Long")),
+                tr_key("How long each twig is."),
             )
             .number(ui, &mut growth.twig_length, 0.1..=6.0, " units");
         },
         |ui, growth| {
             Setting::new(
                 icons::ARROW_BEND_RIGHT_DOWN,
-                "Twig droop",
-                ("Stiff", "Whips"),
-                "How far the twigs hang: high for a willow's whips.",
+                tr_key("Twig droop"),
+                (tr_key("Stiff"), tr_key("Whips")),
+                tr_key("How far the twigs hang: high for a willow's whips."),
             )
             .number(ui, &mut growth.twig_droop, 0.0..=2.5, "");
         },
@@ -1536,7 +1583,7 @@ fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
     responsive::form(ui, "tree bark form", |ui| {
         name(ui, tr("Look"), tr("The bark's picture and relief."));
         let current = BarkLook::of(bark);
-        let shown = current.map_or("Project's own", |i| BARK_LOOKS[i].name);
+        let shown = current.map_or(tr("Project's own"), |i| BARK_LOOKS[i].name);
         egui::ComboBox::from_id_salt("tree bark look")
             .selected_text(shown)
             .show_ui(ui, |ui| {
@@ -1552,30 +1599,30 @@ fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         ui.end_row();
         color(
             ui,
-            "Colour",
-            "Tints the bark's picture (white leaves it as it is).",
+            tr("Colour"),
+            tr("Tints the bark's picture (white leaves it as it is)."),
             &mut bark.color,
         );
         number(
             ui,
-            "Tiling around",
-            "Units one copy of the picture covers around a limb.",
+            tr("Tiling around"),
+            tr("Units one copy of the picture covers around a limb."),
             &mut bark.uv_tile[0],
             0.25..=20.0,
             " units",
         );
         number(
             ui,
-            "Tiling along",
-            "Units one copy of the picture covers along a limb.",
+            tr("Tiling along"),
+            tr("Units one copy of the picture covers along a limb."),
             &mut bark.uv_tile[1],
             0.25..=40.0,
             " units",
         );
         number(
             ui,
-            "Twist",
-            "Degrees the bark's grain spirals round a limb per unit.",
+            tr("Twist"),
+            tr("Degrees the bark's grain spirals round a limb per unit."),
             &mut bark.twist,
             -10.0..=10.0,
             "°",
@@ -1627,7 +1674,7 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
              or plain blades.",
             ),
         );
-        let shown = current.map_or("Project's own", |i| LEAF_LOOKS[i].name);
+        let shown = current.map_or(tr("Project's own"), |i| LEAF_LOOKS[i].name);
         egui::ComboBox::from_id_salt("tree leaf look")
             .selected_text(shown)
             .show_ui(ui, |ui| {
@@ -1643,12 +1690,14 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         ui.end_row();
         color(
             ui,
-            "Colour",
+            tr("Colour"),
             if paintable {
-                "The leaves' colour."
+                tr("The leaves' colour.")
             } else {
-                "Tints the leaves' picture. Pick a look that takes any colour, or a \
-                 season below, to set any colour."
+                tr(
+                    "Tints the leaves' picture. Pick a look that takes any colour, or a \
+                 season below, to set any colour.",
+                )
             },
             &mut leaves.color,
         );
@@ -1695,73 +1744,73 @@ fn leaf_groups(ui: &mut egui::Ui, leaves: &mut axcenity_procedural::tree::Leaves
         leaves,
         (
             icons::LEAF,
-            "Leaf clusters",
-            "How big the leafy twigs are, how many grow, and how each cluster is shaped.",
+            tr_key("Leaf clusters"),
+            tr_key("How big the leafy twigs are, how many grow, and how each cluster is shaped."),
         ),
         |ui, leaves| {
             Setting::new(
                 icons::RULER,
-                "Twig size",
-                ("Small", "Large"),
-                "How long each leafy twig is (its leaves keep their real size within it).",
+                tr_key("Twig size"),
+                (tr_key("Small"), tr_key("Large")),
+                tr_key("How long each leafy twig is (its leaves keep their real size within it)."),
             )
             .number(ui, &mut leaves.size, 0.05..=4.0, " units");
             Setting::new(
                 icons::SPARKLE,
-                "Density",
-                ("Sparse", "Dense"),
-                "Clusters of leafy twigs per place on a branch, on average.",
+                tr_key("Density"),
+                (tr_key("Sparse"), tr_key("Dense")),
+                tr_key("Clusters of leafy twigs per place on a branch, on average."),
             )
             .number(ui, &mut leaves.clusters, 0.0..=12.0, "");
             Setting::new(
                 icons::DOTS_NINE,
-                "Per cluster",
-                ("One", "Many"),
-                "Leafy twigs in each cluster, fanned round its stalk.",
+                tr_key("Per cluster"),
+                (tr_key("One"), tr_key("Many")),
+                tr_key("Leafy twigs in each cluster, fanned round its stalk."),
             )
             .count(ui, &mut leaves.per_cluster, 1..=16);
         },
         |ui, leaves| {
             Setting::new(
                 icons::SHAPES,
-                "Size variation",
-                ("Even", "Varied"),
-                "How much twigs' sizes vary, give or take.",
+                tr_key("Size variation"),
+                (tr_key("Even"), tr_key("Varied")),
+                tr_key("How much twigs' sizes vary, give or take."),
             )
             .share(ui, &mut leaves.size_jitter);
             Setting::new(
                 icons::ARROWS_HORIZONTAL,
-                "Width",
-                ("Slim", "Wide"),
-                "A twig's width as a share of its length.",
+                tr_key("Width"),
+                (tr_key("Slim"), tr_key("Wide")),
+                tr_key("A twig's width as a share of its length."),
             )
             .share(ui, &mut leaves.width);
             Setting::new(
                 icons::ARROWS_OUT_SIMPLE,
-                "Spread",
-                ("Tight", "Fanned"),
-                "Degrees each twig leans out from its cluster's stalk.",
+                tr_key("Spread"),
+                (tr_key("Tight"), tr_key("Fanned")),
+                tr_key("Degrees each twig leans out from its cluster's stalk."),
             )
             .number(ui, &mut leaves.spread, 0.0..=120.0, "°");
             Setting::new(
                 icons::ARROW_BEND_RIGHT_DOWN,
-                "Hang",
-                ("Stiff", "Hanging"),
-                "How far a twig's tip hangs down, as a share of its length.",
+                tr_key("Hang"),
+                (tr_key("Stiff"), tr_key("Hanging")),
+                tr_key("How far a twig's tip hangs down, as a share of its length."),
             )
             .share(ui, &mut leaves.droop);
             Setting::new(
                 icons::CIRCLE_HALF,
-                "Fold",
-                ("Flat", "Folded"),
-                "How far a twig's sides fold up along its middle.",
+                tr_key("Fold"),
+                (tr_key("Flat"), tr_key("Folded")),
+                tr_key("How far a twig's sides fold up along its middle."),
             )
             .share(ui, &mut leaves.fold);
             Setting::new(
                 icons::SUN,
-                "Face out",
-                ("Any way", "Outward"),
-                "How far each cluster turns to face out of the crown.",
+                tr_key("Face out"),
+                (tr_key("Any way"), tr_key("Outward")),
+                tr_key("How far each cluster turns to face out of the crown."),
             )
             .share(ui, &mut leaves.face_out);
         },
@@ -1771,61 +1820,65 @@ fn leaf_groups(ui: &mut egui::Ui, leaves: &mut axcenity_procedural::tree::Leaves
         leaves,
         (
             icons::TREE,
-            "Through the crown",
-            "Where leaves grow in the crown, and how light and wind move them.",
+            tr_key("Through the crown"),
+            tr_key("Where leaves grow in the crown, and how light and wind move them."),
         ),
         |ui, leaves| {
             Setting::new(
                 icons::DOTS_NINE,
-                "Gaps",
-                ("Full", "Airy"),
-                "How much of the crown's inside is left as air pockets.",
+                tr_key("Gaps"),
+                (tr_key("Full"), tr_key("Airy")),
+                tr_key("How much of the crown's inside is left as air pockets."),
             )
             .share(ui, &mut leaves.pockets);
             Setting::new(
                 icons::WAVES,
-                "Flutter",
-                ("Still", "Shivering"),
-                "How far each leaf shivers in the wind.",
+                tr_key("Flutter"),
+                (tr_key("Still"), tr_key("Shivering")),
+                tr_key("How far each leaf shivers in the wind."),
             )
             .number(ui, &mut leaves.flutter, 0.0..=0.5, " units");
             Setting::new(
                 icons::TREE_EVERGREEN,
-                "Evergreen",
+                tr_key("Evergreen"),
                 ("", ""),
-                "Keeps its leaves all year: Lighting's Season neither turns nor drops them. \
+                tr_key(
+                    "Keeps its leaves all year: Lighting's Season neither turns nor drops them. \
                  Needles always do.",
+                ),
             )
             .toggle(ui, &mut leaves.evergreen);
         },
         |ui, leaves| {
             Setting::new(
                 icons::PLANT,
-                "Start along twigs",
-                ("At the base", "At the tips"),
-                "Where leaves start along the finest twigs.",
+                tr_key("Start along twigs"),
+                (tr_key("At the base"), tr_key("At the tips")),
+                tr_key("Where leaves start along the finest twigs."),
             )
             .share(ui, &mut leaves.twig_start);
             Setting::new(
                 icons::SCISSORS,
-                "Shade thinning",
-                ("Keeps all", "Thinned"),
-                "How many clusters deep in the crown's own shade are left out.",
+                tr_key("Shade thinning"),
+                (tr_key("Keeps all"), tr_key("Thinned")),
+                tr_key("How many clusters deep in the crown's own shade are left out."),
             )
             .share(ui, &mut leaves.shade_thinning);
             Setting::new(
                 icons::LIGHTBULB,
-                "Translucency",
-                ("Opaque", "Glowing"),
-                "How much light passes through a leaf from behind.",
+                tr_key("Translucency"),
+                (tr_key("Opaque"), tr_key("Glowing")),
+                tr_key("How much light passes through a leaf from behind."),
             )
             .share(ui, &mut leaves.translucency);
             Setting::new(
                 icons::GRADIENT,
-                "Soft shading",
-                ("Crisp", "Soft"),
-                "How far each card's light follows the whole crown's rounded shape instead of \
+                tr_key("Soft shading"),
+                (tr_key("Crisp"), tr_key("Soft")),
+                tr_key(
+                    "How far each card's light follows the whole crown's rounded shape instead of \
                  its own face: softens a dense crown's light and shade.",
+                ),
             )
             .share(ui, &mut leaves.soft_normals);
         },
@@ -1857,24 +1910,26 @@ fn detail(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
     responsive::form(ui, "tree detail form", |ui| {
         count(
             ui,
-            "Triangles",
-            "The most the nearest copy may have: the thinnest limbs are left out until it \
+            tr("Triangles"),
+            tr(
+                "The most the nearest copy may have: the thinnest limbs are left out until it \
              fits. Farther copies have their own budgets.",
+            ),
             &mut mesh.triangles,
             2_000..=200_000,
         );
         number(
             ui,
-            "Ring spacing",
-            "Units between the rings along a limb: smaller is smoother and heavier.",
+            tr("Ring spacing"),
+            tr("Units between the rings along a limb: smaller is smoother and heavier."),
             &mut mesh.segment_length,
             0.2..=4.0,
             " units",
         );
         number(
             ui,
-            "Thinnest limb",
-            "Limbs thinner than this aren't made, nor anything on them.",
+            tr("Thinnest limb"),
+            tr("Limbs thinner than this aren't made, nor anything on them."),
             &mut mesh.min_radius,
             0.002..=0.5,
             " units",

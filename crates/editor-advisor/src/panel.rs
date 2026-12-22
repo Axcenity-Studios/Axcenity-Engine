@@ -5,6 +5,7 @@
 //! for a batch and apply after confirming. The panel only asks
 //! ([`AdvisorAction`]); the editor applies a fix as one undo step.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::BTreeSet;
 
 use axcenity_core::{InstanceId, World};
@@ -131,14 +132,14 @@ impl Advisor {
                 .add(widgets::button(
                     widgets::Role::Secondary,
                     Some(icons::GAUGE),
-                    "Analyze",
+                    tr("Analyze"),
                     &palette,
                 ))
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Look at the viewport's last frame, the last Play test, the Profiler's \
                      script recording and the world for what makes the game slow. Nothing \
                      changes until you apply a fix.",
-                )
+                ))
                 .clicked()
             {
                 action = AdvisorAction::Analyze;
@@ -149,10 +150,12 @@ impl Advisor {
             let analyze = widgets::empty_state(
                 ui,
                 icons::GAUGE,
-                "Performance Advisor",
-                "Play the game for a while, then press Analyze: measured problems come first, \
+                tr("Performance Advisor"),
+                tr(
+                    "Play the game for a while, then press Analyze: measured problems come first, \
                  rules of thumb after, each with its evidence and a fix where one is safe.",
-                Some((icons::GAUGE, "Analyze")),
+                ),
+                Some((icons::GAUGE, tr("Analyze"))),
             );
             if analyze {
                 action = AdvisorAction::Analyze;
@@ -172,11 +175,11 @@ impl Advisor {
                         widgets::button(
                             widgets::Role::Ghost,
                             Some(icons::ARROW_COUNTER_CLOCKWISE),
-                            "Undo",
+                            tr("Undo"),
                             &palette,
                         ),
                     )
-                    .on_disabled_hover_text("Something else was done since: use Edit > Undo.")
+                    .on_disabled_hover_text(tr("Something else was done since: use Edit > Undo."))
                     .clicked()
                 {
                     action = AdvisorAction::Undo;
@@ -209,7 +212,7 @@ impl Advisor {
             ui.label(
                 RichText::new(theme::with_icon(
                     icons::CHECK_CIRCLE,
-                    "Nothing found. Record a Profiler report to measure the game in more detail.",
+                    tr("Nothing found. Record a Profiler report to measure the game in more detail."),
                 ))
                 .color(palette.success),
             );
@@ -217,7 +220,7 @@ impl Advisor {
         }
         if !can_fix {
             ui.label(
-                RichText::new("Stop the game to apply fixes.")
+                RichText::new(tr("Stop the game to apply fixes."))
                     .size(type_scale::SMALL)
                     .color(palette.text_secondary),
             );
@@ -234,11 +237,17 @@ impl Advisor {
                         continue;
                     }
                     let title = match basis {
-                        Basis::Measured => format!("Measured on this computer ({})", indices.len()),
-                        Basis::Heuristic => {
-                            format!("Rules of thumb, not timed ({})", indices.len())
+                        Basis::Measured => tr_args(
+                            "Measured on this computer ({count})",
+                            &[("count", &indices.len())],
+                        ),
+                        Basis::Heuristic => tr_args(
+                            "Rules of thumb, not timed ({count})",
+                            &[("count", &indices.len())],
+                        ),
+                        Basis::Look => {
+                            tr_args("How real it looks ({count})", &[("count", &indices.len())])
                         }
-                        Basis::Look => format!("How real it looks ({})", indices.len()),
                     };
                     let icon = match basis {
                         Basis::Measured => icons::GAUGE,
@@ -261,10 +270,10 @@ impl Advisor {
         }
         if !self.ticked.is_empty() && self.confirming.is_none() {
             ui.add_space(space::XS);
-            let label = format!(
-                "Apply {}…",
-                count(self.ticked.len(), "picked fix", "picked fixes")
-            );
+            let label = match self.ticked.len() {
+                1 => tr("Apply 1 picked fix…").to_owned(),
+                n => tr_args("Apply {count} picked fixes…", &[("count", &n)]),
+            };
             if ui
                 .add_enabled(
                     can_fix,
@@ -319,7 +328,10 @@ impl Advisor {
         if let Some(estimate) = &finding.estimate {
             small(
                 ui,
-                &format!("Estimate, not measured: {estimate}"),
+                &tr_args(
+                    "Estimate, not measured: {estimate}",
+                    &[("estimate", &estimate)],
+                ),
                 palette.text_weak,
             );
         }
@@ -329,12 +341,15 @@ impl Advisor {
                     .add(widgets::button(
                         widgets::Role::Ghost,
                         Some(icons::CURSOR_CLICK),
-                        "Select",
+                        tr("Select"),
                         &palette,
                     ))
-                    .on_hover_text(format!(
-                        "Select {}.",
-                        count(finding.instances.len(), "object", "objects")
+                    .on_hover_text(tr_args(
+                        "Select {objects}.",
+                        &[(
+                            "objects",
+                            &(count(finding.instances.len(), "object", "objects")),
+                        )],
                     ))
                     .clicked()
             {
@@ -344,10 +359,12 @@ impl Advisor {
                 .add(widgets::button(
                     widgets::Role::Ghost,
                     Some(icons::BOOK_OPEN),
-                    "Learn more",
+                    tr("Learn more"),
                     &palette,
                 ))
-                .on_hover_text("How this rule decides, and what to do, in Help > Learn.")
+                .on_hover_text(tr(
+                    "How this rule decides, and what to do, in Help > Learn.",
+                ))
                 .clicked()
             {
                 action = Some(AdvisorAction::OpenDoc(finding.rule));
@@ -360,9 +377,9 @@ impl Advisor {
         let mut ticked = self.ticked.contains(&index);
         responsive::toolbar(ui, |ui| {
             let preview = if previewing {
-                "Hide preview"
+                tr("Hide preview")
             } else {
-                "Preview fix"
+                tr("Preview fix")
             };
             if ui
                 .add(widgets::button(
@@ -382,7 +399,7 @@ impl Advisor {
                     widgets::button(
                         widgets::Role::Secondary,
                         Some(icons::CHECK),
-                        "Apply…",
+                        tr("Apply…"),
                         &palette,
                     ),
                 )
@@ -392,8 +409,10 @@ impl Advisor {
                 self.confirming = Some(vec![index]);
             }
             if ui
-                .add_enabled(can_fix, egui::Checkbox::new(&mut ticked, "Batch"))
-                .on_hover_text("Pick it to apply with the other picked fixes, as one undo step.")
+                .add_enabled(can_fix, egui::Checkbox::new(&mut ticked, tr("Batch")))
+                .on_hover_text(tr(
+                    "Pick it to apply with the other picked fixes, as one undo step.",
+                ))
                 .changed()
             {
                 if ticked {
@@ -430,11 +449,13 @@ impl Advisor {
             .inner_margin(space::S)
             .show(ui, |ui| {
                 ui.label(
-                    RichText::new(format!(
-                        "Apply {}? It sets {} on {} as one undo step.",
-                        count(fixes.len(), "fix", "fixes"),
-                        count(changes, "property", "properties"),
-                        count(objects.len(), "object", "objects")
+                    RichText::new(tr_args(
+                        "Apply the picked fixes as one undo step? Fixes: {fixes} · properties set: {properties} · objects: {objects}.",
+                        &[
+                            ("fixes", &fixes.len()),
+                            ("properties", &changes),
+                            ("objects", &objects.len()),
+                        ],
                     ))
                     .family(theme::medium_family())
                     .color(palette.text_strong),
@@ -451,8 +472,8 @@ impl Advisor {
                 if for_speed {
                     small(
                         ui,
-                        "What it gains isn't measured: record a Profiler report before and \
-                         after to see.",
+                        tr("What it gains isn't measured: record a Profiler report before and \
+                         after to see."),
                         palette.text_secondary,
                     );
                 }
@@ -463,7 +484,7 @@ impl Advisor {
                             widgets::button(
                                 widgets::Role::Primary,
                                 Some(icons::CHECK),
-                                "Apply",
+                                tr("Apply"),
                                 &palette,
                             ),
                         )
@@ -475,7 +496,7 @@ impl Advisor {
                         .add(widgets::button(
                             widgets::Role::Ghost,
                             None,
-                            "Cancel",
+                            tr("Cancel"),
                             &palette,
                         ))
                         .clicked()
@@ -498,7 +519,10 @@ fn preview(ui: &mut egui::Ui, world: &World, fix: &Fix) {
     if fix.changes.len() > PREVIEW_ROWS {
         small(
             ui,
-            &format!("and {} more", fix.changes.len() - PREVIEW_ROWS),
+            &tr_args(
+                "and {changes} more",
+                &[("changes", &(fix.changes.len() - PREVIEW_ROWS))],
+            ),
             palette.text_weak,
         );
     }

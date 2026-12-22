@@ -34,6 +34,7 @@
 //! `.axcenity/asset-sources.json` (`install.rs`), which Build Game's
 //! `CREDITS.txt` and the Assets panel's tooltips read.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -113,7 +114,7 @@ impl Sources {
     /// The menu's text: "All sources" or the source's name.
     fn label(self) -> &'static str {
         match self {
-            Sources::All => "All sources",
+            Sources::All => tr("All sources"),
             Sources::One(source) => source.info().name,
         }
     }
@@ -276,32 +277,32 @@ const MODEL_EXTENSIONS: [&str; 7] = ["gltf", "glb", "bin", "fbx", "png", "jpg", 
 fn rules(kind: Kind) -> KindRules {
     match kind {
         Kind::Hdri => KindRules {
-            label: "Skies",
-            noun: "skies",
+            label: tr("Skies"),
+            noun: tr("skies"),
             formats: &["HDR", "EXR"],
             resolution: true,
             extract: &SKY_EXTENSIONS,
             licenses: &[],
         },
         Kind::Sound => KindRules {
-            label: "Sounds",
-            noun: "sounds",
+            label: tr("Sounds"),
+            noun: tr("sounds"),
             formats: &["MP3", "OGG", "WAV", "FLAC"],
             resolution: false,
             extract: &AUDIO_EXTENSIONS,
             licenses: &[license::CC0, license::PD, license::CC_BY],
         },
         Kind::Model => KindRules {
-            label: "Models",
-            noun: "models",
+            label: tr("Models"),
+            noun: tr("models"),
             formats: &["GLTF", "FBX"],
             resolution: true,
             extract: &MODEL_EXTENSIONS,
             licenses: &[],
         },
         Kind::Texture | Kind::Sprites => KindRules {
-            label: "Textures",
-            noun: "materials",
+            label: tr("Textures"),
+            noun: tr("materials"),
             formats: &FORMATS,
             resolution: true,
             extract: &TEXTURE_EXTENSIONS,
@@ -549,14 +550,17 @@ impl ToolboxPanel {
         target: Target,
     ) -> bool {
         if self.download.is_some() {
-            self.error = Some(format!(
-                "Wait for the download to finish before dragging {} in.",
-                drag.name
+            self.error = Some(tr_args(
+                "Wait for the download to finish before dragging {name} in.",
+                &[("name", &drag.name)],
             ));
             return false;
         }
         let Some(listing) = self.listing(&drag.key).cloned() else {
-            self.error = Some(format!("{} is no longer in the results.", drag.name));
+            self.error = Some(tr_args(
+                "{name} is no longer in the results.",
+                &[("name", &drag.name)],
+            ));
             return false;
         };
         self.target = Some(target);
@@ -632,9 +636,9 @@ impl ToolboxPanel {
                 self.open_drawer(&ctx, project, &key);
             } else {
                 // Not in the library view (its download was just removed).
-                self.status = Some(format!(
-                    "{} isn't in the library any more. Search for it to get it again.",
-                    record.name
+                self.status = Some(tr_args(
+                    "{name} isn't in the library any more. Search for it to get it again.",
+                    &[("name", &record.name)],
                 ));
             }
         }
@@ -660,7 +664,7 @@ impl ToolboxPanel {
                 let width = ui.available_size_before_wrap().x.clamp(80.0, 160.0);
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut self.query)
-                        .hint_text(format!("Search {}", kind.noun))
+                        .hint_text(tr_args("Search {noun}", &[("noun", &kind.noun)]))
                         .desired_width(width),
                 );
                 let enter =
@@ -671,7 +675,7 @@ impl ToolboxPanel {
                         widgets::button(
                             widgets::Role::Secondary,
                             Some(icons::MAGNIFYING_GLASS),
-                            "Search",
+                            tr("Search"),
                             &palette,
                         ),
                     )
@@ -692,11 +696,11 @@ impl ToolboxPanel {
             if self.kind == Kind::Sound
                 && self.view == View::Search
                 && ui
-                    .checkbox(&mut self.restricted, "Show restricted")
-                    .on_hover_text(
+                    .checkbox(&mut self.restricted, tr("Show restricted"))
+                    .on_hover_text(tr(
                         "Also show sounds whose licence is non-commercial, no-derivatives, \
                          share-alike or unknown. Each is marked with why it needs care.",
-                    )
+                    ))
                     .changed()
             {
                 self.start_search(ui.ctx(), 1);
@@ -705,10 +709,10 @@ impl ToolboxPanel {
         if let Some(Target::TerrainLayer(_)) = self.target {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    egui::RichText::new("The next texture you get fills the terrain layer.")
+                    egui::RichText::new(tr("The next texture you get fills the terrain layer."))
                         .color(palette.accent_text),
                 );
-                if ui.small_button("Stop").clicked() {
+                if ui.small_button(tr("Stop")).clicked() {
                     self.target = None;
                 }
             });
@@ -730,7 +734,7 @@ impl ToolboxPanel {
         if let Some(status) = self.status.clone() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(status);
-                if self.download.is_some() && ui.small_button("Cancel").clicked() {
+                if self.download.is_some() && ui.small_button(tr("Cancel")).clicked() {
                     self.cancel();
                 }
             });
@@ -841,7 +845,7 @@ impl ToolboxPanel {
                 }
             })
             .response
-            .on_hover_text("Search every source at once, or just one.");
+            .on_hover_text(tr("Search every source at once, or just one."));
         if let Some(sources) = picked
             && self.search.is_none()
         {
@@ -876,7 +880,7 @@ impl ToolboxPanel {
         let mut picked = None;
         responsive::toolbar(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if widgets::chip(ui, "All", self.only.is_none()).clicked() {
+            if widgets::chip(ui, tr("All"), self.only.is_none()).clicked() {
                 picked = Some(None);
             }
             for (key, name, count) in counts {
@@ -919,16 +923,16 @@ impl ToolboxPanel {
         self.source_chips(ui);
         let Some(page) = self.page.as_ref() else {
             if self.search.is_some() {
-                ui.label("Searching…");
+                ui.label(tr("Searching…"));
             } else if self.view == View::Search && self.error.is_none() {
                 let whose = match self.sources {
-                    Sources::All => "every source".to_owned(),
+                    Sources::All => tr("every source").to_owned(),
                     Sources::One(source) => source.info().name.to_owned(),
                 };
-                ui.weak(format!(
-                    "Press Search to see the most popular {} from {whose}, or type what you're \
+                ui.weak(tr_args(
+                    "Press Search to see the most popular {noun} from {whose}, or type what you're \
                      after.",
-                    rules(self.kind).noun
+                    &[("noun", &rules(self.kind).noun), ("whose", &whose)],
                 ));
             }
             return;
@@ -952,7 +956,7 @@ impl ToolboxPanel {
                     let author = record
                         .authors
                         .first()
-                        .map_or("unknown author", String::as_str);
+                        .map_or(tr("unknown author"), String::as_str);
                     format!(
                         "{} · {author}",
                         license::display(&record.license, &record.license_version)
@@ -990,7 +994,10 @@ impl ToolboxPanel {
                         .map(|choice| choice.describe())
                         .or_else(|| {
                             listing.lookup.then(|| {
-                                format!("Gets the nearest to {} {}.", self.resolution, self.format)
+                                tr_args(
+                                    "Gets the nearest to {resolution} {format}.",
+                                    &[("resolution", &self.resolution), ("format", &self.format)],
+                                )
                             })
                         }),
                 }
@@ -1020,7 +1027,7 @@ impl ToolboxPanel {
         if self.view == View::Search
             && more
             && ui
-                .add_enabled(self.search.is_none(), egui::Button::new("More"))
+                .add_enabled(self.search.is_none(), egui::Button::new(tr("More")))
                 .clicked()
         {
             let next = self.page.as_ref().map_or(1, |page| page.number + 1);
@@ -1091,12 +1098,15 @@ impl ToolboxPanel {
         }
         let mut tip = format!("{}\n{}", card.name, card.detail);
         if let Some(why) = card.blocked {
-            tip.push_str(&format!("\nNot for a commercial game: {why}."));
+            tip.push_str(&tr_args(
+                "\nNot for a commercial game: {why}.",
+                &[("why", &why)],
+            ));
         }
         tip.push_str(if gettable {
-            "\nClick for details, or drag it onto the scene or the Assets panel."
+            tr("\nClick for details, or drag it onto the scene or the Assets panel.")
         } else {
-            "\nClick for details."
+            tr("\nClick for details.")
         });
         let clicked = response.clicked();
         match preview {
@@ -1124,13 +1134,15 @@ impl ToolboxPanel {
         ui.add(egui::Label::new(detail).truncate());
         let sound = self.kind == Kind::Sound;
         ui.horizontal(|ui| {
-            let button = ui.add_enabled(gettable, egui::Button::new("Get"));
+            let button = ui.add_enabled(gettable, egui::Button::new(tr("Get")));
             let button = match &card.plan {
                 Some(plan) if can_get => button.on_hover_text(plan),
-                Some(_) => {
-                    button.on_disabled_hover_text("Open a project (and stop Play) to get assets.")
-                }
-                None => button.on_disabled_hover_text(format!("{} has no download.", card.name)),
+                Some(_) => button
+                    .on_disabled_hover_text(tr("Open a project (and stop Play) to get assets.")),
+                None => button.on_disabled_hover_text(tr_args(
+                    "{name} has no download.",
+                    &[("name", &card.name)],
+                )),
             };
             if button.clicked()
                 && let Some(project) = project
@@ -1172,7 +1184,7 @@ impl ToolboxPanel {
         self.view = View::Search;
         self.error = None;
         self.partial = None;
-        self.status = Some("Searching…".to_owned());
+        self.status = Some(tr("Searching…").to_owned());
         let generation = self.generation;
         let query = self.query.trim().to_owned();
         let kind = self.kind;
@@ -1207,23 +1219,36 @@ impl ToolboxPanel {
             .package(listing)
             .map(|choice| (choice.variant.clone(), choice.notes.join(" ")));
         if known.is_none() && !listing.lookup {
-            self.error = Some(format!("{} has no download.", listing.name));
+            self.error = Some(tr_args(
+                "{name} has no download.",
+                &[("name", &listing.name)],
+            ));
             return;
         }
         let name = listing.name.clone();
         let record = listing.record.clone();
         let project = project.to_owned();
         let Some(source) = axcenity_toolbox::source(&record.provider) else {
-            self.error = Some(format!("{name} can't be downloaded from here."));
+            self.error = Some(tr_args(
+                "{name} can't be downloaded from here.",
+                &[("name", &name)],
+            ));
             return;
         };
         let (resolution, format) = (self.resolution.clone(), self.format.clone());
         self.error = None;
         self.status = Some(match &known {
-            Some((variant, notes)) => format!("Downloading {name} ({})… {notes}", variant.label)
-                .trim_end()
-                .to_owned(),
-            None => format!("Downloading {name}…"),
+            Some((variant, notes)) => tr_args(
+                "Downloading {name} ({variant})… {notes}",
+                &[
+                    ("name", &name),
+                    ("variant", &variant.label),
+                    ("notes", &notes),
+                ],
+            )
+            .trim_end()
+            .to_owned(),
+            None => tr_args("Downloading {name}…", &[("name", &name)]),
         });
         self.cancel = Arc::new(AtomicBool::new(false));
         let cancel = Arc::clone(&self.cancel);
@@ -1244,7 +1269,10 @@ impl ToolboxPanel {
                             .map_err(|err| err.to_string())?;
                         let listing = Listing::from_record(full.clone());
                         let choice = pick(&listing, &resolution, &format).ok_or_else(|| {
-                            format!("it has no {} the engine reads", rules(full.kind).noun)
+                            tr_args(
+                                "it has no {noun} the engine reads",
+                                &[("noun", &rules(full.kind).noun)],
+                            )
                         })?;
                         notes = choice.notes.join(" ");
                         let variant = choice.variant.clone();
@@ -1270,7 +1298,10 @@ impl ToolboxPanel {
                     })
                 }
                 Ok(other) => Ok(other),
-                Err(err) => Err(format!("Could not get {name}: {err}")),
+                Err(err) => Err(tr_args(
+                    "Could not get {name}: {err}",
+                    &[("name", &name), ("err", &err)],
+                )),
             };
             let _ = tx.send(result);
             ctx.request_repaint();
@@ -1286,12 +1317,12 @@ impl ToolboxPanel {
                 Ok(Ok(result)) => self.accept_search(ctx, result),
                 Ok(Err(err)) => {
                     self.status = None;
-                    self.error = Some(format!("Could not search: {err}"));
+                    self.error = Some(tr_args("Could not search: {err}", &[("err", &err)]));
                 }
                 Err(TryRecvError::Empty) => self.search = Some(job),
                 Err(TryRecvError::Disconnected) => {
                     self.status = None;
-                    self.error = Some("Could not search.".to_owned());
+                    self.error = Some(tr("Could not search.").to_owned());
                 }
             }
         }
@@ -1325,7 +1356,7 @@ impl ToolboxPanel {
             }
             Err(TryRecvError::Disconnected) => {
                 self.status = None;
-                let err = "Could not download that asset.".to_owned();
+                let err = tr("Could not download that asset.").to_owned();
                 self.error = Some(err.clone());
                 actions.push(ToolboxAction::Notice {
                     error: true,
@@ -1346,9 +1377,9 @@ impl ToolboxPanel {
             failed,
         } = result.found;
         if !failed.is_empty() {
-            self.partial = Some(format!(
-                "Showing the other sources' results. Could not search {}.",
-                failed.join("; ")
+            self.partial = Some(tr_args(
+                "Showing the other sources' results. Could not search {failed}.",
+                &[("failed", &(failed.join("; ")))],
             ));
         }
         let page = self.page.get_or_insert_with(|| Page {
@@ -1547,12 +1578,12 @@ fn sound_licence_notice(ui: &mut egui::Ui) {
             ui.horizontal_top(|ui| {
                 ui.label(egui::RichText::new(icons::WARNING).color(palette.warning));
                 let (caret, tip) = if folded {
-                    (icons::CARET_DOWN, "Show the whole notice")
+                    (icons::CARET_DOWN, tr("Show the whole notice"))
                 } else {
-                    (icons::CARET_UP, "Fold the notice to one line")
+                    (icons::CARET_UP, tr("Fold the notice to one line"))
                 };
                 let text = if folded {
-                    "Not for commercial use unless a sound's own licence allows it."
+                    tr("Not for commercial use unless a sound's own licence allows it.")
                 } else {
                     SOUND_LICENCE_NOTICE
                 };

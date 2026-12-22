@@ -12,6 +12,7 @@
 //! setup takes is measured on this computer and said in Output (it's never
 //! sent anywhere).
 
+use axcenity_locale::{tr, tr_args, tr_key};
 use std::net::{IpAddr, TcpListener, ToSocketAddrs};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -101,57 +102,71 @@ impl Step {
     pub(crate) fn guidance(&self) -> (&'static str, String, &'static str) {
         match self {
             Step::Install => (
-                "Install Tailscale",
-                "Tailscale is a free app that connects your computers privately, wherever they \
+                tr("Install Tailscale"),
+                tr(
+                    "Tailscale is a free app that connects your computers privately, wherever they \
                  are, without changing your router. Download it, run the installer (it may ask \
                  for your computer's password), then come back here: this page moves on by \
-                 itself."
-                    .to_owned(),
-                "On a work computer you may need your IT team to install it.",
+                 itself.",
+                )
+                .to_owned(),
+                tr("On a work computer you may need your IT team to install it."),
             ),
             Step::Open => (
-                "Open Tailscale",
-                "Tailscale is installed but isn't running. Open the Tailscale app (on Windows \
+                tr("Open Tailscale"),
+                tr(
+                    "Tailscale is installed but isn't running. Open the Tailscale app (on Windows \
                  from the Start menu, on a Mac from Applications); its icon appears next to the \
-                 clock or in the menu bar."
-                    .to_owned(),
-                "On Linux, start it with `sudo systemctl start tailscaled`.",
+                 clock or in the menu bar.",
+                )
+                .to_owned(),
+                tr("On Linux, start it with `sudo systemctl start tailscaled`."),
             ),
             Step::SignIn { .. } => (
-                "Sign in to Tailscale",
-                "Sign in with a Google, Microsoft, GitHub or Apple account. Tailscale has no \
+                tr("Sign in to Tailscale"),
+                tr(
+                    "Sign in with a Google, Microsoft, GitHub or Apple account. Tailscale has no \
                  password of its own. Your browser opens; when it says you're connected, come \
-                 back here. Everyone in a session can use the same account, or their own."
-                    .to_owned(),
-                "Nothing happens? Click the Tailscale icon next to the clock and choose Log in.",
+                 back here. Everyone in a session can use the same account, or their own.",
+                )
+                .to_owned(),
+                tr(
+                    "Nothing happens? Click the Tailscale icon next to the clock and choose Log in.",
+                ),
             ),
             Step::Approve => (
-                "Waiting for approval",
-                "You're signed in, but the Tailscale network you joined asks its admin to \
+                tr("Waiting for approval"),
+                tr(
+                    "You're signed in, but the Tailscale network you joined asks its admin to \
                  approve new computers. Ask them to approve this one in Tailscale's admin \
-                 console; this page moves on when they have."
-                    .to_owned(),
-                "Using your own account instead avoids this step.",
+                 console; this page moves on when they have.",
+                )
+                .to_owned(),
+                tr("Using your own account instead avoids this step."),
             ),
             Step::TurnOn => (
-                "Turn Tailscale on",
-                "Tailscale is switched off. Click its icon next to the clock (or in the menu \
-                 bar) and switch it on."
-                    .to_owned(),
+                tr("Turn Tailscale on"),
+                tr(
+                    "Tailscale is switched off. Click its icon next to the clock (or in the menu \
+                 bar) and switch it on.",
+                )
+                .to_owned(),
                 "",
             ),
             Step::Wait => (
-                "Connecting…",
-                "Tailscale is connecting. This takes a few seconds.".to_owned(),
+                tr("Connecting…"),
+                tr("Tailscale is connecting. This takes a few seconds.").to_owned(),
                 "",
             ),
             // Not the machine's name or the account: people share their
             // screens and stream while setting up.
             Step::Connected(_) => (
-                "Tailscale is connected",
-                "This computer is on Tailscale, so people you invite can reach it from \
-                 anywhere."
-                    .to_owned(),
+                tr("Tailscale is connected"),
+                tr(
+                    "This computer is on Tailscale, so people you invite can reach it from \
+                 anywhere.",
+                )
+                .to_owned(),
                 "",
             ),
         }
@@ -178,9 +193,10 @@ pub(crate) fn host_checks(net: &Tailnet, port: u16) -> Vec<CheckResult> {
     let mut checks = Vec::new();
     let address = net.invite_address(port);
     checks.push(CheckResult {
-        what: "A name others can reach".to_owned(),
+        what: tr_key("A name others can reach").to_owned(),
         outcome: address.clone().ok_or_else(|| {
-            "Tailscale gave this computer no address yet. Wait a moment and check again.".to_owned()
+            tr("Tailscale gave this computer no address yet. Wait a moment and check again.")
+                .to_owned()
         }),
         warning: false,
         command: None,
@@ -192,7 +208,7 @@ pub(crate) fn host_checks(net: &Tailnet, port: u16) -> Vec<CheckResult> {
             .unwrap_or_default();
         let ours = found.iter().any(|ip| net.addresses.contains(ip));
         checks.push(CheckResult {
-            what: "The name finds this computer".to_owned(),
+            what: tr_key("The name finds this computer").to_owned(),
             outcome: if ours {
                 Ok(name.clone())
             } else {
@@ -207,7 +223,7 @@ pub(crate) fn host_checks(net: &Tailnet, port: u16) -> Vec<CheckResult> {
         });
     }
     checks.push(CheckResult {
-        what: format!("Port {port} is free for hosting"),
+        what: tr_args("Port {port} is free for hosting", &[("port", &port)]),
         outcome: match TcpListener::bind(("0.0.0.0", port)) {
             Ok(_) => Ok("free".to_owned()),
             Err(error) => Err(format!(
@@ -223,7 +239,7 @@ pub(crate) fn host_checks(net: &Tailnet, port: u16) -> Vec<CheckResult> {
 }
 
 /// The firewall check's title, which the Check page offers Allow beside.
-pub(crate) const FIREWALL_CHECK: &str = "The firewall lets others connect";
+pub(crate) const FIREWALL_CHECK: &str = tr_key("The firewall lets others connect");
 
 /// What this computer's firewall says about the editor listening
 /// (cohesion pass CW7.4). Only reads; a warning, since a rule may be
@@ -271,10 +287,10 @@ fn command_to_copy(ui: &mut egui::Ui, command: &str) {
                         .add(widgets::button(
                             widgets::Role::Secondary,
                             Some(icons::COPY),
-                            "Copy",
+                            tr("Copy"),
                             &palette,
                         ))
-                        .on_hover_text("Copy the whole command, to paste into a terminal");
+                        .on_hover_text(tr("Copy the whole command, to paste into a terminal"));
                     if copy.clicked() {
                         ui.ctx().copy_text(command.to_owned());
                     }
@@ -475,22 +491,25 @@ impl Setup {
             match receive.try_recv() {
                 Ok(Ok(Some(url))) => {
                     ctx.open_url(egui::OpenUrl::new_tab(&url));
-                    self.login_note = Some(format!(
+                    self.login_note = Some(tr_args(
                         "Your browser should have opened Tailscale's sign-in page. If it \
-                         didn't, open {url}"
+                         didn't, open {url}",
+                        &[("url", &url)],
                     ));
                     self.login = None;
                 }
                 Ok(Ok(None)) => {
                     self.login_note = Some(
-                        "Tailscale didn't give a sign-in page: use Log in in the Tailscale app."
+                        tr("Tailscale didn't give a sign-in page: use Log in in the Tailscale app.")
                             .to_owned(),
                     );
                     self.login = None;
                 }
                 Ok(Err(error)) => {
-                    self.login_note =
-                        Some(format!("{error}. Use Log in in the Tailscale app instead."));
+                    self.login_note = Some(tr_args(
+                        "{error}. Use Log in in the Tailscale app instead.",
+                        &[("error", &error)],
+                    ));
                     self.login = None;
                 }
                 Err(TryRecvError::Empty) => {}
@@ -538,7 +557,7 @@ impl Setup {
 
     fn start_login(&mut self) {
         let Some(cli) = Cli::find() else {
-            self.login_note = Some("Tailscale isn't installed yet.".to_owned());
+            self.login_note = Some(tr("Tailscale isn't installed yet.").to_owned());
             return;
         };
         let (send, receive) = mpsc::channel();
@@ -548,7 +567,7 @@ impl Setup {
                 let _ = send.send(cli.start_login());
             });
         self.login = Some(receive);
-        self.login_note = Some("Asking Tailscale for its sign-in page…".to_owned());
+        self.login_note = Some(tr("Asking Tailscale for its sign-in page…").to_owned());
     }
 }
 
@@ -639,38 +658,44 @@ impl EditorApp {
                         ui,
                         icons::USERS_THREE,
                         dialog::Tone::Question,
-                        "Set up Collaborate",
-                        Some(
+                        tr("Set up Collaborate"),
+                        Some(tr(
                             "Collaborate lets several people edit one project at the same \
                              time, each in their own editor. One person hosts; others join \
                              with an invite link.",
-                        ),
+                        )),
                     );
                     note(
                         ui,
-                        "To reach each other from different homes or networks, Collaborate \
+                        tr(
+                            "To reach each other from different homes or networks, Collaborate \
                          uses Tailscale, a free app that connects your computers privately. \
                          There's nothing to set up on your router. Setup takes about five \
                          minutes the first time, and you won't see it again.",
+                        ),
                     );
                     ui.add_space(theme::space::S);
                     note(
                         ui,
-                        "Tailscale only connects the computers. Who may join and edit your \
+                        tr(
+                            "Tailscale only connects the computers. Who may join and edit your \
                          project is still decided by your invite links and roles.",
+                        ),
                     );
                     dialog::buttons(
                         ui,
                         &[
                             dialog::Button::new(
                                 icons::WIFI_HIGH,
-                                "Same network only",
+                                tr("Same network only"),
                                 dialog::Kind::Plain,
                             )
-                            .tooltip("Skip Tailscale: invites work for people on your network."),
+                            .tooltip(tr(
+                                "Skip Tailscale: invites work for people on your network.",
+                            )),
                             dialog::Button::new(
                                 icons::ARROW_RIGHT,
-                                "Set up Tailscale",
+                                tr("Set up Tailscale"),
                                 dialog::Kind::Main,
                             ),
                         ],
@@ -713,15 +738,17 @@ impl EditorApp {
                         ui.spinner();
                     }
                     let main = match step {
-                        Step::Install => {
-                            Some((icons::DOWNLOAD_SIMPLE, "Download Tailscale", Pick::Download))
-                        }
-                        Step::SignIn { .. } => Some((icons::SIGN_IN, "Sign in", Pick::SignIn)),
+                        Step::Install => Some((
+                            icons::DOWNLOAD_SIMPLE,
+                            tr("Download Tailscale"),
+                            Pick::Download,
+                        )),
+                        Step::SignIn { .. } => Some((icons::SIGN_IN, tr("Sign in"), Pick::SignIn)),
                         _ => None,
                     };
                     let mut buttons = vec![dialog::Button::new(
                         icons::WIFI_HIGH,
-                        "Same network only",
+                        tr("Same network only"),
                         dialog::Kind::Plain,
                     )];
                     if let Some((icon, label, _)) = &main {
@@ -734,7 +761,7 @@ impl EditorApp {
                     })
                 }
                 Page::Check => {
-                    let title = "Checking this computer";
+                    let title = tr("Checking this computer");
                     let mut allow_firewall = false;
                     dialog::header(ui, icons::SHIELD_CHECK, dialog::Tone::Question, title, None);
                     if let Some(step) = &step {
@@ -745,7 +772,7 @@ impl EditorApp {
                         None => {
                             ui.horizontal(|ui| {
                                 ui.spinner();
-                                ui.label("Checking…");
+                                ui.label(tr("Checking…"));
                             });
                         }
                         Some(checks) => {
@@ -761,7 +788,7 @@ impl EditorApp {
                                     ui.label(egui::RichText::new(icon).color(color));
                                     ui.vertical(|ui| {
                                         ui.label(
-                                            egui::RichText::new(&check.what)
+                                            egui::RichText::new(tr(&check.what))
                                                 .family(theme::medium_family()),
                                         );
                                         note(ui, text);
@@ -777,15 +804,15 @@ impl EditorApp {
                                                 .add(widgets::button(
                                                     widgets::Role::Secondary,
                                                     Some(icons::SHIELD_CHECK),
-                                                    "Allow through the firewall…",
+                                                    tr("Allow through the firewall…"),
                                                     &palette,
                                                 ))
-                                                .on_hover_text(
+                                                .on_hover_text(tr(
                                                     "Adds one rule letting Axcenity accept \
                                                      connections on its port on private \
                                                      networks, and removes rules blocking it. \
                                                      Windows asks you to approve.",
-                                                )
+                                                ))
                                                 .clicked()
                                         {
                                             allow_firewall = true;
@@ -811,12 +838,12 @@ impl EditorApp {
                         &[
                             dialog::Button::new(
                                 icons::ARROW_CLOCKWISE,
-                                "Check again",
+                                tr("Check again"),
                                 dialog::Kind::Plain,
                             ),
-                            dialog::Button::new(icons::CHECK, "Continue", dialog::Kind::Main)
+                            dialog::Button::new(icons::CHECK, tr("Continue"), dialog::Kind::Main)
                                 .enabled(!blocked)
-                                .tooltip("Waiting for the checks."),
+                                .tooltip(tr("Waiting for the checks.")),
                         ],
                         dialog::Enter::Main,
                     )
@@ -824,16 +851,16 @@ impl EditorApp {
                 }
                 Page::Ready => {
                     let text = match &setup.state {
-                        Some(State::Running(_)) => {
+                        Some(State::Running(_)) => tr(
                             "Collaborate is ready. Invites you make now work for anyone who can \
                              reach this computer over Tailscale: people on your Tailscale \
-                             account, or people you share this computer with."
-                        }
-                        _ => {
+                             account, or people you share this computer with.",
+                        ),
+                        _ => tr(
                             "Collaborate is ready for people on your network. Set up Tailscale \
                              any time from File › Set Up Collaborate… to work with people \
-                             elsewhere."
-                        }
+                             elsewhere.",
+                        ),
                     };
                     // Laid out as the other pages: the title beside the
                     // icon, the text under both at the window's width.
@@ -841,14 +868,14 @@ impl EditorApp {
                         ui,
                         icons::CHECK_CIRCLE,
                         dialog::Tone::Question,
-                        "Ready",
+                        tr("Ready"),
                         None,
                     );
                     note(ui, text);
                     let next = match setup.open {
-                        Some(Purpose::Host) => "Start Session",
-                        Some(Purpose::Join) => "Join a Session",
-                        _ => "Done",
+                        Some(Purpose::Host) => tr("Start Session"),
+                        Some(Purpose::Join) => tr("Join a Session"),
+                        _ => tr("Done"),
                     };
                     dialog::buttons(
                         ui,
@@ -941,21 +968,21 @@ impl EditorApp {
                         ui,
                         icons::SHARE_NETWORK,
                         dialog::Tone::Question,
-                        "Start Collaborate Session",
-                        Some(
+                        tr("Start Collaborate Session"),
+                        Some(tr(
                             "Hosts this project from this editor. Keep it open while others work.",
-                        ),
+                        )),
                     );
-                    ui.label("Session name");
-                    ui.add(dialog::text_field(&mut start.name).hint_text("Castle Game"));
+                    ui.label(tr("Session name"));
+                    ui.add(dialog::text_field(&mut start.name).hint_text(tr("Castle Game")));
                     ui.add_space(theme::space::S);
-                    ui.label("The invite lets someone");
+                    ui.label(tr("The invite lets someone"));
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut start.role, InviteRole::Editor, "Edit");
-                        ui.selectable_value(&mut start.role, InviteRole::Viewer, "Only look");
+                        ui.selectable_value(&mut start.role, InviteRole::Editor, tr("Edit"));
+                        ui.selectable_value(&mut start.role, InviteRole::Viewer, tr("Only look"));
                     });
                     ui.add_space(theme::space::XS);
-                    ui.label("and works once, within");
+                    ui.label(tr("and works once, within"));
                     ui.horizontal(|ui| {
                         for lifetime in [
                             InviteLifetime::Day,
@@ -968,8 +995,10 @@ impl EditorApp {
                     if start.role == InviteRole::Viewer {
                         note(
                             ui,
-                            "A viewer can't change anything, but still receives the whole \
+                            tr(
+                                "A viewer can't change anything, but still receives the whole \
                              project, scripts included.",
+                            ),
                         );
                     }
                     if let Some(problem) = &start.problem {
@@ -983,9 +1012,13 @@ impl EditorApp {
                         ui,
                         &[
                             dialog::Button::cancel(),
-                            dialog::Button::new(icons::PLAY, "Start Session", dialog::Kind::Main)
-                                .enabled(open)
-                                .tooltip("Open a project first, and stop Play."),
+                            dialog::Button::new(
+                                icons::PLAY,
+                                tr("Start Session"),
+                                dialog::Kind::Main,
+                            )
+                            .enabled(open)
+                            .tooltip(tr("Open a project first, and stop Play.")),
                         ],
                         dialog::Enter::Main,
                     )
@@ -996,10 +1029,10 @@ impl EditorApp {
                         ui,
                         icons::CHECK_CIRCLE,
                         dialog::Tone::Question,
-                        "Your session is running",
-                        Some(
+                        tr("Your session is running"),
+                        Some(tr(
                             "Send this invite link to the person joining (by chat or email). It works once.",
-                        ),
+                        )),
                     );
                     let mut shown = link.clone();
                     ui.add(
@@ -1011,33 +1044,37 @@ impl EditorApp {
                     if *over_tailscale {
                         note(
                             ui,
-                            "They need Tailscale too. If they sign in to Tailscale with your \
+                            tr(
+                                "They need Tailscale too. If they sign in to Tailscale with your \
                              account, that's all. If they use their own account, share this \
                              computer with them once: Tailscale's Machines page › … next to \
                              this computer › Share, and send them that link as well.",
+                            ),
                         );
                     } else {
                         note(
                             ui,
-                            "This invite works for people on your network. To work with people \
+                            tr(
+                                "This invite works for people on your network. To work with people \
                              elsewhere, set up Tailscale (File › Set Up Collaborate…).",
+                            ),
                         );
                     }
                     let mut buttons = vec![dialog::Button::new(
                         icons::COPY,
-                        "Copy link",
+                        tr("Copy link"),
                         dialog::Kind::Plain,
                     )];
                     if *over_tailscale {
                         buttons.push(dialog::Button::new(
                             icons::ARROW_SQUARE_OUT,
-                            "Share in Tailscale",
+                            tr("Share in Tailscale"),
                             dialog::Kind::Plain,
                         ));
                     }
                     buttons.push(dialog::Button::new(
                         icons::CHECK,
-                        "Done",
+                        tr("Done"),
                         dialog::Kind::Main,
                     ));
                     let last = buttons.len() - 1;
@@ -1056,7 +1093,7 @@ impl EditorApp {
             Some(Go::Copy) => {
                 if let Some((link, _)) = &start.hosted {
                     ctx.copy_text(link.clone());
-                    self.toasts.success("Invite link copied");
+                    self.toasts.success(tr("Invite link copied"));
                 }
             }
             Some(Go::Share) => ctx.open_url(egui::OpenUrl::new_tab(TAILSCALE_MACHINES)),

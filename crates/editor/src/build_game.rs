@@ -11,6 +11,7 @@
 //! first, and writes a build report beside the game
 //! (`project::BuildReport`).
 
+use axcenity_locale::{tr, tr_args};
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -119,7 +120,7 @@ impl ExportTarget {
     /// Where [`player_beside`](Self::player_beside) looks, in words.
     fn player_place(self) -> String {
         if self == Self::current() {
-            "beside the editor".to_owned()
+            tr("beside the editor").to_owned()
         } else {
             format!("in `players/{}` beside the editor", self.directory())
         }
@@ -477,7 +478,10 @@ pub fn prepare_game(
         // packing step.
         let fraction = 0.05 + 0.3 * (1.0 - 1.0 / (1.0 + count as f32 / 20.0));
         progress(Progress::new(
-            format!("Cooking textures ({count} so far): {name}"),
+            tr_args(
+                "Cooking textures ({count} so far): {name}",
+                &[("count", &count), ("name", &name)],
+            ),
             fraction,
         ));
     });
@@ -493,7 +497,10 @@ pub fn prepare_game(
             // Every 16th file: a big project has thousands.
             if done % 16 == 0 {
                 progress(Progress::new(
-                    format!("Packing the game: {done} of {total} files"),
+                    tr_args(
+                        "Packing the game: {done} of {total} files",
+                        &[("done", &done), ("total", &total)],
+                    ),
                     0.35 + 0.65 * done as f32 / total.max(1) as f32,
                 ));
             }

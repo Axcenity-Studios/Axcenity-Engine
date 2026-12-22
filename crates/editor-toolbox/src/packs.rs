@@ -8,6 +8,7 @@
 //! item is looked up again at its source by `provider:id`, and an item no
 //! source offers is listed with a link to its page.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_toolbox::pack::{self, Fetch, Planned};
 
 use super::*;
@@ -89,46 +90,46 @@ impl ToolboxPanel {
     /// in a collection. Returns a plugin import when the creator picked one.
     pub(super) fn packs_menu(&mut self, ui: &mut egui::Ui) -> Option<PackAction> {
         let mut action = None;
-        axcenity_editor_kit::widgets::menu_button(ui, None, "Packs", |ui| {
+        axcenity_editor_kit::widgets::menu_button(ui, None, tr("Packs"), |ui| {
             if ui
-                .button("Import pack…")
-                .on_hover_text(
+                .button(tr("Import pack…"))
+                .on_hover_text(tr(
                     "Keep an asset pack from the Toolbox website as a collection, \
                      and get its assets.",
-                )
+                ))
                 .clicked()
             {
                 ui.close();
                 if let Some(file) = rfd::FileDialog::new()
-                    .add_filter("Asset pack", &["json"])
+                    .add_filter(tr("Asset pack"), &["json"])
                     .pick_file()
                 {
                     self.import_pack_file(ui.ctx(), &file);
                 }
             }
             if ui
-                .button("Import plugin…")
-                .on_hover_text(
+                .button(tr("Import plugin…"))
+                .on_hover_text(tr(
                     "Install a .axcenity-plugin shared by another creator into this \
                      project's plugins folder (or your Plugins folder with no project).",
-                )
+                ))
                 .clicked()
             {
                 ui.close();
                 if let Some(file) = rfd::FileDialog::new()
-                    .add_filter("Axcenity plugin", &["axcenity-plugin"])
+                    .add_filter(tr("Axcenity plugin"), &["axcenity-plugin"])
                     .pick_file()
                 {
                     action = Some(PackAction::ImportPlugin(file));
                 }
             }
             if let View::Collection(name) = self.view.clone()
-                && ui.button("Export collection…").clicked()
+                && ui.button(tr("Export collection…")).clicked()
             {
                 ui.close();
                 if let Some(file) = rfd::FileDialog::new()
                     .set_file_name(pack_file_name(&name))
-                    .add_filter("Asset pack", &["json"])
+                    .add_filter(tr("Asset pack"), &["json"])
                     .save_file()
                 {
                     self.export_collection(&name, &file);
@@ -153,7 +154,12 @@ impl ToolboxPanel {
                 self.refresh_collections();
                 self.load_view(ctx);
             }
-            Err(err) => self.error = Some(format!("Could not import that pack: {err}")),
+            Err(err) => {
+                self.error = Some(tr_args(
+                    "Could not import that pack: {err}",
+                    &[("err", &err)],
+                ))
+            }
         }
     }
 
@@ -167,9 +173,17 @@ impl ToolboxPanel {
         match written {
             Ok(()) => {
                 self.error = None;
-                self.status = Some(format!("Exported {name} to {}.", file.display()));
+                self.status = Some(tr_args(
+                    "Exported {name} to {file}.",
+                    &[("name", &name), ("file", &file.display())],
+                ));
             }
-            Err(err) => self.error = Some(format!("Could not export {name}: {err}")),
+            Err(err) => {
+                self.error = Some(tr_args(
+                    "Could not export {name}: {err}",
+                    &[("name", &name), ("err", &err)],
+                ))
+            }
         }
     }
 
@@ -188,7 +202,10 @@ impl ToolboxPanel {
         let mut get_all = false;
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.strong(format!("Pack: {}", review.collection));
+                ui.strong(tr_args(
+                    "Pack: {collection}",
+                    &[("collection", &review.collection)],
+                ));
                 let count = review
                     .planned
                     .iter()
@@ -200,19 +217,19 @@ impl ToolboxPanel {
                         widgets::button(
                             widgets::Role::Primary,
                             Some(icons::DOWNLOAD_SIMPLE),
-                            &format!("Get all ({count})"),
+                            &tr_args("Get all ({count})", &[("count", &count)]),
                             &palette,
                         ),
                     )
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Get each texture, sky and sound from its source into the project. \
                          Get models one at a time from their details.",
-                    )
+                    ))
                     .clicked()
                 {
                     get_all = true;
                 }
-                if ui.small_button("Close").clicked() {
+                if ui.small_button(tr("Close")).clicked() {
                     close = true;
                 }
             });
@@ -231,14 +248,14 @@ impl ToolboxPanel {
                                 Fetch::No(why) => {
                                     ui.colored_label(
                                         ui.visuals().error_fg_color,
-                                        format!("Can't come in: {why}."),
+                                        tr_args("Can't come in: {why}.", &[("why", &why)]),
                                     );
                                 }
                                 _ if !gettable(planned) => {
                                     ui.label(
-                                        egui::RichText::new(
+                                        egui::RichText::new(tr(
                                             "Not a Depot source: get it from its page.",
-                                        )
+                                        ))
                                         .weak(),
                                     );
                                 }
@@ -274,7 +291,10 @@ impl ToolboxPanel {
             if !self.queue.is_empty()
                 && let Some(status) = &mut self.status
             {
-                status.push_str(&format!(" ({} more after this)", self.queue.len()));
+                status.push_str(&tr_args(
+                    " ({count} more after this)",
+                    &[("count", &self.queue.len())],
+                ));
             }
         }
     }

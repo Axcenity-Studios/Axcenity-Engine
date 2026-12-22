@@ -7,6 +7,7 @@
 use axcenity_assets::{
     Channel, MapFile, MapSlot, MaterialFile, MaterialMaps, TextureSet, give_asset_id,
 };
+use axcenity_locale::tr_args;
 use axcenity_toolbox::provenance;
 
 use super::*;
@@ -86,10 +87,15 @@ pub(super) fn download(
             // recorded once it has (`record_model_install`).
             let file = model_file(&dir, &fetched)?;
             return Ok(DownloadResult::Saved {
-                text: format!(
-                    "Got {} ({}); choose how to import it.",
-                    record.name,
-                    license::display(&record.license, &record.license_version)
+                text: tr_args(
+                    "Got {name} ({licence}); choose how to import it.",
+                    &[
+                        ("name", &record.name),
+                        (
+                            "licence",
+                            &(license::display(&record.license, &record.license_version)),
+                        ),
+                    ],
                 ),
                 installed: Installed::Model {
                     file,
@@ -291,12 +297,17 @@ pub(super) fn install_file(
         .split('/')
         .fold(dir.path(&fetched.folder), |path, part| path.join(part));
     fs::copy(&source, &dest).map_err(|err| err.to_string())?;
-    let verb = if replaced { "Replaced" } else { "Saved" };
-    let text = format!(
-        "{verb} {} ({}) in {relative}.",
-        record.name,
-        license::display(&record.license, &record.license_version)
-    );
+    let licence = license::display(&record.license, &record.license_version);
+    let args: [(&str, &dyn std::fmt::Display); 3] = [
+        ("name", &record.name),
+        ("licence", &licence),
+        ("place", &relative),
+    ];
+    let text = if replaced {
+        tr_args("Replaced {name} ({licence}) in {place}.", &args)
+    } else {
+        tr_args("Saved {name} ({licence}) in {place}.", &args)
+    };
     let installed = if record.kind == Kind::Hdri {
         Installed::Sky(relative)
     } else {
@@ -381,13 +392,19 @@ pub(super) fn install(
     let dest = project.join("assets").join("textures").join(id);
     let replaced = files::replace_dir(&staging, &dest, &root.join("previous"))
         .map_err(|err| err.to_string())?;
-    let verb = if replaced { "Replaced" } else { "Saved" };
+    let licence = license::display(&record.license, &record.license_version);
+    let place = format!("assets/textures/{id}");
+    let args: [(&str, &dyn std::fmt::Display); 3] = [
+        ("name", &record.name),
+        ("licence", &licence),
+        ("place", &place),
+    ];
     Ok(DownloadResult::Saved {
-        text: format!(
-            "{verb} {} ({}) in assets/textures/{id}.",
-            record.name,
-            license::display(&record.license, &record.license_version)
-        ),
+        text: if replaced {
+            tr_args("Replaced {name} ({licence}) in {place}.", &args)
+        } else {
+            tr_args("Saved {name} ({licence}) in {place}.", &args)
+        },
         installed: Installed::TextureSet {
             path: drawer::texture_set_path(id),
             name: record.name.clone(),
