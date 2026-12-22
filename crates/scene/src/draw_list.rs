@@ -599,6 +599,7 @@ fn part_draw_item(
         (appearance, _) => preset_material(instance, appearance, assets, kind, color, glow)?,
     };
     let mut material = material;
+    materials::turn_by_property(&mut material, instance);
     if negated {
         material.opacity *= NEGATE_OPACITY;
     }
@@ -759,6 +760,7 @@ fn mesh_part_draw_items(
             material.base_color = color;
             material.base_color_texture = None;
         }
+        materials::turn_by_property(&mut material, instance);
         if has_values {
             // A SurfaceAppearance has already replaced every map.
             if appearance.is_none() {
