@@ -127,29 +127,33 @@ impl Thrown {
             // while it drives, the truck seen through it about three
             // times as well, and never hidden once it stops (test
             // `the_seated_camera_sees_the_cloud_beside_the_truck_and_the_truck_through_it`).
+            // Calibrated for light, airy sunlit dust by default (`DustIntensity = 1.0`)
+            // so tires kick up a translucent dust trail without looking like thick
+            // opaque smoke. Creators can dial `VehicleWheel.DustIntensity` from `0.0`
+            // (off) up to `3.0` (heavy rally dust cloud).
             Thrown::Dust => Look {
                 rate: match surface {
-                    Surface::Sand => 200.0,
-                    Surface::Gravel => 85.0,
-                    _ => 145.0,
+                    Surface::Sand => 120.0,
+                    Surface::Gravel => 55.0,
+                    _ => 85.0,
                 },
-                size: 2.0,
-                grow: 6.5,
+                size: 1.75,
+                grow: 5.5,
                 swell: 5,
-                life: 4.5,
-                opacity: 0.65,
-                rise: 7.0,
-                carry: 0.65,
+                life: 3.2,
+                opacity: 0.26,
+                rise: 6.2,
+                carry: 0.60,
                 out: 3.0,
-                drag: 1.1,
-                fall: -0.06,
-                blown: 0.7,
-                // A shade deeper than the ground, so the sunlit cloud
-                // shows against it.
+                drag: 1.15,
+                fall: -0.04,
+                blown: 0.75,
+                // Sunlit pale dust so the trail reads as airy sand/dirt
+                // rather than dark smoke.
                 color: match surface {
-                    Surface::Sand => [0.74, 0.62, 0.46],
-                    Surface::Gravel => [0.6, 0.58, 0.55],
-                    _ => [0.55, 0.45, 0.34],
+                    Surface::Sand => [0.84, 0.76, 0.64],
+                    Surface::Gravel => [0.76, 0.74, 0.70],
+                    _ => [0.72, 0.64, 0.54],
                 },
                 smoke: true,
             },
@@ -276,9 +280,10 @@ struct Grain {
 #[derive(Debug)]
 pub(crate) struct WheelSpray {
     on: bool,
-    /// The wheels' parts and radii, and what the list was read from (the
-    /// world's identity and the Workspace's structure version).
-    wheels: Vec<(InstanceId, f32, Option<InstanceId>)>,
+    /// Each tracked VehicleWheel: `(wheel_id, wheel_part_id, radius, parent_id)`,
+    /// and what the list was read from (the world's identity and the Workspace's
+    /// structure version).
+    wheels: Vec<(InstanceId, InstanceId, f32, Option<InstanceId>)>,
     read_from: Option<(u64, u64)>,
     seen: FxHashMap<InstanceId, Seen>,
     /// Which wheels the next update looks at first, when there are more
@@ -366,7 +371,7 @@ impl WheelSpray {
             self.read_from = Some(key);
             self.wheels = wheel_parts(world);
             self.seen
-                .retain(|id, _| self.wheels.iter().any(|(w, ..)| w == id));
+                .retain(|id, _| self.wheels.iter().any(|(_, p, ..)| p == id));
         }
         if self.wheels.is_empty() {
             return;
@@ -375,7 +380,8 @@ impl WheelSpray {
         let count = self.wheels.len().min(WHEELS_AN_UPDATE);
         let mut rolling = Vec::with_capacity(count);
         for step in 0..count {
-            let (part, radius, holder) = self.wheels[(self.cursor + step) % self.wheels.len()];
+            let (wheel_id, part, radius, holder) =
+                self.wheels[(self.cursor + step) % self.wheels.len()];
             let Some(position) = world
                 .get(part)
                 .and_then(|instance| instance.property("Position"))
@@ -409,6 +415,14 @@ impl WheelSpray {
             if speed < LEAST_SPEED {
                 continue;
             }
+            let intensity = world
+                .get(wheel_id)
+                .and_then(|instance| instance.property("DustIntensity"))
+                .and_then(Value::as_number)
+                .map_or(1.0, |v| (v as f32).clamp(0.0, 3.0));
+            if !intensity.is_finite() || intensity <= 1e-4 {
+                continue;
+            }
             // Which side of its car it's on, for throwing out that way.
             let middle = holder.and_then(|holder| {
                 world
@@ -417,7 +431,9 @@ impl WheelSpray {
                     .and_then(Value::as_vector3)
                     .map(|p| Vec3::new(p.x, p.y, p.z))
             });
-            rolling.push((part, radius, position, velocity, speed, elapsed, middle));
+            rolling.push((
+                part, radius, position, velocity, speed, elapsed, middle, intensity,
+            ));
         }
         self.cursor = (self.cursor + count) % self.wheels.len();
         if rolling.is_empty() {
@@ -444,7 +460,8 @@ impl WheelSpray {
         }
         let target = WeatherTarget::of(world);
         let boxed = !weather_volumes(world).is_empty();
-        for (&(part, radius, _, velocity, speed, elapsed, middle), hit) in rolling.iter().zip(hits)
+        for (&(part, radius, _, velocity, speed, elapsed, middle, intensity), hit) in
+            rolling.iter().zip(hits)
         {
             let Some(hit) = hit else {
                 continue;
@@ -473,7 +490,11 @@ impl WheelSpray {
             let Some(thrown) = thrown_by(surface, wetness, snow) else {
                 continue;
             };
-            let look = thrown.look(surface);
+            let mut look = thrown.look(surface);
+            if look.smoke {
+                look.opacity = (look.opacity * intensity.powf(0.55)).min(0.85);
+                look.size *= 0.85 + 0.15 * intensity.min(2.0);
+            }
             let fast = ((speed - LEAST_SPEED) / (FULL_SPEED - LEAST_SPEED)).clamp(0.0, MOST_SHARE);
             // A soaked spray is a heavier one; a dusty wheel in the wet
             // throws up less.
@@ -481,7 +502,7 @@ impl WheelSpray {
                 Thrown::Spray => wetness,
                 Thrown::Dust => 1.0 - wetness / WET_FROM,
                 _ => 1.0,
-            };
+            } * intensity;
             let owed = self.seen.get(&part).map_or(0.0, |seen| seen.owed);
             let wanted = owed + look.rate * fast * much * elapsed;
             let grains = wanted.floor();
@@ -573,9 +594,9 @@ impl WheelSpray {
     }
 }
 
-/// Each VehicleWheel's `WheelPart` in the Workspace, with the wheel's
-/// `Radius` and what it's in (its car's chassis, usually).
-fn wheel_parts(world: &World) -> Vec<(InstanceId, f32, Option<InstanceId>)> {
+/// Each VehicleWheel in the Workspace, with its `WheelPart`, `Radius`, and
+/// what it's parented to (its car's chassis, usually).
+fn wheel_parts(world: &World) -> Vec<(InstanceId, InstanceId, f32, Option<InstanceId>)> {
     world
         .all_below(world.workspace(), |class| class == ClassName::VehicleWheel)
         .into_iter()
@@ -591,7 +612,7 @@ fn wheel_parts(world: &World) -> Vec<(InstanceId, f32, Option<InstanceId>)> {
                 .map(|r| r as f32)
                 .filter(|r| r.is_finite() && *r > 0.0)
                 .unwrap_or(1.0);
-            Some((part, radius, instance.parent()))
+            Some((wheel, part, radius, instance.parent()))
         })
         .collect()
 }
