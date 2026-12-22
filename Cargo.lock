@@ -952,6 +952,7 @@ dependencies = [
  "axcenity-blocks",
  "axcenity-editor-kit",
  "axcenity-editor-tools",
+ "axcenity-locale",
  "axcenity-workspace-hack",
  "eframe",
  "serde_json",

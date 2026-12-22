@@ -1,16 +1,17 @@
 //! The graph's variables, edited beside it.
 
 use super::*;
+use axcenity_locale::tr;
 
 /// The graph's variables, beside it: each one's name and starting value,
 /// with + to add one and a bin to remove one. Returns whether they changed.
 pub fn variables_panel(ui: &mut egui::Ui, graph: &mut NodeGraph, editable: bool) -> bool {
     let before = graph.variables.clone();
     ui.horizontal(|ui| {
-        ui.strong("Variables");
+        ui.strong(tr("Variables"));
         if ui
             .add_enabled(editable, egui::Button::new(icons::PLUS).small())
-            .on_hover_text("Add a variable the whole graph shares")
+            .on_hover_text(tr("Add a variable the whole graph shares"))
             .clicked()
         {
             let name = (1..)
@@ -29,20 +30,22 @@ pub fn variables_panel(ui: &mut egui::Ui, graph: &mut NodeGraph, editable: bool)
         }
     });
     if graph.variables.is_empty() {
-        ui.weak("None yet. A variable keeps a value between events, such as a score.");
+        ui.weak(tr(
+            "None yet. A variable keeps a value between events, such as a score.",
+        ));
     }
     let mut remove = None;
     ui.add_enabled_ui(editable, |ui| {
         for (index, variable) in graph.variables.iter_mut().enumerate() {
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut variable.name).desired_width(80.0))
-                    .on_hover_text("Its name: letters, digits and underscores");
+                    .on_hover_text(tr("Its name: letters, digits and underscores"));
                 ui.label("=");
                 ui.add(egui::TextEdit::singleline(&mut variable.value).desired_width(60.0))
-                    .on_hover_text("What it starts as: a number, true or false, or text");
+                    .on_hover_text(tr("What it starts as: a number, true or false, or text"));
                 if ui
                     .small_button(icons::TRASH)
-                    .on_hover_text("Remove this variable")
+                    .on_hover_text(tr("Remove this variable"))
                     .clicked()
                 {
                     remove = Some(index);
