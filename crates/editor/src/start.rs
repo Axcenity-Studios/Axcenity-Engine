@@ -9,6 +9,7 @@
 //! sorting. Also the New Project, Project Settings, Version History and
 //! Delete dialogs, and the About box.
 
+use axcenity_locale::tr;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -711,7 +712,7 @@ impl StartScreen {
                         ui.add(egui::Label::new(RichText::new(notice).color(palette.text)).wrap());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             dismissed =
-                                widgets::icon_button(ui, icons::X, "Dismiss", false).clicked();
+                                widgets::icon_button(ui, icons::X, tr("Dismiss"), false).clicked();
                         });
                     });
                 });
@@ -727,7 +728,7 @@ impl StartScreen {
         // opened for most. The last few opened, newest first, whatever the sort.
         let recent = projects.len().min(RECENT_PROJECTS);
         if recent > 0 {
-            section_heading(ui, "Recent");
+            section_heading(ui, tr("Recent"));
             ui.add_space(10.0);
             let links = projects[..recent].to_vec();
             if let Some(picked) = self.project_grid(ui, ctx, &links, "recent", 0, now) {
@@ -736,7 +737,7 @@ impl StartScreen {
             ui.add_space(22.0);
         }
 
-        section_heading(ui, "Start from a template");
+        section_heading(ui, tr("Start from a template"));
         ui.add_space(8.0);
         let width = ui.available_width();
         let columns = Template::BLANK.len() as f32;
@@ -755,7 +756,7 @@ impl StartScreen {
 
         // The genre templates, as pictures: whole small games to change.
         ui.add_space(18.0);
-        section_heading(ui, "Or from a game");
+        section_heading(ui, tr("Or from a game"));
         ui.add_space(8.0);
         let columns = ((width + CARD_SPACING) / (MIN_GAME_CARD_WIDTH + CARD_SPACING))
             .floor()
@@ -777,7 +778,7 @@ impl StartScreen {
         let mut filter = std::mem::take(&mut self.filter);
         let (mut view, mut sort) = (self.view, self.sort);
         ui.horizontal(|ui| {
-            section_label(ui, "All projects");
+            section_label(ui, tr("All projects"));
             if !projects.is_empty() {
                 ui.label(
                     RichText::new(projects.len().to_string())
@@ -811,11 +812,11 @@ impl StartScreen {
                     })
                     .width(120.0)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut sort, Sort::Recent, "Last opened");
-                        ui.selectable_value(&mut sort, Sort::Name, "Name");
+                        ui.selectable_value(&mut sort, Sort::Recent, tr("Last opened"));
+                        ui.selectable_value(&mut sort, Sort::Name, tr("Name"));
                     })
                     .response
-                    .on_hover_text("Sort");
+                    .on_hover_text(tr("Sort"));
                 // The leftmost control: the rule ends before it.
                 widgets::search_field_sized(ui, &mut filter, "Search projects", 220.0, height).rect
             });
@@ -850,8 +851,8 @@ impl StartScreen {
             let picked = empty_state_with(
                 ui,
                 icons::CUBE,
-                "No projects yet",
-                "Create one from a template above, or open a project folder you already have.",
+                tr("No projects yet"),
+                tr("Create one from a template above, or open a project folder you already have."),
                 &[
                     (Role::Secondary, icons::FOLDER_OPEN, "Open Project Folder…"),
                     (Role::Primary, icons::PLUS, "New Project"),
@@ -866,8 +867,8 @@ impl StartScreen {
             empty_state(
                 ui,
                 icons::MAGNIFYING_GLASS,
-                "Nothing matches",
-                "No project's name or description has that in it.",
+                tr("Nothing matches"),
+                tr("No project's name or description has that in it."),
             );
         }
         let matching = shown.len();
@@ -928,7 +929,7 @@ impl StartScreen {
                         .add(widgets::button(
                             Role::Ghost,
                             Some(icons::CARET_UP),
-                            "Show fewer",
+                            tr("Show fewer"),
                             &palette,
                         ))
                         .clicked()
@@ -1101,7 +1102,7 @@ impl StartScreen {
         if self.page == Page::Projects {
             self.page = Page::Learn;
         }
-        widgets::tool_window(icons::BOOK_OPEN, "Learn")
+        widgets::tool_window(icons::BOOK_OPEN, tr("Learn"))
             .id("learn window")
             .size(vec2(480.0, 640.0))
             .min_width(300.0)
@@ -1258,7 +1259,7 @@ pub fn about(ctx: &egui::Context, brand: &Brand, gpu: Option<&str>) -> bool {
             ui,
             icons::INFO,
             dialog::Tone::Question,
-            "About Axcenity",
+            tr("About Axcenity"),
             Some(&format!("Version {}", version_label())),
         );
         ui.vertical_centered(|ui| {
@@ -1273,19 +1274,21 @@ pub fn about(ctx: &egui::Context, brand: &Brand, gpu: Option<&str>) -> bool {
             );
             ui.add_space(12.0);
             ui.label(
-                RichText::new("A 3D game engine and editor, scripted with Luau and blocks.")
-                    .color(palette.text_secondary),
+                RichText::new(tr(
+                    "A 3D game engine and editor, scripted with Luau and blocks.",
+                ))
+                .color(palette.text_secondary),
             );
-            ui.label(RichText::new("Licensed under Apache-2.0.").color(palette.text_secondary));
+            ui.label(RichText::new(tr("Licensed under Apache-2.0.")).color(palette.text_secondary));
             ui.add_space(12.0);
             ui.label(
-                RichText::new(
+                RichText::new(tr(
                     "Fonts: Axcenity Sans (built on Inter), Inter, Plus Jakarta Sans, \
                      Montserrat, JetBrains Mono, Roboto, Poppins, Nunito, Oswald, Bebas \
                      Neue, Bangers, Lobster, Press Start 2P and Lora (SIL Open Font \
                      License 1.1). Icons: Phosphor (MIT). Built with egui, wgpu, \
                      Rapier and Lua.",
-                )
+                ))
                 .size(type_scale::SMALL)
                 .color(palette.text_weak),
             );
@@ -1299,8 +1302,8 @@ pub fn about(ctx: &egui::Context, brand: &Brand, gpu: Option<&str>) -> bool {
         let picked = dialog::buttons(
             ui,
             &[
-                dialog::Button::new(icons::COPY, "Copy diagnostics", dialog::Kind::Plain),
-                dialog::Button::new(icons::X, "Close", dialog::Kind::Plain),
+                dialog::Button::new(icons::COPY, tr("Copy diagnostics"), dialog::Kind::Plain),
+                dialog::Button::new(icons::X, tr("Close"), dialog::Kind::Plain),
             ],
             dialog::Enter::Main,
         );

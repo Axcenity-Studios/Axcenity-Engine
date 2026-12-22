@@ -4,6 +4,7 @@
 //! taken out of global assets here; making one global is done from a
 //! project's Assets panel, where its files are.
 
+use axcenity_locale::tr;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -136,9 +137,9 @@ impl GlobalPage {
         ui.add_space(28.0);
         let mut search = std::mem::take(&mut self.search);
         ui.horizontal(|ui| {
-            widgets::section_label(ui, "In every project");
+            widgets::section_label(ui, tr("In every project"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                widgets::search_field(ui, &mut search, "Search global assets", 200.0);
+                widgets::search_field(ui, &mut search, tr("Search global assets"), 200.0);
             });
         });
         self.search = search;
@@ -150,9 +151,11 @@ impl GlobalPage {
             let picked = empty_state_with(
                 ui,
                 icons::GLOBE,
-                "No global assets yet",
-                "Open a project and mark an asset global in its Assets panel. It shows here, \
+                tr("No global assets yet"),
+                tr(
+                    "Open a project and mark an asset global in its Assets panel. It shows here, \
                  and in every project.",
+                ),
                 &[(Role::Primary, icons::FOLDER_OPEN, "Open Project…")],
             );
             if picked.is_some() {
@@ -162,8 +165,8 @@ impl GlobalPage {
             empty_state(
                 ui,
                 icons::MAGNIFYING_GLASS,
-                "Nothing matches",
-                "No global asset's path has that in it.",
+                tr("Nothing matches"),
+                tr("No global asset's path has that in it."),
             );
         } else {
             ui.horizontal_wrapped(|ui| {
@@ -305,7 +308,10 @@ impl GlobalPage {
         if hovered {
             let corner = Rect::from_min_size(rect.right_top() + vec2(-30.0, 6.0), vec2(24.0, 24.0));
             let button = ui.put(corner, egui::Button::new(icons::TRASH).frame(true));
-            if button.on_hover_text("Remove from global assets").clicked() {
+            if button
+                .on_hover_text(tr("Remove from global assets"))
+                .clicked()
+            {
                 remove = true;
             }
         }
@@ -330,7 +336,7 @@ impl GlobalPage {
                 ui,
                 icons::TRASH,
                 dialog::Tone::Danger,
-                "Remove from global assets?",
+                tr("Remove from global assets?"),
                 Some(&message),
             );
             error_line(ui, &palette, error.as_deref());

@@ -69,7 +69,7 @@ Click the **Search** box in the header, or press **Ctrl+K** (**Cmd+K** on macOS)
 
 **File > Settings…** (**Ctrl+,**, or the gear) has two groups. **Editor** settings are yours, saved on this computer for every project:
 
-- **Appearance**: dark, light or system theme, accent colour and interface scale. (The theme is no longer in the View menu.)
+- **Appearance**: the editor's language (it matches your computer's at first; Chinese, Russian, Spanish, Brazilian Portuguese, German, Japanese, French, Korean, Polish, Turkish or Italian, with panels not translated yet still in English), dark, light or system theme, accent colour and interface scale. (The theme is no longer in the View menu.)
 - **Text & density**: Comfortable or Compact, and the code font size.
 - **Layout & ribbon**: layout presets and your saved layouts, Reset Layout, your own ribbon tabs, and the start screen's navigation. (Show or hide panels from the Create tab's **Panels** menu or **View > Panels**.)
 - **Viewport**: the grid and its strength, the view cube, light cones, the movement guide, the view mode and the overlays: the same switches as the Viewport menu.

@@ -6,6 +6,7 @@
 //! Start Session dialog behind it are the editor's own (`app/collab_setup.rs`).
 
 use axcenity_collab::project::ProjectRecord;
+use axcenity_locale::tr;
 
 use super::*;
 
@@ -129,15 +130,15 @@ impl StartScreen {
         }
 
         ui.add_space(28.0);
-        widgets::section_label(ui, "On this computer");
+        widgets::section_label(ui, tr("On this computer"));
         ui.add_space(8.0);
         let records = self.team.records.clone().unwrap_or_default();
         if records.is_empty() {
             empty_state(
                 ui,
                 icons::USERS_THREE,
-                "No team projects yet",
-                "Projects this computer hosts or joins are listed here, to open or rejoin.",
+                tr("No team projects yet"),
+                tr("Projects this computer hosts or joins are listed here, to open or rejoin."),
             );
         }
         let now = SystemTime::now();
@@ -149,14 +150,14 @@ impl StartScreen {
         }
 
         ui.add_space(24.0);
-        widgets::section_label(ui, "Share a project");
+        widgets::section_label(ui, tr("Share a project"));
         ui.add(
             egui::Label::new(
-                RichText::new(
+                RichText::new(tr(
                     "Opens the project and starts a session for it, with an invite link to \
                      send. The project stays on this computer; others get a copy while they're \
                      in the session.",
-                )
+                ))
                 .color(palette.text_weak),
             )
             .wrap(),
@@ -175,8 +176,8 @@ impl StartScreen {
             empty_state(
                 ui,
                 icons::CUBE,
-                "Nothing to share yet",
-                "Make a project on the Projects page, or press New Team Project.",
+                tr("Nothing to share yet"),
+                tr("Make a project on the Projects page, or press New Team Project."),
             );
         }
         for link in shareable {
@@ -229,7 +230,7 @@ fn record_row(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let rejoin =
-                    widgets::button(Role::Primary, Some(icons::SIGN_IN), "Rejoin", palette);
+                    widgets::button(Role::Primary, Some(icons::SIGN_IN), tr("Rejoin"), palette);
                 let can_rejoin = !record.hosts.is_empty();
                 let tip = match record.hosts.first() {
                     Some(host) => format!("Join the project's session at {}", host.address),
@@ -243,8 +244,12 @@ fn record_row(
                 {
                     action = Some(StartAction::Rejoin(Box::new(record.clone())));
                 }
-                let open =
-                    widgets::button(Role::Secondary, Some(icons::FOLDER_OPEN), "Open", palette);
+                let open = widgets::button(
+                    Role::Secondary,
+                    Some(icons::FOLDER_OPEN),
+                    tr("Open"),
+                    palette,
+                );
                 let here = record
                     .folder
                     .join(axcenity_project::MANIFEST_FILE)
@@ -256,7 +261,7 @@ fn record_row(
                 if ui
                     .add_enabled(here, open)
                     .on_hover_text(&tip)
-                    .on_disabled_hover_text("This computer has no copy of the project yet")
+                    .on_disabled_hover_text(tr("This computer has no copy of the project yet"))
                     .clicked()
                 {
                     action = Some(StartAction::Open(record.folder.clone()));
@@ -302,12 +307,12 @@ fn share_row(ui: &mut egui::Ui, palette: &Palette, link: &ProjectLink) -> bool {
                 let button = widgets::button(
                     Role::Secondary,
                     Some(icons::SHARE_NETWORK),
-                    "Host Session…",
+                    tr("Host Session…"),
                     palette,
                 );
                 host = ui
                     .add(button)
-                    .on_hover_text("Open it and start a session others can join")
+                    .on_hover_text(tr("Open it and start a session others can join"))
                     .clicked();
             });
         });

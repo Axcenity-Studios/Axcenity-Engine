@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-22
+
+- **The editor speaks eleven more languages** ([ADR-0064](../Architecture/Architecture-Decisions/ADR-0064-Editor-Translations-Keyed-By-English-With-System-CJK-Fonts.md); new `locale` crate, `assets/locales/`, `editor-kit` `theme::interface_language`, `system_font`; Paul 2026-12-22: translations for worldwide users). Settings › Appearance › Language (default: the computer's) picks Simplified Chinese, Russian, Spanish, Brazilian Portuguese, German, Japanese, French, Korean, Polish, Turkish or Italian. First pass: the menus, ribbon, toolbar, start screen, Welcome page, panel names and Settings, 763 strings; the rest stays English. Chinese, Japanese and Korean draw in a font found on the computer with `fontdb`. `scripts/i18n/strings.py check` keeps the catalogs in step. `docs/editor/translations.md`.
+
 ## 2026-12-21
 
 - **Remote multiplayer characters synthesize locomotion `TrajectoryIntent`, resist packet-stall Walk/Idle flicker, and play Jump/Fall/Land** (`gameplay` `humanoid.rs` `Humanoids::animate_following`, `derive_following`; found reviewing multiplayer captures): remote characters whose controllers aren't stepped locally previously received zero `TrajectoryIntent` velocity (starving motion matching), checked un-eased single-frame displacement speed (flickering Walk ↔ Idle on brief packet stalls), and never transitioned into Jump or Fall. Joined devices now synthesize `TrajectoryIntent` from eased feet velocity, use eased speed for remote Walk/Run/Idle transitions, and infer Jump/Fall/Land from vertical feet velocity with a slope-ratio guard. Tests: `sim` `a_joined_device_synthesizes_remote_intent_and_resists_packet_stalls`, `a_joined_device_plays_jump_and_fall_for_remote_characters`.

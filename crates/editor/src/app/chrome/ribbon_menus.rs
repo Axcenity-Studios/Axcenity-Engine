@@ -3,6 +3,7 @@
 //! menu has every class too.
 
 use super::*;
+use axcenity_locale::tr;
 
 /// A ribbon button named `label` that opens a menu of `sections` (a line
 /// between each). The one picked is noted in `chosen`. Off during Play.
@@ -17,7 +18,7 @@ pub(super) fn insert_menu(
     let button = ui
         .add_enabled(!playing, RibbonButton::new(icon, label).dropdown())
         .on_hover_text(hover)
-        .on_disabled_hover_text("Press Stop to edit.");
+        .on_disabled_hover_text(tr("Press Stop to edit."));
     egui::Popup::menu(&button).show(|ui| {
         insert_items(ui, sections, chosen);
     });
