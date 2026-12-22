@@ -78,6 +78,7 @@ Decisions with long-term consequences, so later work doesn't silently reverse th
 | [ADR-0062](ADR-0062-A-Games-Servers-Talk-Through-A-Hub-In-The-Server-Process.md) | A game's servers talk through a hub in `axcenity-server` (`HubService`): topics and presence, shared by a server's rooms and, with `--hub`, by other servers over TCP after a shared secret; no cloud service | Accepted | 2026-12-06 |
 | [ADR-0063](ADR-0063-Server-Scripts-HTTP-Goes-Only-To-Allowlisted-Public-Hosts.md) | Server Scripts' HTTP (`HttpService:Request`) goes only to hosts the game's allowlist names and, after DNS, only to public addresses unless a private IP is listed; caps, no redirects, no proxy; only the dedicated server makes requests; each is Shield evidence | Accepted | 2026-12-06 |
 | [ADR-0064](ADR-0064-Editor-Translations-Keyed-By-English-With-System-CJK-Fonts.md) | The editor's text goes through `tr()` and catalogs keyed by the English (`locale` crate); Chinese, Japanese and Korean use a font already on the computer, else English | Accepted | 2026-12-22 |
+| [ADR-0065](ADR-0065-Editor-Signs-In-To-Axcenity-By-Device-Code-And-Syncs-Cloud-Projects-By-Hand.md) | The editor signs in to axcenity.com by a device code approved in the browser (token in Git's credential store) and syncs projects with private cloud projects by hand: three-way against the last sync, conflicts kept both ways, each file stored once on the Hub | Accepted | 2026-12-22 |
 
 ## Superseded and changed decisions found in the plans
 

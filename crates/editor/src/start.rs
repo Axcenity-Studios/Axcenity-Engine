@@ -33,6 +33,7 @@ mod team;
 mod tilt;
 
 use cards::*;
+pub(crate) use dialogs::default_projects_folder;
 use dialogs::*;
 use docs::{DocAction, Docs};
 use global::GlobalPage;

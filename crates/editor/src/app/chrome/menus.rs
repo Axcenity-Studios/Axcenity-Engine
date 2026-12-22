@@ -318,6 +318,15 @@ impl EditorApp {
             {
                 self.set_up_collaborate();
             }
+            if ui
+                .button(item(ui, icons::CLOUD, tr("Axcenity Account…")))
+                .tip(tr(
+                    "Sign in to axcenity.com and sync projects between your computers.",
+                ))
+                .clicked()
+            {
+                self.open_cloud_account();
+            }
 
             ui.separator();
             widgets::section_label(ui, tr("Publish"));
