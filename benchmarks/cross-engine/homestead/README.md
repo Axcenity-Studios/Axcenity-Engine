@@ -177,4 +177,5 @@ The engine's side: `--graphics benchmarks/features/owner-rt-shadows-ao.json` (tr
 - `unreal/`: the Unreal Engine 5 port: `prepare.py`, `setup.sh`, the project file and config, `Source/HomesteadUE` (the world and its level-of-detail rule, the benchmark, the tour's bars) and `Source/HomesteadUEEditor` (the importer).
 - `godot/`: the Godot 4 port: `prepare.py`, `stage.py`, `setup.sh`, and `project/` (the settings, the export preset, `homestead/import.gd` the importer, `world.gd` the instances and their levels of detail, `bench.gd` the benchmark, the shaders).
 - `run.py`, `collect.py`, `ablate.sh`: the runs (`--engine all` for the four), the tables, and one feature off at a time.
+- `stills.py`: the six views in every engine at one size (untimed), a 2x2 grid a view and each picture's mean brightness against Axcenity's; Axcenity's through the project's `authoring/shot`, the ports' through their `--hs-shot` in a headless mutter each.
 - `results.md`: the numbers and what follows from them.
