@@ -15,6 +15,7 @@
 //! picked and at every level: a row of a level above the one shown says
 //! which ("Advanced").
 
+use axcenity_locale::tr;
 use std::collections::BTreeSet;
 
 use axcenity_avatar::{BaseManifest, Description, Parameter};
@@ -322,7 +323,7 @@ pub(super) fn show(
         // Quick shows the broad controls only: say where the rest are.
         ui.add_space(6.0);
         ui.label(
-            egui::RichText::new("More sliders at the Detailed level.")
+            egui::RichText::new(tr("More sliders at the Detailed level."))
                 .small()
                 .color(palette.text_weak),
         );
@@ -336,7 +337,7 @@ pub(super) fn show(
         );
         if ui
             .link(egui::RichText::new(text).small())
-            .on_hover_text("Show them: nothing changed is ever hidden")
+            .on_hover_text(tr("Show them: nothing changed is ever hidden"))
             .clicked()
         {
             intents.push(Intent::PickLevel(needed));

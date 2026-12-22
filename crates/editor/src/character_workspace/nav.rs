@@ -6,6 +6,7 @@
 //! Each shows how many of its values differ from the default.
 
 use axcenity_avatar::{BaseManifest, Description, Library};
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::intent::Intent;
@@ -153,7 +154,7 @@ pub(super) fn show(
     let description = workspace.description();
     let base = library.base(&description.base);
     let selection = &workspace.selection;
-    widgets::section_label(ui, "Customize");
+    widgets::section_label(ui, tr("Customize"));
     for category in Category::ALL {
         let count = base
             .map(|base| changed(base, description, category))
