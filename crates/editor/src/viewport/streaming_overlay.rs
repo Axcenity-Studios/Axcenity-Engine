@@ -8,6 +8,7 @@
 
 use axcenity_core::streaming::{LARGE_UNIT, Partition, Reach, Settings, Summary};
 use axcenity_core::{InstanceId, World};
+use axcenity_locale::{tr, tr_args};
 use axcenity_render::glam::{Quat, Vec3};
 use eframe::egui::{self, Color32, RichText};
 
@@ -76,7 +77,7 @@ impl StreamingOverlay {
             }
             None => vec![(
                 None,
-                "Streaming is off. Turn on the World's StreamingEnabled to stream a big world."
+                tr("Streaming is off. Turn on the World's StreamingEnabled to stream a big world.")
                     .to_owned(),
             )],
         };
@@ -175,16 +176,21 @@ pub(super) fn legend_lines(
         ),
         (
             Some(ALWAYS_COLOR),
-            format!("Always there: {} parts", count(summary.always_there)),
+            tr_args(
+                "Always there: {count} parts",
+                &[("count", &count(summary.always_there))],
+            ),
         ),
         (
             None,
-            format!(
-                "A player here has {} of {} units ({} of {} Instances).",
-                count(summary.loaded_units),
-                count(summary.units),
-                count(summary.loaded_members),
-                count(summary.members)
+            tr_args(
+                "A player here has {loaded_units} of {units} units ({loaded_members} of {members} Instances).",
+                &[
+                    ("loaded_units", &count(summary.loaded_units)),
+                    ("units", &count(summary.units)),
+                    ("loaded_members", &count(summary.loaded_members)),
+                    ("members", &count(summary.members)),
+                ],
             ),
         ),
     ];
@@ -193,11 +199,7 @@ pub(super) fn legend_lines(
     {
         lines.push((
             None,
-            format!(
-                "{} loads all at once ({} Instances): put its parts in Models or Folders so they stream apart.",
-                name_of(world, root),
-                count(members)
-            ),
+            tr_args("{name} loads all at once ({members} Instances): put its parts in Models or Folders so they stream apart.", &[("name", &(name_of(world, root))), ("members", &count(members))]),
         ));
     }
     lines
@@ -207,7 +209,7 @@ fn name_of(world: &World, id: InstanceId) -> String {
     world
         .get(id)
         .map(|instance| instance.name().to_owned())
-        .unwrap_or_else(|| "A unit".to_owned())
+        .unwrap_or_else(|| tr("A unit").to_owned())
 }
 
 fn show_legend(ui: &egui::Ui, rect: egui::Rect, lines: &[(Option<Color32>, String)]) {
@@ -220,7 +222,7 @@ fn show_legend(ui: &egui::Ui, rect: egui::Rect, lines: &[(Option<Color32>, Strin
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_max_width(320.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(RichText::new("Streaming").strong());
+                ui.label(RichText::new(tr("Streaming")).strong());
                 for (swatch, text) in lines {
                     ui.horizontal(|ui| {
                         if let Some(color) = swatch {

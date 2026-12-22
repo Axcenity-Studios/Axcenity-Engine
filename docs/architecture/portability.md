@@ -6,12 +6,12 @@ Desktop comes first, with Windows and Linux as the primary platforms. macOS stil
 
 ## Other targets
 
-The cross-platform expansion (`docs/research/cross-platform-expansion/`) takes the player to Android, iOS and iPadOS and headsets. Until each target's phase starts it is a compile gate, not a supported platform: `scripts/check-targets.sh` (Windows: `scripts\check-targets.ps1`) runs `cargo check` of the player, and of the dedicated server except on iOS, for `aarch64-linux-android`, `x86_64-linux-android`, `aarch64-apple-ios`, `aarch64-apple-ios-sim` and `aarch64-unknown-linux-gnu`. A target whose Rust target or C toolchain (the Android NDK, Xcode, an ARM64 Linux compiler) is missing is skipped with what to install; `--strict` fails on a skip. Two feature checks need no toolchain and always run. The summary is saved to `target/target-check.txt`.
+The cross-platform expansion (`docs/research/cross-platform-expansion/`) takes the player to Android, iOS and iPadOS and headsets. Until each target's phase starts it is a compile gate, not a supported platform: `scripts/check-targets.sh` (Windows: `scripts\check-targets.ps1`) runs `cargo check` of the player, and of the dedicated server except on iOS, for `aarch64-linux-android`, `x86_64-linux-android`, `aarch64-apple-ios`, `aarch64-apple-ios-sim` and `aarch64-unknown-linux-gnu`. A target whose Rust target or C toolchain (the Android NDK, Xcode, an ARM64 Linux compiler) is missing is skipped with what to install; `--strict` fails on a skip. Three feature checks need no toolchain and always run. The summary is saved to `target/target-check.txt`.
 
 What the workspace sets per target:
 
 - **Android** starts through **NativeActivity**: winit's `android-native-activity` feature (no Java or Gradle). `android-activity`, which winit uses there, refuses to build without an activity type.
-- **iOS** has **no Luau code generator**: `crates/script` turns on mlua's `luau-jit` for every target but iOS, where the App Store forbids generating machine code at run time. `--!native` scripts run in the interpreter there, with the same results (`script::chunks::set_native`).
+- **iOS and Android** have **no Luau code generator**: `crates/script` turns on mlua's `luau-jit` for desktop targets only. On iOS the App Store forbids generating machine code at run time. On Android a Lua error raised inside native code ends the app: Luau describes its generated code to the C++ unwinder through `__register_frame`, which Android's C++ library doesn't offer, so the error can't travel back to the script runner (found on a Pixel 10 Pro XL, 2026-12-22, from the game menu's first error). `--!native` scripts run in the interpreter there, with the same results (`script::chunks::set_native`).
 - `.config/hakari.toml` lists the five triples, so the workspace-hack's feature sets match what those builds resolve.
 
 Passing the gate proves the code compiles for the target, not that it runs there.

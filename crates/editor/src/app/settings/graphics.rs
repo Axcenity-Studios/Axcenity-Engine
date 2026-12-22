@@ -1140,7 +1140,11 @@ fn in_use_section(ui: &mut egui::Ui, settings: &GraphicsSettings, capabilities: 
                     neutral,
                 );
                 if effective.render_scale < 1.0 || effective.dynamic_resolution.is_some() {
-                    let upscaler = if effective.temporal_upscaling() {
+                    let upscaler = if effective.fsr3_upscaling() {
+                        Upscaler::Fsr3
+                    } else if effective.light_upscaling() {
+                        Upscaler::Light
+                    } else if effective.temporal_upscaling() {
                         Upscaler::Temporal
                     } else {
                         Upscaler::Fsr1

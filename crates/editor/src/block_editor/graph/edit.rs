@@ -8,6 +8,7 @@
 //! since a value node is worked out again wherever it's used.
 
 use super::*;
+use axcenity_locale::tr;
 
 /// Why a wire can't go where it was dropped.
 pub(super) type Refusal = &'static str;
@@ -255,17 +256,19 @@ pub(super) fn connect_exec(
     to: u64,
 ) -> Result<(), Refusal> {
     if from == to || chain_ids(script, to).contains(&from) {
-        return Err("That would loop back. Use a loop node (Repeat, Forever) instead.");
+        return Err(tr(
+            "That would loop back. Use a loop node (Repeat, Forever) instead.",
+        ));
     }
     if is_top_level(script, to) {
-        return Err("Events start a script: nothing can be wired into them.");
+        return Err(tr("Events start a script: nothing can be wired into them."));
     }
     let Some(block) = find_block(script, from) else {
-        return Err("That node is gone.");
+        return Err(tr("That node is gone."));
     };
     let pins = exec_outs(&block.kind);
     if !pins.iter().any(|(pin, _)| *pin == out) {
-        return Err("That pin doesn't take a wire.");
+        return Err(tr("That pin doesn't take a wire."));
     }
     if exec_target(script, from, out) == Some(to) {
         return Ok(());
@@ -374,10 +377,10 @@ pub(super) fn connect_block_output(
     to: &ValueAt,
 ) -> Result<(), Refusal> {
     if to.owner == from {
-        return Err("That would loop back into itself.");
+        return Err(tr("That would loop back into itself."));
     }
     let Some(kind) = slot_kind(script, to) else {
-        return Err("That isn't an input.");
+        return Err(tr("That isn't an input."));
     };
     let clone_ids = clone_identifiers(script);
     let out = find_block(script, from)
@@ -386,14 +389,14 @@ pub(super) fn connect_block_output(
                 .into_iter()
                 .nth(output)
         })
-        .ok_or("That output pin is gone.")?;
+        .ok_or(tr("That output pin is gone."))?;
     let expr = Expression::BlockOutput {
         block: from,
         output,
         name: out.lua_name,
     };
     if !kind.accepts(expr.shape()) {
-        return Err("That value doesn't fit this input.");
+        return Err(tr("That value doesn't fit this input."));
     }
     if let Some(slot) = value_mut(script, to) {
         let displaced = std::mem::replace(slot, expr);
@@ -459,19 +462,19 @@ pub(super) fn connect_value(
     to: &ValueAt,
 ) -> Result<(), Refusal> {
     if to.within(from) {
-        return Err("That would loop back into itself.");
+        return Err(tr("That would loop back into itself."));
     }
     let Some(kind) = slot_kind(script, to) else {
-        return Err("That isn't an input.");
+        return Err(tr("That isn't an input."));
     };
     let Some(moved) = value(script, from).cloned() else {
-        return Err("That node is gone.");
+        return Err(tr("That node is gone."));
     };
     if !kind.accepts(moved.shape()) {
         return Err(if kind == SlotKind::Condition {
-            "This input needs true or false: a red pointed value, such as a comparison."
+            tr("This input needs true or false: a red pointed value, such as a comparison.")
         } else {
-            "That value doesn't fit this input."
+            tr("That value doesn't fit this input.")
         });
     }
     let loose = from.path.is_empty();

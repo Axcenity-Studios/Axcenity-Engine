@@ -19,6 +19,7 @@
 //! texture set (Toolbox **Make material**, or by hand) belongs under that
 //! set: it takes the set's origin and is listed right after it.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -46,14 +47,14 @@ impl Origin {
     /// The section's heading and the Source menu's entry.
     pub fn label(&self) -> String {
         match self {
-            Origin::BuiltIn => "Built-in".to_owned(),
-            Origin::Made => "Made in Axcenity".to_owned(),
-            Origin::Imported => "Imported".to_owned(),
+            Origin::BuiltIn => tr("Built-in").to_owned(),
+            Origin::Made => tr("Made in Axcenity").to_owned(),
+            Origin::Imported => tr("Imported").to_owned(),
             Origin::Toolbox(key) => match provenance::source_name(key) {
                 name if name.is_empty() => "Depot".to_owned(),
                 name => name,
             },
-            Origin::Global => "Global assets".to_owned(),
+            Origin::Global => tr("Global assets").to_owned(),
         }
     }
 
@@ -70,24 +71,25 @@ impl Origin {
     /// What the section holds, for its heading's tooltip.
     pub fn hover(&self) -> String {
         match self {
-            Origin::BuiltIn => "The engine's own props, in every project.".to_owned(),
-            Origin::Made => {
+            Origin::BuiltIn => tr("The engine's own props, in every project.").to_owned(),
+            Origin::Made => tr(
                 "Made in the editor: prefabs, materials, clips, state machines, sequences, \
-                 behavior trees and data tables."
-                    .to_owned()
-            }
+                 behavior trees and data tables.",
+            )
+            .to_owned(),
             Origin::Imported => {
-                "Copied in from this computer: with Import, or into the assets folder.".to_owned()
-            }
-            Origin::Toolbox(_) => format!(
-                "Got from {} through the Depot. Each one's licence is in its tooltip.",
-                self.label()
-            ),
-            Origin::Global => {
-                "Global assets this project hasn't used yet: each is copied in the first time \
-                 it's used."
+                tr("Copied in from this computer: with Import, or into the assets folder.")
                     .to_owned()
             }
+            Origin::Toolbox(_) => tr_args(
+                "Got from {source} through the Depot. Each one's licence is in its tooltip.",
+                &[("source", &self.label())],
+            ),
+            Origin::Global => tr(
+                "Global assets this project hasn't used yet: each is copied in the first time \
+                 it's used.",
+            )
+            .to_owned(),
         }
     }
 }

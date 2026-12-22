@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 
 /// The rounded tab under a block, or the notch cut into the top of the
 /// first block of a loose stack. Drawn after the blocks, so a tab (and its
@@ -539,24 +540,24 @@ impl<'a> BlockPainter<'a> {
         let response = response.as_ref()?;
         response.context_menu(|ui| {
             if grows {
-                if ui.button("Add Input").clicked() {
+                if ui.button(tr("Add Input")).clicked() {
                     self.actions.push(Action::AddInput(block));
                     ui.close();
                 }
-                if ui.button("Remove Last Input").clicked() {
+                if ui.button(tr("Remove Last Input")).clicked() {
                     self.actions.push(Action::RemoveInput(block));
                     ui.close();
                 }
             }
             if ui
-                .button(theme::with_icon(icons::COPY, "Duplicate"))
+                .button(theme::with_icon(icons::COPY, tr("Duplicate")))
                 .clicked()
             {
                 self.actions.push(Action::Duplicate(block));
                 ui.close();
             }
             if ui
-                .button(theme::with_icon(icons::TRASH, "Delete"))
+                .button(theme::with_icon(icons::TRASH, tr("Delete")))
                 .clicked()
             {
                 self.actions.push(Action::Delete(block));
@@ -1176,9 +1177,9 @@ impl<'a> BlockPainter<'a> {
                     *value = !*value;
                 }
                 response.map(|response| {
-                    response.on_hover_text(
+                    response.on_hover_text(tr(
                         "Drop a pointed block here, or click to switch true and false",
-                    )
+                    ))
                 })
             }
             Expression::ObjectPath { path } => {
@@ -1294,15 +1295,15 @@ impl<'a> BlockPainter<'a> {
             && let Some(response) = response
         {
             response.context_menu(|ui| {
-                ui.weak("Use a…");
+                ui.weak(tr("Use a…"));
                 for (name, value) in [
-                    ("Number", SlotKind::Number.empty()),
-                    ("Text", SlotKind::Text.empty()),
-                    ("True or false", SlotKind::Truth.empty()),
+                    (tr("Number"), SlotKind::Number.empty()),
+                    (tr("Text"), SlotKind::Text.empty()),
+                    (tr("True or false"), SlotKind::Truth.empty()),
                     ("Vector3", SlotKind::Vector.empty()),
-                    ("Color", SlotKind::Color.empty()),
+                    (tr("Color"), SlotKind::Color.empty()),
                     (
-                        "Name",
+                        tr("Name"),
                         Expression::Name {
                             name: "name".to_owned(),
                         },

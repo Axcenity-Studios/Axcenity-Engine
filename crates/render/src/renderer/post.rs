@@ -81,7 +81,7 @@ impl PostPasses {
 
         let upscale_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("upscale"),
-            entries: &[texture_entry(0), entries[2]],
+            entries: &[texture_entry(0), entries[1], entries[2]],
         });
         let upscale_settings = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("upscale settings"),
@@ -197,6 +197,7 @@ impl PostPasses {
             ),
             easu: upscale("upscale", "fs_easu", UPSCALE_FORMAT),
             rcas: upscale("sharpen upscaled", "fs_rcas", color_format),
+            light: upscale("light upscale", "fs_light", color_format),
             upscale_layout,
             upscale_settings,
             grading,
@@ -209,9 +210,10 @@ impl PostPasses {
     }
 
     /// Sets how far below its strongest the upscale's sharpen (RCAS)
-    /// sharpens, in stops (`EffectiveGraphics::sharpness_stops`).
-    pub(super) fn write_upscale(&self, queue: &wgpu::Queue, sharpness_stops: f32) {
-        let settings = [sharpness_stops, 0.0, 0.0, 0.0];
+    /// sharpens, in stops, and how far the Light upscale pushes edges
+    /// (`EffectiveGraphics::sharpness_stops` and `light_edge_sharpness`).
+    pub(super) fn write_upscale(&self, queue: &wgpu::Queue, (sharpness_stops, edges): (f32, f32)) {
+        let settings = [sharpness_stops, edges, 0.0, 0.0];
         queue.write_buffer(&self.upscale_settings, 0, bytemuck::cast_slice(&settings));
     }
 
@@ -289,7 +291,17 @@ impl PostPasses {
                 );
             }
         }
-        if let Some(upscale) = upscale {
+        if let Some(upscale) = upscale.filter(|_| targets.light_upscale) {
+            // One pass upscales and sharpens.
+            fullscreen_pass(
+                encoder,
+                "light upscale",
+                target,
+                clear,
+                &self.light,
+                &[&upscale.source_group],
+            );
+        } else if let Some(upscale) = upscale {
             // TAA upscaled already: only the sharpen is left.
             let sharpened = match &upscale.upscaled {
                 Some((upscaled, group)) => {
@@ -356,19 +368,21 @@ impl FrameTargets {
     /// ambient occlusion's if `occlusion` (`Some`, with screen-space GI's
     /// if it holds true), depth of field's if
     /// `depth_of_field` (which needs the prepass's), and the motion targets
-    /// `temporal` uses (which need the prepass's too). Each target holds a
+    /// `temporal` uses (which need the prepass's too), upscaling in one pass
+    /// if `light` (no output-sized picture in between). Each target holds a
     /// clone of its counter in `alive`.
     pub(super) fn new(
         device: &wgpu::Device,
         (post, occlusion_passes, temporal_passes): (&PostPasses, &OcclusionPasses, &TemporalPasses),
         (width, height): (u32, u32),
         output: (u32, u32),
-        (samples, fxaa, occlusion, depth_of_field, temporal): (
+        (samples, fxaa, occlusion, depth_of_field, temporal, light): (
             u32,
             bool,
             Option<bool>,
             bool,
             TemporalUse,
+            bool,
         ),
         alive: &TargetsAlive,
     ) -> Self {
@@ -557,6 +571,10 @@ impl FrameTargets {
                             resource: wgpu::BindingResource::TextureView(view),
                         },
                         wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Sampler(&post.sampler),
+                        },
+                        wgpu::BindGroupEntry {
                             binding: 2,
                             resource: post.upscale_settings.as_entire_binding(),
                         },
@@ -588,7 +606,8 @@ impl FrameTargets {
                 ..Default::default()
             });
             let source = finished.create_view(&wgpu::TextureViewDescriptor::default());
-            let upscaled = (!taa_upscales).then(|| {
+            // The Light upscale needs no picture in between.
+            let upscaled = (!taa_upscales && !light).then(|| {
                 let upscaled = target("upscaled", output, &[])
                     .create_view(&wgpu::TextureViewDescriptor::default());
                 let group = one_texture(&upscaled);
@@ -620,6 +639,7 @@ impl FrameTargets {
             occlusion,
             depth_of_field,
             temporal,
+            light_upscale: light,
             levels,
             prefilter_group,
             downsample_groups,

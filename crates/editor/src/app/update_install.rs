@@ -13,6 +13,7 @@
 //! package (asking for the password), or the AppImage file is replaced;
 //! then Restart now opens the new version.
 
+use axcenity_locale::{tr, tr_args};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -289,9 +290,10 @@ impl EditorApp {
                         self.closing = true;
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
-                    Err(error) => self
-                        .toasts
-                        .error(format!("Couldn't start the updater: {error}")),
+                    Err(error) => self.toasts.error(tr_args(
+                        "Couldn't start the updater: {error}",
+                        &[("error", &error)],
+                    )),
                 }
             }
             Err(error) => self.toasts.error(error),
@@ -324,9 +326,10 @@ impl EditorApp {
                 self.closing = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            Err(error) => self.toasts.error(format!(
+            Err(error) => self.toasts.error(tr_args(
                 "Axcenity {version} is installed, but it couldn't be started ({error}). Close \
-                 this editor and open it again."
+                 this editor and open it again.",
+                &[("version", &version), ("error", &error)],
             )),
         }
     }
@@ -374,23 +377,29 @@ impl EditorApp {
             let _ = std::fs::remove_file(&result);
             match (outcome.ok, outcome.action) {
                 (true, Action::Install) => {
-                    self.toasts
-                        .success(format!("Updated to Axcenity {}", outcome.version));
+                    self.toasts.success(tr_args(
+                        "Updated to Axcenity {version}",
+                        &[("version", &outcome.version)],
+                    ));
                 }
                 (true, Action::RollBack) => {
-                    self.toasts
-                        .success(format!("Back on Axcenity {}", outcome.version));
+                    self.toasts.success(tr_args(
+                        "Back on Axcenity {version}",
+                        &[("version", &outcome.version)],
+                    ));
                 }
                 (false, _) => {
-                    let text = format!(
-                        "The update didn't install: {}. This is still Axcenity {}; the details \
-                         are in {}.",
-                        outcome.message,
-                        outcome.version,
-                        dir.join("update.log").display()
+                    let text = tr_args(
+                        "The update didn't install: {message}. This is still Axcenity {version}; the details \
+                         are in {log}.",
+                        &[
+                            ("message", &outcome.message),
+                            ("version", &outcome.version),
+                            ("log", &(dir.join("update.log").display())),
+                        ],
                     );
                     self.output.warning(text);
-                    self.toasts.warning("The update didn't install");
+                    self.toasts.warning(tr("The update didn't install"));
                 }
             }
         }
@@ -413,21 +422,31 @@ impl EditorApp {
                 if let Install::Failed(error) = &self.updates.install {
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(format!("The download failed: {error}"))
-                                .color(palette.warning),
+                            egui::RichText::new(tr_args(
+                                "The download failed: {error}",
+                                &[("error", &error)],
+                            ))
+                            .color(palette.warning),
                         )
                         .wrap(),
                     );
                 }
-                let label = format!("Download and install ({})", megabytes(artifact.size));
+                let label = tr_args(
+                    "Download and install ({size})",
+                    &[("size", &megabytes(artifact.size))],
+                );
                 let hover = if package::kind_arg(kind).is_some() {
-                    "Downloads in the background, then installs with the system's package \
-                     manager: your system asks for your password. Restart when it's done."
+                    tr(
+                        "Downloads in the background, then installs with the system's package \
+                     manager: your system asks for your password. Restart when it's done.",
+                    )
                 } else if kind == InstallKind::AppImage {
-                    "Downloads in the background and replaces this AppImage file. Restart when \
-                     it's done."
+                    tr(
+                        "Downloads in the background and replaces this AppImage file. Restart when \
+                     it's done.",
+                    )
                 } else {
-                    "Downloads in the background; you choose when to restart and install."
+                    tr("Downloads in the background; you choose when to restart and install.")
                 };
                 if ui
                     .add(widgets::button(
@@ -449,13 +468,15 @@ impl EditorApp {
             } if installing.load(Ordering::Relaxed) => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(format!("Installing {version}…"));
+                    ui.label(tr_args("Installing {version}…", &[("version", &version)]));
                 });
                 if package::kind_arg(kind).is_some() {
                     note(
                         ui,
-                        "Your system asks for your password to let the package manager \
+                        tr(
+                            "Your system asks for your password to let the package manager \
                          install it.",
+                        ),
                     );
                 }
                 ui.ctx()
@@ -476,14 +497,17 @@ impl EditorApp {
                 };
                 ui.add(
                     egui::ProgressBar::new(fraction)
-                        .text(format!(
-                            "Downloading {version}: {} of {}",
-                            megabytes(have),
-                            megabytes(*total)
+                        .text(tr_args(
+                            "Downloading {version}: {have} of {total}",
+                            &[
+                                ("version", &version),
+                                ("have", &megabytes(have)),
+                                ("total", &(megabytes(*total))),
+                            ],
                         ))
                         .desired_width(ui.available_width().min(320.0)),
                 );
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr("Cancel")).clicked() {
                     cancel.store(true, Ordering::Relaxed);
                 }
                 ui.ctx()
@@ -493,25 +517,27 @@ impl EditorApp {
                 let version = version.clone();
                 ui.label(theme::with_icon(
                     icons::CHECK_CIRCLE,
-                    &format!("Axcenity {version} is installed."),
+                    &tr_args("Axcenity {version} is installed.", &[("version", &version)]),
                 ));
                 let restart = widgets::button(
                     widgets::Role::Primary,
                     Some(icons::ARROWS_CLOCKWISE),
-                    "Restart now",
+                    tr("Restart now"),
                     &palette,
                 );
                 if ui
                     .add_enabled(!self.playing(), restart)
-                    .on_disabled_hover_text("Stop Play first.")
+                    .on_disabled_hover_text(tr("Stop Play first."))
                     .clicked()
                 {
                     self.request_and_go_ahead(ui.ctx(), Discard::Update(Action::Install));
                 }
                 note(
                     ui,
-                    "This editor keeps running the old version until it restarts (asking to \
+                    tr(
+                        "This editor keeps running the old version until it restarts (asking to \
                      save first).",
+                    ),
                 );
             }
             Install::Ready(staged) => {
@@ -519,21 +545,22 @@ impl EditorApp {
                 let restart = widgets::button(
                     widgets::Role::Primary,
                     Some(icons::ARROWS_CLOCKWISE),
-                    "Restart and install",
+                    tr("Restart and install"),
                     &palette,
                 );
                 if ui
                     .add_enabled(!self.playing(), restart)
-                    .on_disabled_hover_text("Stop Play first.")
+                    .on_disabled_hover_text(tr("Stop Play first."))
                     .clicked()
                 {
                     self.request_and_go_ahead(ui.ctx(), Discard::Update(Action::Install));
                 }
                 note(
                     ui,
-                    &format!(
+                    &tr_args(
                         "Axcenity closes (asking to save first), installs {version} and opens \
-                         again. If the new version doesn't start, this one comes back."
+                         again. If the new version doesn't start, this one comes back.",
+                        &[("version", &version)],
                     ),
                 );
             }
@@ -547,21 +574,21 @@ impl EditorApp {
             return;
         }
         let palette = theme::palette(ui.ctx());
-        settings::section(ui, "Roll back");
+        settings::section(ui, tr("Roll back"));
         if ui
             .add_enabled(
                 !self.playing(),
                 widgets::button(
                     widgets::Role::Secondary,
                     Some(icons::ARROW_COUNTER_CLOCKWISE),
-                    "Roll back to the previous version",
+                    tr("Roll back to the previous version"),
                     &palette,
                 ),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Puts back the version this one replaced; this one is kept, so you can \
                  update again.",
-            )
+            ))
             .clicked()
         {
             self.request_and_go_ahead(ui.ctx(), Discard::Update(Action::RollBack));
@@ -572,23 +599,27 @@ impl EditorApp {
 /// How to update a copy that doesn't update itself.
 fn package_hint(kind: InstallKind) -> String {
     match kind {
-        InstallKind::Deb => {
+        InstallKind::Deb => tr(
             "Installed as a Debian package: download the new .deb from the release \
-                             page and install it with `sudo apt install ./<file>.deb`."
-                .to_owned()
-        }
-        InstallKind::Rpm => "Installed as an RPM package: download the new .rpm from the release \
-                             page and install it with `sudo dnf install ./<file>.rpm`."
-            .to_owned(),
-        InstallKind::Pacman => "Installed as an Arch package: download the new package from the \
-                                release page and install it with `sudo pacman -U <file>`."
-            .to_owned(),
+                             page and install it with `sudo apt install ./<file>.deb`.",
+        )
+        .to_owned(),
+        InstallKind::Rpm => tr(
+            "Installed as an RPM package: download the new .rpm from the release \
+                             page and install it with `sudo dnf install ./<file>.rpm`.",
+        )
+        .to_owned(),
+        InstallKind::Pacman => tr(
+            "Installed as an Arch package: download the new package from the \
+                                release page and install it with `sudo pacman -U <file>`.",
+        )
+        .to_owned(),
         InstallKind::Source => {
-            "Built from source: pull the new version's tag and build it.".to_owned()
+            tr("Built from source: pull the new version's tag and build it.").to_owned()
         }
-        other => format!(
-            "Installed as {}: download the new one from the release page.",
-            other.label()
+        other => tr_args(
+            "Installed as {kind}: download the new one from the release page.",
+            &[("kind", &other.label())],
         ),
     }
 }

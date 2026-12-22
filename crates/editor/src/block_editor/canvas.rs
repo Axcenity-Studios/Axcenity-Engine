@@ -1,7 +1,8 @@
 use super::*;
+use axcenity_locale::{tr, tr_key};
 
 /// Above a loose stack: why it does nothing.
-pub(super) const LOOSE_NOTE: &str = "Not under an event block, so it doesn't run";
+pub(super) const LOOSE_NOTE: &str = tr_key("Not under an event block, so it doesn't run");
 
 /// The canvas with the script's stacks. Returns where dragged blocks can go.
 pub(super) fn show_canvas(
@@ -74,7 +75,7 @@ pub(super) fn show_canvas(
         painter.text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            "Drag a yellow Events block, such as \"when game starts\", here to begin.",
+            tr("Drag a yellow Events block, such as \"when game starts\", here to begin."),
             FontId::proportional(crate::theme::type_scale::BODY),
             ui.visuals().weak_text_color(),
         );
@@ -104,7 +105,7 @@ pub(super) fn show_canvas(
             painter.text(
                 at + vec2(2.0, -4.0) * z,
                 egui::Align2::LEFT_BOTTOM,
-                LOOSE_NOTE,
+                tr(LOOSE_NOTE),
                 FontId::proportional(crate::theme::type_scale::SMALL * z),
                 ui.visuals().weak_text_color(),
             );
@@ -277,7 +278,7 @@ pub(super) fn finish_drag(
         layer.text(
             palette.center(),
             egui::Align2::CENTER_CENTER,
-            theme::with_icon(icons::TRASH, "Drop to delete"),
+            theme::with_icon(icons::TRASH, tr("Drop to delete")),
             FontId::proportional(crate::theme::type_scale::HEADING),
             Color32::WHITE,
         );
@@ -403,11 +404,13 @@ pub(super) fn show_lua(ui: &mut egui::Ui, rect: Rect, script: &BlockScript) {
     );
     let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(12.0)));
     panel.label(
-        egui::RichText::new(theme::with_icon(icons::CODE, "Lua"))
+        egui::RichText::new(theme::with_icon(icons::CODE, tr("Lua")))
             .strong()
             .family(theme::heading_family()),
     );
-    panel.weak("What these blocks become. It runs exactly like a typed script.");
+    panel.weak(tr(
+        "What these blocks become. It runs exactly like a typed script.",
+    ));
     panel.separator();
     match translate(script) {
         Ok(translation) => {
@@ -416,7 +419,7 @@ pub(super) fn show_lua(ui: &mut egui::Ui, rect: Rect, script: &BlockScript) {
                 .auto_shrink(false)
                 .show(&mut panel, |ui| {
                     let source = if translation.source.is_empty() {
-                        "-- Nothing runs yet: add an Events block.".to_owned()
+                        tr("-- Nothing runs yet: add an Events block.").to_owned()
                     } else {
                         translation.source
                     };

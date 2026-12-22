@@ -115,15 +115,18 @@ else
     record FAIL "features: Android NativeActivity (winit's android-native-activity is off)"
 fi
 
-echo "==> features: iOS builds have no Luau code generator"
-ios_tree="$(features_of aarch64-apple-ios)"
-if [ -z "$ios_tree" ]; then
-    record FAIL "features: iOS without luau-jit (cargo tree failed)"
-elif echo "$ios_tree" | grep -q '^mlua feature "luau-jit"\|^mlua-sys feature "luau-codegen"'; then
-    record FAIL "features: iOS without luau-jit (the code generator is built)"
-else
-    record PASS "features: iOS without luau-jit"
-fi
+for phone in aarch64-apple-ios aarch64-linux-android; do
+    case "$phone" in *-ios) os="iOS" ;; *) os="Android" ;; esac
+    echo "==> features: $os builds have no Luau code generator"
+    tree="$(features_of "$phone")"
+    if [ -z "$tree" ]; then
+        record FAIL "features: $os without luau-jit (cargo tree failed)"
+    elif echo "$tree" | grep -q '^mlua feature "luau-jit"\|^mlua-sys feature "luau-codegen"'; then
+        record FAIL "features: $os without luau-jit (the code generator is built)"
+    else
+        record PASS "features: $os without luau-jit"
+    fi
+done
 
 installed="$(rustup target list --installed 2>/dev/null)"
 for target in "${targets[@]}"; do

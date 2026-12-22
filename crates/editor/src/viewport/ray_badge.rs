@@ -4,6 +4,7 @@
 //! (`docs/rendering/ray-tracing.md`). Hidden while Hardware ray tracing is
 //! off and not opened.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_render::{
     EffectiveGraphics, RayTracedAmbientOcclusion, RayTracedGlobalIllumination,
     RayTracedReflections, RayTracedShadows, RayTracingStats,
@@ -40,7 +41,10 @@ pub(crate) enum Click {
 pub(super) fn traced_effects(effective: &EffectiveGraphics) -> Vec<String> {
     let mut effects = Vec::new();
     if effective.ray_traced_shadows != RayTracedShadows::Off {
-        effects.push(format!("Shadows {}", effective.ray_traced_shadows.label()));
+        effects.push(tr_args(
+            "Shadows {level}",
+            &[("level", &effective.ray_traced_shadows.label())],
+        ));
     }
     if effective.ray_traced_ambient_occlusion != RayTracedAmbientOcclusion::Off {
         effects.push(format!(
@@ -55,9 +59,9 @@ pub(super) fn traced_effects(effective: &EffectiveGraphics) -> Vec<String> {
         ));
     }
     if effective.ray_traced_reflections != RayTracedReflections::Off {
-        effects.push(format!(
-            "Reflections {}",
-            effective.ray_traced_reflections.label()
+        effects.push(tr_args(
+            "Reflections {level}",
+            &[("level", &effective.ray_traced_reflections.label())],
         ));
     }
     effects
@@ -77,44 +81,50 @@ pub(super) fn badge(
     hidden: bool,
     stats: &RayTracingStats,
 ) -> Option<Badge> {
-    let settings = "Settings > Graphics > Ray tracing";
+    let settings = tr("Settings > Graphics > Ray tracing");
     if !effective.ray_queries {
         if !wanted {
             return None;
         }
         return Some(if can && forced == Some(false) {
             Badge {
-                text: "Ray tracing: kept off by AXCENITY_RAY_TRACING=0".to_owned(),
-                detail: "The setting is on, but the editor was started with the environment \
+                text: tr("Ray tracing: kept off by AXCENITY_RAY_TRACING=0").to_owned(),
+                detail: tr(
+                    "The setting is on, but the editor was started with the environment \
                          variable AXCENITY_RAY_TRACING set to 0, which opens the GPU without \
                          ray tracing whatever the setting. Restart now starts the editor \
                          without it. In PowerShell, Remove-Item Env:AXCENITY_RAY_TRACING (or \
-                         a new window) stops it coming back."
-                    .to_owned(),
+                         a new window) stops it coming back.",
+                )
+                .to_owned(),
                 warning: true,
                 restart: true,
                 compare: None,
             }
         } else if can {
             Badge {
-                text: "Ray tracing: restart to turn on".to_owned(),
-                detail: "Hardware ray tracing is on in the settings, but the GPU was opened \
+                text: tr("Ray tracing: restart to turn on").to_owned(),
+                detail: tr(
+                    "Hardware ray tracing is on in the settings, but the GPU was opened \
                          without it. Restart now starts the editor again with this project, \
                          keeping unsaved world and script edits. If it still says this \
                          afterward, check your Desktop shortcut opens this version of the \
-                         editor."
-                    .to_owned(),
+                         editor.",
+                )
+                .to_owned(),
                 warning: true,
                 restart: true,
                 compare: None,
             }
         } else {
             Badge {
-                text: "Ray tracing: not on this GPU".to_owned(),
-                detail: "This GPU or driver can't ray trace (it needs DirectX 12 ray tracing \
+                text: tr("Ray tracing: not on this GPU").to_owned(),
+                detail: tr(
+                    "This GPU or driver can't ray trace (it needs DirectX 12 ray tracing \
                          tier 1.1, Vulkan ray queries or Metal on macOS 15). Everything is \
-                         drawn without it."
-                    .to_owned(),
+                         drawn without it.",
+                )
+                .to_owned(),
                 warning: true,
                 restart: false,
                 compare: None,
@@ -123,11 +133,13 @@ pub(super) fn badge(
     }
     if hidden {
         return Some(Badge {
-            text: "Ray tracing: hidden to compare".to_owned(),
-            detail: "The view is drawn without its ray traced effects, as it looks with \
+            text: tr("Ray tracing: hidden to compare").to_owned(),
+            detail: tr(
+                "The view is drawn without its ray traced effects, as it looks with \
                      them off: shadow maps and screen-space ambient occlusion only. Click \
-                     Compare again to bring the rays back. Nothing in the settings changed."
-                .to_owned(),
+                     Compare again to bring the rays back. Nothing in the settings changed.",
+            )
+            .to_owned(),
             warning: false,
             restart: false,
             compare: Some(true),
@@ -137,16 +149,22 @@ pub(super) fn badge(
     let effects = traced_effects(effective);
     if effects.is_empty() {
         return Some(Badge {
-            text: "Ray tracing on: no effects".to_owned(),
-            detail: format!(
+            text: tr("Ray tracing on: no effects").to_owned(),
+            detail: tr_args(
                 "The GPU is ray tracing ready, but no ray traced effect is turned on, so \
                  nothing looks different yet. Turn one on in {settings}. View Mode > Ray Hits \
-                 shows what rays would hit.{}",
-                if wanted {
-                    ""
-                } else {
-                    " Hardware ray tracing turns off when the editor restarts."
-                }
+                 shows what rays would hit.{restart}",
+                &[
+                    ("settings", &settings),
+                    (
+                        "restart",
+                        &(if wanted {
+                            ""
+                        } else {
+                            tr(" Hardware ray tracing turns off when the editor restarts.")
+                        }),
+                    ),
+                ],
             ),
             warning: false,
             restart: false,
@@ -154,20 +172,21 @@ pub(super) fn badge(
         });
     }
     let seen = if stats.instances == 0 {
-        "nothing in reach yet".to_owned()
+        tr("nothing in reach yet").to_owned()
+    } else if stats.instances == 1 {
+        tr("1 item traced").to_owned()
     } else {
-        format!(
-            "{} item{} traced",
-            stats.instances,
-            if stats.instances == 1 { "" } else { "s" }
-        )
+        tr_args("{count} items traced", &[("count", &stats.instances)])
     };
     let waiting = if stats.meshes_waiting > 0 {
-        format!(
-            " {} more mesh{} wait to be built.",
-            stats.meshes_waiting,
-            if stats.meshes_waiting == 1 { "" } else { "es" }
-        )
+        if stats.meshes_waiting == 1 {
+            tr(" 1 more mesh waits to be built.").to_owned()
+        } else {
+            tr_args(
+                " {count} more meshes wait to be built.",
+                &[("count", &stats.meshes_waiting)],
+            )
+        }
     } else {
         String::new()
     };
@@ -177,25 +196,42 @@ pub(super) fn badge(
     let capped = stats.shadow_reach > 0 && (stats.shadow_reach as f32) < reach;
     let (cap, cap_detail) = if capped {
         (
-            format!(" · shadows end at {} units", stats.shadow_reach),
-            format!(
-                " Shadows (traced or not) end at {} units: the world's Lighting \
+            tr_args(
+                " · shadows end at {shadow_reach} units",
+                &[("shadow_reach", &stats.shadow_reach)],
+            ),
+            tr_args(
+                " Shadows (traced or not) end at {shadow_reach} units: the world's Lighting \
                  ShadowDistance, which caps them whatever the ray tracing distance. Raise \
                  ShadowDistance in Lighting's properties to shadow farther.",
-                stats.shadow_reach
+                &[("shadow_reach", &stats.shadow_reach)],
             ),
         )
     } else {
         (String::new(), String::new())
     };
     Some(Badge {
-        text: format!("Ray tracing: {} · {seen}{cap}", effects.join(", ")),
-        detail: format!(
-            "Drawing with ray tracing up to {reach} units from the camera ({} meshes, {} \
+        text: tr_args(
+            "Ray tracing: {effects} · {seen}{cap}",
+            &[
+                ("effects", &(effects.join(", "))),
+                ("seen", &seen),
+                ("cap", &cap),
+            ],
+        ),
+        detail: tr_args(
+            "Drawing with ray tracing up to {reach} units from the camera ({meshes} meshes, {triangles} \
              triangles); past that the usual shadow maps and screen-space effects take \
              over.{cap_detail}{waiting} Change it in {settings}; the Profiler times each ray \
              traced pass.",
-            stats.meshes, stats.triangles
+            &[
+                ("reach", &reach),
+                ("meshes", &stats.meshes),
+                ("triangles", &stats.triangles),
+                ("cap_detail", &cap_detail),
+                ("waiting", &waiting),
+                ("settings", &settings),
+            ],
         ),
         warning: false,
         restart: false,
@@ -231,7 +267,7 @@ pub(crate) fn paint(ui: &egui::Ui, rect: egui::Rect, badge: &Badge) -> Option<Cl
                         .on_hover_text(&badge.detail);
                         if badge.restart
                             && ui
-                                .small_button("Restart now")
+                                .small_button(tr("Restart now"))
                                 .on_hover_text(&badge.detail)
                                 .clicked()
                         {
@@ -241,12 +277,12 @@ pub(crate) fn paint(ui: &egui::Ui, rect: egui::Rect, badge: &Badge) -> Option<Cl
                             && ui
                                 .add(egui::Button::selectable(
                                     hidden,
-                                    egui::RichText::new("Compare").small(),
+                                    egui::RichText::new(tr("Compare")).small(),
                                 ))
-                                .on_hover_text(
+                                .on_hover_text(tr(
                                     "Shows the view without its ray traced effects while on, \
                                      to see what they add. The settings don't change.",
-                                )
+                                ))
                                 .clicked()
                         {
                             click = Some(Click::Compare);

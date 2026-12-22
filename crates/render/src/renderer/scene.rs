@@ -533,6 +533,8 @@ impl ScenePipeline {
                 .video_memory
                 .zip(limits.video_memory)
                 .map(|(real, limit)| real.min(limit)),
+            // Limits can make a desktop draw as a phone, as for `software`.
+            phone: real.phone || limits.phone,
         };
         let settings = self.settings.clone();
         self.apply_graphics(&settings);
@@ -767,6 +769,7 @@ impl ScenePipeline {
                     .temporal
                     .as_ref()
                     .map_or_else(Default::default, |temporal| temporal.used()),
+                targets.light_upscale,
             ),
         );
         if made_for != (size, self.output_size, used) {
@@ -1540,8 +1543,13 @@ impl ScenePipeline {
         }
         self.queue
             .write_buffer(&self.post.settings, 0, bytemuck::bytes_of(&post_settings));
-        self.post
-            .write_upscale(&self.queue, self.graphics.sharpness_stops());
+        self.post.write_upscale(
+            &self.queue,
+            (
+                self.graphics.sharpness_stops(),
+                self.graphics.light_edge_sharpness(),
+            ),
+        );
         if self.frame_targets.depth_of_field.is_some() {
             // TAA reads depth of field's result only while it upscales;
             // otherwise it comes first, and a turning pattern would shimmer.
@@ -2149,7 +2157,7 @@ impl ScenePipeline {
                     (view_proj, drawn_view_proj, jitter),
                     (targets.size, taa_upscales.then_some(targets.output)),
                     (blur, motion_blur),
-                    clock,
+                    (clock, exposure_drawn, jitter_phases),
                     &moved,
                 );
                 Some(moved)
@@ -5005,7 +5013,7 @@ fn targets_used(
     edges: bool,
     wants_depth_of_field: bool,
     wants_motion_blur: bool,
-) -> (u32, bool, Option<bool>, bool, temporal::TemporalUse) {
+) -> (u32, bool, Option<bool>, bool, temporal::TemporalUse, bool) {
     let anti_aliasing = graphics.anti_aliasing;
     let depth_of_field =
         wants_depth_of_field && graphics.depth_of_field != crate::DepthOfFieldQuality::Off;
@@ -5026,6 +5034,7 @@ fn targets_used(
         .then(|| super::occlusion::gathers_gi(graphics)),
         depth_of_field,
         temporal,
+        graphics.light_upscaling(),
     )
 }
 

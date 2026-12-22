@@ -72,6 +72,7 @@ mod eye_panel;
 mod eyes;
 mod fog;
 mod foliage;
+mod fsr3;
 mod gpu;
 mod gpu_particles;
 mod gpu_timer;

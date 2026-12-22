@@ -280,6 +280,37 @@ fn flat_colors_come_through_taa_upscaling_unchanged() {
     }
 }
 
+#[test]
+fn flat_colors_come_through_fsr3_upscaling_unchanged() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let list = list_of(vec![big_block()]);
+    let draw = |scale| {
+        after_frames(
+            (&device, &queue),
+            &list,
+            (64, 64),
+            &GraphicsSettings {
+                upscaler: Some(crate::Upscaler::Fsr3),
+                ..scaled(scale, crate::AntiAliasing::Taa)
+            },
+            12,
+        )
+    };
+    let (full, upscaled) = (draw(1.0), draw(0.5));
+    let middle = |pixels: &[u8]| -> Vec<u8> {
+        (28..36)
+            .flat_map(|y| (28..36).map(move |x| (y * 64 + x) * 4))
+            .flat_map(|at| pixels[at..at + 3].to_vec())
+            .collect()
+    };
+    for (a, b) in middle(&full).iter().zip(middle(&upscaled)) {
+        assert!(a.abs_diff(b) <= 2, "{a} vs {b}");
+    }
+}
+
 /// GPU time of upscaling at 0.67 and 0.5 scale, for `docs/rendering/post.md`:
 /// `cargo test -p axcenity-render --release --lib -- --ignored
 /// bench_upscaling --nocapture` on a device with timestamps.
@@ -473,6 +504,9 @@ fn the_upscaler_setting_picks_the_spatial_or_temporal_upscale() {
         (crate::Upscaler::Temporal, crate::AntiAliasing::Fxaa, true),
         (crate::Upscaler::Automatic, crate::AntiAliasing::Taa, true),
         (crate::Upscaler::Automatic, crate::AntiAliasing::Fxaa, false),
+        (crate::Upscaler::Fsr3, crate::AntiAliasing::Fxaa, true),
+        (crate::Upscaler::Light, crate::AntiAliasing::Taa, false),
+        (crate::Upscaler::Light, crate::AntiAliasing::Fxaa, false),
     ] {
         renderer.set_graphics(&GraphicsSettings {
             upscaler: Some(upscaler),
@@ -492,8 +526,20 @@ fn the_upscaler_setting_picks_the_spatial_or_temporal_upscale() {
             temporal,
             "{upscaler:?} with {anti_aliasing:?}"
         );
-        // FSR 1's EASU target only where TAA didn't upscale.
-        assert_eq!(upscale.upscaled.is_none(), temporal, "{upscaler:?}");
+        assert_eq!(
+            targets.temporal.as_ref().is_some_and(|t| t.uses_fsr3()),
+            upscaler == crate::Upscaler::Fsr3,
+            "{upscaler:?}"
+        );
+        // FSR 1's EASU target only where TAA didn't upscale and the Light
+        // upscale's one pass doesn't need it.
+        let light = upscaler == crate::Upscaler::Light;
+        assert_eq!(targets.light_upscale, light, "{upscaler:?}");
+        assert_eq!(
+            upscale.upscaled.is_none(),
+            temporal || light,
+            "{upscaler:?}"
+        );
         let pixels = renderer.read_pixels();
         let block = pixels.chunks(4).filter(|pixel| pixel[0] > 245).count();
         assert!(block > 200, "{upscaler:?}: the block is drawn ({block})");

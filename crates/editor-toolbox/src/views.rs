@@ -4,6 +4,7 @@
 //! `.axcenity/asset-sources.json`) when picked and after each Get, so they
 //! work offline.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_toolbox::library::Filter;
 use axcenity_toolbox::provenance::Snapshot;
 
@@ -26,24 +27,36 @@ pub enum View {
 impl View {
     pub fn label(&self) -> String {
         match self {
-            View::Search => "Search".to_owned(),
-            View::Favourites => "Favourites".to_owned(),
-            View::Recent => "Recent".to_owned(),
-            View::Library => "Downloaded".to_owned(),
-            View::Project => "This project".to_owned(),
-            View::Collection(name) => format!("Collection: {name}"),
+            View::Search => tr("Search").to_owned(),
+            View::Favourites => tr("Favourites").to_owned(),
+            View::Recent => tr("Recent").to_owned(),
+            View::Library => tr("Downloaded").to_owned(),
+            View::Project => tr("This project").to_owned(),
+            View::Collection(name) => tr_args("Collection: {name}", &[("name", &name)]),
         }
     }
 
     /// What an empty list says.
     pub(super) fn empty_text(&self, noun: &str) -> String {
         match self {
-            View::Search => format!("No {noun} match that."),
-            View::Favourites => format!("No favourite {noun} yet. Star one in its details."),
-            View::Recent => format!("No {noun} used yet."),
-            View::Library => format!("No {noun} downloaded on this computer yet."),
-            View::Project => format!("No {noun} in this project came from the Depot."),
-            View::Collection(name) => format!("No {noun} in {name} yet."),
+            View::Search => tr_args("No {noun} match that.", &[("noun", &noun)]),
+            View::Favourites => tr_args(
+                "No favourite {noun} yet. Star one in its details.",
+                &[("noun", &noun)],
+            ),
+            View::Recent => tr_args("No {noun} used yet.", &[("noun", &noun)]),
+            View::Library => tr_args(
+                "No {noun} downloaded on this computer yet.",
+                &[("noun", &noun)],
+            ),
+            View::Project => tr_args(
+                "No {noun} in this project came from the Depot.",
+                &[("noun", &noun)],
+            ),
+            View::Collection(name) => tr_args(
+                "No {noun} in {name} yet.",
+                &[("noun", &noun), ("name", &name)],
+            ),
         }
     }
 }
@@ -131,18 +144,18 @@ impl ToolboxPanel {
                 if ui
                     .button(theme::with_icon(
                         icons::TRAY_ARROW_DOWN,
-                        "Downloaded / Imported Assets…",
+                        tr("Downloaded / Imported Assets…"),
                     ))
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Every asset downloaded or imported, of every kind, in a tab of its own.",
-                    )
+                    ))
                     .clicked()
                 {
                     self.open_inventory = true;
                 }
             })
             .response
-            .on_hover_text("Search a source, or list what's in your library.");
+            .on_hover_text(tr("Search a source, or list what's in your library."));
         if let Some(view) = picked {
             self.view = view;
             self.drawer = None;

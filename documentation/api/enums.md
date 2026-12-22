@@ -124,7 +124,7 @@ Items: `Off`, `Low`, `High`
 
 The choices of `Enum.Upscaler`.
 
-Items: `Automatic`, `FSR1`, `Temporal`
+Items: `Automatic`, `FSR1`, `Temporal`, `FSR3`, `Light`
 
 ## Enum.UpscalingMode
 

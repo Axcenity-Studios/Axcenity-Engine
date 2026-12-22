@@ -39,6 +39,7 @@
 //! recent script raycasts, Size boxes and spatial-sound markers on top;
 //! they do not change the world, and the player never draws them.
 
+use axcenity_locale::{tr, tr_args};
 use std::time::Instant;
 
 use axcenity_assets::Assets;
@@ -1430,7 +1431,7 @@ impl Viewport {
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "Setting up the Scene View's shaders…",
+                tr("Setting up the Scene View's shaders…"),
                 egui::FontId::proportional(14.0),
                 palette.text_secondary,
             );
@@ -2485,9 +2486,15 @@ fn popup_opacity(age: f64) -> f32 {
 /// The pop-up text, with a decimal only for slow speeds where it matters.
 fn speed_label(speed: f32) -> String {
     if speed < 10.0 {
-        format!("Fly speed: {speed:.1} units/s")
+        tr_args(
+            "Fly speed: {speed} units/s",
+            &[("speed", &format!("{:.1}", speed))],
+        )
     } else {
-        format!("Fly speed: {speed:.0} units/s")
+        tr_args(
+            "Fly speed: {speed} units/s",
+            &[("speed", &format!("{:.0}", speed))],
+        )
     }
 }
 

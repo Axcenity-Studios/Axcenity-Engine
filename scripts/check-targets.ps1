@@ -59,14 +59,17 @@ if (FeaturesOf "aarch64-linux-android" | Select-String -SimpleMatch 'android-act
     Record "FAIL" "features: Android NativeActivity (winit's android-native-activity is off)"
 }
 
-Write-Host "==> features: iOS builds have no Luau code generator"
-$iosTree = FeaturesOf "aarch64-apple-ios"
-if (-not $iosTree) {
-    Record "FAIL" "features: iOS without luau-jit (cargo tree failed)"
-} elseif ($iosTree | Select-String -Pattern '^mlua feature "luau-jit"|^mlua-sys feature "luau-codegen"') {
-    Record "FAIL" "features: iOS without luau-jit (the code generator is built)"
-} else {
-    Record "PASS" "features: iOS without luau-jit"
+foreach ($phone in @("aarch64-apple-ios", "aarch64-linux-android")) {
+    $os = if ($phone -like "*-ios") { "iOS" } else { "Android" }
+    Write-Host "==> features: $os builds have no Luau code generator"
+    $tree = FeaturesOf $phone
+    if (-not $tree) {
+        Record "FAIL" "features: $os without luau-jit (cargo tree failed)"
+    } elseif ($tree | Select-String -Pattern '^mlua feature "luau-jit"|^mlua-sys feature "luau-codegen"') {
+        Record "FAIL" "features: $os without luau-jit (the code generator is built)"
+    } else {
+        Record "PASS" "features: $os without luau-jit"
+    }
 }
 
 $installed = rustup target list --installed
