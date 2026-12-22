@@ -933,8 +933,8 @@ impl App {
     /// The app went to the background (Android and iOS, and the suspend
     /// soak): the game stands still until it comes back, so its world is
     /// as it was left; its sound is silenced; the fingers and keys held
-    /// are let go of; and the players' saved data is written now, in case
-    /// the system ends the app while it's away.
+    /// are let go of; and the players' saved data and the pipeline cache
+    /// are written now, in case the system ends the app while it's away.
     pub(crate) fn go_to_background(&mut self) {
         if self.backgrounded {
             return;
@@ -946,6 +946,11 @@ impl App {
         let flushed = self.sim.scripts.saves_mut().flush_players();
         if let Err(err) = flushed {
             log::warn!("could not save the players' data on going to the background: {err}");
+        }
+        // A phone may close a backgrounded app without telling it, so the
+        // pipelines it has compiled are kept now.
+        if let Some(renderer) = &mut self.renderer {
+            renderer.save_pipeline_cache();
         }
         log::info!("the app went to the background: the game waits");
     }
