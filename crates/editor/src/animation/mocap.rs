@@ -18,6 +18,7 @@ mod hands;
 mod inside;
 mod pictures;
 
+use axcenity_locale::tr;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -473,7 +474,7 @@ impl Mocap {
         let locks = self.locks.finish(end);
         let limb_locks = self.limb_locks.finish(end);
         if frames.len() < 2 {
-            return Err("Nothing was recorded: no frames came from the headset.".to_owned());
+            return Err(tr("Nothing was recorded: no frames came from the headset.").to_owned());
         }
         self.recorded = Some(self.solve(frames, (locks, limb_locks), now)?);
         Ok(())
@@ -498,7 +499,9 @@ impl Mocap {
             &self.options(self.mirror, locks),
             TAKE_FRAME_RATE,
         )
-        .ok_or("The headset wasn't tracked in this recording, so there's nothing to solve.")?;
+        .ok_or(tr(
+            "The headset wasn't tracked in this recording, so there's nothing to solve.",
+        ))?;
         let binding = take.bind(solver.rig());
         Ok(Recorded {
             frames,
@@ -515,7 +518,7 @@ impl Mocap {
                 .solver
                 .as_ref()
                 .map_err(|why| format!("This character can't be recorded onto: {why}.")),
-            None => Err("Select a character to record onto.".to_owned()),
+            None => Err(tr("Select a character to record onto.").to_owned()),
         }
     }
 
@@ -541,7 +544,10 @@ impl Mocap {
         project: &Path,
         actions: &mut Vec<StudioAction>,
     ) -> Result<Vec<String>, String> {
-        let recorded = self.recorded.as_ref().ok_or("Nothing is recorded yet.")?;
+        let recorded = self
+            .recorded
+            .as_ref()
+            .ok_or(tr("Nothing is recorded yet."))?;
         let name = store::check_name(&self.name)?;
         let solver = self.solver()?;
         let offer = self.source.as_ref().and_then(Source::offer);
@@ -571,7 +577,7 @@ impl Mocap {
                 &self.options(other, locks_of(&recorded.settings)),
                 TAKE_FRAME_RATE,
             )
-            .ok_or("The other hand's take couldn't be solved.")?;
+            .ok_or(tr("The other hand's take couldn't be solved."))?;
             let suffix = if other { "mirrored" } else { "as recorded" };
             takes.push((format!("{name} {suffix}"), take, settings));
         }
@@ -629,7 +635,7 @@ impl Mocap {
         solver.solve(&frame, &calibration, &mut pose);
         let fingers = solver.finger_bones(character_side);
         if fingers.is_empty() {
-            return Err("This character has no finger bones for the grip.".to_owned());
+            return Err(tr("This character has no finger bones for the grip.").to_owned());
         }
         let clip = super::posing::library::NamedPose::take(solver.rig(), &pose, &fingers).to_clip();
         let written = store::save_hand_pose(project, &name, &clip)
@@ -814,16 +820,16 @@ impl Mocap {
         ui.strong(format!("{} Headset", icons::VIRTUAL_REALITY));
         let Some(source) = &self.source else {
             ui.label(
-                "Connect a VR headset to record the motion of your head, hands and fingers onto this character.",
+                tr("Connect a VR headset to record the motion of your head, hands and fingers onto this character."),
             );
             ui.weak(
-                "Start your headset's OpenXR runtime first (WiVRn or Monado on Linux) and connect the headset to it.",
+                tr("Start your headset's OpenXR runtime first (WiVRn or Monado on Linux) and connect the headset to it."),
             );
-            ui.checkbox(&mut self.display, "Show status in the headset")
-                .on_hover_text("A panel floats ahead of you with what's tracked, the countdown and the recording time, and a menu shows over a palm turned toward you. Off, the headset shows its own home while you record.");
+            ui.checkbox(&mut self.display, tr("Show status in the headset"))
+                .on_hover_text(tr("A panel floats ahead of you with what's tracked, the countdown and the recording time, and a menu shows over a palm turned toward you. Off, the headset shows its own home while you record."));
             if self.lent {
                 ui.weak(
-                    "A game is being played in the headset (Play ▸ VR Headset). Stop it to connect here.",
+                    tr("A game is being played in the headset (Play ▸ VR Headset). Stop it to connect here."),
                 );
             }
             if ui
@@ -847,8 +853,8 @@ impl Mocap {
                 format!("{} {}", icons::WARNING_CIRCLE, advice(failed)),
             );
             ui.horizontal_wrapped(|ui| {
-                retry = ui.button("Try again").clicked();
-                disconnect = ui.button("Close").clicked();
+                retry = ui.button(tr("Try again")).clicked();
+                disconnect = ui.button(tr("Close")).clicked();
             });
         } else if let Some(offer) = &offer {
             ui.label(egui::RichText::new(&offer.system).strong());
@@ -859,9 +865,9 @@ impl Mocap {
             let state = if status.focused {
                 "Tracking"
             } else if status.running {
-                "Running (not focused: controllers may not report)"
+                tr("Running (not focused: controllers may not report)")
             } else {
-                "Waiting for the headset to start the session"
+                tr("Waiting for the headset to start the session")
             };
             ui.weak(state);
             ui.add_space(theme::space::S);
@@ -892,15 +898,17 @@ impl Mocap {
                 check.row(ui, label);
             }
             if !hands {
-                ui.weak("This runtime has no hand tracking: turn it on in the headset's settings.");
+                ui.weak(tr(
+                    "This runtime has no hand tracking: turn it on in the headset's settings.",
+                ));
             }
             ui.add_space(theme::space::S);
             match status.display {
                 Showing::OverRoom => {
-                    ui.weak("In the headset: a status panel over your room, a menu over a palm turned toward you.");
+                    ui.weak(tr("In the headset: a status panel over your room, a menu over a palm turned toward you."));
                 }
                 Showing::OverBlack => {
-                    ui.weak("In the headset: a status panel over black (this runtime shows no room behind it), a menu over a palm turned toward you.");
+                    ui.weak(tr("In the headset: a status panel over black (this runtime shows no room behind it), a menu over a palm turned toward you."));
                 }
                 Showing::Nothing => {
                     let why = status
@@ -913,15 +921,19 @@ impl Mocap {
                     }
                 }
             }
-            ui.weak("Controllers: A record or stop, B calibrate, X save, Y mirror.");
+            ui.weak(tr(
+                "Controllers: A record or stop, B calibrate, X save, Y mirror.",
+            ));
             disconnect = ui.button(format!("{} Disconnect", icons::PLUGS)).clicked();
         } else {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("Connecting…");
+                ui.label(tr("Connecting…"));
             });
-            ui.weak("WiVRn answers once the headset has joined it: open WiVRn on the headset.");
-            disconnect = ui.button("Cancel").clicked();
+            ui.weak(tr(
+                "WiVRn answers once the headset has joined it: open WiVRn on the headset.",
+            ));
+            disconnect = ui.button(tr("Cancel")).clicked();
         }
         if retry {
             self.connect();
@@ -942,10 +954,12 @@ impl Mocap {
         let palette = theme::palette(ui.ctx());
         ui.strong(format!("{} Grip lock", icons::HAND_GRABBING));
         ui.weak(
-            "Keeps a hand's grip while the headset can't see it (around a pistol grip, behind your back). The wrist keeps moving.",
+            tr("Keeps a hand's grip while the headset can't see it (around a pistol grip, behind your back). The wrist keeps moving."),
         )
-        .on_hover_text("Lock with the button, [ and ], or by pinching the other hand's thumb and little finger for half a second. Locking captures the hand's shape as it is (or keeps the last one if it's out of view). The take keeps when each lock held.");
-        ui.weak("Keys [ and ]; or pinch the other hand's thumb and little finger.");
+        .on_hover_text(tr("Lock with the button, [ and ], or by pinching the other hand's thumb and little finger for half a second. Locking captures the hand's shape as it is (or keeps the last one if it's out of view). The take keeps when each lock held."));
+        ui.weak(tr(
+            "Keys [ and ]; or pinch the other hand's thumb and little finger.",
+        ));
         for side in HandSide::BOTH {
             let s = side.index();
             let locked = self.locks.locked[s];
@@ -962,9 +976,9 @@ impl Mocap {
                 if ui
                     .add_enabled(self.source.is_some(), button)
                     .on_hover_text(if locked {
-                        "Let the headset move these fingers again"
+                        tr("Let the headset move these fingers again")
                     } else {
-                        "Captures the hand's shape now (or the last one captured if it's out of view) and holds it"
+                        tr("Captures the hand's shape now (or the last one captured if it's out of view) and holds it")
                     })
                     .clicked()
                     && let Err(why) = self.toggle_lock(side)
@@ -974,14 +988,14 @@ impl Mocap {
                 if let Some(progress) = self.locks.pinching(side.other(), now) {
                     ui.weak(format!("pinch {:.0} %", progress * 100.0));
                 } else if !locked && self.locks.shapes[s].is_some() {
-                    ui.weak("grip captured");
+                    ui.weak(tr("grip captured"));
                 }
             });
             let mut mask = self.locks.fingers[s];
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = theme::space::XS;
                 if ui
-                    .selectable_label(mask == fingers::ALL, "Whole hand")
+                    .selectable_label(mask == fingers::ALL, tr("Whole hand"))
                     .clicked()
                 {
                     mask = fingers::ALL;
@@ -1006,7 +1020,7 @@ impl Mocap {
         if self.locks.shapes.iter().any(Option::is_some) {
             ui.add_space(theme::space::XS);
             ui.horizontal_wrapped(|ui| {
-                ui.label("Save grip as");
+                ui.label(tr("Save grip as"));
                 ui.add(egui::TextEdit::singleline(&mut self.grip_name).desired_width(100.0));
                 for side in HandSide::BOTH {
                     if self.locks.shapes[side.index()].is_none() {
@@ -1014,9 +1028,9 @@ impl Mocap {
                     }
                     if ui
                         .button(format!("{} {}", icons::FLOPPY_DISK, side.name()))
-                        .on_hover_text(
+                        .on_hover_text(tr(
                             "Keep this hand's captured grip in the pose library (Poses/Hands)",
-                        )
+                        ))
                         .clicked()
                     {
                         let name = self.grip_name.clone();
@@ -1042,7 +1056,9 @@ impl Mocap {
         }
         ui.separator();
         ui.strong(format!("{} Limb lock", icons::PERSON));
-        ui.weak("Holds a limb in its shape now, relative to your hips, while you record the rest.");
+        ui.weak(tr(
+            "Holds a limb in its shape now, relative to your hips, while you record the rest.",
+        ));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = theme::space::XS;
             for limb in Limb::ALL {
@@ -1092,7 +1108,9 @@ impl Mocap {
         ui.strong(format!("{} Record", icons::RECORD));
         match &self.character {
             None => {
-                ui.weak("Select a character (or its body) in the Explorer to record onto it.");
+                ui.weak(tr(
+                    "Select a character (or its body) in the Explorer to record onto it.",
+                ));
             }
             Some(character) => {
                 if let Err(why) = &character.solver {
@@ -1105,31 +1123,31 @@ impl Mocap {
         }
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label("Keys");
+            ui.label(tr("Keys"));
             let before = self.parts;
-            ui.checkbox(&mut self.parts.body, "Head, body and arms")
-                .on_hover_text("The base layer: the head, spine and arms, the hands turning at the wrists.");
-            ui.checkbox(&mut self.parts.fingers, "Fingers")
-                .on_hover_text("The fingers layer. On its own (untick the body) it makes a fingers-only take, such as a grip or a trigger squeeze, to put on top of any body animation.");
-            ui.checkbox(&mut self.parts.legs, "Legs")
-                .on_hover_text("With body tracking: the thighs, shins and feet. A Quest estimates the legs from the rest of the body rather than seeing them, so untick this to animate the legs another way.");
+            ui.checkbox(&mut self.parts.body, tr("Head, body and arms"))
+                .on_hover_text(tr("The base layer: the head, spine and arms, the hands turning at the wrists."));
+            ui.checkbox(&mut self.parts.fingers, tr("Fingers"))
+                .on_hover_text(tr("The fingers layer. On its own (untick the body) it makes a fingers-only take, such as a grip or a trigger squeeze, to put on top of any body animation."));
+            ui.checkbox(&mut self.parts.legs, tr("Legs"))
+                .on_hover_text(tr("With body tracking: the thighs, shins and feet. A Quest estimates the legs from the rest of the body rather than seeing them, so untick this to animate the legs another way."));
             if !self.parts.body && !self.parts.fingers && !self.parts.legs {
                 self.parts = before;
             }
             changed |= self.parts != before;
         });
         changed |= ui
-            .checkbox(&mut self.mirror, "Mirror (left-handed to right-handed)")
+            .checkbox(&mut self.mirror, tr("Mirror (left-handed to right-handed)"))
             .on_hover_text(
-                "Flips the recording left to right before it goes onto the character: what your left hand did, its right hand does. The take file keeps your recording as made.",
+                tr("Flips the recording left to right before it goes onto the character: what your left hand did, its right hand does. The take file keeps your recording as made."),
             )
             .changed();
         let mut auto = self.eye_height.is_none();
         ui.horizontal_wrapped(|ui| {
-            ui.label("Eye height");
+            ui.label(tr("Eye height"));
             if ui
-                .checkbox(&mut auto, "From the recording")
-                .on_hover_text("Sizes you to the character by how high your eyes are when you stand. Untick to type it in.")
+                .checkbox(&mut auto, tr("From the recording"))
+                .on_hover_text(tr("Sizes you to the character by how high your eyes are when you stand. Untick to type it in."))
                 .changed()
             {
                 self.eye_height = if auto { None } else { Some(1.6) };
@@ -1146,9 +1164,13 @@ impl Mocap {
             self.resolve(now);
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("Start");
-            ui.radio_value(&mut self.start, Start::Countdown, "After 3 s");
-            ui.radio_value(&mut self.start, Start::HandsUp, "When both hands are up");
+            ui.label(tr("Start"));
+            ui.radio_value(&mut self.start, Start::Countdown, tr("After 3 s"));
+            ui.radio_value(
+                &mut self.start,
+                Start::HandsUp,
+                tr("When both hands are up"),
+            );
         });
         let can_record = self.tracking() && self.solver().is_ok();
         ui.horizontal_wrapped(|ui| {
@@ -1157,9 +1179,9 @@ impl Mocap {
                     self.tracking() && self.character.is_some(),
                     egui::Button::new(format!("{} Calibrate", icons::PERSON)),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Stand straight and look ahead, then press: lines you up with the character",
-                )
+                ))
                 .clicked()
             {
                 self.calibrate_now();
@@ -1187,14 +1209,14 @@ impl Mocap {
                     }
                 }
                 Phase::WaitingForHands { .. } | Phase::Counting { .. } => {
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tr("Cancel")).clicked() {
                         self.phase = Phase::Idle;
                     }
                 }
             }
         });
         if !can_record && self.phase == Phase::Idle && self.source.is_none() {
-            ui.weak("Connect a headset to record.");
+            ui.weak(tr("Connect a headset to record."));
         }
         let mut open = None;
         if let Some(recorded) = &self.recorded {
@@ -1210,15 +1232,15 @@ impl Mocap {
             ));
             gap_strips(ui, recorded, now);
             ui.horizontal_wrapped(|ui| {
-                ui.label("Name");
+                ui.label(tr("Name"));
                 ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(140.0));
             });
             ui.checkbox(
                 &mut self.also_other_hand,
                 if self.mirror {
-                    "Also save it as recorded"
+                    tr("Also save it as recorded")
                 } else {
-                    "Also save it mirrored"
+                    tr("Also save it mirrored")
                 },
             );
             let mut save = false;
@@ -1241,7 +1263,7 @@ impl Mocap {
         }
         if !self.saved.is_empty() {
             ui.add_space(theme::space::S);
-            ui.weak("Saved here (open one to trim or key it):");
+            ui.weak(tr("Saved here (open one to trim or key it):"));
             for path in self.saved.iter().rev() {
                 let name = axcenity_anim::files::clip_name(path);
                 if ui.link(format!("{} {name}", icons::FILM_STRIP)).clicked() {
@@ -1327,7 +1349,9 @@ fn gap_strips(ui: &mut egui::Ui, recorded: &Recorded, now: f64) {
     if recorded.settings.locks.is_empty() && recorded.settings.gaps.is_empty() {
         return;
     }
-    ui.weak("Top half: grip locked. Bottom half: hand lost and blended over.");
+    ui.weak(tr(
+        "Top half: grip locked. Bottom half: hand lost and blended over.",
+    ));
 }
 
 /// A recording's grip and limb locks.

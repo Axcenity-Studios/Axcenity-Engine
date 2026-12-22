@@ -3,6 +3,7 @@
 //! now, and a plot of the points with the preview's value among them.
 
 use super::*;
+use axcenity_locale::tr;
 use eframe::egui::{Color32, Pos2, Stroke, pos2, vec2};
 
 /// The eight directions and the middle, as `[sideways, forward]`, with the
@@ -179,16 +180,16 @@ impl ControllerDoc {
                         });
                 });
             }
-            ui.weak("Two Number parameters. At a clip's point it plays alone; between points, the three around the value share it.");
+            ui.weak(tr("Two Number parameters. At a clip's point it plays alone; between points, the three around the value share it."));
             let mut remove = None;
             egui::Grid::new("space children")
                 .num_columns(5)
                 .spacing([6.0, 4.0])
                 .show(ui, |ui| {
-                    ui.weak("Clip");
-                    ui.weak("X");
-                    ui.weak("Y");
-                    ui.weak("Share");
+                    ui.weak(tr("Clip"));
+                    ui.weak(tr("X"));
+                    ui.weak(tr("Y"));
+                    ui.weak(tr("Share"));
                     ui.end_row();
                     for (c, child) in space.children.iter_mut().enumerate() {
                         clip_picker(ui, ("space clip", c), &mut child.clip, clips);
@@ -200,7 +201,7 @@ impl ControllerDoc {
                                 .desired_width(60.0)
                                 .text(format!("{:.0}%", share * 100.0)),
                         );
-                        if ui.small_button(icons::X).on_hover_text("Remove").clicked() {
+                        if ui.small_button(icons::X).on_hover_text(tr("Remove")).clicked() {
                             remove = Some(c);
                         }
                         ui.end_row();
@@ -217,8 +218,8 @@ impl ControllerDoc {
                     });
                 }
                 if ui
-                    .button("Add 8 directions")
-                    .on_hover_text("Idle in the middle and a clip each way at ±1, with the project's clips named Forward, Back, Left, Right and so on")
+                    .button(tr("Add 8 directions"))
+                    .on_hover_text(tr("Idle in the middle and a clip each way at ±1, with the project's clips named Forward, Back, Left, Right and so on"))
                     .clicked()
                 {
                     directions = true;

@@ -13,6 +13,7 @@
 //!   made, and its settings changed; each change is written at once, so
 //!   the preview (and every clip sharing the profile) follows.
 
+use axcenity_locale::tr;
 use std::path::Path;
 
 use axcenity_anim::{
@@ -263,19 +264,19 @@ impl RetargetPanel {
             let mut problems = Vec::new();
             let skeleton = doc.take_skeleton();
             let status = match model.as_ref().and_then(|model| model.rig.as_deref()) {
-                None => {
-                    "Pick a preview model with a skeleton to see how the take fits it.".to_owned()
-                }
+                None => tr("Pick a preview model with a skeleton to see how the take fits it.")
+                    .to_owned(),
                 Some(rig) => {
                     let has_profile = doc.file.retarget.is_some();
                     let (status, check) = match doc.bind_on(assets, rig) {
                         Ok(clip) if clip.retargeted() => (
                             if has_profile {
-                                "Retargeted through humanoid roles, with its profile.".to_owned()
-                            } else {
-                                "Retargeted through humanoid roles (the take was made for \
-                                 another skeleton)."
+                                tr("Retargeted through humanoid roles, with its profile.")
                                     .to_owned()
+                            } else {
+                                tr("Retargeted through humanoid roles (the take was made for \
+                                 another skeleton).")
+                                .to_owned()
                             },
                             true,
                         ),
@@ -367,7 +368,9 @@ impl RetargetPanel {
                         && let Some(rig) = &model.rig
                         && ui
                             .button(format!("{} Model's bone map…", icons::PERSON_SIMPLE))
-                            .on_hover_text("Which of the model's bones plays each humanoid role")
+                            .on_hover_text(tr(
+                                "Which of the model's bones plays each humanoid role",
+                            ))
                             .clicked()
                     {
                         self.bone_map = Some(BoneMap::open(
@@ -381,9 +384,9 @@ impl RetargetPanel {
                     if !skeleton.is_empty()
                         && ui
                             .button(format!("{} Take's bone map…", icons::PERSON_SIMPLE))
-                            .on_hover_text(
+                            .on_hover_text(tr(
                                 "Which bone of the take's own skeleton plays each humanoid role",
-                            )
+                            ))
                             .clicked()
                     {
                         self.bone_map = Some(BoneMap::open(
@@ -400,14 +403,14 @@ impl RetargetPanel {
                 let current = doc.file.retarget.clone();
                 let mut pick: Option<Option<String>> = None;
                 crate::responsive::form(ui, "retarget profile", |ui| {
-                    ui.label("Profile");
+                    ui.label(tr("Profile"));
                     egui::ComboBox::from_id_salt("retarget profile pick")
                         .selected_text(current.as_deref().map_or("None (defaults)", |path| {
                             path.rsplit('/').next().unwrap_or(path)
                         }))
                         .show_ui(ui, |ui| {
                             if ui
-                                .selectable_label(current.is_none(), "None (defaults)")
+                                .selectable_label(current.is_none(), tr("None (defaults)"))
                                 .clicked()
                             {
                                 pick = Some(None);
@@ -450,7 +453,7 @@ impl RetargetPanel {
                 }
             });
         header.header_response.on_hover_text(
-            "Without a profile, rest poses are matched, hips travel scaled to the legs, and every bone plays fully. Create a profile to plant feet, match hands, play in place, or tune single bones.",
+            tr("Without a profile, rest poses are matched, hips travel scaled to the legs, and every bone plays fully. Create a profile to plant feet, match hands, play in place, or tune single bones."),
         );
 
         if let Some(saved) = self.bone_map_window(ui.ctx(), project, assets, output) {
@@ -510,8 +513,8 @@ impl RetargetPanel {
                         }
                     }
                     if ui
-                        .button("Match by names")
-                        .on_hover_text("Start again from what the bone names say")
+                        .button(tr("Match by names"))
+                        .on_hover_text(tr("Start again from what the bone names say"))
                         .clicked()
                     {
                         map.map = HumanoidMap::detect(&map.bones);
@@ -557,7 +560,7 @@ fn role_row(ui: &mut egui::Ui, map: &mut BoneMap, role: HumanBone) {
     let required = HumanBone::REQUIRED.contains(&role);
     if required {
         ui.label(role.name())
-            .on_hover_text("Needed for retargeting");
+            .on_hover_text(tr("Needed for retargeting"));
     } else {
         ui.weak(role.name());
     }
@@ -570,7 +573,10 @@ fn role_row(ui: &mut egui::Ui, map: &mut BoneMap, role: HumanBone) {
         .selected_text(shown)
         .width(180.0)
         .show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_none(), "(none)").clicked() {
+            if ui
+                .selectable_label(current.is_none(), tr("(none)"))
+                .clicked()
+            {
                 picked = Some(None);
             }
             for (index, bone) in map.bones.iter().enumerate() {
@@ -594,13 +600,13 @@ fn role_row(ui: &mut egui::Ui, map: &mut BoneMap, role: HumanBone) {
 fn profile_settings(ui: &mut egui::Ui, profile: &RetargetProfile) -> Option<RetargetProfile> {
     let mut edited = profile.clone();
     crate::responsive::form(ui, "retarget profile settings", |ui| {
-        ui.label("Match rest poses");
+        ui.label(tr("Match rest poses"));
         ui.checkbox(&mut edited.match_rest_pose, "").on_hover_text(
-            "Turn each bone to rest as the take's skeleton rests first, so a T-pose take plays right on an A-pose model",
+            tr("Turn each bone to rest as the take's skeleton rests first, so a T-pose take plays right on an A-pose model"),
         );
         ui.end_row();
 
-        ui.label("Hips");
+        ui.label(tr("Hips"));
         egui::ComboBox::from_id_salt("retarget hips")
             .selected_text(edited.hips.label())
             .show_ui(ui, |ui| {
@@ -610,27 +616,27 @@ fn profile_settings(ui: &mut egui::Ui, profile: &RetargetProfile) -> Option<Reta
             });
         ui.end_row();
 
-        ui.label("Plant feet");
+        ui.label(tr("Plant feet"));
         ui.checkbox(&mut edited.plant_feet, "").on_hover_text(
-            "Put each foot where the take's is with leg IK, so feet on the ground stay there when the legs are another shape",
+            tr("Put each foot where the take's is with leg IK, so feet on the ground stay there when the legs are another shape"),
         );
         ui.end_row();
 
-        ui.label("Match hands");
+        ui.label(tr("Match hands"));
         ui.checkbox(&mut edited.match_hands, "").on_hover_text(
-            "Put each hand where the take's is from the hips, with arm IK, so hands that touch keep touching",
+            tr("Put each hand where the take's is from the hips, with arm IK, so hands that touch keep touching"),
         );
         ui.end_row();
 
-        ui.label("Fingers");
+        ui.label(tr("Fingers"));
         ui.add(egui::Slider::new(&mut edited.fingers, 0.0..=1.0))
-            .on_hover_text("How much of the take's finger motion plays");
+            .on_hover_text(tr("How much of the take's finger motion plays"));
         ui.end_row();
     });
-    egui::CollapsingHeader::new("Single bones")
+    egui::CollapsingHeader::new(tr("Single bones"))
         .id_salt("retarget roles")
         .show(ui, |ui| {
-            ui.weak("Weight: how much of the take's turn a bone gets. Offset: an extra turn about its own axes, in degrees.");
+            ui.weak(tr("Weight: how much of the take's turn a bone gets. Offset: an extra turn about its own axes, in degrees."));
             egui::Grid::new("retarget role settings")
                 .num_columns(5)
                 .striped(true)
@@ -657,7 +663,7 @@ fn profile_settings(ui: &mut egui::Ui, profile: &RetargetProfile) -> Option<Reta
                         ui.end_row();
                     }
                 });
-            if !edited.roles.is_empty() && ui.button("Reset single bones").clicked() {
+            if !edited.roles.is_empty() && ui.button(tr("Reset single bones")).clicked() {
                 edited.roles.clear();
             }
         });

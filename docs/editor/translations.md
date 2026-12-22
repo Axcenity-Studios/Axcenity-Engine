@@ -18,9 +18,11 @@ The first pass covers the window chrome and the start: the menus (File, Edit, Vi
 
 The second pass adds the Explorer (its filter, row badges and right-click menu), Properties (section titles, the Advanced group, multi-selection notes, file, sky, sound, clip and curve pickers, prefab overrides, attributes and tags) and Output (its toolbar, empty state and filter). Property names themselves are API names and stay English.
 
-The third pass adds Tree Studio (its picker, every section, slider and hint), Character Studio (the character workspace's toolbar, browser, filters, wardrobe, sliders, face expressions, stage and comparison, and the Expressions, Lip Sync and Face Rig tabs) and the Sequencer (lanes, inspector, Add menu, timeline hints, rendering). It also picked up icon buttons missed in the earlier passes. The Animation editor, Model Studio and UI Designer come next.
+The third pass adds Tree Studio (its picker, every section, slider and hint), Character Studio (the character workspace's toolbar, browser, filters, wardrobe, sliders, face expressions, stage and comparison, and the Expressions, Lip Sync and Face Rig tabs) and the Sequencer (lanes, inspector, Add menu, timeline hints, rendering). It also picked up icon buttons missed in the earlier passes.
 
-Still English on purpose: product and feature names (Model Studio, Tree Studio, Character Studio, Sequencer, Explorer, UI Designer, Profiler, Collaborate, Axcenity Shield, Play, Stop), class and API names, theme proper names (Dracula, Nord…), code samples, the Graphics page's measured-cost notes and the settings-search descriptions. Text built with `format!`, the property tooltips that come from the class reference, and the Animation editor, Model Studio and UI Designer come in later passes.
+The fourth pass adds the Animation editor: the opener and New menu, the clip editor (dope sheet, curves, key tools, poses, retargeting, the timeline), the state machine editor (the simple chain view, graph, inspector, transitions, parameters, layers, blend trees, blend spaces, motion matching), the rig tab and motion capture. Default names that a script or a saved file reads (the parameters Speed and Jump, the layer Upper Body, the class name Clip) stay English. Model Studio and UI Designer come next.
+
+Still English on purpose: product and feature names (Model Studio, Tree Studio, Character Studio, Sequencer, Explorer, UI Designer, Profiler, Collaborate, Axcenity Shield, Play, Stop), class and API names, theme proper names (Dracula, Nord…), code samples, the Graphics page's measured-cost notes and the settings-search descriptions. Text built with `format!`, the property tooltips that come from the class reference, Model Studio and UI Designer come in later passes.
 
 ## How it works
 
