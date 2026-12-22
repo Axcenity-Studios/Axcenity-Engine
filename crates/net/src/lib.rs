@@ -141,6 +141,8 @@ mod feel_tests;
 #[cfg(test)]
 mod fracture_tests;
 #[cfg(test)]
+mod frame_rate_tests;
+#[cfg(test)]
 mod item_sync_tests;
 #[cfg(test)]
 mod jitter_tests;
