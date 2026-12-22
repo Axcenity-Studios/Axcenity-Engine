@@ -167,7 +167,16 @@ pub struct Launch {
     /// The event loop to run on; `None` makes one. Android's host builds it
     /// from its activity.
     pub event_loop: Option<EventLoop<()>>,
+    /// The phone host's answer to "how much of each edge do the system's
+    /// bars and the camera's notch cover?", in physical pixels (left, top,
+    /// right, bottom), asked when the window is made or changes size; the
+    /// touch controls stay clear of it. `None` (desktop): nothing is
+    /// covered.
+    pub safe_area: Option<SafeArea>,
 }
+
+/// See [`Launch::safe_area`]. `None` from it keeps the last answer.
+pub type SafeArea = Box<dyn FnMut() -> Option<[f32; 4]>>;
 
 impl Launch {
     /// This process's command line, and nothing else from the host.
@@ -176,6 +185,7 @@ impl Launch {
             arguments: std::env::args_os().skip(1).collect(),
             game: None,
             event_loop: None,
+            safe_area: None,
         }
     }
 }
@@ -226,6 +236,7 @@ pub fn run(launch: Launch) -> Result<()> {
         arguments: command_line,
         game,
         event_loop,
+        safe_area,
     } = launch;
     // `--version` (and `--version --json`): this build's version, channel,
     // commit and toolchain, then exit.
@@ -601,6 +612,7 @@ pub fn run(launch: Launch) -> Result<()> {
     // The touch controls: the game's, with this player's own edits.
     app.mouse_as_touch = touch::mouse_as_touch(arguments.touch);
     app.touch_screen = touch::TOUCH_DEVICE || app.mouse_as_touch;
+    app.safe_area = safe_area;
     app.touch_layout = project.touch_controls.clone();
     app.input.touch = axcenity_ui::TouchControls::new(
         project.touch_controls.clone(),
@@ -1110,6 +1122,17 @@ struct App {
     mouse_as_touch: bool,
     /// The left button is down as finger 0 (`mouse_as_touch`).
     touch_mouse_down: bool,
+    /// The fingers on the screen, as the window reported them, so they
+    /// can be let go of when the app goes to the background or loses
+    /// focus (`window::let_go_of_fingers`).
+    fingers: std::collections::BTreeMap<u64, [f32; 2]>,
+    /// The phone host's safe area ([`Launch::safe_area`]).
+    safe_area: Option<SafeArea>,
+    /// Android and iOS sent the app to the background (`suspended`): the
+    /// game stands still, silent, until it comes back.
+    backgrounded: bool,
+    /// The on-screen keyboard is asked for (a TextBox has focus).
+    keyboard_shown: bool,
     /// The game's own touch layout (`touch_controls.json` over the
     /// defaults), before scripts' touch buttons join it.
     touch_layout: axcenity_core::touch::TouchLayout,
@@ -1301,6 +1324,10 @@ impl App {
             touch_screen: touch::TOUCH_DEVICE,
             mouse_as_touch: false,
             touch_mouse_down: false,
+            fingers: Default::default(),
+            safe_area: None,
+            backgrounded: false,
+            keyboard_shown: false,
             touch_layout,
             ui_mouse_down: false,
             ui_mouse_taken: false,

@@ -1210,6 +1210,7 @@ dependencies = [
  "axcenity-player",
  "axcenity-project",
  "axcenity-workspace-hack",
+ "jni",
  "libc",
  "log",
  "winit",

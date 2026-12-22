@@ -366,10 +366,40 @@ impl Starting {
     }
 }
 
+/// Keeps `fingers` (the fingers on the screen and where) up to date with
+/// one touch.
+pub(crate) fn follow_finger(
+    fingers: &mut std::collections::BTreeMap<u64, [f32; 2]>,
+    id: u64,
+    state: UserInputState,
+    at: [f32; 2],
+) {
+    match state {
+        UserInputState::Begin | UserInputState::Change => {
+            fingers.insert(id, at);
+        }
+        _ => {
+            fingers.remove(&id);
+        }
+    }
+}
+
+/// A key as the game hears it: Android's Back button is Escape, which
+/// opens and closes the game menu (and leaves the app, unhandled, to
+/// Android, which would close it).
+fn phone_key(code: KeyCode) -> KeyCode {
+    if cfg!(target_os = "android") && code == KeyCode::BrowserBack {
+        KeyCode::Escape
+    } else {
+        code
+    }
+}
+
 impl ApplicationHandler for App {
     /// Android and iOS: the app went to the background and its window's
     /// surface is going away. The game keeps its GPU device and everything
-    /// on it, and draws nothing until `resumed`.
+    /// on it, and draws nothing until `resumed`; it also stands still and
+    /// silent meanwhile (`go_to_background`).
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         if let Some(renderer) = &mut self.renderer {
             renderer.release_surface();
@@ -378,6 +408,7 @@ impl ApplicationHandler for App {
             starting.surface_lost = true;
             starting.back = false;
         }
+        self.go_to_background();
     }
 
     /// Called when the app is ready to create windows (at startup on desktop),
@@ -386,7 +417,11 @@ impl ApplicationHandler for App {
         if let Some(starting) = &mut self.starting {
             // Its surface is taken again once the renderer is made.
             starting.back = starting.surface_lost;
+            self.come_back();
             return;
+        }
+        if self.window.is_some() {
+            self.come_back();
         }
         if let Some(window) = &self.window {
             // Back from the background: the same GPU and everything on it
@@ -419,6 +454,7 @@ impl ApplicationHandler for App {
             Ok(window) => Arc::new(window),
             Err(err) => return self.fail(event_loop, err.into()),
         };
+        self.update_safe_area();
         // The player's display mode, unless a benchmark holds the window
         // to one size.
         if size.is_none() && self.bench.is_none() {
@@ -512,6 +548,8 @@ impl ApplicationHandler for App {
                 if let Some(renderer) = &mut self.renderer {
                     renderer.resize(size.width, size.height);
                 }
+                // A phone turned, or its system bars came or went.
+                self.update_safe_area();
                 // Going full screen or moving to another display comes
                 // with a new size, and perhaps another refresh rate.
                 if let Some(window) = &self.window {
@@ -538,7 +576,7 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = event.state == ElementState::Pressed;
                 let key = match event.physical_key {
-                    PhysicalKey::Code(code) => Some(code),
+                    PhysicalKey::Code(code) => Some(phone_key(code)),
                     PhysicalKey::Unidentified(_) => None,
                 };
                 // F9, and every key while the Game Console is open
@@ -659,6 +697,7 @@ impl ApplicationHandler for App {
                     position,
                 } = input::touch(&touch)
                 {
+                    follow_finger(&mut self.fingers, id, state, position);
                     self.touches.push((id, state, position));
                 }
             }
@@ -671,6 +710,7 @@ impl ApplicationHandler for App {
             // so let go of everything to avoid the camera drifting on its own.
             WindowEvent::Focused(false) => {
                 self.focused = false;
+                self.let_go_of_fingers();
                 self.release_game_keys();
                 if let Some(window) = &self.window {
                     capture_mouse(window, false);
@@ -687,10 +727,13 @@ impl ApplicationHandler for App {
             // In a headset the frames come from its runtime (`vr_frame`),
             // not from the window's display.
             WindowEvent::RedrawRequested if self.vr.is_some() => {}
+            // In the background the game stands still (`go_to_background`).
+            WindowEvent::RedrawRequested if self.backgrounded => {}
             WindowEvent::RedrawRequested => {
                 // The display asks for a frame: the window is seen.
                 self.unseen = false;
                 self.frame(event_loop);
+                self.show_keyboard_for_typing();
                 self.soak_suspend(event_loop);
             }
             _ => {}
@@ -725,6 +768,11 @@ impl ApplicationHandler for App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if !self.take_started(event_loop) {
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + STARTING_CHECK));
+            return;
+        }
+        // Nothing steps in the background, until the app comes back.
+        if self.backgrounded {
+            event_loop.set_control_flow(ControlFlow::Wait);
             return;
         }
         if self.vr.is_some() {
@@ -850,6 +898,71 @@ impl App {
 }
 
 impl App {
+    /// The app went to the background (Android and iOS, and the suspend
+    /// soak): the game stands still until it comes back, so its world is
+    /// as it was left; its sound is silenced; the fingers and keys held
+    /// are let go of; and the players' saved data is written now, in case
+    /// the system ends the app while it's away.
+    pub(crate) fn go_to_background(&mut self) {
+        if self.backgrounded {
+            return;
+        }
+        self.backgrounded = true;
+        self.let_go_of_fingers();
+        self.release_game_keys();
+        self.audio.set_silenced(true);
+        let flushed = self.sim.scripts.saves_mut().flush_players();
+        if let Err(err) = flushed {
+            log::warn!("could not save the players' data on going to the background: {err}");
+        }
+        log::info!("the app went to the background: the game waits");
+    }
+
+    /// Back from the background: the game goes on from where it stood,
+    /// its time away not counted as a frame, and is heard again.
+    pub(crate) fn come_back(&mut self) {
+        if !self.backgrounded {
+            return;
+        }
+        self.backgrounded = false;
+        self.last_frame = None;
+        self.audio.set_silenced(false);
+        self.update_safe_area();
+        log::info!("the app came back: the game goes on");
+    }
+
+    /// Lets go of every finger on the screen: a `Cancel` for each, which
+    /// the game's GUI, the touch controls and scripts hear in the next
+    /// frame (`process_touches`).
+    fn let_go_of_fingers(&mut self) {
+        for (id, at) in std::mem::take(&mut self.fingers) {
+            self.touches.push((id, UserInputState::Cancel, at));
+        }
+    }
+
+    /// Asks the phone host what its system bars and notch cover
+    /// ([`Launch::safe_area`]) and keeps the touch controls clear of it.
+    pub(crate) fn update_safe_area(&mut self) {
+        if let Some(ask) = &mut self.safe_area
+            && let Some(insets) = ask()
+        {
+            self.input.touch.set_safe_area(insets);
+        }
+    }
+
+    /// On a phone or tablet the on-screen keyboard shows while a TextBox
+    /// has focus, and hides when it loses it. (Desktop typing doesn't go
+    /// through the system's input method, so it isn't turned on there.)
+    fn show_keyboard_for_typing(&mut self) {
+        let wanted = touch::TOUCH_DEVICE && self.text_focus.is_some();
+        if wanted != self.keyboard_shown {
+            self.keyboard_shown = wanted;
+            if let Some(window) = &self.window {
+                window.set_ime_allowed(wanted);
+            }
+        }
+    }
+
     /// The game's own name: what a headset's menus show, and the start
     /// of the window's title.
     fn game_name(&self) -> &str {
