@@ -1,27 +1,32 @@
 //! The Axcenity player hosted in a phone app (cross-platform expansion
-//! AXP2; iOS joins in AXP6). The engine runs exactly as on the desktop
-//! (`axcenity_player::run`); this crate is only the part each phone OS
-//! needs around it:
+//! AXP2 for Android, AXP6 for iOS). The engine runs exactly as on the
+//! desktop (`axcenity_player::run`); this crate is only the part each phone
+//! OS needs around it:
 //!
 //! - **Start.** Android starts the app's native library through
 //!   NativeActivity (decision D3: no Java, no Gradle), which calls
-//!   `android_main` here with the activity.
+//!   `android_main` here with the activity. On iOS the app's program is
+//!   this crate's `axcenity-ios`, whose `main` runs the player ([`ios`]);
+//!   winit runs UIKit's loop from there.
 //! - **The game.** A phone app has no folder beside its program: the packed
-//!   game is `assets/game.axgame` inside the APK, read into memory and run
-//!   from its bytes ([`GAME_ASSET`]).
+//!   game is `assets/game.axgame` inside the APK (or `game.axgame` in the
+//!   iOS app's bundle), read into memory and run from its bytes
+//!   ([`GAME_ASSET`]).
 //! - **Folders.** Saves, logs and caches go in the app's own storage, which
-//!   the OS hands the activity ([`android_folders`]).
-//! - **Developer arguments.** A phone has no command line, so a development
-//!   build reads the player's flags (`--dev`, `--bench`, `--quality low`...)
-//!   from the `debug.axcenity.args` system property ([`split_arguments`]).
-//! - **Log.** The player's output (its log lines and a panic's message) goes
-//!   to the system log, read with `adb logcat -s Axcenity`.
+//!   the OS hands the app ([`android_folders`], [`ios_folders`]).
+//! - **Developer arguments.** An Android phone has no command line, so a
+//!   development build reads the player's flags (`--dev`, `--bench`,
+//!   `--quality low`...) from the `debug.axcenity.args` system property
+//!   ([`split_arguments`]); iOS passes them to the program as arguments.
+//! - **Log.** On Android the player's output (its log lines and a panic's
+//!   message) goes to the system log, read with `adb logcat -s Axcenity`;
+//!   on iOS standard error is the device's console already.
 //!
 //! Desktop builds of this crate compile the rules above (and their tests)
 //! and the `axcenity-pack-game` tool, which packs a project into the
 //! `game.axgame` the app carries. How to build and install an app:
-//! `scripts/android/build-apk.sh` and docs/architecture/portability.md
-//! ("Android").
+//! `scripts/android/build-apk.sh`, `scripts/ios/build-app.sh` and
+//! docs/architecture/portability.md ("Android", "iOS").
 
 use std::path::{Path, PathBuf};
 
@@ -29,6 +34,8 @@ use axcenity_platform::HostFolders;
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "ios")]
+pub mod ios;
 
 #[cfg(test)]
 mod tests;
@@ -65,6 +72,23 @@ pub fn android_folders(files: &Path) -> HostFolders {
         data: Some(files.to_path_buf()),
         temp: Some(cache.join("tmp")),
         cache: Some(cache),
+    }
+}
+
+/// The engine's folders for an iOS app, from its container's `home`
+/// (`$HOME`, the app's sandbox) and the `temp` folder iOS gives it
+/// (`$TMPDIR`), where Apple asks apps to keep each kind of file:
+///
+/// - data: `Library/Application Support/Axcenity`, kept and backed up;
+/// - cache: `Library/Caches/Axcenity`, which iOS may empty when space runs
+///   low, and the engine rebuilds;
+/// - temp: `temp`.
+pub fn ios_folders(home: &Path, temp: &Path) -> HostFolders {
+    let library = home.join("Library");
+    HostFolders {
+        data: Some(library.join("Application Support").join("Axcenity")),
+        cache: Some(library.join("Caches").join("Axcenity")),
+        temp: Some(temp.to_path_buf()),
     }
 }
 

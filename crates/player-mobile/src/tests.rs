@@ -53,3 +53,18 @@ fn a_backslash_keeps_the_next_character() {
     assert_eq!(split_arguments(r"a\ b c"), ["a b", "c"]);
     assert_eq!(split_arguments(r#""say \"hi\"""#), [r#"say "hi""#]);
 }
+
+#[test]
+fn an_ios_app_keeps_data_and_caches_in_its_library() {
+    let folders = ios_folders(
+        Path::new("/var/mobile/Containers/Data/Application/ABC"),
+        Path::new("/var/mobile/Containers/Data/Application/ABC/tmp"),
+    );
+    let home = PathBuf::from("/var/mobile/Containers/Data/Application/ABC");
+    assert_eq!(
+        folders.data,
+        Some(home.join("Library/Application Support/Axcenity"))
+    );
+    assert_eq!(folders.cache, Some(home.join("Library/Caches/Axcenity")));
+    assert_eq!(folders.temp, Some(home.join("tmp")));
+}

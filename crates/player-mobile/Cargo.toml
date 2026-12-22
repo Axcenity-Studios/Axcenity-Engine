@@ -30,5 +30,9 @@ libc.workspace = true
 log.workspace = true
 winit.workspace = true
 
+# The iOS app's program (`src/bin/axcenity-ios.rs`) runs the player.
+[target.'cfg(target_os = "ios")'.dependencies]
+axcenity-player.workspace = true
+
 [lints]
 workspace = true

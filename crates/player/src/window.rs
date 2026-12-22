@@ -259,7 +259,7 @@ impl Starting {
     /// on the window's own thread, as macOS and iOS need.
     fn begin(window: &Arc<Window>, settings: Chooser) -> anyhow::Result<Self> {
         let surface = axcenity_render::WindowSurface::new(window.clone())?;
-        let size = window.inner_size();
+        let size = drawn_size(window);
         let (send, made) = mpsc::channel();
         std::thread::Builder::new()
             .name("graphics start".to_owned())
@@ -315,7 +315,7 @@ impl Starting {
             .spawn(move || {
                 let mut chosen = None;
                 // The window shows a copy of the left eye.
-                let size = window.inner_size();
+                let size = drawn_size(&window);
                 let mirror = Some((vr::Mirror::from(window), (size.width, size.height)));
                 let started = vr::start_if(
                     mirror,
@@ -364,6 +364,38 @@ impl Starting {
             ))),
         }
     }
+}
+
+/// The size the window's picture is drawn at, in physical pixels: the
+/// window's inside on desktop and Android. On iOS winit's inside is only
+/// the safe area (clear of the notch and home bar), while the view and its
+/// surface cover the whole screen, as `Resized` reports, so it's the
+/// outside there; the safe area goes to the touch controls instead
+/// (`ios_safe_area`).
+pub(crate) fn drawn_size(window: &Window) -> winit::dpi::PhysicalSize<u32> {
+    if cfg!(target_os = "ios") {
+        window.outer_size()
+    } else {
+        window.inner_size()
+    }
+}
+
+/// On iOS, how far the safe area winit reports (`inner_position`,
+/// `inner_size`) is in from each edge of the screen (`outer_size`): left,
+/// top, right, bottom in physical pixels. `None` elsewhere.
+fn ios_safe_area(window: &Window) -> Option<[f32; 4]> {
+    if !cfg!(target_os = "ios") {
+        return None;
+    }
+    let at = window.inner_position().ok()?;
+    let (inside, whole) = (window.inner_size(), window.outer_size());
+    let (left, top) = (at.x.max(0) as f32, at.y.max(0) as f32);
+    Some([
+        left,
+        top,
+        (whole.width as f32 - left - inside.width as f32).max(0.0),
+        (whole.height as f32 - top - inside.height as f32).max(0.0),
+    ])
 }
 
 /// Keeps `fingers` (the fingers on the screen and where) up to date with
@@ -429,7 +461,7 @@ impl ApplicationHandler for App {
             if let Some(renderer) = &mut self.renderer
                 && !renderer.has_surface()
             {
-                let size = window.inner_size();
+                let size = drawn_size(window);
                 if let Err(err) = renderer.attach_surface(window.clone(), size.width, size.height) {
                     return self.fail(event_loop, err);
                 }
@@ -941,11 +973,14 @@ impl App {
     }
 
     /// Asks the phone host what its system bars and notch cover
-    /// ([`Launch::safe_area`]) and keeps the touch controls clear of it.
+    /// ([`Launch::safe_area`]; on iOS winit says, `ios_safe_area`) and
+    /// keeps the touch controls clear of it.
     pub(crate) fn update_safe_area(&mut self) {
-        if let Some(ask) = &mut self.safe_area
-            && let Some(insets) = ask()
-        {
+        let insets = match &mut self.safe_area {
+            Some(ask) => ask(),
+            None => self.window.as_deref().and_then(ios_safe_area),
+        };
+        if let Some(insets) = insets {
             self.input.touch.set_safe_area(insets);
         }
     }
@@ -1089,7 +1124,7 @@ impl App {
         if surface_lost {
             renderer.release_surface();
             if back {
-                let size = window.inner_size();
+                let size = drawn_size(&window);
                 if let Err(err) = renderer.attach_surface(window.clone(), size.width, size.height) {
                     self.fail(event_loop, err);
                     return true;
