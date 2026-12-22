@@ -2551,6 +2551,7 @@
   "Move up": "Monter",
   "Moved and resized parts snap flush against, or in line with, the faces of parts near them.": "Les pièces déplacées et redimensionnées s'alignent contre les faces des pièces voisines, ou dans leur alignement.",
   "Moved by": "Déplacé par",
+  "Moved parts line their edges and middles up with the parts beside them, shown with pink lines. Hold Ctrl while moving to place freely.": "Les pièces déplacées alignent leurs arêtes et leurs milieux sur les pièces voisines, indiqués par des lignes roses. Maintenez Ctrl pendant le déplacement pour placer librement.",
   "Moved, resized and turned parts stop at solid parts (CanCollide) instead of going into them.": "Les pièces déplacées, redimensionnées et tournées s'arrêtent sur les pièces solides (CanCollide) au lieu d'entrer dedans.",
   "Movement": "Mouvement",
   "Movement Guide": "Guide de déplacement",
