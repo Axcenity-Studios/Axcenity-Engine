@@ -38,19 +38,17 @@ fn turn_control_at(ui: &mut egui::Ui, degrees: &mut f64) -> (bool, Vec<egui::Rec
                     .max_decimals(1),
             )
             .changed();
-        // `i32::MIN` is no preset: none is shown picked.
-        let mut picked = preset_of(*degrees).unwrap_or(i32::MIN);
-        let labels = PRESET_TURNS.map(|preset| format!("{preset}°"));
-        let options: Vec<(i32, Option<&str>, &str)> = PRESET_TURNS
-            .iter()
-            .zip(&labels)
-            .map(|(&preset, label)| (preset, None, label.as_str()))
-            .collect();
-        let (clicked, drawn) = widgets::segmented_at(ui, &mut picked, &options);
-        rects = drawn;
-        if clicked {
-            *degrees = f64::from(picked);
-            changed = true;
+        // One chip per preset, so a narrow column wraps them; the one it's
+        // at is shown picked.
+        let at = preset_of(*degrees);
+        for preset in PRESET_TURNS {
+            let picked = at == Some(preset);
+            let response = widgets::chip(ui, &format!("{preset}°"), picked);
+            rects.push(response.rect);
+            if response.clicked() && !picked {
+                *degrees = f64::from(preset);
+                changed = true;
+            }
         }
     });
     (changed, rects)
@@ -109,5 +107,26 @@ mod tests {
         let (changed, _) = frame(&ctx, &mut degrees, 0.3, vec![press(false)]);
         assert!(changed);
         assert_eq!(degrees, 180.0);
+    }
+
+    #[test]
+    fn the_presets_wrap_to_fit_a_narrow_column() {
+        let ctx = theme::test_context();
+        let mut degrees = 0.0;
+        let mut rects = Vec::new();
+        let mut room = egui::Rect::NOTHING;
+        let _ = theme::run(&ctx, egui::RawInput::default(), |ui| {
+            ui.allocate_ui(egui::vec2(140.0, 200.0), |ui| {
+                ui.set_max_width(140.0);
+                room = ui.max_rect();
+                rects = turn_control_at(ui, &mut degrees).1;
+            });
+        });
+        assert_eq!(rects.len(), PRESET_TURNS.len());
+        for rect in &rects {
+            assert!(rect.right() <= room.right() + 0.5, "{rect:?} in {room:?}");
+        }
+        // They took more than one row.
+        assert!(rects.iter().any(|rect| rect.top() > rects[0].bottom()));
     }
 }
