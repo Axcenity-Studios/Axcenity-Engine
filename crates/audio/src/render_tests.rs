@@ -179,6 +179,30 @@ fn group_volumes_multiply_down_the_tree_and_by_the_master_volume() {
 }
 
 #[test]
+fn silenced_audio_plays_nothing_until_let_go_of_even_as_the_world_updates() {
+    let mut rig = Rig::new();
+    let [_, _, sfx] = rig.master_music_sfx();
+    rig.sound(NOISE, Some(sfx));
+    let full = rms(&rig.play(0.3)[BLOCK * 4..]);
+    assert!(full > 0.1, "noise plays: {full}");
+
+    // A phone app sent to the background.
+    rig.engine.set_silenced(true);
+    let silent = rms(&rig.play(0.3)[BLOCK * 4..]);
+    assert!(
+        silent < 1e-4,
+        "silenced, though the world still says full volume: {silent}"
+    );
+
+    rig.engine.set_silenced(false);
+    let back = rms(&rig.play(0.3)[BLOCK * 4..]);
+    assert!(
+        (back / full - 1.0).abs() < 0.1,
+        "back at full volume: {back} vs {full}"
+    );
+}
+
+#[test]
 fn a_low_pass_on_the_music_group_dulls_the_music_while_it_is_enabled() {
     let mut rig = Rig::new();
     let [_, music, _] = rig.master_music_sfx();

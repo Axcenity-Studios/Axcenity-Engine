@@ -147,6 +147,10 @@ libloading = "0.8"
 # carries the player's output to the system log, and a system property
 # read. Already in the tree (winit, wgpu). MIT OR Apache-2.0.
 libc = "0.2"
+# The Android host asks its activity's window for the system bars' and
+# notch's insets (`crates/player-mobile`). Already in the tree through
+# android-activity and cpal. MIT OR Apache-2.0.
+jni = "0.22"
 # Decodes the logo PNG for the player's window icon, and writes the editor's
 # project thumbnails. (The editor gets PNG decoding through eframe.)
 png = "0.18"

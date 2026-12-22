@@ -1,9 +1,11 @@
 //! Android's entry point: NativeActivity loads `libaxcenity_player_mobile.so`
 //! and calls [`android_main`] on its own thread with the activity.
 //!
-//! The few C calls the host needs are here and nowhere else: carrying the
-//! process's standard output and error to the system log, and reading one
-//! system property (wiki/Development/Coding-Standards.md lists this file).
+//! The few C and Java calls the host needs are here and nowhere else:
+//! carrying the process's standard output and error to the system log,
+//! reading one system property, and asking the activity's window what its
+//! bars and notch cover (wiki/Development/Coding-Standards.md lists this
+//! file).
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, CString, c_char, c_int};
@@ -13,6 +15,8 @@ use std::os::fd::FromRawFd;
 
 use anyhow::{Context, Result};
 use axcenity_player::{Game, Launch};
+use jni::objects::JObject;
+use jni::{Env, JavaVM, jni_sig, jni_str};
 use winit::event_loop::EventLoop;
 use winit::platform::android::EventLoopBuilderExtAndroid;
 use winit::platform::android::activity::AndroidApp;
@@ -85,6 +89,7 @@ fn start(app: AndroidApp) -> Result<()> {
             }
         ),
     );
+    let asked = app.clone();
     let event_loop = EventLoop::builder()
         .with_android_app(app)
         .build()
@@ -93,7 +98,103 @@ fn start(app: AndroidApp) -> Result<()> {
         arguments: arguments.into_iter().map(Into::into).collect(),
         game: Some(Game::Bytes(game)),
         event_loop: Some(event_loop),
+        safe_area: Some(Box::new(move || safe_area(&asked))),
     })
+}
+
+/// How far in from each edge (left, top, right, bottom, in pixels) the
+/// status and navigation bars and the camera's cutout reach over the
+/// window: Android 15 and later draw every app edge to edge, under them.
+/// `None` until the window is laid out, or if Android can't say.
+fn safe_area(app: &AndroidApp) -> Option<[f32; 4]> {
+    // SAFETY: android-activity hands over the process's JavaVM, which
+    // lives as long as the process.
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    let activity = app.activity_as_ptr();
+    let insets = vm.attach_current_thread(|env| -> Result<Option<[i32; 4]>, jni::errors::Error> {
+        // SAFETY: a global reference to the activity, which
+        // android-activity keeps for the life of the app; the JObject
+        // wrapper never deletes it.
+        let activity = unsafe { JObject::from_raw(env, activity.cast()) };
+        window_insets(env, &activity)
+    });
+    match insets {
+        Ok(insets) => insets.map(|sides| sides.map(|side| side.max(0) as f32)),
+        Err(err) => {
+            log_line(
+                ERROR,
+                &format!("could not read the window's safe area: {err}"),
+            );
+            None
+        }
+    }
+}
+
+/// `activity.getWindow().getDecorView().getRootWindowInsets()`: the system
+/// bars' insets (API 20) and the display cutout's (API 28), the larger of
+/// the two on each side.
+fn window_insets(
+    env: &mut Env,
+    activity: &JObject,
+) -> Result<Option<[i32; 4]>, jni::errors::Error> {
+    let window = env
+        .call_method(
+            activity,
+            jni_str!("getWindow"),
+            jni_sig!("()Landroid/view/Window;"),
+            &[],
+        )?
+        .l()?;
+    let decor = env
+        .call_method(
+            &window,
+            jni_str!("getDecorView"),
+            jni_sig!("()Landroid/view/View;"),
+            &[],
+        )?
+        .l()?;
+    let insets = env
+        .call_method(
+            &decor,
+            jni_str!("getRootWindowInsets"),
+            jni_sig!("()Landroid/view/WindowInsets;"),
+            &[],
+        )?
+        .l()?;
+    if insets.is_null() {
+        return Ok(None);
+    }
+    let mut sides = [0; 4];
+    let bars = [
+        jni_str!("getSystemWindowInsetLeft"),
+        jni_str!("getSystemWindowInsetTop"),
+        jni_str!("getSystemWindowInsetRight"),
+        jni_str!("getSystemWindowInsetBottom"),
+    ];
+    for (side, name) in sides.iter_mut().zip(bars) {
+        *side = env.call_method(&insets, name, jni_sig!("()I"), &[])?.i()?;
+    }
+    let cutout = env
+        .call_method(
+            &insets,
+            jni_str!("getDisplayCutout"),
+            jni_sig!("()Landroid/view/DisplayCutout;"),
+            &[],
+        )?
+        .l()?;
+    if !cutout.is_null() {
+        let safe = [
+            jni_str!("getSafeInsetLeft"),
+            jni_str!("getSafeInsetTop"),
+            jni_str!("getSafeInsetRight"),
+            jni_str!("getSafeInsetBottom"),
+        ];
+        for (side, name) in sides.iter_mut().zip(safe) {
+            let inset = env.call_method(&cutout, name, jni_sig!("()I"), &[])?.i()?;
+            *side = (*side).max(inset);
+        }
+    }
+    Ok(Some(sides))
 }
 
 /// The packed game from the APK's `assets` folder.
