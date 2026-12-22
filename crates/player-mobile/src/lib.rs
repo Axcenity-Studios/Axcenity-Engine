@@ -50,6 +50,26 @@ pub const GAME_ASSET: &str = "game.axgame";
 /// USB (or a rooted phone) set them, so a player's phone never has one.
 pub const ARGUMENTS_PROPERTY: &str = "debug.axcenity.args";
 
+/// The system property a development build reads environment variables
+/// from, for the switches the desktop player takes from its environment
+/// (`RUST_LOG`, `AXCENITY_*`): `adb shell setprop debug.axcenity.env
+/// "RUST_LOG=info,wgpu_core=info"`. Read like [`ARGUMENTS_PROPERTY`]; a
+/// property holds at most 91 bytes.
+pub const ENVIRONMENT_PROPERTY: &str = "debug.axcenity.env";
+
+/// The `NAME=value` pairs in an [`ENVIRONMENT_PROPERTY`] line, split like
+/// [`split_arguments`]. A word without `=`, or with nothing before it, is
+/// left out.
+pub fn environment_settings(line: &str) -> Vec<(String, String)> {
+    split_arguments(line)
+        .into_iter()
+        .filter_map(|word| {
+            let (name, value) = word.split_once('=')?;
+            (!name.is_empty()).then(|| (name.to_owned(), value.to_owned()))
+        })
+        .collect()
+}
+
 /// The engine's folders for an Android app whose internal storage the OS
 /// gives as `files` (`Context.getFilesDir()`, such as
 /// `/data/user/0/com.example.game/files`):
