@@ -241,6 +241,11 @@ pub(super) struct LodStates {
     /// plan, shadow and draw a forest's plants a fraction of a texel big
     /// (renderer/realtime_gi.rs).
     pub(super) min_screen_size: f32,
+    /// Items whose mesh has clusters ([`MeshSource::clusters`]) switch
+    /// their level with no cross-fade: the camera draws their clusters, so
+    /// only their shadows use the level, and a fade would draw them twice
+    /// (renderer/virtual_geometry.rs).
+    pub(super) without_fades: bool,
 }
 
 /// A group's items' levels, by their place in the group (`None` for one
@@ -360,6 +365,7 @@ impl LodStates {
             self.forced,
             self.shadows,
             snow_bank_shown(list.weather.snow),
+            self.without_fades,
         );
         let min = self.min_screen_size;
         // Whether an item is too small to draw at all (never while it's
@@ -507,7 +513,7 @@ fn resolve_item<'a>(
     item: &'a DrawItem,
     camera: &Camera,
     frame: u64,
-    (forced, shadows, banks): (Option<(u64, usize)>, ShadowReach, f32),
+    (forced, shadows, banks, without_fades): (Option<(u64, usize)>, ShadowReach, f32, bool),
     part: &mut Part<'a>,
 ) {
     let mut draw = Draw::of(item);
@@ -599,7 +605,8 @@ fn resolve_item<'a>(
     } else {
         let level = lod_level(size, Some(state.level), levels);
         if level != state.level {
-            state.fading_from = Some((state.level, frame));
+            let fades = !(without_fades && source.clusters().is_some());
+            state.fading_from = fades.then_some((state.level, frame));
             state.level = level;
         }
     }
@@ -678,7 +685,7 @@ mod tests {
                 reach: 0.35,
                 fade: 0.0,
             };
-            let rules = (None, shadows, OPAQUE);
+            let rules = (None, shadows, OPAQUE, false);
             resolve_item(
                 Slot::Shared(&FxHashMap::default()),
                 &item,
@@ -734,7 +741,7 @@ mod tests {
             weather: Default::default(),
         };
         let mut part = Part::default();
-        let rules = (None, shadows, OPAQUE);
+        let rules = (None, shadows, OPAQUE, false);
         resolve_item(
             Slot::Shared(&FxHashMap::default()),
             &item,
@@ -779,7 +786,7 @@ mod tests {
                 &item,
                 &camera,
                 0,
-                (None, shadows, snow_bank_shown(snow)),
+                (None, shadows, snow_bank_shown(snow), false),
                 &mut part,
             );
             part.draws.first().map(|draw| draw.fade)
