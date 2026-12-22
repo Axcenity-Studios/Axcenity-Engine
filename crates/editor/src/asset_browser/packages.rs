@@ -13,6 +13,7 @@
 //! This module decides what's in each folder and what the grid shows
 //! ([`shown`]), and draws the folder tile and the row above an open folder.
 
+use axcenity_locale::{tr, tr_args, tr_key};
 use eframe::egui;
 
 use super::origin::{Origin, Origins};
@@ -66,26 +67,41 @@ impl Package {
                 .filter(|entry| kinds.contains(&entry.kind))
                 .count()
         };
+        // Each kind with its own singular and plural sentence, so every
+        // language can say them its own way.
         let parts = [
-            (count(&[AssetKind::Model]), "model"),
-            (count(&[AssetKind::Animation]), "clip"),
-            (count(&[AssetKind::Controller]), "state machine"),
+            (
+                count(&[AssetKind::Model]),
+                tr_key("1 model"),
+                tr_key("{count} models"),
+            ),
+            (
+                count(&[AssetKind::Animation]),
+                tr_key("1 clip"),
+                tr_key("{count} clips"),
+            ),
+            (
+                count(&[AssetKind::Controller]),
+                tr_key("1 state machine"),
+                tr_key("{count} state machines"),
+            ),
             (
                 count(&[AssetKind::Texture, AssetKind::TextureSet, AssetKind::Image]),
-                "texture",
+                tr_key("1 texture"),
+                tr_key("{count} textures"),
             ),
         ];
         let mut text: Vec<String> = parts
             .iter()
-            .filter(|(n, _)| *n > 0)
-            .map(|&(n, thing)| match n {
-                1 => format!("1 {thing}"),
-                n => format!("{n} {thing}s"),
+            .filter(|(n, _, _)| *n > 0)
+            .map(|&(n, one, many)| match n {
+                1 => tr(one).to_owned(),
+                n => tr_args(many, &[("count", &n)]),
             })
             .collect();
-        let others = self.members.len() - parts.iter().map(|(n, _)| n).sum::<usize>();
+        let others = self.members.len() - parts.iter().map(|(n, _, _)| n).sum::<usize>();
         if others > 0 {
-            text.push(format!("{others} more"));
+            text.push(tr_args("{others} more", &[("others", &others)]));
         }
         text.join(", ")
     }
@@ -248,10 +264,10 @@ pub fn order(kind: AssetKind) -> u8 {
 /// The heading for a kind's files inside an open package.
 pub fn section(kind: AssetKind) -> &'static str {
     match order(kind) {
-        0 => "Model",
-        1 | 2 => "Animation",
-        3 | 4 => "Textures",
-        _ => "Other",
+        0 => tr("Model"),
+        1 | 2 => tr("Animation"),
+        3 | 4 => tr("Textures"),
+        _ => tr("Other"),
     }
 }
 
@@ -430,12 +446,12 @@ impl AssetBrowser {
                         widgets::button(
                             widgets::Role::Ghost,
                             Some(icons::ARROW_LEFT),
-                            "All assets",
+                            tr("All assets"),
                             &palette,
                         )
                         .min_size(egui::vec2(0.0, 24.0)),
                     )
-                    .on_hover_text("Back to every asset")
+                    .on_hover_text(tr("Back to every asset"))
                     .clicked();
                 ui.label(egui::RichText::new(icons::CARET_RIGHT).color(palette.text_muted));
                 ui.label(
@@ -476,22 +492,13 @@ impl AssetBrowser {
         let id = response.id;
         let global = !package.character && self.is_global(&package.model.path);
         let response = response.on_hover_text(if package.character {
-            format!(
-                "{}\n{}: the character library's body, hair, clothing and skins.\nClick to open.",
-                package.name,
-                package.summary(),
-            )
+            tr_args("{package}\n{summary}: the character library's body, hair, clothing and skins.\nClick to open.", &[("package", &package.name), ("summary", &package.summary())])
         } else {
-            format!(
-                "{}\n{}, from one import.\nClick to open. Drag into the viewport to place the model.{}",
-                package.name,
-                package.summary(),
-                if global {
-                    "\nGlobal asset: in every project."
+            tr_args("{package}\n{summary}, from one import.\nClick to open. Drag into the viewport to place the model.{global}", &[("package", &package.name), ("summary", &package.summary()), ("global", &(if global {
+                    tr("\nGlobal asset: in every project.")
                 } else {
                     ""
-                }
-            )
+                }))])
         });
         let mut menu = None;
         let local = self.is_local(&package.model.path);
@@ -629,7 +636,7 @@ impl AssetBrowser {
                 let kind = ui.painter().text(
                     rect.right_center() - egui::vec2(8.0, 0.0),
                     egui::Align2::RIGHT_CENTER,
-                    format!("Folder · {}", package.members.len()),
+                    tr_args("Folder · {count}", &[("count", &package.members.len())]),
                     egui::FontId::proportional(theme::type_scale::SMALL),
                     palette.text_weak,
                 );

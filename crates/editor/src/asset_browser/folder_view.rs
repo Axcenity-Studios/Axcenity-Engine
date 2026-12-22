@@ -14,6 +14,7 @@
 //! the project's `.axcenity/asset-folders.json`): nothing is moved, renamed
 //! or deleted on disk, and the game is unchanged.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -195,13 +196,15 @@ impl AssetBrowser {
     pub(super) fn folder_menu(&mut self, ui: &mut egui::Ui, dir: &str) {
         let favorite = self.folder_view.is_favorite(dir);
         let (icon, label) = if favorite {
-            (icons::STAR, "Remove from Favorites")
+            (icons::STAR, tr("Remove from Favorites"))
         } else {
-            (filled_icons::STAR, "Add to Favorites")
+            (filled_icons::STAR, tr("Add to Favorites"))
         };
         if ui
             .button(theme::with_icon(icon, label))
-            .on_hover_text("Favorites sit at the top of the Assets panel, in every category.")
+            .on_hover_text(tr(
+                "Favorites sit at the top of the Assets panel, in every category.",
+            ))
             .clicked()
         {
             self.toggle_favorite(dir);
@@ -209,16 +212,16 @@ impl AssetBrowser {
         }
         let hidden = self.folder_view.is_hidden(dir);
         let (icon, label) = if hidden {
-            (icons::EYE, "Show folder")
+            (icons::EYE, tr("Show folder"))
         } else {
-            (icons::EYE_SLASH, "Hide folder")
+            (icons::EYE_SLASH, tr("Hide folder"))
         };
         if ui
             .button(theme::with_icon(icon, label))
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Hidden folders and what's in them leave this panel until Show hidden. \
                  Nothing changes on disk.",
-            )
+            ))
             .clicked()
         {
             self.toggle_hidden(dir);
@@ -231,9 +234,9 @@ impl AssetBrowser {
     pub(super) fn favorite_star(&mut self, ui: &mut egui::Ui, dir: &str) {
         let favorite = self.folder_view.is_favorite(dir);
         let (icon, tip) = if favorite {
-            (filled_icons::STAR, "Remove from Favorites")
+            (filled_icons::STAR, tr("Remove from Favorites"))
         } else {
-            (icons::STAR, "Add to Favorites")
+            (icons::STAR, tr("Add to Favorites"))
         };
         if widgets::icon_button(ui, icon, tip, favorite)
             .on_hover_text(tip)
@@ -276,7 +279,9 @@ impl AssetBrowser {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
             ui.label(egui::RichText::new(filled_icons::STAR).color(palette.accent))
-                .on_hover_text("Favorite folders: right-click a folder to add or remove one.");
+                .on_hover_text(tr(
+                    "Favorite folders: right-click a folder to add or remove one.",
+                ));
             for (dir, label, target) in targets {
                 let is_open = open.as_deref().is_some_and(|open| same(open, &dir));
                 let role = if is_open {
@@ -286,13 +291,16 @@ impl AssetBrowser {
                 };
                 let response = ui
                     .add(widgets::button(role, Some(icons::FOLDER), &label, &palette))
-                    .on_hover_text(format!("Open the favorite folder `{dir}`"));
+                    .on_hover_text(tr_args(
+                        "Open the favorite folder `{dir}`",
+                        &[("dir", &dir)],
+                    ));
                 if response.clicked() {
                     chosen = Some(target);
                 }
                 response.context_menu(|ui| {
                     if ui
-                        .button(theme::with_icon(icons::STAR, "Remove from Favorites"))
+                        .button(theme::with_icon(icons::STAR, tr("Remove from Favorites")))
                         .clicked()
                     {
                         unstar = Some(dir.clone());
@@ -334,15 +342,17 @@ impl AssetBrowser {
         let (icon, label, tip) = if self.show_hidden {
             (
                 icons::EYE_SLASH,
-                "Hide hidden".to_owned(),
-                "Put the hidden folders away again.",
+                tr("Hide hidden").to_owned(),
+                tr("Put the hidden folders away again."),
             )
         } else {
             (
                 icons::EYE,
-                format!("Show hidden ({hidden})"),
-                "Show the hidden folders and what's in them, dimmed. Right-click one to \
+                tr_args("Show hidden ({hidden})", &[("hidden", &hidden)]),
+                tr(
+                    "Show the hidden folders and what's in them, dimmed. Right-click one to \
                  unhide it.",
+                ),
             )
         };
         if ui

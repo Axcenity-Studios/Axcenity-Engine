@@ -58,44 +58,44 @@ impl ViewMode {
 
     pub fn hint(self) -> &'static str {
         match self {
-            ViewMode::Lit => "The scene as the game draws it.",
+            ViewMode::Lit => tr("The scene as the game draws it."),
             ViewMode::Debug(view) => match view {
-                DebugView::Unlit => "Each surface's color and glow, with no light or shadow.",
-                DebugView::Wireframe => "Each triangle's edges.",
+                DebugView::Unlit => tr("Each surface's color and glow, with no light or shadow."),
+                DebugView::Wireframe => tr("Each triangle's edges."),
                 DebugView::Normals => {
-                    "The way each surface faces, normal maps included: X red, Y green, Z blue."
+                    tr("The way each surface faces, normal maps included: X red, Y green, Z blue.")
                 }
-                DebugView::BaseColor => "Each surface's base color, its color map included.",
-                DebugView::Metalness => "Metalness as grey: black is 0, white is 1.",
-                DebugView::Roughness => "Roughness as grey: black is 0, white is 1.",
-                DebugView::AmbientOcclusion => {
+                DebugView::BaseColor => tr("Each surface's base color, its color map included."),
+                DebugView::Metalness => tr("Metalness as grey: black is 0, white is 1."),
+                DebugView::Roughness => tr("Roughness as grey: black is 0, white is 1."),
+                DebugView::AmbientOcclusion => tr(
                     "How much surrounding light reaches each surface, from occlusion maps and \
-                     the Ambient Occlusion graphics setting: white is wholly open."
-                }
-                DebugView::Overdraw => {
+                     the Ambient Occlusion graphics setting: white is wholly open.",
+                ),
+                DebugView::Overdraw => tr(
                     "How many surfaces are drawn over each pixel, hidden ones included: \
-                     brighter is more."
-                }
-                DebugView::LodLevels => {
+                     brighter is more.",
+                ),
+                DebugView::LodLevels => tr(
                     "Each model's level of detail: green is its own mesh, then yellow, orange \
-                     and red for simpler copies. Grey has none."
-                }
-                DebugView::RayHits => {
+                     and red for simpler copies. Grey has none.",
+                ),
+                DebugView::RayHits => tr(
                     "What the camera's rays hit with hardware ray tracing: each item its own \
                      color, dimmer farther away, within the ray tracing distance only. Needs a \
-                     GPU that can ray trace."
-                }
-                DebugView::PathTraced => {
+                     GPU that can ray trace.",
+                ),
+                DebugView::PathTraced => tr(
                     "A reference picture made by path tracing: rays bounce through the scene, one \
                      more each frame, and the picture clears up while the camera and scene stay \
                      still. Matte surfaces only; see-through items, water and fog are left out. \
-                     Needs a GPU that can ray trace."
-                }
+                     Needs a GPU that can ray trace.",
+                ),
             },
-            ViewMode::CullingBounds => {
+            ViewMode::CullingBounds => tr(
                 "Holds what's drawn to the current view, and outlines what's drawn (green) and \
-                 culled (red)."
-            }
+                 culled (red).",
+            ),
         }
     }
 

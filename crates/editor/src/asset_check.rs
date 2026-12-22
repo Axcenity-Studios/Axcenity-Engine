@@ -4,6 +4,7 @@
 //! Delete file, Ignore). Running it does not write the project; a fix is
 //! applied by the app as one undo step. The player has no such panel.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -128,16 +129,16 @@ impl AssetCheck {
             let button = widgets::button(
                 widgets::Role::Secondary,
                 Some(icons::MAGNIFYING_GLASS),
-                "Check Assets",
+                tr("Check Assets"),
                 &palette,
             );
             if ui
                 .add_enabled(can_run, button)
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Scan the open project for missing files, invalid references, \
                      import failures, and broken dependencies. Files are not changed.",
-                )
-                .on_disabled_hover_text("Open a project first.")
+                ))
+                .on_disabled_hover_text(tr("Open a project first."))
                 .clicked()
             {
                 action = CheckAction::Run;
@@ -146,11 +147,11 @@ impl AssetCheck {
         ui.add_space(6.0);
         let Some(report) = &self.report else {
             ui.label(
-                RichText::new(
+                RichText::new(tr(
                     "Check Assets scans the open project and lists missing files, \
                      invalid references, import failures, and broken dependencies \
                      in one place, with ways to fix each.",
-                )
+                ))
                 .color(palette.text_secondary),
             );
             return action;
@@ -166,17 +167,17 @@ impl AssetCheck {
             ui.label(
                 RichText::new(theme::with_icon(
                     icons::CHECK_CIRCLE,
-                    "No missing files, invalid references, import failures, or \
-                     broken dependencies.",
+                    tr("No missing files, invalid references, import failures, or \
+                     broken dependencies."),
                 ))
                 .color(palette.success),
             );
         } else {
             let count = shown.len();
             let label = if count == 1 {
-                "1 problem".to_owned()
+                tr("1 problem").to_owned()
             } else {
-                format!("{count} problems")
+                tr_args("{count} problems", &[("count", &count)])
             };
             ui.label(
                 RichText::new(theme::with_icon(icons::WARNING, &label)).color(palette.warning),
@@ -184,9 +185,9 @@ impl AssetCheck {
         }
         if !hidden.is_empty() {
             let label = if self.show_ignored {
-                format!("Hide ignored ({})", hidden.len())
+                tr_args("Hide ignored ({count})", &[("count", &hidden.len())])
             } else {
-                format!("Show ignored ({})", hidden.len())
+                tr_args("Show ignored ({count})", &[("count", &hidden.len())])
             };
             let icon = if self.show_ignored {
                 icons::EYE_SLASH
@@ -207,7 +208,7 @@ impl AssetCheck {
         }
         if !can_fix && !shown.is_empty() {
             ui.label(
-                RichText::new("Stop the game to fix these.")
+                RichText::new(tr("Stop the game to fix these."))
                     .size(type_scale::SMALL)
                     .color(palette.text_secondary),
             );
@@ -313,7 +314,7 @@ impl Row<'_> {
         if owner.clicked() {
             action = CheckAction::Select(finding.owner.clone());
         }
-        owner.on_hover_text("Select this in the Explorer, if it's an Instance.");
+        owner.on_hover_text(tr("Select this in the Explorer, if it's an Instance."));
         ui.label(
             RichText::new(&finding.message)
                 .size(type_scale::SMALL)
@@ -324,7 +325,7 @@ impl Row<'_> {
                 .add(widgets::button(
                     widgets::Role::Ghost,
                     Some(icons::EYE),
-                    "Unignore",
+                    tr("Unignore"),
                     &palette,
                 ))
                 .clicked()
@@ -348,7 +349,7 @@ impl Row<'_> {
             let button = widgets::button(role, Some(icon), label, &palette);
             ui.add_enabled(can_fix, button)
                 .on_hover_text(tip)
-                .on_disabled_hover_text("Stop the game to fix this.")
+                .on_disabled_hover_text(tr("Stop the game to fix this."))
                 .clicked()
         };
         ui.add_space(2.0);
@@ -356,39 +357,36 @@ impl Row<'_> {
             ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
             if let Some(path) = &self.suggestion {
                 let name = path.rsplit('/').next().unwrap_or(path);
-                let tip = format!("Point it at `{path}`, which has the same name.");
-                let label = format!("Use {name}");
+                let tip = tr_args("Point it at `{path}`, which has the same name.", &[("path", &path)]);
+                let label = tr_args("Use {name}", &[("name", &name)]);
                 if fix(ui, widgets::Role::Primary, icons::MAGIC_WAND, &label, &tip) {
                     choice = Some(FixChoice::Use(path.clone()));
                 }
             }
             if let Some(file) = finding.outside_file() {
-                let tip = format!(
-                    "Copy `{}` into the project and point it at the copy.",
-                    file.display()
-                );
+                let tip = tr_args("Copy `{file}` into the project and point it at the copy.", &[("file", &file.display())]);
                 if fix(
                     ui,
                     widgets::Role::Secondary,
                     icons::DOWNLOAD_SIMPLE,
-                    "Copy in",
+                    tr("Copy in"),
                     &tip,
                 ) {
                     choice = Some(FixChoice::CopyIn(file));
                 }
             }
             if finding.can_point_elsewhere() {
-                let tip = "Pick the file. One outside the project is copied in first.";
+                let tip = tr("Pick the file. One outside the project is copied in first.");
                 if fix(
                     ui,
                     widgets::Role::Secondary,
                     icons::FOLDER_OPEN,
-                    "Locate…",
+                    tr("Locate…"),
                     tip,
                 ) {
                     choice = Some(FixChoice::Locate);
                 }
-                let label = theme::with_icon(icons::ARROWS_LEFT_RIGHT, "Replace…");
+                let label = theme::with_icon(icons::ARROWS_LEFT_RIGHT, tr("Replace…"));
                 if self.choices.is_empty() {
                     // Nothing in the project to replace it with.
                 } else if can_fix {
@@ -405,44 +403,41 @@ impl Row<'_> {
                             });
                     })
                     .response
-                    .on_hover_text("Point it at another file in the project.");
+                    .on_hover_text(tr("Point it at another file in the project."));
                 } else {
                     ui.add_enabled(false, egui::Button::new(label))
-                        .on_disabled_hover_text("Stop the game to fix this.");
+                        .on_disabled_hover_text(tr("Stop the game to fix this."));
                 }
             }
             if finding.can_clear() {
-                let tip = "Empty the reference, so it names no file.";
-                if fix(ui, widgets::Role::Ghost, icons::ERASER, "Clear", tip) {
+                let tip = tr("Empty the reference, so it names no file.");
+                if fix(ui, widgets::Role::Ghost, icons::ERASER, tr("Clear"), tip) {
                     choice = Some(FixChoice::Clear);
                 }
             }
             if finding.kind == FindingKind::DuplicateFile {
                 let keep = finding.path.rsplit('/').next().unwrap_or(&finding.path);
-                let label = format!("Merge into {keep}");
-                let tip = format!(
-                    "Point everything that uses this file at `{}` and delete this one. Undo puts it back.",
-                    finding.path
-                );
+                let label = tr_args("Merge into {keep}", &[("keep", &keep)]);
+                let tip = tr_args("Point everything that uses this file at `{path}` and delete this one. Undo puts it back.", &[("path", &finding.path)]);
                 if fix(ui, widgets::Role::Primary, icons::GIT_MERGE, &label, &tip) {
                     choice = Some(FixChoice::Merge);
                 }
             }
             if finding.can_delete() {
-                let tip = "Delete the file. Undo puts it back.";
-                if fix(ui, widgets::Role::Danger, icons::TRASH, "Delete file", tip) {
+                let tip = tr("Delete the file. Undo puts it back.");
+                if fix(ui, widgets::Role::Danger, icons::TRASH, tr("Delete file"), tip) {
                     choice = Some(FixChoice::Delete);
                 }
             }
             let button = widgets::button(
                 widgets::Role::Ghost,
                 Some(icons::EYE_SLASH),
-                "Ignore",
+                tr("Ignore"),
                 &palette,
             );
             if ui
                 .add(button)
-                .on_hover_text("Hide this problem. Show ignored lists it again.")
+                .on_hover_text(tr("Hide this problem. Show ignored lists it again."))
                 .clicked()
             {
                 action = CheckAction::Ignore(targets());
@@ -452,9 +447,9 @@ impl Row<'_> {
             let mut ticked = self.ticked;
             let more = self.like.len();
             let label = if more == 1 {
-                "Apply to all like this (1 more)".to_owned()
+                tr("Apply to all like this (1 more)").to_owned()
             } else {
-                format!("Apply to all like this ({more} more)")
+                tr_args("Apply to all like this ({more} more)", &[("more", &more)])
             };
             if ui
                 .checkbox(&mut ticked, RichText::new(label).size(type_scale::SMALL))

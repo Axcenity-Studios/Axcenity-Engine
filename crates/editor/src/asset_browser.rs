@@ -24,6 +24,7 @@
 //! the app places it where it's let go over the viewport. Double-clicking a
 //! tile places it at the camera's focus point.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -188,13 +189,13 @@ impl Picking {
 
     fn hover(&self) -> &'static str {
         match self {
-            Picking::Scatter(_) => "Click to add this to the scatter palette.",
-            Picking::SplineModels(_) => "Click to use this model along the selected spline.",
-            Picking::ScatterModels(_) => {
-                "Click to have the selected scatter rule place this (click again to take it out)."
-            }
+            Picking::Scatter(_) => tr("Click to add this to the scatter palette."),
+            Picking::SplineModels(_) => tr("Click to use this model along the selected spline."),
+            Picking::ScatterModels(_) => tr(
+                "Click to have the selected scatter rule place this (click again to take it out).",
+            ),
             Picking::ScatterDecals(_) => {
-                "Click to add this picture to the scatter palette's decals."
+                tr("Click to add this picture to the scatter palette's decals.")
             }
         }
     }
@@ -255,17 +256,17 @@ impl Category {
 
     fn label(self) -> &'static str {
         match self {
-            Category::All => "All",
-            Category::Props => "Props",
-            Category::Models => "Models",
-            Category::Prefabs => "Prefabs",
-            Category::Images => "Images",
-            Category::Textures => "Textures",
-            Category::Audio => "Audio",
-            Category::Particles => "Particles",
-            Category::Animations => "Animations",
-            Category::Skies => "Skies",
-            Category::Global => "Global",
+            Category::All => tr("All"),
+            Category::Props => tr("Props"),
+            Category::Models => tr("Models"),
+            Category::Prefabs => tr("Prefabs"),
+            Category::Images => tr("Images"),
+            Category::Textures => tr("Textures"),
+            Category::Audio => tr("Audio"),
+            Category::Particles => tr("Particles"),
+            Category::Animations => tr("Animations"),
+            Category::Skies => tr("Skies"),
+            Category::Global => tr("Global"),
         }
     }
 
@@ -517,13 +518,21 @@ impl AssetBrowser {
     pub fn source_line(&self, path: &str) -> Option<String> {
         use axcenity_toolbox::{license, provenance};
         let record = self.sources.source_of(path)?;
-        let mut line = format!(
-            "From {} · {}",
-            provenance::source_name(&record.provider),
-            license::display(&record.license, &record.license_version)
+        let mut line = tr_args(
+            "From {source} · {licence}",
+            &[
+                ("source", &(provenance::source_name(&record.provider))),
+                (
+                    "licence",
+                    &(license::display(&record.license, &record.license_version)),
+                ),
+            ],
         );
         if !record.authors.is_empty() {
-            line.push_str(&format!(" · by {}", record.authors.join(", ")));
+            line.push_str(&tr_args(
+                " · by {authors}",
+                &[("authors", &(record.authors.join(", ")))],
+            ));
         }
         if let Some(why) = license::commercial_block(&record.license) {
             line.push_str(&format!("\n{why}"));
@@ -647,12 +656,22 @@ impl AssetBrowser {
         let name = display_name(path);
         let text = if global {
             let copied = global_assets::make_global(project, library, path)?;
-            let files = if copied == 1 { "file" } else { "files" };
-            format!("{name} is a global asset now, in every project ({copied} {files}).")
+            if copied == 1 {
+                tr_args(
+                    "{name} is a global asset now, in every project (1 file).",
+                    &[("name", &name)],
+                )
+            } else {
+                tr_args(
+                    "{name} is a global asset now, in every project ({copied} files).",
+                    &[("name", &name), ("copied", &copied)],
+                )
+            }
         } else {
             global_assets::remove(library, path)?;
-            format!(
-                "{name} is no longer a global asset. Projects that used it keep their own copy."
+            tr_args(
+                "{name} is no longer a global asset. Projects that used it keep their own copy.",
+                &[("name", &name)],
             )
         };
         self.refresh();
@@ -940,14 +959,14 @@ pub(super) fn export_package_button(
     paths: &[String],
 ) -> Option<ItemMenu> {
     let label = match paths.len() {
-        1 => "Export Package…".to_owned(),
-        n => format!("Export Package… ({n} assets)"),
+        1 => tr("Export Package…").to_owned(),
+        n => tr_args("Export Package… ({n} assets)", &[("n", &n)]),
     };
     let clicked = ui
         .button(theme::with_icon(icons::PACKAGE, &label))
-        .on_hover_text(
+        .on_hover_text(tr(
             "Save it, and every file it needs, as one .axpkg file to import into another project.",
-        )
+        ))
         .clicked();
     clicked.then(|| {
         ui.close();
@@ -967,12 +986,14 @@ pub(super) fn export_package_button(
 pub(super) fn delete_button(ui: &mut egui::Ui, name: &str, paths: &[String]) -> Option<ItemMenu> {
     let label = match paths.len() {
         0 => return None,
-        1 => "Delete…".to_owned(),
-        n => format!("Delete… ({n} assets)"),
+        1 => tr("Delete…").to_owned(),
+        n => tr_args("Delete… ({n} assets)", &[("n", &n)]),
     };
     let clicked = ui
         .button(theme::with_icon(icons::TRASH, &label))
-        .on_hover_text("Delete its files from the project. Undo puts them back.")
+        .on_hover_text(tr(
+            "Delete its files from the project. Undo puts them back.",
+        ))
         .clicked();
     clicked.then(|| {
         ui.close();
@@ -980,7 +1001,7 @@ pub(super) fn delete_button(ui: &mut egui::Ui, name: &str, paths: &[String]) -> 
             name: if paths.len() == 1 {
                 name.to_owned()
             } else {
-                format!("{} assets", paths.len())
+                tr_args("{count} assets", &[("count", &paths.len())])
             },
             paths: paths.to_vec(),
         }

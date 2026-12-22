@@ -5,6 +5,7 @@
 //! viewport draws (frames a second and draw calls). Viewport > Viewport
 //! Bar hides it.
 
+use axcenity_locale::{tr, tr_args};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
@@ -236,11 +237,11 @@ impl ViewportBar {
     fn fps_text(&self) -> String {
         let note = match self.held_by() {
             Pace::Free => "",
-            Pace::Held(_) => " (held)",
+            Pace::Held(_) => tr(" (held)"),
         };
         match self.fps() {
             Some(fps) => format!("{fps:.0} FPS{note}"),
-            None => "– FPS".to_owned(),
+            None => tr("– FPS").to_owned(),
         }
     }
 
@@ -248,28 +249,35 @@ impl ViewportBar {
     /// editor's pacing.
     fn fps_tooltip(&self, steady_hz: u32) -> String {
         let pace = if steady_hz > 0 {
-            format!(
+            tr_args(
                 " While you work, the editor holds frames to the {steady_hz} Hz limit you chose \
                  (Settings > Accessibility > Frame rate limit); scenery that moves on its own is \
-                 drawn as fast as it can be while you don't."
+                 drawn as fast as it can be while you don't.",
+                &[("steady_hz", &steady_hz)],
             )
         } else {
-            " No frame rate limit is set: this is the real rate, at most your display's \
-             refresh, and scenery that moves on its own is drawn as fast as it can be."
-                .to_owned()
+            tr(
+                " No frame rate limit is set: this is the real rate, at most your display's \
+             refresh, and scenery that moves on its own is drawn as fast as it can be.",
+            )
+            .to_owned()
         };
         let Some(shown) = self.shown_ms else {
-            return format!(
+            return tr_args(
                 "Frames a second as the viewport shows them, and the GPU draw calls of the \
-                 last frame (shadows included).{pace} The Profiler has the full figures."
+                 last frame (shadows included).{pace} The Profiler has the full figures.",
+                &[("pace", &pace)],
             );
         };
         let gpu = match self.gpu_ms {
             Some(gpu) => format!("GPU {gpu:.1} ms"),
-            None => "GPU time unavailable on this adapter".to_owned(),
+            None => tr("GPU time unavailable on this adapter").to_owned(),
         };
         let editor = match self.editor_ms {
-            Some(editor) => format!(", the whole editor frame {editor:.1} ms on the CPU"),
+            Some(editor) => tr_args(
+                ", the whole editor frame {editor} ms on the CPU",
+                &[("editor", &format!("{:.1}", editor))],
+            ),
             None => String::new(),
         };
         let without = 1000.0 / self.work_ms().max(0.05);
@@ -277,19 +285,27 @@ impl ViewportBar {
         let (held, pace) = match self.held_by() {
             Pace::Free => (String::new(), pace),
             Pace::Held(hz) => (
-                format!(
+                tr_args(
                     " This rate is held to the {hz} Hz limit you chose, not the scene's: \
-                     each frame is ready sooner (about {without:.0} a second without it). \
-                     Settings > Accessibility > Frame rate limit changes it."
+                     each frame is ready sooner (about {without} a second without it). \
+                     Settings > Accessibility > Frame rate limit changes it.",
+                    &[("hz", &hz), ("without", &format!("{:.0}", without))],
                 ),
                 String::new(),
             ),
         };
-        format!(
-            "Frames a second as shown: {shown:.1} ms between frames.{held} The viewport's work \
-             in one: CPU {:.1} ms, {gpu}{editor}. The draw calls are the last frame's (shadows \
+        tr_args(
+            "Frames a second as shown: {shown} ms between frames.{held} The viewport's work \
+             in one: CPU {cpu_ms} ms, {gpu}{editor}. The draw calls are the last frame's (shadows \
              included).{pace} The Profiler has the full figures.",
-            self.cpu_ms
+            &[
+                ("shown", &format!("{:.1}", shown)),
+                ("held", &held),
+                ("cpu_ms", &format!("{:.1}", self.cpu_ms)),
+                ("gpu", &gpu),
+                ("editor", &editor),
+                ("pace", &pace),
+            ],
         )
     }
 
@@ -448,7 +464,7 @@ impl EditorApp {
 
         // The flying speed, which Shift+wheel also changes.
         ui.label(egui::RichText::new(icons::VIDEO_CAMERA).color(palette.text_secondary))
-            .on_hover_text("Camera speed");
+            .on_hover_text(tr("Camera speed"));
         let mut speed = self.viewport.camera_speed();
         let drag = ui
             .add(
@@ -458,10 +474,10 @@ impl EditorApp {
                     .max_decimals(1)
                     .suffix(" units/s"),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "How fast the camera flies, in units a second. Drag or type; Shift+wheel in \
                  the viewport changes it too.",
-            );
+            ));
         if drag.changed() {
             self.viewport.set_camera_speed(speed);
         }
@@ -471,9 +487,10 @@ impl EditorApp {
 
         // Move snapping, the Snapping group's Move.
         let step = self.snap.move_step;
-        let tip = format!(
+        let tip = tr_args(
             "Grid snap: move and scale in steps of {step} units (the Create tab's Snapping \
-             sets the step)."
+             sets the step).",
+            &[("step", &step)],
         );
         if crate::widgets::icon_button(ui, icons::GRID_FOUR, &tip, self.snap.move_on).clicked() {
             self.snap.move_on = !self.snap.move_on;
@@ -485,7 +502,7 @@ impl EditorApp {
         let shaded = crate::widgets::icon_button(
             ui,
             icons::CUBE,
-            "Shaded: the scene as the game draws it",
+            tr("Shaded: the scene as the game draws it"),
             self.view_mode == ViewMode::Lit,
         );
         if shaded.clicked() {
@@ -494,7 +511,7 @@ impl EditorApp {
         let lines = crate::widgets::icon_button(
             ui,
             icons::CUBE_TRANSPARENT,
-            "Wireframe: every triangle's edges",
+            tr("Wireframe: every triangle's edges"),
             self.view_mode == wireframe,
         );
         if lines.clicked() {
@@ -508,7 +525,13 @@ impl EditorApp {
 
         // How fast it draws.
         let calls = draw_calls.map_or("–".to_owned(), |calls| calls.to_string());
-        let text = format!("{}  ·  {calls} draws", self.viewport_bar_state.fps_text());
+        let text = tr_args(
+            "{fps_text}  ·  {calls} draws",
+            &[
+                ("fps_text", &self.viewport_bar_state.fps_text()),
+                ("calls", &calls),
+            ],
+        );
         ui.label(
             egui::RichText::new(text)
                 .size(theme::type_scale::SMALL)
