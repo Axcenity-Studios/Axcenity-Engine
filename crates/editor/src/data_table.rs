@@ -15,6 +15,7 @@
 //! the app ([`DataTableStudio::take_changed`]), which gives it to the
 //! shared `Assets`, so a game in Play reads it at its next call.
 
+use axcenity_locale::{tr, tr_args, tr_key};
 use std::cmp::Ordering;
 use std::path::Path;
 
@@ -93,7 +94,7 @@ impl TableEdit {
             TableEdit::DuplicateRow(key) => table
                 .duplicate_row(key)
                 .map(|_| ())
-                .ok_or_else(|| format!("there's no row `{key}`")),
+                .ok_or_else(|| tr_args("there's no row `{key}`", &[("key", &key)])),
             TableEdit::RemoveRow(key) => {
                 table.remove_row(key);
                 Ok(())
@@ -140,16 +141,16 @@ pub enum TableAction {
 
 /// The kinds of column the Add column menu offers, in order.
 const COLUMN_KINDS: [&str; 10] = [
-    "Number",
-    "Integer",
-    "String",
-    "Boolean",
+    tr_key("Number"),
+    tr_key("Integer"),
+    tr_key("String"),
+    tr_key("Boolean"),
     "Vector3",
-    "Color",
-    "Enum",
-    "Asset path",
-    "Row of a table",
-    "Condition",
+    tr_key("Color"),
+    tr_key("Enum"),
+    tr_key("Asset path"),
+    tr_key("Row of a table"),
+    tr_key("Condition"),
 ];
 
 /// The Add column menu's fields.
@@ -180,7 +181,7 @@ impl NewColumn {
                     .filter(|option| !option.is_empty())
                     .collect();
                 if options.is_empty() {
-                    return Err("an enum needs options, such as `Melee, Ranged`".to_owned());
+                    return Err(tr("an enum needs options, such as `Melee, Ranged`").to_owned());
                 }
                 ColumnType::Enum { options }
             }
@@ -190,7 +191,7 @@ impl NewColumn {
             8 => {
                 let table = self.table.trim();
                 if table.is_empty() {
-                    return Err("pick the table its rows come from".to_owned());
+                    return Err(tr("pick the table its rows come from").to_owned());
                 }
                 ColumnType::Reference {
                     table: table.to_owned(),
@@ -377,13 +378,13 @@ impl DataTableStudio {
     /// Makes `edit` to the shown table, as one undo step (a cell's change
     /// joins the step before while that cell is still being changed).
     pub fn edit(&mut self, edit: TableEdit) -> Result<(), String> {
-        let path = self.current.clone().ok_or("no table is shown")?;
+        let path = self.current.clone().ok_or(tr("no table is shown"))?;
         let cell = match &edit {
             TableEdit::SetCell { row, column, .. } => Some((row.clone(), column.clone())),
             _ => None,
         };
         let same_step = cell.is_some() && cell == self.open_cell;
-        let doc = self.document_mut(&path).ok_or("no table is shown")?;
+        let doc = self.document_mut(&path).ok_or(tr("no table is shown"))?;
         let mut table = doc.table.clone();
         edit.apply(&mut table)?;
         if table == doc.table {
@@ -523,8 +524,8 @@ impl DataTableStudio {
                 self.grid(ui, scene, &table, &mut edits);
                 if scene.editable
                     && ui
-                        .button(theme::with_icon(icons::PLUS, "Add row"))
-                        .on_hover_text("Adds a row of default values at the end")
+                        .button(theme::with_icon(icons::PLUS, tr("Add row")))
+                        .on_hover_text(tr("Adds a row of default values at the end"))
                         .clicked()
                 {
                     edits.push(TableEdit::AddRow);
@@ -546,7 +547,7 @@ impl DataTableStudio {
                 .current
                 .as_deref()
                 .and_then(data_table_name)
-                .unwrap_or("No table")
+                .unwrap_or(tr("No table"))
                 .to_owned();
             let mut tables: Vec<&str> = scene.files.iter().map(String::as_str).collect();
             tables.extend(self.new_paths());
@@ -556,7 +557,7 @@ impl DataTableStudio {
                 .selected_text(theme::with_icon(icons::TABLE, &shown))
                 .show_ui(ui, |ui| {
                     if tables.is_empty() {
-                        ui.weak("The project has no data tables yet.");
+                        ui.weak(tr("The project has no data tables yet."));
                     }
                     for path in tables {
                         let current = self.current.as_deref() == Some(path);
@@ -574,37 +575,37 @@ impl DataTableStudio {
             ui.add_enabled_ui(scene.editable, |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.new_table)
-                        .hint_text("weapons")
+                        .hint_text(tr("weapons"))
                         .desired_width(90.0),
                 );
                 let kind_label = self
                     .new_kind
                     .and_then(table_kind)
-                    .map_or("Plain", |kind| kind.label);
+                    .map_or(tr("Plain"), |kind| kind.label);
                 // A combo box wraps as one piece, so make room for it.
                 responsive::room_for(ui, 110.0);
                 egui::ComboBox::from_id_salt("new table kind")
                     .selected_text(kind_label)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.new_kind, None, "Plain")
-                            .on_hover_text("Any columns and rows.");
+                        ui.selectable_value(&mut self.new_kind, None, tr("Plain"))
+                            .on_hover_text(tr("Any columns and rows."));
                         for kind in TABLE_KINDS {
                             ui.selectable_value(&mut self.new_kind, Some(kind.name), kind.label)
                                 .on_hover_text(kind.description);
                         }
                     })
                     .response
-                    .on_hover_text("The kind of table New table makes");
+                    .on_hover_text(tr("The kind of table New table makes"));
                 let name = self.new_table.trim();
                 let new = ui
                     .add_enabled(
                         valid_table_name(name),
-                        egui::Button::new(theme::with_icon(icons::PLUS, "New table")),
+                        egui::Button::new(theme::with_icon(icons::PLUS, tr("New table"))),
                     )
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Makes assets/data/<name>.data.json; scripts read it with \
                          DataService:GetTable(\"<name>\")",
-                    );
+                    ));
                 if new.clicked() {
                     actions.push(TableAction::New {
                         name: name.to_owned(),
@@ -622,16 +623,16 @@ impl DataTableStudio {
             ui.label(theme::with_icon(icons::MAGNIFYING_GLASS, ""));
             ui.add(
                 egui::TextEdit::singleline(&mut self.search)
-                    .hint_text("Search")
+                    .hint_text(tr("Search"))
                     .desired_width(110.0),
             );
             responsive::room_for(ui, 260.0);
             ui.label(theme::with_icon(icons::FUNNEL, ""));
             egui::ComboBox::from_id_salt("data table filter")
-                .selected_text(self.filter_column.as_deref().unwrap_or("Any column"))
+                .selected_text(self.filter_column.as_deref().unwrap_or(tr("Any column")))
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(self.filter_column.is_none(), "Any column")
+                        .selectable_label(self.filter_column.is_none(), tr("Any column"))
                         .clicked()
                     {
                         self.filter_column = None;
@@ -646,7 +647,7 @@ impl DataTableStudio {
             if self.filter_column.is_some() {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.filter_text)
-                        .hint_text("has…")
+                        .hint_text(tr("has…"))
                         .desired_width(80.0),
                 );
             }
@@ -666,7 +667,7 @@ impl DataTableStudio {
             .spacing([10.0, 4.0])
             .show(ui, |ui| {
                 // The header: Key, each column, then Add column.
-                self.sort_header(ui, None, "Key", "Each row's unique key");
+                self.sort_header(ui, None, "Key", tr("Each row's unique key"));
                 for (index, column) in table.columns.iter().enumerate() {
                     ui.horizontal(|ui| {
                         self.sort_header(
@@ -705,14 +706,14 @@ impl DataTableStudio {
                         ui.horizontal(|ui| {
                             if ui
                                 .small_button(icons::COPY)
-                                .on_hover_text("Duplicate this row")
+                                .on_hover_text(tr("Duplicate this row"))
                                 .clicked()
                             {
                                 edits.push(TableEdit::DuplicateRow(row.key.clone()));
                             }
                             if ui
                                 .small_button(icons::TRASH)
-                                .on_hover_text("Remove this row")
+                                .on_hover_text(tr("Remove this row"))
                                 .clicked()
                             {
                                 edits.push(TableEdit::RemoveRow(row.key.clone()));
@@ -723,7 +724,7 @@ impl DataTableStudio {
                 }
             });
         if table.rows.is_empty() {
-            ui.weak("No rows yet.");
+            ui.weak(tr("No rows yet."));
         }
     }
 
@@ -744,7 +745,10 @@ impl DataTableStudio {
         let text = egui::RichText::new(format!("{name} {arrow}")).strong();
         let clicked = ui
             .add(egui::Button::new(text).frame(false))
-            .on_hover_text(format!("{hover}. Click to sort by it."))
+            .on_hover_text(tr_args(
+                "{hover}. Click to sort by it.",
+                &[("hover", &hover)],
+            ))
             .clicked();
         if clicked {
             self.sort = match self.sort.take() {
@@ -771,7 +775,7 @@ impl DataTableStudio {
             {
                 self.column_name = name.clone();
             }
-            if ui.button("Rename").clicked() {
+            if ui.button(tr("Rename")).clicked() {
                 edits.push(TableEdit::RenameColumn {
                     old: name.clone(),
                     new: self.column_name.clone(),
@@ -782,7 +786,7 @@ impl DataTableStudio {
             if ui
                 .add_enabled(
                     index > 0,
-                    egui::Button::new(theme::with_icon(icons::ARROW_LEFT, "Move left")),
+                    egui::Button::new(theme::with_icon(icons::ARROW_LEFT, tr("Move left"))),
                 )
                 .clicked()
             {
@@ -795,7 +799,7 @@ impl DataTableStudio {
             if ui
                 .add_enabled(
                     index + 1 < table.columns.len(),
-                    egui::Button::new(theme::with_icon(icons::ARROW_RIGHT, "Move right")),
+                    egui::Button::new(theme::with_icon(icons::ARROW_RIGHT, tr("Move right"))),
                 )
                 .clicked()
             {
@@ -806,7 +810,7 @@ impl DataTableStudio {
                 ui.close();
             }
             if ui
-                .button(theme::with_icon(icons::TRASH, "Remove column"))
+                .button(theme::with_icon(icons::TRASH, tr("Remove column")))
                 .clicked()
             {
                 edits.push(TableEdit::RemoveColumn(name.clone()));
@@ -821,14 +825,14 @@ impl DataTableStudio {
         scene: &TableScene,
         edits: &mut Vec<TableEdit>,
     ) {
-        crate::widgets::menu_button(ui, Some(icons::PLUS), "Column", |ui| {
+        crate::widgets::menu_button(ui, Some(icons::PLUS), tr("Column"), |ui| {
             let new = &mut self.new_column;
-            ui.add(egui::TextEdit::singleline(&mut new.name).hint_text("Damage"));
+            ui.add(egui::TextEdit::singleline(&mut new.name).hint_text(tr("Damage")));
             egui::ComboBox::from_id_salt("new column type")
-                .selected_text(COLUMN_KINDS[new.kind])
+                .selected_text(tr(COLUMN_KINDS[new.kind]))
                 .show_ui(ui, |ui| {
                     for (index, kind) in COLUMN_KINDS.iter().enumerate() {
-                        ui.selectable_value(&mut new.kind, index, *kind);
+                        ui.selectable_value(&mut new.kind, index, tr(kind));
                     }
                 });
             match new.kind {
@@ -846,7 +850,7 @@ impl DataTableStudio {
                 }
                 8 => {
                     let shown = if new.table.is_empty() {
-                        "Pick a table"
+                        tr("Pick a table")
                     } else {
                         new.table.as_str()
                     };
@@ -861,7 +865,7 @@ impl DataTableStudio {
                 }
                 _ => {}
             }
-            if ui.button("Add column").clicked() {
+            if ui.button(tr("Add column")).clicked() {
                 match new.kind() {
                     Ok(kind) => {
                         edits.push(TableEdit::AddColumn {
@@ -1007,7 +1011,7 @@ fn cell_editor(
         (ColumnType::Asset { asset }, Cell::Text(path)) => {
             let mut chosen = path.clone();
             let shown = if path.is_empty() {
-                "None".to_owned()
+                tr("None").to_owned()
             } else {
                 path.rsplit('/').next().unwrap_or(path).to_owned()
             };
@@ -1021,7 +1025,7 @@ fn cell_editor(
                 .selected_text(text)
                 .width(CELL_WIDTH)
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut chosen, String::new(), "None");
+                    ui.selectable_value(&mut chosen, String::new(), tr("None"));
                     for file in scene
                         .project_files
                         .iter()
@@ -1032,7 +1036,7 @@ fn cell_editor(
                 })
                 .response
                 .on_hover_text(if missing {
-                    format!("`{path}` isn't in the project")
+                    tr_args("`{path}` isn't in the project", &[("path", &path)])
                 } else {
                     path.clone()
                 });
@@ -1043,7 +1047,7 @@ fn cell_editor(
             let mut chosen = key.clone();
             let missing = !key.is_empty() && !keys.contains(key);
             let text = match () {
-                _ if key.is_empty() => egui::RichText::new("None"),
+                _ if key.is_empty() => egui::RichText::new(tr("None")),
                 _ if missing => {
                     egui::RichText::new(format!("{} {key}", icons::WARNING)).color(palette.error)
                 }
@@ -1053,16 +1057,19 @@ fn cell_editor(
                 .selected_text(text)
                 .width(CELL_WIDTH)
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut chosen, String::new(), "None");
+                    ui.selectable_value(&mut chosen, String::new(), tr("None"));
                     for other in &keys {
                         ui.selectable_value(&mut chosen, other.clone(), other);
                     }
                 })
                 .response
                 .on_hover_text(if missing {
-                    format!("`{table}` has no row `{key}`")
+                    tr_args(
+                        "`{table}` has no row `{key}`",
+                        &[("table", &table), ("key", &key)],
+                    )
                 } else {
-                    format!("A row of `{table}`")
+                    tr_args("A row of `{table}`", &[("table", &table)])
                 });
             (chosen != *key).then_some(Cell::Text(chosen))
         }
@@ -1081,7 +1088,7 @@ fn cell_editor(
             let changed = response.changed();
             match error {
                 Some(why) => response.on_hover_text(format!("{} {why}", icons::WARNING)),
-                None => response.on_hover_text("A condition, as JSON"),
+                None => response.on_hover_text(tr("A condition, as JSON")),
             };
             changed.then_some(Cell::Text(text))
         }
@@ -1108,15 +1115,15 @@ fn kind_notes(ui: &mut egui::Ui, table: &DataTable) {
     responsive::toolbar(ui, |ui| {
         if let Some(kind) = kind {
             let label = table_kind(kind).map_or(kind, |kind| kind.label);
-            let shown = ui.weak(format!("Kind: {label}"));
+            let shown = ui.weak(tr_args("Kind: {label}", &[("label", &label)]));
             if let Some(kind) = table_kind(kind) {
                 shown.on_hover_text(kind.description);
             }
         }
         if !problems.is_empty() {
             let text = match problems.len() {
-                1 => "1 problem".to_owned(),
-                n => format!("{n} problems"),
+                1 => tr("1 problem").to_owned(),
+                n => tr_args("{n} problems", &[("n", &n)]),
             };
             let list: Vec<String> = problems.iter().map(describe_problem).collect();
             ui.colored_label(palette.error, theme::with_icon(icons::WARNING, &text))
@@ -1129,7 +1136,10 @@ fn kind_notes(ui: &mut egui::Ui, table: &DataTable) {
 fn describe_problem(problem: &table_kinds::TableProblem) -> String {
     match (&problem.row, &problem.column) {
         (Some(row), Some(column)) => format!("{row} / {column}: {}", problem.message),
-        (None, Some(column)) => format!("Column {column}: {}", problem.message),
+        (None, Some(column)) => tr_args(
+            "Column {column}: {message}",
+            &[("column", &column), ("message", &problem.message)],
+        ),
         _ => problem.message.clone(),
     }
 }

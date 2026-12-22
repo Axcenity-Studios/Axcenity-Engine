@@ -7,6 +7,7 @@
 //! on. Importing writes a clip file per row and, if asked, a state machine
 //! with a state per clip, for an Animator in the new MeshPart.
 
+use axcenity_locale::{tr, tr_args};
 use std::path::Path;
 
 use axcenity_anim::files::{self, ClipFile};
@@ -214,7 +215,7 @@ impl AnimationImport {
         for (index, clip) in self.clips.iter().enumerate() {
             let name = files::file_safe(&clip.name);
             if clip.name.trim().is_empty() {
-                return Some("Every clip needs a name.".to_owned());
+                return Some(tr("Every clip needs a name.").to_owned());
             }
             if clip.end <= clip.start {
                 return Some(format!(
@@ -226,7 +227,10 @@ impl AnimationImport {
                 .iter()
                 .any(|other| files::file_safe(&other.name).eq_ignore_ascii_case(&name))
             {
-                return Some(format!("Two clips are called `{name}`."));
+                return Some(tr_args(
+                    "Two clips are called `{name}`.",
+                    &[("name", &name)],
+                ));
             }
         }
         None
@@ -285,12 +289,12 @@ impl AnimationImport {
             });
         }
         if self.takes.is_empty() {
-            ui.weak("This file has a skeleton but no takes. Clips from another file for the same skeleton can play on it.");
+            ui.weak(tr("This file has a skeleton but no takes. Clips from another file for the same skeleton can play on it."));
             return;
         }
         ui.add_space(4.0);
-        ui.label(egui::RichText::new("Takes in the file").strong());
-        ui.weak("The animation timelines the file was exported with.");
+        ui.label(egui::RichText::new(tr("Takes in the file")).strong());
+        ui.weak(tr("The animation timelines the file was exported with."));
         for take in &self.takes {
             ui.weak(format!(
                 "   {} {} · {} frames at {} fps ({:.2} s), moves {} {}",
@@ -304,16 +308,19 @@ impl AnimationImport {
             ));
         }
         ui.add_space(6.0);
-        ui.label(egui::RichText::new("Clips to make").strong());
-        ui.weak(
+        ui.label(egui::RichText::new(tr("Clips to make")).strong());
+        ui.weak(tr(
             "Each clip is a named part of a take, saved as its own file. If one take holds \
              several moves, Split it and name the parts (Idle, Walk, Jump). Press ▶ to watch \
              a clip in the preview.",
-        );
+        ));
         ui.add_space(2.0);
         self.clips_table(ui, previewing);
         ui.horizontal(|ui| {
-            if ui.button(format!("{} Add clip", icons::PLUS)).clicked() {
+            if ui
+                .button(format!("{} {}", icons::PLUS, tr("Add clip")))
+                .clicked()
+            {
                 let take = self.split_take.min(self.takes.len() - 1);
                 let name = self.free_name("Clip");
                 self.clips.push(ClipRow {
@@ -325,7 +332,7 @@ impl AnimationImport {
                 });
             }
             ui.separator();
-            ui.label("Split");
+            ui.label(tr("Split"));
             let selected = self
                 .takes
                 .get(self.split_take)
@@ -338,11 +345,11 @@ impl AnimationImport {
                         ui.selectable_value(&mut self.split_take, index, &take.name);
                     }
                 });
-            ui.label("into");
+            ui.label(tr("into"));
             ui.add(egui::DragValue::new(&mut self.split_parts).range(1..=50));
             if ui
-                .button("Split")
-                .on_hover_text("Replace that take's clips with this many equal parts")
+                .button(tr("Split"))
+                .on_hover_text(tr("Replace that take's clips with this many equal parts"))
                 .clicked()
             {
                 self.split(self.split_take, self.split_parts);
@@ -355,12 +362,12 @@ impl AnimationImport {
             ui.add_space(4.0);
             ui.checkbox(
                 &mut self.add_animator,
-                "Add an Animator so it can play these",
+                tr("Add an Animator so it can play these"),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Puts an Animator in the new MeshPart with an Animation per clip, and a \
                      state machine with a state per clip (Idle, if there is one, plays first).",
-            );
+            ));
         }
     }
 
@@ -376,7 +383,16 @@ impl AnimationImport {
                     .spacing([8.0, 4.0])
                     .striped(true)
                     .show(ui, |ui| {
-                        for heading in ["", "Name", "Take", "Start", "End", "Loop", "Length", ""] {
+                        for heading in [
+                            "",
+                            tr("Name"),
+                            tr("Take"),
+                            tr("Start"),
+                            tr("End"),
+                            tr("Loop"),
+                            tr("Length"),
+                            "",
+                        ] {
                             ui.weak(heading);
                         }
                         ui.end_row();
@@ -384,7 +400,7 @@ impl AnimationImport {
                             let shown = *previewing == index;
                             if ui
                                 .selectable_label(shown, icons::PLAY)
-                                .on_hover_text("Play this clip in the preview")
+                                .on_hover_text(tr("Play this clip in the preview"))
                                 .clicked()
                             {
                                 *previewing = index;
@@ -432,12 +448,21 @@ impl AnimationImport {
                             if events.is_empty() {
                                 ui.weak(format!("{seconds:.2} s"));
                             } else {
-                                ui.weak(format!("{seconds:.2} s, {} events", events.len()))
-                                    .on_hover_text(format!("From the file: {}", events.join(", ")));
+                                ui.weak(tr_args(
+                                    "{seconds} s, {count} events",
+                                    &[
+                                        ("seconds", &format!("{seconds:.2}")),
+                                        ("count", &events.len()),
+                                    ],
+                                ))
+                                .on_hover_text(tr_args(
+                                    "From the file: {events}",
+                                    &[("events", &(events.join(", ")))],
+                                ));
                             }
                             if ui
                                 .small_button(icons::X)
-                                .on_hover_text("Don't make this clip")
+                                .on_hover_text(tr("Don't make this clip"))
                                 .clicked()
                             {
                                 remove = Some(index);

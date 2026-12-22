@@ -12,6 +12,9 @@ pub use axcenity_render_types::{
     TextureQuality,
 };
 pub use axcenity_render_types::{
+    DEFAULT_UPSCALE_SHARPNESS, UPSCALE_SHARPNESS_RANGE, Upscaler, UpscalingMode, texture_mip_bias,
+};
+pub use axcenity_render_types::{
     DynamicResolution, FrameReading, ResolutionSteer, SCALE_STEP, Steering, TARGET_FPS_RANGE,
 };
 pub use axcenity_render_types::{MESH_BUDGET_SHARE, texture_budget_for, whole_gib};

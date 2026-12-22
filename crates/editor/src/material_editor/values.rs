@@ -3,6 +3,7 @@
 //! Toon, Outline and Water sections.
 
 use super::*;
+use axcenity_locale::{tr, tr_args};
 
 /// The values of `file` (the material at `path`), each beside its base's
 /// (`chain`), adding a [`Change`] for each one edited.
@@ -18,15 +19,18 @@ pub(super) fn values(
     let base = inherited_file.resolve();
     let palette = theme::palette(ui.ctx());
 
-    widgets::section_label(ui, "Base");
+    widgets::section_label(ui, tr("Base"));
     responsive::form(ui, "material base", |ui| {
-        ui.label("Builds on");
+        ui.label(tr("Builds on"));
         let shown = file.base.as_deref().filter(|base| !base.is_empty());
         egui::ComboBox::from_id_salt("material base")
-            .selected_text(shown.map_or("Nothing".to_owned(), short_name))
+            .selected_text(shown.map_or(tr("Nothing").to_owned(), short_name))
             .width(ui.available_width().min(220.0) - 24.0)
             .show_ui(ui, |ui| {
-                if ui.selectable_label(shown.is_none(), "Nothing").clicked() {
+                if ui
+                    .selectable_label(shown.is_none(), tr("Nothing"))
+                    .clicked()
+                {
                     changes.push(("base", Box::new(|file| file.base = None)));
                 }
                 for other in scene.files.iter().filter(|other| *other != path) {
@@ -44,38 +48,46 @@ pub(super) fn values(
     let mut names = vec![short_name(path)];
     match (chain, file.base.as_deref().filter(|base| !base.is_empty())) {
         (Some(chain), _) => names.extend(chain.files.iter().map(|file| short_name(file))),
-        (None, Some(base)) => names.push(format!("{} (can't be read)", short_name(base))),
+        (None, Some(base)) => names.push(tr_args(
+            "{name} (can't be read)",
+            &[("name", &short_name(base))],
+        )),
         (None, None) => {}
     }
     ui.label(
-        egui::RichText::new(format!("{} → default", names.join(" → ")))
-            .color(palette.text_secondary),
+        egui::RichText::new(tr_args(
+            "{names} → default",
+            &[("names", &(names.join(" → ")))],
+        ))
+        .color(palette.text_secondary),
     )
-    .on_hover_text("Each value this material leaves out comes from the next one along.");
+    .on_hover_text(tr(
+        "Each value this material leaves out comes from the next one along.",
+    ));
     let unread = file.base.as_deref().is_some_and(|base| !base.is_empty()) && chain.is_none();
     if unread || chain.is_some_and(|chain| chain.broken) {
         ui.colored_label(
             palette.warning,
-            "A base is missing or leads back around: the default material stands in for it.",
+            tr("A base is missing or leads back around: the default material stands in for it."),
         );
     }
 
     ui.add_space(6.0);
-    widgets::section_label(ui, "Presets");
+    widgets::section_label(ui, tr("Presets"));
     responsive::toolbar(ui, |ui| {
         for preset in PRESETS {
-            if ui.button(preset.name).clicked() {
+            if ui.button(tr(preset.name)).clicked() {
                 changes.push(("preset", Box::new(move |file| preset.apply(file))));
             }
         }
     });
 
     ui.add_space(6.0);
-    widgets::section_label(ui, "Surface");
+    widgets::section_label(ui, tr("Surface"));
     responsive::form(ui, "material surface", |ui| {
         color_row(
             ui,
-            "Color",
+            tr("Color"),
             file.color,
             base.color,
             "color",
@@ -86,7 +98,7 @@ pub(super) fn values(
         );
         number_row(
             ui,
-            ("Metalness", "metalness"),
+            (tr("Metalness"), "metalness"),
             (file.metalness, base.metalness),
             0.0..=1.0,
             changes,
@@ -94,7 +106,7 @@ pub(super) fn values(
         );
         number_row(
             ui,
-            ("Roughness", "roughness"),
+            (tr("Roughness"), "roughness"),
             (file.roughness, base.roughness),
             0.0..=1.0,
             changes,
@@ -102,7 +114,7 @@ pub(super) fn values(
         );
         number_row(
             ui,
-            ("Opacity", "opacity"),
+            (tr("Opacity"), "opacity"),
             (file.opacity, base.opacity),
             0.0..=1.0,
             changes,
@@ -110,7 +122,7 @@ pub(super) fn values(
         );
         number_row(
             ui,
-            ("Cut out below", "alpha cutoff"),
+            (tr("Cut out below"), "alpha cutoff"),
             (file.alpha_cutoff, base.alpha_cutoff),
             0.0..=1.0,
             changes,
@@ -118,7 +130,7 @@ pub(super) fn values(
         );
         number_row(
             ui,
-            ("Clear coat", "clear coat"),
+            (tr("Clear coat"), "clear coat"),
             (file.clear_coat, base.clear_coat),
             0.0..=1.0,
             changes,
@@ -126,7 +138,7 @@ pub(super) fn values(
         );
         number_row(
             ui,
-            ("Coat roughness", "clear coat roughness"),
+            (tr("Coat roughness"), "clear coat roughness"),
             (file.clear_coat_roughness, base.clear_coat_roughness),
             0.0..=1.0,
             changes,
@@ -134,7 +146,7 @@ pub(super) fn values(
         );
         color_row(
             ui,
-            "Glow color",
+            tr("Glow color"),
             file.emissive_color,
             base.emissive_color,
             "emissive color",
@@ -143,14 +155,14 @@ pub(super) fn values(
         );
         number_row(
             ui,
-            ("Glow strength", "emissive strength"),
+            (tr("Glow strength"), "emissive strength"),
             (file.emissive_strength, base.emissive_strength),
             0.0..=20.0,
             changes,
             |file, value| file.emissive_strength = value,
         );
-        let label = value_label(ui, "Double-sided", file.double_sided.is_some());
-        label.on_hover_text("Both sides of each face are drawn and lit.");
+        let label = value_label(ui, tr("Double-sided"), file.double_sided.is_some());
+        label.on_hover_text(tr("Both sides of each face are drawn and lit."));
         ui.horizontal(|ui| {
             let mut on = file.double_sided.unwrap_or(base.double_sided);
             if ui.checkbox(&mut on, "").changed() {
@@ -172,7 +184,7 @@ pub(super) fn values(
         ui.end_row();
         number_row(
             ui,
-            ("Sway", "sway"),
+            (tr("Sway"), "sway"),
             (file.sway, base.sway),
             0.0..=2.0,
             changes,
@@ -180,14 +192,14 @@ pub(super) fn values(
         );
         pair_row(
             ui,
-            ("Tiling", "tiling"),
+            (tr("Tiling"), "tiling"),
             (file.tiling, base.tiling),
             changes,
             |file, value| file.tiling = value,
         );
         pair_row(
             ui,
-            ("Offset", "offset"),
+            (tr("Offset"), "offset"),
             (file.offset, base.offset),
             changes,
             |file, value| file.offset = value,
@@ -204,12 +216,12 @@ pub(super) fn values(
     graph::parameter_rows(ui, scene, path, file, chain, changes);
 
     ui.add_space(6.0);
-    widgets::section_label(ui, "Maps");
+    widgets::section_label(ui, tr("Maps"));
     // A graph's textures are its other maps.
     let graph = file.graph.is_some();
     if graph {
         ui.label(
-            egui::RichText::new("Its other maps are the images its graph reads.")
+            egui::RichText::new(tr("Its other maps are the images its graph reads."))
                 .color(palette.text_secondary),
         );
     }
@@ -246,9 +258,9 @@ pub(super) fn value_label(ui: &mut egui::Ui, name: &str, set: bool) -> egui::Res
     let label = ui.label(egui::RichText::new(name).color(palette.text_secondary));
     if set {
         widgets::changed_bar(ui, label.rect);
-        label.on_hover_text("Set by this material; ↺ leaves it to the base")
+        label.on_hover_text(tr("Set by this material; ↺ leaves it to the base"))
     } else {
-        label.on_hover_text("From its base (or the default material)")
+        label.on_hover_text(tr("From its base (or the default material)"))
     }
 }
 
@@ -265,7 +277,7 @@ pub(super) fn reset_button(
         && widgets::icon_button(
             ui,
             icons::ARROW_COUNTER_CLOCKWISE,
-            "Reset to the base",
+            tr("Reset to the base"),
             false,
         )
         .clicked()
@@ -374,13 +386,13 @@ pub(super) fn shading_rows(
     changes: &mut Vec<Change>,
 ) {
     ui.add_space(6.0);
-    widgets::section_label(ui, "Shading");
+    widgets::section_label(ui, tr("Shading"));
     let shading = file.shading.unwrap_or(base.shading);
     responsive::form(ui, "material shading", |ui| {
-        value_label(ui, "Shading", file.shading.is_some()).on_hover_text(
+        value_label(ui, tr("Shading"), file.shading.is_some()).on_hover_text(tr(
             "Standard is physically based. Unlit shows its color whatever the light. Toon \
              lights it in flat bands, with a rim light and a sharp highlight.",
-        );
+        ));
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("material shading")
                 .selected_text(shading_name(shading))
@@ -408,8 +420,8 @@ pub(super) fn shading_rows(
         // Each value this file leaves out shows its base's (or the default).
         let below = &base.toon;
         let own = file.toon.clone().unwrap_or_default();
-        value_label(ui, "Bands", own.steps.is_some())
-            .on_hover_text("How many bands of light from dark to fully lit.");
+        value_label(ui, tr("Bands"), own.steps.is_some())
+            .on_hover_text(tr("How many bands of light from dark to fully lit."));
         ui.horizontal(|ui| {
             let mut steps = own.steps.unwrap_or(below.steps);
             if ui.add(egui::Slider::new(&mut steps, 1..=8)).changed() {
@@ -423,10 +435,10 @@ pub(super) fn shading_rows(
             });
         });
         ui.end_row();
-        value_label(ui, "Ramp", own.ramp.is_some()).on_hover_text(
+        value_label(ui, tr("Ramp"), own.ramp.is_some()).on_hover_text(tr(
             "An image whose colors, left to right, are the light from none to full, in place \
              of the bands.",
-        );
+        ));
         ui.horizontal(|ui| {
             let image = own
                 .ramp
@@ -434,7 +446,7 @@ pub(super) fn shading_rows(
                 .or_else(|| below.ramp.clone())
                 .unwrap_or_default();
             let text = if image.is_empty() {
-                "None".to_owned()
+                tr("None").to_owned()
             } else {
                 image.rsplit('/').next().unwrap_or(&image).to_owned()
             };
@@ -446,7 +458,7 @@ pub(super) fn shading_rows(
                         std::iter::once("").chain(scene.images.iter().map(String::as_str))
                     {
                         let name = if candidate.is_empty() {
-                            "None"
+                            tr("None")
                         } else {
                             candidate
                         };
@@ -475,21 +487,21 @@ pub(super) fn shading_rows(
             );
         };
         row(
-            "Softness",
+            tr("Softness"),
             "toon softness",
             (own.softness, below.softness),
             0.0..=1.0,
             |toon, value| toon.softness = value,
         );
         row(
-            "Rim light",
+            tr("Rim light"),
             "toon rim",
             (own.rim, below.rim),
             0.0..=2.0,
             |toon, value| toon.rim = value,
         );
         row(
-            "Highlight",
+            tr("Highlight"),
             "toon highlight",
             (own.highlight, below.highlight),
             0.0..=1.0,
@@ -500,9 +512,9 @@ pub(super) fn shading_rows(
 
 pub(super) fn shading_name(shading: Shading) -> &'static str {
     match shading {
-        Shading::Standard => "Standard",
-        Shading::Unlit => "Unlit",
-        Shading::Toon => "Toon",
+        Shading::Standard => tr("Standard"),
+        Shading::Unlit => tr("Unlit"),
+        Shading::Toon => tr("Toon"),
     }
 }
 
@@ -524,7 +536,7 @@ pub(super) fn outline_rows(
     changes: &mut Vec<Change>,
 ) {
     ui.add_space(6.0);
-    widgets::section_label(ui, "Outline");
+    widgets::section_label(ui, tr("Outline"));
     let below = base.outline.unwrap_or(StandardOutline {
         width: 0.0,
         ..StandardOutline::default()
@@ -542,7 +554,7 @@ pub(super) fn outline_rows(
     responsive::form(ui, "material outline", |ui| {
         number_row(
             ui,
-            ("Width", "outline width"),
+            (tr("Width"), "outline width"),
             (own.width, width),
             0.0..=10.0,
             changes,
@@ -551,7 +563,7 @@ pub(super) fn outline_rows(
         if width > 0.0 {
             color_row(
                 ui,
-                "Color",
+                tr("Color"),
                 own.color,
                 below.color,
                 "outline color",
@@ -576,14 +588,14 @@ pub(super) fn water_rows(
     changes: &mut Vec<Change>,
 ) {
     ui.add_space(6.0);
-    widgets::section_label(ui, "Water");
+    widgets::section_label(ui, tr("Water"));
     let own = file.water.clone();
     responsive::form(ui, "material water", |ui| {
-        let label = value_label(ui, "Water", own.is_some());
-        label.on_hover_text(
+        let label = value_label(ui, tr("Water"), own.is_some());
+        label.on_hover_text(tr(
             "Draws a part with this material as water: its box's top, with waves, what's \
              under seen through it, reflections and foam.",
-        );
+        ));
         ui.horizontal(|ui| {
             let mut on = own.is_some() || base.is_some();
             if ui.checkbox(&mut on, "").changed() {
@@ -605,7 +617,7 @@ pub(super) fn water_rows(
         let own = own.unwrap_or_default();
         color_row(
             ui,
-            "Deep color",
+            tr("Deep color"),
             own.deep_color,
             below.deep_color,
             "water deep color",
@@ -623,56 +635,56 @@ pub(super) fn water_rows(
             );
         };
         row(
-            "Clarity",
+            tr("Clarity"),
             "water clarity",
             (own.clarity, below.clarity),
             0.1..=50.0,
             |water, value| water.clarity = value,
         );
         row(
-            "Wave height",
+            tr("Wave height"),
             "water wave height",
             (own.wave_height, below.wave_height),
             0.0..=5.0,
             |water, value| water.wave_height = value,
         );
         row(
-            "Wave length",
+            tr("Wave length"),
             "water wave length",
             (own.wave_length, below.wave_length),
             1.0..=200.0,
             |water, value| water.wave_length = value,
         );
         row(
-            "Wave speed",
+            tr("Wave speed"),
             "water wave speed",
             (own.wave_speed, below.wave_speed),
             0.0..=4.0,
             |water, value| water.wave_speed = value,
         );
         row(
-            "Wave direction",
+            tr("Wave direction"),
             "water wave direction",
             (own.wave_direction, below.wave_direction),
             0.0..=360.0,
             |water, value| water.wave_direction = value,
         );
         row(
-            "Wave variety",
+            tr("Wave variety"),
             "water wave variety",
             (own.wave_variation, below.wave_variation),
             0.0..=1.0,
             |water, value| water.wave_variation = value,
         );
         row(
-            "Foam",
+            tr("Foam"),
             "water foam",
             (own.foam, below.foam),
             0.0..=4.0,
             |water, value| water.foam = value,
         );
         row(
-            "Refraction",
+            tr("Refraction"),
             "water refraction",
             (own.refraction, below.refraction),
             0.0..=2.0,
@@ -716,14 +728,14 @@ impl MapSlot {
 
     fn label(self) -> &'static str {
         match self {
-            MapSlot::Color => "Color map",
-            MapSlot::Normal => "Normal map",
-            MapSlot::Metalness => "Metalness map",
-            MapSlot::Roughness => "Roughness map",
-            MapSlot::Occlusion => "Occlusion map",
-            MapSlot::Emissive => "Glow map",
-            MapSlot::Opacity => "Opacity map",
-            MapSlot::Specular => "Specular map",
+            MapSlot::Color => tr("Color map"),
+            MapSlot::Normal => tr("Normal map"),
+            MapSlot::Metalness => tr("Metalness map"),
+            MapSlot::Roughness => tr("Roughness map"),
+            MapSlot::Occlusion => tr("Occlusion map"),
+            MapSlot::Emissive => tr("Glow map"),
+            MapSlot::Opacity => tr("Opacity map"),
+            MapSlot::Specular => tr("Specular map"),
         }
     }
 
@@ -822,7 +834,7 @@ pub(super) fn map_rows(
         ui.horizontal(|ui| {
             let image = shown.path.clone().unwrap_or_default();
             let text = if image.is_empty() {
-                "None".to_owned()
+                tr("None").to_owned()
             } else {
                 image.rsplit('/').next().unwrap_or(&image).to_owned()
             };
@@ -830,7 +842,7 @@ pub(super) fn map_rows(
                 .selected_text(text)
                 .width((ui.available_width() - 40.0).clamp(60.0, 180.0))
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(image.is_empty(), "None").clicked() {
+                    if ui.selectable_label(image.is_empty(), tr("None")).clicked() {
                         changes.push((
                             field,
                             change_map(slot, |map| map.path = Some(String::new())),
@@ -858,7 +870,7 @@ pub(super) fn map_rows(
             return;
         }
         if let Some(default) = slot.default_channel() {
-            ui.label("    Channel");
+            ui.label(format!("    {}", tr("Channel")));
             ui.horizontal(|ui| {
                 let before = shown.channel.unwrap_or(default);
                 let mut channel = before;
@@ -877,7 +889,7 @@ pub(super) fn map_rows(
                     ));
                 }
                 let mut invert = shown.invert.unwrap_or(false);
-                if ui.checkbox(&mut invert, "Inverted").changed() {
+                if ui.checkbox(&mut invert, tr("Inverted")).changed() {
                     changes.push((
                         field,
                         change_map(slot, move |map| map.invert = Some(invert)),
@@ -887,7 +899,7 @@ pub(super) fn map_rows(
             ui.end_row();
         }
         if slot.has_strength() {
-            ui.label("    Strength");
+            ui.label(format!("    {}", tr("Strength")));
             let mut strength = shown.strength.unwrap_or(1.0);
             if ui
                 .add(egui::Slider::new(&mut strength, 0.0..=2.0))
@@ -903,7 +915,10 @@ pub(super) fn map_rows(
         if slot == MapSlot::Normal {
             ui.label("    DirectX");
             let mut direct_x = shown.direct_x.unwrap_or(false);
-            if ui.checkbox(&mut direct_x, "Green points down").changed() {
+            if ui
+                .checkbox(&mut direct_x, tr("Green points down"))
+                .changed()
+            {
                 changes.push((
                     field,
                     change_map(slot, move |map| map.direct_x = Some(direct_x)),
@@ -916,9 +931,9 @@ pub(super) fn map_rows(
 
 pub(super) fn channel_name(channel: Channel) -> &'static str {
     match channel {
-        Channel::Red => "Red",
-        Channel::Green => "Green",
-        Channel::Blue => "Blue",
-        Channel::Alpha => "Alpha",
+        Channel::Red => tr("Red"),
+        Channel::Green => tr("Green"),
+        Channel::Blue => tr("Blue"),
+        Channel::Alpha => tr("Alpha"),
     }
 }

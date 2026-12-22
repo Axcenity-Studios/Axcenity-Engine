@@ -53,7 +53,7 @@ False turns bloom and tone mapping off, whatever Lighting asks for.
 UserGameSettings.RenderScale: number
 ```
 
-The scene's size as a fraction of the window's, from 0.5 to 2 (kept within that). The UI is always drawn at the window's size.
+The scene's size as a fraction of the window's, from 0.33 to 2 (kept within that; UpscalingMode names the usual ones). The UI is always drawn at the window's size.
 
 #### DynamicResolutionFrameRate
 
@@ -69,7 +69,7 @@ Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, bet
 UserGameSettings.DynamicResolutionMinScale: number
 ```
 
-The lowest render scale dynamic resolution may drop to, from 0.5 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.
+The lowest render scale dynamic resolution may drop to, from 0.35 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.
 
 #### DynamicResolutionMaxScale
 
@@ -77,7 +77,7 @@ The lowest render scale dynamic resolution may drop to, from 0.5 to 2 in steps o
 UserGameSettings.DynamicResolutionMaxScale: number
 ```
 
-The highest render scale dynamic resolution may rise to, from 0.5 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.
+The highest render scale dynamic resolution may rise to, from 0.35 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.
 
 #### TextureQuality
 
@@ -294,6 +294,30 @@ UserGameSettings.MotionBlur: EnumMotionBlur
 ```
 
 How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
+
+#### Upscaler
+
+```luau
+UserGameSettings.Upscaler: EnumUpscaler
+```
+
+How the scene is taken to the screen's size below 100% render scale: Automatic (Temporal with TAA, FSR1 otherwise), FSR1 (an edge-adaptive upscale and sharpen of the finished picture, the cheapest) or Temporal (TAA drawn at the screen's size, sharper; it makes anti-aliasing TAA). Automatic at every preset.
+
+#### UpscalingMode
+
+```luau
+UserGameSettings.UpscalingMode: EnumUpscalingMode
+```
+
+The render scale by name: Native (100%), Quality (67%), Balanced (59%), Performance (50%) or UltraPerformance (33%). Setting one sets RenderScale; any other scale reads as Custom, and setting Custom leaves the scale as it is. Nil goes back to the preset's scale.
+
+#### UpscaleSharpness
+
+```luau
+UserGameSettings.UpscaleSharpness: number
+```
+
+How much the upscale sharpens, 0 to 1 (1 the most). 0.9, FSR's default, at every preset. Nil goes back to it.
 
 #### DisplayMode
 

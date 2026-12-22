@@ -445,8 +445,12 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // anything branches, as WGSL requires.
     let low = textureSample(splat_low, splat_sampler, in.uv);
     let high = textureSample(splat_high, splat_sampler, in.uv);
-    let dpx = dpdx(in.world_position);
-    let dpy = dpdy(in.world_position);
+    // Below 100% render scale, the layers' mips are the output's pixels'
+    // (`mip_bias` in shader.wgsl): the rate across the screen shrinks by
+    // the bias.
+    let texel_scale = exp2(frame.noise.z);
+    let dpx = dpdx(in.world_position) * texel_scale;
+    let dpy = dpdy(in.world_position) * texel_scale;
     let grid = (in.world_position.xz - terrain.grid.xy) / max(terrain.grid.zw, vec2<f32>(0.001));
     let grid_width = fwidth(grid);
 

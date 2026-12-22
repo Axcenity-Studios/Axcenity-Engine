@@ -2600,7 +2600,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "RenderScale",
                 ty: "number",
-                doc: "The scene's size as a fraction of the window's, from 0.5 to 2 (kept within that). The UI is always drawn at the window's size.",
+                doc: "The scene's size as a fraction of the window's, from 0.33 to 2 (kept within that; UpscalingMode names the usual ones). The UI is always drawn at the window's size.",
             },
             Field {
                 name: "DynamicResolutionFrameRate",
@@ -2610,12 +2610,12 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "DynamicResolutionMinScale",
                 ty: "number",
-                doc: "The lowest render scale dynamic resolution may drop to, from 0.5 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.",
+                doc: "The lowest render scale dynamic resolution may drop to, from 0.35 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.",
             },
             Field {
                 name: "DynamicResolutionMaxScale",
                 ty: "number",
-                doc: "The highest render scale dynamic resolution may rise to, from 0.5 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.",
+                doc: "The highest render scale dynamic resolution may rise to, from 0.35 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.",
             },
             Field {
                 name: "TextureQuality",
@@ -2751,6 +2751,21 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "MotionBlur",
                 ty: "EnumMotionBlur",
                 doc: "How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.",
+            },
+            Field {
+                name: "Upscaler",
+                ty: "EnumUpscaler",
+                doc: "How the scene is taken to the screen's size below 100% render scale: Automatic (Temporal with TAA, FSR1 otherwise), FSR1 (an edge-adaptive upscale and sharpen of the finished picture, the cheapest) or Temporal (TAA drawn at the screen's size, sharper; it makes anti-aliasing TAA). Automatic at every preset.",
+            },
+            Field {
+                name: "UpscalingMode",
+                ty: "EnumUpscalingMode",
+                doc: "The render scale by name: Native (100%), Quality (67%), Balanced (59%), Performance (50%) or UltraPerformance (33%). Setting one sets RenderScale; any other scale reads as Custom, and setting Custom leaves the scale as it is. Nil goes back to the preset's scale.",
+            },
+            Field {
+                name: "UpscaleSharpness",
+                ty: "number",
+                doc: "How much the upscale sharpens, 0 to 1 (1 the most). 0.9, FSR's default, at every preset. Nil goes back to it.",
             },
             Field {
                 name: "DisplayMode",

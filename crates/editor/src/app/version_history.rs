@@ -3,6 +3,7 @@
 //! Checkpoint, restoring a file or the whole project, and Back Up Project.
 //! The versions themselves are `axcenity_project::versions`.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_project::{BackupSettings, Change, ChangedFile, Changes, Line, Version};
 
 use super::*;
@@ -95,20 +96,22 @@ impl EditorApp {
         let backup = axcenity_project::backup_settings(&folder);
         let mut asks = Vec::new();
         let mut open = self.version_history.open;
-        widgets::tool_window(icons::CLOCK_COUNTER_CLOCKWISE, "Version History")
+        widgets::tool_window(icons::CLOCK_COUNTER_CLOCKWISE, tr("Version History"))
             .size(egui::vec2(760.0, 520.0))
             .show(ctx, &mut open, |ui| {
-                ui.weak(
+                ui.weak(tr(
                     "Each save keeps the world, levels, scripts and styles. A checkpoint is \
                      a save with a message that's never dropped. Assets and the project \
                      settings aren't put back by a restore.",
-                );
+                ));
                 ui.add_space(6.0);
                 checkpoint_row(ui, &mut self.version_history, &palette, &mut asks);
                 backup_row(ui, &backup, &palette, &mut asks);
                 ui.separator();
                 if versions.is_empty() {
-                    ui.weak("No versions yet. Save the project to keep the first one.");
+                    ui.weak(tr(
+                        "No versions yet. Save the project to keep the first one.",
+                    ));
                     return;
                 }
                 let history = &mut self.version_history;
@@ -176,8 +179,8 @@ impl EditorApp {
                 )
             });
         let title = match &restore {
-            Restore::Project { .. } => "Restore the project?".to_owned(),
-            Restore::File { path, .. } => format!("Restore {path}?"),
+            Restore::Project { .. } => tr("Restore the project?").to_owned(),
+            Restore::File { path, .. } => tr_args("Restore {path}?", &[("path", &path)]),
         };
         let message = match &restore {
             Restore::Project { .. } => format!(
@@ -201,10 +204,10 @@ impl EditorApp {
                 items: Vec::new(),
             },
             &[
-                dialog::Button::new(icons::X, "Cancel", dialog::Kind::Plain),
+                dialog::Button::new(icons::X, tr("Cancel"), dialog::Kind::Plain),
                 dialog::Button::new(
                     icons::CLOCK_COUNTER_CLOCKWISE,
-                    "Restore",
+                    tr("Restore"),
                     dialog::Kind::Main,
                 ),
             ],
@@ -226,10 +229,10 @@ impl EditorApp {
             return;
         };
         if self.unsaved() {
-            self.output.warning(
+            self.output.warning(tr(
                 "Save or undo your changes before restoring, so nothing is lost that no \
                  version has.",
-            );
+            ));
             self.toasts.error("Save your changes before restoring.");
             return;
         }
@@ -241,14 +244,15 @@ impl EditorApp {
             Ok(()) => {
                 self.open(&folder);
                 let what = match restore {
-                    Restore::Project { .. } => "that version".to_owned(),
+                    Restore::Project { .. } => tr("that version").to_owned(),
                     Restore::File { path, .. } => path.clone(),
                 };
                 self.output.info(format!(
                     "Restored {what}. The files it replaced were kept as a pinned version \
                      named \"Before restore\"."
                 ));
-                self.toasts.success(format!("Restored {what}"));
+                self.toasts
+                    .success(tr_args("Restored {what}", &[("what", &what)]));
                 self.version_history.open = true;
                 self.version_history.selected = None;
                 self.version_history.refresh();
@@ -276,7 +280,8 @@ impl EditorApp {
                 self.output.info(format!(
                     "Saved the checkpoint \"{label}\". It's kept until unpinned."
                 ));
-                self.toasts.success(format!("Checkpoint \"{label}\""));
+                self.toasts
+                    .success(tr_args("Checkpoint \"{label}\"", &[("label", &label)]));
                 if self.version_history.open {
                     self.version_history.selected = Some(id);
                 }
@@ -303,7 +308,7 @@ impl EditorApp {
             Some(destination) if !choose => destination,
             _ => {
                 let Some(destination) = rfd::FileDialog::new()
-                    .set_title("Back up the project to")
+                    .set_title(tr("Back up the project to"))
                     .pick_folder()
                 else {
                     return;
@@ -320,7 +325,7 @@ impl EditorApp {
             Ok(zip) => {
                 self.output
                     .info(format!("Backed up the project to {}.", zip.display()));
-                self.toasts.success("Backed up the project");
+                self.toasts.success(tr("Backed up the project"));
             }
             Err(err) => {
                 self.output.error(format!(
@@ -343,7 +348,7 @@ fn checkpoint_row(
     crate::responsive::toolbar(ui, |ui| {
         let field = ui.add(
             egui::TextEdit::singleline(&mut history.message)
-                .hint_text("What's this checkpoint? (optional)")
+                .hint_text(tr("What's this checkpoint? (optional)"))
                 .desired_width(260.0),
         );
         if std::mem::take(&mut history.focus_message) {
@@ -354,13 +359,13 @@ fn checkpoint_row(
             .add(widgets::button(
                 widgets::Role::Primary,
                 Some(icons::PUSH_PIN),
-                "Save Checkpoint",
+                tr("Save Checkpoint"),
                 palette,
             ))
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Save, and keep this version however many saves follow. Ordinary saves \
                  keep only the newest 40.",
-            );
+            ));
         if button.clicked() || enter {
             asks.push(Ask::Checkpoint);
         }
@@ -379,13 +384,13 @@ fn backup_row(
             .add(widgets::button(
                 widgets::Role::Secondary,
                 Some(icons::ARCHIVE),
-                "Back Up Project",
+                tr("Back Up Project"),
                 palette,
             ))
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Write a .zip of the project (without the .axcenity cache) to the backup \
                  folder. Unzipped on any computer, it opens as the project.",
-            );
+            ));
         if back_up.clicked() {
             asks.push(Ask::BackUp);
         }
@@ -396,12 +401,12 @@ fn backup_row(
                 );
             }
             None => {
-                ui.label(egui::RichText::new("No backup folder yet").color(palette.text_weak));
+                ui.label(egui::RichText::new(tr("No backup folder yet")).color(palette.text_weak));
             }
         }
         if ui
-            .button(theme::with_icon(icons::FOLDER_OPEN, "Choose Folder…"))
-            .on_hover_text("Pick where backups go, such as a cloud-synced folder.")
+            .button(theme::with_icon(icons::FOLDER_OPEN, tr("Choose Folder…")))
+            .on_hover_text(tr("Pick where backups go, such as a cloud-synced folder."))
             .clicked()
         {
             asks.push(Ask::ChooseBackupFolder);
@@ -410,9 +415,9 @@ fn backup_row(
         if ui
             .add_enabled(
                 backup.folder.is_some(),
-                egui::Checkbox::new(&mut on, "Back up on every checkpoint"),
+                egui::Checkbox::new(&mut on, tr("Back up on every checkpoint")),
             )
-            .on_disabled_hover_text("Choose a backup folder first.")
+            .on_disabled_hover_text(tr("Choose a backup folder first."))
             .changed()
         {
             asks.push(Ask::BackUpOnCheckpoint(on));
@@ -438,12 +443,12 @@ fn timeline(
                     let (icon, tip) = if version.pinned {
                         (
                             filled_icons::PUSH_PIN,
-                            "Pinned: kept however many saves follow. Click to unpin.",
+                            tr("Pinned: kept however many saves follow. Click to unpin."),
                         )
                     } else {
                         (
                             icons::PUSH_PIN,
-                            "Pin, so it's never dropped as an old save.",
+                            tr("Pin, so it's never dropped as an old save."),
                         )
                     };
                     if widgets::icon_button(ui, icon, tip, version.pinned).clicked() {
@@ -492,7 +497,7 @@ fn change_view(
     palette: &theme::Palette,
     asks: &mut Vec<Ask>,
 ) {
-    let refuse = "Save or undo your changes first, so nothing is lost that no version has.";
+    let refuse = tr("Save or undo your changes first, so nothing is lost that no version has.");
     ui.label(
         egui::RichText::new(&version.label)
             .family(theme::medium_family())
@@ -510,7 +515,7 @@ fn change_view(
                 widgets::button(
                     widgets::Role::Secondary,
                     Some(icons::CLOCK_COUNTER_CLOCKWISE),
-                    "Restore project to here",
+                    tr("Restore project to here"),
                     palette,
                 ),
             )
@@ -530,14 +535,17 @@ fn change_view(
         Ok(changes) => changes,
         Err(err) => {
             ui.label(
-                egui::RichText::new(format!("Could not read this version: {err}"))
-                    .color(palette.error),
+                egui::RichText::new(tr_args(
+                    "Could not read this version: {err}",
+                    &[("err", &err)],
+                ))
+                .color(palette.error),
             );
             return;
         }
     };
     if changes.is_empty() {
-        ui.weak("Nothing changed since the version before.");
+        ui.weak(tr("Nothing changed since the version before."));
         return;
     }
     egui::ScrollArea::vertical()
@@ -550,19 +558,24 @@ fn change_view(
                 ui.add_space(6.0);
             }
             if !changes.assets.is_empty() {
-                ui.label(egui::RichText::new("Assets").family(theme::medium_family()));
+                ui.label(egui::RichText::new(tr("Assets")).family(theme::medium_family()));
                 for asset in changes.assets.iter().take(MAX_LISTED) {
                     let verb = match asset.change {
-                        Change::Added => "Added",
-                        Change::Removed => "Removed",
-                        Change::Changed => "Changed",
+                        Change::Added => tr("Added"),
+                        Change::Removed => tr("Removed"),
+                        Change::Changed => tr("Changed"),
                     };
                     ui.label(format!("{verb} {}", asset.path));
                 }
                 if changes.assets.len() > MAX_LISTED {
-                    ui.weak(format!("and {} more", changes.assets.len() - MAX_LISTED));
+                    ui.weak(tr_args(
+                        "and {n} more",
+                        &[("n", &(changes.assets.len() - MAX_LISTED))],
+                    ));
                 }
-                ui.weak("Assets aren't kept in versions, so a restore leaves them as they are.");
+                ui.weak(tr(
+                    "Assets aren't kept in versions, so a restore leaves them as they are.",
+                ));
             }
         });
 }
@@ -591,14 +604,14 @@ fn changed_file(
             .family(theme::medium_family()),
         );
         let hover = if file.change == Change::Removed {
-            "Remove this file again, as in this version."
+            tr("Remove this file again, as in this version.")
         } else {
-            "Put this file back as it was in this version."
+            tr("Put this file back as it was in this version.")
         };
         if ui
-            .add_enabled(!unsaved, egui::Button::new("Restore this file").small())
+            .add_enabled(!unsaved, egui::Button::new(tr("Restore this file")).small())
             .on_hover_text(hover)
-            .on_disabled_hover_text("Save or undo your changes first.")
+            .on_disabled_hover_text(tr("Save or undo your changes first."))
             .clicked()
         {
             asks.push(Ask::Restore(Restore::File {
@@ -611,7 +624,10 @@ fn changed_file(
         ui.label(format!("• {}", instance.describe()));
     }
     if file.instances.len() > MAX_LISTED {
-        ui.weak(format!("and {} more", file.instances.len() - MAX_LISTED));
+        ui.weak(tr_args(
+            "and {n} more",
+            &[("n", &(file.instances.len() - MAX_LISTED))],
+        ));
     }
     if file.lines.is_empty() {
         return;
@@ -634,7 +650,10 @@ fn changed_file(
                 ui.label(egui::RichText::new(text).monospace().color(color));
             }
             if shown.len() > MAX_DIFF_LINES {
-                ui.weak(format!("and {} more lines", shown.len() - MAX_DIFF_LINES));
+                ui.weak(tr_args(
+                    "and {n} more lines",
+                    &[("n", &(shown.len() - MAX_DIFF_LINES))],
+                ));
             }
         });
 }
