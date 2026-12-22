@@ -3,6 +3,7 @@
 //! character or a pack, in the editor's standard dialog.
 
 use super::*;
+use axcenity_locale::tr;
 
 /// The page's open dialog.
 pub(in crate::start) enum ShelfDialog {
@@ -60,7 +61,11 @@ impl StartScreen {
                     },
                     &[
                         dialog::Button::cancel(),
-                        dialog::Button::new(icons::TRASH, "Delete Character", dialog::Kind::Danger),
+                        dialog::Button::new(
+                            icons::TRASH,
+                            tr("Delete Character"),
+                            dialog::Kind::Danger,
+                        ),
                     ],
                 );
                 if outcome == Some(dialog::Outcome::Picked(1)) {
@@ -85,7 +90,7 @@ impl StartScreen {
                     },
                     &[
                         dialog::Button::cancel(),
-                        dialog::Button::new(icons::TRASH, "Delete Pack", dialog::Kind::Danger),
+                        dialog::Button::new(icons::TRASH, tr("Delete Pack"), dialog::Kind::Danger),
                     ],
                 );
                 if outcome == Some(dialog::Outcome::Picked(1)) {
@@ -156,11 +161,11 @@ impl StartScreen {
             },
             Some("Name the pack and pick its characters."),
         );
-        ui.label(RichText::new("Name").color(palette.text_secondary));
-        ui.add(dialog::text_field(name).hint_text("Villagers"));
+        ui.label(RichText::new(tr("Name")).color(palette.text_secondary));
+        ui.add(dialog::text_field(name).hint_text(tr("Villagers")));
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Characters").color(palette.text_secondary));
+            ui.label(RichText::new(tr("Characters")).color(palette.text_secondary));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     RichText::new(format!("{} picked", picked.len()))

@@ -4,6 +4,7 @@
 //! definitions file, so the page shows the definitions' own descriptions and
 //! changes whenever they do.
 
+use axcenity_locale::tr;
 use axcenity_script::{ApiEntry, ApiKind};
 use eframe::egui::text::{LayoutJob, TextFormat};
 
@@ -81,17 +82,17 @@ impl Reference {
         self.load();
         let palette = theme::palette(ui.ctx());
         ui.label(
-            RichText::new("API Reference")
+            RichText::new(tr("API Reference"))
                 .family(theme::display_family())
                 .size(type_scale::DISPLAY)
                 .extra_letter_spacing(theme::DISPLAY_TRACKING)
                 .color(palette.text_strong),
         );
         ui.label(
-            RichText::new(
+            RichText::new(tr(
                 "Every class, property, event and function scripts can use, from the \
                  engine's Lua definitions. Search by name, such as Part, Size or Instance.new.",
-            )
+            ))
             .color(palette.text_secondary),
         );
         ui.add_space(18.0);
@@ -99,7 +100,7 @@ impl Reference {
         let search = widgets::search_field(
             ui,
             &mut self.query,
-            "Search classes, properties, events and functions",
+            tr("Search classes, properties, events and functions"),
             width,
         );
         ui.add_space(10.0);
@@ -212,8 +213,8 @@ fn kind_chips(
     let mut clicked = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-        if widgets::chip(ui, "All", picked.is_none())
-            .on_hover_text("Every class, type, enum, library and global")
+        if widgets::chip(ui, tr("All"), picked.is_none())
+            .on_hover_text(tr("Every class, type, enum, library and global"))
             .clicked()
         {
             clicked = Some(None);
@@ -285,8 +286,8 @@ fn result_list(
         empty_state(
             ui,
             icons::MAGNIFYING_GLASS,
-            "Nothing matches",
-            "No class, property, event or function has that in its name.",
+            tr("Nothing matches"),
+            tr("No class, property, event or function has that in its name."),
         );
         return None;
     }
@@ -402,7 +403,7 @@ fn entry_page(
         .add(widgets::button(
             Role::Ghost,
             Some(icons::ARROW_LEFT),
-            "Back to results",
+            tr("Back to results"),
             palette,
         ))
         .clicked()
@@ -414,7 +415,7 @@ fn entry_page(
         widgets::section_label(ui, entry.kind.label());
         if let Some(owner) = top_level(entries, &entry.owner) {
             ui.label(
-                RichText::new("of")
+                RichText::new(tr("of"))
                     .size(type_scale::CAPTION)
                     .color(palette.text_weak),
             );
@@ -456,14 +457,14 @@ fn entry_page(
         });
     ui.add_space(12.0);
     if entry.doc.is_empty() {
-        ui.label(RichText::new("No description yet.").color(palette.text_weak));
+        ui.label(RichText::new(tr("No description yet.")).color(palette.text_weak));
     } else {
         ui.add(egui::Label::new(doc_text(&entry.doc, palette)).wrap());
     }
     let name = entry.qualified_name();
     if let Some(example) = axcenity_script::api_example(&name) {
         ui.add_space(theme::space::L);
-        widgets::section_label(ui, "Example");
+        widgets::section_label(ui, tr("Example"));
         ui.add_space(4.0);
         docs::markdown::code_block(ui, index, "lua", example, palette);
         if let Some(tab) = insert_into {
@@ -475,7 +476,9 @@ fn entry_page(
                     &format!("Insert into {tab}"),
                     palette,
                 ))
-                .on_hover_text("Put this example into the script at its cursor, as new lines")
+                .on_hover_text(tr(
+                    "Put this example into the script at its cursor, as new lines",
+                ))
                 .clicked()
             {
                 nav = Some(Nav::Insert(example));
@@ -493,7 +496,9 @@ fn entry_page(
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                ui.label(RichText::new("It also has everything an").color(palette.text_secondary));
+                ui.label(
+                    RichText::new(tr("It also has everything an")).color(palette.text_secondary),
+                );
                 if ui
                     .link(
                         RichText::new("Instance")
@@ -504,7 +509,7 @@ fn entry_page(
                 {
                     nav = Some(Nav::Open(instance));
                 }
-                ui.label(RichText::new("has.").color(palette.text_secondary));
+                ui.label(RichText::new(tr("has.")).color(palette.text_secondary));
             });
         }
         for kind in MEMBERS {
@@ -535,14 +540,14 @@ fn read_more(ui: &mut egui::Ui, name: &str, palette: &Palette) -> Option<usize> 
     let library = docs::library();
     let mut clicked = None;
     ui.add_space(theme::space::L);
-    widgets::section_label(ui, "Read more");
+    widgets::section_label(ui, tr("Read more"));
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         for &page in pages {
             let title = &library.pages[page].title;
             if ui
                 .link(RichText::new(title).color(palette.accent_text))
-                .on_hover_text("Open in the Documentation")
+                .on_hover_text(tr("Open in the Documentation"))
                 .clicked()
             {
                 clicked = Some(page);

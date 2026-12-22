@@ -2,22 +2,24 @@
 //! preview they share.
 
 use super::*;
+use axcenity_locale::{tr, tr_key};
 
 use crate::theme::{CodeFont, CustomFont, UiFont};
 
 pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
     page_title(
         ui,
-        "Appearance",
-        "The theme, the accent colour and how big everything is.",
+        tr("Appearance"),
+        tr("The theme, the accent colour and how big everything is."),
     );
+    language_row(ui, appearance);
     let palette = theme::palette(ui.ctx());
-    section(ui, "Theme");
+    section(ui, tr_key("Theme"));
     ui.add(
         egui::Label::new(
-            egui::RichText::new(
+            egui::RichText::new(tr(
                 "Pick a dark or light preset to stylize every panel, menu, toolbar and graph.",
-            )
+            ))
             .size(type_scale::SMALL)
             .color(palette.text_secondary),
         )
@@ -52,16 +54,16 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
             ui.set_max_width(desc_w);
             ui.add_space(space::S);
             ui.label(
-                egui::RichText::new("Match operating system")
+                egui::RichText::new(tr("Match operating system"))
                     .family(theme::medium_family())
                     .color(palette.text_strong),
             );
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(
+                    egui::RichText::new(tr(
                         "Automatically switches between neutral Dark and Light when your OS \
                          appearance changes.",
-                    )
+                    ))
                     .size(type_scale::SMALL)
                     .color(palette.text_secondary),
                 )
@@ -96,8 +98,8 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
             });
         }
     };
-    theme_grid(ui, "Dark themes", &ThemeChoice::DARK_PRESETS);
-    theme_grid(ui, "Light themes", &ThemeChoice::LIGHT_PRESETS);
+    theme_grid(ui, tr("Dark themes"), &ThemeChoice::DARK_PRESETS);
+    theme_grid(ui, tr("Light themes"), &ThemeChoice::LIGHT_PRESETS);
 
     if let Some(choice) = picked_theme
         && appearance.theme != choice
@@ -109,7 +111,7 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
     }
 
     ui.add_space(space::L);
-    section(ui, "Accent");
+    section(ui, tr_key("Accent"));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
         for accent in Accent::ALL {
@@ -122,7 +124,7 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
         ui.label(egui::RichText::new(appearance.accent.label()).color(palette.text_secondary));
     });
     ui.add_space(space::L);
-    section(ui, "Interface scale");
+    section(ui, tr_key("Interface scale"));
     let options: Vec<(f32, Option<&str>, String)> = Appearance::UI_SCALES
         .iter()
         .map(|&scale| (scale, None, format!("{}%", (scale * 100.0).round())))
@@ -133,7 +135,7 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
         .collect();
     widgets::segmented(ui, &mut appearance.ui_scale, &options);
     ui.add_space(space::L);
-    section(ui, "Ribbon");
+    section(ui, tr_key("Ribbon"));
     widgets::segmented(
         ui,
         &mut appearance.ribbon,
@@ -141,10 +143,10 @@ pub(super) fn appearance_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
     );
     let palette = theme::palette(ui.ctx());
     ui.label(
-        egui::RichText::new(
+        egui::RichText::new(tr(
             "Where the ribbon's buttons sit across the window: from the left edge, or in the \
              middle under the tabs.",
-        )
+        ))
         .color(palette.text_secondary),
     );
 }
@@ -192,10 +194,10 @@ fn import_custom_font(source: &std::path::Path) -> Result<CustomFont, String> {
 pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
     page_title(
         ui,
-        "Text & density",
-        "How much room controls get, interface fonts, and the size of code.",
+        tr("Text & density"),
+        tr("How much room controls get, interface fonts, and the size of code."),
     );
-    section(ui, "Density");
+    section(ui, tr_key("Density"));
     widgets::segmented(
         ui,
         &mut appearance.density,
@@ -210,13 +212,13 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
         .color(palette.text_secondary),
     );
     ui.add_space(space::L);
-    section(ui, "Code and Output");
+    section(ui, tr_key("Code and Output"));
     ui.add(
         egui::Label::new(
-            egui::RichText::new(
+            egui::RichText::new(tr(
                 "Pick the typeface and size used in script editors, the Console log, and code \
                  snippets, or import your own .ttf / .otf font.",
-            )
+            ))
             .size(type_scale::SMALL)
             .color(palette.text_secondary),
         )
@@ -232,14 +234,14 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
             ))
             .width(240.0)
             .show_ui(ui, |ui| {
-                ui.label(widgets::micro("Built-in", palette.text_weak));
+                ui.label(widgets::micro(tr("Built-in"), palette.text_weak));
                 for font in CodeFont::BUILT_IN {
                     let label = format!("{}  ({})", font.label(), font.kind());
                     ui.selectable_value(&mut appearance.code_font, font, label);
                 }
                 if !appearance.custom_fonts.is_empty() {
                     ui.separator();
-                    ui.label(widgets::micro("Imported", palette.text_weak));
+                    ui.label(widgets::micro(tr("Imported"), palette.text_weak));
                     for custom in &appearance.custom_fonts {
                         let choice = CodeFont::Custom {
                             name: custom.name.clone(),
@@ -255,10 +257,12 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
             .add(widgets::button(
                 widgets::Role::Secondary,
                 Some(icons::UPLOAD_SIMPLE),
-                "Import font…",
+                tr("Import font…"),
                 &palette,
             ))
-            .on_hover_text("Import a .ttf or .otf font file to use for code and the Console.")
+            .on_hover_text(tr(
+                "Import a .ttf or .otf font file to use for code and the Console.",
+            ))
             .clicked()
             && let Some(file) = rfd::FileDialog::new()
                 .set_title("Import code font")
@@ -287,8 +291,8 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
 
         if appearance.code_font != CodeFont::JetBrainsMono
             && ui
-                .button("Reset")
-                .on_hover_text("Switch back to JetBrains Mono (Default).")
+                .button(tr("Reset"))
+                .on_hover_text(tr("Switch back to JetBrains Mono (Default)."))
                 .clicked()
         {
             appearance.code_font = CodeFont::JetBrainsMono;
@@ -320,13 +324,13 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
             );
         });
     ui.add_space(space::L);
-    section(ui, "Interface font");
+    section(ui, tr_key("Interface font"));
     ui.add(
         egui::Label::new(
-            egui::RichText::new(
+            egui::RichText::new(tr(
                 "Choose a built-in typeface for panels, menus and labels, or import your own .ttf \
                  or .otf font file. Icons always stay crisp with Phosphor.",
-            )
+            ))
             .size(type_scale::SMALL)
             .color(palette.text_secondary),
         )
@@ -342,14 +346,14 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
             ))
             .width(240.0)
             .show_ui(ui, |ui| {
-                ui.label(widgets::micro("Built-in", palette.text_weak));
+                ui.label(widgets::micro(tr("Built-in"), palette.text_weak));
                 for font in UiFont::BUILT_IN {
                     let label = format!("{}  ({})", font.label(), font.kind());
                     ui.selectable_value(&mut appearance.ui_font, font, label);
                 }
                 if !appearance.custom_fonts.is_empty() {
                     ui.separator();
-                    ui.label(widgets::micro("Imported", palette.text_weak));
+                    ui.label(widgets::micro(tr("Imported"), palette.text_weak));
                     for custom in &appearance.custom_fonts {
                         let choice = UiFont::Custom {
                             name: custom.name.clone(),
@@ -365,10 +369,12 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
             .add(widgets::button(
                 widgets::Role::Secondary,
                 Some(icons::UPLOAD_SIMPLE),
-                "Import font…",
+                tr("Import font…"),
                 &palette,
             ))
-            .on_hover_text("Import a .ttf or .otf font file to use for the editor interface.")
+            .on_hover_text(tr(
+                "Import a .ttf or .otf font file to use for the editor interface.",
+            ))
             .clicked()
             && let Some(file) = rfd::FileDialog::new()
                 .set_title("Import interface font")
@@ -397,8 +403,8 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
 
         if appearance.ui_font != UiFont::default()
             && ui
-                .button("Reset")
-                .on_hover_text("Switch back to Axcenity Sans (Default).")
+                .button(tr("Reset"))
+                .on_hover_text(tr("Switch back to Axcenity Sans (Default)."))
                 .clicked()
         {
             appearance.ui_font = UiFont::default();
@@ -464,7 +470,7 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
                                     path: custom.path.clone(),
                                 };
                             }
-                            if widgets::icon_button(ui, icons::X, "Remove imported font", false)
+                            if widgets::icon_button(ui, icons::X, tr("Remove imported font"), false)
                                 .clicked()
                             {
                                 remove_index = Some(idx);
@@ -505,13 +511,17 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
                     .color(palette.text_strong),
             );
             ui.label(
-                egui::RichText::new("The quick brown fox jumps over 123 glowing parts in World.")
-                    .color(palette.text),
+                egui::RichText::new(tr(
+                    "The quick brown fox jumps over 123 glowing parts in World.",
+                ))
+                .color(palette.text),
             );
             ui.label(
-                egui::RichText::new("Secondary metadata · Position (0.00, 4.50, -12.00) · 60 FPS")
-                    .size(type_scale::SMALL)
-                    .color(palette.text_secondary),
+                egui::RichText::new(tr(
+                    "Secondary metadata · Position (0.00, 4.50, -12.00) · 60 FPS",
+                ))
+                .size(type_scale::SMALL)
+                .color(palette.text_secondary),
             );
         });
 }
@@ -519,33 +529,33 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
 pub(super) fn accessibility_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
     page_title(
         ui,
-        "Accessibility",
-        "Motion, contrast, and other ways to make the editor easier to use.",
+        tr("Accessibility"),
+        tr("Motion, contrast, and other ways to make the editor easier to use."),
     );
     let palette = theme::palette(ui.ctx());
-    section(ui, "Motion");
-    let row = ui.checkbox(&mut appearance.reduce_motion, "Reduce motion");
+    section(ui, tr_key("Motion"));
+    let row = ui.checkbox(&mut appearance.reduce_motion, tr("Reduce motion"));
     found(ui, &row, "Reduce motion");
     ui.label(
-        egui::RichText::new(
+        egui::RichText::new(tr(
             "Turns off hover fades, popup and window fades, smooth scrolling and the theme \
              crossfade. The viewport camera is never animated by the interface.",
-        )
+        ))
         .color(palette.text_secondary),
     );
     ui.add_space(space::L);
-    section(ui, "Contrast");
-    let row = ui.checkbox(&mut appearance.increase_contrast, "Increase contrast");
+    section(ui, tr_key("Contrast"));
+    let row = ui.checkbox(&mut appearance.increase_contrast, tr("Increase contrast"));
     found(ui, &row, "Increase contrast");
     ui.label(
-        egui::RichText::new(
+        egui::RichText::new(tr(
             "Stronger outlines around buttons and fields, stronger borders and faint text, a \
              thicker focus ring, and block colours dark enough for their white labels.",
-        )
+        ))
         .color(palette.text_secondary),
     );
     ui.add_space(space::L);
-    section(ui, "Display");
+    section(ui, tr_key("Display"));
     ui.horizontal(|ui| {
         found_label(ui, "Frame rate limit");
         egui::ComboBox::from_id_salt("frame rate limit")
@@ -561,42 +571,45 @@ pub(super) fn accessibility_page(ui: &mut egui::Ui, appearance: &mut Appearance)
             });
     });
     ui.label(
-        egui::RichText::new(
+        egui::RichText::new(tr(
             "No limit shows each frame as soon as it's ready, up to your display's refresh, \
              and the viewport bar reads the real frame rate. With a limit, frames are shown at \
              that fixed rate while you work, so a FreeSync or G-Sync display holds one refresh \
              rate (OLED and VA monitors can flicker when it swings), and the viewport bar marks \
              the rate (held).",
-        )
+        ))
         .color(palette.text_secondary),
     );
     ui.add_space(space::S);
-    let row = ui.checkbox(&mut appearance.hold_refresh, "Hold the refresh rate steady");
+    let row = ui.checkbox(
+        &mut appearance.hold_refresh,
+        tr("Hold the refresh rate steady"),
+    );
     found(ui, &row, "Hold the refresh rate steady");
     ui.label(
         egui::RichText::new(
-            "Keeps drawing, at the frame rate limit if one is set, while the editor has focus \
+            tr("Keeps drawing, at the frame rate limit if one is set, while the editor has focus \
              instead of stopping when it's idle, for displays that flicker as the rate drops. It uses \
-             more of the graphics card.",
+             more of the graphics card."),
         )
         .color(palette.text_secondary),
     );
     ui.add_space(space::L);
-    section(ui, "Readability");
+    section(ui, tr_key("Readability"));
     ui.label(
-        egui::RichText::new(
+        egui::RichText::new(tr(
             "Text and accent colours meet WCAG AA contrast in both themes. For larger text, \
              raise the interface scale in Appearance, or press Ctrl and + (Cmd and + on macOS).",
-        )
+        ))
         .color(palette.text_secondary),
     );
     ui.add_space(space::L);
-    section(ui, "Keyboard");
+    section(ui, tr_key("Keyboard"));
     ui.label(
-        egui::RichText::new(
+        egui::RichText::new(tr(
             "Tab moves between controls and shows a focus ring in the accent colour; Space or \
              Enter presses the focused control.",
-        )
+        ))
         .color(palette.text_secondary),
     );
 }
@@ -807,4 +820,67 @@ pub(super) fn accent_swatch(ui: &mut egui::Ui, accent: Accent, selected: bool) -
     response
         .on_hover_text(accent.label())
         .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Settings > Appearance > Language: the interface's language, or the
+/// computer's. A language whose characters need a font this computer
+/// lacks is kept listed, with a note on what to install.
+fn language_row(ui: &mut egui::Ui, appearance: &mut Appearance) {
+    use axcenity_locale::{LANGUAGES, MATCH_COMPUTER};
+    section(ui, tr_key("Language"));
+    let palette = theme::palette(ui.ctx());
+    let computer = axcenity_locale::system_language();
+    let match_computer = axcenity_locale::tr_args(
+        "Match my computer ({language})",
+        &[("language", &computer.native)],
+    );
+    let chosen = axcenity_locale::language(&appearance.language);
+    let selected = match chosen {
+        Some(language) => language.label(),
+        None => match_computer.clone(),
+    };
+    egui::ComboBox::from_id_salt("interface language")
+        .selected_text(selected)
+        .width(260.0)
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(chosen.is_none(), &match_computer)
+                .clicked()
+            {
+                appearance.language = MATCH_COMPUTER.to_owned();
+            }
+            ui.separator();
+            for language in &LANGUAGES {
+                if ui
+                    .selectable_label(
+                        chosen.is_some_and(|chosen| std::ptr::eq(chosen, language)),
+                        language.label(),
+                    )
+                    .clicked()
+                {
+                    appearance.language = language.code.to_owned();
+                }
+            }
+        });
+    let wanted = axcenity_locale::resolve(&appearance.language);
+    let note = if !std::ptr::eq(theme::interface_language(&appearance.language), wanted) {
+        axcenity_locale::tr_args(
+            "This computer has no font with {language} characters, so the editor stays \
+             in English. Install one (Noto Sans CJK has them all), then open the editor again.",
+            &[("language", &wanted.english)],
+        )
+    } else if wanted.is_english() {
+        tr("Panels not translated yet stay in English in every language.").to_owned()
+    } else {
+        tr("Translations are new: panels not translated yet are still in English.").to_owned()
+    };
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(note)
+                .size(type_scale::SMALL)
+                .color(palette.text_secondary),
+        )
+        .wrap(),
+    );
+    ui.add_space(space::S);
 }

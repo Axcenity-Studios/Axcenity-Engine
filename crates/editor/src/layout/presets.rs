@@ -4,6 +4,7 @@
 //! open scripts and plugin tabs (they come back beside the Scene, as after
 //! Reset Layout) and never touches the selection.
 
+use axcenity_locale::tr;
 use egui_dock::{DockState, NodeIndex, SurfaceIndex, TabIndex};
 use serde::{Deserialize, Serialize};
 
@@ -34,12 +35,12 @@ impl Preset {
 
     pub fn label(self) -> &'static str {
         match self {
-            Preset::Default => "Default",
-            Preset::Scripting => "Scripting",
-            Preset::Animation => "Animation",
-            Preset::UiDesign => "UI Design",
-            Preset::Modeling => "Modeling & Assets",
-            Preset::Lighting => "Lighting & Environment",
+            Preset::Default => tr("Default"),
+            Preset::Scripting => tr("Scripting"),
+            Preset::Animation => tr("Animation"),
+            Preset::UiDesign => tr("UI Design"),
+            Preset::Modeling => tr("Modeling & Assets"),
+            Preset::Lighting => tr("Lighting & Environment"),
         }
     }
 

@@ -9,6 +9,7 @@
 mod pictures;
 mod tutorials;
 
+use axcenity_locale::tr;
 pub(super) use tutorials::TUTORIALS;
 use tutorials::{START_HERE, Tutorial};
 
@@ -148,7 +149,7 @@ impl Learn {
         let back = ui.add(widgets::button(
             Role::Ghost,
             Some(icons::ARROW_LEFT),
-            "All of Learn",
+            tr("All of Learn"),
             &palette,
         ));
         if std::mem::take(&mut self.scroll_top) {
@@ -178,7 +179,7 @@ impl Learn {
         let page = &library.pages[index];
         if !page.samples.is_empty() {
             ui.add_space(28.0);
-            widgets::section_label(ui, "Try it in a sample");
+            widgets::section_label(ui, tr("Try it in a sample"));
             ui.add_space(6.0);
             for sample in &page.samples {
                 let folder = self.sample_folder(sample);
@@ -430,7 +431,7 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 fn learn_list(ui: &mut egui::Ui, library: &Library) -> Option<Picked> {
     let palette = theme::palette(ui.ctx());
     ui.label(
-        RichText::new("Learn")
+        RichText::new(tr("Learn"))
             .family(theme::display_family())
             .size(type_scale::DISPLAY)
             .extra_letter_spacing(theme::DISPLAY_TRACKING)
@@ -438,11 +439,11 @@ fn learn_list(ui: &mut egui::Ui, library: &Library) -> Option<Picked> {
     );
     ui.add(
         egui::Label::new(
-            RichText::new(
+            RichText::new(tr(
                 "A learning path through every part of Axcenity, a chapter each, and short \
                  tutorials that each do one task in a sample project you can open with one \
                  click. Everything here stays open in Help > Learn while you work.",
-            )
+            ))
             .color(palette.text_secondary),
         )
         .wrap(),
@@ -646,7 +647,7 @@ fn tutorial_page(
     let back = ui.add(widgets::button(
         Role::Ghost,
         Some(icons::ARROW_LEFT),
-        "All tutorials",
+        tr("All tutorials"),
         &palette,
     ));
     if scroll_top {
@@ -714,7 +715,7 @@ fn tutorial_page(
 
     if !tutorial.look_up.is_empty() {
         ui.add_space(28.0);
-        widgets::section_label(ui, "Look it up in the API Reference");
+        widgets::section_label(ui, tr("Look it up in the API Reference"));
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -769,7 +770,7 @@ fn tutorial_page(
                     .add(widgets::button(
                         Role::Primary,
                         Some(icons::CHECK),
-                        "All tutorials",
+                        tr("All tutorials"),
                         &palette,
                     ))
                     .clicked()
@@ -847,10 +848,10 @@ fn sample_box(
             ui.add_space(6.0);
             ui.add(
                 egui::Label::new(
-                    RichText::new(
+                    RichText::new(tr(
                         "Opening a sample edits it in place: saving changes the sample. It \
                          also runs without the editor, in the player.",
-                    )
+                    ))
                     .size(type_scale::SMALL)
                     .color(palette.text_weak),
                 )
