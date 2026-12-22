@@ -4638,6 +4638,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "A part moved to the wheel every frame during Play, spinning as it rolls and turning as it steers: its middle at the wheel's and its X along the axle, as a Cylinder's round faces are. Make it Anchored with CanCollide off; nil shows nothing.",
     ),
     (
+        ClassName::VehicleWheel,
+        "DustIntensity",
+        "Multiplier for how much dust, snow powder, water spray, or mud this wheel kicks up while rolling. Set to 0 to disable wheel particles, 1 for light natural dust, or up to 3 for thick off-road plumes.",
+    ),
+    (
         ClassName::Ragdoll,
         "Enabled",
         "If true, physics moves the ragdoll's capsules and they pose the bones (the MeshPart follows the hips across the ground). Setting it false blends back to the Animator's pose over BlendTime, after playing GetUpState.",

@@ -16,7 +16,7 @@ pub(super) fn insert_menu(
     chosen: &mut Option<Insertable>,
 ) {
     let button = ui
-        .add_enabled(!playing, RibbonButton::new(icon, label).dropdown())
+        .add_enabled(!playing, RibbonButton::new(icon, tr(label)).dropdown())
         .on_hover_text(hover)
         .on_disabled_hover_text(tr("Press Stop to edit."));
     egui::Popup::menu(&button).show(|ui| {

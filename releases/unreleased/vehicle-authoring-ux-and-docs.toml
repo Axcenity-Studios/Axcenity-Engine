@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Easier vehicle authoring and complete Vehicles documentation"
+details = "Make Selected Model Drivable is now directly accessible from the World > Vehicle ribbon menu and Command Palette (Ctrl+K) in addition to the Explorer context menu, paired with a complete creator guide (documentation/learn/vehicles.md) and engineering wiki page covering presets, Make Drivable, custom vehicles, suspension/grip tuning, Luau scripting, and troubleshooting. Also clarified the Sequencer audio track tooltip for adding Sound clips."
+features = ["vehicles.make_drivable", "docs.vehicles"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

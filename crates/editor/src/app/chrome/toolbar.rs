@@ -1,7 +1,7 @@
 use super::ribbon_menus::{insert_hint, insert_items, insert_menu};
 use super::*;
 use crate::widgets::Tip;
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_key};
 
 /// Why the scene tools are greyed out.
 const SCENE_HIDDEN: &str = "These act on the Scene View: show it (Show Scene, before these \
@@ -87,6 +87,9 @@ impl EditorApp {
         }
         if clicks.weld {
             self.weld_selected();
+        }
+        if let Some(id) = clicks.make_drivable {
+            self.make_drivable(id);
         }
         if let Some(action) = clicks.solid {
             self.solid_action(action);
@@ -723,7 +726,7 @@ impl EditorApp {
                 ribbon::group_tinted(ui, tr("Effects"), Some(group.hue()), |ui| {
                     insert_menu(
                         ui,
-                        (icons::SPEAKER_HIGH, "Sound"),
+                        (icons::SPEAKER_HIGH, tr_key("Sound")),
                         tr("Insert a Sound, a SoundGroup or a Reverb Zone."),
                         &[&Insertable::AUDIO],
                         playing,
@@ -741,7 +744,7 @@ impl EditorApp {
                     }
                     insert_menu(
                         ui,
-                        (icons::APERTURE, "Post FX"),
+                        (icons::APERTURE, tr_key("Post FX")),
                         tr(
                             "Insert a lens effect over the whole picture, a Graphics Volume that \
                      changes the look inside it, or a Weather Volume that keeps rain and snow \
@@ -813,7 +816,7 @@ impl EditorApp {
                     });
                     insert_menu(
                         ui,
-                        (icons::CLOUD_SUN, "Sky"),
+                        (icons::CLOUD_SUN, tr_key("Sky")),
                         tr("Insert an Atmosphere, Clouds, Weather, outlines or color correction."),
                         &[&Insertable::SKY],
                         playing,
@@ -825,7 +828,7 @@ impl EditorApp {
                 ribbon::group_tinted(ui, tr("Gameplay"), Some(group.hue()), |ui| {
                     insert_menu(
                         ui,
-                        (icons::PERSON_SIMPLE, "Character"),
+                        (icons::PERSON_SIMPLE, tr_key("Character")),
                         tr(
                             "Insert a ready character, or the pieces of one: an Avatar, a controller, \
                      Health, Tools and an Inventory, or an agent that walks it.",
@@ -842,7 +845,7 @@ impl EditorApp {
                     );
                     insert_menu(
                         ui,
-                        (icons::HAND_POINTING, "Interact"),
+                        (icons::HAND_POINTING, tr_key("Interact")),
                         tr("Insert a Prompt, a Click Detector or a Seat."),
                         &[&Insertable::INTERACTION, &Insertable::SEATS],
                         playing,
@@ -850,7 +853,7 @@ impl EditorApp {
                     );
                     insert_menu(
                         ui,
-                        (icons::FLAG, "Spawn"),
+                        (icons::FLAG, tr_key("Spawn")),
                         tr("Insert a SpawnPoint, a Team, a Checkpoint or a Camera viewpoint."),
                         &[
                             &Insertable::SPAWNING,
@@ -860,17 +863,43 @@ impl EditorApp {
                         playing,
                         &mut clicks.insert,
                     );
-                    insert_menu(
-                        ui,
-                        (icons::CAR, "Vehicle"),
-                        tr(
-                            "Insert a ready-to-drive car, a Vehicle Seat and Wheels to build one, or a \
-                     Spline and a Spline Follower that carries a part along it.",
-                        ),
-                        &[&Insertable::VEHICLES, &Insertable::SPLINES],
-                        playing,
-                        &mut clicks.insert,
-                    );
+                    let vehicle_btn = ui
+                        .add_enabled(!playing, RibbonButton::new(icons::CAR, tr("Vehicle")).dropdown())
+                        .on_hover_text(tr(
+                            "Insert a ready-to-drive car, turn a selected car Model into a drivable \
+                             vehicle, add a Vehicle Seat and Wheels, or insert a Spline.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."));
+                    let drivable_target = self
+                        .selected
+                        .filter(|&id| crate::explorer::can_make_drivable(&self.world, id));
+                    egui::Popup::menu(&vehicle_btn).show(|ui| {
+                        let make_btn = ui
+                            .add_enabled(
+                                drivable_target.is_some(),
+                                egui::Button::new(tr("Make Selected Model Drivable")),
+                            )
+                            .on_hover_text(tr(
+                                "Turns the selected car or truck Model (with separate Wheel parts \
+                                 such as Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) into a ready-to-drive \
+                                 vehicle in one undo step.",
+                            ))
+                            .on_disabled_hover_text(tr(
+                                "Select a Model (without a VehicleSeat yet) in the Explorer first.",
+                            ));
+                        if make_btn.clicked()
+                            && let Some(id) = drivable_target
+                        {
+                            clicks.make_drivable = Some(id);
+                            ui.close();
+                        }
+                        ui.separator();
+                        insert_items(
+                            ui,
+                            &[&Insertable::VEHICLES, &Insertable::SPLINES],
+                            &mut clicks.insert,
+                        );
+                    });
                     self.nature_menu(ui, playing, &mut clicks.insert);
                     let studios_open = [Pane::Animation, Pane::Sequencer, Pane::CharacterStudio]
                         .into_iter()
@@ -1071,7 +1100,7 @@ impl EditorApp {
                 }
                 insert_menu(
                     ui,
-                    (icons::SQUARES_FOUR, "Layout"),
+                    (icons::SQUARES_FOUR, tr_key("Layout")),
                     tr("Insert a Panel, a scrolling frame, pages, a table or a Billboard."),
                     &[
                         &[
@@ -1087,7 +1116,7 @@ impl EditorApp {
                 );
                 insert_menu(
                     ui,
-                    (icons::TEXT_T, "Elements"),
+                    (icons::TEXT_T, tr_key("Elements")),
                     tr("Insert text, buttons, images, inputs and bars."),
                     &[
                         &[
