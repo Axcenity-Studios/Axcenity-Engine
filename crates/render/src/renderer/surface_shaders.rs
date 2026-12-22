@@ -154,7 +154,11 @@ fn module_source(code: &str) -> String {
         source.push('\n');
     }
     source.push_str(code);
-    source
+    if axcenity_render_types::PHONE {
+        super::gpu::for_this_device(&source).into_owned()
+    } else {
+        source
+    }
 }
 
 /// How many lines come before a material's code in [`module_source`].

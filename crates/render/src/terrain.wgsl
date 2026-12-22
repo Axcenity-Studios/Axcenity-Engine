@@ -315,6 +315,7 @@ fn parallax_uv(
     index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, world: vec3<f32>, n: vec3<f32>,
     angle: f32, tile: f32,
 ) -> vec2<f32> {
+    // PHONE INSTEAD: return uv;
     let to_camera = frame.camera_position.xyz - world;
     let distance = length(to_camera);
     let reach = terrain.layers[index].variation.y
@@ -352,6 +353,7 @@ fn parallax_uv(
     let before = last_below - last_ray;
     let t = select(1.0, before / (before - after), before - after > 1e-5);
     return uv + drift * clamp(mix(last_ray, ray, t), 0.0, 1.0);
+    // PHONE END
 }
 
 struct LayerSample {

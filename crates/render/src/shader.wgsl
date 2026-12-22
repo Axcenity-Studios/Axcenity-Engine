@@ -935,6 +935,7 @@ const ITEM_PARALLAX_STEPS: vec2<f32> = vec2<f32>(8.0, 24.0);
 // no tangents.
 fn with_parallax(in: VertexOut, facing: f32) -> VertexOut {
     var moved = in;
+    // PHONE INSTEAD: return moved;
     // The uniform's values are the same for every pixel, so the
     // derivatives below are taken in uniform control flow.
     if maps.shading.x != SHADING_STANDARD || maps.toon.y <= 0.0 {
@@ -985,6 +986,7 @@ fn with_parallax(in: VertexOut, facing: f32) -> VertexOut {
     let t = select(1.0, before / (before - after), before - after > 1e-5);
     moved.uv = in.uv + drift * clamp(mix(last_ray, ray, t), 0.0, 1.0);
     return moved;
+    // PHONE END
 }
 
 // The material's height map at `uv` (`with_parallax`).
@@ -1227,6 +1229,10 @@ fn lit_pixel(
     var standard = false;
     if maps.shading.x == SHADING_UNLIT {
         color = shaded.base_color;
+    // Phones light toon, skin, hair, cloth and leaf surfaces as standard
+    // ones (their drivers can't compile them all with the rest; see
+    // `lighting.wgsl`).
+    // PHONE INSTEAD:
     } else if maps.shading.x == SHADING_TOON {
         color = toon_surface(in.world_position, geometric, shaded.normal, in.clip_position.xy,
             shaded.base_color, occlusion, solid);
@@ -1248,6 +1254,7 @@ fn lit_pixel(
         color = lit_leaf(in, shaded, geometric, metalness, roughness,
             mapped * pow(screen, LEAF_SCREEN_OCCLUSION) * baked, dielectric, solid, maps.shading.y,
             maps.shading.z > 0.5, deciduous_leaf(), season_shift());
+    // PHONE END
     } else {
         standard = true;
         // Bump shadowing only with a normal map (`maps.settings.x`, its
@@ -1652,6 +1659,7 @@ fn lit_thin_cloth(
     solid: bool,
     amount: f32,
 ) -> vec3<f32> {
+    // PHONE INSTEAD: return vec3<f32>(0.0);
     let weather = weathered(in.world_position, geometric, shaded.normal, shaded.base_color,
         metalness, roughness);
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
@@ -1662,6 +1670,7 @@ fn lit_thin_cloth(
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
             in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,
             vec4<f32>(0.0));
+    // PHONE END
 }
 
 // The light that comes through a thin surface from its far side, from the
@@ -1769,6 +1778,7 @@ fn toon_surface(
     occlusion: f32,
     solid: bool,
 ) -> vec3<f32> {
+    // PHONE INSTEAD: return vec3<f32>(0.0);
     let weather = weathered(world_position, geometric, normal, base_color, 0.0, 1.0);
     let n = weather.normal;
     let color = weather.base_color;
@@ -1798,6 +1808,7 @@ fn toon_surface(
     let rim = maps.toon.x * toon_step(1.0 - max(dot(n, v), 0.0), 1.0 - TOON_RIM_WIDTH,
         TOON_RIM_WIDTH) * (sun.radiance * sun.visible / PI + surrounding);
     return lit + ambient + rim;
+    // PHONE END
 }
 
 // Whether a fading item leaves out the pixel at `pixel`, in a fine pattern,
