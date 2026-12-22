@@ -98,6 +98,7 @@ mod update_scripts;
 
 mod breakable;
 mod buildings;
+mod floor_plans;
 mod collab_conflicts;
 mod collab_handoff;
 mod collab_project;
@@ -2477,6 +2478,10 @@ impl EditorApp {
             self.spline_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.plan.take() {
+            self.plan_action(action);
+            ctx.request_repaint();
+        }
         if let Some(mouse) = output.plugin_mouse.take() {
             self.plugin_mouse(mouse);
         }
@@ -2535,6 +2540,7 @@ impl EditorApp {
         }
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
+            self.floor_plan_panel(ctx, rect);
         }
 
         // A drag or a typed value is one undo step: it ends when the mouse
@@ -2668,6 +2674,8 @@ mod behavior_tree_tests;
 mod block_undo_tests;
 #[cfg(test)]
 mod building_tests;
+#[cfg(test)]
+mod floor_plan_tests;
 #[cfg(test)]
 mod camera_tests;
 #[cfg(test)]
