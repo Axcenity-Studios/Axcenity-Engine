@@ -36,6 +36,8 @@ axcenity-bench = { path = "crates/bench" }
 axcenity-relay = { path = "crates/relay" }
 axcenity-physics = { path = "crates/physics" }
 axcenity-platform = { path = "crates/platform" }
+axcenity-player = { path = "crates/player" }
+axcenity-player-mobile = { path = "crates/player-mobile" }
 axcenity-plugins = { path = "crates/plugins" }
 axcenity-procedural = { path = "crates/procedural" }
 axcenity-project = { path = "crates/project" }
@@ -140,6 +142,10 @@ log = "0.4"
 # Loads the developer's own copy of Valve's steam_api library at run time
 # (ADR-0054), so the engine never links or ships it. ISC.
 libloading = "0.8"
+# The Android host's few C calls (`crates/player-mobile`): a pipe that
+# carries the player's output to the system log, and a system property
+# read. Already in the tree (winit, wgpu). MIT OR Apache-2.0.
+libc = "0.2"
 # Decodes the logo PNG for the player's window icon, and writes the editor's
 # project thumbnails. (The editor gets PNG decoding through eframe.)
 png = "0.18"
