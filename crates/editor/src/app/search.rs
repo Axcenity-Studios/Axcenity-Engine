@@ -558,6 +558,9 @@ fn command_description(command: &Command) -> String {
             "Put a light probe volume around the selected parts or model, spaced to fit 512 probes."
         }
         Command::Weld => "Join the selected parts so they move as one.",
+        Command::MakeDrivable => {
+            "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle."
+        }
         Command::Constraint(Some(_)) => "Pick two surfaces to join with this constraint.",
         Command::Constraint(None) => "Stop picking surfaces for a constraint.",
         Command::InsertControls => "Add an on-screen controls menu for touch and gamepad.",
