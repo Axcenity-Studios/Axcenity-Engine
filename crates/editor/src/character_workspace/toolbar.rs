@@ -6,6 +6,7 @@
 //! `direct.rs`). Comparison is the strip over the viewport (`compare.rs`).
 
 use axcenity_avatar::{Library, PresetKind};
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::edit::Scope;
@@ -31,7 +32,7 @@ pub(super) fn show(
         match game {
             Some(game) => {
                 if ui
-                    .button(theme::with_icon(icons::X, "Cancel"))
+                    .button(theme::with_icon(icons::X, tr("Cancel")))
                     .on_hover_text(format!(
                         "Back to {} without changing {}",
                         game.project, game.name
@@ -42,7 +43,7 @@ pub(super) fn show(
                 }
             }
             None => {
-                if widgets::icon_button(ui, icons::HOUSE, "Back to the start screen", false)
+                if widgets::icon_button(ui, icons::HOUSE, tr("Back to the start screen"), false)
                     .clicked()
                 {
                     intents.push(Intent::Home);
@@ -51,7 +52,7 @@ pub(super) fn show(
         }
         ui.add_space(4.0);
         ui.label(
-            egui::RichText::new(theme::with_icon(icons::USER_FOCUS, "Character Studio"))
+            egui::RichText::new(theme::with_icon(icons::USER_FOCUS, tr("Character Studio")))
                 .family(theme::medium_family())
                 .color(palette.accent),
         );
@@ -59,7 +60,7 @@ pub(super) fn show(
         intents.extend(name_field(ui, workspace));
         if workspace.dirty() {
             ui.label(
-                egui::RichText::new("Not saved")
+                egui::RichText::new(tr("Not saved"))
                     .color(palette.text_weak)
                     .small(),
             );
@@ -103,20 +104,27 @@ pub(super) fn show(
             {
                 intents.push(Intent::Save);
             }
-            widgets::menu_button(ui, Some(icons::ARROW_COUNTER_CLOCKWISE), "Reset", |ui| {
-                for (label, about, scope) in reset_choices(&workspace.selection, workspace, library)
-                {
-                    if ui.button(label).on_hover_text(about).clicked() {
-                        intents.push(Intent::Reset(scope));
-                        ui.close();
+            widgets::menu_button(
+                ui,
+                Some(icons::ARROW_COUNTER_CLOCKWISE),
+                tr("Reset"),
+                |ui| {
+                    for (label, about, scope) in
+                        reset_choices(&workspace.selection, workspace, library)
+                    {
+                        if ui.button(label).on_hover_text(about).clicked() {
+                            intents.push(Intent::Reset(scope));
+                            ui.close();
+                        }
                     }
-                }
-            });
-            widgets::menu_button(ui, Some(icons::FOLDER_OPEN), "Open", |ui| {
+                },
+            );
+            widgets::menu_button(ui, Some(icons::FOLDER_OPEN), tr("Open"), |ui| {
                 let saved = shelf::list(workspace.folder());
                 if saved.is_empty() {
                     ui.label(
-                        egui::RichText::new("No saved characters yet.").color(palette.text_weak),
+                        egui::RichText::new(tr("No saved characters yet."))
+                            .color(palette.text_weak),
                     );
                 }
                 egui::ScrollArea::vertical()
@@ -134,7 +142,7 @@ pub(super) fn show(
                         }
                     });
             });
-            widgets::menu_button(ui, Some(icons::FILE_PLUS), "New", |ui| {
+            widgets::menu_button(ui, Some(icons::FILE_PLUS), tr("New"), |ui| {
                 for (label, about, start) in new_choices(library, workspace) {
                     match start {
                         None => {
@@ -149,7 +157,7 @@ pub(super) fn show(
                     }
                 }
             });
-            widgets::menu_button(ui, Some(icons::DICE_FIVE), "Randomize", |ui| {
+            widgets::menu_button(ui, Some(icons::DICE_FIVE), tr("Randomize"), |ui| {
                 for (label, about, scope) in
                     random_choices(&workspace.selection, workspace, library)
                 {
@@ -176,7 +184,7 @@ pub(super) fn show(
                     workspace.can_redo(),
                     egui::Button::new(icons::ARROW_CLOCKWISE).frame(false),
                 )
-                .on_hover_text("Redo (Ctrl+Y or Ctrl+Shift+Z)")
+                .on_hover_text(tr("Redo (Ctrl+Y or Ctrl+Shift+Z)"))
                 .clicked()
             {
                 intents.push(Intent::Redo);
@@ -186,7 +194,7 @@ pub(super) fn show(
                     workspace.can_undo(),
                     egui::Button::new(icons::ARROW_COUNTER_CLOCKWISE).frame(false),
                 )
-                .on_hover_text("Undo (Ctrl+Z)")
+                .on_hover_text(tr("Undo (Ctrl+Z)"))
                 .clicked()
             {
                 intents.push(Intent::Undo);
@@ -209,7 +217,7 @@ fn name_field(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Option<Inten
         egui::TextEdit::singleline(&mut text)
             .id(id.with("field"))
             .desired_width(180.0)
-            .hint_text("Character name"),
+            .hint_text(tr("Character name")),
     );
     if field.has_focus() {
         ui.data_mut(|data| data.insert_temp(id, text.clone()));
