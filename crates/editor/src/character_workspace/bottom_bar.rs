@@ -6,6 +6,7 @@
 //! and turntable come later. The bar fits the viewport it is under: its
 //! rows of chips fold into menus where there isn't room for them.
 
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::CharacterWorkspace;
@@ -164,7 +165,7 @@ pub(super) fn show(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Int
             if shape.backdrop {
                 for backdrop in Backdrop::ALL.iter().rev() {
                     if widgets::chip(ui, backdrop.label(), workspace.backdrop == *backdrop)
-                        .on_hover_text("Backdrop (not saved with the character)")
+                        .on_hover_text(tr("Backdrop (not saved with the character)"))
                         .clicked()
                     {
                         intents.push(Intent::SetBackdrop(*backdrop));
@@ -191,7 +192,7 @@ pub(super) fn show(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Int
             if shape.lighting {
                 for lighting in Lighting::ALL.iter().rev() {
                     if widgets::chip(ui, lighting.label(), workspace.lighting == *lighting)
-                        .on_hover_text("Lighting (not saved with the character)")
+                        .on_hover_text(tr("Lighting (not saved with the character)"))
                         .clicked()
                     {
                         intents.push(Intent::SetLighting(*lighting));
@@ -293,6 +294,8 @@ fn motion_menu(
             }
         }
     });
-    response.on_hover_text("Pose and motion (a preview only, not saved with the character)");
+    response.on_hover_text(tr(
+        "Pose and motion (a preview only, not saved with the character)",
+    ));
     out
 }

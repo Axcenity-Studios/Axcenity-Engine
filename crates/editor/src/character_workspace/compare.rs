@@ -11,6 +11,7 @@
 use axcenity_avatar::Description;
 use axcenity_core::Vector3;
 use axcenity_gameplay::description as applier;
+use axcenity_locale::tr;
 use axcenity_render::glam::Vec3;
 use eframe::egui;
 
@@ -279,10 +280,10 @@ fn strip_row(
                     palette,
                 ),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Keep this version to compare with (not saved, not an undo step; up to three)",
-            )
-            .on_disabled_hover_text("Three versions are held: discard one first")
+            ))
+            .on_disabled_hover_text(tr("Three versions are held: discard one first"))
             .clicked()
         {
             intents.push(Intent::Capture);
@@ -310,15 +311,17 @@ fn strip_row(
             }
         }
         if !comparison.side_by_side
-            && widgets::chip(ui, "Current", comparison.showing.is_none())
-                .on_hover_text("Show the version you're editing")
+            && widgets::chip(ui, tr("Current"), comparison.showing.is_none())
+                .on_hover_text(tr("Show the version you're editing"))
                 .clicked()
         {
             intents.push(Intent::ShowHeld(None));
         }
         ui.add_space(6.0);
-        if widgets::chip(ui, "Side by side", comparison.side_by_side)
-            .on_hover_text("A held version beside the current one, one camera for both")
+        if widgets::chip(ui, tr("Side by side"), comparison.side_by_side)
+            .on_hover_text(tr(
+                "A held version beside the current one, one camera for both",
+            ))
             .clicked()
         {
             intents.push(Intent::SideBySide(!comparison.side_by_side));

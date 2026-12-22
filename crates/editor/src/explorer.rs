@@ -1493,7 +1493,7 @@ fn row_menu(
             chosen = Some(RowCommand::Animate);
         }
     }
-    crate::widgets::menu_button(ui, Some(icons::PLUS), "Insert", |ui| {
+    crate::widgets::menu_button(ui, Some(icons::PLUS), tr("Insert"), |ui| {
         // Only what goes inside this row (`tree::FITS`); the rest is under
         // All Objects, so nothing is out of reach.
         let fitting = insert_menu::plan(&insert_menu::Filter::In(tree::place_of(world, id)));
@@ -1503,7 +1503,7 @@ fn row_menu(
             insert_menu::draw(ui, &fitting, &mut chosen);
         }
         ui.separator();
-        crate::widgets::menu_button(ui, Some(icons::LIST), "All Objects", |ui| {
+        crate::widgets::menu_button(ui, Some(icons::LIST), tr("All Objects"), |ui| {
             insert_menu::draw(
                 ui,
                 &insert_menu::plan(&insert_menu::Filter::All),
