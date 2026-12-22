@@ -57,6 +57,8 @@ const SERVER: &[&str] = &[
     "net.receive",
     "characters.step", "characters.landed", "humanoids", "players",
     "agents.step", "agents.sensed",
+    // Joined players' prompts, clicks and Tools, and the pickups.
+    "prompts", "tools",
     "scripts.step", "scripts.stepped",
     "physics.shatters", "physics.hold", "physics.kinematic", "physics.step",
     "touches.began", "touches.ended", "breaks", "health",

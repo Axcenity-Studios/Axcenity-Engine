@@ -159,6 +159,12 @@ impl ScriptRuntime {
         self.dedicated = true;
     }
 
+    /// True on a dedicated server, where no player plays
+    /// ([`set_dedicated`](Self::set_dedicated)).
+    pub fn is_dedicated(&self) -> bool {
+        self.dedicated
+    }
+
     /// True once [`become_client`](Self::become_client) made this device
     /// follow a server elsewhere.
     pub fn is_client_only(&self) -> bool {
