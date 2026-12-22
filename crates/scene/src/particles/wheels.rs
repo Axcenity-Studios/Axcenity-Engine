@@ -513,15 +513,29 @@ impl WheelSpray {
             let back = -Vec3::new(velocity.x, 0.0, velocity.z) / speed;
             let side = Vec3::new(-back.z, 0.0, back.x);
             // Out from the car's middle: +1 on this side, -1 on the other,
-            // 0 if it isn't known.
-            let outward = middle.map_or(0.0, |middle| (at - middle).dot(side).signum());
+            // 0 if centered or unknown (avoid `0.0f32.signum() == 1.0`).
+            let outward = middle.map_or(0.0, |middle| {
+                let across = (at - middle).dot(side);
+                if across.abs() < 0.1 {
+                    0.0
+                } else {
+                    across.signum()
+                }
+            });
             for _ in 0..grains as usize {
                 let r = &mut self.random;
-                let spread = (r.next() - 0.5) * radius;
-                let behind = r.next() * radius * 0.6;
+                // Keep dust starting clear of the wheel arch and chassis so
+                // plumes billow outward behind the fenders instead of phasing
+                // up through the vehicle body or pickup bed.
+                let spread = (r.next() - 0.5) * radius * 0.6 + outward * radius * 0.45;
+                let behind = radius * (0.75 + 0.55 * r.next());
                 let thrown_up = look.rise * fast.max(0.3) * (0.4 + 0.6 * r.next());
-                let out = (r.next() - 0.5) * 2.0 * look.rise * 0.4
-                    + outward * look.out * look.rise * r.next();
+                let out = if outward.abs() > 0.5 && look.out > 0.0 {
+                    outward * look.out * look.rise * (0.25 + 0.75 * r.next())
+                } else {
+                    (r.next() - 0.5) * 2.0 * look.rise * 0.4
+                        + outward * look.out * look.rise * r.next()
+                };
                 let life = look.life * (0.7 + 0.6 * r.next());
                 let size = look.size * radius.sqrt() * (0.7 + 0.6 * r.next());
                 let turn = r.next() * 360.0;

@@ -42,11 +42,15 @@ struct SpriteRaw {
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct SpriteUniform {
     view_proj: [[f32; 4]; 4],
+    inv_view_proj: [[f32; 4]; 4],
     right: [f32; 4],
     up: [f32; 4],
     eye: [f32; 4],
     /// The scene's light on sprites (see [`scene_light`]).
     light: [f32; 4],
+    /// Prepass depth target size in pixels (`xy`), and `1.0` when soft depth
+    /// fade is active (`z > 0.5`).
+    depth_info: [f32; 4],
     fog: super::fog::FogRaw,
 }
 
@@ -93,8 +97,11 @@ pub(super) struct SpriteDraw {
 pub(super) struct SpritePass {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::PipelineLayout,
+    uniform_layout: wgpu::BindGroupLayout,
     uniform_buffer: wgpu::Buffer,
     uniform_group: wgpu::BindGroup,
+    /// Stand-in bound while there's no prepass depth (soft fade off).
+    no_depth: wgpu::TextureView,
     texture_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// For sprites without a texture.
@@ -110,17 +117,45 @@ impl SpritePass {
     pub(super) fn new(device: &wgpu::Device, white: &wgpu::TextureView, samples: u32) -> Self {
         let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("sprite camera"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+            ],
         });
+        let no_depth = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("no sprite soft depth"),
+                size: wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: DEPTH_FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
         let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("sprite texture"),
             entries: &[
@@ -148,14 +183,7 @@ impl SpritePass {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let uniform_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("sprite camera"),
-            layout: &uniform_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniform_buffer.as_entire_binding(),
-            }],
-        });
+        let uniform_group = uniform_group(device, &uniform_layout, &uniform_buffer, &no_depth);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("sprite textures"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -178,8 +206,10 @@ impl SpritePass {
         Self {
             pipeline,
             layout,
+            uniform_layout,
             uniform_buffer,
             uniform_group,
+            no_depth,
             texture_layout,
             sampler,
             white_group,
@@ -201,10 +231,10 @@ impl SpritePass {
     /// uploaded is drawn as a plain square.
     pub(super) fn prepare<'a>(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
         list: &DrawList,
-        (view_proj, fog, light): (Mat4, super::fog::FogRaw, Vec3),
+        (view_proj, inv_view_proj, fog, light): (Mat4, Mat4, super::fog::FogRaw, Vec3),
+        (depth_size, scene_depth): ((u32, u32), Option<&wgpu::TextureView>),
         view: &Frustum,
         view_of: impl Fn(u64) -> Option<&'a wgpu::TextureView>,
     ) -> (Vec<SpriteDraw>, u32, Vec<Option<u64>>) {
@@ -215,15 +245,29 @@ impl SpritePass {
         let forward = (list.camera.look_at - eye).normalize_or(Vec3::NEG_Z);
         let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
         let up = right.cross(forward);
+        let has_depth = if scene_depth.is_some() { 1.0 } else { 0.0 };
         let uniform = SpriteUniform {
             view_proj: view_proj.to_cols_array_2d(),
+            inv_view_proj: inv_view_proj.to_cols_array_2d(),
             right: right.extend(0.0).to_array(),
             up: up.extend(0.0).to_array(),
             eye: eye.extend(1.0).to_array(),
             light: light.extend(0.0).to_array(),
+            depth_info: [
+                depth_size.0.max(1) as f32,
+                depth_size.1.max(1) as f32,
+                has_depth,
+                0.0,
+            ],
             fog,
         };
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+        self.uniform_group = uniform_group(
+            device,
+            &self.uniform_layout,
+            &self.uniform_buffer,
+            scene_depth.unwrap_or(&self.no_depth),
+        );
 
         let mut order: Vec<usize> = (0..list.sprites.len())
             .filter(|&i| {
@@ -386,6 +430,28 @@ fn sprite_pipeline(
         }),
         multiview_mask: None,
         cache: crate::pipeline_cache::of(device).as_ref(),
+    })
+}
+
+fn uniform_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    buffer: &wgpu::Buffer,
+    depth: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("sprite camera"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(depth),
+            },
+        ],
     })
 }
 

@@ -3,6 +3,7 @@
 
 struct Sprites {
     view_proj: mat4x4<f32>,
+    inv_view_proj: mat4x4<f32>,
     // The camera's right and up directions, one unit long.
     right: vec4<f32>,
     up: vec4<f32>,
@@ -11,15 +12,25 @@ struct Sprites {
     // The scene's light on a sprite with a light influence: what a white
     // matte thing in the open gives back (sprites.rs's `scene_light`).
     light: vec4<f32>,
+    // Prepass depth target size in pixels (xy), and 1 when soft depth fade is
+    // active (z > 0.5).
+    depth_info: vec4<f32>,
     fog: Fog,
 };
 
 @group(0) @binding(0) var<uniform> sprites: Sprites;
+@group(0) @binding(1) var sprite_scene_depth: texture_depth_2d;
 
 // A sprite fades out from this many of its sizes away from the camera
 // (NEAR_FADE_TO) to none left at NEAR_FADE_FROM.
 const NEAR_FADE_FROM: f32 = 0.5;
 const NEAR_FADE_TO: f32 = 1.5;
+// Soft-particle fade distance as a share of the sprite's size, clamped to
+// keep tiny sparks sharp while feathering large dust and smoke puffs softly
+// around solid geometry.
+const SOFT_FADE_SHARE: f32 = 0.45;
+const SOFT_FADE_MIN: f32 = 0.04;
+const SOFT_FADE_MAX: f32 = 3.5;
 // A texel less solid than this is left out (under half a step of 8 bits).
 const EMPTY_TEXEL: f32 = 0.002;
 
@@ -57,6 +68,7 @@ struct VertexOut {
     // the sprite's light, and the fog's own light added.
     @location(4) fog_keep: vec3<f32>,
     @location(5) fog_light: vec3<f32>,
+    @location(6) @interpolate(flat) sprite_size: f32,
 };
 
 @vertex
@@ -108,6 +120,7 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: SpriteIn) -> VertexOut {
     // stopped in it) took the showcase's frame rate from 60 to 31.
     out.fog_light = fogged(sprites.fog, sprites.eye.xyz, world, vec3<f32>(0.0));
     out.fog_keep = fogged(sprites.fog, sprites.eye.xyz, world, vec3<f32>(1.0)) - out.fog_light;
+    out.sprite_size = sprite.center_size.w;
     // One faded away (or with no opacity) draws nothing: no pixels at all.
     if out.color.a <= 0.0 {
         out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
@@ -123,9 +136,27 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     if texel.a < EMPTY_TEXEL {
         discard;
     }
+    var soft = 1.0;
+    if sprites.depth_info.z > 0.5 {
+        let pixel = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), sprites.depth_info.xy - 1.0));
+        let scene_d = textureLoad(sprite_scene_depth, pixel, 0);
+        if scene_d < 1.0 {
+            let uv = in.clip.xy / sprites.depth_info.xy;
+            let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+            let surface_h = sprites.inv_view_proj * vec4<f32>(ndc, scene_d, 1.0);
+            let surface = surface_h.xyz / surface_h.w;
+            let surface_dist = distance(surface, sprites.eye.xyz);
+            let sprite_dist = distance(in.world, sprites.eye.xyz);
+            let fade_range = clamp(in.sprite_size * SOFT_FADE_SHARE, SOFT_FADE_MIN, SOFT_FADE_MAX);
+            soft = smoothstep(0.0, fade_range, surface_dist - sprite_dist);
+            if soft < EMPTY_TEXEL {
+                discard;
+            }
+        }
+    }
     // Premultiplied: the color already carries the sprite's opacity.
-    let rgb = texel.rgb * in.color.rgb * texel.a;
-    let alpha = texel.a * in.color.a;
+    let rgb = texel.rgb * in.color.rgb * (texel.a * soft);
+    let alpha = texel.a * in.color.a * soft;
     let covers = alpha * (1.0 - in.emission);
     // Fogged like a surface, premultiplied: the fog's light goes only where
     // the sprite hides what's behind it, which had its own.
