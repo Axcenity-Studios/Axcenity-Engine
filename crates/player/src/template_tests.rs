@@ -683,10 +683,16 @@ fn joined_players_swing_their_swords_at_each_other_on_a_host_and_a_dedicated_ser
             &|d| {
                 d.iter().all(|device| {
                     let world = &device.sim.world;
-                    players(world).len() == joined + usize::from(!dedicated)
+                    let everyone = players(world);
+                    everyone.len() == joined + usize::from(!dedicated)
                         && [attacker, target]
                             .iter()
                             .all(|name| in_hand(world, name).is_some())
+                        // Every device's leaderboard has everyone's stats
+                        // (readiness P1.6), not just its own player's.
+                        && everyone
+                            .iter()
+                            .all(|&(_, player)| stat(world, player, "Kills").is_some())
                 })
             },
         );
