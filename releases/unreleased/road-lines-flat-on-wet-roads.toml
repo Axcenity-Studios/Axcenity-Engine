@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Painted road lines no longer look raised on wet, shiny roads"
+details = "Screen-space reflections treated a road marking painted a few centimetres above the road as a solid block, so from a low camera the wet road in front of each line mirrored it and the line looked like a curb. Reflections now pass under thin things laid flat on a surface (painted lines, rugs, decals), as real reflections do."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
