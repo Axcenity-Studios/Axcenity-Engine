@@ -178,4 +178,4 @@ docs = "docs/editor/physics-drop.md"
 [feature.introduced]
 version = "unreleased"
 evidence = "verified"
-source = "Ribbon Build > Physics Drop (crates/editor/src/physics_drop.rs), after v0.3.0-alpha.1"
+source = "PR #997"
