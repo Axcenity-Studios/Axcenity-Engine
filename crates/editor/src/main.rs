@@ -75,6 +75,7 @@ mod material_editor;
 mod material_graph;
 mod mixer;
 mod movie;
+mod new_project;
 mod output;
 mod people_history;
 mod physics_drop;
@@ -199,6 +200,7 @@ fn usage() -> String {
     format!(
         "usage: axcenity-editor [<project folder>] [{host} | {join} <invite link>]\n\
          \x20      axcenity-editor {studio}\n\
+         \x20      axcenity-editor {new} <where> [--template <name>] [--name <project name>]\n\
          \x20      axcenity-editor {build} <project folder> <output folder> [--target windows|macos|linux[,...]|all] [--profile <name>]\n\
          \x20      axcenity-editor {cook} <project folder>\n\
          \x20      axcenity-editor {grow} <project folder> [<species> | <recipe> | <name>=<species>[,seed=..][,height=..][,detail=..][,bark=..][,girth=..][,spread=..]...]\n\
@@ -211,6 +213,7 @@ fn usage() -> String {
         join = app::team::JOIN_FLAG,
         studio = character_workspace::FLAG,
         build = build_game::BUILD_FLAG,
+        new = new_project::FLAG,
         cook = cooking::COOK_FLAG,
         grow = app::GROW_TREES_FLAG,
         movie = movie::cli::USAGE.trim_start_matches("usage: "),
@@ -307,6 +310,11 @@ fn main() -> eframe::Result {
         // Trees grown from their recipes, without a window (`app/trees.rs`).
         let grown = app::grow_trees_from_command_line(args);
         std::process::exit(if grown { 0 } else { 1 });
+    }
+    if first.as_deref() == Some(new_project::FLAG.as_ref()) {
+        // A project made as New Project makes one, without a window.
+        let made = new_project::run_from_command_line(args);
+        std::process::exit(if made { 0 } else { 1 });
     }
     if first.as_deref() == Some(build_game::BUILD_FLAG.as_ref()) {
         let built = build_game::build_from_command_line(args);

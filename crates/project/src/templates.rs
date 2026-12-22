@@ -111,6 +111,24 @@ impl Template {
         }
     }
 
+    /// The template's name on the command line (`axcenity-editor
+    /// --new-project ... --template <name>`): its folder in `templates/`,
+    /// or `ground` and `empty`.
+    pub fn command_name(self) -> &'static str {
+        match self {
+            Template::Ground => "ground",
+            Template::Empty => "empty",
+            _ => self.folder().unwrap_or("ground"),
+        }
+    }
+
+    /// The template whose [`command_name`](Self::command_name) is `name`.
+    pub fn from_command_name(name: &str) -> Option<Template> {
+        Template::ALL
+            .into_iter()
+            .find(|template| template.command_name() == name)
+    }
+
     /// The template's folder in `templates/`, for the genre templates.
     pub fn folder(self) -> Option<&'static str> {
         match self {

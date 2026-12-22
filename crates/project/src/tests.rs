@@ -1388,3 +1388,13 @@ fn the_vr_setting_is_kept_in_the_manifest_and_off_takes_it_out_again() {
     }
     let _ = fs::remove_dir_all(&parent);
 }
+
+#[test]
+fn every_template_has_a_command_line_name_that_finds_it() {
+    for template in Template::ALL {
+        let name = template.command_name();
+        assert_eq!(Template::from_command_name(name), Some(template), "{name}");
+    }
+    assert_eq!(Template::from_command_name("arena"), Some(Template::Arena));
+    assert_eq!(Template::from_command_name("Multiplayer Arena"), None);
+}
