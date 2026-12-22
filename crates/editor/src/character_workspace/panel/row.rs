@@ -12,6 +12,7 @@
 //! range") goes under it while it lasts.
 
 use crate::theme::icons;
+use axcenity_locale::tr;
 
 use eframe::egui::{self, vec2};
 
@@ -190,7 +191,7 @@ pub(super) fn sides_menu(
                     if ui
                         .add_enabled(*enabled, egui::Button::new(tool.label()))
                         .on_hover_text(tool.about())
-                        .on_disabled_hover_text("Nothing to change")
+                        .on_disabled_hover_text(tr("Nothing to change"))
                         .clicked()
                     {
                         picked = Some(*tool);

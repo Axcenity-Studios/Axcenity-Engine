@@ -12,6 +12,7 @@
 //! this only draws it and returns intents.
 
 use axcenity_avatar::{BaseManifest, Library};
+use axcenity_locale::tr;
 use eframe::egui::{self, Sense, vec2};
 
 use super::super::browser::{self, Browse, Cut, Entry, Filters, Listing, Pick, Shelf};
@@ -176,7 +177,7 @@ pub(super) fn page(
     if listing.slots.len() > 1 {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if widgets::chip(ui, "All", filters.slot.is_none()).clicked() {
+            if widgets::chip(ui, tr("All"), filters.slot.is_none()).clicked() {
                 intents.extend(set(&|f| f.slot = None));
             }
             for slot in &listing.slots {
@@ -212,10 +213,10 @@ pub(super) fn page(
         };
         if ui
             .checkbox(&mut drafts, label)
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Drafts haven't passed the quality checks yet. They're marked \"Draft\" and \
                  never used by presets or Randomize.",
-            )
+            ))
             .changed()
         {
             intents.push(Intent::Browse(Browse::ShowDrafts(drafts)));
@@ -234,7 +235,7 @@ pub(super) fn page(
         .collect();
     if !worn_here.is_empty() {
         ui.add_space(2.0);
-        widgets::section_label(ui, "Wearing");
+        widgets::section_label(ui, tr("Wearing"));
         for (item, worn) in worn_here {
             let slot = listing
                 .slots
@@ -255,7 +256,7 @@ pub(super) fn page(
 
     let mut hovered: Option<Pick> = None;
     if !listing.recent.is_empty() {
-        widgets::section_label(ui, "Recently used");
+        widgets::section_label(ui, tr("Recently used"));
         let tiles: Vec<Tile> = listing
             .recent
             .iter()
@@ -279,7 +280,7 @@ pub(super) fn page(
         if widgets::empty_state(
             ui,
             icons::MAGNIFYING_GLASS,
-            "Nothing to show",
+            tr("Nothing to show"),
             sentence,
             clear,
         ) {
@@ -391,25 +392,27 @@ fn filters_menu(
         .ui(ui, |ui| {
             ui.set_min_width(190.0);
             if !online {
-                ui.checkbox(&mut changed.fits, "Fits this body")
-                    .on_hover_text("Hide items whose maker says they don't fit this body's shape");
-                ui.checkbox(&mut changed.recolourable, "Recolourable")
-                    .on_hover_text("Only items whose colours you can change");
+                ui.checkbox(&mut changed.fits, tr("Fits this body"))
+                    .on_hover_text(tr(
+                        "Hide items whose maker says they don't fit this body's shape",
+                    ));
+                ui.checkbox(&mut changed.recolourable, tr("Recolourable"))
+                    .on_hover_text(tr("Only items whose colours you can change"));
                 ui.checkbox(
                     &mut changed.favourites,
                     format!("{} Favourites", theme::filled_icons::STAR),
                 )
-                .on_hover_text("Only your favourites");
+                .on_hover_text(tr("Only your favourites"));
             }
             if !online && !listing.kinds.is_empty() {
                 ui.add_space(4.0);
-                widgets::section_label(ui, "Kind");
+                widgets::section_label(ui, tr("Kind"));
                 egui::ScrollArea::vertical()
                     .id_salt(("browser kinds", shelf as u8))
                     .max_height(180.0)
                     .show(ui, |ui| {
-                        ui.radio_value(&mut changed.kind, None, "Any kind")
-                            .on_hover_text("Every kind (the items' tags)");
+                        ui.radio_value(&mut changed.kind, None, tr("Any kind"))
+                            .on_hover_text(tr("Every kind (the items' tags)"));
                         for kind in &listing.kinds {
                             ui.radio_value(
                                 &mut changed.kind,
@@ -422,8 +425,8 @@ fn filters_menu(
             if count > 0 {
                 ui.add_space(4.0);
                 if ui
-                    .button("Reset filters")
-                    .on_hover_text("Back to what the page opens with")
+                    .button(tr("Reset filters"))
+                    .on_hover_text(tr("Back to what the page opens with"))
                     .clicked()
                 {
                     let default = Filters::default();
