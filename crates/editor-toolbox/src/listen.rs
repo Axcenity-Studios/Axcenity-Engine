@@ -5,6 +5,7 @@
 //! Nothing is written anywhere: the preview isn't the package Get fetches.
 
 use super::*;
+use axcenity_locale::{tr, tr_args};
 
 /// The most a sound preview may be. Openverse's previews are the source's
 /// own short files; a bigger one is refused rather than held in memory.
@@ -56,7 +57,10 @@ impl ToolboxPanel {
         }
         self.stop_listening();
         if url.is_empty() {
-            self.error = Some(format!("{name} has no preview to listen to."));
+            self.error = Some(tr_args(
+                "{name} has no preview to listen to.",
+                &[("name", &name)],
+            ));
             return;
         }
         let (tx, rx) = mpsc::channel();
@@ -93,11 +97,14 @@ impl ToolboxPanel {
                 self.listen = Some(Listen::Playing { key });
             }
             Ok(Err(err)) => {
-                self.error = Some(format!("Could not listen to {name}: {err}"));
+                self.error = Some(tr_args(
+                    "Could not listen to {name}: {err}",
+                    &[("name", &name), ("err", &err)],
+                ));
             }
             Err(TryRecvError::Empty) => self.listen = Some(Listen::Fetching { key, name, rx }),
             Err(TryRecvError::Disconnected) => {
-                self.error = Some(format!("Could not listen to {name}."));
+                self.error = Some(tr_args("Could not listen to {name}.", &[("name", &name)]));
             }
         }
     }
@@ -132,15 +139,19 @@ pub(super) fn button(
     url: &str,
 ) -> bool {
     let (icon, tip) = match listen {
-        Some(Listen::Playing { key: playing }) if playing == key => (icons::STOP, "Stop"),
-        Some(Listen::Fetching { key: fetching, .. }) if fetching == key => {
-            (icons::HOURGLASS, "Getting the preview… (click to cancel)")
-        }
-        _ => (icons::PLAY, "Listen"),
+        Some(Listen::Playing { key: playing }) if playing == key => (icons::STOP, tr("Stop")),
+        Some(Listen::Fetching { key: fetching, .. }) if fetching == key => (
+            icons::HOURGLASS,
+            tr("Getting the preview… (click to cancel)"),
+        ),
+        _ => (icons::PLAY, tr("Listen")),
     };
     ui.add_enabled(!url.is_empty(), egui::Button::new(icon))
         .on_hover_text(tip)
-        .on_disabled_hover_text(format!("{name} has no preview to listen to."))
+        .on_disabled_hover_text(tr_args(
+            "{name} has no preview to listen to.",
+            &[("name", &name)],
+        ))
         .clicked()
 }
 

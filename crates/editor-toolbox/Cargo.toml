@@ -10,6 +10,7 @@ authors.workspace = true
 axcenity-assets.workspace = true
 axcenity-core.workspace = true
 axcenity-editor-kit.workspace = true
+axcenity-locale.workspace = true
 axcenity-toolbox.workspace = true
 eframe.workspace = true
 image.workspace = true

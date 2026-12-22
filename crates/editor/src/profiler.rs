@@ -25,6 +25,7 @@
 //! Readings start fresh at each Play, update every frame, and freeze at
 //! Stop (Usage's carry on). The player has no profiler.
 
+use axcenity_locale::{tr, tr_args, tr_key};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -122,8 +123,8 @@ impl PosingThreads {
     /// Each slot's name, as the panel shows it.
     fn name(slot: usize) -> String {
         match slot {
-            0 => "Main thread".to_owned(),
-            slot => format!("Thread {slot}"),
+            0 => tr("Main thread").to_owned(),
+            slot => tr_args("Thread {slot}", &[("slot", &slot)]),
         }
     }
 }
@@ -565,18 +566,18 @@ impl Profiler {
         self.usage.watch();
         let palette = theme::palette(ui.ctx());
         let (status, color) = match self.state {
-            State::Empty => ("Not playing", palette.text_weak),
-            State::Live if self.is_recording() => ("Live, recording", palette.error),
-            State::Live => ("Live", palette.success),
-            State::Frozen => ("Stopped: last Play's readings", palette.text_weak),
+            State::Empty => (tr("Not playing"), palette.text_weak),
+            State::Live if self.is_recording() => (tr("Live, recording"), palette.error),
+            State::Live => (tr("Live"), palette.success),
+            State::Frozen => (tr("Stopped: last Play's readings"), palette.text_weak),
         };
         let tabs = [
-            (Tab::Game, None, "Game"),
-            (Tab::Scripts, None, "Scripts"),
-            (Tab::Graphics, None, "Graphics"),
-            (Tab::Memory, None, "Memory"),
-            (Tab::Reports, None, "Reports"),
-            (Tab::Usage, None, "Usage"),
+            (Tab::Game, None, tr("Game")),
+            (Tab::Scripts, None, tr("Scripts")),
+            (Tab::Graphics, None, tr("Graphics")),
+            (Tab::Memory, None, tr("Memory")),
+            (Tab::Reports, None, tr("Reports")),
+            (Tab::Usage, None, tr("Usage")),
         ];
         ui.horizontal_wrapped(|ui| {
             // Six tabs don't fit a narrow column; a list does.
@@ -622,10 +623,10 @@ impl Profiler {
                 let Some(summary) = &summary else {
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new(
+                        RichText::new(tr(
                             "Press Play to profile the game. Readings average the last two \
                              seconds.",
-                        )
+                        ))
                         .color(palette.text_secondary),
                     );
                     if self.tab == Tab::Graphics {
@@ -636,11 +637,11 @@ impl Profiler {
                 ui.add_space(4.0);
                 frame_graph(ui, &summary.history);
                 ui.label(
-                    RichText::new(
+                    RichText::new(tr(
                         "The graph keeps the last 10 seconds. Times below average the last 2 \
                          seconds and counts are the newest frame's; a recording's report \
                          covers all of it.",
-                    )
+                    ))
                     .size(type_scale::CAPTION)
                     .color(palette.text_weak),
                 );
@@ -655,60 +656,66 @@ impl Profiler {
     /// The Game tab.
     fn game(&self, ui: &mut egui::Ui, summary: &Summary) {
         let mut grid = Grid::default();
-        grid.section("Frame", |ui| {
+        grid.section(tr("Frame"), |ui| {
             row(
                 ui,
-                "Frame rate",
+                tr("Frame rate"),
                 summary
                     .fps
                     .map_or("-".into(), |fps| format!("{fps:.0} fps")),
             );
             row(
                 ui,
-                "1% low",
+                tr("1% low"),
                 summary
                     .low_fps
                     .map_or("-".into(), |fps| format!("{fps:.0} fps")),
             );
             row(
                 ui,
-                "CPU time",
-                format!(
-                    "{} (peak {})",
-                    millis(summary.cpu),
-                    millis(summary.cpu_peak)
+                tr("CPU time"),
+                tr_args(
+                    "{now} (peak {peak})",
+                    &[
+                        ("now", &millis(summary.cpu)),
+                        ("peak", &millis(summary.cpu_peak)),
+                    ],
                 ),
             );
             // The CPU time is the game's steps below plus the viewport
             // drawing the frame, usually the larger part in a big scene
             // (its sections are in `AXCENITY_FRAME_LOG`'s lines).
-            row(ui, "Rendering CPU", millis(summary.render_cpu));
-            row(ui, "GPU time", gpu_text(summary.gpu, summary.gpu_timing));
-        });
-        grid.section("Memory", |ui| {
+            row(ui, tr("Rendering CPU"), millis(summary.render_cpu));
             row(
                 ui,
-                "Editor process",
+                tr("GPU time"),
+                gpu_text(summary.gpu, summary.gpu_timing),
+            );
+        });
+        grid.section(tr("Memory"), |ui| {
+            row(
+                ui,
+                tr("Editor process"),
                 summary.memory.map_or("-".into(), bytes),
             );
-            row(ui, "Lua", bytes(summary.lua_bytes));
+            row(ui, tr("Lua"), bytes(summary.lua_bytes));
         });
-        grid.section("Physics", |ui| {
+        grid.section(tr("Physics"), |ui| {
             row(ui, "CPU", millis(summary.physics));
             row(
                 ui,
-                "Steps per frame",
+                tr("Steps per frame"),
                 format!("{:.1}", summary.physics_steps),
             );
-            row(ui, "Bodies", summary.bodies.to_string());
+            row(ui, tr("Bodies"), summary.bodies.to_string());
         });
-        grid.section("Audio", |ui| {
+        grid.section(tr("Audio"), |ui| {
             row(ui, "CPU", millis(summary.audio));
-            row(ui, "Sounds playing", summary.sounds_playing.to_string());
+            row(ui, tr("Sounds playing"), summary.sounds_playing.to_string());
         });
-        grid.section("Scripts and animation", |ui| {
-            row(ui, "Scripts", millis(summary.scripts));
-            row(ui, "Animation", millis(summary.animation));
+        grid.section(tr("Scripts and animation"), |ui| {
+            row(ui, tr("Scripts"), millis(summary.scripts));
+            row(ui, tr("Animation"), millis(summary.animation));
         });
         // Where skeletons were posed: the main thread for a few, the
         // animation pool's threads for a crowd (unified Phase 93).
@@ -721,7 +728,7 @@ impl Profiler {
             .filter(|(_, time)| !time.is_zero())
             .collect();
         if !posing.is_empty() {
-            grid.section("Posing by thread", move |ui| {
+            grid.section(tr("Posing by thread"), move |ui| {
                 for (slot, time) in posing {
                     row(ui, &PosingThreads::name(slot), millis(time));
                 }
@@ -731,20 +738,20 @@ impl Profiler {
         // worked out this frame, and the controls moving.
         let faces = summary.faces;
         if faces.faces.iter().sum::<usize>() > 0 {
-            grid.section("Faces", move |ui| {
+            grid.section(tr("Faces"), move |ui| {
                 for (lod, count) in axcenity_anim::FaceLod::ALL.iter().zip(faces.faces) {
                     if count > 0 {
                         row(ui, lod.label(), count.to_string());
                     }
                 }
-                row(ui, "Worked out", faces.evaluated.to_string());
-                row(ui, "Controls moving", faces.controls.to_string());
-                row(ui, "Time", millis(summary.face_time));
+                row(ui, tr("Worked out"), faces.evaluated.to_string());
+                row(ui, tr("Controls moving"), faces.controls.to_string());
+                row(ui, tr("Time"), millis(summary.face_time));
             });
         }
-        grid.section("Network", |ui| {
+        grid.section(tr("Network"), |ui| {
             if self.network.is_empty() {
-                row(ui, "Clients", "1 (no connections)".into());
+                row(ui, tr("Clients"), tr("1 (no connections)").into());
             }
             for client in &self.network {
                 row(
@@ -752,14 +759,22 @@ impl Profiler {
                     &client.player,
                     format!("{:.0} ms ping", client.ping * 1000.0),
                 );
-                row(ui, "  Sent", format!("{}/s", bytes(client.sent as usize)));
                 row(
                     ui,
-                    "  Received",
+                    tr("  Sent"),
+                    format!("{}/s", bytes(client.sent as usize)),
+                );
+                row(
+                    ui,
+                    tr("  Received"),
                     format!("{}/s", bytes(client.received as usize)),
                 );
-                row(ui, "  Packet loss", format!("{:.1}%", client.loss * 100.0));
-                row(ui, "  Instances", client.instances.to_string());
+                row(
+                    ui,
+                    tr("  Packet loss"),
+                    format!("{:.1}%", client.loss * 100.0),
+                );
+                row(ui, tr("  Instances"), client.instances.to_string());
             }
         });
         grid.show(ui);
@@ -770,21 +785,27 @@ impl Profiler {
     fn graphics(&self, ui: &mut egui::Ui, summary: &Summary) {
         let stats = &summary.stats;
         let mut grid = Grid::default();
-        grid.section("Frame", |ui| {
+        grid.section(tr("Frame"), |ui| {
             row(
                 ui,
-                "CPU frame",
-                format!(
-                    "{} (peak {})",
-                    millis(summary.cpu),
-                    millis(summary.cpu_peak)
+                tr("CPU frame"),
+                tr_args(
+                    "{now} (peak {peak})",
+                    &[
+                        ("now", &millis(summary.cpu)),
+                        ("peak", &millis(summary.cpu_peak)),
+                    ],
                 ),
             );
-            row(ui, "Rendering CPU", millis(summary.render_cpu));
-            row(ui, "GPU frame", gpu_text(summary.gpu, summary.gpu_timing));
-            row(ui, "Limited by", summary.bound.label().to_owned());
+            row(ui, tr("Rendering CPU"), millis(summary.render_cpu));
+            row(
+                ui,
+                tr("GPU frame"),
+                gpu_text(summary.gpu, summary.gpu_timing),
+            );
+            row(ui, tr("Limited by"), summary.bound.label().to_owned());
         });
-        grid.section("GPU passes", |ui| {
+        grid.section(tr("GPU passes"), |ui| {
             if summary.gpu_timing {
                 for (pass, time) in FramePass::ALL.iter().zip(summary.passes) {
                     row(ui, pass.label(), time.map_or("off".into(), millis));
@@ -792,60 +813,80 @@ impl Profiler {
                         // Within Shadows, each of the sun's cascades it drew.
                         for (cascade, time) in summary.cascades.iter().enumerate() {
                             if let Some(time) = time {
-                                row(ui, &format!("  Sun cascade {}", cascade + 1), millis(*time));
+                                row(
+                                    ui,
+                                    &tr_args(
+                                        "  Sun cascade {cascade}",
+                                        &[("cascade", &(cascade + 1))],
+                                    ),
+                                    millis(*time),
+                                );
                             }
                         }
                     }
                 }
             } else {
-                row(ui, "Per pass", "not available on this GPU".into());
+                row(ui, tr("Per pass"), tr("not available on this GPU").into());
             }
         });
-        grid.section("Draws", |ui| {
-            row(ui, "Draw calls", stats.draw_calls.to_string());
-            row(ui, "Batches", stats.batches.to_string());
-            row(ui, "Triangles", thousands(stats.triangles));
-            row(ui, "Vertices", thousands(stats.vertices));
+        grid.section(tr("Draws"), |ui| {
+            row(ui, tr("Draw calls"), stats.draw_calls.to_string());
+            row(ui, tr("Batches"), stats.batches.to_string());
+            row(ui, tr("Triangles"), thousands(stats.triangles));
+            row(ui, tr("Vertices"), thousands(stats.vertices));
         });
-        grid.section("Culling", |ui| {
+        grid.section(tr("Culling"), |ui| {
             row(
                 ui,
-                "Items drawn",
-                format!("{} of {}", stats.items_drawn, stats.items_submitted),
-            );
-            row(ui, "Items culled", stats.items_culled.to_string());
-            row(
-                ui,
-                "Shadow casters",
-                format!(
-                    "{} drawn, {} culled",
-                    stats.shadow_casters_drawn, stats.shadow_casters_culled
+                tr("Items drawn"),
+                tr_args(
+                    "{drawn} of {submitted}",
+                    &[
+                        ("drawn", &stats.items_drawn),
+                        ("submitted", &stats.items_submitted),
+                    ],
                 ),
             );
-            row(ui, "Sprites culled", stats.sprites_culled.to_string());
-            row(ui, "GPU particles", thousands(stats.gpu_particles.into()));
-            row(ui, "Lights", summary.lights.to_string());
+            row(ui, tr("Items culled"), stats.items_culled.to_string());
+            row(
+                ui,
+                tr("Shadow casters"),
+                tr_args(
+                    "{drawn} drawn, {culled} culled",
+                    &[
+                        ("drawn", &stats.shadow_casters_drawn),
+                        ("culled", &stats.shadow_casters_culled),
+                    ],
+                ),
+            );
+            row(ui, tr("Sprites culled"), stats.sprites_culled.to_string());
+            row(
+                ui,
+                tr("GPU particles"),
+                thousands(stats.gpu_particles.into()),
+            );
+            row(ui, tr("Lights"), summary.lights.to_string());
         });
-        grid.section("Levels of detail", |ui| {
-            for (name, count) in LOD_NAMES.iter().zip(stats.lod_items) {
+        grid.section(tr("Levels of detail"), |ui| {
+            for (name, count) in LOD_NAMES.iter().map(|name| tr(name)).zip(stats.lod_items) {
                 row(ui, name, count.to_string());
             }
         });
-        grid.section("GPU memory", |ui| {
+        grid.section(tr("GPU memory"), |ui| {
             let kinds = [
-                ("Textures", stats.texture_bytes),
-                ("Meshes", stats.mesh_bytes),
-                ("Render targets", stats.target_bytes),
-                ("Buffers", stats.buffer_bytes),
+                (tr("Textures"), stats.texture_bytes),
+                (tr("Meshes"), stats.mesh_bytes),
+                (tr("Render targets"), stats.target_bytes),
+                (tr("Buffers"), stats.buffer_bytes),
             ];
             for (kind, count) in kinds {
                 row(ui, kind, bytes(count as usize));
             }
             let total = kinds.iter().map(|(_, count)| count).sum::<u64>();
-            row(ui, "Total", bytes(total as usize));
+            row(ui, tr("Total"), bytes(total as usize));
         });
         // Where the render targets' bytes go (RP11), only kinds with any.
-        grid.section("Render targets", |ui| {
+        grid.section(tr("Render targets"), |ui| {
             for (kind, count) in stats.targets.kinds() {
                 if count > 0 {
                     row(ui, &capitalized(kind), bytes(count as usize));
@@ -861,15 +902,15 @@ impl Profiler {
     fn memory(&self, ui: &mut egui::Ui, summary: &Summary) {
         let stats = &summary.stats;
         let gpu = stats.texture_bytes + stats.mesh_bytes + stats.target_bytes + stats.buffer_bytes;
-        section(ui, "Process", |ui| {
+        section(ui, tr("Process"), |ui| {
             row(
                 ui,
-                "Editor process",
+                tr("Editor process"),
                 summary.memory.map_or("-".into(), bytes),
             );
             if let Some(breakdown) = &self.breakdown {
-                row(ui, "Game (counted)", bytes(breakdown.total()));
-                row(ui, "Peak this Play", bytes(self.peak_total));
+                row(ui, tr("Game (counted)"), bytes(breakdown.total()));
+                row(ui, tr("Peak this Play"), bytes(self.peak_total));
             }
             row(ui, "GPU", bytes(gpu as usize));
         });
@@ -887,7 +928,7 @@ impl Profiler {
         bars(ui, &totals, MEMORY_HISTORY, game_limit);
         let mut grid = Grid::default();
         if !self.budget.is_empty() {
-            grid.section("Budget", |ui| {
+            grid.section(tr("Budget"), |ui| {
                 for (name, used, limit) in budget_rows(breakdown, &self.budget) {
                     let Some(limit) = limit else { continue };
                     let over = used > megabytes(limit);
@@ -897,7 +938,7 @@ impl Profiler {
                 }
             });
         }
-        grid.section("Game, by kind", |ui| {
+        grid.section(tr("Game, by kind"), |ui| {
             for (name, count, size) in breakdown.rows() {
                 let value = match count {
                     Some(count) => format!("{} ({})", bytes(size), thousands(count as u64)),
@@ -907,7 +948,7 @@ impl Profiler {
             }
         });
         if let Some(first) = &self.first_breakdown {
-            grid.section("Since Play started", |ui| {
+            grid.section(tr("Since Play started"), |ui| {
                 for (((name, _, now), (_, _, then)), peak) in breakdown
                     .rows()
                     .into_iter()
@@ -922,7 +963,7 @@ impl Profiler {
                 }
             });
         }
-        grid.section("Instances by class", |ui| {
+        grid.section(tr("Instances by class"), |ui| {
             for (class, used) in breakdown.instances.classes.iter().take(MEMORY_CLASSES) {
                 row(
                     ui,
@@ -936,20 +977,21 @@ impl Profiler {
                 .len()
                 .saturating_sub(MEMORY_CLASSES);
             if more > 0 {
-                row(ui, "Other classes", more.to_string());
+                row(ui, tr("Other classes"), more.to_string());
             }
         });
         grid.show(ui);
         ui.add_space(6.0);
         let budget_note = if self.budget.is_empty() {
-            " Set a budget in Settings > This project."
+            tr(" Set a budget in Settings > This project.")
         } else {
             ""
         };
         ui.label(
-            RichText::new(format!(
+            RichText::new(tr_args(
                 "Estimates of what each part holds; the process also has the editor, \
-                 fonts and the allocator's spare room.{budget_note}"
+                 fonts and the allocator's spare room.{budget_note}",
+                &[("budget_note", &budget_note)],
             ))
             .color(palette.text_weak)
             .size(type_scale::CAPTION),
@@ -959,13 +1001,13 @@ impl Profiler {
     /// The surface shaders compiled, once a frame was drawn, and the
     /// messages of those that didn't compile.
     fn shaders(&self, ui: &mut egui::Ui, stats: Option<&RenderStats>) {
-        section(ui, "Shaders", |ui| {
+        section(ui, tr("Shaders"), |ui| {
             if let Some(stats) = stats {
-                row(ui, "Surface shaders", stats.surface_shaders.to_string());
-                row(ui, "Not compiling", stats.broken_shaders.to_string());
+                row(ui, tr("Surface shaders"), stats.surface_shaders.to_string());
+                row(ui, tr("Not compiling"), stats.broken_shaders.to_string());
             }
             if self.shader_messages.is_empty() {
-                row(ui, "Messages", "none".into());
+                row(ui, tr("Messages"), "none".into());
             }
         });
         let palette = theme::palette(ui.ctx());
@@ -976,7 +1018,12 @@ impl Profiler {
 }
 
 /// The Graphics tab's names for [`RenderStats::lod_items`]' levels.
-const LOD_NAMES: [&str; LOD_LEVELS] = ["Full detail", "Level 1", "Level 2", "Level 3"];
+const LOD_NAMES: [&str; LOD_LEVELS] = [
+    tr_key("Full detail"),
+    tr_key("Level 1"),
+    tr_key("Level 2"),
+    tr_key("Level 3"),
+];
 
 /// The readings the panel shows.
 struct Summary {
@@ -1061,11 +1108,11 @@ impl FrameTimes {
     fn parts(&self, colors: [egui::Color32; 5]) -> [(&'static str, f32, egui::Color32); 5] {
         let [scripts, physics, animation, other, rendering] = colors;
         [
-            ("Scripts", self.scripts, scripts),
-            ("Physics", self.physics, physics),
-            ("Animation", self.animation, animation),
-            ("Other game", self.other, other),
-            ("Rendering (CPU)", self.rendering, rendering),
+            (tr("Scripts"), self.scripts, scripts),
+            (tr("Physics"), self.physics, physics),
+            (tr("Animation"), self.animation, animation),
+            (tr("Other game"), self.other, other),
+            (tr("Rendering (CPU)"), self.rendering, rendering),
         ]
     }
 }
@@ -1254,7 +1301,7 @@ fn frame_graph(ui: &mut egui::Ui, frames: &[FrameTimes]) {
     painter.text(
         egui::pos2(rect.left() + 4.0, y - 2.0),
         egui::Align2::LEFT_BOTTOM,
-        "16.7 ms · 60 fps",
+        tr("16.7 ms · 60 fps"),
         egui::FontId::proportional(type_scale::CAPTION),
         palette.text_weak,
     );
@@ -1267,7 +1314,7 @@ fn frame_graph(ui: &mut egui::Ui, frames: &[FrameTimes]) {
             }
             let gpu = frame
                 .gpu
-                .map_or("not measured".to_owned(), |ms| format!("{ms:.2} ms"));
+                .map_or(tr("not measured").to_owned(), |ms| format!("{ms:.2} ms"));
             ui.label(RichText::new(format!("GPU: {gpu}")).color(gpu_color(ui)));
         });
     }
@@ -1275,7 +1322,13 @@ fn frame_graph(ui: &mut egui::Ui, frames: &[FrameTimes]) {
     ui.add_space(2.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        let names = ["Scripts", "Physics", "Animation", "Other game", "Rendering"];
+        let names = [
+            tr("Scripts"),
+            tr("Physics"),
+            tr("Animation"),
+            tr("Other game"),
+            tr("Rendering"),
+        ];
         let gpu = gpu_color(ui);
         for (name, color) in names.into_iter().zip(colors).chain([("GPU", gpu)]) {
             legend_key(ui, name, color);
@@ -1361,9 +1414,9 @@ fn budget_rows(
     budget: &MemoryBudget,
 ) -> [(&'static str, usize, Option<u32>); 3] {
     [
-        ("Game", breakdown.total(), budget.game_mb),
-        ("Lua", breakdown.lua, budget.lua_mb),
-        ("Textures", breakdown.textures.bytes, budget.textures_mb),
+        (tr("Game"), breakdown.total(), budget.game_mb),
+        (tr("Lua"), breakdown.lua, budget.lua_mb),
+        (tr("Textures"), breakdown.textures.bytes, budget.textures_mb),
     ]
 }
 
@@ -1374,7 +1427,7 @@ fn megabytes(mb: u32) -> usize {
 /// How `now` differs from `then`: "+1.5 MB", "-512 KB" or "no change".
 fn change(now: usize, then: usize) -> String {
     match now.cmp(&then) {
-        std::cmp::Ordering::Equal => "no change".to_owned(),
+        std::cmp::Ordering::Equal => tr("no change").to_owned(),
         std::cmp::Ordering::Greater => format!("+{}", bytes(now - then)),
         std::cmp::Ordering::Less => format!("-{}", bytes(then - now)),
     }
@@ -1389,7 +1442,7 @@ fn gpu_text(gpu: Option<Duration>, timing: bool) -> String {
     match gpu {
         Some(gpu) => millis(gpu),
         None if timing => "measuring...".into(),
-        None => "not available on this GPU".into(),
+        None => tr("not available on this GPU").into(),
     }
 }
 
