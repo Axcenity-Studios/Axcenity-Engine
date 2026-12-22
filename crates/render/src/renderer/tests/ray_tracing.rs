@@ -2367,6 +2367,75 @@ mod global_illumination {
         }
     }
 
+    /// A closed corridor (x from 1.9 to 4.1, roofed at 4.1) in a sunlit
+    /// yard on thick ground, its walls and roof 1.2 thick and standing over
+    /// the camera's finest probes (at 1.5 and 4.5 each way): every probe
+    /// round its floor is inside a wall, the roof or the ground. The camera
+    /// is inside, looking down at the floor.
+    fn corridor_in_thick_walls() -> DrawList {
+        let grey = [0.6, 0.6, 0.6];
+        let mut list = yard(Vec3::new(1.0, 1.5, 0.3));
+        list.items = vec![
+            block(Vec3::new(0.0, -2.0, 0.0), Vec3::new(60.0, 4.0, 60.0), grey),
+            // The walls: -X, +X, +Z, -Z; then the roof.
+            block(Vec3::new(1.3, 2.65, 0.0), Vec3::new(1.2, 5.3, 14.4), grey),
+            block(Vec3::new(4.7, 2.65, 0.0), Vec3::new(1.2, 5.3, 14.4), grey),
+            block(Vec3::new(3.0, 2.65, 6.6), Vec3::new(4.6, 5.3, 1.2), grey),
+            block(Vec3::new(3.0, 2.65, -6.6), Vec3::new(4.6, 5.3, 1.2), grey),
+            block(Vec3::new(3.0, 4.7, 0.0), Vec3::new(4.6, 1.2, 14.4), grey),
+        ];
+        for item in &mut list.items {
+            item.material.roughness = 1.0;
+        }
+        list.camera = Camera {
+            position: Vec3::new(3.0, 3.6, 0.0),
+            look_at: Vec3::new(3.0, 0.0, 0.01),
+            fov_y_degrees: 90.0,
+        };
+        list
+    }
+
+    /// Probe relocation (DDGI-style, `gi_relocate`): the corridor's probes
+    /// are moved out of its walls and roof into it, and light its floor as
+    /// dark as it is. Left out where they stand, the corridor took its
+    /// light from the coarser probes round it, out in the sunlit yard.
+    #[test]
+    fn traced_in_software_probes_in_thick_walls_move_out_and_light_the_corridor_between() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let world = corridor_in_thick_walls();
+        let floor = |relocation: bool| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.scene.light_probes.relocation_off = !relocation;
+            for _ in 0..48 {
+                renderer.render(&world).unwrap();
+            }
+            assert_eq!(renderer.scene.light_probes.relocates(), relocation);
+            // The floor's middle, between the walls.
+            let (width, height) = renderer.size();
+            let pixels = renderer.read_pixels();
+            let mut sum = 0.0;
+            let mut count = 0.0;
+            for y in height / 4..3 * height / 4 {
+                for x in width / 2 - width / 8..width / 2 + width / 8 {
+                    let at = 4 * (y * width + x) as usize;
+                    sum += (0..3).map(|c| f32::from(pixels[at + c])).sum::<f32>() / 3.0;
+                    count += 1.0;
+                }
+            }
+            sum / count
+        };
+        let (left_out, moved) = (floor(false), floor(true));
+        eprintln!("the corridor's floor: {left_out} with its probes left out, {moved} moved");
+        assert!(left_out > 12.0, "it's lit from outside: {left_out}");
+        assert!(
+            moved < 0.25 * left_out,
+            "it's dark with them moved: {moved} against {left_out}"
+        );
+    }
+
     /// A grey floor under a roof of leaves (a green cut-out card with no
     /// holes, letting `through` of the light behind it through), the sun
     /// high over it, with the volume's probes under the roof starting dark.

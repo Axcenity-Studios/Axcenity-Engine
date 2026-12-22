@@ -51,7 +51,8 @@ const MOST_PROBES: u32 = 512;
 const MOST_RAYS: u32 = 256;
 
 /// What's kept of each probe of a batch before it's written over its
-/// place: its four coefficients, then its visibility. Must match
+/// place: its four coefficients, then its visibility (and where it was
+/// moved). Must match
 /// `GI_TRACED_ENTRIES` in ray_gi.wgsl and ray_gi_scatter.wgsl.
 const TRACED_ENTRIES: u32 = 4 + super::light_probes::SEEN_ENTRIES;
 
@@ -92,7 +93,8 @@ pub(super) struct RayGiUniform {
     /// cache's entries a probe, probes in the batch.
     relight: [u32; 4],
     /// Where the probes' visibility starts in the light probes' buffer, in
-    /// its `vec4`s (0: none kept); the rest unused.
+    /// its `vec4`s (0: none kept), then 1 if the rays move probes out of
+    /// what they're inside; the rest unused.
     visibility: [u32; 4],
     /// Each of the frame's first lamps' places among the kept lamps.
     lamp_slots: [u32; MOST_LAMPS],
@@ -589,7 +591,12 @@ impl RayGlobalIllumination {
                     keep(near_updates, near),
                 ],
                 relight: [relit.len() as u32, near_relit, rays + 2, batch],
-                visibility: [probes.visibility_first(), 0, 0, 0],
+                visibility: [
+                    probes.visibility_first(),
+                    u32::from(probes.relocates()),
+                    0,
+                    0,
+                ],
                 lamp_slots,
                 lamp_since,
             },

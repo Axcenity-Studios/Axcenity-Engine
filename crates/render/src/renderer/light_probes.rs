@@ -68,10 +68,12 @@ const CAMERA_SLOTS: u32 =
 pub(super) const CACHED_PROBES: u32 = CAMERA_SLOTS + 2048;
 /// A probe's visibility in the buffer (ray traced GI's, lighting.wgsl's
 /// `probe_visibility`): an octahedral map 8 texels a side of two numbers
-/// each, two texels a `vec4`, so as many entries as 8 probes'. Must match
+/// each, two texels a `vec4` (32), then how far its rays moved it off its
+/// grid point (xyz, `ray_gi.wgsl`'s `gi_relocate`). Must match
 /// `PROBE_SEEN_ENTRIES` in lighting.wgsl (in `vec4`s).
-pub(super) const SEEN_ENTRIES: u32 = 32;
-const SEEN_PROBES: u32 = SEEN_ENTRIES / 4;
+pub(super) const SEEN_ENTRIES: u32 = 33;
+/// A probe's visibility in bytes.
+const SEEN_BYTES: u64 = 16 * SEEN_ENTRIES as u64;
 /// A probe with nothing in it yet: unusable until it's traced.
 const UNTRACED: ProbeTexels = [[0.0, 0.0, 0.0, 2.0], [0.0; 4], [0.0; 4], [0.0; 4]];
 
@@ -187,7 +189,7 @@ impl CameraProbes {
         });
         let before_seen = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("camera light probes' visibility (before a move)"),
-            size: buffer_size(count * SEEN_PROBES as usize),
+            size: count as u64 * SEEN_BYTES,
             usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -272,15 +274,18 @@ pub(super) struct LightProbes {
     /// the same order.
     baked_skies: Vec<Option<Vec3>>,
     /// Where each probe's visibility starts in the buffer, in probes (its
-    /// first probe's; then `SEEN_ENTRIES` a probe, in the probes' order),
-    /// or 0 when
-    /// there's none: only while ray traced GI brings the camera's probes,
+    /// first probe's; then `SEEN_ENTRIES` vec4s a probe, in the probes'
+    /// order), or 0 when there's none: only while ray traced GI brings the camera's probes,
     /// whose rays find it (`ray_gi.wgsl`'s `gi_visibility`).
     visibility: u32,
     /// Keeps no visibility (as with `AXCENITY_NO_PROBE_VISIBILITY`), for
     /// tests that compare.
     #[cfg(test)]
     pub(super) visibility_off: bool,
+    /// Moves no probe out of what it's inside (as with
+    /// `AXCENITY_NO_PROBE_RELOCATION`), for tests that compare.
+    #[cfg(test)]
+    pub(super) relocation_off: bool,
     /// How many times the buffer has been written, for tests.
     pub(super) uploads: u32,
     /// How many times the camera's probes have been copied along, for
@@ -300,6 +305,8 @@ impl LightProbes {
             visibility: 0,
             #[cfg(test)]
             visibility_off: false,
+            #[cfg(test)]
+            relocation_off: false,
             uploads: 0,
             moves: 0,
         }
@@ -378,14 +385,15 @@ impl LightProbes {
                     .flat_map(|sky| sky.probes.iter())
                     .map(|probe| probe.map(|[r, g, b]| [r, g, b, 0.0])),
             );
-            // Then, while rays light them, how far each probe sees in each
-            // eighth of the sphere: none until its rays find it (the w of
-            // its third coefficient says when it has).
+            // Then, while rays light them, how far each probe sees each way
+            // and where its rays moved it: none until its rays find it (the
+            // w of its third coefficient says when they have).
             self.visibility = 0;
             if cascades > 0 && self.keeps_visibility() {
                 self.visibility = texels.len() as u32;
                 let probes = cascades as u32 * per_grid + baked;
-                texels.extend((0..probes * SEEN_PROBES).map(|_| [[0.0; 4]; 4]));
+                let entries = probes * SEEN_ENTRIES;
+                texels.extend((0..entries.div_ceil(4)).map(|_| [[0.0; 4]; 4]));
             }
             let count = texels.len().max(1);
             if self.buffer.size() != buffer_size(count) {
@@ -492,7 +500,7 @@ impl LightProbes {
             // moved into keep what they had, but an untraced probe's flag
             // (`UNTRACED`'s third w, 0) says it has none.
             if self.visibility != 0 && !rows.is_empty() {
-                let seen = texels * u64::from(SEEN_PROBES);
+                let seen = SEEN_BYTES;
                 let at = u64::from(self.visibility) * texels + u64::from(cascade.first) * seen;
                 let size = probes.before_seen.size();
                 encoder.copy_buffer_to_buffer(&self.buffer, at, &probes.before_seen, 0, size);
@@ -590,6 +598,21 @@ impl LightProbes {
             return false;
         }
         !*OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_PROBE_VISIBILITY").is_some())
+    }
+
+    /// Whether ray traced GI's rays move a probe that's inside something
+    /// out of it (`ray_gi.wgsl`'s `gi_relocate`; only while they keep its
+    /// visibility, which keeps where it was moved): unless
+    /// `AXCENITY_NO_PROBE_RELOCATION` is set, to compare without (a probe
+    /// inside a wall is then left out, as before).
+    pub(super) fn relocates(&self) -> bool {
+        static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        #[cfg(test)]
+        if self.relocation_off {
+            return false;
+        }
+        self.visibility != 0
+            && !*OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_PROBE_RELOCATION").is_some())
     }
 
     /// Where the probes' visibility starts in the buffer, in its `vec4`s
@@ -934,10 +957,10 @@ mod tests {
         assert_eq!(extent(3)[0], 384.0);
         assert_eq!(probes.count(), 3 * 2048 + 6);
         assert_eq!(probes.near_count(), 2048 + 6, "the coarser grids are far");
-        // Their probes, then as many probes' room again eight times over
-        // for their visibility, where it starts.
+        // Their probes, then `SEEN_ENTRIES` vec4s a probe for their
+        // visibility, where it starts.
         let probes_held = 3 * 2048 + 6;
-        let seen = probes_held * SEEN_PROBES as usize;
+        let seen = (probes_held * SEEN_ENTRIES as usize).div_ceil(4);
         assert_eq!(probes.buffer().size(), buffer_size(probes_held + seen));
         assert_eq!(probes.visibility_first(), 4 * probes_held as u32);
         // The first coarse grid's first probe: half a spacing in from its
