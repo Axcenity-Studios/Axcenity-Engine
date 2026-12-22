@@ -505,6 +505,8 @@ fn the_upscaler_setting_picks_the_spatial_or_temporal_upscale() {
         (crate::Upscaler::Automatic, crate::AntiAliasing::Taa, true),
         (crate::Upscaler::Automatic, crate::AntiAliasing::Fxaa, false),
         (crate::Upscaler::Fsr3, crate::AntiAliasing::Fxaa, true),
+        (crate::Upscaler::Light, crate::AntiAliasing::Taa, false),
+        (crate::Upscaler::Light, crate::AntiAliasing::Fxaa, false),
     ] {
         renderer.set_graphics(&GraphicsSettings {
             upscaler: Some(upscaler),
@@ -529,8 +531,15 @@ fn the_upscaler_setting_picks_the_spatial_or_temporal_upscale() {
             upscaler == crate::Upscaler::Fsr3,
             "{upscaler:?}"
         );
-        // FSR 1's EASU target only where TAA didn't upscale.
-        assert_eq!(upscale.upscaled.is_none(), temporal, "{upscaler:?}");
+        // FSR 1's EASU target only where TAA didn't upscale and the Light
+        // upscale's one pass doesn't need it.
+        let light = upscaler == crate::Upscaler::Light;
+        assert_eq!(targets.light_upscale, light, "{upscaler:?}");
+        assert_eq!(
+            upscale.upscaled.is_none(),
+            temporal || light,
+            "{upscaler:?}"
+        );
         let pixels = renderer.read_pixels();
         let block = pixels.chunks(4).filter(|pixel| pixel[0] > 245).count();
         assert!(block > 200, "{upscaler:?}: the block is drawn ({block})");

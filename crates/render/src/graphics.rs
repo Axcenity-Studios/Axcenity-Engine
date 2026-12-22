@@ -58,6 +58,7 @@ pub fn read_capabilities(
             Some(info) => crate::video_memory::of(info),
             None => crate::adapters::opened_card_memory(),
         },
+        phone: axcenity_render_types::PHONE,
     }
 }
 

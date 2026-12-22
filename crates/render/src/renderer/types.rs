@@ -1027,17 +1027,20 @@ pub(super) struct PostPasses {
     pub(super) fxaa: wgpu::RenderPipeline,
     /// FXAA into [`UpscaleTarget::view`] rather than the output.
     pub(super) fxaa_for_upscale: wgpu::RenderPipeline,
-    /// One texture and [`PostPasses::upscale_settings`], for the
+    /// One texture, the linear sampler and [`PostPasses::upscale_settings`], for the
     /// upscaling passes (`upscale.wgsl`).
     pub(super) upscale_layout: wgpu::BindGroupLayout,
     /// The upscale's settings (`upscale.wgsl`'s `Upscale`): x how far below
     /// its strongest RCAS sharpens, in stops (the upscale sharpness
-    /// setting). Written each frame (`PostPasses::write_upscale`).
+    /// setting); y how far the Light upscale pushes edges. Written each frame (`PostPasses::write_upscale`).
     pub(super) upscale_settings: wgpu::Buffer,
     /// The scene-sized picture to the output's size ([`UPSCALE_FORMAT`]).
     pub(super) easu: wgpu::RenderPipeline,
     /// The upscaled picture, sharpened, into the output.
     pub(super) rcas: wgpu::RenderPipeline,
+    /// The scene-sized picture upscaled and sharpened in one pass into the
+    /// output (the Light upscaler).
+    pub(super) light: wgpu::RenderPipeline,
     /// Color grading's values and lookup table, for the composite pass.
     pub(super) grading: super::grading::GradingPass,
     /// Depth of field, drawn before bloom while the world has it.
@@ -1176,6 +1179,10 @@ pub(super) struct FrameTargets {
     pub(super) output: (u32, u32),
     /// Samples per pixel of the scene's color and depth.
     pub(super) samples: u32,
+    /// Whether the Light upscale takes the scene to the output's size in
+    /// one pass (`EffectiveGraphics::light_upscaling`), so `upscale` holds no
+    /// upscaled picture.
+    pub(super) light_upscale: bool,
     /// Bytes of every texture here, those in `occlusion` included.
     pub(super) bytes: u64,
     /// A clone of [`TargetsAlive::sets`], so sets of targets still alive

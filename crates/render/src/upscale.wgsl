@@ -12,11 +12,15 @@
 // target, as the composite pass's output is.
 
 @group(0) @binding(0) var source: texture_2d<f32>;
+// Linear, clamped to the edge: `fs_light`'s gathers and its middle sample.
+@group(0) @binding(1) var source_sampler: sampler;
 
 // Must match `PostPasses::write_upscale` in renderer/post.rs.
 struct Upscale {
     // x: how far below its strongest RCAS sharpens, in stops (the upscale
-    // sharpness setting; 0.2 by default, FSR's).
+    // sharpness setting; 0.2 by default, FSR's). y: how far `fs_light`
+    // pushes an edge past its smooth value (1 not at all; 2 at the default
+    // sharpness, Snapdragon GSR's).
     settings: vec4<f32>,
 }
 @group(0) @binding(2) var<uniform> upscale: Upscale;
@@ -199,4 +203,101 @@ fn fs_rcas(in: VertexOut) -> @location(0) vec4<f32> {
     lobe *= noise;
     let color = (lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0);
     return vec4<f32>(to_linear(saturate(color)), 1.0);
+}
+
+// The Light upscaler: one pass that upscales and sharpens together, after
+// Qualcomm's Snapdragon Game Super Resolution 1 (BSD-3-Clause, Copyright (c)
+// 2023-2025 Qualcomm Innovation Center, Inc.; the notice is in NOTICE),
+// its RGBA mode with edge direction. Away from edges the picture is only
+// sampled bilinearly. Near one, 12 texels around the output pixel (four
+// gathers of the green channel, the luma's stand-in) are weighed by a
+// Lanczos 2 stretched along the edge, and the green's change is added to all
+// three channels, held within the four nearest texels' range. Reads what
+// `fs_easu` reads (sRGB-encoded values) and writes linear values into the
+// sRGB output, as `fs_rcas` does, so it replaces both.
+
+const LIGHT_EDGE_THRESHOLD: f32 = 8.0 / 255.0;
+// How far one pass may move a pixel, so high-contrast input stays smooth.
+const LIGHT_MOST_CHANGE: f32 = 23.0 / 255.0;
+
+// A fast approximation of Lanczos 2 of the squared distance `x`.
+fn fast_lanczos2(x: f32) -> f32 {
+    var a = x - 4.0;
+    let b = x * a - a;
+    a *= a;
+    return b * a;
+}
+
+// The weight of a texel `(dx, dy)` from the output pixel with green `c`
+// (less the mean), given the neighbourhood's `deviation` and the edge's
+// `direction`, and the weight times `c`.
+fn light_weight(dx: f32, dy: f32, c: f32, deviation: f32, direction: vec2<f32>) -> vec2<f32> {
+    let along = dx * direction.y + dy * direction.x;
+    let x = dx * dx + dy * dy + along * along * (saturate(c * c * deviation) * 0.7 - 1.0);
+    let w = fast_lanczos2(x);
+    return vec2<f32>(w, w * c);
+}
+
+// Which way the edge between the 2x2 texels `left` and `right` runs.
+fn light_edge_direction(left: vec4<f32>, right: vec4<f32>) -> vec2<f32> {
+    let rx_lz = right.x - left.z;
+    let rw_ly = right.w - left.y;
+    let delta = vec2<f32>(rx_lz + rw_ly, rx_lz - rw_ly);
+    return delta * inverseSqrt(delta.x * delta.x + 3.075740e-05 + delta.y * delta.y);
+}
+
+@fragment
+fn fs_light(in: VertexOut) -> @location(0) vec4<f32> {
+    let size = vec2<f32>(textureDimensions(source));
+    let texel_size = 1.0 / size;
+    var color = textureSampleLevel(source, source_sampler, in.uv, 0.0).rgb;
+    // Gathers are made at a corner between four texels, so these work in
+    // corners: SGSR's offsets, with `pixel` the corner left of and above
+    // the output pixel's middle.
+    let position = in.uv * size + vec2<f32>(-0.5, 0.5);
+    let pixel = floor(position);
+    var corner = pixel * texel_size;
+    let fraction = position - pixel;
+    var left = textureGather(1, source, source_sampler, corner);
+    let vote = abs(left.z - left.y) + abs(color.g - left.y) + abs(color.g - left.z);
+    if vote > LIGHT_EDGE_THRESHOLD {
+        corner.x += texel_size.x;
+        var right = textureGather(1, source, source_sampler, corner + vec2<f32>(texel_size.x, 0.0));
+        var up_down = vec4<f32>(
+            textureGather(1, source, source_sampler, corner + vec2<f32>(0.0, -texel_size.y)).wz,
+            textureGather(1, source, source_sampler, corner + vec2<f32>(0.0, texel_size.y)).yx,
+        );
+        let mean = (left.y + left.z + right.x + right.w) * 0.25;
+        left -= vec4<f32>(mean);
+        right -= vec4<f32>(mean);
+        up_down -= vec4<f32>(mean);
+        let middle = color.g - mean;
+        let spread = dot(abs(left), vec4<f32>(1.0)) + dot(abs(right), vec4<f32>(1.0))
+            + dot(abs(up_down), vec4<f32>(1.0));
+        let deviation = (10.14185 / spread) * (10.14185 / spread);
+        let direction = light_edge_direction(left, right);
+        let p = fraction;
+        var sum = light_weight(p.x, p.y + 1.0, up_down.x, deviation, direction);
+        sum += light_weight(p.x - 1.0, p.y + 1.0, up_down.y, deviation, direction);
+        sum += light_weight(p.x - 1.0, p.y - 2.0, up_down.z, deviation, direction);
+        sum += light_weight(p.x, p.y - 2.0, up_down.w, deviation, direction);
+        sum += light_weight(p.x + 1.0, p.y - 1.0, left.x, deviation, direction);
+        sum += light_weight(p.x, p.y - 1.0, left.y, deviation, direction);
+        sum += light_weight(p.x, p.y, left.z, deviation, direction);
+        sum += light_weight(p.x + 1.0, p.y, left.w, deviation, direction);
+        sum += light_weight(p.x - 1.0, p.y - 1.0, right.x, deviation, direction);
+        sum += light_weight(p.x - 2.0, p.y - 1.0, right.y, deviation, direction);
+        sum += light_weight(p.x - 2.0, p.y, right.z, deviation, direction);
+        sum += light_weight(p.x - 1.0, p.y, right.w, deviation, direction);
+        let smooth_green = sum.y / sum.x;
+        let highest = max(max(left.y, left.z), max(right.x, right.w));
+        let lowest = min(min(left.y, left.z), min(right.x, right.w));
+        let change = clamp(
+            clamp(upscale.settings.y * smooth_green, lowest, highest) - middle,
+            -LIGHT_MOST_CHANGE,
+            LIGHT_MOST_CHANGE,
+        );
+        color = saturate(color + change);
+    }
+    return vec4<f32>(to_linear(color), 1.0);
 }

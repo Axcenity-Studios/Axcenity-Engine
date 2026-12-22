@@ -1463,6 +1463,13 @@ impl GraphicsSettings {
             );
             upscaler = Upscaler::Temporal;
         }
+        // On a phone, Automatic's spatial upscale is the one-pass Light one.
+        if upscaler == Upscaler::Automatic
+            && capabilities.phone
+            && anti_aliasing != AntiAliasing::Taa
+        {
+            upscaler = Upscaler::Light;
+        }
         // The temporal upscalers are TAA drawn at the output's size: they
         // smooth edges themselves, so they take anti-aliasing's place.
         let anti_aliasing = if matches!(upscaler, Upscaler::Temporal | Upscaler::Fsr3)
@@ -1715,7 +1722,16 @@ pub struct Capabilities {
     /// ([`GraphicsSettings::texture_budget_on`]). `None` for a card that
     /// doesn't say and for software drawing: the preset's budget is used.
     pub video_memory: Option<u64>,
+    /// True on a phone or tablet (built for Android or iOS): upscaling's
+    /// Automatic choice picks the Light upscaler there. The one flag for
+    /// phone-only graphics choices.
+    pub phone: bool,
 }
+
+/// Whether this build is for a phone or tablet: [`Capabilities::phone`]'s
+/// value on a real device. The player's touch input asks the same
+/// (`player::touch::TOUCH_DEVICE`).
+pub const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
 /// The most memory, in whole GB as [`whole_gib`] counts it, that a card
 /// built into the processor can say it has and still be
@@ -1760,6 +1776,7 @@ impl Default for Capabilities {
             ray_tracing_offered: false,
             // Not reported: the presets' budgets.
             video_memory: None,
+            phone: false,
         }
     }
 }
@@ -1872,6 +1889,18 @@ impl EffectiveGraphics {
     /// drawn smaller than the output.
     pub fn fsr3_upscaling(&self) -> bool {
         self.upscaler == Upscaler::Fsr3 && self.anti_aliasing == AntiAliasing::Taa
+    }
+
+    /// Whether the one-pass Light upscale takes the scene to the output's
+    /// size (FSR 1's two passes otherwise, when nothing temporal does).
+    pub fn light_upscaling(&self) -> bool {
+        self.upscaler == Upscaler::Light
+    }
+
+    /// How far the Light upscale pushes an edge past its smooth value: 1
+    /// (not at all) at no sharpness, 2 (Snapdragon GSR's) at the default.
+    pub fn light_edge_sharpness(&self) -> f32 {
+        crate::upscaling::light_edge_sharpness(self.upscale_sharpness)
     }
 
     /// How much RCAS sharpens the upscaled picture, in stops below its
@@ -3148,6 +3177,7 @@ mod tests {
                 ray_queries: true,
                 ray_tracing_offered: true,
                 video_memory: Some(16 << 30),
+                phone: false,
             },
             Capabilities {
                 max_texture_size: 1024,
@@ -3165,6 +3195,7 @@ mod tests {
                 ray_queries: false,
                 ray_tracing_offered: false,
                 video_memory: None,
+                phone: true,
             },
         ];
         let modes = AntiAliasing::ALL.map(Some).into_iter().chain([None]);
@@ -3343,6 +3374,43 @@ mod tests {
             "{:?}",
             effective.notes
         );
+    }
+
+    #[test]
+    fn automatic_upscaling_is_light_on_a_phone_unless_taa_upscales() {
+        let phone = Capabilities {
+            phone: true,
+            ..Capabilities::default()
+        };
+        let fxaa = GraphicsSettings {
+            anti_aliasing: Some(AntiAliasing::Fxaa),
+            render_scale: Some(0.5),
+            ..GraphicsSettings::preset(Quality::Medium)
+        };
+        let effective = fxaa.effective(&phone);
+        assert_eq!(effective.upscaler, Upscaler::Light);
+        assert!(effective.light_upscaling() && !effective.temporal_upscaling());
+        assert!(effective.notes.is_empty(), "{:?}", effective.notes);
+        // Not on a desktop, nor while TAA upscales on the phone.
+        assert_eq!(
+            fxaa.effective(&Capabilities::default()).upscaler,
+            Upscaler::Automatic
+        );
+        let taa = GraphicsSettings {
+            anti_aliasing: Some(AntiAliasing::Taa),
+            ..fxaa.clone()
+        };
+        let effective = taa.effective(&phone);
+        assert_eq!(effective.upscaler, Upscaler::Automatic);
+        assert!(effective.temporal_upscaling() && !effective.light_upscaling());
+        // Chosen by hand, it's Light anywhere, with any anti-aliasing.
+        let light = GraphicsSettings {
+            upscaler: Some(Upscaler::Light),
+            ..taa
+        };
+        let effective = light.effective(&Capabilities::default());
+        assert!(effective.light_upscaling() && !effective.temporal_upscaling());
+        assert_eq!(effective.anti_aliasing, AntiAliasing::Taa);
     }
 
     #[test]

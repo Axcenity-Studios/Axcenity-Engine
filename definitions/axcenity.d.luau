@@ -1505,6 +1505,7 @@ declare extern type EnumUpscalerItems with
 	FSR1: EnumUpscaler
 	Temporal: EnumUpscaler
 	FSR3: EnumUpscaler
+	Light: EnumUpscaler
 	function GetEnumItems(self): { EnumUpscaler }
 end
 

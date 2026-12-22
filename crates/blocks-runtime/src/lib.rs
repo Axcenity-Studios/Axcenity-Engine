@@ -1836,7 +1836,7 @@ pub fn graphics_choices(setting: &str) -> &'static [&'static str] {
     match setting {
         "ShadowQuality" => &["Off", "Low", "Medium", "High", "Ultra", PRESET],
         "AntiAliasing" => &["Off", "FXAA", "MSAA2", "MSAA4", "TAA", PRESET],
-        "Upscaler" => &["Automatic", "FSR1", "Temporal", "FSR3", PRESET],
+        "Upscaler" => &["Automatic", "FSR1", "Temporal", "FSR3", "Light", PRESET],
         "UpscalingMode" => &[
             "Native",
             "Quality",

@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 /// says.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Upscaler {
-    /// Temporal while anti-aliasing is TAA, FSR 1 otherwise: what the
-    /// engine did before there was a choice.
+    /// Temporal while anti-aliasing is TAA; otherwise FSR 1, or Light on a
+    /// phone ([`crate::Capabilities::phone`]).
     #[default]
     Automatic,
     /// An edge-adaptive upscale and a contrast-adaptive sharpen of the
@@ -31,14 +31,22 @@ pub enum Upscaler {
     /// little more than Temporal; needs compute shaders (Temporal in its
     /// place without them). Anti-aliasing is TAA while it's chosen.
     Fsr3,
+    /// One pass that upscales and sharpens the finished picture together,
+    /// after Qualcomm's Snapdragon Game Super Resolution 1 (BSD-3-Clause):
+    /// 12 texels read in four gathers, and only near edges. Made for phones,
+    /// whose GPUs pay most for each picture written to memory: it skips FSR
+    /// 1's second pass and its output-sized picture in between. A little
+    /// softer than FSR 1. Works with every anti-aliasing mode.
+    Light,
 }
 
 impl Upscaler {
-    pub const ALL: [Upscaler; 4] = [
+    pub const ALL: [Upscaler; 5] = [
         Upscaler::Automatic,
         Upscaler::Fsr1,
         Upscaler::Temporal,
         Upscaler::Fsr3,
+        Upscaler::Light,
     ];
 
     pub fn label(self) -> &'static str {
@@ -47,6 +55,7 @@ impl Upscaler {
             Upscaler::Fsr1 => "FSR 1",
             Upscaler::Temporal => "Temporal",
             Upscaler::Fsr3 => "FSR 3",
+            Upscaler::Light => "Light",
         }
     }
 
@@ -57,6 +66,7 @@ impl Upscaler {
             Upscaler::Fsr1 => "FSR1",
             Upscaler::Temporal => "Temporal",
             Upscaler::Fsr3 => "FSR3",
+            Upscaler::Light => "Light",
         }
     }
 
@@ -64,7 +74,7 @@ impl Upscaler {
     pub fn temporal(self, taa: bool) -> bool {
         match self {
             Upscaler::Automatic => taa,
-            Upscaler::Fsr1 => false,
+            Upscaler::Fsr1 | Upscaler::Light => false,
             Upscaler::Temporal | Upscaler::Fsr3 => true,
         }
     }
@@ -160,15 +170,26 @@ pub const DEFAULT_UPSCALE_SHARPNESS: f32 = 0.9;
 
 /// RCAS's sharpening for `sharpness`, in stops below its strongest.
 pub fn sharpness_stops(sharpness: f32) -> f32 {
-    let sharpness = if sharpness.is_finite() {
+    2.0 - 2.0 * in_range(sharpness)
+}
+
+/// How far the Light upscale pushes an edge past its smooth value for
+/// `sharpness`: 1 (not at all) at 0, 2 (Snapdragon GSR's) at the default.
+pub fn light_edge_sharpness(sharpness: f32) -> f32 {
+    1.0 + in_range(sharpness) / DEFAULT_UPSCALE_SHARPNESS
+}
+
+/// `sharpness` within [`UPSCALE_SHARPNESS_RANGE`]; the default if it isn't
+/// a number.
+fn in_range(sharpness: f32) -> f32 {
+    if sharpness.is_finite() {
         sharpness.clamp(
             *UPSCALE_SHARPNESS_RANGE.start(),
             *UPSCALE_SHARPNESS_RANGE.end(),
         )
     } else {
         DEFAULT_UPSCALE_SHARPNESS
-    };
-    2.0 - 2.0 * sharpness
+    }
 }
 
 /// The mip bias surface textures are sampled with while the scene is drawn
@@ -214,6 +235,9 @@ mod tests {
         assert_eq!(sharpness_stops(0.0), 2.0);
         assert_eq!(sharpness_stops(5.0), 0.0);
         assert!((sharpness_stops(f32::NAN) - 0.2).abs() < 1e-6);
+        assert!((light_edge_sharpness(DEFAULT_UPSCALE_SHARPNESS) - 2.0).abs() < 1e-6);
+        assert_eq!(light_edge_sharpness(0.0), 1.0);
+        assert!((light_edge_sharpness(f32::NAN) - 2.0).abs() < 1e-6);
     }
 
     #[test]
@@ -227,6 +251,7 @@ mod tests {
 
     #[test]
     fn automatic_upscales_temporally_only_with_taa() {
+        assert!(!Upscaler::Light.temporal(true));
         assert!(Upscaler::Automatic.temporal(true));
         assert!(!Upscaler::Automatic.temporal(false));
         assert!(!Upscaler::Fsr1.temporal(true));
