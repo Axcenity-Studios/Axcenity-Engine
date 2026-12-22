@@ -16,13 +16,13 @@ struct Scatter {
 // its cache slot.
 @group(0) @binding(1) var<storage, read> gi_batch: array<vec4<f32>>;
 // `GI_TRACED_ENTRIES` a probe of the batch: its four coefficients, then
-// its visibility (`SEEN_ENTRIES`).
+// its visibility and where it was moved (`SEEN_ENTRIES`).
 @group(0) @binding(2) var<storage, read> gi_traced: array<vec4<f32>>;
 @group(0) @binding(3) var<storage, read_write> light_probes: array<vec4<f32>>;
 
 // Must match ray_gi.wgsl's and lighting.wgsl's.
-const GI_TRACED_ENTRIES: u32 = 36u;
-const SEEN_ENTRIES: u32 = 32u;
+const GI_TRACED_ENTRIES: u32 = 37u;
+const SEEN_ENTRIES: u32 = 33u;
 
 @compute @workgroup_size(64)
 fn cs_scatter_probes(@builtin(global_invocation_id) id: vec3<u32>) {

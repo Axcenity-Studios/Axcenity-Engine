@@ -1030,9 +1030,12 @@ fn probe_spacing(volume: Volume) -> f32 {
 // probe behind the surface (the way to it against `n`) counts less too.
 // Without this a probe outside a sunlit wall lit the floor inside.
 const PROBE_SEEN_SIZE: u32 = 8u;
-// A probe's vec4s of visibility in `light_probes`: two texels each. Must
-// match `SEEN_ENTRIES` in renderer/light_probes.rs.
-const PROBE_SEEN_ENTRIES: u32 = 32u;
+// A probe's vec4s of visibility in `light_probes`: the map, two texels
+// each, then where its rays moved it (`probe_moved`). Must match
+// `SEEN_ENTRIES` in renderer/light_probes.rs.
+const PROBE_SEEN_ENTRIES: u32 = 33u;
+// The map's vec4s, before where the probe was moved.
+const PROBE_SEEN_MAP: u32 = PROBE_SEEN_SIZE * PROBE_SEEN_SIZE / 2u;
 const PROBE_SEES_SPACINGS: f32 = 2.0;
 const PROBE_NORMAL_BIAS: f32 = 0.25;
 
@@ -1060,6 +1063,14 @@ fn probe_seen_texel(vis: u32, x: u32, y: u32) -> vec2<f32> {
     let texel = y * PROBE_SEEN_SIZE + x;
     let pair = light_probes[vis + texel / 2u];
     return select(pair.xy, pair.zw, (texel & 1u) != 0u);
+}
+
+// How far ray traced GI's rays moved the probe whose visibility starts at
+// `vis` off its grid point, in the world (`ray_gi.wgsl`'s `gi_relocate`): out
+// of a wall or the ground it stood in, so it lights the room beside it
+// instead of being left out. It's lit and sees from there.
+fn probe_moved(vis: u32) -> vec3<f32> {
+    return light_probes[vis + PROBE_SEEN_MAP].xyz;
 }
 
 fn probe_visibility(probe: vec3<f32>, local: vec3<f32>, n: vec3<f32>, spacing: f32,
@@ -1161,9 +1172,12 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
             var share = shares.x * shares.y * shares.z * select(1.0, 0.0, first.w > 0.5);
             // Ray traced GI's rays found how far it sees (its third w is 1).
             if share > 0.0 && visibility != 0u && third.w > 0.5 {
-                let at_probe = ((vec3<f32>(at) + 0.5) / counts - 0.5) * 2.0 * half_size;
-                share *= probe_visibility(at_probe, local, local_n, spacing, to_world,
-                    visibility + PROBE_SEEN_ENTRIES * (volume.grid.w + index));
+                let vis = visibility + PROBE_SEEN_ENTRIES * (volume.grid.w + index);
+                let moved = probe_moved(vis);
+                let local_moved = vec3<f32>(dot(volume.to_box[0].xyz, moved),
+                    dot(volume.to_box[1].xyz, moved), dot(volume.to_box[2].xyz, moved));
+                let at_probe = ((vec3<f32>(at) + 0.5) / counts - 0.5) * 2.0 * half_size + local_moved;
+                share *= probe_visibility(at_probe, local, local_n, spacing, to_world, vis);
             }
             valid += share;
             c0 += share * first.rgb;
