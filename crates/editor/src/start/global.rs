@@ -297,7 +297,10 @@ impl GlobalPage {
         let mut remove = false;
         response.context_menu(|ui| {
             if ui
-                .button(theme::with_icon(icons::TRASH, "Remove from global assets"))
+                .button(theme::with_icon(
+                    icons::TRASH,
+                    tr("Remove from global assets"),
+                ))
                 .clicked()
             {
                 remove = true;
