@@ -5,6 +5,7 @@
 //! into `assets/images` by the app first).
 
 use axcenity_core::{InstanceId, Value};
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::{DesignerAction, DesignerScene};
@@ -35,8 +36,9 @@ pub(super) fn image_row(
     current: &str,
     actions: &mut Vec<DesignerAction>,
 ) {
-    ui.label("Image")
-        .on_hover_text("The picture it shows: one of the project's images, or upload one");
+    ui.label(tr("Image")).on_hover_text(tr(
+        "The picture it shows: one of the project's images, or upload one",
+    ));
     let pick = picker(ui, scene.images, current, ("ui designer image", id), true);
     match pick {
         Some(ImagePick::Use(path)) => {
@@ -74,7 +76,7 @@ pub fn picker(
             }
         }
         let name = if current.is_empty() {
-            "None".to_owned()
+            tr("None").to_owned()
         } else {
             current.rsplit('/').next().unwrap_or(current).to_owned()
         };
@@ -95,14 +97,16 @@ pub fn picker(
             });
         });
         response.on_hover_text(if current.is_empty() {
-            "Choose one of the project's images".to_owned()
+            tr("Choose one of the project's images").to_owned()
         } else {
             current.to_owned()
         });
         if upload
             && ui
                 .small_button(icons::UPLOAD_SIMPLE)
-                .on_hover_text("Upload an image from this computer (copied into assets/images)")
+                .on_hover_text(tr(
+                    "Upload an image from this computer (copied into assets/images)",
+                ))
                 .clicked()
         {
             pick = Some(ImagePick::Upload);
@@ -110,7 +114,7 @@ pub fn picker(
         if !current.is_empty()
             && ui
                 .small_button(icons::X)
-                .on_hover_text("Show no picture")
+                .on_hover_text(tr("Show no picture"))
                 .clicked()
         {
             pick = Some(ImagePick::Use(String::new()));
@@ -146,7 +150,9 @@ fn is_picture(kind: AssetKind) -> bool {
 fn grid(ui: &mut egui::Ui, images: &[TexturePick], current: &str) -> Option<String> {
     let palette = theme::palette(ui.ctx());
     if images.is_empty() {
-        ui.weak("The project has no images yet. Upload one, or import one in the Assets panel.");
+        ui.weak(tr(
+            "The project has no images yet. Upload one, or import one in the Assets panel.",
+        ));
         return None;
     }
     let mut picked = None;

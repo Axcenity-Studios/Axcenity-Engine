@@ -4,6 +4,7 @@
 //! on a double-click.
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
+use axcenity_locale::{tr, tr_args};
 use axcenity_render::glam::Vec3;
 use axcenity_render::{Camera, UiDrawItem, UiRectangle};
 use axcenity_ui::{UiLayout, UiRect};
@@ -165,7 +166,7 @@ impl UiDesigner {
             painter.text(
                 canvas.center(),
                 egui::Align2::CENTER_CENTER,
-                "The artboard is out of view: Fit brings it back.",
+                tr("The artboard is out of view: Fit brings it back."),
                 egui::FontId::proportional(theme::type_scale::SMALL),
                 palette.text_weak,
             );
@@ -743,8 +744,10 @@ impl UiDesigner {
         {
             let menu = response.context_menu(|ui| {
                 if ui
-                    .button("Reset anchor")
-                    .on_hover_text("Anchor it to the top left, not stretched, without moving it")
+                    .button(tr("Reset anchor"))
+                    .on_hover_text(tr(
+                        "Anchor it to the top left, not stretched, without moving it",
+                    ))
                     .clicked()
                 {
                     actions.extend(reset_anchor_action(
@@ -1012,14 +1015,14 @@ impl UiDesigner {
             let (icon, text, tip) = if self.show_state {
                 (
                     icons::EYE,
-                    format!("Showing {state}"),
-                    "The selection is shown in this state. Click to show it as it is.",
+                    tr_args("Showing {state}", &[("state", &state)]),
+                    tr("The selection is shown in this state. Click to show it as it is."),
                 )
             } else {
                 (
                     icons::EYE_SLASH,
-                    format!("Show {state}"),
-                    "Show the selection in this state",
+                    tr_args("Show {state}", &[("state", &state)]),
+                    tr("Show the selection in this state"),
                 )
             };
             let button = egui::Button::new(format!("{icon} {text}")).selected(self.show_state);
@@ -1354,17 +1357,21 @@ fn format_bar(ui: &mut egui::Ui, rect: egui::Rect) -> Option<Format> {
         .show(&mut bar, |ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             for (toggle, icon, tip) in [
-                (Toggle::Bold, icons::TEXT_B, "Bold: <b> (Ctrl+B)"),
-                (Toggle::Italic, icons::TEXT_ITALIC, "Italic: <i> (Ctrl+I)"),
+                (Toggle::Bold, icons::TEXT_B, tr("Bold: <b> (Ctrl+B)")),
+                (
+                    Toggle::Italic,
+                    icons::TEXT_ITALIC,
+                    tr("Italic: <i> (Ctrl+I)"),
+                ),
                 (
                     Toggle::Underline,
                     icons::TEXT_UNDERLINE,
-                    "Underline: <u> (Ctrl+U)",
+                    tr("Underline: <u> (Ctrl+U)"),
                 ),
                 (
                     Toggle::Strikethrough,
                     icons::TEXT_STRIKETHROUGH,
-                    "Strikethrough: <s>",
+                    tr("Strikethrough: <s>"),
                 ),
             ] {
                 if widgets::icon_button(ui, icon, tip, false).clicked() {
