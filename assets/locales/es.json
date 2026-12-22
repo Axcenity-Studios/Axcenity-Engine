@@ -170,6 +170,7 @@
   "Dismiss": "Descartar",
   "Display": "Pantalla",
   "Downloaded / Imported Assets": "Recursos descargados / importados",
+  "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as +=5) to change each selected object's own value.": "Arrastra o escribe un valor o una operación como 10+2.5. Escribe +=, -=, *= o /= (por ejemplo +=5) para cambiar el valor propio de cada objeto seleccionado.",
   "Drawn in the post-processing pass: nothing measurable.": "Se dibuja en la pasada de posprocesado: nada medible.",
   "Driving": "Conducción",
   "Dry run: record what Shield would do, and do nothing": "Simulación: registrar lo que haría Shield, y no hacer nada",

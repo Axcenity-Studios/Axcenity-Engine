@@ -170,6 +170,7 @@
   "Dismiss": "Закрыть",
   "Display": "Экран",
   "Downloaded / Imported Assets": "Скачанные / импортированные ресурсы",
+  "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as +=5) to change each selected object's own value.": "Перетащите или введите значение либо выражение, например 10+2.5. Введите +=, -=, *= или /= (например, +=5), чтобы изменить собственное значение каждого выбранного объекта.",
   "Drawn in the post-processing pass: nothing measurable.": "Рисуется в проходе постобработки: ничего измеримого.",
   "Driving": "Вождение",
   "Dry run: record what Shield would do, and do nothing": "Пробный режим: записывать, что сделал бы Shield, и ничего не делать",

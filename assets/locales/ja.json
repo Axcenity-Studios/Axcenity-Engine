@@ -170,6 +170,7 @@
   "Dismiss": "閉じる",
   "Display": "ディスプレイ",
   "Downloaded / Imported Assets": "ダウンロード / インポートしたアセット",
+  "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as +=5) to change each selected object's own value.": "ドラッグするか、値や 10+2.5 のような計算式を入力します。+=、-=、*=、/=(例: +=5)と入力すると、選択した各オブジェクトそれぞれの値が変わります。",
   "Drawn in the post-processing pass: nothing measurable.": "ポストプロセスのパスで描画：測定できるコストはありません。",
   "Driving": "運転",
   "Dry run: record what Shield would do, and do nothing": "ドライラン：Shield が何をするかを記録し、何もしない",

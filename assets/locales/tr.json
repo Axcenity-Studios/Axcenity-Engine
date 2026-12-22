@@ -170,6 +170,7 @@
   "Dismiss": "Kapat",
   "Display": "Ekran",
   "Downloaded / Imported Assets": "İndirilen / İçe Aktarılan Varlıklar",
+  "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as +=5) to change each selected object's own value.": "Sürükleyin ya da bir değer veya 10+2.5 gibi bir işlem yazın. Seçili her nesnenin kendi değerini değiştirmek için +=, -=, *= veya /= yazın (örneğin +=5).",
   "Drawn in the post-processing pass: nothing measurable.": "Son işleme geçişinde çizilir: ölçülebilir bir şey yok.",
   "Driving": "Sürüş",
   "Dry run: record what Shield would do, and do nothing": "Deneme çalıştırması: Shield'ın ne yapacağını kaydet ve hiçbir şey yapma",

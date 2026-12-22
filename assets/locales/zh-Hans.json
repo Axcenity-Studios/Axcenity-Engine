@@ -170,6 +170,7 @@
   "Dismiss": "忽略",
   "Display": "显示",
   "Downloaded / Imported Assets": "已下载 / 已导入的资源",
+  "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as +=5) to change each selected object's own value.": "拖动,或输入数值或算式,例如 10+2.5。输入 +=、-=、*= 或 /=(例如 +=5)可分别改变每个所选对象自身的值。",
   "Drawn in the post-processing pass: nothing measurable.": "在后期处理通道中绘制：开销无法测出。",
   "Driving": "驾驶",
   "Dry run: record what Shield would do, and do nothing": "演练：记录 Shield 会做什么，但什么都不做",

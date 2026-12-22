@@ -637,13 +637,18 @@ impl EditorApp {
                                 theme::menu_item(ui.ctx(), icons::GRID_FOUR, tr("Move")),
                             )
                             .tip(tr("Move and scale in steps of this many units."));
-                            ui.add_enabled(
+                            // Typed math such as 0.25*2 (`number_math`).
+                            let current = f64::from(snap.move_step);
+                            let drag = egui::DragValue::new(&mut snap.move_step)
+                                .range(Snap::MIN_MOVE_STEP..=1000.0)
+                                .speed(0.05)
+                                .max_decimals(3)
+                                .suffix(" units");
+                            axcenity_editor_kit::number_math::add_enabled(
+                                ui,
                                 snap.move_on,
-                                egui::DragValue::new(&mut snap.move_step)
-                                    .range(Snap::MIN_MOVE_STEP..=1000.0)
-                                    .speed(0.05)
-                                    .max_decimals(3)
-                                    .suffix(" units"),
+                                drag,
+                                current,
                             );
                             ui.checkbox(
                                 &mut snap.surfaces,
@@ -675,13 +680,18 @@ impl EditorApp {
                                 theme::menu_item(ui.ctx(), icons::ANGLE, tr("Rotate")),
                             )
                             .tip(tr("Rotate in steps of this many degrees."));
-                            ui.add_enabled(
+                            // Typed math such as 90/4 (`number_math`).
+                            let current = f64::from(snap.rotate_step);
+                            let drag = egui::DragValue::new(&mut snap.rotate_step)
+                                .range(Snap::MIN_ROTATE_STEP..=180.0)
+                                .speed(0.5)
+                                .max_decimals(2)
+                                .suffix("°");
+                            axcenity_editor_kit::number_math::add_enabled(
+                                ui,
                                 snap.rotate_on,
-                                egui::DragValue::new(&mut snap.rotate_step)
-                                    .range(Snap::MIN_ROTATE_STEP..=180.0)
-                                    .speed(0.5)
-                                    .max_decimals(2)
-                                    .suffix("°"),
+                                drag,
+                                current,
                             );
                             ui.checkbox(
                                 &mut snap.collisions,

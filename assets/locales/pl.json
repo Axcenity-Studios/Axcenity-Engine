@@ -170,6 +170,7 @@
   "Dismiss": "Odrzuć",
   "Display": "Ekran",
   "Downloaded / Imported Assets": "Pobrane / zaimportowane zasoby",
+  "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as +=5) to change each selected object's own value.": "Przeciągnij albo wpisz wartość lub działanie, np. 10+2.5. Wpisz +=, -=, *= lub /= (np. +=5), aby zmienić własną wartość każdego zaznaczonego obiektu.",
   "Drawn in the post-processing pass: nothing measurable.": "Rysowane w przebiegu post-processingu: nic mierzalnego.",
   "Driving": "Jazda",
   "Dry run: record what Shield would do, and do nothing": "Próba na sucho: zapisuj, co zrobiłby Shield, i nic nie rób",
