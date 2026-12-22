@@ -101,6 +101,7 @@ mod surface;
 mod tags;
 mod team_board;
 mod terrain_studio;
+mod texture_turn;
 mod theme;
 mod thumbnail;
 mod toast;
