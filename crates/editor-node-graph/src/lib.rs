@@ -64,6 +64,8 @@ pub fn node_tr(text: &str) -> &str {
     match text {
         "Add" => tr_ctx("node", "Add"),
         "Blend" => tr_ctx("node", "Blend"),
+        "On" => tr_ctx("node", "On"),
+        "Root" => tr_ctx("node", "Root"),
         "Scale" => tr_ctx("node", "Scale"),
         "Screen" => tr_ctx("node", "Screen"),
         "Split" => tr_ctx("node", "Split"),
