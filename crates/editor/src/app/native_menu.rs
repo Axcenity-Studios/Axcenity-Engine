@@ -247,6 +247,7 @@ impl EditorApp {
             when(editing && solo),
         )
         .command("Set Up Collaborate…", Command::SetUpCollaborate, ready)
+        .command("Axcenity Account…", Command::AxcenityAccount, ready)
         .separator()
         .submenu(
             "Build Game",
