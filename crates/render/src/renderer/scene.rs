@@ -1817,11 +1817,26 @@ impl ScenePipeline {
             }
         });
         if let Some(view) = &cut_view {
+            // With a prepass, its depth culls the clusters on the GPU
+            // (renderer/cluster_culling.rs), as the camera sees them
+            // without TAA's jitter.
+            let culled = self.frame_targets.occlusion.as_ref().map(|_| {
+                let camera = match &self.frozen_view {
+                    Some(camera) => super::lighting::camera_matrices(camera, aspect),
+                    None => super::lighting::list_matrices(list, aspect),
+                };
+                super::virtual_geometry::Culled {
+                    camera,
+                    depth_size: self.frame_targets.size,
+                    frame: self.frame,
+                }
+            });
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
             self.virtual_geometry.plan(
                 (&mut batches, &instances),
                 &draws,
                 (view, &camera_view),
+                culled,
                 |key| gpu_mesh_in(meshes, custom_meshes, key),
             );
         } else {
@@ -2514,6 +2529,8 @@ impl ScenePipeline {
         // depth and normals, then (for ambient occlusion) how hidden each
         // pixel is by what's around it.
         if let Some(occlusion) = &self.frame_targets.occlusion {
+            // Clusters last frame's depth doesn't hide (renderer/cluster_culling.rs).
+            self.virtual_geometry.cull_first(&mut encoder);
             {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("depth and normal prepass"),
@@ -2550,13 +2567,50 @@ impl ScenePipeline {
                     count(mesh, &batch.instances, batch.virtual_draws.as_ref());
                     prepass_draws += 1;
                     let indices = mesh.drawn_indices(snow_caps);
-                    self.virtual_geometry.draw(&mut pass, batch, mesh, indices);
+                    let drawn = (batch, virtual_geometry::Drawn::Prepass);
+                    self.virtual_geometry.draw(&mut pass, drawn, mesh, indices);
                 }
                 if let Some(grass) = &self.grass {
                     stamp_part(&mut pass, PartPass::Prepass, Some(DrawnPart::Grass));
                     prepass_draws += grass.draw(&mut pass, grass::Drawn::Prepass, false);
                 }
                 stamp_part(&mut pass, PartPass::Prepass, None);
+            }
+            // Then the clusters that depth shows that last frame's hid.
+            if self
+                .virtual_geometry
+                .cull_second(&self.device, &mut encoder, &occlusion.depth_view)
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("prepass of clusters coming into view"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        depth_slice: None,
+                        view: &occlusion.normal_view,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &occlusion.depth_view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    ..Default::default()
+                });
+                pass.set_bind_group(0, &self.prepass_frame_bind_group, &[]);
+                pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
+                for batch in batches.iter().filter(|batch| batch.virtual_draws.is_some()) {
+                    let Some(mesh) = self.bind_batch(&mut pass, batch, BatchPass::Prepass) else {
+                        continue;
+                    };
+                    let drawn = (batch, virtual_geometry::Drawn::SecondPrepass);
+                    self.virtual_geometry.draw(&mut pass, drawn, mesh, 0);
+                }
             }
             // The motion vectors, from what the prepass drew.
             if let (Some(targets), Some(moved)) = (&self.frame_targets.temporal, &moved) {
@@ -2785,7 +2839,8 @@ impl ScenePipeline {
                 drawn.0 += batch.instances.end - batch.instances.start;
                 drawn.1 += 1;
                 let indices = mesh.drawn_indices(snow_caps);
-                self.virtual_geometry.draw(pass, batch, mesh, indices);
+                let drawn = (batch, virtual_geometry::Drawn::Scene);
+                self.virtual_geometry.draw(pass, drawn, mesh, indices);
             }
             if water_bound {
                 pass.set_bind_group(0, frame_bind_group, &[]);
@@ -2797,8 +2852,9 @@ impl ScenePipeline {
                 };
                 pass.set_pipeline(&self.outline_pipeline);
                 count(mesh, &batch.instances, batch.virtual_draws.as_ref());
+                let drawn = (batch, virtual_geometry::Drawn::Scene);
                 self.virtual_geometry
-                    .draw(pass, batch, mesh, mesh.index_count);
+                    .draw(pass, drawn, mesh, mesh.index_count);
             }
         };
         let edges = self

@@ -20,6 +20,7 @@ use glam::{Mat4, Vec3};
 use rustc_hash::FxHashMap;
 use wgpu::util::DrawIndexedIndirectArgs;
 
+use super::cluster_culling::ClusterCulling;
 use super::culling::Frustum;
 use super::lighting::FrameUses;
 use super::lod::Draw;
@@ -141,6 +142,33 @@ pub(super) struct VirtualGeometry {
     /// their first motion instance: their draws and their full mesh.
     motion: Vec<(u32, Range<u32>, MeshKey)>,
     pub(super) counts: VirtualCounts,
+    /// Occlusion culling on the GPU (VG3), where the device can.
+    pub(super) culling: Option<ClusterCulling>,
+    /// This frame's: whether its clusters are culled (a frame with a
+    /// prepass), each camera draw's world-space sphere, and the camera,
+    /// prepass size and frame they're for.
+    culled: Option<Culled>,
+    spheres: Vec<[f32; 4]>,
+}
+
+/// What a frame whose clusters are culled culls them for.
+#[derive(Clone, Copy)]
+pub(super) struct Culled {
+    /// The camera's view and projection, without TAA's jitter.
+    pub(super) camera: (Mat4, Mat4),
+    pub(super) depth_size: (u32, u32),
+    pub(super) frame: u64,
+}
+
+/// Which pass draws a batch ([`VirtualGeometry::draw`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Drawn {
+    /// The prepass: with culling, phase 1's clusters.
+    Prepass,
+    /// The second prepass: phase 2's clusters, while culling.
+    SecondPrepass,
+    /// The scene pass and outlines: every cluster drawn.
+    Scene,
 }
 
 /// The bytes of one indirect indexed draw.
@@ -148,8 +176,11 @@ const ARGS_BYTES: u64 = std::mem::size_of::<DrawIndexedIndirectArgs>() as u64;
 
 impl VirtualGeometry {
     pub(super) fn new(device: &wgpu::Device) -> Self {
+        let on = available(device);
         Self {
-            on: available(device),
+            on,
+            culling: (on && super::cluster_culling::available(device))
+                .then(|| ClusterCulling::new(device)),
             ..Self::default()
         }
     }
@@ -166,9 +197,12 @@ impl VirtualGeometry {
         (batches, instances): (&mut [Batch], &[Vec<InstanceRaw>]),
         draws: &[Draw<'_>],
         (view, frustum): (&CutView, &Frustum),
+        culled: Option<Culled>,
         gpu_mesh: impl Fn(MeshKey) -> Option<&'m GpuMesh>,
     ) {
         self.skip();
+        // Culled clusters each keep their own draw.
+        self.culled = culled.filter(|_| self.culling.is_some());
         // The full mesh of each mesh a clustered item is drawn with.
         let mut full: FxHashMap<MeshKey, MeshKey> = FxHashMap::default();
         let mut last = None;
@@ -205,12 +239,15 @@ impl VirtualGeometry {
                     continue;
                 };
                 self.counts.items += 1;
+                let mut spheres = std::mem::take(&mut self.spheres);
+                let culled = self.culled.is_some().then_some(&mut spheres);
                 triangles += self.add_item(
                     clusters,
                     (&instance.model, instance.sway),
                     (view, frustum),
-                    index,
+                    (index, culled),
                 );
+                self.spheres = spheres;
             }
             self.adopted.insert(batch.mesh, key);
             batch.mesh = key;
@@ -225,6 +262,8 @@ impl VirtualGeometry {
     /// Forgets the last frame's draws, for a frame that draws no clusters
     /// (and before planning one that does).
     pub(super) fn skip(&mut self) {
+        self.culled = None;
+        self.spheres.clear();
         self.args.clear();
         self.adopted.clear();
         self.motion.clear();
@@ -234,12 +273,14 @@ impl VirtualGeometry {
     /// Adds the draws of the clusters `view` needs of an item placed by
     /// `model` (and swaying by `sway`, as `InstanceRaw::sway`), drawn as
     /// `instance`, and returns their triangles.
+    /// With `spheres`, each cluster is a draw of its own, and its sphere
+    /// goes there.
     fn add_item(
         &mut self,
         clusters: &GpuClusters,
         (model, sway): (&[[f32; 4]; 4], [f32; 4]),
         (view, frustum): (&CutView, &Frustum),
-        instance: u32,
+        (instance, spheres): (u32, Option<&mut Vec<[f32; 4]>>),
     ) -> u64 {
         let transform = Mat4::from_cols_array_2d(model);
         // A swaying item's corners move off its clusters' spheres: all of
@@ -254,6 +295,31 @@ impl VirtualGeometry {
             &mut self.cut,
         );
         self.counts.clusters += self.cut.len() as u32;
+        if let Some(spheres) = spheres {
+            // One draw a cluster, each with its sphere for the culling.
+            let scale = transform
+                .x_axis
+                .truncate()
+                .length()
+                .max(transform.y_axis.truncate().length())
+                .max(transform.z_axis.truncate().length());
+            let mut triangles = 0;
+            for &index in &self.cut {
+                let cluster = &clusters.mesh.clusters[index as usize];
+                let [x, y, z, radius] = cluster.bounds;
+                let centre = transform.transform_point3(Vec3::new(x, y, z));
+                spheres.push([centre.x, centre.y, centre.z, radius * scale]);
+                self.args.push(DrawIndexedIndirectArgs {
+                    index_count: cluster.triangle_count * 3,
+                    instance_count: 1,
+                    first_index: cluster.first_index,
+                    base_vertex: 0,
+                    first_instance: instance,
+                });
+                triangles += u64::from(cluster.triangle_count);
+            }
+            return triangles;
+        }
         add_runs(&clusters.mesh, &mut self.cut, instance, &mut self.args)
     }
 
@@ -289,7 +355,7 @@ impl VirtualGeometry {
                         clusters,
                         (&instance.model, instance.sway),
                         (view, frustum),
-                        index,
+                        (index, None),
                     );
                 }
                 // The prepass's count has them already.
@@ -343,19 +409,94 @@ impl VirtualGeometry {
                 .collect();
             queue.write_buffer(buffer, 0, &words);
         }
+        if let (Some(culled), Some(culling)) = (self.culled, &mut self.culling) {
+            // The camera's draws, before the motion pass's.
+            let camera = self.counts.draws as usize;
+            culling.prepare(
+                (device, queue),
+                (&self.args[..camera], &self.spheres),
+                culled.camera,
+                (culled.depth_size, culled.frame),
+            );
+        }
+    }
+
+    /// Phase 1 of the culling, before the prepass (`cluster_culling.rs`).
+    pub(super) fn cull_first(&self, encoder: &mut wgpu::CommandEncoder) {
+        if let (Some(_), Some(culling)) = (self.culled, &self.culling) {
+            culling.cull_first(encoder);
+        }
+    }
+
+    /// Phase 2, once the prepass has drawn phase 1's clusters into
+    /// `depth`. True if a second prepass is to draw what it adds.
+    pub(super) fn cull_second(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        depth: &wgpu::TextureView,
+    ) -> bool {
+        match (self.culled, &mut self.culling) {
+            (Some(culled), Some(culling)) if !self.args.is_empty() => {
+                culling.cull_second(device, encoder, (depth, culled.frame));
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Draws `batch`, bound with `mesh`: its clusters, when it has any
     /// ([`Batch::virtual_draws`]), or else all `indices` of its mesh.
+    /// In the second prepass (`Drawn::SecondPrepass`), only a batch of
+    /// clusters draws anything.
     pub(super) fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        batch: &Batch,
+        (batch, drawn): (&Batch, Drawn),
         mesh: &GpuMesh,
         indices: u32,
     ) {
-        let clusters = batch.virtual_draws.as_ref().map(|draws| draws.args.clone());
-        self.draw_with(pass, mesh, (clusters, batch.instances.clone(), indices));
+        let Some(draws) = &batch.virtual_draws else {
+            if drawn != Drawn::SecondPrepass {
+                pass.draw_indexed(0..indices, 0, batch.instances.clone());
+            }
+            return;
+        };
+        let culling = self.culling.as_ref().filter(|_| self.culled.is_some());
+        let (first, second) = match culling {
+            None if drawn == Drawn::SecondPrepass => return,
+            None => (self.buffer.as_ref(), None),
+            Some(culling) => match drawn {
+                Drawn::Prepass => (culling.first(), None),
+                Drawn::SecondPrepass => (culling.second(), None),
+                Drawn::Scene => (culling.first(), culling.second()),
+            },
+        };
+        for buffer in [first, second].into_iter().flatten() {
+            self.draw_from(pass, mesh, buffer, draws.args.clone());
+        }
+    }
+
+    /// Draws `args` of `buffer`, `mesh`'s clusters' draws.
+    fn draw_from(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        mesh: &GpuMesh,
+        buffer: &wgpu::Buffer,
+        args: Range<u32>,
+    ) {
+        // A cut that left every cluster out draws nothing.
+        let Some(gpu) = mesh.clusters.as_ref().filter(|_| !args.is_empty()) else {
+            return;
+        };
+        pass.set_index_buffer(gpu.indices.slice(..), gpu.format);
+        pass.multi_draw_indexed_indirect(
+            buffer,
+            u64::from(args.start) * ARGS_BYTES,
+            args.end - args.start,
+        );
+        // Back to the mesh's own, which the next draw may count on.
+        pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
     }
 
     /// Draws `instances` of `mesh`, bound: the indirect draws `clusters`
@@ -366,23 +507,10 @@ impl VirtualGeometry {
         mesh: &GpuMesh,
         (clusters, instances, indices): (Option<Range<u32>>, Range<u32>, u32),
     ) {
-        let Some(args) = clusters else {
-            pass.draw_indexed(0..indices, 0, instances);
-            return;
-        };
-        // A cut that left every cluster out draws nothing.
-        if args.is_empty() {
-            return;
-        }
-        if let (Some(gpu), Some(buffer)) = (&mesh.clusters, &self.buffer) {
-            pass.set_index_buffer(gpu.indices.slice(..), gpu.format);
-            pass.multi_draw_indexed_indirect(
-                buffer,
-                u64::from(args.start) * ARGS_BYTES,
-                args.end - args.start,
-            );
-            // Back to the mesh's own, which the next draw may count on.
-            pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
+        match (clusters, &self.buffer) {
+            (Some(args), Some(buffer)) => self.draw_from(pass, mesh, buffer, args),
+            (Some(_), None) => {}
+            (None, _) => pass.draw_indexed(0..indices, 0, instances),
         }
     }
 }

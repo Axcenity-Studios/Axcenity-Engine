@@ -58,6 +58,7 @@ mod auto_exposure;
 mod camera_probe;
 mod cloud_trace;
 mod clouds;
+mod cluster_culling;
 mod clusters;
 mod cpu_timer;
 mod culling;

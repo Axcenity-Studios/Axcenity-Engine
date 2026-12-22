@@ -285,3 +285,73 @@ fn a_moving_clustered_item_draws_its_motion_with_its_clusters() {
     assert_eq!(stats.cluster_items, 1);
     assert!(stats.motion_draws > 0, "its motion is drawn");
 }
+
+/// What the culling kept last frame: phase 1's clusters and phase 2's.
+fn kept(renderer: &TextureRenderer, (device, queue): (&wgpu::Device, &wgpu::Queue)) -> (u32, u32) {
+    let culling = renderer.scene.virtual_geometry.culling.as_ref();
+    culling.map_or((0, 0), |culling| culling.kept(device, queue))
+}
+
+#[test]
+fn clusters_behind_a_wall_are_culled_and_drawn_the_frame_it_moves_away() {
+    let Some((device, queue)) = cluster_device() else {
+        eprintln!("skipped: no GPU here draws clusters");
+        return;
+    };
+    let grid = Arc::new(Grid::new());
+    let mut renderer = renderer((&device, &queue), 64, crate::AmbientOcclusion::High);
+    if renderer.scene.virtual_geometry.culling.is_none() {
+        eprintln!("skipped: no GPU here culls clusters");
+        return;
+    }
+    // A black wall between the camera and the white grid, then moved off
+    // to the side.
+    let with_wall = |x: f32| {
+        let mut list = grid_at(&grid, 2.5, 1);
+        list.items.push(DrawItem {
+            transform: Mat4::from_scale_rotation_translation(
+                Vec3::new(3.0, 3.0, 0.1),
+                glam::Quat::IDENTITY,
+                Vec3::new(x, 0.0, -1.5),
+            ),
+            material: Material {
+                base_color: [0.0; 3],
+                ..Material::default()
+            },
+            id: 2,
+            ..item(Shape::Block, Vec3::ZERO, 1.0)
+        });
+        list
+    };
+    let (hidden, shown) = (with_wall(0.0), with_wall(20.0));
+    let (stats, _) = settled(&mut renderer, &hidden, true);
+    assert_eq!(
+        stats.cluster_items, 1,
+        "the grid is in view, behind the wall"
+    );
+    assert_eq!(
+        kept(&renderer, (&device, &queue)),
+        (0, 0),
+        "every cluster hidden"
+    );
+    // The frame the wall moves, last frame's depth still hides the grid,
+    // and this frame's shows it: phase 2 draws it.
+    renderer.render(&shown).unwrap();
+    assert_eq!(kept(&renderer, (&device, &queue)), (0, 4));
+    let revealed = renderer.read_pixels();
+    renderer.render(&shown).unwrap();
+    assert_eq!(
+        kept(&renderer, (&device, &queue)),
+        (4, 0),
+        "seen last frame"
+    );
+    // The same picture as with nothing culled.
+    let culling = renderer.scene.virtual_geometry.culling.take();
+    let (_, unculled) = settled(&mut renderer, &shown, true);
+    renderer.scene.virtual_geometry.culling = culling;
+    assert!(
+        unculled.chunks(4).any(|pixel| pixel[0] == 255),
+        "the grid shows"
+    );
+    assert_eq!(revealed, unculled, "nothing pops in");
+}
