@@ -11,7 +11,8 @@ use anyhow::{Context, Result};
 use axcenity_assets::Assets;
 use axcenity_character::MoveInput;
 use axcenity_core::ClassName;
-use axcenity_core::input::InputEvent;
+use axcenity_core::UserInputType;
+use axcenity_core::input::{InputEvent, InputKind};
 use axcenity_net::{GameInfo, Network, ScriptCode};
 use axcenity_script::OutputKind;
 
@@ -47,6 +48,9 @@ pub struct BotSettings {
     /// The game's content hash the bots send (Shield Phase 7): the
     /// project's, or another for `--cheat content`.
     pub content: Option<String>,
+    /// Press Primary (the left mouse button) this often, in seconds, and
+    /// let go the next frame (`--click`): swings a Tool in hand.
+    pub click_every: Option<f64>,
 }
 
 /// Pixels of mouse look that turn a character half round: the controllers
@@ -173,6 +177,12 @@ pub struct Bot {
     /// Time spent running this bot's frames since the last sample.
     busy: Duration,
     frames: u64,
+    /// `--click`: how often, the seconds until the next press, and
+    /// whether the button is down now.
+    click_every: Option<f64>,
+    until_click: f64,
+    clicking: bool,
+    clicks: u64,
 }
 
 impl Bot {
@@ -254,7 +264,43 @@ impl Bot {
             script_errors: 0,
             busy: Duration::ZERO,
             frames: 0,
+            click_every: settings.click_every,
+            // Bots don't all click on the same frame.
+            until_click: settings.click_every.unwrap_or(0.0)
+                * (0.25 + 0.5 * ((index as f64 * 0.618_034).fract())),
+            clicking: false,
+            clicks: 0,
         })
+    }
+
+    /// `--click`'s mouse button: down when it's time (once the bot plays),
+    /// up the next frame.
+    fn click(&mut self, seconds: f64) -> Vec<InputEvent> {
+        let Some(every) = self.click_every else {
+            return Vec::new();
+        };
+        let button = |pressed| {
+            InputEvent::new(InputKind::MouseButton {
+                button: UserInputType::MouseButton1,
+                pressed,
+                position: [640.0, 360.0],
+            })
+        };
+        if self.clicking {
+            self.clicking = false;
+            return vec![button(false)];
+        }
+        if !self.following {
+            return Vec::new();
+        }
+        self.until_click -= seconds;
+        if self.until_click > 0.0 {
+            return Vec::new();
+        }
+        self.until_click += every;
+        self.clicking = true;
+        self.clicks += 1;
+        vec![button(true)]
     }
 
     /// One frame of `seconds`.
@@ -317,6 +363,7 @@ impl Bot {
             rejoins: self.network.rejoins() + self.cheat_rejoins,
             rejoining: self.network.is_rejoining(),
             script_errors: self.script_errors,
+            clicks: self.clicks,
             frame_ms,
             instances: self.sim.world.len(),
             predicted: prediction.moves,
@@ -451,7 +498,7 @@ impl HostIo for Bot {
     fn frame_input(&mut self, seconds: f64) -> Vec<InputEvent> {
         self.seconds = seconds;
         self.sim.scripts.set_viewport_size(1280.0, 720.0);
-        Vec::new()
+        self.click(seconds)
     }
 
     fn prepare_physics(&mut self) {

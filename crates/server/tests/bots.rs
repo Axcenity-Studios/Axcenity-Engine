@@ -153,3 +153,64 @@ fn bots_measure_the_round_trip_the_server_emulates() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Production readiness B1 and B2: two bots on a built-from-template
+/// Arena, each its own device drawing 240 frames a second and clicking
+/// with the Sword in hand. The dedicated server's Script hears every
+/// bot's swings, and Shield flags and kicks no one (it kicked players on
+/// 240 Hz screens within 20 seconds, and only the host could swing).
+#[test]
+fn bots_drawing_240_frames_a_second_swing_their_swords_on_a_dedicated_server_and_stay() {
+    let folder = scratch("arena-clicks");
+    let project =
+        axcenity_project::create_project_from(&folder, "Arena", axcenity_project::Template::Arena)
+            .unwrap();
+    // The Arena's rules, saying each swing.
+    let rules = project.join("scripts/Arena.server.lua");
+    let source = std::fs::read_to_string(&rules).unwrap();
+    let swing = "\tsword.Activated:Connect(function()\n";
+    assert!(source.contains(swing), "the Arena's swing handler moved");
+    let said = swing.to_owned() + "\t\tprint(\"swing by \" .. player.Name)\n";
+    std::fs::write(&rules, source.replace(swing, &said)).unwrap();
+    let game = project.to_str().unwrap().to_owned();
+
+    let run = common::server_with(&game, 0, &[], &[]);
+    let report = folder.join("bots.jsonl");
+    let running = common::bots(
+        &game,
+        run.port,
+        &report,
+        &[
+            "--count",
+            "2",
+            "--seconds",
+            "25",
+            "--idle",
+            "--fps",
+            "240",
+            "--click",
+            "0.5",
+        ],
+    );
+    let lines = run.wait_for_all(&["swing by Bot1", "swing by Bot2"], 30);
+    let (ok, summary) = common::finish(running, &report);
+    assert!(ok, "{summary}");
+    assert_eq!(summary["connected"], 2, "{summary}");
+    assert_eq!(
+        summary["ended"].as_object().map(|e| e.len()),
+        Some(0),
+        "{summary}"
+    );
+    assert!(summary["clicks"].as_u64().unwrap() >= 40, "{summary}");
+    // Whatever else it said while they played.
+    let mut lines = lines;
+    while let Ok(line) = run.lines.try_recv() {
+        lines.push(line);
+    }
+    let flagged: Vec<_> = lines
+        .iter()
+        .filter(|line| line.contains("flagged") || line.contains("Kicked"))
+        .collect();
+    assert!(flagged.is_empty(), "{flagged:#?}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
