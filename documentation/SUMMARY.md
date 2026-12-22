@@ -239,6 +239,7 @@
     * [PlanOpening](api/classes/PlanOpening.md)
     * [PlanRoom](api/classes/PlanRoom.md)
     * [PlanStair](api/classes/PlanStair.md)
+    * [PlanRoof](api/classes/PlanRoof.md)
   * [Data types](api/types.md)
     * [Vector3](api/types/Vector3.md)
     * [Vector2](api/types/Vector2.md)
