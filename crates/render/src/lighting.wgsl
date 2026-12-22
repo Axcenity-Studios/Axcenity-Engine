@@ -5,11 +5,13 @@
 // their surfaces with `light_surface`.
 // Colors here are linear light, and can be brighter than 1 (stage 5 maps them down).
 
-// True in a phone's build (`renderer::gpu::for_this_device` turns it on):
-// phones' drivers can't compile the whole of this lighting, so parallax
-// and the weather lying on surfaces are left out there (a Pixel 10 Pro
-// XL's PowerVR driver lost its device compiling them, 2026-12-22).
-const PHONE: bool = false;
+// Phones' drivers can't compile the whole of this lighting (a Pixel 10 Pro
+// XL's PowerVR driver lost its device on it, 2026-12-22), so in a phone's
+// build `renderer::gpu::for_this_device` cuts the code from a comment
+// line `PHONE INSTEAD: <statement>` to the next `PHONE END` out of the
+// text, with the statement in its place: parallax (`shader.wgsl`,
+// `terrain.wgsl`) and the weather lying on surfaces. Branching on a
+// constant isn't enough: the driver still compiles what's behind it.
 
 struct Frame {
     view_proj: mat4x4<f32>,
@@ -1776,11 +1778,13 @@ fn light_surface_low(
 const SNOW_GLOW: f32 = 0.12;
 const SNOW_GLOW_COLOR: vec3<f32> = vec3<f32>(0.45, 0.7, 1.0);
 fn snow_glow(snow: f32) -> vec3<f32> {
-    if PHONE || snow <= 0.0 {
+    // PHONE INSTEAD: return vec3<f32>(0.0);
+    if snow <= 0.0 {
         return vec3<f32>(0.0);
     }
     return snow * SNOW_GLOW * SNOW_GLOW_COLOR * SNOW_COLOR
         * (sky_diffuse(vec3<f32>(0.0, 1.0, 0.0)) * frame.sky_top.w + frame.ambient.rgb);
+    // PHONE END
 }
 
 // How much darker a soaked porous surface is: water fills its pores, so
@@ -3472,9 +3476,10 @@ fn weathered_lying(
     roughness: f32,
 ) -> Weathered {
     var out = Weathered(base_color, metalness, roughness, n, 0.0, 0.0);
+    // PHONE INSTEAD: return out;
     let wetness = frame.weather.x;
     let cover = frame.weather.y;
-    if PHONE || (wetness <= 0.0 && cover <= 0.0) {
+    if wetness <= 0.0 && cover <= 0.0 {
         return out;
     }
     let sample = weather_sample_as(world_position, ground, !crown);
@@ -3709,6 +3714,7 @@ fn weathered_lying(
     out.normal = normalize(rest + vec3<f32>(tilt.x, 0.0, tilt.y) * hidden);
     out.snow = hidden;
     return out;
+    // PHONE END
 }
 
 // Light arriving at a surface point from one light: its direction `l`

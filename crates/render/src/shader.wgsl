@@ -935,9 +935,10 @@ const ITEM_PARALLAX_STEPS: vec2<f32> = vec2<f32>(8.0, 24.0);
 // no tangents.
 fn with_parallax(in: VertexOut, facing: f32) -> VertexOut {
     var moved = in;
+    // PHONE INSTEAD: return moved;
     // The uniform's values are the same for every pixel, so the
     // derivatives below are taken in uniform control flow.
-    if PHONE || maps.shading.x != SHADING_STANDARD || maps.toon.y <= 0.0 {
+    if maps.shading.x != SHADING_STANDARD || maps.toon.y <= 0.0 {
         return moved;
     }
     let dpx = dpdx(in.world_position);
@@ -985,6 +986,7 @@ fn with_parallax(in: VertexOut, facing: f32) -> VertexOut {
     let t = select(1.0, before / (before - after), before - after > 1e-5);
     moved.uv = in.uv + drift * clamp(mix(last_ray, ray, t), 0.0, 1.0);
     return moved;
+    // PHONE END
 }
 
 // The material's height map at `uv` (`with_parallax`).

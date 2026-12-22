@@ -266,21 +266,46 @@ const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE;
 #[cfg(not(feature = "debug-views"))]
 const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::empty();
 
-/// `lighting.wgsl`'s line saying whether it's built for a phone, and the
-/// line [`for_this_device`] puts in its place there.
-const NOT_A_PHONE: &str = "const PHONE: bool = false;";
-const A_PHONE: &str = "const PHONE: bool = true;";
+/// The line that starts a part of a shader a phone leaves out, followed by
+/// the statement it puts there instead, and the line that ends the part
+/// (see `lighting.wgsl`).
+const PHONE_INSTEAD: &str = "// PHONE INSTEAD:";
+const PHONE_END: &str = "// PHONE END";
 
 /// `source` as this build's GPU compiles it: on Android and iOS
-/// (`render_types::PHONE`) with `lighting.wgsl`'s `PHONE` true, which
-/// leaves out what phones' drivers can't compile (see there). A source
-/// without `lighting.wgsl` is unchanged.
+/// (`render_types::PHONE`) with its phone cuts made ([`phone_version`]).
+/// On a desktop, or for a source with no cuts, it's unchanged.
 pub(super) fn for_this_device(source: &str) -> Cow<'_, str> {
-    if axcenity_render_types::PHONE && source.contains(NOT_A_PHONE) {
-        Cow::Owned(source.replacen(NOT_A_PHONE, A_PHONE, 1))
+    if axcenity_render_types::PHONE && source.contains(PHONE_INSTEAD) {
+        Cow::Owned(phone_version(source))
     } else {
         Cow::Borrowed(source)
     }
+}
+
+/// `source` with each part from a `// PHONE INSTEAD: <statement>` line to
+/// the next `// PHONE END` line replaced by that statement. This takes the
+/// code out of the text: a phone's driver still compiles code behind a
+/// branch on a constant.
+fn phone_version(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut cutting = false;
+    for line in source.lines() {
+        let trimmed = line.trim_start();
+        if cutting {
+            cutting = trimmed != PHONE_END;
+        } else if let Some(instead) = trimmed.strip_prefix(PHONE_INSTEAD) {
+            let indent = &line[..line.len() - trimmed.len()];
+            out.push_str(indent);
+            out.push_str(instead.trim());
+            out.push('\n');
+            cutting = true;
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
 }
 
 /// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS.
@@ -1592,23 +1617,23 @@ pub(super) fn drawable_size(width: u32, height: u32) -> Option<(u32, u32)> {
 mod phone_tests {
     use super::*;
 
-    /// The shaders as a phone builds them (`PHONE` true) still parse and
-    /// validate, although desktop tests only ever compile them with it off.
+    /// The shaders as a phone builds them still parse and validate,
+    /// although desktop tests only ever compile them whole, and the phone
+    /// cuts are in all of them.
     #[test]
     fn the_phone_versions_of_the_lit_shaders_are_valid() {
         use wgpu::naga;
-        for source in [
-            SCENE_SHADER,
-            GRASS_SHADER,
-            WATER_SHADER,
-            TRACED_WATER_SHADER,
-            TERRAIN_SHADER,
+        for (source, cuts) in [
+            (SCENE_SHADER, 3),
+            (GRASS_SHADER, 3),
+            (WATER_SHADER, 3),
+            (TRACED_WATER_SHADER, 3),
+            (TERRAIN_SHADER, 3),
         ] {
-            assert!(
-                source.contains(NOT_A_PHONE),
-                "every lit shader has lighting.wgsl"
-            );
-            let phone = source.replacen(NOT_A_PHONE, A_PHONE, 1);
+            assert_eq!(source.matches(PHONE_INSTEAD).count(), cuts);
+            assert_eq!(source.matches(PHONE_END).count(), cuts);
+            let phone = phone_version(source);
+            assert!(!phone.contains(PHONE_INSTEAD) && phone.len() < source.len());
             let module = naga::front::wgsl::parse_str(&phone)
                 .unwrap_or_else(|err| panic!("{}", err.emit_to_string(&phone)));
             naga::valid::Validator::new(
@@ -1618,6 +1643,15 @@ mod phone_tests {
             .validate(&module)
             .unwrap_or_else(|err| panic!("{}", err.emit_to_string(&phone)));
         }
+    }
+
+    #[test]
+    fn a_phone_cut_puts_its_statement_in_place_of_the_part() {
+        let source = "fn f() -> u32 {\n    // PHONE INSTEAD: return 0u;\n    let a = 1u;\n    return a;\n    // PHONE END\n}\n";
+        assert_eq!(
+            phone_version(source),
+            "fn f() -> u32 {\n    return 0u;\n}\n"
+        );
     }
 
     #[test]
