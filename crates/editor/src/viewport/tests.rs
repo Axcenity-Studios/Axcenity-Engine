@@ -701,3 +701,197 @@ fn editor_icons_show_while_editing_but_not_through_a_shot_or_the_game_camera() {
     assert!(!shows_editor_icons(false, true), "Play");
     assert!(!shows_editor_icons(false, false), "no tool");
 }
+
+/// One frame of the viewport's camera and box selection over a 1280×720
+/// view, given `events`: what a box let go this frame picked, if anything.
+fn box_frame(
+    ctx: &egui::Context,
+    viewport: &mut Viewport,
+    world: &World,
+    events: Vec<egui::Event>,
+    modifiers: egui::Modifiers,
+) -> (bool, Option<BoxSelected>) {
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let mut events = events;
+    events.insert(0, egui::Event::ModifiersChanged(modifiers));
+    let input = egui::RawInput {
+        screen_rect: Some(rect),
+        events,
+        focused: true,
+        ..Default::default()
+    };
+    let mut result = None;
+    let _ = crate::theme::run(ctx, input, |ui| {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+                viewport.handle_input(ui, &response, rect.height(), false, false);
+                let screen = viewport.screen(viewport.camera.to_render_camera(), rect);
+                result = Some(viewport.box_select_input(ui, &response, &screen, world, &[]));
+            });
+    });
+    result.expect("drawn")
+}
+
+fn with(
+    button: egui::PointerButton,
+    pos: egui::Pos2,
+    pressed: bool,
+    modifiers: egui::Modifiers,
+) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers,
+    }
+}
+
+/// Paul's ask (2026-12-22): Ctrl+Alt+left-drag draws a box, as Unreal's
+/// marquee, and selects what it reaches instead of orbiting the camera.
+/// Shift adds to the selection; a click without a drag and Escape select
+/// nothing; locked parts are left out, as a click goes through them.
+#[test]
+fn a_ctrl_alt_drag_box_selects_the_parts_it_reaches_instead_of_orbiting() {
+    use egui::PointerButton::Primary;
+    let (mut world, part, middle) = part_in_the_middle();
+    let far = world.create(ClassName::Part).unwrap();
+    world.set_parent(far, Some(world.workspace())).unwrap();
+    world
+        .set_property(
+            far,
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(400.0, 0.0, 0.0)),
+        )
+        .unwrap();
+    let ctrl_alt = egui::Modifiers::COMMAND | egui::Modifiers::ALT;
+    let ctrl_alt_shift = ctrl_alt | egui::Modifiers::SHIFT;
+    let start = middle - egui::vec2(60.0, 60.0);
+    let end = middle + egui::vec2(60.0, 60.0);
+    let drag = |ctx: &egui::Context, viewport: &mut Viewport, world: &World, mods, to| {
+        box_frame(
+            ctx,
+            viewport,
+            world,
+            vec![egui::Event::PointerMoved(start)],
+            mods,
+        );
+        let (taken, none) = box_frame(
+            ctx,
+            viewport,
+            world,
+            vec![with(Primary, start, true, mods)],
+            mods,
+        );
+        assert!(taken && none.is_none(), "the box takes the press");
+        let mut last = (false, None);
+        for step in [0.3, 0.7, 1.0] {
+            let at = start + (to - start) * step;
+            last = box_frame(
+                ctx,
+                viewport,
+                world,
+                vec![egui::Event::PointerMoved(at)],
+                mods,
+            );
+        }
+        assert!(
+            last.0 && last.1.is_none(),
+            "nothing's picked until it's let go"
+        );
+        box_frame(
+            ctx,
+            viewport,
+            world,
+            vec![with(Primary, to, false, mods)],
+            mods,
+        )
+    };
+
+    let ctx = egui::Context::default();
+    let mut viewport = Viewport::new();
+    let camera = viewport.camera.to_render_camera();
+    let (_, boxed) = drag(&ctx, &mut viewport, &world, ctrl_alt, end);
+    assert_eq!(
+        boxed,
+        Some(BoxSelected {
+            ids: vec![part],
+            add: false
+        })
+    );
+    assert!(viewport.box_drag.is_none());
+    let after = viewport.camera.to_render_camera();
+    assert_eq!(
+        (after.position, after.look_at),
+        (camera.position, camera.look_at),
+        "Ctrl+Alt doesn't orbit"
+    );
+
+    // With Shift too, it adds.
+    let (_, boxed) = drag(&ctx, &mut viewport, &world, ctrl_alt_shift, end);
+    assert!(boxed.is_some_and(|boxed| boxed.add && boxed.ids == vec![part]));
+
+    // A click without a drag selects nothing.
+    let (_, boxed) = drag(
+        &ctx,
+        &mut viewport,
+        &world,
+        ctrl_alt,
+        start + egui::vec2(1.0, 1.0),
+    );
+    assert_eq!(boxed, None);
+
+    // A locked part is left out.
+    world
+        .set_property(part, "Locked", Value::Bool(true))
+        .unwrap();
+    let (_, boxed) = drag(&ctx, &mut viewport, &world, ctrl_alt, end);
+    assert_eq!(boxed.map(|boxed| boxed.ids), Some(vec![]));
+    world
+        .set_property(part, "Locked", Value::Bool(false))
+        .unwrap();
+
+    // Escape lets the box go without selecting anything.
+    box_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![with(Primary, start, true, ctrl_alt)],
+        ctrl_alt,
+    );
+    box_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![egui::Event::PointerMoved(end)],
+        ctrl_alt,
+    );
+    let escape = egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: ctrl_alt,
+    };
+    box_frame(&ctx, &mut viewport, &world, vec![escape], ctrl_alt);
+    assert!(viewport.box_drag.is_none());
+    let (taken, boxed) = box_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![with(Primary, end, false, ctrl_alt)],
+        ctrl_alt,
+    );
+    assert!(!taken && boxed.is_none());
+
+    // Without Ctrl it's Alt's orbit, not a box.
+    let (taken, _) = box_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![with(Primary, start, true, egui::Modifiers::ALT)],
+        egui::Modifiers::ALT,
+    );
+    assert!(!taken && viewport.box_drag.is_none());
+}

@@ -231,6 +231,8 @@ pub enum Action {
     Pan,
     Orbit,
     FlySpeed,
+    /// Ctrl+Alt+left-drag in the Scene View: select what a box reaches.
+    BoxSelectScene,
 
     // Terrain Studio and brushes.
     TerrainTool(TerrainTool),
@@ -410,6 +412,7 @@ impl Action {
             Pan,
             Orbit,
             FlySpeed,
+            BoxSelectScene,
         ]);
         all.extend(
             crate::terrain_tool::TerrainTool::all()
@@ -626,7 +629,7 @@ impl Action {
             ExplorerEnds => keys![NONE Home, NONE End],
             ExplorerRename => keys![NONE Enter],
 
-            LookAround | Pan | Orbit | FlySpeed | FlySlower => &[],
+            LookAround | Pan | Orbit | FlySpeed | FlySlower | BoxSelectScene => &[],
             Fly => keys![NONE W, NONE A, NONE S, NONE D, NONE E, NONE Q],
 
             TerrainTool(tool) => terrain_keys(tool),
@@ -751,6 +754,7 @@ impl Action {
             Action::FlySlower => "Shift while flying",
             Action::Pan => "Middle-drag",
             Action::Orbit => "Alt + left-drag",
+            Action::BoxSelectScene => "Ctrl + Alt + left-drag (Shift adds)",
             Action::FlySpeed => "Shift + wheel",
             Action::AddToSelection => "Shift or Ctrl + click",
             Action::BoxSelect => "Drag on empty artboard",
@@ -769,7 +773,9 @@ impl Action {
             }
             ExplorerMove | ExplorerExtend | ExplorerClose | ExplorerOpen | ExplorerEnds
             | ExplorerRename => Context::Explorer,
-            LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed => Context::Camera,
+            LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed | BoxSelectScene => {
+                Context::Camera
+            }
             TerrainTool(_) | PutBrushDown => Context::Terrain,
             BrushSmaller | BrushBigger => Context::Brushes,
             ConsoleRun | ConsoleComplete | ConsoleHistory => Context::Console,
@@ -839,6 +845,7 @@ impl Action {
             Pan => "Pan",
             Orbit => "Orbit",
             FlySpeed => "Fly speed",
+            BoxSelectScene => "Select with a box",
             TerrainTool(tool) => return format!("{} tool", tool.label()),
             PutBrushDown => "Put the brush down",
             BrushSmaller => "Smaller brush",

@@ -38,6 +38,21 @@ impl EditorApp {
             }
         }
     }
+    /// What a selection box in the viewport reached: it replaces the
+    /// selection, or with Shift held is added to it.
+    pub(super) fn select_boxed(&mut self, boxed: crate::viewport::BoxSelected) {
+        let mut ids = if boxed.add {
+            self.selection.clone()
+        } else {
+            Vec::new()
+        };
+        for id in boxed.ids {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        self.select_many(ids);
+    }
     /// The selected Instances that aren't inside another selected one, so
     /// deleting or duplicating a parent doesn't also do it to its children.
     pub(super) fn selection_roots(&self) -> Vec<InstanceId> {
