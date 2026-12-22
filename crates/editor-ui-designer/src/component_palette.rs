@@ -4,6 +4,7 @@
 //! artboard or click into the selected frame.
 
 use axcenity_core::{InstanceId, Value};
+use axcenity_locale::{tr, tr_args};
 use axcenity_ui::kit;
 use eframe::egui;
 
@@ -65,10 +66,13 @@ impl UiDesigner {
         widgets::segmented_tips(
             ui,
             &mut self.show_components,
-            &[(false, None, "Elements"), (true, None, "Components")],
             &[
-                "Plain elements to build your own: frames, text, buttons",
-                "Ready-made pieces in a theme: buttons, cards, menus, loading bars",
+                (false, None, tr("Elements")),
+                (true, None, tr("Components")),
+            ],
+            &[
+                tr("Plain elements to build your own: frames, text, buttons"),
+                tr("Ready-made pieces in a theme: buttons, cards, menus, loading bars"),
             ],
         );
         ui.add_space(4.0);
@@ -97,12 +101,12 @@ impl UiDesigner {
             .trim()
             .to_owned();
         ui.horizontal(|ui| {
-            ui.label("Theme");
+            ui.label(tr("Theme"));
             if let Some(colors) = kit::swatch(&current) {
                 paint_swatch(ui, colors);
             }
             let shown = if current.is_empty() {
-                "None"
+                tr("None")
             } else {
                 current.as_str()
             };
@@ -119,7 +123,7 @@ impl UiDesigner {
                                 }
                                 ui.selectable_label(
                                     current.eq_ignore_ascii_case(name),
-                                    if name.is_empty() { "None" } else { name },
+                                    if name.is_empty() { tr("None") } else { name },
                                 )
                             })
                             .inner
@@ -132,7 +136,7 @@ impl UiDesigner {
                             ui.close();
                         }
                     };
-                    pick(ui, "", "No kit: only the project's own stylesheets");
+                    pick(ui, "", tr("No kit: only the project's own stylesheets"));
                     for preset in kit::THEMES {
                         pick(ui, preset.name, preset.about);
                     }
@@ -140,10 +144,10 @@ impl UiDesigner {
             });
         })
         .response
-        .on_hover_text(
+        .on_hover_text(tr(
             "The look of the UI kit's components in this Screen. Any Panel can have a \
              Theme of its own too (Properties ▸ Theme).",
-        );
+        ));
         // The tone and size of what's put in next.
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("component tone")
@@ -155,21 +159,25 @@ impl UiDesigner {
                     }
                 })
                 .response
-                .on_hover_text("The colour of the next component: a class such as primary");
+                .on_hover_text(tr(
+                    "The colour of the next component: a class such as primary",
+                ));
             let size_name = SIZES
                 .iter()
                 .find(|(class, _)| *class == self.look.size)
-                .map_or("Medium", |(_, name)| name);
+                .map_or(tr("Medium"), |(_, name)| tr(name));
             egui::ComboBox::from_id_salt("component size")
                 .selected_text(size_name)
                 .width(70.0)
                 .show_ui(ui, |ui| {
                     for &(class, name) in SIZES {
-                        ui.selectable_value(&mut self.look.size, class, name);
+                        ui.selectable_value(&mut self.look.size, class, tr(name));
                     }
                 })
                 .response
-                .on_hover_text("The size of the next component: a class such as sm or lg");
+                .on_hover_text(tr(
+                    "The size of the next component: a class such as sm or lg",
+                ));
         });
         // The components, by group.
         let gap = 4.0;
@@ -187,7 +195,7 @@ impl UiDesigner {
         for group in GROUPS {
             ui.add_space(2.0);
             ui.label(
-                egui::RichText::new(*group)
+                egui::RichText::new(tr(group))
                     .size(theme::type_scale::CAPTION)
                     .color(palette.text_weak),
             );
@@ -201,7 +209,7 @@ impl UiDesigner {
                             egui::WidgetInfo::labeled(
                                 egui::WidgetType::Button,
                                 scene.editing,
-                                format!("{} component", component.name),
+                                tr_args("{name} component", &[("name", &tr(component.name))]),
                             )
                         });
                         widgets::paint_hover(ui, rect, &response, false, theme::radius::CARD);
@@ -218,7 +226,7 @@ impl UiDesigner {
                         };
                         let galley = widgets::elided(
                             ui,
-                            component.name.to_owned(),
+                            tr(component.name).to_owned(),
                             egui::FontId::proportional(theme::type_scale::BODY),
                             color,
                             (rect.width() - 12.0).max(1.0),
@@ -242,7 +250,7 @@ impl UiDesigner {
                             ui.ctx().layer_painter(layer).text(
                                 pointer + egui::vec2(12.0, 8.0),
                                 egui::Align2::LEFT_TOP,
-                                component.name,
+                                tr(component.name),
                                 egui::FontId::proportional(theme::type_scale::BODY),
                                 palette.accent_text,
                             );
@@ -257,9 +265,9 @@ impl UiDesigner {
                                 CLICK_INSERT_AT,
                             ));
                         }
-                        response.on_hover_text(format!(
-                            "{}. Drag onto the artboard, or click to add to the selected frame.",
-                            component.about
+                        response.on_hover_text(tr_args(
+                            "{about}. Drag onto the artboard, or click to add to the selected frame.",
+                            &[("about", &tr(component.about))],
                         ));
                     }
                 });

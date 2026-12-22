@@ -684,6 +684,9 @@ pub(super) struct GpuMesh {
     /// into the foliage table the same way (`foliage.rs`).
     pub(super) ledges: Option<wgpu::Buffer>,
     pub(super) _ledge_bytes: Option<Counted>,
+    /// Its clusters, for a mesh with [`crate::MeshSource::clusters`] on a
+    /// GPU that draws them (`virtual_geometry.rs`).
+    pub(super) clusters: Option<super::virtual_geometry::GpuClusters>,
     /// Its buffers' size, in [`ScenePipeline::mesh_bytes`].
     pub(super) _bytes: Counted,
 }
@@ -999,6 +1002,9 @@ pub(super) struct Batch {
     /// sorted by it within a distance band.
     pub(super) part: gpu_timer::DrawnPart,
     pub(super) instances: Range<u32>,
+    /// The camera's draws of its items' clusters, for a batch of a mesh
+    /// with clusters (`virtual_geometry.rs`), or `None` to draw its mesh.
+    pub(super) virtual_draws: Option<super::virtual_geometry::VirtualDraws>,
 }
 
 /// The bloom and tone mapping pipelines, which don't depend on the screen's size.
@@ -1554,6 +1560,8 @@ pub(super) struct ScenePipeline {
     pub(super) culling_bounds: Vec<CullingBounds>,
     /// Each item's level of detail, kept between frames.
     pub(super) lods: LodStates,
+    /// The camera's draws of meshes' clusters (`virtual_geometry.rs`).
+    pub(super) virtual_geometry: super::virtual_geometry::VirtualGeometry,
     /// What each group of items is, worked out once (renderer/clusters.rs).
     pub(super) clusters: clusters::Clusters,
     /// Hardware ray tracing's acceleration structures, while something

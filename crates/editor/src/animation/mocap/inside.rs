@@ -2,6 +2,7 @@
 //! wrist menu it shows there (`axcenity_xr::hud`), and the commands read
 //! from controller buttons and the wrist menu (`axcenity_xr::controls`).
 
+use axcenity_locale::tr;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -110,20 +111,20 @@ impl Mocap {
             on,
         };
         if self.phase != Phase::Idle {
-            return vec![(Command::RecordOrStop, button("Stop", false))];
+            return vec![(Command::RecordOrStop, button(tr("Stop"), false))];
         }
         vec![
-            (Command::RecordOrStop, button("Record", false)),
-            (Command::Calibrate, button("Calibrate", false)),
-            (Command::Save, button("Save", false)),
-            (Command::Mirror, button("Mirror", self.mirror)),
+            (Command::RecordOrStop, button(tr("Record"), false)),
+            (Command::Calibrate, button(tr("Calibrate"), false)),
+            (Command::Save, button(tr("Save"), false)),
+            (Command::Mirror, button(tr("Mirror"), self.mirror)),
             (
                 Command::ShowPanel,
                 button(
                     if self.inside.panel_on {
-                        "Hide panel"
+                        tr("Hide panel")
                     } else {
-                        "Show panel"
+                        tr("Show panel")
                     },
                     false,
                 ),
@@ -149,7 +150,7 @@ impl Mocap {
             let text = if self.calibration.is_some() {
                 "Calibrated"
             } else {
-                "Couldn't calibrate: is the headset tracking?"
+                tr("Couldn't calibrate: is the headset tracking?")
             };
             self.inside.notice(text, tone, now);
         }
@@ -171,7 +172,7 @@ impl Mocap {
                             self.record(now);
                         } else {
                             self.inside.notice(
-                                "Pick a character to record onto",
+                                tr("Pick a character to record onto"),
                                 Tone::Warning,
                                 now,
                             );
@@ -212,9 +213,9 @@ impl Mocap {
                     self.calibration = None;
                     self.resolve(now);
                     let text = if self.mirror {
-                        "Mirror on"
+                        tr("Mirror on")
                     } else {
-                        "Mirror off"
+                        tr("Mirror off")
                     };
                     self.inside.notice(text, Tone::Normal, now);
                 }
@@ -239,16 +240,16 @@ impl Mocap {
             view.title = "Calibrating".to_owned();
             view.tone = Tone::Warning;
             view.big = Some(left(at));
-            view.detail = "Stand up straight and look ahead".to_owned();
+            view.detail = tr("Stand up straight and look ahead").to_owned();
         } else {
             match self.phase {
                 Phase::Counting { at } => {
-                    view.title = "Get ready".to_owned();
+                    view.title = tr("Get ready").to_owned();
                     view.tone = Tone::Warning;
                     view.big = Some(left(at));
                 }
                 Phase::WaitingForHands { .. } => {
-                    view.title = "Raise both hands".to_owned();
+                    view.title = tr("Raise both hands").to_owned();
                     view.tone = Tone::Warning;
                 }
                 Phase::Recording => {
@@ -268,11 +269,11 @@ impl Mocap {
                     } else if let Some(recorded) = &self.recorded {
                         view.title = format!("Recorded {:.1} s", recorded.take.duration);
                         view.tone = Tone::Done;
-                        view.detail = "Save to keep it, or record again".to_owned();
+                        view.detail = tr("Save to keep it, or record again").to_owned();
                     } else if self.solver().is_err() {
-                        view.title = "Pick a character".to_owned();
+                        view.title = tr("Pick a character").to_owned();
                         view.tone = Tone::Warning;
-                        view.detail = "Select it in the editor's Explorer".to_owned();
+                        view.detail = tr("Select it in the editor's Explorer").to_owned();
                     } else {
                         view.title = "Ready".to_owned();
                         view.detail = format!("{} · {}", self.name, self.keys_line());

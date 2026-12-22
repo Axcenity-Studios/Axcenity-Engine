@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 use clip_editor::ClipAsk;
 
 impl AnimationStudio {
@@ -364,25 +365,25 @@ impl AnimationStudio {
                         objects.root_name().unwrap_or("(select something)")
                     );
                     let hover = match (self.clip.preview_on, root) {
-                        (Some(_), _) => "The preview shows a copy of what you picked here",
+                        (Some(_), _) => tr("The preview shows a copy of what you picked here"),
                         (None, Root::Followed(_)) => {
-                            "The preview shows a copy of the object being animated"
+                            tr("The preview shows a copy of the object being animated")
                         }
-                        (None, Root::Selected) => {
-                            "The preview shows a copy of the Part, Model or Screen selected in the Explorer"
-                        }
+                        (None, Root::Selected) => tr(
+                            "The preview shows a copy of the Part, Model or Screen selected in the Explorer",
+                        ),
                     };
                     let preview_on = &mut self.clip.preview_on;
                     let skinned = &self.clip.skinned;
                     ui.menu_button(on, |ui| {
                         if skinned.is_empty() {
-                            ui.weak("Nothing with a skeleton here");
+                            ui.weak(tr("Nothing with a skeleton here"));
                         }
                         for (id, name) in skinned {
                             let shown = objects.root() == Some(*id);
                             if ui
                                 .selectable_label(shown, format!("{} {name}", icons::BONE))
-                                .on_hover_text("Preview on this, and pose its bones")
+                                .on_hover_text(tr("Preview on this, and pose its bones"))
                                 .clicked()
                             {
                                 *preview_on = Some(*id);
@@ -391,7 +392,7 @@ impl AnimationStudio {
                         }
                         ui.separator();
                         if ui
-                            .selectable_label(preview_on.is_none(), "Follow the selection")
+                            .selectable_label(preview_on.is_none(), tr("Follow the selection"))
                             .on_hover_text(hover)
                             .clicked()
                         {
@@ -404,7 +405,9 @@ impl AnimationStudio {
                     if objects.root().is_some()
                         && ui
                             .small_button(icons::ARROWS_CLOCKWISE)
-                            .on_hover_text("Copy it again from the world, after editing it there")
+                            .on_hover_text(tr(
+                                "Copy it again from the world, after editing it there",
+                            ))
                             .clicked()
                     {
                         objects.refresh(world);
@@ -458,7 +461,7 @@ impl AnimationStudio {
                         if ui
                             .button(format!("{} Convert to keys", icons::KEY))
                             .on_hover_text(
-                                "Bake the take into bone keys you can edit, and unlink the clip (one undo step)",
+                                tr("Bake the take into bone keys you can edit, and unlink the clip (one undo step)"),
                             )
                             .clicked()
                         {
@@ -620,7 +623,7 @@ impl AnimationStudio {
                                 missing.join(", ")
                             ),
                         )
-                        .on_hover_text("Tracks whose object or property this copy hasn't");
+                        .on_hover_text(tr("Tracks whose object or property this copy hasn't"));
                     }
                 });
                 let used = ui.cursor().top() - top;
@@ -724,7 +727,7 @@ impl AnimationStudio {
             key_pose = ui
                 .button(format!("{} Key Pose", icons::PLUS))
                 .on_hover_text(
-                    "Key the whole pose at the playhead: everything this clip animates, where the preview shows it now",
+                    tr("Key the whole pose at the playhead: everything this clip animates, where the preview shows it now"),
                 )
                 .clicked();
             if *auto_key {
@@ -734,7 +737,7 @@ impl AnimationStudio {
                     ))
                     .color(palette.error),
                 )
-                .on_hover_text("Turn Auto Key off to try moves without keying them");
+                .on_hover_text(tr("Turn Auto Key off to try moves without keying them"));
             } else if unkeyed {
                 ui.label(
                     egui::RichText::new(format!(
@@ -745,7 +748,7 @@ impl AnimationStudio {
                 );
                 key = ui
                     .button(format!("{} Key it (K)", icons::KEY))
-                    .on_hover_text("Keep the change as a key at the playhead")
+                    .on_hover_text(tr("Keep the change as a key at the playhead"))
                     .clicked();
             }
         });
@@ -904,8 +907,8 @@ impl AnimationStudio {
         // click, and those under it.
         if let Some(&bone) = selection.first() {
             let picked = posing::bone_path(ui, &rig, bone, |_| true);
-            ui.weak("[ and ] in the preview: the bone above, the bone under")
-                .on_hover_text("Shortcuts you can change in Settings > Shortcuts");
+            ui.weak(tr("[ and ] in the preview: the bone above, the bone under"))
+                .on_hover_text(tr("Shortcuts you can change in Settings > Shortcuts"));
             if let Some(picked) = picked {
                 match &self.clip.doc {
                     Some(Clip::Take(_)) => self.clip.bones.click(picked, false),
@@ -987,7 +990,7 @@ impl AnimationStudio {
         }
         let mut library = Vec::new();
         ui.horizontal(|ui| {
-            ui.label("Put on");
+            ui.label(tr("Put on"));
             egui::ComboBox::from_id_salt("pose scope")
                 .selected_text(self.clip.pose_scope.label())
                 .show_ui(ui, |ui| {
@@ -1000,7 +1003,7 @@ impl AnimationStudio {
                 })
                 .response
                 .on_hover_text(
-                    "Which part of the body a pose from the library goes on; the rest stays as it is",
+                    tr("Which part of the body a pose from the library goes on; the rest stays as it is"),
                 );
         });
         if humanoid {
@@ -1015,7 +1018,7 @@ impl AnimationStudio {
                 });
             }
             ui.horizontal_wrapped(|ui| {
-                ui.weak("Both hands");
+                ui.weak(tr("Both hands"));
                 for shape in posing::hands::PRESETS {
                     if ui
                         .small_button(shape.name)
@@ -1044,7 +1047,9 @@ impl AnimationStudio {
                     pasted.is_some(),
                     egui::Button::new(format!("{} Paste", icons::CLIPBOARD)),
                 )
-                .on_hover_text("Put the copied pose on the bones it names, at the playhead")
+                .on_hover_text(tr(
+                    "Put the copied pose on the bones it names, at the playhead",
+                ))
                 .clicked()
                 && let Some(named) = pasted
             {
@@ -1052,7 +1057,7 @@ impl AnimationStudio {
             }
             if ui
                 .button(format!("{} Mirror", icons::ARROWS_LEFT_RIGHT))
-                .on_hover_text("Flip the whole pose left to right")
+                .on_hover_text(tr("Flip the whole pose left to right"))
                 .clicked()
             {
                 posed = mirrored(rig, pose, None);
@@ -1062,7 +1067,9 @@ impl AnimationStudio {
                     !selection.is_empty(),
                     egui::Button::new(format!("{} To other side", icons::ARROW_BEND_UP_RIGHT)),
                 )
-                .on_hover_text("Give the other side of the body the selected bones' pose, mirrored")
+                .on_hover_text(tr(
+                    "Give the other side of the body the selected bones' pose, mirrored",
+                ))
                 .clicked()
             {
                 posed = mirrored(rig, pose, Some(selection));
@@ -1076,9 +1083,9 @@ impl AnimationStudio {
             .cloned()
             .collect();
         ui.weak(if saved.is_empty() {
-            "No saved poses yet: name one below and press Save."
+            tr("No saved poses yet: name one below and press Save.")
         } else {
-            "Saved poses: click one to put it on."
+            tr("Saved poses: click one to put it on.")
         });
         // Saved poses by their folder (`Poses/Hands/…`); those saved
         // before folders are under Saved.
@@ -1097,9 +1104,9 @@ impl AnimationStudio {
                 ui.weak(folder.as_str());
                 for path in paths {
                     let name = axcenity_anim::files::clip_name(path);
-                    let button = ui.button(name).on_hover_text(
+                    let button = ui.button(name).on_hover_text(tr(
                         "Put this pose on at the playhead. Right-click to delete it.",
-                    );
+                    ));
                     if button.clicked() {
                         match store::read_any_clip(project, path) {
                             Ok(file) => library = NamedPose::from_clip(&file).put(rig),
@@ -1124,7 +1131,7 @@ impl AnimationStudio {
         ui.horizontal(|ui| {
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.clip.pose_name)
-                    .hint_text("Pose name")
+                    .hint_text(tr("Pose name"))
                     .desired_width(120.0),
             );
             save |= field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -1213,7 +1220,7 @@ impl AnimationStudio {
 
 /// The Auto Key toggle: red while on.
 fn auto_key_toggle(ui: &mut egui::Ui, auto_key: &mut bool) {
-    let text = format!("{} Auto Key", icons::RECORD);
+    let text = format!("{} {}", icons::RECORD, tr("Auto Key"));
     let text = if *auto_key {
         egui::RichText::new(text).color(theme::palette(ui.ctx()).error)
     } else {
@@ -1221,7 +1228,9 @@ fn auto_key_toggle(ui: &mut egui::Ui, auto_key: &mut bool) {
     };
     if ui
         .selectable_label(*auto_key, text)
-        .on_hover_text("On, moving something or a bone in the preview sets a key at the playhead")
+        .on_hover_text(tr(
+            "On, moving something or a bone in the preview sets a key at the playhead",
+        ))
         .clicked()
     {
         *auto_key = !*auto_key;

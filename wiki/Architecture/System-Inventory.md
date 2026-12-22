@@ -52,6 +52,8 @@ Four programs run the same frame schedule (`crates/sim`, roadmap M1). See [Execu
 | `axcenity-editor` | `editor` | eframe/egui editor; Play runs the game in-process on a cloned world | yes | yes | loopback only |
 | `axcenity-player` | `player` | The runtime shipped with games; winit window | yes | yes | host or join |
 | `axcenity-server` | `server` | Headless dedicated server; links no window, GPU or audio | no | no | host |
+| Android app (`libaxcenity_player_mobile.so`) | `player-mobile` | The player library hosted by NativeActivity, the game read from the APK (AXP2) | yes | yes | host or join |
+| iOS app (`axcenity-ios`) | `player-mobile` | The player library run from the app's program, the game read from the bundle (AXP6) | yes | yes | host or join |
 | `axcenity-test` | `testing` | Game test runner (`tests/*.spec.lua`) and `--bench` host | no | no | no |
 | `axcenity-bench-check` | `testing` | Regression check against `benchmarks/baselines.json` | | | |
 

@@ -1,11 +1,14 @@
 use super::*;
+use axcenity_locale::tr;
 
 impl PropertyDoc {
     /// The toolbar's part: Loop. Playing is the transport's, over the
     /// dope sheet.
     pub fn controls(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.file.looping, "Loop")
-            .on_hover_text("On, it plays again from the start; off, it holds its last frame");
+        ui.checkbox(&mut self.file.looping, tr("Loop"))
+            .on_hover_text(tr(
+                "On, it plays again from the start; off, it holds its last frame",
+            ));
     }
 
     /// The drawer: the copy's objects as a tree, each with its tracks, and
@@ -18,7 +21,7 @@ impl PropertyDoc {
         folds: &mut Folds,
     ) -> Option<Drawn> {
         let Some(root) = preview.root() else {
-            ui.weak("Select a Part, Model or Screen in the Explorer.");
+            ui.weak(tr("Select a Part, Model or Screen in the Explorer."));
             return None;
         };
         let world = preview.world();
@@ -171,9 +174,9 @@ impl PropertyDoc {
         let mut point = None;
         if !lost.is_empty() {
             ui.add_space(4.0);
-            ui.weak("Not in this object:").on_hover_text(
+            ui.weak(tr("Not in this object:")).on_hover_text(tr(
                 "Tracks of objects that aren't here (deleted, renamed or replaced in the Explorer)",
-            );
+            ));
             // What a gone object's tracks can be pointed at instead: the
             // objects shown, but not what plays the clip.
             let objects: Vec<(String, String)> = preview
@@ -209,7 +212,7 @@ impl PropertyDoc {
                     ui.weak(format!("{} {target}", icons::WARNING));
                     if !self.read_only {
                         ui.menu_button(format!("{} Point at…", icons::ARROW_RIGHT), |ui| {
-                            ui.weak("Move its keys onto:");
+                            ui.weak(tr("Move its keys onto:"));
                             for (path, name) in &objects {
                                 if ui
                                     .button(name)
@@ -223,7 +226,7 @@ impl PropertyDoc {
                         })
                         .response
                         .on_hover_text(
-                            "It's gone from here: move its tracks onto another object, such as the part that replaced it",
+                            tr("It's gone from here: move its tracks onto another object, such as the part that replaced it"),
                         );
                     }
                 });
@@ -271,15 +274,15 @@ impl PropertyDoc {
         let mut key = false;
         crate::responsive::toolbar(ui, |ui| {
             if ui
-                .selectable_label(!self.show_curves, "Dope sheet")
-                .on_hover_text("Keys in rows, one a track")
+                .selectable_label(!self.show_curves, tr("Dope sheet"))
+                .on_hover_text(tr("Keys in rows, one a track"))
                 .clicked()
             {
                 self.show_curves = false;
             }
             if ui
-                .selectable_label(self.show_curves, "Curves")
-                .on_hover_text("The shown tracks' values over time, and Bezier handles")
+                .selectable_label(self.show_curves, tr("Curves"))
+                .on_hover_text(tr("The shown tracks' values over time, and Bezier handles"))
                 .clicked()
             {
                 self.show_curves = true;
@@ -287,7 +290,7 @@ impl PropertyDoc {
             if self.show_curves
                 && ui
                     .button(format!("{} Frame all", icons::FRAME_CORNERS))
-                    .on_hover_text("Fit the clip and its curves (F)")
+                    .on_hover_text(tr("Fit the clip and its curves (F)"))
                     .clicked()
             {
                 self.frame_all();
@@ -311,7 +314,7 @@ impl PropertyDoc {
                 })
                 .unwrap_or_default();
             ui.add_enabled_ui(!addable.is_empty(), |ui| {
-                crate::widgets::menu_button(ui, Some(icons::PLUS), "Add track", |ui| {
+                crate::widgets::menu_button(ui, Some(icons::PLUS), tr("Add track"), |ui| {
                     for value in &addable {
                         if ui.button(value.property.as_str()).clicked() {
                             self.key_values(std::slice::from_ref(*value));
@@ -320,14 +323,14 @@ impl PropertyDoc {
                     }
                 })
                 .response
-                .on_disabled_hover_text("Select something in the preview to add its tracks");
+                .on_disabled_hover_text(tr("Select something in the preview to add its tracks"));
             });
             if ui
                 .add_enabled(
                     focus.is_some(),
                     egui::Button::new(format!("{} Key selected", icons::KEY)),
                 )
-                .on_hover_text("Key the selected object at the playhead (K)")
+                .on_hover_text(tr("Key the selected object at the playhead (K)"))
                 .clicked()
             {
                 key = true;
@@ -336,27 +339,27 @@ impl PropertyDoc {
             let any = !self.selected.is_empty();
             if ui
                 .add_enabled(any, egui::Button::new(icons::COPY))
-                .on_hover_text("Copy the selected keys (Ctrl+C)")
+                .on_hover_text(tr("Copy the selected keys (Ctrl+C)"))
                 .clicked()
             {
                 self.copy();
             }
             if ui
                 .add_enabled(self.can_paste(), egui::Button::new(icons::CLIPBOARD))
-                .on_hover_text("Paste at the playhead (Ctrl+V)")
+                .on_hover_text(tr("Paste at the playhead (Ctrl+V)"))
                 .clicked()
             {
                 self.paste();
             }
             if ui
                 .add_enabled(any, egui::Button::new(icons::TRASH))
-                .on_hover_text("Delete the selected keys (Delete)")
+                .on_hover_text(tr("Delete the selected keys (Delete)"))
                 .clicked()
             {
                 self.delete_selected();
             }
-            ui.checkbox(&mut self.snap, "Snap")
-                .on_hover_text("Put keys and the playhead on whole frames");
+            ui.checkbox(&mut self.snap, tr("Snap"))
+                .on_hover_text(tr("Put keys and the playhead on whole frames"));
             if self.snap {
                 ui.add(
                     egui::DragValue::new(&mut self.fps)
@@ -419,7 +422,7 @@ impl PropertyDoc {
             ui.heading(axcenity_anim::files::clip_name(&self.path));
             if ui
                 .small_button(icons::PENCIL_SIMPLE)
-                .on_hover_text("Rename this clip (its file)")
+                .on_hover_text(tr("Rename this clip (its file)"))
                 .clicked()
             {
                 rename = true;
@@ -427,11 +430,13 @@ impl PropertyDoc {
         });
         ui.weak(&self.path);
         if root.is_none() {
-            ui.weak("Select a Part, Model or Screen in the Explorer to animate a copy of it.");
+            ui.weak(tr(
+                "Select a Part, Model or Screen in the Explorer to animate a copy of it.",
+            ));
         }
         ui.add_space(4.0);
         crate::responsive::form(ui, "property clip settings", |ui| {
-            ui.label("Duration");
+            ui.label(tr("Duration"));
             let changed = ui
                 .add(
                     egui::DragValue::new(&mut self.file.duration)
@@ -466,7 +471,7 @@ impl PropertyDoc {
             let duration = self.file.duration;
             let property = track.property;
             crate::responsive::form(ui, "property key", |ui| {
-                ui.label("Time");
+                ui.label(tr("Time"));
                 ui.add(egui::DragValue::new(&mut key.time).speed(0.01).suffix(" s"));
                 key.time = key.time.clamp(0.0, duration);
                 ui.end_row();
@@ -496,7 +501,7 @@ impl PropertyDoc {
                     }
                     ui.end_row();
                 }
-                ui.label("Interpolation");
+                ui.label(tr("Interpolation"));
                 egui::ComboBox::from_id_salt("property key interpolation")
                     .selected_text(interp_name(key.interp))
                     .show_ui(ui, |ui| {
@@ -508,7 +513,7 @@ impl PropertyDoc {
                 match key.interp {
                     Interp::Ease => {
                         let easing = key.easing.get_or_insert_with(Easing::default);
-                        ui.label("Style");
+                        ui.label(tr("Style"));
                         egui::ComboBox::from_id_salt("property key easing style")
                             .selected_text(easing.style.as_str())
                             .show_ui(ui, |ui| {
@@ -517,7 +522,7 @@ impl PropertyDoc {
                                 }
                             });
                         ui.end_row();
-                        ui.label("Direction");
+                        ui.label(tr("Direction"));
                         egui::ComboBox::from_id_salt("property key easing direction")
                             .selected_text(easing.direction.as_str())
                             .show_ui(ui, |ui| {
@@ -558,7 +563,7 @@ impl PropertyDoc {
         }
 
         ui.separator();
-        ui.strong("Events");
+        ui.strong(tr("Events"));
         let mut remove = None;
         for (i, event) in self.file.events.iter_mut().enumerate() {
             ui.horizontal_wrapped(|ui| {
@@ -570,7 +575,7 @@ impl PropertyDoc {
                 ui.add(egui::TextEdit::singleline(&mut event.name).desired_width(110.0));
                 if ui
                     .small_button(icons::TRASH)
-                    .on_hover_text("Remove")
+                    .on_hover_text(tr("Remove"))
                     .clicked()
                 {
                     remove = Some(i);
@@ -599,13 +604,13 @@ impl PropertyDoc {
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             if self.unwritten() {
-                ui.weak("Saving…");
+                ui.weak(tr("Saving…"));
             } else {
                 ui.weak(format!("{} Saved", icons::CHECK));
             }
             if ui
-                .add_enabled(self.file != self.opened, egui::Button::new("Revert"))
-                .on_hover_text("Put the clip back as it was when it was opened")
+                .add_enabled(self.file != self.opened, egui::Button::new(tr("Revert")))
+                .on_hover_text(tr("Put the clip back as it was when it was opened"))
                 .clicked()
             {
                 self.file = self.opened.clone();
@@ -654,7 +659,7 @@ impl PropertyDoc {
                         .and_then(|bone| regions.as_ref()?.get(bone).copied().flatten());
                     region.map_or("Bones".to_owned(), |r| r.label().to_owned())
                 }
-                (_, _, true) => "Bones".to_owned(),
+                (_, _, true) => tr("Bones").to_owned(),
                 _ => object_name(&track.target).to_owned(),
             };
             match groups.iter_mut().find(|(l, _)| *l == label) {

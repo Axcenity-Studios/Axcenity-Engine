@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 
 impl ControllerDoc {
     /// Runs the preview's state machine on by `dt` seconds, rebuilding it
@@ -7,7 +8,7 @@ impl ControllerDoc {
         let mesh_id = self
             .preview_model
             .clone()
-            .ok_or("Pick a model to preview on below.")?;
+            .ok_or(tr("Pick a model to preview on below."))?;
         let model = assets
             .model_blocking(&mesh_id)
             .ok_or_else(|| format!("`{mesh_id}` can't be loaded"))?;
@@ -22,7 +23,7 @@ impl ControllerDoc {
                 .collect();
         }
         if self.file.states.is_empty() {
-            return Err("Add a state to preview it.".to_owned());
+            return Err(tr("Add a state to preview it.").to_owned());
         }
         let made_from = (model.key(), behaviour(&self.file), self.motion_set.written);
         if self

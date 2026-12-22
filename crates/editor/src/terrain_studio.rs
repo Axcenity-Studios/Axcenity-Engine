@@ -32,6 +32,7 @@ mod tool_settings;
 mod water;
 pub(crate) mod world_presets;
 
+use axcenity_locale::{tr, tr_args, tr_key};
 use layers::*;
 
 use std::collections::HashMap;
@@ -62,12 +63,12 @@ pub use world_presets::built_in_world_presets;
 
 /// A TerrainLayer's map properties, with what the studio calls them.
 pub const LAYER_MAPS: [(&str, &str); 6] = [
-    ("ColorMap", "Color"),
-    ("NormalMap", "Normal"),
-    ("RoughnessMap", "Roughness"),
-    ("MetalnessMap", "Metalness"),
-    ("AmbientOcclusionMap", "Occlusion"),
-    ("HeightMap", "Height"),
+    ("ColorMap", tr_key("Color")),
+    ("NormalMap", tr_key("Normal")),
+    ("RoughnessMap", tr_key("Roughness")),
+    ("MetalnessMap", tr_key("Metalness")),
+    ("AmbientOcclusionMap", tr_key("Occlusion")),
+    ("HeightMap", tr_key("Height")),
 ];
 
 /// From this panel width (in points), the tool palette names its tools
@@ -608,13 +609,13 @@ impl TerrainStudio {
         let palette = theme::palette(ui.ctx());
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new(theme::with_icon(icons::MOUNTAINS, "Terrain Studio"))
+                egui::RichText::new(theme::with_icon(icons::MOUNTAINS, tr("Terrain Studio")))
                     .family(theme::heading_family())
                     .color(palette.text_strong),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.tool.is_some()
-                    && widgets::icon_button(ui, icons::X, "Put the tool down (Esc)", false)
+                    && widgets::icon_button(ui, icons::X, tr("Put the tool down (Esc)"), false)
                         .clicked()
                 {
                     self.pick(None);
@@ -646,10 +647,10 @@ impl TerrainStudio {
                 .add(widgets::button(
                     Role::Ghost,
                     Some(icons::PLUS),
-                    "New",
+                    tr("New"),
                     &palette,
                 ))
-                .on_hover_text("Make another terrain")
+                .on_hover_text(tr("Make another terrain"))
                 .clicked()
             {
                 let size = self.new_terrain;
@@ -685,15 +686,15 @@ impl TerrainStudio {
         ui.add_space(12.0);
         card(ui, |ui| {
             ui.label(
-                egui::RichText::new("No terrain yet")
+                egui::RichText::new(tr("No terrain yet"))
                     .family(theme::heading_family())
                     .color(palette.text_strong),
             );
             ui.label(
-                egui::RichText::new(
+                egui::RichText::new(tr(
                     "A terrain is ground you can sculpt, paint and generate: hills, \
                      mountains, islands. Pick a size to begin.",
-                )
+                ))
                 .color(palette.text_secondary),
             );
             ui.add_space(6.0);
@@ -704,7 +705,7 @@ impl TerrainStudio {
                 .add(widgets::button(
                     Role::Primary,
                     Some(icons::PLUS),
-                    "Create terrain",
+                    tr("Create terrain"),
                     &palette,
                 ))
                 .clicked()
@@ -724,16 +725,16 @@ impl TerrainStudio {
     fn size_controls(&mut self, ui: &mut egui::Ui) {
         let size = &mut self.new_terrain;
         responsive::form(ui, "terrain size", |ui| {
-            field(ui, "Width");
+            field(ui, tr("Width"));
             ui.add(units(&mut size.width, 16.0..=16384.0));
             ui.end_row();
-            field(ui, "Length");
+            field(ui, tr("Length"));
             ui.add(units(&mut size.length, 16.0..=16384.0));
             ui.end_row();
-            field(ui, "Height range");
+            field(ui, tr("Height range"));
             ui.add(units(&mut size.height, 4.0..=4096.0));
             ui.end_row();
-            field(ui, "Resolution");
+            field(ui, tr("Resolution"));
             egui::ComboBox::from_id_salt("terrain resolution")
                 .selected_text(format!("{0} × {0}", size.samples))
                 .show_ui(ui, |ui| {
@@ -752,7 +753,13 @@ impl TerrainStudio {
         let megabytes = (samples * 12) as f32 / (1024.0 * 1024.0);
         let spacing = size.width / (size.samples - 1) as f32;
         let palette = theme::palette(ui.ctx());
-        let mut note = format!("{spacing:.2} units between samples, about {megabytes:.1} MB.");
+        let mut note = tr_args(
+            "{spacing} units between samples, about {megabytes} MB.",
+            &[
+                ("spacing", &format!("{:.2}", spacing)),
+                ("megabytes", &format!("{:.1}", megabytes)),
+            ],
+        );
         if size.samples > 1025 {
             note.push_str(" Large: generating and eroding take a while.");
         }
@@ -825,7 +832,7 @@ impl TerrainStudio {
                     ui.label(format!("{}…", job.label));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(widgets::button(Role::Ghost, None, "Cancel", &palette))
+                            .add(widgets::button(Role::Ghost, None, tr("Cancel"), &palette))
                             .clicked()
                         {
                             actions.push(TerrainAction::CancelJob);
@@ -839,7 +846,7 @@ impl TerrainStudio {
         if let Some(preview) = &self.preview {
             card(ui, |ui| {
                 ui.label(
-                    egui::RichText::new(theme::with_icon(icons::EYE, "Previewing"))
+                    egui::RichText::new(theme::with_icon(icons::EYE, tr("Previewing")))
                         .family(theme::medium_family())
                         .color(palette.accent),
                 );
@@ -856,7 +863,7 @@ impl TerrainStudio {
                         .add(widgets::button(
                             Role::Primary,
                             Some(icons::CHECK),
-                            "Apply",
+                            tr("Apply"),
                             &palette,
                         ))
                         .clicked()
@@ -864,7 +871,12 @@ impl TerrainStudio {
                         actions.push(TerrainAction::ApplyPreview);
                     }
                     if ui
-                        .add(widgets::button(Role::Secondary, None, "Cancel", &palette))
+                        .add(widgets::button(
+                            Role::Secondary,
+                            None,
+                            tr("Cancel"),
+                            &palette,
+                        ))
                         .clicked()
                     {
                         actions.push(TerrainAction::CancelPreview);
@@ -873,10 +885,10 @@ impl TerrainStudio {
                         .add(widgets::button(
                             Role::Ghost,
                             Some(icons::SCALES),
-                            "Hold to compare",
+                            tr("Hold to compare"),
                             &palette,
                         ))
-                        .on_hover_text("Shows the terrain as it is now while held.");
+                        .on_hover_text(tr("Shows the terrain as it is now while held."));
                     comparing = compare.is_pointer_button_down_on();
                 });
             });

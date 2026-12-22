@@ -8,6 +8,7 @@
 use super::*;
 use crate::animation::graph::words;
 use crate::theme;
+use axcenity_locale::tr;
 
 /// How far apart new states are put in the graph.
 const NEW_STATE_STEP: f32 = 220.0;
@@ -67,16 +68,16 @@ impl ControllerDoc {
                                 .color(palette.success)
                                 .strong(),
                         )
-                        .on_hover_text("The character starts here");
+                        .on_hover_text(tr("The character starts here"));
                     } else if ui
                         .small_button(format!("{} Start here", icons::FLAG))
-                        .on_hover_text("Make the character start in this state")
+                        .on_hover_text(tr("Make the character start in this state"))
                         .clicked()
                     {
                         self.apply(vec![GraphEvent::SetDefault(index)]);
                     }
                     self.state_name(ui, index);
-                    ui.label("plays");
+                    ui.label(tr("plays"));
                     self.state_motion(ui, index, clips);
                     if playing {
                         ui.label(
@@ -87,14 +88,14 @@ impl ControllerDoc {
                     }
                     if ui
                         .small_button(format!("{} Edit clip", icons::PENCIL_SIMPLE))
-                        .on_hover_text("Open the clip this state plays")
+                        .on_hover_text(tr("Open the clip this state plays"))
                         .clicked()
                     {
                         edit_clip = true;
                     }
                     if ui
                         .small_button(icons::TRASH)
-                        .on_hover_text("Delete this state and its rules")
+                        .on_hover_text(tr("Delete this state and its rules"))
                         .clicked()
                     {
                         deleted = true;
@@ -143,11 +144,11 @@ impl ControllerDoc {
                         egui::Label::new(egui::RichText::new(&name).strong())
                             .sense(egui::Sense::click()),
                     )
-                    .on_hover_text("Double-click to rename");
+                    .on_hover_text(tr("Double-click to rename"));
                 if label.double_clicked()
                     || ui
                         .small_button(icons::PENCIL_SIMPLE_LINE)
-                        .on_hover_text("Rename")
+                        .on_hover_text(tr("Rename"))
                         .clicked()
                 {
                     self.renaming = Some((index, name));
@@ -167,7 +168,7 @@ impl ControllerDoc {
                 _ => "a motion set".to_owned(),
             };
             ui.label(egui::RichText::new(what).italics())
-                .on_hover_text("Edit it in the inspector, or in the Graph view");
+                .on_hover_text(tr("Edit it in the inspector, or in the Graph view"));
             return;
         };
         let shown = if clip.is_empty() {
@@ -212,12 +213,16 @@ impl ControllerDoc {
                     icons::ARROW_RIGHT
                 };
                 ui.label(verb);
-                ui.label(if generated { "Back to" } else { "Go to" });
+                ui.label(if generated {
+                    tr("Back to")
+                } else {
+                    tr("Go to")
+                });
                 ui.strong(&to);
                 // "when Walk finishes", "always" and "never: say when" read
                 // on their own.
                 if !when.starts_with("when ") && when != "always" && !never {
-                    ui.label("when");
+                    ui.label(tr("when"));
                 }
                 let text = if never {
                     egui::RichText::new(&when).color(ui.visuals().warn_fg_color)
@@ -226,9 +231,9 @@ impl ControllerDoc {
                 };
                 let open = self.rules_open == Some(t);
                 let hover = if generated {
-                    "Made by this state's Return setting"
+                    tr("Made by this state's Return setting")
                 } else {
-                    "Change when it happens"
+                    tr("Change when it happens")
                 };
                 if ui
                     .selectable_label(open, text)
@@ -268,7 +273,7 @@ impl ControllerDoc {
         ui.horizontal(|ui| {
             ui.add_space(12.0);
             ui.menu_button(format!("{} Add a rule", icons::PLUS), |ui| {
-                ui.label(egui::RichText::new("Go to…").weak());
+                ui.label(egui::RichText::new(tr("Go to…")).weak());
                 for (index, target) in targets {
                     if ui.button(&target).clicked() {
                         let t = self.link(from, index);
@@ -290,8 +295,10 @@ impl ControllerDoc {
             .inner_margin(egui::Margin::same(8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.strong("From any state");
-                ui.label(egui::RichText::new("Rules that can happen whatever is playing").weak());
+                ui.strong(tr("From any state"));
+                ui.label(
+                    egui::RichText::new(tr("Rules that can happen whatever is playing")).weak(),
+                );
                 self.rules_from(ui, ANY_STATE);
                 self.add_rule_menu(ui, Node::Any, ANY_STATE);
             });
@@ -309,7 +316,7 @@ impl ControllerDoc {
             0.0,
         ];
         ui.menu_button(format!("{} Add a state", icons::PLUS), |ui| {
-            ui.label(egui::RichText::new("Plays…").weak());
+            ui.label(egui::RichText::new(tr("Plays…")).weak());
             egui::ScrollArea::vertical()
                 .max_height(260.0)
                 .show(ui, |ui| {
@@ -321,7 +328,7 @@ impl ControllerDoc {
                     }
                 });
             ui.separator();
-            if ui.button("Nothing yet").clicked() {
+            if ui.button(tr("Nothing yet")).clicked() {
                 self.apply(vec![GraphEvent::AddState(at, None, None)]);
                 ui.close();
             }

@@ -14,6 +14,7 @@
 //! Retopology by hand (Poly Build, snapping to the reference) stays out
 //! (Phase 90): creators retopologise in Blender.
 
+use axcenity_locale::{tr, tr_args, tr_ctx};
 use std::sync::Arc;
 
 use axcenity_mesh_edit::bake::{BakeReport, BakeSettings};
@@ -108,7 +109,7 @@ impl StudioDoc {
     ) -> Result<(), String> {
         let index = self
             .reference_object()
-            .ok_or("Set a reference (the high-poly object) first")?;
+            .ok_or(tr("Set a reference (the high-poly object) first"))?;
         let reference = &self.model.objects[index];
         let high = reference.evaluated(Purpose::Viewport).expect("a mesh");
         let mut low = decimate_to(&high, triangles);
@@ -139,7 +140,7 @@ impl StudioDoc {
         if self.mode != Mode::Edit {
             self.mode = Mode::Object;
         }
-        self.record("Make Low Poly", before);
+        self.record(tr("Make Low Poly"), before);
         Ok(())
     }
 
@@ -149,11 +150,11 @@ impl StudioDoc {
     pub fn bake(&mut self, model: &str, settings: &BakeSettings) -> Result<BakeReport, String> {
         let high = self
             .reference_object()
-            .ok_or("Set a reference (the high-poly object) to bake from")?;
+            .ok_or(tr("Set a reference (the high-poly object) to bake from"))?;
         let before = self.snapshot();
         let report = self.model.bake(model, self.active, high, settings)?;
         let name = self.model.objects[self.active].name.clone();
-        self.record(&format!("Bake {name}"), before);
+        self.record(&tr_args("Bake {name}", &[("name", &name)]), before);
         Ok(report)
     }
 }
@@ -193,7 +194,10 @@ impl ModelStudio {
                         .map(|f| mesh.triangles(f).len())
                         .sum()
                 });
-                format!("Made {} ({triangles} triangles)", object.name)
+                tr_args(
+                    "Made {name} ({triangles} triangles)",
+                    &[("name", &object.name), ("triangles", &triangles)],
+                )
             }
             Err(why) => why,
         });
@@ -208,7 +212,10 @@ impl ModelStudio {
             .collect::<std::collections::BTreeSet<u32>>()
             .into_iter()
             .collect();
-        self.bake.status = Some(format!("Baked {} maps", report.files.len()));
+        self.bake.status = Some(tr_args(
+            "Baked {count} maps",
+            &[("count", &report.files.len())],
+        ));
         self.bake.report = Some((report.warnings(), faces));
     }
 
@@ -238,7 +245,8 @@ impl ModelStudio {
         };
         let in_use = doc.reference_object().is_some() || self.bake.report.is_some();
         ui.add_space(8.0);
-        let mut header = egui::CollapsingHeader::new(BAKE_HEADER)
+        let mut header = egui::CollapsingHeader::new(tr_ctx("texture", "Bake"))
+            .id_salt(BAKE_HEADER)
             .id_salt("studio bake")
             .default_open(false);
         if in_use {
@@ -248,7 +256,7 @@ impl ModelStudio {
             .show(ui, |ui| self.bake_sections(ui, editable, actions))
             .header_response
             .on_hover_text(
-                "Make a light copy of a detailed sculpt and bake the sculpt's detail into its textures",
+                tr("Make a light copy of a detailed sculpt and bake the sculpt's detail into its textures"),
             );
     }
 
@@ -262,24 +270,24 @@ impl ModelStudio {
             return;
         };
         let palette = theme::palette(ui.ctx());
-        widgets::section_label(ui, "Low poly");
+        widgets::section_label(ui, tr("Low poly"));
         let names: Vec<String> = doc.model.objects.iter().map(|o| o.name.clone()).collect();
         let name = |index: Option<usize>| {
             index
                 .and_then(|i| names.get(i))
-                .map_or("None".to_owned(), Clone::clone)
+                .map_or(tr("None").to_owned(), Clone::clone)
         };
         let mut reference = doc.reference_object();
         let mut make_low = false;
         ui.add_enabled_ui(editable, |ui| {
             responsive::form(ui, "studio low poly", |ui| {
-                ui.label("Reference").on_hover_text(
-                    "The high-poly object (a sculpt) to make a low-poly copy of and bake from",
+                ui.label(tr("Reference")).on_hover_text(
+                    tr("The high-poly object (a sculpt) to make a low-poly copy of and bake from"),
                 );
                 egui::ComboBox::from_id_salt("studio reference")
                     .selected_text(name(reference))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut reference, None, "None");
+                        ui.selectable_value(&mut reference, None, tr("None"));
                         for (index, object) in doc.model.objects.iter().enumerate() {
                             if object.mesh.is_some() {
                                 ui.selectable_value(&mut reference, Some(index), &object.name);
@@ -287,19 +295,19 @@ impl ModelStudio {
                         }
                     });
                 ui.end_row();
-                ui.label("Triangles");
+                ui.label(tr("Triangles"));
                 ui.add(
                     egui::DragValue::new(&mut self.bake.target)
                         .speed(20.0)
                         .range(12..=1_000_000),
                 )
-                .on_hover_text("How many triangles Make Low Poly cuts the reference to");
+                .on_hover_text(tr("How many triangles Make Low Poly cuts the reference to"));
                 ui.end_row();
             });
             responsive::toolbar(ui, |ui| {
                 if ui
-                    .add_enabled(reference.is_some(), egui::Button::new(theme::with_icon(icons::ARROWS_IN, "Make Low Poly")))
-                    .on_hover_text("A copy of the reference with that many triangles, unwrapped (Smart UV Project)")
+                    .add_enabled(reference.is_some(), egui::Button::new(theme::with_icon(icons::ARROWS_IN, tr("Make Low Poly"))))
+                    .on_hover_text(tr("A copy of the reference with that many triangles, unwrapped (Smart UV Project)"))
                     .clicked()
                 {
                     make_low = true;
@@ -312,19 +320,22 @@ impl ModelStudio {
         }
 
         ui.add_space(8.0);
-        widgets::section_label(ui, "Bake");
+        widgets::section_label(ui, tr_ctx("texture", "Bake"));
         let target = &doc.model.objects[doc.active];
         let can_bake = reference.is_some_and(|r| r != doc.active) && target.mesh.is_some();
         if can_bake {
-            ui.weak(format!("{} onto {}'s uvs", name(reference), target.name));
+            ui.weak(tr_args(
+                "{map} onto {object}'s uvs",
+                &[("map", &name(reference)), ("object", &target.name)],
+            ));
         } else {
-            ui.weak("Set a reference, and pick the object to bake onto.");
+            ui.weak(tr("Set a reference, and pick the object to bake onto."));
         }
         let settings = &mut self.bake.settings;
         let mut pick = false;
         ui.add_enabled_ui(editable, |ui| {
             responsive::form(ui, "studio bake", |ui| {
-                ui.label("Size");
+                ui.label(tr("Size"));
                 egui::ComboBox::from_id_salt("studio bake size")
                     .selected_text(settings.size.to_string())
                     .show_ui(ui, |ui| {
@@ -333,38 +344,38 @@ impl ModelStudio {
                         }
                     });
                 ui.end_row();
-                ui.label("Cage").on_hover_text(
-                    "How far out from the surface rays start, back in to the reference",
+                ui.label(tr("Cage")).on_hover_text(
+                    tr("How far out from the surface rays start, back in to the reference"),
                 );
                 optional_length(ui, &mut settings.cage, "studio bake cage");
                 ui.end_row();
-                ui.label("Occlusion");
+                ui.label(tr("Occlusion"));
                 ui.horizontal(|ui| {
                     ui.add(
                         egui::DragValue::new(&mut settings.occlusion_rays)
                             .range(1..=256)
-                            .suffix(" rays"),
+                            .suffix(tr(" rays")),
                     );
                     optional_length(ui, &mut settings.occlusion_distance, "studio bake reach");
                 });
                 ui.end_row();
-                ui.label("Maps");
+                ui.label(tr("Maps"));
                 ui.horizontal_wrapped(|ui| {
-                    ui.toggle_value(&mut settings.normal, "Normal");
-                    ui.toggle_value(&mut settings.occlusion, "Occlusion");
-                    ui.toggle_value(&mut settings.curvature, "Curvature");
-                    ui.toggle_value(&mut settings.base_color, "Base color");
+                    ui.toggle_value(&mut settings.normal, tr("Normal"));
+                    ui.toggle_value(&mut settings.occlusion, tr("Occlusion"));
+                    ui.toggle_value(&mut settings.curvature, tr("Curvature"));
+                    ui.toggle_value(&mut settings.base_color, tr("Base color"));
                 });
                 ui.end_row();
             });
-            ui.checkbox(&mut settings.flip_green, "DirectX normal map (green down)")
-                .on_hover_text("Saved as _NormalDX.png, which the engine reads as one");
+            ui.checkbox(&mut settings.flip_green, tr("DirectX normal map (green down)"))
+                .on_hover_text(tr("Saved as _NormalDX.png, which the engine reads as one"));
             if ui
                 .add_enabled(
                     can_bake,
-                    widgets::button(Role::Primary, Some(icons::LIGHTNING), "Bake", &palette),
+                    widgets::button(Role::Primary, Some(icons::LIGHTNING), tr_ctx("texture", "Bake"), &palette),
                 )
-                .on_hover_text("Writes the maps as PNGs in textures/ beside the model, and points the material at them")
+                .on_hover_text(tr("Writes the maps as PNGs in textures/ beside the model, and points the material at them"))
                 .clicked()
             {
                 actions.push(StudioAction::Bake);
@@ -377,7 +388,7 @@ impl ModelStudio {
             for warning in warnings {
                 ui.colored_label(palette.warning, warning);
             }
-            if !faces.is_empty() && ui.button("Pick Overlapping").clicked() {
+            if !faces.is_empty() && ui.button(tr("Pick Overlapping")).clicked() {
                 pick = true;
             }
         }
@@ -394,7 +405,7 @@ impl ModelStudio {
 fn optional_length(ui: &mut egui::Ui, value: &mut Option<f32>, id: &str) {
     ui.push_id(id, |ui| {
         let mut auto = value.is_none();
-        if ui.toggle_value(&mut auto, "Auto").changed() {
+        if ui.toggle_value(&mut auto, tr("Auto")).changed() {
             *value = if auto { None } else { Some(0.05) };
         }
         if let Some(length) = value {
@@ -402,7 +413,7 @@ fn optional_length(ui: &mut egui::Ui, value: &mut Option<f32>, id: &str) {
                 egui::DragValue::new(length)
                     .speed(0.005)
                     .range(0.0001..=1000.0)
-                    .suffix(" units"),
+                    .suffix(tr(" units")),
             );
         }
     });

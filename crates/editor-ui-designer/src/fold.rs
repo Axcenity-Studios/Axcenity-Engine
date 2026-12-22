@@ -7,6 +7,7 @@
 //! every element (kept in egui's memory by the section's name).
 
 use axcenity_core::InstanceId;
+use axcenity_locale::{tr, tr_key};
 use axcenity_ui::UiState;
 use eframe::egui;
 
@@ -32,41 +33,41 @@ impl Section {
     /// Its header, without what it has.
     pub fn title(self) -> &'static str {
         match self {
-            Section::Styles => "Styles",
-            Section::Anchor => "Position & anchor",
-            Section::Text => "Text",
-            Section::Widget => "Widget",
-            Section::Image => "Image",
-            Section::Look => "Look",
-            Section::Code => "Code & animation",
-            Section::States => "States",
-            Section::Bevel => "Bevel",
-            Section::Slice => "Slice",
+            Section::Styles => tr_key("Styles"),
+            Section::Anchor => tr_key("Position & anchor"),
+            Section::Text => tr_key("Text"),
+            Section::Widget => tr_key("Widget"),
+            Section::Image => tr_key("Image"),
+            Section::Look => tr_key("Look"),
+            Section::Code => tr_key("Code & animation"),
+            Section::States => tr_key("States"),
+            Section::Bevel => tr_key("Bevel"),
+            Section::Slice => tr_key("Slice"),
         }
     }
 
     /// What's in it, on hover over the header.
     pub fn hint(self) -> &'static str {
         match self {
-            Section::Styles => "Ready-made looks: one click styles it, hover and pressed too",
-            Section::Anchor => {
+            Section::Styles => tr("Ready-made looks: one click styles it, hover and pressed too"),
+            Section::Anchor => tr(
                 "Where it is and how big, in design pixels, and what it stays pinned to \
-                 when the screen is another size: an edge, the middle, or stretched across"
-            }
-            Section::Text => "Bold, alignment, size, colour, outline and shadow of its text",
-            Section::Widget => "Its value, range and the way it shows",
-            Section::Image => "The picture it shows",
-            Section::Look => "How it's turned, and how see-through each part is",
-            Section::Code => {
+                 when the screen is another size: an edge, the middle, or stretched across",
+            ),
+            Section::Text => tr("Bold, alignment, size, colour, outline and shadow of its text"),
+            Section::Widget => tr("Its value, range and the way it shows"),
+            Section::Image => tr("The picture it shows"),
+            Section::Look => tr("How it's turned, and how see-through each part is"),
+            Section::Code => tr(
                 "Its path for scripts, code that runs when it's clicked or changed, the \
-                 scripts that use it, and its animations"
-            }
+                 scripts that use it, and its animations",
+            ),
             Section::States => {
-                "How it looks while hovered, pressed or disabled, and how fast it changes"
+                tr("How it looks while hovered, pressed or disabled, and how fast it changes")
             }
-            Section::Bevel => "Edges lit and shaded so it looks raised or pressed in",
+            Section::Bevel => tr("Edges lit and shaded so it looks raised or pressed in"),
             Section::Slice => {
-                "A picture as a frame whose corners keep their size while the rest stretches"
+                tr("A picture as a frame whose corners keep their size while the rest stretches")
             }
         }
     }
@@ -141,13 +142,19 @@ pub fn title(scene: &DesignerScene, id: InstanceId, section: Section) -> String 
                     .join(", ")
             })
         }
-        Section::Bevel => super::bevel::current(scene, id)
-            .map(|bevel| if bevel.raised { "Raised" } else { "Sunken" }.to_owned()),
-        Section::Slice => super::slice::has_slice(scene, id).then(|| "On".to_owned()),
+        Section::Bevel => super::bevel::current(scene, id).map(|bevel| {
+            if bevel.raised {
+                tr("Raised")
+            } else {
+                tr("Sunken")
+            }
+            .to_owned()
+        }),
+        Section::Slice => super::slice::has_slice(scene, id).then(|| tr("On").to_owned()),
         _ => None,
     };
     match has {
-        Some(has) => format!("{} · {has}", section.title()),
-        None => section.title().to_owned(),
+        Some(has) => format!("{} · {has}", tr(section.title())),
+        None => tr(section.title()).to_owned(),
     }
 }

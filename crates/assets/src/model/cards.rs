@@ -300,6 +300,7 @@ mod tests {
             weights: Vec::new(),
             morphs: Vec::new(),
             lods: Vec::new(),
+            clusters: None,
             level: 0,
         };
         bush.material.alpha_mode = AlphaMode::Mask { cutoff: 0.5 };

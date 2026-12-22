@@ -17,6 +17,7 @@
 //! tab with the page shown and selected. A ScreenGui without a PageLayout
 //! is one slide.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::{HashMap, HashSet};
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
@@ -118,9 +119,9 @@ fn page_count(world: &World, gui: InstanceId) -> String {
         .map(|(_, pages)| pages.len())
         .sum::<usize>()
     {
-        0 => "No pages".to_owned(),
-        1 => "1 page".to_owned(),
-        count => format!("{count} pages"),
+        0 => tr("No pages").to_owned(),
+        1 => tr("1 page").to_owned(),
+        count => tr_args("{count} pages", &[("count", &count)]),
     }
 }
 
@@ -240,12 +241,14 @@ impl UiDesigner {
         let (shown, tip) = match page {
             Some(layout) => (
                 self.artboard_page(world, layout) == Some(id),
-                "Show this page on the artboard. Only while designing: the game starts on \
+                tr(
+                    "Show this page on the artboard. Only while designing: the game starts on \
                  the PageLayout's CurrentPage.",
+                ),
             ),
             None => (
                 !self.hidden.contains(&id),
-                "Hide on the artboard while designing. Not saved: the game uses Visible.",
+                tr("Hide on the artboard while designing. Not saved: the game uses Visible."),
             ),
         };
         let response = ui
@@ -309,7 +312,7 @@ impl UiDesigner {
     ) {
         let guis = screen_guis(scene.world);
         let Some(&first) = guis.first() else {
-            ui.weak("There's no Screen yet.");
+            ui.weak(tr("There's no Screen yet."));
             return;
         };
         let gui = self.gui.filter(|gui| guis.contains(gui)).unwrap_or(first);
@@ -326,7 +329,7 @@ impl UiDesigner {
             let mut pages = Vec::new();
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(egui::vec2(SCREEN_LIST, height), top_down, |ui| {
-                    ui.strong("Screens");
+                    ui.strong(tr("Screens"));
                     egui::ScrollArea::vertical()
                         .id_salt("ui designer screens")
                         .auto_shrink([false, false])
@@ -450,17 +453,19 @@ impl UiDesigner {
 
         // The bar over the large slide.
         ui.horizontal_wrapped(|ui| {
-            if widgets::icon_button(ui, icons::CARET_LEFT, "Previous page (←)", false).clicked() {
+            if widgets::icon_button(ui, icons::CARET_LEFT, tr("Previous page (←)"), false).clicked()
+            {
                 self.slide = self.slide.saturating_sub(1);
             }
             ui.label(format!("{} / {}", self.slide + 1, slides.len()));
-            if widgets::icon_button(ui, icons::CARET_RIGHT, "Next page (→)", false).clicked() {
+            if widgets::icon_button(ui, icons::CARET_RIGHT, tr("Next page (→)"), false).clicked()
+            {
                 self.slide = (self.slide + 1).min(slides.len() - 1);
             }
             ui.strong(&slides[self.slide].title);
             if ui
-                .button(theme::with_icon(icons::PENCIL_SIMPLE, "Edit page"))
-                .on_hover_text("Open this page in the Design tab")
+                .button(theme::with_icon(icons::PENCIL_SIMPLE, tr("Edit page")))
+                .on_hover_text(tr("Open this page in the Design tab"))
                 .clicked()
             {
                 edit = Some(self.slide);
@@ -488,16 +493,16 @@ impl UiDesigner {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if layouts.is_empty() {
-                    ui.weak(
+                    ui.weak(tr(
                         "This Screen has no pages: it's one screen. Add pages to switch \
                          between screens in it, such as a menu's Home and Settings.",
-                    );
+                    ));
                     if ui
                         .add_enabled(
                             scene.editing,
-                            egui::Button::new(theme::with_icon(icons::PLUS, "Add pages")),
+                            egui::Button::new(theme::with_icon(icons::PLUS, tr("Add pages"))),
                         )
-                        .on_hover_text("Put a PageLayout with its first page in this Screen")
+                        .on_hover_text(tr("Put a PageLayout with its first page in this Screen"))
                         .clicked()
                     {
                         actions.push(DesignerAction::Insert {
@@ -514,11 +519,11 @@ impl UiDesigner {
                         ui.label(icons::STACK);
                         ui.strong(name(*layout));
                         let count = match pages.len() {
-                            1 => "1 page".to_owned(),
-                            count => format!("{count} pages"),
+                            1 => tr("1 page").to_owned(),
+                            count => tr_args("{count} pages", &[("count", &count)]),
                         };
                         let starts = start.map_or(String::new(), |start| {
-                            format!(" · the game starts on {}", name(start))
+                            tr_args(" · the game starts on {page}", &[("page", &name(start))])
                         });
                         ui.weak(format!("PageLayout · {count}{starts}"));
                     });
@@ -542,7 +547,7 @@ impl UiDesigner {
                                 edit = Some(slide_index);
                             }
                             response.context_menu(|ui| {
-                                if ui.button("Edit page").clicked() {
+                                if ui.button(tr("Edit page")).clicked() {
                                     edit = Some(slide_index);
                                     ui.close();
                                 }
@@ -550,9 +555,9 @@ impl UiDesigner {
                                 if ui
                                     .add_enabled(
                                         scene.editing && !starts_here,
-                                        egui::Button::new("Start on this page"),
+                                        egui::Button::new(tr("Start on this page")),
                                     )
-                                    .on_hover_text("Set the PageLayout's CurrentPage to it")
+                                    .on_hover_text(tr("Set the PageLayout's CurrentPage to it"))
                                     .clicked()
                                 {
                                     actions.push(DesignerAction::Edit(
@@ -569,9 +574,12 @@ impl UiDesigner {
                         if ui
                             .add_enabled(
                                 scene.editing,
-                                egui::Button::new(theme::with_icon(icons::PLUS, "Page")),
+                                egui::Button::new(theme::with_icon(icons::PLUS, tr("Page"))),
                             )
-                            .on_hover_text(format!("Add a page to {}", name(*layout)))
+                            .on_hover_text(tr_args(
+                                "Add a page to {layout}",
+                                &[("layout", &(name(*layout)))],
+                            ))
                             .clicked()
                         {
                             actions.push(DesignerAction::Insert {
@@ -633,9 +641,9 @@ impl UiDesigner {
         })
         .inner
         .on_hover_text(if start {
-            format!("{}: the game starts on this page. Click to show it above, double-click to edit it, right-click for more", slide.title)
+            tr_args("{page}: the game starts on this page. Click to show it above, double-click to edit it, right-click for more", &[("page", &slide.title)])
         } else {
-            format!("{}: click to show it above, double-click to edit it, right-click for more", slide.title)
+            tr_args("{page}: click to show it above, double-click to edit it, right-click for more", &[("page", &slide.title)])
         })
     }
 

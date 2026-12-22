@@ -9,6 +9,7 @@ authors.workspace = true
 # Plain data out: no renderer, physics or UI crates, so `physics` and `scene`
 # can both read the same loaded models.
 [dependencies]
+axcenity-render-types.workspace = true
 glam.workspace = true
 gltf.workspace = true
 image.workspace = true

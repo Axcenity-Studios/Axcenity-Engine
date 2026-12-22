@@ -7967,6 +7967,117 @@ declare extern type BuildingGenerator extends Instance with
 	[string]: any
 end
 
+--- A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms and PlanStairs in it; it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts.
+declare extern type FloorPlan extends Instance with
+	--- Where the plan's ground is, in units: the top of its room floors, and the foot of its walls. Its walls, openings and rooms are placed from here.
+	Position: Vector3
+	--- Only its turn round Y (degrees) counts, so the plan stays level: the plan's X and Y turn with it.
+	Orientation: Vector3
+	--- How tall its walls are, in units, unless a wall sets its own Height. 10 by default.
+	WallHeight: number
+	--- How thick its walls are, in units, unless a wall sets its own Thickness. 1 by default.
+	WallThickness: number
+	--- What its walls are made of.
+	WallMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- Its walls' color.
+	WallColor: Color
+	--- The color of its door and window frames.
+	TrimColor: Color
+	--- How thick its rooms' floors and ceilings are, in units. 0 lays no floors or ceilings. 1 by default.
+	FloorThickness: number
+	--- If true (the default), its walls, frames and floors are solid.
+	CanCollide: boolean
+	[string]: any
+end
+
+--- Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanWall extends Instance with
+	--- One end of the wall on its FloorPlan, in units: X across, Y deep. Walls whose ends are at the same place share a corner.
+	Start: Vector2
+	--- The other end of the wall on its FloorPlan, in units.
+	End: Vector2
+	--- How tall it is, in units. 0 (the default) takes its FloorPlan's WallHeight.
+	Height: number
+	--- How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.
+	Thickness: number
+	[string]: any
+end
+
+--- Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanOpening extends Instance with
+	--- The PlanWall it's cut into, in the same FloorPlan. With none, it cuts nothing.
+	Wall: Instance?
+	--- Door, Window (with a frame, sill and glass) or Opening (a plain hole).
+	Kind: any
+	--- How far along its wall its middle is, in units from the wall's Start. Kept inside the wall.
+	Offset: number
+	--- How wide its hole is, in units.
+	Width: number
+	--- How tall its hole is, in units, up to the top of its wall.
+	Height: number
+	--- How far above the floor its hole starts, in units. A door's is 0.
+	Sill: number
+	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.
+	Leaves: number
+	--- Whether a door's leaves have glass in them, split into PanesAcross by PanesUp panes, instead of solid wood with panels.
+	Glazed: boolean
+	--- How many panes of glass a window (or a glazed door leaf) is split into across, with bars between them.
+	PanesAcross: number
+	--- How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.
+	PanesUp: number
+	--- Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
+	Hinge: any
+	--- Degrees a door's leaves stand open, swung into the room, from 0 (shut) to 120.
+	Open: number
+	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
+	Flip: boolean
+	--- The colour of a door's leaves.
+	LeafColor: Color
+	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
+	Model: string
+	[string]: any
+end
+
+--- Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRoom extends Instance with
+	--- A point inside the room on its FloorPlan, in units: the room is the smallest space the walls close round it. Where no walls close round it, it makes nothing.
+	Point: Vector2
+	--- If true (the default), it lays a floor over the room, under the plan's ground.
+	Floor: boolean
+	--- What its floor is made of.
+	FloorMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- Its floor's color.
+	FloorColor: Color
+	--- If true, it lays a ceiling under the top of its walls.
+	Ceiling: boolean
+	--- Its ceiling's color.
+	CeilingColor: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. Straight stairs run from Start to End; L and U stairs climb half way along Start to End to a landing and turn (a quarter or half turn, Turn Left or Right seen walking up) for their second flight; a Spiral winds once round a post at Start, its treads reaching out to End. A FloorPlan inside this one is the level above: its floors (and this plan's ceilings) leave a stairwell over the stairs. Its steps are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanStair extends Instance with
+	--- The middle of its bottom step, on the plan (X across, Y deep, in units); for a spiral, the middle of its post.
+	Start: Vector2
+	--- Where its first flight ends, on the plan: the top of straight stairs, the landing of L and U stairs, and a point on a spiral's edge (its treads reach out this far).
+	End: Vector2
+	--- Straight, L (a quarter turn at a landing half way up), U (a half turn, the second flight running back beside the first) or Spiral (`PlanStairShape`).
+	Shape: any
+	--- Which way L and U stairs turn, and a spiral winds, seen walking up them: Left or Right (`PlanStairTurn`).
+	Turn: any
+	--- How wide its flights and landing are, in units. A spiral's size comes from End.
+	Width: number
+	--- How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness.
+	Rise: number
+	--- The tallest a step may be, in units; Rise is split into as few equal risers as that allows.
+	StepHeight: number
+	--- What its steps are made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The colour of its steps.
+	Color: Color
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -8130,6 +8241,11 @@ declare extern type InstanceLibrary with
 		& ((className: "TerrainPath") -> TerrainPath)
 		& ((className: "GrassLayer") -> GrassLayer)
 		& ((className: "BuildingGenerator") -> BuildingGenerator)
+		& ((className: "FloorPlan") -> FloorPlan)
+		& ((className: "PlanWall") -> PlanWall)
+		& ((className: "PlanOpening") -> PlanOpening)
+		& ((className: "PlanRoom") -> PlanRoom)
+		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

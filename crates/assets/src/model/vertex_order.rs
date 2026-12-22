@@ -87,6 +87,7 @@ mod tests {
             weights: Vec::new(),
             morphs: Vec::new(),
             lods: Vec::new(),
+            clusters: None,
             level: 0,
         };
         for y in 0..side {

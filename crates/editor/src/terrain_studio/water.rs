@@ -5,6 +5,7 @@
 //! physics (advanced physics AP1e, `docs/architecture/water.md`).
 
 use super::*;
+use axcenity_locale::tr;
 
 impl TerrainStudio {
     /// The terrain's water: flooding on or off and its level, and the color
@@ -32,11 +33,11 @@ impl TerrainStudio {
         let mut set = |name: &'static str, value: Value| {
             actions.push(TerrainAction::SetTerrain(terrain, name, value));
         };
-        section(ui, "Water", |ui| {
+        section(ui, tr("Water"), |ui| {
             let mut on = instance.property("Water").and_then(Value::as_bool) == Some(true);
             if ui
-                .checkbox(&mut on, "Fill the hollows with water")
-                .on_hover_text("Seas, lakes and rivers: ground below the water level is under water, with waves, foam and reflections.")
+                .checkbox(&mut on, tr("Fill the hollows with water"))
+                .on_hover_text(tr("Seas, lakes and rivers: ground below the water level is under water, with waves, foam and reflections."))
                 .changed()
             {
                 set("Water", Value::Bool(on));
@@ -46,7 +47,7 @@ impl TerrainStudio {
                 return;
             }
             if !on {
-                hint(ui, "Its look is the painted water's too.");
+                hint(ui, tr("Its look is the painted water's too."));
             }
             // The level slides over the terrain's height range.
             let (bottom, top) = match (vector("Position"), vector("Size")) {
@@ -60,18 +61,18 @@ impl TerrainStudio {
                 .spacing([8.0, 4.0])
                 .show(ui, |ui| {
                     if on {
-                        field(ui, "Level");
+                        field(ui, tr("Level"));
                         let mut level = number("WaterLevel", 0.0);
                         if ui
                             .add(egui::Slider::new(&mut level, bottom..=top).suffix(" Y"))
-                            .on_hover_text("The world height of the flood's surface at rest.")
+                            .on_hover_text(tr("The world height of the flood's surface at rest."))
                             .changed()
                         {
                             set("WaterLevel", Value::Number(level));
                         }
                         ui.end_row();
                     }
-                    field(ui, "Color");
+                    field(ui, tr("Color"));
                     let color = instance
                         .property("WaterColor")
                         .and_then(Value::as_color3)
@@ -79,7 +80,7 @@ impl TerrainStudio {
                     let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
                     let mut rgb = [byte(color.r), byte(color.g), byte(color.b)];
                     if crate::color_palette::edit_srgb(ui, &mut rgb)
-                        .on_hover_text("The color deep water shows.")
+                        .on_hover_text(tr("The color deep water shows."))
                         .changed()
                     {
                         let [r, g, b] = rgb.map(|c| c as f32 / 255.0);
@@ -87,15 +88,15 @@ impl TerrainStudio {
                     }
                     ui.end_row();
                     for (name, label, otherwise, range, suffix, tip) in [
-                        ("WaterClarity", "Clarity", 4.0, 0.1..=64.0, " units", "How far light crosses the water before what's under it fades. Bigger is clearer."),
-                        ("WaveHeight", "Wave height", 0.25, 0.0..=4.0, " units", "How high the biggest wave rises above the surface at rest. With more variety the waves share it more evenly, and they calm where the water is shallow."),
-                        ("WaveLength", "Wave length", 12.0, 1.0..=128.0, " units", "From one crest of the biggest wave to the next."),
-                        ("WaveSpeed", "Wave speed", 1.0, 0.0..=3.0, "×", "1 rolls like real waves of that length; 0 stills them."),
-                        ("WaveDirection", "Wave direction", 0.0, -180.0..=180.0, "°", "0 rolls toward +X, 90 toward +Z."),
-                        ("WaveVariation", "Wave variety", 0.6, 0.0..=1.0, "", "How much the waves differ from place to place. 0 makes every crest alike; more gathers them into drifting patches of rougher and calmer water, with bent crests."),
-                        ("SwellHeight", "Swell height", 0.0, 0.0..=4.0, " units", "A long, low swell under the waves, sent by a storm far off: it comes in sets. 0 for none (a pond, a lake, a river); 0.5 to 2 for a sea."),
-                        ("SwellLength", "Swell length", 160.0, 20.0..=600.0, " units", "From one crest of the swell to the next: far longer than the waves."),
-                        ("SwellDirection", "Swell direction", 0.0, -180.0..=180.0, "°", "Which way the swell rolls; it needn't be the wind's way."),
+                        ("WaterClarity", "Clarity", 4.0, 0.1..=64.0, " units", tr("How far light crosses the water before what's under it fades. Bigger is clearer.")),
+                        ("WaveHeight", "Wave height", 0.25, 0.0..=4.0, " units", tr("How high the biggest wave rises above the surface at rest. With more variety the waves share it more evenly, and they calm where the water is shallow.")),
+                        ("WaveLength", "Wave length", 12.0, 1.0..=128.0, " units", tr("From one crest of the biggest wave to the next.")),
+                        ("WaveSpeed", "Wave speed", 1.0, 0.0..=3.0, "×", tr("1 rolls like real waves of that length; 0 stills them.")),
+                        ("WaveDirection", "Wave direction", 0.0, -180.0..=180.0, "°", tr("0 rolls toward +X, 90 toward +Z.")),
+                        ("WaveVariation", "Wave variety", 0.6, 0.0..=1.0, "", tr("How much the waves differ from place to place. 0 makes every crest alike; more gathers them into drifting patches of rougher and calmer water, with bent crests.")),
+                        ("SwellHeight", "Swell height", 0.0, 0.0..=4.0, " units", tr("A long, low swell under the waves, sent by a storm far off: it comes in sets. 0 for none (a pond, a lake, a river); 0.5 to 2 for a sea.")),
+                        ("SwellLength", "Swell length", 160.0, 20.0..=600.0, " units", tr("From one crest of the swell to the next: far longer than the waves.")),
+                        ("SwellDirection", "Swell direction", 0.0, -180.0..=180.0, "°", tr("Which way the swell rolls; it needn't be the wind's way.")),
                     ] {
                         field(ui, label);
                         let mut value = number(name, otherwise);
@@ -110,8 +111,8 @@ impl TerrainStudio {
                     }
                     // How it acts on what's in it (advanced physics AP1).
                     for (name, label, otherwise, range, tip) in [
-                        ("FluidDensity", "Density", 1.0, 0.1..=10.0, "How heavy the water is, in parts' Density units: 1 is fresh water, where Wood floats, Plastic hovers and Metal sinks."),
-                        ("FluidDrag", "Drag", 1.0, 0.0..=5.0, "How hard the water slows what moves in it. 1 is water's own; more is like mud."),
+                        ("FluidDensity", "Density", 1.0, 0.1..=10.0, tr("How heavy the water is, in parts' Density units: 1 is fresh water, where Wood floats, Plastic hovers and Metal sinks.")),
+                        ("FluidDrag", "Drag", 1.0, 0.0..=5.0, tr("How hard the water slows what moves in it. 1 is water's own; more is like mud.")),
                     ] {
                         field(ui, label);
                         let mut value = number(name, otherwise);
@@ -134,21 +135,27 @@ impl TerrainStudio {
             for (name, label, otherwise, tip) in [
                 (
                     "Buoyancy",
-                    "Holds things up",
+                    tr("Holds things up"),
                     true,
-                    "Parts float, sink or drift in it by their density. Off, it's water to look at and swim in.",
+                    tr(
+                        "Parts float, sink or drift in it by their density. Off, it's water to look at and swim in.",
+                    ),
                 ),
                 (
                     "Swimmable",
-                    "Characters swim in it",
+                    tr("Characters swim in it"),
                     true,
-                    "Characters swim where it's over their chest. Off, they wade through it however deep.",
+                    tr(
+                        "Characters swim where it's over their chest. Off, they wade through it however deep.",
+                    ),
                 ),
                 (
                     "WavePhysics",
-                    "Waves move what floats",
+                    tr("Waves move what floats"),
                     false,
-                    "What floats rides the waves that are drawn, and swimmers bob with them. Off, everything floats on the surface at rest.",
+                    tr(
+                        "What floats rides the waves that are drawn, and swimmers bob with them. Off, everything floats on the surface at rest.",
+                    ),
                 ),
             ] {
                 let mut on = flag(name, otherwise);

@@ -60,6 +60,59 @@ pub fn report(app: &str, panic: &str) -> String {
     format!("{app} panicked: {panic}\n{}\n", details())
 }
 
+/// The most a report sent off the computer holds (`scrub`'s `limit` for the
+/// report; the panic line gets [`PANIC_LIMIT`]).
+pub const REPORT_LIMIT: usize = 32_000;
+pub const PANIC_LIMIT: usize = 500;
+
+/// `text` ready to leave this computer: the user name in a home folder
+/// (`/home/ada/`, `/Users/ada/`, `C:\Users\Ada Lovelace\`) becomes
+/// `<user>`, email addresses `<email>` and IP addresses `<ip>`, and it's cut
+/// to `limit` characters. axcenity.com scrubs the same way again
+/// (`crashes/scrub.py` in the Hub).
+pub fn scrub(text: &str, limit: usize) -> String {
+    use regex::Regex;
+    use std::sync::LazyLock;
+
+    const ROOT: &str =
+        r"(?P<root>(?:[A-Za-z]:)?[\\/]+(?:home|Users|users|Documents and Settings)[\\/]+)";
+    // A Windows user name may have spaces: up to the next separator when
+    // there is one; anywhere else, up to a space.
+    static HOMES: LazyLock<[Regex; 2]> = LazyLock::new(|| {
+        [
+            Regex::new(&format!(r#"{ROOT}[^\\/:*?"<>|\r\n]+(?P<after>[\\/])"#)).unwrap(),
+            Regex::new(&format!(r#"{ROOT}[^\\/\s:"'<>|]+"#)).unwrap(),
+        ]
+    });
+    static OTHERS: LazyLock<[(Regex, &str); 3]> = LazyLock::new(|| {
+        [
+            (
+                Regex::new(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+").unwrap(),
+                "<email>",
+            ),
+            (Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}\b").unwrap(), "<ip>"),
+            (
+                Regex::new(r"\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b").unwrap(),
+                "<ip>",
+            ),
+        ]
+    });
+    let text: String = text
+        .chars()
+        .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+        .collect();
+    let text = HOMES[0].replace_all(&text, "${root}<user>${after}");
+    let mut text = HOMES[1].replace_all(&text, "${root}<user>").into_owned();
+    for (pattern, with) in OTHERS.iter() {
+        text = pattern.replace_all(&text, *with).into_owned();
+    }
+    if text.chars().count() > limit {
+        text = text.chars().take(limit.saturating_sub(1)).collect();
+        text.push('…');
+    }
+    text
+}
+
 /// Writes `text` as a new report in `folder` (made if missing), deleting
 /// all but the newest [`KEPT`]. Returns the report's path.
 pub fn write_report(folder: &Path, text: &str) -> io::Result<PathBuf> {
@@ -140,6 +193,33 @@ mod tests {
         let backtrace = text.split("backtrace:\n").nth(1).unwrap();
         assert!(!backtrace.contains("disabled"), "{backtrace}");
         assert!(backtrace.lines().count() > 2, "{backtrace}");
+    }
+
+    #[test]
+    fn scrubbing_takes_out_user_names_emails_and_addresses() {
+        let text = "at C:\\Users\\Paul Janota\\.cargo\\x.rs:4\n\
+                    main at /home/ada/game/src/main.rs:3\n\
+                    open /Users/ada for ada@example.com from 192.168.1.20\u{1b}[0m";
+        let clean = scrub(text, 1000);
+        for personal in [
+            "Paul Janota",
+            "/home/ada",
+            "/Users/ada",
+            "ada@example.com",
+            "192.168.1.20",
+        ] {
+            assert!(!clean.contains(personal), "{personal}: {clean}");
+        }
+        assert!(clean.contains("C:\\Users\\<user>\\.cargo"), "{clean}");
+        assert!(clean.contains("/home/<user>/game"), "{clean}");
+        assert!(
+            clean.contains("/Users/<user> for <email> from <ip>"),
+            "{clean}"
+        );
+        assert!(!clean.contains('\u{1b}'), "{clean}");
+        let cut = scrub(&"x".repeat(50), 10);
+        assert_eq!(cut.chars().count(), 10);
+        assert!(cut.ends_with('…'));
     }
 
     #[test]
