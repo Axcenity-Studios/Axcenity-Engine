@@ -25,6 +25,7 @@ use crate::ribbon_tabs::BuiltInTab;
 use super::command_palette::{Command, OpenTarget};
 use super::settings::{self, SettingsPage};
 use super::*;
+use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_project as project;
 
 /// What a row opens or runs.
@@ -292,7 +293,7 @@ impl SearchProvider for Commands {
             if entry.icon.is_empty() {
                 entry.icon = command_icon(&command.command, category);
             }
-            for synonym in synonyms(&entry.title, &entry.detail) {
+            for synonym in synonyms(&command.title_en, &command.detail_en) {
                 if !entry.aliases.iter().any(|alias| alias == synonym) {
                     entry.aliases.push((*synonym).to_owned());
                 }
@@ -443,159 +444,196 @@ fn command_description(command: &Command) -> String {
         Command::ViewMode(mode) => mode.hint(),
         Command::PlayIn(mode) => mode.hint(),
         Command::Tool(tool) => return tool_description(*tool),
-        Command::EditPivot => {
-            "Move or rotate the selected Part's or Model's pivot point without moving the object."
-        }
-        Command::ResetPivot => "Put the selected object's pivot back at its center.",
-        Command::PhysicsDrop => {
+        Command::EditPivot => tr_key(
+            "Move or rotate the selected Part's or Model's pivot point without moving the object.",
+        ),
+        Command::ResetPivot => tr_key("Put the selected object's pivot back at its center."),
+        Command::PhysicsDrop => tr_key(
             "Drop the selected parts with physics: they fall and settle without Play, then \
-             Apply keeps where they landed or Discard puts them back."
-        }
-        Command::NewProject => "Start a project from a template.",
-        Command::OpenProject => "Open a project folder.",
-        Command::Save => "Save the world, scripts and project files.",
+             Apply keeps where they landed or Discard puts them back.",
+        ),
+        Command::NewProject => tr_key("Start a project from a template."),
+        Command::OpenProject => tr_key("Open a project folder."),
+        Command::Save => tr_key("Save the world, scripts and project files."),
         Command::VersionHistory => {
-            "See the project's saved checkpoints and restore one, or compare it with now."
+            tr_key("See the project's saved checkpoints and restore one, or compare it with now.")
         }
         Command::ShareTeamCreate => {
-            "Host a Collaborate session for this project and make an invite link."
+            tr_key("Host a Collaborate session for this project and make an invite link.")
         }
-        Command::JoinTeamCreate => "Join someone's Collaborate session with their invite link.",
+        Command::JoinTeamCreate => {
+            tr_key("Join someone's Collaborate session with their invite link.")
+        }
         Command::SetUpCollaborate => {
-            "Get Tailscale ready so people anywhere can join your Collaborate sessions."
+            tr_key("Get Tailscale ready so people anywhere can join your Collaborate sessions.")
         }
-        Command::AxcenityAccount => {
-            "Sign in to axcenity.com and sync this project with your account's cloud projects."
-        }
-        Command::SaveCheckpoint => "Keep a named copy of the project as it is now.",
-        Command::BackUpProject => "Write a zip of the whole project.",
+        Command::AxcenityAccount => tr_key(
+            "Sign in to axcenity.com and sync this project with your account's cloud projects.",
+        ),
+        Command::SaveCheckpoint => tr_key("Keep a named copy of the project as it is now."),
+        Command::BackUpProject => tr_key("Write a zip of the whole project."),
         Command::SaveAsTemplate => {
-            "Keep this project as a template that New Project offers for new ones."
+            tr_key("Keep this project as a template that New Project offers for new ones.")
         }
-        Command::Input => {
-            "The project's input map: actions and the keys, buttons and sticks that do them."
+        Command::Input => tr_key(
+            "The project's input map: actions and the keys, buttons and sticks that do them.",
+        ),
+        Command::CloseProject => tr_key("Close this project and go back to the start screen."),
+        Command::Import => {
+            tr_key("Bring models, images, sounds or prefabs into the project's assets.")
         }
-        Command::CloseProject => "Close this project and go back to the start screen.",
-        Command::Import => "Bring models, images, sounds or prefabs into the project's assets.",
         Command::BuildGame(_) => {
-            "Package the game so it runs without the editor, for the chosen computer."
+            tr_key("Package the game so it runs without the editor, for the chosen computer.")
         }
-        Command::BuildProfile(_) => {
-            "Which build profile Build Game uses: cooking, compression and the Game Console."
-        }
+        Command::BuildProfile(_) => tr_key(
+            "Which build profile Build Game uses: cooking, compression and the Game Console.",
+        ),
         Command::LoadingScreen(_) | Command::WaitForScript => {
-            "What a built game shows while it loads."
+            tr_key("What a built game shows while it loads.")
         }
-        Command::DeveloperConsole => "Let players open the Game Console (F9) in built games.",
+        Command::DeveloperConsole => {
+            tr_key("Let players open the Game Console (F9) in built games.")
+        }
         Command::RayTracedByDefault => {
-            "Start built games with hardware ray tracing on GPUs that can ray trace."
+            tr_key("Start built games with hardware ray tracing on GPUs that can ray trace.")
         }
         Command::BuiltGameVr(vr) => vr.meaning(),
-        Command::OpenStylesheet => "Open a UI stylesheet to edit.",
-        Command::NewStylesheet => "Make a new UI stylesheet.",
-        Command::CheckAssets => {
-            "Look for missing files, broken references, failed imports and broken dependencies."
-        }
-        Command::OrganizeTexturePacks => {
-            "Put each material's loose texture maps in a folder of their own, one tile each."
-        }
+        Command::OpenStylesheet => tr_key("Open a UI stylesheet to edit."),
+        Command::NewStylesheet => tr_key("Make a new UI stylesheet."),
+        Command::CheckAssets => tr_key(
+            "Look for missing files, broken references, failed imports and broken dependencies.",
+        ),
+        Command::OrganizeTexturePacks => tr_key(
+            "Put each material's loose texture maps in a folder of their own, one tile each.",
+        ),
         Command::SetUpAutocomplete => {
-            "Write the files VS Code needs to complete Axcenity's API in your scripts."
+            tr_key("Write the files VS Code needs to complete Axcenity's API in your scripts.")
         }
         Command::Settings => {
-            "The editor's appearance, layout, graphics, shortcuts and accessibility."
+            tr_key("The editor's appearance, layout, graphics, shortcuts and accessibility.")
         }
-        Command::Quit => "Close the editor.",
-        Command::Undo => "Take back the last change.",
-        Command::Redo => "Make the change Undo took back again.",
-        Command::Rename => "Give what's selected a new name.",
-        Command::Duplicate => "Make a copy of what's selected, next to it.",
-        Command::Delete => "Remove what's selected from the world.",
-        Command::Theme(_) | Command::Appearance => "Change the editor's colours and size.",
-        Command::TogglePane(pane) => return format!("Show or hide the {} panel.", pane.label()),
-        Command::ShowScene => "Bring the Scene View to the front.",
-        Command::ResetLayout => "Put every panel back where it starts.",
+        Command::Quit => tr_key("Close the editor."),
+        Command::Undo => tr_key("Take back the last change."),
+        Command::Redo => tr_key("Make the change Undo took back again."),
+        Command::Rename => tr_key("Give what's selected a new name."),
+        Command::Duplicate => tr_key("Make a copy of what's selected, next to it."),
+        Command::Delete => tr_key("Remove what's selected from the world."),
+        Command::Theme(_) | Command::Appearance => tr_key("Change the editor's colours and size."),
+        Command::TogglePane(pane) => {
+            return tr_args(
+                "Show or hide the {panel} panel.",
+                &[("panel", &tr(pane.label()))],
+            );
+        }
+        Command::ShowScene => tr_key("Bring the Scene View to the front."),
+        Command::ResetLayout => tr_key("Put every panel back where it starts."),
         Command::LayoutPreset(preset) => return preset.about().to_owned(),
-        Command::SavedLayout(name) => return format!("Switch to the layout you saved as {name}."),
-        Command::SaveLayout => "Keep where the panels are now, by name, to switch back to later.",
-        Command::LightCones => "Show every light's cone, not only the selected one's.",
-        Command::StreamEditing => {
-            "With World streaming on, leave out what's far from the camera while editing, as in Play."
+        Command::SavedLayout(name) => {
+            return tr_args(
+                "Switch to the layout you saved as {name}.",
+                &[("name", name)],
+            );
         }
-        Command::ViewCube => "The cube in the viewport's corner that turns the camera to a face.",
-        Command::WindDial => "The dial under the view cube that shows and sets the world's wind.",
-        Command::ViewportBar => {
-            "The bar at the viewport's top left: camera speed, grid snap, Shaded or Wireframe, FPS."
+        Command::SaveLayout => {
+            tr_key("Keep where the panels are now, by name, to switch back to later.")
         }
-        Command::RayBadge => "Show or hide the badge saying which ray traced effects are drawing.",
-        Command::Grid => "Lines and distances in units on the ground plate, while editing.",
-        Command::MovementGuide => {
-            "While moving, resizing or turning a part: the guide line, snap points and distance."
+        Command::LightCones => tr_key("Show every light's cone, not only the selected one's."),
+        Command::StreamEditing => tr_key(
+            "With World streaming on, leave out what's far from the camera while editing, as in Play.",
+        ),
+        Command::ViewCube => {
+            tr_key("The cube in the viewport's corner that turns the camera to a face.")
         }
-        Command::ViewportSettings => "Every viewport guide and overlay, with the grid's strength.",
-        Command::Overlay(_) => "Draw a debugging overlay over the viewport.",
-        Command::NewRibbonTab => "Make your own ribbon tab from any of the ribbon's groups.",
-        Command::RibbonTab(tab) => return format!("Show the ribbon's {} tab.", tab_label(*tab)),
-        Command::Learn => "Tutorials and notes on each part of the editor.",
-        Command::About => "The editor's version and licences, and Copy diagnostics.",
-        Command::CheckForUpdates => "Look for a newer Axcenity on your update channel.",
-        Command::GraphicsBenchmark => {
-            "Measure how this computer draws the viewport and get recommended editor graphics settings."
+        Command::WindDial => {
+            tr_key("The dial under the view cube that shows and sets the world's wind.")
         }
+        Command::ViewportBar => tr_key(
+            "The bar at the viewport's top left: camera speed, grid snap, Shaded or Wireframe, FPS.",
+        ),
+        Command::RayBadge => {
+            tr_key("Show or hide the badge saying which ray traced effects are drawing.")
+        }
+        Command::Grid => tr_key("Lines and distances in units on the ground plate, while editing."),
+        Command::MovementGuide => tr_key(
+            "While moving, resizing or turning a part: the guide line, snap points and distance.",
+        ),
+        Command::ViewportSettings => {
+            tr_key("Every viewport guide and overlay, with the grid's strength.")
+        }
+        Command::Overlay(_) => tr_key("Draw a debugging overlay over the viewport."),
+        Command::NewRibbonTab => {
+            tr_key("Make your own ribbon tab from any of the ribbon's groups.")
+        }
+        Command::RibbonTab(tab) => {
+            return tr_args(
+                "Show the ribbon's {tab} tab.",
+                &[("tab", &tr(tab_label(*tab)))],
+            );
+        }
+        Command::Learn => tr_key("Tutorials and notes on each part of the editor."),
+        Command::About => tr_key("The editor's version and licences, and Copy diagnostics."),
+        Command::CheckForUpdates => tr_key("Look for a newer Axcenity on your update channel."),
+        Command::GraphicsBenchmark => tr_key(
+            "Measure how this computer draws the viewport and get recommended editor graphics settings.",
+        ),
         Command::RenderMovie => {
-            "Draw the open sequence frame by frame into a video file or a folder of PNGs."
+            tr_key("Draw the open sequence frame by frame into a video file or a folder of PNGs.")
         }
-        Command::AnimatorInspector => {
-            "During Play: the selected Animator's state, blends, layers, tracks, parameters and events, live."
+        Command::AnimatorInspector => tr_key(
+            "During Play: the selected Animator's state, blends, layers, tracks, parameters and events, live.",
+        ),
+        Command::PanicDuringPlay => {
+            tr_key("Debug builds only: make Play fail, to test error handling.")
         }
-        Command::PanicDuringPlay => "Debug builds only: make Play fail, to test error handling.",
-        Command::PauseOnErrors => {
-            "Turn on or off: a script error pauses Play where it happened, with its variables."
-        }
+        Command::PauseOnErrors => tr_key(
+            "Turn on or off: a script error pauses Play where it happened, with its variables.",
+        ),
         Command::Play => {
-            "Run the game in the editor. Changes made while playing are undone by Stop."
+            tr_key("Run the game in the editor. Changes made while playing are undone by Stop.")
         }
-        Command::Run => {
-            "Run the game with no player: Scripts and physics, the fly camera, no character."
-        }
-        Command::Stop => "Stop the game and go back to editing.",
-        Command::Snap(_) => "Turn one of the Snapping group's switches on or off.",
-        Command::CollisionGroups => "Which groups of parts collide with which.",
-        Command::BakeProbes => "Work out the light probes' lighting again.",
-        Command::FillProbes => {
-            "Put a light probe volume around the selected parts or model, spaced to fit 512 probes."
-        }
-        Command::Weld => "Join the selected parts so they move as one.",
-        Command::MakeDrivable => {
-            "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle."
-        }
-        Command::Constraint(Some(_)) => "Pick two surfaces to join with this constraint.",
-        Command::Constraint(None) => "Stop picking surfaces for a constraint.",
-        Command::InsertControls => "Add an on-screen controls menu for touch and gamepad.",
+        Command::Run => tr_key(
+            "Run the game with no player: Scripts and physics, the fly camera, no character.",
+        ),
+        Command::Stop => tr_key("Stop the game and go back to editing."),
+        Command::Snap(_) => tr_key("Turn one of the Snapping group's switches on or off."),
+        Command::CollisionGroups => tr_key("Which groups of parts collide with which."),
+        Command::BakeProbes => tr_key("Work out the light probes' lighting again."),
+        Command::FillProbes => tr_key(
+            "Put a light probe volume around the selected parts or model, spaced to fit 512 probes.",
+        ),
+        Command::Weld => tr_key("Join the selected parts so they move as one."),
+        Command::MakeDrivable => tr_key(
+            "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",
+        ),
+        Command::Constraint(Some(_)) => tr_key("Pick two surfaces to join with this constraint."),
+        Command::Constraint(None) => tr_key("Stop picking surfaces for a constraint."),
+        Command::InsertControls => tr_key("Add an on-screen controls menu for touch and gamepad."),
         Command::InsertGameMenu => {
-            "Add the templates' pause menu with settings, players, save and leave."
+            tr_key("Add the templates' pause menu with settings, players, save and leave.")
         }
-        Command::TerrainStudio => "Sculpt, paint and generate terrain.",
-        Command::Scatter => {
-            "Paint a mix of plants, props and models onto terrain, each with its size, share and collide."
+        Command::TerrainStudio => tr_key("Sculpt, paint and generate terrain."),
+        Command::Scatter => tr_key(
+            "Paint a mix of plants, props and models onto terrain, each with its size, share and collide.",
+        ),
+        Command::ModelStudio => {
+            tr_key("Make and edit models: meshes, UVs, painting, sculpting and rigs.")
         }
-        Command::ModelStudio => "Make and edit models: meshes, UVs, painting, sculpting and rigs.",
         Command::InsertTree(species) => return species.description().to_owned(),
-        Command::TreeStudio => {
-            "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview."
-        }
-        Command::PluginButton { .. } => "A button a plugin added.",
-        Command::PluginAction { .. } => "A command a plugin added.",
-        Command::Palette => "Run any menu or ribbon command by typing part of its name.",
+        Command::TreeStudio => tr_key(
+            "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview.",
+        ),
+        Command::PluginButton { .. } => tr_key("A button a plugin added."),
+        Command::PluginAction { .. } => tr_key("A command a plugin added."),
+        Command::Palette => tr_key("Run any menu or ribbon command by typing part of its name."),
         Command::QuickOpen | Command::Search => {
-            "Find anything: commands, tools, objects, assets, scripts, levels and settings."
+            tr_key("Find anything: commands, tools, objects, assets, scripts, levels and settings.")
         }
-        Command::FindInScripts => "Search every script for some text, and replace it.",
+        Command::FindInScripts => tr_key("Search every script for some text, and replace it."),
         Command::UpdateScripts => {
-            "Change the old names in every script to the names Axcenity uses now."
+            tr_key("Change the old names in every script to the names Axcenity uses now.")
         }
     };
-    text.to_owned()
+    tr(text).to_owned()
 }
 
 fn tab_label(tab: BuiltInTab) -> &'static str {
@@ -605,20 +643,24 @@ fn tab_label(tab: BuiltInTab) -> &'static str {
 /// What a transform or build tool does.
 fn tool_description(tool: Tool) -> String {
     let text = match tool {
-        Tool::Select => "Click to select. Drag to select everything in a box.",
-        Tool::Move => "Drag the arrows to move what's selected along an axis.",
-        Tool::Scale => "Drag the handles to resize what's selected.",
-        Tool::Rotate => "Drag the rings to turn what's selected.",
-        Tool::Transform => "Move, resize and rotate handles together.",
-        Tool::Paint => "Click parts to paint them the picked colour.",
-        Tool::Material => "Click parts to give them the picked material.",
-        Tool::Anchor => "Click parts to anchor them in place, or free them.",
-        Tool::Lighting => "Click parts to add or change the light in them.",
-        Tool::Emission => "Click parts to make them glow.",
-        Tool::Angular => "Place copies of a part at an angle around a point.",
+        Tool::Select => tr_key("Click to select. Drag to select everything in a box."),
+        Tool::Move => tr_key("Drag the arrows to move what's selected along an axis."),
+        Tool::Scale => tr_key("Drag the handles to resize what's selected."),
+        Tool::Rotate => tr_key("Drag the rings to turn what's selected."),
+        Tool::Transform => tr_key("Move, resize and rotate handles together."),
+        Tool::Paint => tr_key("Click parts to paint them the picked colour."),
+        Tool::Material => tr_key("Click parts to give them the picked material."),
+        Tool::Anchor => tr_key("Click parts to anchor them in place, or free them."),
+        Tool::Lighting => tr_key("Click parts to add or change the light in them."),
+        Tool::Emission => tr_key("Click parts to make them glow."),
+        Tool::Angular => tr_key("Place copies of a part at an angle around a point."),
     };
+    let text = tr(text);
     match tool.key() {
-        Some(key) => format!("{text} Key: {}.", key.name()),
+        Some(key) => tr_args(
+            "{text} Key: {key}.",
+            &[("text", &text), ("key", &key.name())],
+        ),
         None => text.to_owned(),
     }
 }
@@ -638,7 +680,6 @@ impl SearchProvider for Settings {
     }
 
     fn collect(&self, app: &EditorApp, _: &egui::Context, out: &mut Bucket) {
-        use axcenity_locale::tr;
         for row in settings::SEARCHABLE {
             if row.page == SettingsPage::Engine && app.rebuilds.source.is_none() {
                 continue;
@@ -698,7 +739,7 @@ impl SearchProvider for Scripts {
             )
             .in_category(Category::Script);
             entry.icon = theme::class_icon(class);
-            entry.description = format!("A {class}. Opens in its own tab.");
+            entry.description = tr_args("A {class}. Opens in its own tab.", &[("class", &class)]);
             out.push(
                 entry,
                 SearchTarget::Open(OpenTarget::Script(script.path.clone())),
@@ -713,8 +754,10 @@ impl SearchProvider for Scripts {
             let mut entry = Entry::new(format!("script {path}"), project::script_name(path), path)
                 .in_category(Category::Script);
             entry.icon = theme::class_icon(class);
-            entry.description =
-                format!("The code of a {class} inside an object. Opens in its own tab.");
+            entry.description = tr_args(
+                "The code of a {class} inside an object. Opens in its own tab.",
+                &[("class", &class)],
+            );
             out.push(entry, SearchTarget::Open(OpenTarget::Script(path.clone())));
         }
     }
@@ -737,19 +780,20 @@ impl SearchProvider for Levels {
             return;
         };
         let start = project.start_level.clone();
-        let mut entry = Entry::new(format!("level {start}"), &start, "Level (start)")
+        let mut entry = Entry::new(format!("level {start}"), &start, tr("Level (start)"))
             .in_category(Category::Level);
         entry.icon = icons::MAP_TRIFOLD;
-        entry.description = "The level the game starts in. Opening it asks to save first.".into();
+        entry.description =
+            tr("The level the game starts in. Opening it asks to save first.").to_owned();
         out.push(entry, SearchTarget::Open(OpenTarget::Level(None)));
         for name in project::level_names(&project.folder) {
             if name == start {
                 continue;
             }
-            let mut entry =
-                Entry::new(format!("level {name}"), &name, "Level").in_category(Category::Level);
+            let mut entry = Entry::new(format!("level {name}"), &name, tr("Level"))
+                .in_category(Category::Level);
             entry.icon = icons::MAP_TRIFOLD;
-            entry.description = "Opening a level asks to save first.".into();
+            entry.description = tr("Opening a level asks to save first.").to_owned();
             out.push(entry, SearchTarget::Open(OpenTarget::Level(Some(name))));
         }
     }
@@ -765,7 +809,9 @@ impl SearchProvider for Assets {
     }
 
     fn stamp(&self, app: &EditorApp) -> Option<u64> {
-        Some(app.asset_browser.generation())
+        // Built again in another language too.
+        let language = axcenity_locale::current_index() as u64;
+        Some(app.asset_browser.generation() ^ language << 56)
     }
 
     fn collect(&self, app: &EditorApp, _: &egui::Context, out: &mut Bucket) {
@@ -784,9 +830,15 @@ impl SearchProvider for Assets {
             entry.description = if app.asset_browser.is_global(&asset.path)
                 && !app.asset_browser.is_local(&asset.path)
             {
-                format!("{kind}, from the global assets. Shows it in the Assets panel.")
+                tr_args(
+                    "{kind}, from the global assets. Shows it in the Assets panel.",
+                    &[("kind", &tr(kind))],
+                )
             } else {
-                format!("{kind}. Shows it in the Assets panel, or opens it in its tab.")
+                tr_args(
+                    "{kind}. Shows it in the Assets panel, or opens it in its tab.",
+                    &[("kind", &tr(kind))],
+                )
             };
             out.push(
                 entry,
@@ -833,7 +885,7 @@ impl SearchProvider for Properties {
                 .in_category(Category::Property);
                 entry.icon = icons::SLIDERS_HORIZONTAL;
                 entry.description = crate::properties::description(class, name)
-                    .unwrap_or("Shows it in Properties.")
+                    .unwrap_or(tr("Shows it in Properties."))
                     .to_owned();
                 out.push(entry, SearchTarget::Property(id, (*name).to_owned()));
             }
@@ -883,7 +935,7 @@ impl SearchProvider for Objects {
             )
             .in_category(Category::Object);
             entry.icon = theme::class_icon(class);
-            entry.description = "Selects it and shows it in the Explorer.".into();
+            entry.description = tr("Selects it and shows it in the Explorer.").to_owned();
             out.push(entry, SearchTarget::Open(OpenTarget::Instance(id)));
         }
     }

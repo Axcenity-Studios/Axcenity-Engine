@@ -10,6 +10,7 @@
 //! and what it does, done once per change of the query or the index, not
 //! every frame.
 
+use axcenity_locale::{tr, tr_args};
 use eframe::egui;
 
 use crate::theme::{self, icons, type_scale};
@@ -61,28 +62,28 @@ impl Category {
     /// Its chip's label.
     pub fn label(self) -> &'static str {
         match self {
-            Category::Command => "Commands",
-            Category::Tool => "Tools",
-            Category::Object => "Objects",
-            Category::Asset => "Assets",
-            Category::Script => "Scripts",
-            Category::Level => "Levels",
-            Category::Setting => "Settings",
-            Category::Property => "Properties",
+            Category::Command => tr("Commands"),
+            Category::Tool => tr("Tools"),
+            Category::Object => tr("Objects"),
+            Category::Asset => tr("Assets"),
+            Category::Script => tr("Scripts"),
+            Category::Level => tr("Levels"),
+            Category::Setting => tr("Settings"),
+            Category::Property => tr("Properties"),
         }
     }
 
     /// What a row of it says at the right in the All list.
     pub fn singular(self) -> &'static str {
         match self {
-            Category::Command => "Command",
-            Category::Tool => "Tool",
-            Category::Object => "Object",
-            Category::Asset => "Asset",
-            Category::Script => "Script",
-            Category::Level => "Level",
-            Category::Setting => "Setting",
-            Category::Property => "Property",
+            Category::Command => tr("Command"),
+            Category::Tool => tr("Tool"),
+            Category::Object => tr("Object"),
+            Category::Asset => tr("Asset"),
+            Category::Script => tr("Script"),
+            Category::Level => tr("Level"),
+            Category::Setting => tr("Setting"),
+            Category::Property => tr("Property"),
         }
     }
 
@@ -261,7 +262,7 @@ impl Palette {
         let palette = theme::palette(&ctx);
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, HEADER_BOX_HEIGHT), egui::Sense::click());
-        let hint = format!("Search ({shortcut})");
+        let hint = tr_args("Search ({shortcut})", &[("shortcut", &shortcut)]);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, &hint));
         self.anchor = Some((rect, theme::frame_number(&ctx)));
         let typing = self.docked();
@@ -512,9 +513,9 @@ impl Palette {
                     ui.set_width(width);
                     if anchor.is_none() {
                         let hint = if self.query.starts_with(COMMAND_PREFIX) {
-                            "Run a command or pick a tool"
+                            tr("Run a command or pick a tool")
                         } else {
-                            "Search commands, objects, assets, scripts and settings"
+                            tr("Search commands, objects, assets, scripts and settings")
                         };
                         let before = self.query.clone();
                         let field = ui.add(
@@ -529,9 +530,9 @@ impl Palette {
                         }
                     } else if self.query.starts_with(COMMAND_PREFIX) {
                         ui.label(
-                            egui::RichText::new(
+                            egui::RichText::new(tr(
                                 "Commands and tools. Backspace the > to search everything.",
-                            )
+                            ))
                             .size(type_scale::CAPTION)
                             .color(palette.text_weak),
                         );
@@ -542,7 +543,7 @@ impl Palette {
                     }
                     ui.separator();
                     if ranked.is_empty() {
-                        ui.weak("Nothing matches.");
+                        ui.weak(tr("Nothing matches."));
                     }
                     let mut highlighted = None;
                     egui::ScrollArea::vertical()
@@ -620,12 +621,14 @@ impl Palette {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
             let all = if self.scope.is_none() {
-                format!("All {total}")
+                tr_args("All {total}", &[("total", &total)])
             } else {
-                "All".to_owned()
+                tr("All").to_owned()
             };
             if crate::widgets::chip(ui, &all, self.scope.is_none())
-                .on_hover_text("Search every category (Tab and Shift+Tab step through these)")
+                .on_hover_text(tr(
+                    "Search every category (Tab and Shift+Tab step through these)",
+                ))
                 .clicked()
             {
                 self.scope = None;
