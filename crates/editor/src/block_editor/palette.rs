@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::{tr, tr_args};
 
 /// A block or reporter in the palette.
 #[derive(Clone, Debug)]
@@ -1301,7 +1302,7 @@ pub(super) fn search_text(
             words.extend(item_lua(item));
             // Its only words are the note itself.
             if matches!(**kind, BlockKind::Comment { .. }) {
-                words.push("comment note".to_owned());
+                words.push(tr("comment note").to_owned());
             }
             let mut kind = (**kind).clone();
             for section in sections(&mut kind, objects) {
@@ -1315,7 +1316,7 @@ pub(super) fn search_text(
             let mut expression = expression.clone();
             add_labels(&mut words, &reporter_parts(&mut expression, objects));
         }
-        PaletteItem::NewVariable => words.push("make a variable".to_owned()),
+        PaletteItem::NewVariable => words.push(tr("make a variable").to_owned()),
     }
     words.join(" ").to_lowercase()
 }
@@ -1372,7 +1373,7 @@ pub(super) fn lua_hint(
     }
     if let Some(lua) = lua {
         ui.label(
-            egui::RichText::new("It becomes this Lua:")
+            egui::RichText::new(tr("It becomes this Lua:"))
                 .size(theme::type_scale::SMALL)
                 .color(theme::palette(ui.ctx()).text_weak),
         );
@@ -1427,12 +1428,15 @@ pub(super) fn show_palette(
         .add(
             egui::TextEdit::singleline(&mut state.search)
                 .id(egui::Id::new(("block search", context.key)))
-                .hint_text(theme::with_icon(icons::MAGNIFYING_GLASS, "Search blocks"))
+                .hint_text(theme::with_icon(
+                    icons::MAGNIFYING_GLASS,
+                    tr("Search blocks"),
+                ))
                 .desired_width(f32::INFINITY),
         )
-        .on_hover_text(
+        .on_hover_text(tr(
             "Finds blocks by their words or the Lua they become, such as \"sound\" or \"Destroy\"",
-        );
+        ));
     if search_box.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         state.search.clear();
     }
@@ -1538,7 +1542,7 @@ pub(super) fn show_palette(
                                     let resp = ui.vertical(|ui| {
                                         let edit = ui.add(
                                             egui::TextEdit::singleline(name)
-                                                .hint_text("Variable name")
+                                                .hint_text(tr("Variable name"))
                                                 .desired_width(150.0),
                                         );
                                         let just_opened =
@@ -1549,7 +1553,7 @@ pub(super) fn show_palette(
                                         let mut enter = (edit.lost_focus() || edit.has_focus())
                                             && ui.input(|i| i.key_pressed(egui::Key::Enter));
                                         let init_edit = ui.horizontal(|ui| {
-                                            ui.label("Initial:");
+                                            ui.label(tr("Initial:"));
                                             ui.add(
                                                 egui::TextEdit::singleline(
                                                     &mut state.new_variable_initial,
@@ -1568,13 +1572,13 @@ pub(super) fn show_palette(
                                             .horizontal(|ui| {
                                                 ui.checkbox(
                                                     &mut state.new_variable_global,
-                                                    "Global / Shared",
+                                                    tr("Global / Shared"),
                                                 )
                                                 .on_hover_text(
-                                                    "Checked: shared across scripts (_G). \
-                                                     Unchecked: local to this script.",
+                                                    tr("Checked: shared across scripts (_G). \
+                                                     Unchecked: local to this script."),
                                                 );
-                                                ui.button("OK")
+                                                ui.button(tr("OK"))
                                             })
                                             .inner;
                                         (just_opened, enter, ok.clicked())
@@ -1599,10 +1603,10 @@ pub(super) fn show_palette(
                                         new_variable = None;
                                     }
                                 } else if ui
-                                    .button("Make a Variable")
+                                    .button(tr("Make a Variable"))
                                     .on_hover_text(
-                                        "Names a value the whole script can read and change, \
-                                         such as a score. Its blocks appear below.",
+                                        tr("Names a value the whole script can read and change, \
+                                         such as a score. Its blocks appear below."),
                                     )
                                     .clicked()
                                 {
@@ -1638,18 +1642,18 @@ pub(super) fn show_palette(
                                         .find(|d| d.name == var_name)
                                         .map_or((false, false), |d| (d.global, d.watched));
                                     let prev = (global, watched);
-                                    let scope_label = if global { "Global" } else { "Local" };
+                                    let scope_label = if global { tr("Global") } else { tr("Local") };
                                     if ui
                                         .small_button(scope_label)
                                         .on_hover_text(
-                                            "Toggle variable scope: Local (this script) vs Global (_G shared)",
+                                            tr("Toggle variable scope: Local (this script) vs Global (_G shared)"),
                                         )
                                         .clicked()
                                     {
                                         global = !global;
                                     }
                                     ui.checkbox(&mut watched, "")
-                                        .on_hover_text("Watch live value in Play HUD");
+                                        .on_hover_text(tr("Watch live value in Play HUD"));
                                     if (global, watched) != prev {
                                         if let Some(def) = script
                                             .variables
@@ -1678,8 +1682,9 @@ pub(super) fn show_palette(
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.add_space(12.0);
-                    ui.weak(format!(
-                        "No blocks match \"{search}\". Try another word, or a word from the Lua."
+                    ui.weak(tr_args(
+                        "No blocks match \"{search}\". Try another word, or a word from the Lua.",
+                        &[("search", &search)],
                     ));
                 });
             }
@@ -1725,17 +1730,17 @@ fn luau_heading(ui: &mut egui::Ui, category: Category, state: &State, searching:
         let response = ui
             .add(
                 egui::Button::new(
-                    egui::RichText::new(format!("{arrow} Lua blocks"))
+                    egui::RichText::new(format!("{arrow} {}", tr("Lua blocks")))
                         .size(theme::type_scale::SMALL),
                 )
                 .frame(false),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Blocks for Lua itself: local, while, for, a function, a :Connect. \
                  They write exactly the Lua they say. The blocks above do the common \
                  things more simply; these are for scripts switched from Code, or \
                  when you know the Lua you want.",
-            );
+            ));
         // While searching they're shown anyway.
         response.clicked() && !searching
     })
@@ -1777,7 +1782,7 @@ pub(super) fn palette_block(
         .on_hover_ui(|ui| {
             lua_hint(
                 ui,
-                "Drag it onto the canvas.",
+                tr("Drag it onto the canvas."),
                 Some(axcenity_blocks::catalogue::block_info(&kind)),
                 block_lua(&kind),
             )
@@ -1832,7 +1837,7 @@ pub(super) fn palette_reporter(
         .on_hover_ui(|ui| {
             lua_hint(
                 ui,
-                "Drag it into a slot of the same shape.",
+                tr("Drag it into a slot of the same shape."),
                 Some(axcenity_blocks::catalogue::expression_info(&expression)),
                 axcenity_blocks::expression_lua(&expression, true).ok(),
             )
