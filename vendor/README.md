@@ -77,7 +77,7 @@ heavy project, with and without `AXCENITY_FRAME_CALLBACKS=on`
 
 The release as published on crates.io (`.cargo_vcs_info.json` names its
 upstream commit; its `examples` folder, which the build doesn't use, left
-out), with one change:
+out), with two changes:
 
 - `src/dx12/disk_shader_cache.rs` (new) and `src/dx12/device.rs`
   `load_shader`: DXC's compiled shaders are kept on disk between launches.
@@ -93,6 +93,12 @@ out), with one change:
   kept until a folder is set with `wgpu::hal::dx12::set_shader_cache_folder`,
   which `render::adapters::instance` does on Windows (the pipeline cache's
   folder, `Pipelines\DXIL`; `AXCENITY_PIPELINE_CACHE=off` turns it off).
+- `src/vulkan/device.rs` `create_render_pipeline`, `create_compute_pipeline`:
+  a debug-level log line before and after each `vkCreate*Pipelines`, with
+  the pipeline's label and how long the driver took
+  (`RUST_LOG=wgpu_hal::vulkan=debug`). A phone's driver stalled for 16 s in
+  one and lost the device, and wgpu names pipelines only by ID; with these
+  the stalling one and the slow ones show (2026-12-22).
 
 ### Upgrading wgpu
 
