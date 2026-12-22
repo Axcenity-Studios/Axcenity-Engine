@@ -2916,7 +2916,7 @@ fn fit_with(
         center: center.to_array(),
         primitives: {
             let mut primitives = match simplify {
-                Some(in_project) => lod::attach(primitives, in_project),
+                Some(in_project) => lod::attach_leaving(primitives, in_project, clusters::on()),
                 None => primitives,
             };
             vertex_order::order(&mut primitives);

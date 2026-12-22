@@ -1132,6 +1132,7 @@ impl ScenePipeline {
         // Water's copy of the solid scene exists only while it's used.
         let water_mode = water::WaterMode::of(list, &self.graphics);
         frame_uniform.reflection_probes[1..3].copy_from_slice(&water_mode.flags());
+        frame_uniform.reflection_probes[3] = water::WaterMode::level(list).to_bits();
         let copy_size = water_mode.copies().then_some(self.frame_targets.size);
         if self
             .water
@@ -1648,13 +1649,17 @@ impl ScenePipeline {
             // scene goes up too.
             uses.add_stand_ins(&draws, &groups, self.frame);
         }
-        if virtual_geometry {
-            // A clustered item drawn at a simpler copy is drawn with its
-            // full mesh's clusters.
-            super::virtual_geometry::add_full_meshes(&mut uses, &draws);
-        }
+        // A clustered item is drawn with its mesh's page's clusters, or its
+        // full mesh's once a cut wants finer ones (VG5).
+        let cluster_pages = if virtual_geometry {
+            self.virtual_geometry
+                .add_meshes(&mut uses, &draws, self.frame)
+        } else {
+            Vec::new()
+        };
         cpu.lap(CpuSection::Materials);
         self.upload_new(list, &draws, &uses);
+        self.upload_cluster_pages(&cluster_pages);
         cpu.lap(CpuSection::Uploads);
         // What the camera can see, or the frozen view's while it's set.
         let camera_view = Frustum::of(match &self.frozen_view {
@@ -1730,12 +1735,21 @@ impl ScenePipeline {
                 extent: frame_uniform.cascade_texels[cascades - 1] * size.size as f32,
                 uploaded: &uploaded,
             });
+        // Casters with clusters cast a cut of them (VG4) where the
+        // camera draws clusters: from their full mesh or its page.
+        let virtual_meshes = &self.virtual_geometry;
+        let clustered = |mesh: MeshKey| {
+            virtual_meshes.resident_mesh(mesh, |key| gpu_mesh_in(meshes, custom_meshes, key))
+        };
         let mut view_casters = casters_in_views(
             &casters,
             &shadow_view_list,
             self.cut_out_cascades,
             windy,
-            by_map_size,
+            (
+                by_map_size,
+                virtual_geometry.then_some(&clustered as lighting::ClusteredMesh<'_>),
+            ),
         );
         cpu.lap(CpuSection::Casters);
         // Water reflecting the screen traces rays too, with the GPU (LE5).
@@ -2204,6 +2218,36 @@ impl ScenePipeline {
                         gpu_mesh_in(meshes, custom_meshes, key)
                     });
             }
+            // Each shadow view's casters with clusters, cut by their size
+            // in its map (VG4): the sun's cascades, then the spot lights',
+            // then each point light's faces, as `shadow_view_list` has them.
+            let lamp_maps = (quality.spot_map(), quality.point_map());
+            let cascade_size = map_size.map_or(0, |size| size.size);
+            let matrices = frame_uniform.cascades[..cascades]
+                .iter()
+                .map(|matrix| (glam::Mat4::from_cols_array_2d(matrix), cascade_size))
+                .chain(
+                    planned_lights
+                        .spot_shadows
+                        .iter()
+                        .map(|spot| (spot.view_proj, lamp_maps.0.map_or(0, |size| size.size))),
+                )
+                .chain(planned_lights.point_shadows.iter().flat_map(|point| {
+                    let size = lamp_maps.1.map_or(0, |size| size.size);
+                    point.faces.map(|face| (face, size))
+                }));
+            let shadow_cuts: Vec<_> = shadow_view_list
+                .iter()
+                .zip(matrices)
+                .map(|(view, (matrix, size))| {
+                    (view, super::virtual_geometry::shadow_cut_view(matrix, size))
+                })
+                .collect();
+            self.virtual_geometry.plan_shadows(
+                &shadow_cuts,
+                (&view_casters, &casters_by_view),
+                |key| gpu_mesh_in(meshes, custom_meshes, key),
+            );
             self.virtual_geometry.upload(&self.device, &self.queue);
             cpu.lap(CpuSection::Clusters);
         }
@@ -2512,13 +2556,29 @@ impl ScenePipeline {
                     pass.set_bind_group(2, self.skin_group(mesh), &[]);
                     pass.set_vertex_buffer(0, mesh.vertices.slice(..));
                     pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
-                    count(mesh, instances, None);
+                    // A whole caster with clusters is its cut for this view.
+                    let clusters = cut_out
+                        .is_none()
+                        .then(|| self.virtual_geometry.shadow_draws(instances.start))
+                        .flatten();
+                    count(mesh, instances, clusters);
                     shadow_casters_drawn += instances.end - instances.start;
                     view_casters += instances.end - instances.start;
-                    view_triangles += u64::from(mesh.index_count / 3)
-                        * u64::from(instances.end - instances.start);
+                    view_triangles += clusters.map_or(
+                        u64::from(mesh.index_count / 3)
+                            * u64::from(instances.end - instances.start),
+                        |drawn| drawn.triangles,
+                    );
                     view_draws += 1;
-                    pass.draw_indexed(0..mesh.index_count, 0, instances.clone());
+                    self.virtual_geometry.draw_with(
+                        &mut pass,
+                        mesh,
+                        (
+                            clusters.map(|drawn| drawn.args.clone()),
+                            instances.clone(),
+                            mesh.index_count,
+                        ),
+                    );
                 }
             }
             if index < SHADOW_CASCADES {
@@ -2959,7 +3019,10 @@ impl ScenePipeline {
                 (&targets.hdr_view, &targets.depth_view),
                 water::CopyView {
                     inv_view_proj: frame_uniform.inv_view_proj,
-                    camera_position: frame_uniform.camera_position,
+                    camera_position: {
+                        let [x, y, z, _] = frame_uniform.camera_position;
+                        [x, y, z, f32::from_bits(frame_uniform.reflection_probes[3])]
+                    },
                 },
             );
             let mut pass = begin_scene_pass(&mut encoder, targets, (true, true), keeps_depth);
@@ -3856,6 +3919,8 @@ impl ScenePipeline {
             cluster_items: self.virtual_geometry.counts.items,
             clusters_drawn: self.virtual_geometry.counts.clusters,
             cluster_draws: self.virtual_geometry.counts.draws,
+            shadow_clusters_drawn: self.virtual_geometry.counts.shadow_clusters,
+            cluster_page_items: self.virtual_geometry.counts.page_items,
             surface_shaders,
             broken_shaders,
             gpu_particles: self.gpu_particles.as_ref().map_or(0, |p| p.count()),
@@ -4101,6 +4166,34 @@ impl ScenePipeline {
     /// that the rest were drawn this frame. Textures are fitted to the
     /// texture budget before the materials using them are bound.
     /// `uses` says what `draws` use.
+    /// Puts clustered meshes' pages (VG5) on the GPU, as `upload_new` does
+    /// the draws' meshes: through the background uploads where there are
+    /// some.
+    fn upload_cluster_pages(&mut self, pages: &[Arc<dyn crate::MeshSource>]) {
+        let frame = self.frame;
+        for source in pages {
+            match self.custom_meshes.entry(source.key()) {
+                Entry::Occupied(mut cached) => cached.get_mut().last_drawn = frame,
+                Entry::Vacant(slot) => {
+                    if let Some(uploader) = &mut self.uploader {
+                        uploader.mesh(source);
+                        continue;
+                    }
+                    slot.insert(Cached {
+                        gpu: upload_custom_mesh_with(
+                            &self.device,
+                            &self.mesh_bytes,
+                            &self.skinning,
+                            source.as_ref(),
+                            false,
+                        ),
+                        last_drawn: frame,
+                    });
+                }
+            }
+        }
+    }
+
     pub(super) fn upload_new(&mut self, list: &DrawList, draws: &[Draw], uses: &FrameUses) {
         let frame = self.frame;
         let arrived = self.finish_background_uploads();

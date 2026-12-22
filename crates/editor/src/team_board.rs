@@ -5,6 +5,7 @@
 //! `app/team_board.rs` carries out (it writes the item's file, which a
 //! Collaborate session and the project's repository then share).
 
+use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_teamwork::{
     Board, Date, Filter, Item, Kind, Link, Priority, Severity, Status, Whose, board,
     item::same_person, time,
@@ -13,6 +14,38 @@ use eframe::egui::{self, RichText, vec2};
 
 use crate::theme::{self, icons};
 use crate::widgets;
+
+/// The board's names from `axcenity-teamwork`, which has no translations
+/// of its own: listed here so the catalogs carry them, and drawn with `tr`.
+#[allow(dead_code)]
+const TEAMWORK_NAMES: [&str; 26] = [
+    tr_key("Task"),
+    tr_key("Bug"),
+    tr_key("Goal"),
+    tr_key("Urgent"),
+    tr_key("High"),
+    tr_key("Normal"),
+    tr_key("Low"),
+    tr_key("Blocker"),
+    tr_key("Major"),
+    tr_key("Minor"),
+    tr_key("Trivial"),
+    tr_key("To do"),
+    tr_key("In progress"),
+    tr_key("In review"),
+    tr_key("Done"),
+    tr_key("Won't do"),
+    tr_key("Open"),
+    tr_key("Fix in review"),
+    tr_key("Fixed"),
+    tr_key("Won't fix"),
+    tr_key("Planned"),
+    tr_key("Under way"),
+    tr_key("Wrapping up"),
+    tr_key("Reached"),
+    tr_key("Dropped"),
+    tr_key("Checklist"),
+];
 
 /// What the panel asked the app to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -274,8 +307,10 @@ impl BoardPanel {
             widgets::empty_state(
                 ui,
                 icons::KANBAN,
-                "No tasks yet",
-                "Type a task above and press Enter. Everyone in the project sees it, in a Collaborate session and through the project's repository.",
+                tr("No tasks yet"),
+                tr(
+                    "Type a task above and press Enter. Everyone in the project sees it, in a Collaborate session and through the project's repository.",
+                ),
                 None,
             );
             return actions;
@@ -293,7 +328,7 @@ impl BoardPanel {
         }
         if items.is_empty() {
             ui.add_space(theme::space::S);
-            ui.label(RichText::new("Nothing matches the filter.").color(palette.text_weak));
+            ui.label(RichText::new(tr("Nothing matches the filter.")).color(palette.text_weak));
             return actions;
         }
         // Columns need room; a narrow panel shows the list.
@@ -314,7 +349,7 @@ impl BoardPanel {
                     RichText::new(kind_icon(self.new_kind)).color(palette.text_secondary),
                     |ui| {
                         for kind in Kind::ALL {
-                            let text = theme::with_icon(kind_icon(kind), kind.name());
+                            let text = theme::with_icon(kind_icon(kind), tr(kind.name()));
                             if ui.selectable_label(self.new_kind == kind, text).clicked() {
                                 self.new_kind = kind;
                                 ui.close();
@@ -323,10 +358,14 @@ impl BoardPanel {
                     },
                 )
                 .response
-                .on_hover_text("What to add: a task, a bug or a goal");
+                .on_hover_text(tr("What to add: a task, a bug or a goal"));
             });
             let width = (ui.available_width() - 34.0).max(60.0);
-            let hint = format!("New {}…", self.new_kind.name().to_lowercase());
+            let hint = match self.new_kind {
+                Kind::Task => tr("New task…"),
+                Kind::Bug => tr("New bug…"),
+                Kind::Goal => tr("New goal…"),
+            };
             let response = ui.add_enabled(
                 !cx.read_only,
                 egui::TextEdit::singleline(&mut self.new_title)
@@ -336,7 +375,7 @@ impl BoardPanel {
             let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let add = ui
                 .add_enabled_ui(!cx.read_only && !self.new_title.trim().is_empty(), |ui| {
-                    widgets::icon_button(ui, icons::PLUS, "Add the task", false)
+                    widgets::icon_button(ui, icons::PLUS, tr("Add the task"), false)
                 })
                 .inner
                 .clicked();
@@ -358,7 +397,7 @@ impl BoardPanel {
             if ui
                 .small_button(theme::with_icon(
                     icons::WARNING_CIRCLE,
-                    "Report the last error",
+                    tr("Report the last error"),
                 ))
                 .on_hover_text(first)
                 .clicked()
@@ -368,10 +407,10 @@ impl BoardPanel {
         }
         crate::responsive::toolbar(ui, |ui| {
             let views = [
-                (View::List, icons::ROWS, "List"),
-                (View::Columns, icons::KANBAN, "Board"),
-                (View::Goals, icons::FLAG_CHECKERED, "Goals"),
-                (View::MyWork, icons::USER_FOCUS, "My work"),
+                (View::List, icons::ROWS, tr("List")),
+                (View::Columns, icons::KANBAN, tr("Board")),
+                (View::Goals, icons::FLAG_CHECKERED, tr("Goals")),
+                (View::MyWork, icons::USER_FOCUS, tr("My work")),
             ];
             let names = views.map(|(_, _, name)| name);
             // A narrow panel shows the views' icons alone.
@@ -384,7 +423,7 @@ impl BoardPanel {
             if widgets::icon_button(
                 ui,
                 icons::USERS,
-                "People: everything each person changed",
+                tr("People: everything each person changed"),
                 self.people,
             )
             .clicked()
@@ -397,9 +436,9 @@ impl BoardPanel {
         crate::responsive::toolbar(ui, |ui| {
             let mine = Whose::Person(cx.me.to_owned());
             let choices = [
-                (Whose::Everyone, "Everyone".to_owned()),
-                (mine, "Mine".to_owned()),
-                (Whose::Unassigned, "Unassigned".to_owned()),
+                (Whose::Everyone, tr("Everyone").to_owned()),
+                (mine, tr("Mine").to_owned()),
+                (Whose::Unassigned, tr("Unassigned").to_owned()),
             ];
             for (whose, label) in choices {
                 if widgets::chip(ui, &label, self.filter.whose == whose).clicked() {
@@ -410,7 +449,7 @@ impl BoardPanel {
                 Whose::Person(p) if !same_person(p, cx.me) => Some(p.clone()),
                 _ => None,
             };
-            let label = someone.as_deref().unwrap_or("Person");
+            let label = someone.as_deref().unwrap_or(tr("Person"));
             ui.menu_button(
                 RichText::new(format!("{label} {}", icons::CARET_DOWN)).color(palette.text_weak),
                 |ui| {
@@ -424,12 +463,16 @@ impl BoardPanel {
             );
             let labels = cx.board.labels();
             if !labels.is_empty() || self.filter.label.is_some() {
-                let current = self.filter.label.clone().unwrap_or_else(|| "Label".into());
+                let current = self
+                    .filter
+                    .label
+                    .clone()
+                    .unwrap_or_else(|| tr("Label").into());
                 ui.menu_button(
                     RichText::new(format!("{current} {}", icons::CARET_DOWN))
                         .color(palette.text_weak),
                     |ui| {
-                        if ui.button("Any label").clicked() {
+                        if ui.button(tr("Any label")).clicked() {
                             self.filter.label = None;
                             ui.close();
                         }
@@ -450,15 +493,18 @@ impl BoardPanel {
                     self.filter.kinds = if on { Vec::new() } else { vec![kind] };
                 }
             }
-            ui.checkbox(&mut self.filter.finished, "Done");
+            ui.checkbox(&mut self.filter.finished, tr("Done"));
         });
         let today = Date::of(cx.now);
         let (open, late) = cx.board.open_for(cx.me, today);
         if open > 0 {
             let text = if late > 0 {
-                format!("{open} assigned to you, {late} overdue")
+                tr_args(
+                    "{open} assigned to you, {late} overdue",
+                    &[("open", &open), ("late", &late)],
+                )
             } else {
-                format!("{open} assigned to you")
+                tr_args("{open} assigned to you", &[("open", &open)])
             };
             let color = if late > 0 {
                 palette.error
@@ -470,9 +516,12 @@ impl BoardPanel {
         let (bugs, blockers) = cx.board.open_bugs();
         if bugs > 0 {
             let text = if blockers > 0 {
-                format!("{bugs} open bugs, {blockers} blocking")
+                tr_args(
+                    "{bugs} open bugs, {blockers} blocking",
+                    &[("bugs", &bugs), ("blockers", &blockers)],
+                )
             } else {
-                format!("{bugs} open bugs")
+                tr_args("{bugs} open bugs", &[("bugs", &bugs)])
             };
             let color = if blockers > 0 {
                 palette.error
@@ -509,7 +558,7 @@ impl BoardPanel {
                     ui.label(
                         RichText::new(icons::FLAG).color(priority_color(item.priority, &palette)),
                     )
-                    .on_hover_text(item.priority.name());
+                    .on_hover_text(tr(item.priority.name()));
                 }
                 let (done, total) = if item.kind == Kind::Goal {
                     let progress = cx.board.progress(&item.id, today);
@@ -527,11 +576,14 @@ impl BoardPanel {
                     self.status_button(ui, cx, item, actions);
                     match item.kind {
                         Kind::Bug => {
-                            ui.label(kind_mark(item, &palette))
-                                .on_hover_text(format!("Bug, {}", item.severity().name()));
+                            ui.label(kind_mark(item, &palette)).on_hover_text(tr_args(
+                                "Bug, {severity}",
+                                &[("severity", &tr(item.severity().name()))],
+                            ));
                         }
                         Kind::Goal => {
-                            ui.label(kind_mark(item, &palette)).on_hover_text("Goal");
+                            ui.label(kind_mark(item, &palette))
+                                .on_hover_text(tr("Goal"));
                         }
                         Kind::Task => {}
                     }
@@ -569,12 +621,12 @@ impl BoardPanel {
         let button = egui::Button::new(RichText::new(icon).color(color)).frame(false);
         let response = ui
             .add_enabled(!cx.read_only, button)
-            .on_hover_text(item.status.name(item.kind));
+            .on_hover_text(tr(item.status.name(item.kind)));
         egui::Popup::menu(&response).show(|ui| {
             for status in Status::ALL {
                 let (icon, color) = status_look(status, &palette);
                 let text =
-                    RichText::new(theme::with_icon(icon, status.name(item.kind))).color(color);
+                    RichText::new(theme::with_icon(icon, tr(status.name(item.kind)))).color(color);
                 if ui.selectable_label(item.status == status, text).clicked() {
                     let mut changed = item.clone();
                     changed.set_status(status, cx.me, cx.now);
@@ -607,7 +659,7 @@ impl BoardPanel {
                     ui.label(
                         RichText::new(format!(
                             "{icon}  {}  ·  {}",
-                            status.name(heading),
+                            tr(status.name(heading)),
                             group.len()
                         ))
                         .color(color)
@@ -662,7 +714,7 @@ impl BoardPanel {
                                 ui.label(
                                     RichText::new(format!(
                                         "{icon}  {}  ·  {}",
-                                        status.name(heading),
+                                        tr(status.name(heading)),
                                         in_column.len()
                                     ))
                                     .color(color)
@@ -777,7 +829,7 @@ impl BoardPanel {
             self.draft = Draft::of(item);
         }
         let mut open = true;
-        let title = format!("{} {}", item.kind.name(), item.short_id());
+        let title = format!("{} {}", tr(item.kind.name()), item.short_id());
         widgets::tool_window(kind_icon(item.kind), &title)
             .id(("board item", &id))
             .size(vec2(460.0, 560.0))
@@ -820,12 +872,12 @@ impl BoardPanel {
             }
             ui.add_space(theme::space::XS);
             crate::responsive::form(ui, "board item fields", |ui| {
-                ui.label("Kind");
+                ui.label(tr("Kind"));
                 egui::ComboBox::from_id_salt("board kind")
-                    .selected_text(theme::with_icon(kind_icon(item.kind), item.kind.name()))
+                    .selected_text(theme::with_icon(kind_icon(item.kind), tr(item.kind.name())))
                     .show_ui(ui, |ui| {
                         for kind in Kind::ALL {
-                            let text = theme::with_icon(kind_icon(kind), kind.name());
+                            let text = theme::with_icon(kind_icon(kind), tr(kind.name()));
                             if ui.selectable_label(item.kind == kind, text).clicked()
                                 && kind != item.kind
                             {
@@ -843,16 +895,19 @@ impl BoardPanel {
                 ui.end_row();
 
                 if item.kind == Kind::Bug {
-                    ui.label("Severity");
+                    ui.label(tr("Severity"));
                     egui::ComboBox::from_id_salt("board severity")
                         .selected_text(
-                            RichText::new(item.severity().name())
+                            RichText::new(tr(item.severity().name()))
                                 .color(severity_color(item.severity(), &palette)),
                         )
                         .show_ui(ui, |ui| {
                             for severity in Severity::ALL {
                                 if ui
-                                    .selectable_label(item.severity() == severity, severity.name())
+                                    .selectable_label(
+                                        item.severity() == severity,
+                                        tr(severity.name()),
+                                    )
                                     .clicked()
                                 {
                                     changed.set_severity(severity, me, now);
@@ -862,13 +917,13 @@ impl BoardPanel {
                     ui.end_row();
                 }
 
-                ui.label("Status");
+                ui.label(tr("Status"));
                 egui::ComboBox::from_id_salt("board status")
-                    .selected_text(item.status.name(item.kind))
+                    .selected_text(tr(item.status.name(item.kind)))
                     .show_ui(ui, |ui| {
                         for status in Status::ALL {
                             if ui
-                                .selectable_label(item.status == status, status.name(item.kind))
+                                .selectable_label(item.status == status, tr(status.name(item.kind)))
                                 .clicked()
                             {
                                 changed.set_status(status, me, now);
@@ -877,16 +932,16 @@ impl BoardPanel {
                     });
                 ui.end_row();
 
-                ui.label("Priority");
+                ui.label(tr("Priority"));
                 egui::ComboBox::from_id_salt("board priority")
                     .selected_text(
-                        RichText::new(item.priority.name())
+                        RichText::new(tr(item.priority.name()))
                             .color(priority_color(item.priority, &palette)),
                     )
                     .show_ui(ui, |ui| {
                         for priority in Priority::ALL {
                             if ui
-                                .selectable_label(item.priority == priority, priority.name())
+                                .selectable_label(item.priority == priority, tr(priority.name()))
                                 .clicked()
                             {
                                 changed.set_priority(priority, me, now);
@@ -895,19 +950,24 @@ impl BoardPanel {
                     });
                 ui.end_row();
 
-                ui.label("Assigned");
+                ui.label(tr("Assigned"));
                 ui.horizontal_wrapped(|ui| {
                     for person in &item.assignees {
                         avatar(ui, person);
                         ui.label(person);
-                        if widgets::icon_button(ui, icons::X, &format!("Unassign {person}"), false)
-                            .clicked()
+                        if widgets::icon_button(
+                            ui,
+                            icons::X,
+                            &tr_args("Unassign {person}", &[("person", &person)]),
+                            false,
+                        )
+                        .clicked()
                         {
                             changed.unassign(person, me, now);
                         }
                     }
                     ui.menu_button(
-                        RichText::new(theme::with_icon(icons::USER_PLUS, "Assign"))
+                        RichText::new(theme::with_icon(icons::USER_PLUS, tr("Assign")))
                             .color(palette.accent_text),
                         |ui| {
                             if !item.is_assigned(me) && ui.button(format!("Me ({me})")).clicked() {
@@ -927,12 +987,12 @@ impl BoardPanel {
                             ui.horizontal(|ui| {
                                 let response = ui.add(
                                     egui::TextEdit::singleline(&mut self.draft.person)
-                                        .hint_text("Someone else")
+                                        .hint_text(tr("Someone else"))
                                         .desired_width(120.0),
                                 );
                                 let enter = response.lost_focus()
                                     && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                if (ui.button("Add").clicked() || enter)
+                                if (ui.button(tr("Add")).clicked() || enter)
                                     && !self.draft.person.trim().is_empty()
                                 {
                                     changed.assign(
@@ -949,15 +1009,15 @@ impl BoardPanel {
                 ui.end_row();
 
                 if item.kind != Kind::Goal {
-                    ui.label("Goal");
+                    ui.label(tr("Goal"));
                     goal_picker(ui, cx, item, &mut changed);
                     ui.end_row();
                 }
 
                 ui.label(if item.kind == Kind::Goal {
-                    "Target"
+                    tr("Target")
                 } else {
-                    "Due"
+                    tr("Due")
                 });
                 ui.horizontal(|ui| {
                     let response = ui.add(
@@ -976,7 +1036,7 @@ impl BoardPanel {
                     }
                     if !self.draft.due.trim().is_empty() && Date::parse(&self.draft.due).is_none() {
                         ui.label(RichText::new(icons::WARNING).color(palette.warning))
-                            .on_hover_text("Type a date as YYYY-MM-DD");
+                            .on_hover_text(tr("Type a date as YYYY-MM-DD"));
                     }
                     for (label, days) in [("Today", 0), ("+1 week", 7)] {
                         if ui.small_button(label).clicked() {
@@ -988,10 +1048,10 @@ impl BoardPanel {
                 });
                 ui.end_row();
 
-                ui.label("Labels");
+                ui.label(tr("Labels"));
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut self.draft.labels)
-                        .hint_text("art, level 2")
+                        .hint_text(tr("art, level 2"))
                         .desired_width(f32::INFINITY),
                 );
                 if response.lost_focus() {
@@ -1011,14 +1071,14 @@ impl BoardPanel {
                 ui.end_row();
 
                 if item.kind == Kind::Bug {
-                    ui.label("Found in");
+                    ui.label(tr("Found in"));
                     ui.horizontal(|ui| {
                         let response = ui.add(
                             egui::TextEdit::singleline(&mut self.draft.found_in)
-                                .hint_text("Version and system")
+                                .hint_text(tr("Version and system"))
                                 .desired_width((ui.available_width() - 80.0).max(80.0)),
                         );
-                        let this = ui.small_button("This build").on_hover_text(cx.found_in);
+                        let this = ui.small_button(tr("This build")).on_hover_text(cx.found_in);
                         if this.clicked() {
                             self.draft.found_in = cx.found_in.to_owned();
                         }
@@ -1030,10 +1090,10 @@ impl BoardPanel {
                     });
                     ui.end_row();
 
-                    ui.label("Fixed in");
+                    ui.label(tr("Fixed in"));
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut self.draft.fixed_in)
-                            .hint_text("Checkpoint, commit or version")
+                            .hint_text(tr("Checkpoint, commit or version"))
                             .desired_width(f32::INFINITY),
                     );
                     if response.lost_focus() {
@@ -1047,13 +1107,13 @@ impl BoardPanel {
             if item.kind == Kind::Bug {
                 for (label, hint, field) in [
                     (
-                        "Steps to reproduce",
+                        tr("Steps to reproduce"),
                         "1. Press Play\n2. Walk into the door",
                         0,
                     ),
                     ("Expected", "What should happen", 1),
                     (
-                        "What happens",
+                        tr("What happens"),
                         "What happens instead (an error message, say)",
                         2,
                     ),
@@ -1086,10 +1146,10 @@ impl BoardPanel {
             }
 
             ui.add_space(theme::space::S);
-            widgets::section_label(ui, "Description");
+            widgets::section_label(ui, tr("Description"));
             let response = ui.add(
                 egui::TextEdit::multiline(&mut self.draft.description)
-                    .hint_text("What needs doing, and how to tell it's done")
+                    .hint_text(tr("What needs doing, and how to tell it's done"))
                     .desired_rows(3)
                     .desired_width(f32::INFINITY),
             );
@@ -1109,9 +1169,12 @@ impl BoardPanel {
             widgets::section_label(
                 ui,
                 &if total > 0 {
-                    format!("Checklist  {done}/{total}")
+                    tr_args(
+                        "Checklist  {done}/{total}",
+                        &[("done", &done), ("total", &total)],
+                    )
                 } else {
-                    "Checklist".to_owned()
+                    tr("Checklist").to_owned()
                 },
             );
             let mut remove = None;
@@ -1122,7 +1185,7 @@ impl BoardPanel {
                         changed.checklist[index].done = ticked;
                         changed.touch(me, now);
                     }
-                    if widgets::icon_button(ui, icons::X, "Remove", false).clicked() {
+                    if widgets::icon_button(ui, icons::X, tr("Remove"), false).clicked() {
                         remove = Some(index);
                     }
                 });
@@ -1134,11 +1197,12 @@ impl BoardPanel {
             ui.horizontal(|ui| {
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut self.draft.check)
-                        .hint_text("Add a step")
+                        .hint_text(tr("Add a step"))
                         .desired_width(ui.available_width() - 30.0),
                 );
                 let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if (widgets::icon_button(ui, icons::PLUS, "Add the step", false).clicked() || enter)
+                if (widgets::icon_button(ui, icons::PLUS, tr("Add the step"), false).clicked()
+                    || enter)
                     && !self.draft.check.trim().is_empty()
                 {
                     changed.add_check(&std::mem::take(&mut self.draft.check), me, now);
@@ -1149,7 +1213,7 @@ impl BoardPanel {
             });
 
             ui.add_space(theme::space::S);
-            widgets::section_label(ui, "Links");
+            widgets::section_label(ui, tr("Links"));
             let mut unlink = None;
             for (index, link) in item.links.iter().enumerate() {
                 ui.horizontal(|ui| {
@@ -1176,7 +1240,7 @@ impl BoardPanel {
                             },
                         });
                     }
-                    if widgets::icon_button(ui, icons::X, "Remove the link", false).clicked() {
+                    if widgets::icon_button(ui, icons::X, tr("Remove the link"), false).clicked() {
                         unlink = Some(index);
                     }
                 });
@@ -1188,14 +1252,20 @@ impl BoardPanel {
             ui.horizontal_wrapped(|ui| {
                 if let Some(path) = &cx.selected
                     && ui
-                        .small_button(theme::with_icon(icons::CUBE, &format!("Link {path}")))
+                        .small_button(theme::with_icon(
+                            icons::CUBE,
+                            &tr_args("Link {path}", &[("path", &path)]),
+                        ))
                         .clicked()
                 {
                     changed.add_link(Link::Instance(path.clone()), me, now);
                 }
                 if let Some(path) = &cx.script
                     && ui
-                        .small_button(theme::with_icon(icons::FILE_CODE, &format!("Link {path}")))
+                        .small_button(theme::with_icon(
+                            icons::FILE_CODE,
+                            &tr_args("Link {path}", &[("path", &path)]),
+                        ))
                         .clicked()
                 {
                     changed.add_link(
@@ -1209,7 +1279,7 @@ impl BoardPanel {
                 }
                 if cx.selected.is_none() && cx.script.is_none() {
                     ui.label(widgets::micro(
-                        "Select an object or open a script to link it here.",
+                        tr("Select an object or open a script to link it here."),
                         palette.text_muted,
                     ));
                 }
@@ -1217,7 +1287,10 @@ impl BoardPanel {
         });
 
         ui.add_space(theme::space::S);
-        widgets::section_label(ui, &format!("Comments  {}", item.comments.len()));
+        widgets::section_label(
+            ui,
+            &tr_args("Comments  {count}", &[("count", &item.comments.len())]),
+        );
         for comment in &item.comments {
             ui.horizontal(|ui| {
                 avatar(ui, &comment.author);
@@ -1237,7 +1310,7 @@ impl BoardPanel {
         ui.add_enabled_ui(!cx.read_only, |ui| {
             ui.add(
                 egui::TextEdit::multiline(&mut self.draft.comment)
-                    .hint_text("Write a comment")
+                    .hint_text(tr("Write a comment"))
                     .desired_rows(2)
                     .desired_width(f32::INFINITY),
             );
@@ -1247,7 +1320,7 @@ impl BoardPanel {
                     widgets::button(
                         widgets::Role::Secondary,
                         Some(icons::CHAT_CIRCLE),
-                        "Comment",
+                        tr("Comment"),
                         &palette,
                     ),
                 )
@@ -1259,7 +1332,7 @@ impl BoardPanel {
         });
 
         ui.add_space(theme::space::S);
-        widgets::section(icons::CLOCK_COUNTER_CLOCKWISE, "Activity")
+        widgets::section(icons::CLOCK_COUNTER_CLOCKWISE, tr("Activity"))
             .id_salt("board activity")
             .default_open(false)
             .show(ui, |ui| {
@@ -1289,12 +1362,12 @@ impl BoardPanel {
         if !cx.read_only {
             ui.horizontal(|ui| {
                 if self.draft.deleting {
-                    ui.label("Delete it for everyone?");
+                    ui.label(tr("Delete it for everyone?"));
                     if ui
                         .add(widgets::button(
                             widgets::Role::Danger,
                             Some(icons::TRASH),
-                            "Delete",
+                            tr("Delete"),
                             &palette,
                         ))
                         .clicked()
@@ -1302,14 +1375,14 @@ impl BoardPanel {
                         actions.push(BoardAction::Delete(item.id.clone()));
                         self.draft.deleting = false;
                     }
-                    if ui.button("Keep it").clicked() {
+                    if ui.button(tr("Keep it")).clicked() {
                         self.draft.deleting = false;
                     }
                 } else if ui
                     .add(widgets::button(
                         widgets::Role::Ghost,
                         Some(icons::TRASH),
-                        "Delete…",
+                        tr("Delete…"),
                         &palette,
                     ))
                     .clicked()
@@ -1337,8 +1410,10 @@ impl BoardPanel {
             widgets::empty_state(
                 ui,
                 icons::FLAG_CHECKERED,
-                "No goals yet",
-                "Choose Goal in the menu beside the add field, give it a target date, then put tasks and bugs under it. Its progress is how many of them are finished.",
+                tr("No goals yet"),
+                tr(
+                    "Choose Goal in the menu beside the add field, give it a target date, then put tasks and bugs under it. Its progress is how many of them are finished.",
+                ),
                 None,
             );
             return;
@@ -1375,7 +1450,7 @@ impl BoardPanel {
                 if loose > 0 {
                     ui.add_space(theme::space::S);
                     ui.label(widgets::micro(
-                        &format!("{loose} open, in no goal"),
+                        &tr_args("{loose} open, in no goal", &[("loose", &loose)]),
                         palette.text_muted,
                     ));
                 }
@@ -1392,7 +1467,7 @@ impl BoardPanel {
             widgets::empty_state(
                 ui,
                 icons::USER_FOCUS,
-                "Nothing assigned to you",
+                tr("Nothing assigned to you"),
                 &format!(
                     "Tasks and bugs assigned to {} show here, soonest due first.",
                     cx.me
@@ -1407,7 +1482,7 @@ impl BoardPanel {
             Some(_) => 2,
             None => 3,
         };
-        let names = ["Overdue", "This week", "Later", "No date"];
+        let names = [tr("Overdue"), tr("This week"), tr("Later"), tr("No date")];
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
@@ -1447,13 +1522,13 @@ impl BoardPanel {
         let today = Date::of(cx.now);
         let progress = cx.board.progress(&goal.id, today);
         ui.add_space(theme::space::S);
-        widgets::section_label(ui, "Progress");
+        widgets::section_label(ui, tr("Progress"));
         progress_bar(ui, progress, goal, today, &palette);
         for item in cx.board.in_goal(&goal.id) {
             ui.horizontal(|ui| {
                 let (icon, color) = status_look(item.status, &palette);
                 ui.label(RichText::new(icon).color(color))
-                    .on_hover_text(item.status.name(item.kind));
+                    .on_hover_text(tr(item.status.name(item.kind)));
                 if item.kind == Kind::Bug {
                     ui.label(kind_mark(item, &palette));
                 }
@@ -1478,11 +1553,11 @@ impl BoardPanel {
         ui.horizontal(|ui| {
             let response = ui.add(
                 egui::TextEdit::singleline(&mut self.draft.goal_task)
-                    .hint_text("Add a task to this goal")
+                    .hint_text(tr("Add a task to this goal"))
                     .desired_width(ui.available_width() - 30.0),
             );
             let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (widgets::icon_button(ui, icons::PLUS, "Add the task", false).clicked() || enter)
+            if (widgets::icon_button(ui, icons::PLUS, tr("Add the task"), false).clicked() || enter)
                 && !self.draft.goal_task.trim().is_empty()
             {
                 actions.push(BoardAction::AddToGoal {
@@ -1501,14 +1576,14 @@ impl BoardPanel {
 fn goal_picker(ui: &mut egui::Ui, cx: &Context<'_>, item: &Item, changed: &mut Item) {
     let current = item.goal.as_deref().and_then(|id| cx.board.get(id));
     let text = current.map_or_else(
-        || "None".to_owned(),
+        || tr("None").to_owned(),
         |goal| theme::with_icon(icons::FLAG_CHECKERED, &goal.title),
     );
     egui::ComboBox::from_id_salt("board goal")
         .selected_text(text)
         .truncate()
         .show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_none(), "None").clicked() {
+            if ui.selectable_label(current.is_none(), tr("None")).clicked() {
                 changed.set_goal(None, cx.me, cx.now);
             }
             for goal in cx.board.goals() {
@@ -1533,12 +1608,18 @@ fn progress_bar(
     palette: &theme::Palette,
 ) {
     let mut text = if progress.total == 0 {
-        "Nothing in it yet".to_owned()
+        tr("Nothing in it yet").to_owned()
     } else {
-        format!("{} of {} done", progress.done, progress.total)
+        tr_args(
+            "{done} of {total} done",
+            &[("done", &progress.done), ("total", &progress.total)],
+        )
     };
     if progress.overdue > 0 {
-        text.push_str(&format!(" · {} overdue", progress.overdue));
+        text.push_str(&tr_args(
+            " · {count} overdue",
+            &[("count", &progress.overdue)],
+        ));
     }
     if let Some(due) = goal.due {
         text.push_str(&format!(" · {}", due.short(today.year)));

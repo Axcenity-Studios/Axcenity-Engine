@@ -10,7 +10,8 @@ use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
 use axcenity_core::Vector2;
 use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, StairShape, inner_point, smallest_round,
+    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, StairShape, inner_point,
+    smallest_round,
 };
 use axcenity_render::glam::Vec2;
 
@@ -279,6 +280,68 @@ impl EditorApp {
         self.select_from_viewport(Some(stair));
     }
 
+    /// A gable roof over `plan`'s walls, as one step. It's selected, so the
+    /// panel shows its shapes.
+    pub(super) fn add_plan_roof(&mut self, plan: InstanceId) {
+        if self.playing() {
+            return;
+        }
+        let name = tree::unique_name(&self.world, plan, "Roof");
+        let roof = self.new_plan_item(ClassName::PlanRoof, &name, Vec::new());
+        self.place_in_plan(plan, vec![roof], format!("Add {name}"));
+        self.select_from_viewport(Some(roof));
+    }
+
+    /// Turns the room setting `key` (PaintWalls, Baseboard, Crown or
+    /// Ceiling) on or off for `rooms`, as one step.
+    pub(super) fn switch_rooms(
+        &mut self,
+        rooms: &[axcenity_procedural::floor_plan::Room],
+        key: &'static str,
+        on: bool,
+    ) {
+        let edits: Vec<(InstanceId, Vec<Edit>)> = rooms
+            .iter()
+            .map(|room| (room.id, vec![Edit::Property(key, Value::Bool(on))]))
+            .collect();
+        let Some(&(first, _)) = edits.first() else {
+            return;
+        };
+        let who = if edits.len() == 1 {
+            self.world
+                .get(first)
+                .map_or(String::new(), |i| i.name().to_owned())
+        } else {
+            format!("{} Rooms", edits.len())
+        };
+        let what = match key {
+            "PaintWalls" => "Wall Paint",
+            "Baseboard" => "Baseboards",
+            other => other,
+        };
+        let label = format!("{} {what} of {who}", if on { "Add" } else { "Remove" });
+        self.change_many(Field::Property(key), label, edits);
+        self.generate_frame();
+    }
+
+    /// Builds `roof` as `shape`, as one step.
+    pub(super) fn change_roof_shape(&mut self, roof: InstanceId, shape: RoofShape) {
+        let who = self
+            .world
+            .get(roof)
+            .map_or(String::new(), |i| i.name().to_owned());
+        let value = Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "PlanRoofShape".to_owned(),
+            item: shape.name().to_owned(),
+        });
+        self.change_many(
+            Field::Property("Shape"),
+            format!("Make {who} {}", shape.name()),
+            vec![(roof, vec![Edit::Property("Shape", value)])],
+        );
+        self.generate_frame();
+    }
+
     /// A level above `plan`: a FloorPlan inside it, standing on its walls
     /// (WallHeight and FloorThickness higher), with its settings and a
     /// copy of its walls, rooms and windows, as one step. It's selected,
@@ -453,6 +516,23 @@ impl EditorApp {
                     .collect()
             })
             .unwrap_or_default();
+        // The plan's roof, and whether it's selected.
+        let roof = Plan::of(&self.world, plan).and_then(|read| read.roofs.first().cloned());
+        let roof_selected = roof
+            .as_ref()
+            .is_some_and(|roof| self.selection.contains(&roof.id));
+        // The selected rooms, whose finish the panel switches.
+        let rooms: Vec<axcenity_procedural::floor_plan::Room> = Plan::of(&self.world, plan)
+            .map(|read| {
+                read.rooms
+                    .into_iter()
+                    .filter(|room| self.selection.contains(&room.id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut finish = None;
+        let mut roof_click = false;
+        let mut roof_shape = None;
         let mut change = None;
         let input = &mut self.viewport.plan;
         let mut top_view = false;
@@ -515,6 +595,18 @@ impl EditorApp {
                             {
                                 level_above = true;
                             }
+                            let (label, tip) = if roof.is_some() {
+                                ("Roof", "Select this plan's roof, to change its shape.")
+                            } else {
+                                ("Add Roof", "A roof over the outside of this plan's walls, whatever their shape. Pick flat, shed, gable or hip once it's selected.")
+                            };
+                            if ui
+                                .button(theme::with_icon(icons::HOUSE_LINE, label))
+                                .tip(tip)
+                                .clicked()
+                            {
+                                roof_click = true;
+                            }
                         });
                         if input.tool == PlanTool::Stairs {
                             ui.horizontal_wrapped(|ui| {
@@ -550,6 +642,45 @@ impl EditorApp {
                                     let on = std::ptr::eq(input.preset(kind), preset);
                                     if ui.selectable_label(on, preset.name).clicked() {
                                         input.pick_preset(kind, index);
+                                    }
+                                }
+                            });
+                        } else if input.tool == PlanTool::Select
+                            && roof_selected
+                            && let Some(roof) = &roof
+                        {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label("Roof");
+                                for shape in RoofShape::ALL {
+                                    let tip = match shape {
+                                        RoofShape::Flat => "One slab over the walls.",
+                                        RoofShape::Shed => "One slope, rising from the longest wall.",
+                                        RoofShape::Gable => "Slopes meeting at a ridge, with the short ends walled up.",
+                                        RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
+                                    };
+                                    if ui
+                                        .selectable_label(roof.shape == shape, shape.name())
+                                        .tip(tip)
+                                        .clicked()
+                                    {
+                                        roof_shape = Some(shape);
+                                    }
+                                }
+                            });
+                        } else if input.tool == PlanTool::Select && !rooms.is_empty() {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label("Room");
+                                let all = |on: fn(&axcenity_procedural::floor_plan::Room) -> bool| {
+                                    rooms.iter().all(on)
+                                };
+                                for (key, label, tip, on) in [
+                                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own colour.", all(|r| r.paint.is_some())),
+                                    ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
+                                    ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
+                                    ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),
+                                ] {
+                                    if ui.selectable_label(on, label).tip(tip).clicked() {
+                                        finish = Some((key, !on));
                                     }
                                 }
                             });
@@ -603,6 +734,24 @@ impl EditorApp {
         }
         if level_above {
             self.add_level_above(plan);
+        }
+        if roof_click {
+            match &roof {
+                Some(roof) => {
+                    self.viewport.plan.tool = PlanTool::Select;
+                    self.select_from_viewport(Some(roof.id));
+                }
+                None => {
+                    self.viewport.plan.tool = PlanTool::Select;
+                    self.add_plan_roof(plan);
+                }
+            }
+        }
+        if let Some((key, on)) = finish {
+            self.switch_rooms(&rooms, key, on);
+        }
+        if let (Some(shape), Some(roof)) = (roof_shape, &roof) {
+            self.change_roof_shape(roof.id, shape);
         }
     }
 

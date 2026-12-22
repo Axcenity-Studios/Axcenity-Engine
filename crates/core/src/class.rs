@@ -559,6 +559,10 @@ pub enum ClassName {
     /// floor of a FloorPlan inside this one (the level above). Made again
     /// whenever the plan changes and never saved.
     PlanStair,
+    /// Inside a FloorPlan: a roof over the outside of its walls, whatever
+    /// their shape: flat, shed, gable or hip, standing on the walls'
+    /// tops. Made again whenever the plan changes and never saved.
+    PlanRoof,
 }
 
 impl ClassName {
@@ -733,6 +737,7 @@ impl ClassName {
         ClassName::PlanOpening,
         ClassName::PlanRoom,
         ClassName::PlanStair,
+        ClassName::PlanRoof,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -893,6 +898,7 @@ impl ClassName {
             ClassName::PlanOpening => "PlanOpening",
             ClassName::PlanRoom => "PlanRoom",
             ClassName::PlanStair => "PlanStair",
+            ClassName::PlanRoof => "PlanRoof",
         }
     }
 
@@ -3460,6 +3466,14 @@ impl ClassName {
                 ("FloorColor", Value::Color3(Color3::new(0.6, 0.45, 0.32))),
                 ("Ceiling", Value::Bool(false)),
                 ("CeilingColor", Value::Color3(Color3::new(0.95, 0.95, 0.93))),
+                // Paint on the walls' faces round it (WallPaint), so each
+                // side of a wall can be its own colour.
+                ("PaintWalls", Value::Bool(false)),
+                ("WallPaint", Value::Color3(Color3::new(0.86, 0.82, 0.72))),
+                // Trims in the plan's TrimColor: along the walls' feet and
+                // under the ceiling.
+                ("Baseboard", Value::Bool(false)),
+                ("Crown", Value::Bool(false)),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -3478,6 +3492,16 @@ impl ClassName {
                 ("StepHeight", Value::Number(0.75)),
                 ("Material", Value::Material(Material::Wood)),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
+            ],
+            ClassName::PlanRoof => vec![
+                ("Shape", enum_item("PlanRoofShape", "Gable")),
+                // Degrees its slopes rise.
+                ("Pitch", Value::Number(30.0)),
+                // How far its eaves reach past the walls, in units.
+                ("Overhang", Value::Number(1.0)),
+                ("Thickness", Value::Number(0.5)),
+                ("Material", Value::Material(Material::Slate)),
+                ("Color", Value::Color3(Color3::new(0.32, 0.3, 0.32))),
             ],
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
@@ -4208,6 +4232,7 @@ impl ClassName {
             | ClassName::PlanOpening
             | ClassName::PlanRoom
             | ClassName::PlanStair
+            | ClassName::PlanRoof
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

@@ -8,6 +8,7 @@
 //! through them (`docs/project/sequences.md`, `docs/scripting/api-camera.md`).
 
 use super::*;
+use axcenity_locale::{tr, tr_args};
 
 /// A Camera the Scene view looks through.
 #[derive(Clone, Debug)]
@@ -64,30 +65,32 @@ pub(crate) enum CameraAction {
 /// `looking` says whether the Scene view looks through it now.
 pub(crate) fn camera_section(ui: &mut egui::Ui, looking: bool) -> Option<CameraAction> {
     let mut action = None;
-    crate::widgets::section(icons::VIDEO_CAMERA, "Camera view").show(ui, |ui| {
+    crate::widgets::section(icons::VIDEO_CAMERA, tr("Camera view")).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             if looking {
                 if ui
-                    .button(theme::with_icon(icons::X, "Stop looking through"))
-                    .on_hover_text("Leave the Scene view where it is, with its own lens")
+                    .button(theme::with_icon(icons::X, tr("Stop looking through")))
+                    .on_hover_text(tr("Leave the Scene view where it is, with its own lens"))
                     .clicked()
                 {
                     action = Some(CameraAction::StopLookingThrough);
                 }
             } else if ui
-                .button(theme::with_icon(icons::EYE, "Look through"))
-                .on_hover_text(
+                .button(theme::with_icon(icons::EYE, tr("Look through")))
+                .on_hover_text(tr(
                     "See the Scene view through this Camera, with its field of view. Fly the \
                      view (right mouse and WASD) to move the Camera with it, as one undo step \
                      each move.",
-                )
+                ))
                 .clicked()
             {
                 action = Some(CameraAction::LookThrough);
             }
             if ui
-                .button(theme::with_icon(icons::CROSSHAIR, "Move to view"))
-                .on_hover_text("Put the Camera where the Scene view is, looking the same way")
+                .button(theme::with_icon(icons::CROSSHAIR, tr("Move to view")))
+                .on_hover_text(tr(
+                    "Put the Camera where the Scene view is, looking the same way",
+                ))
                 .clicked()
             {
                 action = Some(CameraAction::MoveToView);
@@ -363,18 +366,20 @@ impl EditorApp {
             area(ctx, &mut |ui| {
                 ui.label(theme::with_icon(icons::VIDEO_CAMERA, &name));
                 if ui
-                    .small_button(theme::with_icon(icons::EYE, "Look through"))
-                    .on_hover_text(
+                    .small_button(theme::with_icon(icons::EYE, tr("Look through")))
+                    .on_hover_text(tr(
                         "See the Scene view through this Camera and adjust it from there; \
                          Confirm keeps the new placement, Cancel puts it back",
-                    )
+                    ))
                     .clicked()
                 {
                     action = Some(CameraAction::LookThrough);
                 }
                 if ui
-                    .small_button(theme::with_icon(icons::CROSSHAIR, "Move to view"))
-                    .on_hover_text("Put the Camera where the Scene view is, looking the same way")
+                    .small_button(theme::with_icon(icons::CROSSHAIR, tr("Move to view")))
+                    .on_hover_text(tr(
+                        "Put the Camera where the Scene view is, looking the same way",
+                    ))
                     .clicked()
                 {
                     action = Some(CameraAction::MoveToView);
@@ -395,10 +400,10 @@ impl EditorApp {
         area(ctx, &mut |ui| {
             ui.label(theme::with_icon(
                 icons::VIDEO_CAMERA,
-                &format!("Looking through {name}"),
+                &tr_args("Looking through {name}", &[("name", &name)]),
             ));
             ui.label(
-                egui::RichText::new("Right-drag to look, WASD to move")
+                egui::RichText::new(tr("Right-drag to look, WASD to move"))
                     .size(theme::type_scale::SMALL)
                     .color(palette.text_secondary),
             );
@@ -411,21 +416,26 @@ impl EditorApp {
                         .prefix("FOV ")
                         .suffix("°"),
                 )
-                .on_hover_text("The Camera's field of view, in degrees from top to bottom");
+                .on_hover_text(tr(
+                    "The Camera's field of view, in degrees from top to bottom",
+                ));
             if drag.changed() {
                 lens = Some(field_of_view);
             }
             seal = drag.drag_stopped() || drag.lost_focus();
             confirm = ui
-                .small_button(theme::with_icon(icons::CHECK, "Confirm"))
-                .on_hover_text("Keep the Camera where it is now (Enter)")
+                .small_button(theme::with_icon(icons::CHECK, tr("Confirm")))
+                .on_hover_text(tr("Keep the Camera where it is now (Enter)"))
                 .clicked();
             cancel = ui
-                .small_button(theme::with_icon(icons::ARROW_COUNTER_CLOCKWISE, "Cancel"))
-                .on_hover_text(
+                .small_button(theme::with_icon(
+                    icons::ARROW_COUNTER_CLOCKWISE,
+                    tr("Cancel"),
+                ))
+                .on_hover_text(tr(
                     "Put the Camera back where it was before you looked through it, and the \
                      view back where you were (Escape)",
-                )
+                ))
                 .clicked();
         });
         if let Some(degrees) = lens

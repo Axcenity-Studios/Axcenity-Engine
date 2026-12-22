@@ -8,6 +8,7 @@ use axcenity_collab::MemberId;
 use axcenity_collab::Role as MemberRole;
 use axcenity_collab::access::Invite;
 use axcenity_collab::identity::Identity;
+use axcenity_locale::{tr, tr_args};
 
 use super::team::TeamStatus;
 use super::*;
@@ -102,9 +103,9 @@ impl InviteLifetime {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            InviteLifetime::Day => "1 day",
-            InviteLifetime::Week => "7 days",
-            InviteLifetime::Month => "30 days",
+            InviteLifetime::Day => tr("1 day"),
+            InviteLifetime::Week => tr("7 days"),
+            InviteLifetime::Month => tr("30 days"),
         }
     }
 }
@@ -254,18 +255,20 @@ fn status_color(status: &TeamStatus, palette: &theme::Palette) -> egui::Color32 
 /// `status` in a few words.
 pub(crate) fn status_text(status: &TeamStatus) -> String {
     match status {
-        TeamStatus::Joining => "Joining…".to_owned(),
-        TeamStatus::Connected { waiting: 0 } => "Connected".to_owned(),
-        TeamStatus::Connected { waiting } => format!("Syncing {waiting}"),
-        TeamStatus::Reconnecting { waiting: 0, .. } => "Reconnecting…".to_owned(),
-        TeamStatus::Reconnecting { waiting, .. } => {
-            format!("Offline, {waiting} change(s) waiting")
-        }
-        TeamStatus::Refused(_) => "Not in the session".to_owned(),
-        TeamStatus::HostLeft { waiting: 0 } => "The host left (read-only)".to_owned(),
-        TeamStatus::HostLeft { waiting } => {
-            format!("The host left (read-only), {waiting} change(s) kept")
-        }
+        TeamStatus::Joining => tr("Joining…").to_owned(),
+        TeamStatus::Connected { waiting: 0 } => tr("Connected").to_owned(),
+        TeamStatus::Connected { waiting } => tr_args("Syncing {waiting}", &[("waiting", &waiting)]),
+        TeamStatus::Reconnecting { waiting: 0, .. } => tr("Reconnecting…").to_owned(),
+        TeamStatus::Reconnecting { waiting, .. } => tr_args(
+            "Offline, {waiting} change(s) waiting",
+            &[("waiting", &waiting)],
+        ),
+        TeamStatus::Refused(_) => tr("Not in the session").to_owned(),
+        TeamStatus::HostLeft { waiting: 0 } => tr("The host left (read-only)").to_owned(),
+        TeamStatus::HostLeft { waiting } => tr_args(
+            "The host left (read-only), {waiting} change(s) kept",
+            &[("waiting", &waiting)],
+        ),
     }
 }
 
@@ -305,19 +308,24 @@ impl EditorApp {
             .response
             .interact(egui::Sense::click());
         let names: Vec<&str> = here.iter().map(|c| c.profile.name.as_str()).collect();
-        let mut hover = format!(
-            "Collaborate: {}. Here: {}.",
-            status_text(&status),
-            if names.is_empty() {
-                "nobody yet".to_owned()
-            } else {
-                names.join(", ")
-            }
+        let mut hover = tr_args(
+            "Collaborate: {status}. Here: {here}.",
+            &[
+                ("status", &status_text(&status)),
+                (
+                    "here",
+                    &(if names.is_empty() {
+                        tr("nobody yet").to_owned()
+                    } else {
+                        names.join(", ")
+                    }),
+                ),
+            ],
         );
         match unread {
             0 => {}
             1 => hover.push_str(" 1 new chat message."),
-            n => hover.push_str(&format!(" {n} new chat messages.")),
+            n => hover.push_str(&tr_args(" {n} new chat messages.", &[("n", &n)])),
         }
         if response.on_hover_text(hover).clicked() {
             self.layout.open(Pane::TeamCreate);
@@ -351,22 +359,24 @@ impl EditorApp {
         if widgets::empty_state(
             ui,
             icons::USERS_THREE,
-            "Collaborate",
-            "Edit this project with others at the same time. Share it from this editor, \
+            tr("Collaborate"),
+            tr(
+                "Edit this project with others at the same time. Share it from this editor, \
              or join someone's session with their invite link.",
+            ),
             None,
         ) {
             action = Some(Action::Share);
         }
         ui.add_space(theme::space::M);
-        widgets::section(icons::SHARE_NETWORK, "Share this project").show(ui, |ui| {
+        widgets::section(icons::SHARE_NETWORK, tr("Share this project")).show(ui, |ui| {
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(
+                    egui::RichText::new(tr(
                         "Hosts a session from this editor and makes an invite link. With \
                          Tailscale set up, people anywhere can join with it; without, people \
                          on your network.",
-                    )
+                    ))
                     .color(palette.text_weak),
                 )
                 .wrap(),
@@ -374,44 +384,44 @@ impl EditorApp {
             let share = widgets::button(
                 widgets::Role::Primary,
                 Some(icons::SHARE_NETWORK),
-                "Start Collaborate Session",
+                tr("Start Collaborate Session"),
                 &palette,
             );
             if ui
                 .add_enabled(open && !self.playing(), share)
-                .on_disabled_hover_text("Open a project first, and stop Play.")
+                .on_disabled_hover_text(tr("Open a project first, and stop Play."))
                 .clicked()
             {
                 action = Some(Action::Share);
             }
         });
-        widgets::section(icons::SIGN_IN, "Join a session").show(ui, |ui| {
+        widgets::section(icons::SIGN_IN, tr("Join a session")).show(ui, |ui| {
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(
+                    egui::RichText::new(tr(
                         "Paste the invite link you were sent. The session's project opens \
                          here once its files arrive. If the host uses Tailscale, you need \
                          Tailscale running too (File > Set Up Collaborate…).",
-                    )
+                    ))
                     .color(palette.text_weak),
                 )
                 .wrap(),
             );
             ui.add(
                 egui::TextEdit::singleline(&mut self.team_panel.link)
-                    .hint_text("axcenity://collaborate/join?…")
+                    .hint_text(tr("axcenity://collaborate/join?…"))
                     .desired_width(f32::INFINITY),
             );
             let join = widgets::button(
                 widgets::Role::Secondary,
                 Some(icons::SIGN_IN),
-                "Join",
+                tr("Join"),
                 &palette,
             );
             let ready = open && !self.playing() && !self.team_panel.link.trim().is_empty();
             if ui
                 .add_enabled(ready, join)
-                .on_disabled_hover_text("Open your copy of the project and paste a link.")
+                .on_disabled_hover_text(tr("Open your copy of the project and paste a link."))
                 .clicked()
             {
                 action = Some(Action::Join);
@@ -444,18 +454,25 @@ impl EditorApp {
         let over_tailscale = axcenity_collab::tailscale::is_tailscale_host(team.address());
         let hidden = over_tailscale && !self.team_panel.show_address;
         let place = match (hosting, hidden) {
-            (true, true) => "Hosted by this editor over Tailscale".to_owned(),
-            (true, false) => format!("Hosted by this editor on {}", team.address()),
-            (false, true) => "Host: over Tailscale".to_owned(),
-            (false, false) => format!("Host: {}", team.address()),
+            (true, true) => tr("Hosted by this editor over Tailscale").to_owned(),
+            (true, false) => tr_args(
+                "Hosted by this editor on {address}",
+                &[("address", &team.address())],
+            ),
+            (false, true) => tr("Host: over Tailscale").to_owned(),
+            (false, false) => tr_args("Host: {address}", &[("address", &team.address())]),
         };
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(place).color(palette.text_weak));
             if over_tailscale {
-                let label = if hidden { "Show address" } else { "Hide" };
+                let label = if hidden {
+                    tr("Show address")
+                } else {
+                    tr("Hide")
+                };
                 if ui
                     .small_button(label)
-                    .on_hover_text("The Tailscale address names the computer")
+                    .on_hover_text(tr("The Tailscale address names the computer"))
                     .clicked()
                 {
                     self.team_panel.show_address = hidden;
@@ -465,12 +482,12 @@ impl EditorApp {
         // How others reach the host (C3): over Tailscale from anywhere, or
         // only on this network.
         let reach = match (&team.tailscale, hosting) {
-            (Some(note), _) => Some(format!("Tailscale: {note}.")),
+            (Some(note), _) => Some(tr_args("Tailscale: {note}.", &[("note", &note)])),
             (None, true) => {
-                Some("Tailscale isn't connected: invites work on this network only.".to_owned())
+                Some(tr("Tailscale isn't connected: invites work on this network only.").to_owned())
             }
             (None, false) if axcenity_collab::tailscale::is_tailscale_host(team.address()) => {
-                Some("Connected over Tailscale.".to_owned())
+                Some(tr("Connected over Tailscale.").to_owned())
             }
             (None, false) => None,
         };
@@ -481,8 +498,9 @@ impl EditorApp {
             TeamStatus::Reconnecting { why, .. } => {
                 ui.add(
                     egui::Label::new(
-                        egui::RichText::new(format!(
-                            "{why}. Keep working: your changes are sent once it's back."
+                        egui::RichText::new(tr_args(
+                            "{why}. Keep working: your changes are sent once it's back.",
+                            &[("why", &why)],
                         ))
                         .color(palette.text_weak),
                     )
@@ -494,15 +512,16 @@ impl EditorApp {
             }
             TeamStatus::HostLeft { waiting } => {
                 let kept = if *waiting > 0 {
-                    " Changes the host didn't get are kept and sent the next time you join."
+                    tr(" Changes the host didn't get are kept and sent the next time you join.")
                 } else {
                     ""
                 };
                 ui.add(
                     egui::Label::new(
-                        egui::RichText::new(format!(
+                        egui::RichText::new(tr_args(
                             "The host ended the session. This copy stays open, read-only.{kept} \
-                             Leave the session to work on it alone."
+                             Leave the session to work on it alone.",
+                            &[("kept", &kept)],
                         ))
                         .color(palette.text_weak),
                     )
@@ -527,26 +546,29 @@ impl EditorApp {
         {
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new(format!("{} Following {name}", icons::EYE))
-                        .color(palette.accent),
+                    egui::RichText::new(tr_args(
+                        "{icon} Following {name}",
+                        &[("icon", &(icons::EYE)), ("name", &name)],
+                    ))
+                    .color(palette.accent),
                 );
                 if ui
                     .add(widgets::button(
                         widgets::Role::Ghost,
                         None,
-                        "Stop",
+                        tr("Stop"),
                         &palette,
                     ))
-                    .on_hover_text("Or move the camera yourself.")
+                    .on_hover_text(tr("Or move the camera yourself."))
                     .clicked()
                 {
                     action = Some(Action::Follow(None));
                 }
             });
         }
-        widgets::section(icons::USERS_THREE, "Collaborators").show(ui, |ui| {
+        widgets::section(icons::USERS_THREE, tr("Collaborators")).show(ui, |ui| {
             if roster.is_empty() {
-                ui.label(egui::RichText::new("Waiting for the host…").color(palette.text_weak));
+                ui.label(egui::RichText::new(tr("Waiting for the host…")).color(palette.text_weak));
             }
             for c in &roster {
                 ui.horizontal(|ui| {
@@ -569,7 +591,7 @@ impl EditorApp {
                             if widgets::icon_button(
                                 ui,
                                 icons::USER_MINUS,
-                                "Remove from the project",
+                                tr("Remove from the project"),
                                 false,
                             )
                             .clicked()
@@ -581,8 +603,16 @@ impl EditorApp {
                                 .selected_text(format!("{role:?}"))
                                 .width(70.0)
                                 .show_ui(ui, |ui| {
-                                    ui.selectable_value(&mut role, MemberRole::Editor, "Editor");
-                                    ui.selectable_value(&mut role, MemberRole::Viewer, "Viewer");
+                                    ui.selectable_value(
+                                        &mut role,
+                                        MemberRole::Editor,
+                                        tr("Editor"),
+                                    );
+                                    ui.selectable_value(
+                                        &mut role,
+                                        MemberRole::Viewer,
+                                        tr("Viewer"),
+                                    );
                                 });
                             if role != c.role {
                                 action = Some(Action::SetRole(c.member, role));
@@ -594,14 +624,14 @@ impl EditorApp {
                             );
                         }
                         if !c.online {
-                            ui.label(widgets::micro("offline", palette.text_weak));
+                            ui.label(widgets::micro(tr("offline"), palette.text_weak));
                         }
                         if Some(c.member) != me && with_camera.contains(&c.member) {
                             let on = following == Some(c.member);
                             let hover = if on {
-                                "Stop following"
+                                tr("Stop following")
                             } else {
-                                "Follow their camera"
+                                tr("Follow their camera")
                             };
                             if widgets::icon_button(ui, icons::EYE, hover, on).clicked() {
                                 action = Some(Action::Follow((!on).then_some(c.member)));
@@ -637,20 +667,20 @@ impl EditorApp {
         // Invitations.
         if hosting {
             let invite = team.invite().map(str::to_owned);
-            widgets::section(icons::LINK, "Invite").show(ui, |ui| {
+            widgets::section(icons::LINK, tr("Invite")).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label("Role");
+                    ui.label(tr("Role"));
                     let role = &mut self.team_panel.invite_role;
-                    ui.selectable_value(role, InviteRole::Editor, "Editor");
-                    ui.selectable_value(role, InviteRole::Viewer, "Viewer");
+                    ui.selectable_value(role, InviteRole::Editor, tr("Editor"));
+                    ui.selectable_value(role, InviteRole::Viewer, tr("Viewer"));
                 });
                 if self.team_panel.invite_role == InviteRole::Viewer {
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(
+                            egui::RichText::new(tr(
                                 "A Viewer gets the whole project, scripts included: they can't \
                                  change it, but they can copy it.",
-                            )
+                            ))
                             .color(palette.text_weak),
                         )
                         .wrap(),
@@ -659,16 +689,16 @@ impl EditorApp {
                 let make = widgets::button(
                     widgets::Role::Secondary,
                     Some(icons::LINK),
-                    "Create invite link",
+                    tr("Create invite link"),
                     &palette,
                 );
                 if ui.add(make).clicked() {
                     action = Some(Action::Invite);
                 }
                 if let Some(link) = invite {
-                    let works = format!(
-                        "Works once, for {}:",
-                        self.team_panel.invite_lifetime.label()
+                    let works = tr_args(
+                        "Works once, for {lifetime}:",
+                        &[("lifetime", &self.team_panel.invite_lifetime.label())],
                     );
                     ui.add(
                         egui::Label::new(egui::RichText::new(works).color(palette.text_weak))
@@ -685,7 +715,7 @@ impl EditorApp {
                             .add(widgets::button(
                                 widgets::Role::Secondary,
                                 Some(icons::COPY),
-                                "Copy link",
+                                tr("Copy link"),
                                 &palette,
                             ))
                             .clicked()
@@ -696,7 +726,7 @@ impl EditorApp {
                             .add(widgets::button(
                                 widgets::Role::Ghost,
                                 None,
-                                "Revoke unused invites",
+                                tr("Revoke unused invites"),
                                 &palette,
                             ))
                             .clicked()
@@ -712,20 +742,27 @@ impl EditorApp {
         let leave = widgets::button(
             widgets::Role::Secondary,
             Some(icons::SIGN_OUT),
-            "Leave session",
+            tr("Leave session"),
             &palette,
         );
         let hover = if hosting {
-            "The session goes on with the next host when someone else can host; otherwise it \
-             ends. Your World stays as it is."
+            tr(
+                "The session goes on with the next host when someone else can host; otherwise it \
+             ends. Your World stays as it is.",
+            )
         } else {
-            "Your copy stays open here, no longer in step."
+            tr("Your copy stays open here, no longer in step.")
         };
         if hosting {
-            let end = widgets::button(widgets::Role::Danger, None, "End for everyone", &palette);
+            let end = widgets::button(
+                widgets::Role::Danger,
+                None,
+                tr("End for everyone"),
+                &palette,
+            );
             if ui
                 .add(end)
-                .on_hover_text("Disconnects everyone. Your World stays as it is.")
+                .on_hover_text(tr("Disconnects everyone. Your World stays as it is."))
                 .clicked()
             {
                 action = Some(Action::EndForEveryone);
@@ -813,19 +850,19 @@ impl EditorApp {
         let mut open = true;
         let mut close = false;
         let mut open_history = false;
-        widgets::tool_window(icons::CLOCK_COUNTER_CLOCKWISE, "Recovered Changes")
+        widgets::tool_window(icons::CLOCK_COUNTER_CLOCKWISE, tr("Recovered Changes"))
             .id("recovered changes")
             .show(ctx, &mut open, |ui| {
                 let palette = theme::palette(ui.ctx());
                 ui.set_max_width(360.0);
                 ui.add(
                     egui::Label::new(
-                        egui::RichText::new(
+                        egui::RichText::new(tr(
                             "These changes were made while you were offline (or before the \
                              editor or the host stopped) and couldn't be applied when they were \
                              sent again: someone changed or deleted what they edited. Make them \
                              again if you still want them.",
-                        )
+                        ))
                         .color(palette.text_weak),
                     )
                     .wrap(),
@@ -834,10 +871,10 @@ impl EditorApp {
                     ui.add_space(theme::space::XS);
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(format!(
+                            egui::RichText::new(tr_args(
                                 "Your copy from before they were sent is in Version History as \
-                                 “{}”: compare it with the session there.",
-                                super::team::OFFLINE_CHECKPOINT
+                                 “{checkpoint}”: compare it with the session there.",
+                                &[("checkpoint", &(super::team::OFFLINE_CHECKPOINT))],
                             ))
                             .color(palette.text_weak),
                         )
@@ -867,7 +904,7 @@ impl EditorApp {
                         .add(widgets::button(
                             widgets::Role::Secondary,
                             Some(icons::COPY),
-                            "Copy list",
+                            tr("Copy list"),
                             &palette,
                         ))
                         .clicked()
@@ -885,7 +922,7 @@ impl EditorApp {
                             .add(widgets::button(
                                 widgets::Role::Secondary,
                                 Some(icons::CLOCK_COUNTER_CLOCKWISE),
-                                "Version History…",
+                                tr("Version History…"),
                                 &palette,
                             ))
                             .clicked()
@@ -896,7 +933,7 @@ impl EditorApp {
                         .add(widgets::button(
                             widgets::Role::Primary,
                             None,
-                            "Done",
+                            tr("Done"),
                             &palette,
                         ))
                         .clicked()
@@ -919,14 +956,14 @@ impl EditorApp {
         use super::settings;
         settings::page_title(
             ui,
-            "Collaborate",
-            "How others see you in a session, the invites you make, and who gets in.",
+            tr("Collaborate"),
+            tr("How others see you in a session, the invites you make, and who gets in."),
         );
         let palette = theme::palette(ui.ctx());
         let weak = |ui: &mut egui::Ui, text: &str| {
             ui.add(egui::Label::new(egui::RichText::new(text).color(palette.text_weak)).wrap());
         };
-        settings::section(ui, "Your name and colour");
+        settings::section(ui, tr("Your name and colour"));
         let identity = self
             .team_panel
             .identity
@@ -938,10 +975,10 @@ impl EditorApp {
                 let mut color = identity.color;
                 ui.horizontal(|ui| {
                     super::color_palette::edit_srgb(ui, &mut color)
-                        .on_hover_text("Your colour: your selections and avatar show in it.");
+                        .on_hover_text(tr("Your colour: your selections and avatar show in it."));
                     ui.add(
                         egui::TextEdit::singleline(&mut name)
-                            .hint_text("Your name")
+                            .hint_text(tr("Your name"))
                             .char_limit(axcenity_collab::presence::TEXT_MOST)
                             .desired_width(220.0),
                     );
@@ -959,33 +996,33 @@ impl EditorApp {
                 }
                 weak(
                     ui,
-                    "Others see this from the next time you join or share a session.",
+                    tr("Others see this from the next time you join or share a session."),
                 );
                 ui.add_space(4.0);
                 ui.label(
-                    egui::RichText::new(format!(
-                        "Device key {}",
-                        identity.public_key().fingerprint().short()
+                    egui::RichText::new(tr_args(
+                        "Device key {key}",
+                        &[("key", &identity.public_key().fingerprint().short())],
                     ))
                     .monospace()
                     .color(palette.text_weak),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "This computer's key: the host knows you by it. It's kept in the editor's \
                      data folder, never in a project.",
-                );
+                ));
             }
         }
         ui.add_space(theme::space::M);
-        settings::section(ui, "New invites");
+        settings::section(ui, tr("New invites"));
         ui.horizontal(|ui| {
-            ui.label("Role");
+            ui.label(tr("Role"));
             let role = &mut self.team_panel.invite_role;
-            ui.selectable_value(role, InviteRole::Editor, "Editor");
-            ui.selectable_value(role, InviteRole::Viewer, "Viewer");
+            ui.selectable_value(role, InviteRole::Editor, tr("Editor"));
+            ui.selectable_value(role, InviteRole::Viewer, tr("Viewer"));
         });
         ui.horizontal(|ui| {
-            ui.label("Works for");
+            ui.label(tr("Works for"));
             let lifetime = &mut self.team_panel.invite_lifetime;
             for choice in [
                 InviteLifetime::Day,
@@ -997,21 +1034,23 @@ impl EditorApp {
         });
         weak(
             ui,
-            "Each link works once. Revoke unused ones from the Collaborate panel.",
+            tr("Each link works once. Revoke unused ones from the Collaborate panel."),
         );
         ui.add_space(theme::space::M);
-        settings::section(ui, "Hosting");
+        settings::section(ui, tr("Hosting"));
         let mut offer = !self.team_panel.no_host_offer;
         if ui
-            .checkbox(&mut offer, "Let others host from my computer")
+            .checkbox(&mut offer, tr("Let others host from my computer"))
             .changed()
         {
             self.set_host_offer(offer);
         }
         weak(
             ui,
-            "If a session's host leaves or is lost, it can go on from this computer (it \
+            tr(
+                "If a session's host leaves or is lost, it can go on from this computer (it \
              listens on port 47810). Off: this computer is never picked.",
+            ),
         );
         ui.add_space(theme::space::M);
         self.trust_settings(ui);
