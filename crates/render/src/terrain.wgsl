@@ -319,7 +319,7 @@ fn parallax_uv(
     let distance = length(to_camera);
     let reach = terrain.layers[index].variation.y
         * (1.0 - smoothstep(PARALLAX_FADE.x, PARALLAX_FADE.y, distance));
-    if reach <= 0.001 {
+    if PHONE || reach <= 0.001 {
         return uv;
     }
     let v = to_camera / max(distance, 1e-4);

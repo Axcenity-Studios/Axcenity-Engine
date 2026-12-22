@@ -5,6 +5,12 @@
 // their surfaces with `light_surface`.
 // Colors here are linear light, and can be brighter than 1 (stage 5 maps them down).
 
+// True in a phone's build (`renderer::gpu::for_this_device` turns it on):
+// phones' drivers can't compile the whole of this lighting, so parallax
+// and the weather lying on surfaces are left out there (a Pixel 10 Pro
+// XL's PowerVR driver lost its device compiling them, 2026-12-22).
+const PHONE: bool = false;
+
 struct Frame {
     view_proj: mat4x4<f32>,
     camera_position: vec4<f32>,
@@ -1770,7 +1776,7 @@ fn light_surface_low(
 const SNOW_GLOW: f32 = 0.12;
 const SNOW_GLOW_COLOR: vec3<f32> = vec3<f32>(0.45, 0.7, 1.0);
 fn snow_glow(snow: f32) -> vec3<f32> {
-    if snow <= 0.0 {
+    if PHONE || snow <= 0.0 {
         return vec3<f32>(0.0);
     }
     return snow * SNOW_GLOW * SNOW_GLOW_COLOR * SNOW_COLOR
@@ -3468,7 +3474,7 @@ fn weathered_lying(
     var out = Weathered(base_color, metalness, roughness, n, 0.0, 0.0);
     let wetness = frame.weather.x;
     let cover = frame.weather.y;
-    if wetness <= 0.0 && cover <= 0.0 {
+    if PHONE || (wetness <= 0.0 && cover <= 0.0) {
         return out;
     }
     let sample = weather_sample_as(world_position, ground, !crown);

@@ -244,7 +244,7 @@ pub(super) fn shader_module(
 ) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(source)),
+        source: wgpu::ShaderSource::Wgsl(for_this_device(source)),
     })
 }
 
@@ -266,6 +266,23 @@ const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE;
 #[cfg(not(feature = "debug-views"))]
 const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::empty();
 
+/// `lighting.wgsl`'s line saying whether it's built for a phone, and the
+/// line [`for_this_device`] puts in its place there.
+const NOT_A_PHONE: &str = "const PHONE: bool = false;";
+const A_PHONE: &str = "const PHONE: bool = true;";
+
+/// `source` as this build's GPU compiles it: on Android and iOS
+/// (`render_types::PHONE`) with `lighting.wgsl`'s `PHONE` true, which
+/// leaves out what phones' drivers can't compile (see there). A source
+/// without `lighting.wgsl` is unchanged.
+pub(super) fn for_this_device(source: &str) -> Cow<'_, str> {
+    if axcenity_render_types::PHONE && source.contains(NOT_A_PHONE) {
+        Cow::Owned(source.replacen(NOT_A_PHONE, A_PHONE, 1))
+    } else {
+        Cow::Borrowed(source)
+    }
+}
+
 /// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS.
 /// The scene's pipelines are eight builds of one big shader (each took
 /// about 65 s on lavapipe), and a phone's driver building them all at once
@@ -273,7 +290,7 @@ const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::empty();
 /// (PowerVR D-Series, 2026-12-22). One at a time keeps one compile's
 /// memory; the first start is slower, and the pipeline cache makes the
 /// next ones fast.
-pub(super) const ONE_AT_A_TIME: bool = cfg!(any(target_os = "android", target_os = "ios"));
+pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE;
 
 /// Runs each of `jobs` on a thread of its own and gives back their results
 /// in the same order. For GPU objects that take long to make, such as
@@ -1569,4 +1586,45 @@ fn half_size(width: u32, height: u32, rgba: &[u8]) -> (u32, u32, Cow<'static, [u
 /// (minimized windows report 0×0, and a GPU surface can't be zero-sized).
 pub(super) fn drawable_size(width: u32, height: u32) -> Option<(u32, u32)> {
     (width > 0 && height > 0).then_some((width, height))
+}
+
+#[cfg(test)]
+mod phone_tests {
+    use super::*;
+
+    /// The shaders as a phone builds them (`PHONE` true) still parse and
+    /// validate, although desktop tests only ever compile them with it off.
+    #[test]
+    fn the_phone_versions_of_the_lit_shaders_are_valid() {
+        use wgpu::naga;
+        for source in [
+            SCENE_SHADER,
+            GRASS_SHADER,
+            WATER_SHADER,
+            TRACED_WATER_SHADER,
+            TERRAIN_SHADER,
+        ] {
+            assert!(
+                source.contains(NOT_A_PHONE),
+                "every lit shader has lighting.wgsl"
+            );
+            let phone = source.replacen(NOT_A_PHONE, A_PHONE, 1);
+            let module = naga::front::wgsl::parse_str(&phone)
+                .unwrap_or_else(|err| panic!("{}", err.emit_to_string(&phone)));
+            naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::all(),
+            )
+            .validate(&module)
+            .unwrap_or_else(|err| panic!("{}", err.emit_to_string(&phone)));
+        }
+    }
+
+    #[test]
+    fn a_desktop_build_leaves_its_shaders_as_written() {
+        if !axcenity_render_types::PHONE {
+            assert!(matches!(for_this_device(SCENE_SHADER), Cow::Borrowed(_)));
+        }
+        assert!(matches!(for_this_device("fn f() {}"), Cow::Borrowed(_)));
+    }
 }

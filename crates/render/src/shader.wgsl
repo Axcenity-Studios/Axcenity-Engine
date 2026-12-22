@@ -937,7 +937,7 @@ fn with_parallax(in: VertexOut, facing: f32) -> VertexOut {
     var moved = in;
     // The uniform's values are the same for every pixel, so the
     // derivatives below are taken in uniform control flow.
-    if maps.shading.x != SHADING_STANDARD || maps.toon.y <= 0.0 {
+    if PHONE || maps.shading.x != SHADING_STANDARD || maps.toon.y <= 0.0 {
         return moved;
     }
     let dpx = dpdx(in.world_position);

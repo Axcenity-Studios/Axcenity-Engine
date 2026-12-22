@@ -4766,7 +4766,7 @@ fn scene_pipelines(
     let shader = match scene_shader_override() {
         Some(source) => device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
+            source: wgpu::ShaderSource::Wgsl(gpu::for_this_device(&source).into_owned().into()),
         }),
         None => shader_module(device, "scene", gpu::SCENE_SHADER),
     };
