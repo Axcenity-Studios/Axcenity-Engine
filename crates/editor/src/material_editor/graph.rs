@@ -10,6 +10,7 @@
 //! so a value being dragged doesn't compile the scene's pipelines again on
 //! every frame. A graph with errors keeps the shader it last made.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::BTreeMap;
 
 use axcenity_assets::{MaterialChain, MaterialFile, ParamValue};
@@ -44,7 +45,7 @@ impl GraphBuild {
             .map_err(|why| {
                 vec![GraphError {
                     node: None,
-                    message: format!("The graph can't be read: {why}"),
+                    message: tr_args("The graph can't be read: {why}", &[("why", &why)]),
                 }]
             })
             .and_then(|graph| crate::material_graph::compile(&graph))
@@ -55,7 +56,10 @@ impl GraphBuild {
                     Ok(()) => Ok(compiled),
                     Err(ShaderError { message, .. }) => Err(vec![GraphError {
                         node: None,
-                        message: format!("The graph made code that doesn't compile: {message}"),
+                        message: tr_args(
+                            "The graph made code that doesn't compile: {message}",
+                            &[("message", &message)],
+                        ),
                     }]),
                 }
             });
@@ -145,19 +149,24 @@ impl MaterialStudio {
         let palette = theme::palette(ui.ctx());
         let Some(value) = &file.graph else {
             ui.add_space(8.0);
-            ui.label("This material has no graph.");
+            ui.label(tr("This material has no graph."));
             ui.label(
-                egui::RichText::new(
+                egui::RichText::new(tr(
                     "A graph works out its surface from nodes (textures, noise, math and \
                      color), and makes its shader. It replaces any shader code it has.",
-                )
+                ))
                 .color(palette.text_secondary),
             );
             ui.add_space(4.0);
             responsive::toolbar(ui, |ui| {
                 let make = ui.add_enabled(
                     scene.editable,
-                    widgets::button(Role::Primary, Some(icons::GRAPH), "Make a graph", &palette),
+                    widgets::button(
+                        Role::Primary,
+                        Some(icons::GRAPH),
+                        tr("Make a graph"),
+                        &palette,
+                    ),
                 );
                 if make.clicked() {
                     let graph = graph_value(&starter_graph(file));
@@ -165,8 +174,8 @@ impl MaterialStudio {
                 }
                 if let Some(base) = file.base.as_deref().filter(|base| !base.is_empty())
                     && ui
-                        .button("Open its base")
-                        .on_hover_text("An instance's look, its graph's too, is its base's")
+                        .button(tr("Open its base"))
+                        .on_hover_text(tr("An instance's look, its graph's too, is its base's"))
                         .clicked()
                 {
                     actions.push(MaterialAction::Show(base.to_owned()));
@@ -185,18 +194,18 @@ impl MaterialStudio {
         responsive::toolbar(ui, |ui| {
             if on_nodes.is_empty() && on_graph.is_empty() {
                 ui.label(
-                    egui::RichText::new("Each change shows in the preview.")
+                    egui::RichText::new(tr("Each change shows in the preview."))
                         .color(palette.text_secondary),
                 );
             } else {
                 ui.colored_label(
                     palette.error,
-                    "Fix the errors on the nodes: until then it keeps its last shader.",
+                    tr("Fix the errors on the nodes: until then it keeps its last shader."),
                 );
             }
             if ui
-                .add_enabled(scene.editable, egui::Button::new("Remove graph"))
-                .on_hover_text("Keep the shader it made as code to edit by hand")
+                .add_enabled(scene.editable, egui::Button::new(tr("Remove graph")))
+                .on_hover_text(tr("Keep the shader it made as code to edit by hand"))
                 .clicked()
             {
                 changes.push(("graph", Box::new(|file| file.graph = None)));
@@ -250,7 +259,7 @@ pub(super) fn parameter_rows(
         .unwrap_or_default();
     let has_graph = file.graph.is_some();
     ui.add_space(6.0);
-    widgets::section_label(ui, "Parameters");
+    widgets::section_label(ui, tr("Parameters"));
     responsive::form(ui, "material parameters", |ui| {
         for (name, _) in &resolved.parameters {
             let own = file.parameters.get(name);
@@ -259,9 +268,9 @@ pub(super) fn parameter_rows(
             };
             let set = own.is_some();
             value_label(ui, name, set).on_hover_text(if has_graph {
-                "A parameter of this material's graph, which instances can change"
+                tr("A parameter of this material's graph, which instances can change")
             } else {
-                "Set by this material, over its base's"
+                tr("Set by this material, over its base's")
             });
             ui.horizontal(|ui| {
                 if let Some(changed) = parameter_control(ui, &value) {
@@ -320,13 +329,15 @@ fn parameter_control(ui: &mut egui::Ui, value: &ParamValue) -> Option<ParamValue
 /// is the graph's, to read but not edit.
 pub(super) fn graph_code(ui: &mut egui::Ui, file: &MaterialFile) {
     let palette = theme::palette(ui.ctx());
-    widgets::section_label(ui, "Shader");
+    widgets::section_label(ui, tr("Shader"));
     ui.label(
-        egui::RichText::new("Made by its graph (the Graph view), and made again as it changes.")
-            .color(palette.text_secondary),
+        egui::RichText::new(tr(
+            "Made by its graph (the Graph view), and made again as it changes.",
+        ))
+        .color(palette.text_secondary),
     );
     let mut code = file.shader.clone().unwrap_or_default();
-    egui::CollapsingHeader::new("Show the code")
+    egui::CollapsingHeader::new(tr("Show the code"))
         .id_salt("material graph code")
         .show(ui, |ui| {
             ui.add(

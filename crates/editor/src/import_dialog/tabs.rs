@@ -4,6 +4,7 @@
 
 use axcenity_assets::Channel;
 use axcenity_core::ClassName;
+use axcenity_locale::{tr, tr_args};
 use eframe::egui;
 
 use super::preview::ImportPreview;
@@ -21,19 +22,19 @@ const HEADER_PICTURE: f32 = 18.0;
 pub(super) fn objects(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
     hint(
         ui,
-        "Tick the objects to bring in. Ticking a group ticks everything inside it.",
+        tr("Tick the objects to bring in. Ticking a group ticks everything inside it."),
     );
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        widgets::search_field(ui, &mut dialog.filter, "Search objects", 160.0);
+        widgets::search_field(ui, &mut dialog.filter, tr("Search objects"), 160.0);
         let shown = dialog.shown();
         // With a search, these tick only what's shown.
-        if ui.button("Select all").clicked() {
+        if ui.button(tr("Select all")).clicked() {
             for &i in &shown {
                 dialog.ticked[i] = true;
             }
         }
-        if ui.button("Select none").clicked() {
+        if ui.button(tr("Select none")).clicked() {
             for &i in &shown {
                 dialog.ticked[i] = false;
             }
@@ -58,7 +59,13 @@ pub(super) fn objects(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
                     };
                     (
                         ClassName::MeshPart,
-                        format!("{} triangles{materials}", thousands(object.triangles)),
+                        tr_args(
+                            "{triangles} triangles{materials}",
+                            &[
+                                ("triangles", &thousands(object.triangles)),
+                                ("materials", &materials),
+                            ],
+                        ),
                     )
                 } else {
                     (ClassName::Model, "group".to_owned())
@@ -110,8 +117,10 @@ pub(super) fn objects(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
 pub(super) fn placement(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
     hint(
         ui,
-        "How the ticked objects arrive in the world. \"What you'll get\" shows exactly what \
+        tr(
+            "How the ticked objects arrive in the world. \"What you'll get\" shows exactly what \
          the choice makes.",
+        ),
     );
     ui.add_space(6.0);
     let name = dialog.model_name();
@@ -126,7 +135,7 @@ pub(super) fn placement(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
         (
             Placement::Grouped,
             ClassName::Model,
-            "A Model with a part per object",
+            tr("A Model with a part per object"),
             format!(
                 "Each object becomes its own MeshPart, laid out as in the file, inside one \
                  Model named {name}. Move the Model to move everything, or select a part to \
@@ -136,7 +145,7 @@ pub(super) fn placement(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
         (
             Placement::Separate,
             ClassName::MeshPart,
-            "Separate MeshParts",
+            tr("Separate MeshParts"),
             format!(
                 "{} loose in the World, all at the same spot (on top of each other until \
                  you move them). Best for a set of props you'll place one by one.",
@@ -146,7 +155,7 @@ pub(super) fn placement(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
         (
             Placement::Merged,
             ClassName::MeshPart,
-            "One MeshPart",
+            tr("One MeshPart"),
             format!(
                 "Everything becomes a single MeshPart named {name}. Simplest to move, and one \
                  Animator moves all of it, so it's best for a character. Its pieces can't be \
@@ -162,10 +171,11 @@ pub(super) fn placement(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
         ui.add_space(6.0);
     }
     if dialog.placement == Placement::Grouped {
-        ui.checkbox(&mut dialog.weld, "Weld parts").on_hover_text(
-            "Weld every part of the Model to its largest one where it is, so unanchored \
+        ui.checkbox(&mut dialog.weld, tr("Weld parts"))
+            .on_hover_text(tr(
+                "Weld every part of the Model to its largest one where it is, so unanchored \
                  it falls and tumbles as one piece.",
-        );
+            ));
         ui.add_space(6.0);
     }
     if animated && dialog.placement != Placement::Merged {
@@ -234,7 +244,7 @@ fn card(
                     if recommended {
                         quiet(
                             ui,
-                            egui::RichText::new(" Recommended ")
+                            egui::RichText::new(format!(" {} ", tr("Recommended")))
                                 .size(theme::type_scale::CAPTION)
                                 .color(palette.accent_text)
                                 .background_color(palette.accent_soft),
@@ -265,9 +275,11 @@ fn card(
 pub(super) fn materials(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
     hint(
         ui,
-        "Each material becomes a SurfaceAppearance on the new MeshPart, with these maps. \
+        tr(
+            "Each material becomes a SurfaceAppearance on the new MeshPart, with these maps. \
          They're the ones the file uses: replace or remove any, or add one it's missing. You \
          can change them later in Properties.",
+        ),
     );
     ui.add_space(6.0);
     let open = dialog.materials.len() <= 2;
@@ -288,7 +300,7 @@ fn material(
 ) {
     let palette = theme::palette(ui.ctx());
     let title = match maps.material.as_str() {
-        "" => "(unnamed material)".to_owned(),
+        "" => tr("(unnamed material)").to_owned(),
         name => name.to_owned(),
     };
     let found = maps.files.iter().flatten().count();
@@ -311,7 +323,7 @@ fn material(
                     ui.label(egui::RichText::new(&title).strong());
                     ui.label(
                         egui::RichText::new(match found {
-                            0 => "no maps".to_owned(),
+                            0 => tr("no maps").to_owned(),
                             n => plural(n, "map"),
                         })
                         .size(theme::type_scale::SMALL)
@@ -343,7 +355,7 @@ fn map_rows(
     let palette = theme::palette(ui.ctx());
     let has = |maps: &MaterialMaps, slot| maps.file(slot).is_some();
     if maps.files.iter().all(Option::is_none) {
-        hint(ui, "No texture maps: it's drawn with its colors only.");
+        hint(ui, tr("No texture maps: it's drawn with its colors only."));
     }
     for slot in Slot::ALL {
         let Some(file) = maps.file(slot).cloned() else {
@@ -373,14 +385,14 @@ fn map_rows(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .small_button(icons::X)
-                    .on_hover_text("Use no map here")
+                    .on_hover_text(tr("Use no map here"))
                     .clicked()
                 {
                     maps.set_file(slot, None);
                 }
                 if ui
                     .small_button(icons::FOLDER_OPEN)
-                    .on_hover_text("Use another texture file")
+                    .on_hover_text(tr("Use another texture file"))
                     .clicked()
                     && let Some(picked) = pick_texture(slot)
                 {
@@ -398,7 +410,7 @@ fn map_rows(
                             }
                         })
                         .response
-                        .on_hover_text("The channel of the texture this map is in");
+                        .on_hover_text(tr("The channel of the texture this map is in"));
                 }
             });
         });
@@ -406,20 +418,23 @@ fn map_rows(
     // Only the settings for maps it has.
     ui.horizontal_wrapped(|ui| {
         if has(maps, Slot::Normal) {
-            ui.checkbox(&mut maps.normal_directx, "Normal map is DirectX-style")
-                .on_hover_text(
+            ui.checkbox(&mut maps.normal_directx, tr("Normal map is DirectX-style"))
+                .on_hover_text(tr(
                     "Tick if bumps look dented in (green points down, as in DirectX and Unreal).",
-                );
+                ));
         }
         if has(maps, Slot::Roughness) {
-            ui.checkbox(&mut maps.invert_roughness, "Roughness map is glossiness")
-                .on_hover_text(
-                    "Tick if the map is white where it's shiny (a gloss or smoothness map).",
-                );
+            ui.checkbox(
+                &mut maps.invert_roughness,
+                tr("Roughness map is glossiness"),
+            )
+            .on_hover_text(tr(
+                "Tick if the map is white where it's shiny (a gloss or smoothness map).",
+            ));
         }
         if has(maps, Slot::Opacity) {
-            ui.checkbox(&mut maps.invert_opacity, "Opacity map is inverted")
-                .on_hover_text("Tick if the map is white where it's see-through.");
+            ui.checkbox(&mut maps.invert_opacity, tr("Opacity map is inverted"))
+                .on_hover_text(tr("Tick if the map is white where it's see-through."));
         }
     });
     let missing: Vec<Slot> = Slot::ALL
@@ -427,7 +442,7 @@ fn map_rows(
         .filter(|&slot| !has(maps, slot))
         .collect();
     if !missing.is_empty() {
-        crate::widgets::menu_button(ui, Some(icons::PLUS), "Add map", |ui| {
+        crate::widgets::menu_button(ui, Some(icons::PLUS), tr("Add map"), |ui| {
             for slot in missing {
                 if ui
                     .button(slot.label())
@@ -448,7 +463,7 @@ fn map_rows(
 fn pick_texture(slot: Slot) -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()
         .set_title(format!("Choose a {} map", slot.label().to_lowercase()))
-        .add_filter("Texture", &axcenity_assets::TEXTURE_EXTENSIONS)
+        .add_filter(tr("Texture"), &axcenity_assets::TEXTURE_EXTENSIONS)
         .pick_file()
 }
 
@@ -490,23 +505,23 @@ fn map_picture(
 /// What a map does, for its tooltip.
 fn slot_help(slot: Slot) -> &'static str {
     match slot {
-        Slot::Color => "The surface's color (also called albedo, diffuse or base color).",
-        Slot::Normal => "Fakes small bumps and dents in how light falls on it.",
-        Slot::Metalness => "Which parts are metal (white) and which aren't (black).",
-        Slot::Roughness => "How rough (white, matte) or smooth (black, shiny) each part is.",
-        Slot::Emissive => "Parts that glow.",
-        Slot::AmbientOcclusion => "Darkens creases and corners that little light reaches.",
-        Slot::Opacity => "Which parts are solid (white) and which see-through (black).",
-        Slot::Specular => "How strongly the non-metal parts reflect, for older materials.",
+        Slot::Color => tr("The surface's color (also called albedo, diffuse or base color)."),
+        Slot::Normal => tr("Fakes small bumps and dents in how light falls on it."),
+        Slot::Metalness => tr("Which parts are metal (white) and which aren't (black)."),
+        Slot::Roughness => tr("How rough (white, matte) or smooth (black, shiny) each part is."),
+        Slot::Emissive => tr("Parts that glow."),
+        Slot::AmbientOcclusion => tr("Darkens creases and corners that little light reaches."),
+        Slot::Opacity => tr("Which parts are solid (white) and which see-through (black)."),
+        Slot::Specular => tr("How strongly the non-metal parts reflect, for older materials."),
     }
 }
 
 fn channel_name(channel: Channel) -> &'static str {
     match channel {
-        Channel::Red => "Red",
-        Channel::Green => "Green",
-        Channel::Blue => "Blue",
-        Channel::Alpha => "Alpha",
+        Channel::Red => tr("Red"),
+        Channel::Green => tr("Green"),
+        Channel::Blue => tr("Blue"),
+        Channel::Alpha => tr("Alpha"),
     }
 }
 

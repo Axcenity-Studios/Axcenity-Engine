@@ -10,6 +10,7 @@
 //! sets a waypoint. Their output goes to the Console; their errors go there
 //! too and to the Plugins panel, and the editor carries on.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_plugins::{MouseInput, Plugin, Request, Start};
 use axcenity_ui::UiInput;
 
@@ -643,7 +644,8 @@ impl EditorApp {
         self.call_plugin(index, |plugin, world| {
             plugin.import_file(world, id, &name, &contents);
         });
-        self.toasts.success(format!("Imported `{name}`"));
+        self.toasts
+            .success(tr_args("Imported `{name}`", &[("name", &name)]));
         self.output.info(format!(
             "Imported `{}` with the plugin \"{plugin_name}\".",
             file.display()
@@ -788,8 +790,9 @@ impl EditorApp {
             axcenity_plugins::Origin::User => self.plugins.user_folder(),
         };
         let Some(parent) = parent else {
-            self.plugins.notice =
-                Some("Open a project, or set the editor data folder, to create a plugin.".into());
+            self.plugins.notice = Some(
+                tr("Open a project, or set the editor data folder, to create a plugin.").into(),
+            );
             return;
         };
         match axcenity_plugins::scaffold(&parent, name) {
@@ -803,13 +806,21 @@ impl EditorApp {
                     let key = format!("project/{}", name.to_string_lossy());
                     self.plugins.trust(&project, &key, &hash);
                 }
-                self.plugins.notice = Some(format!(
-                    "Created {}.",
-                    folder.file_name().unwrap_or_default().to_string_lossy()
+                self.plugins.notice = Some(tr_args(
+                    "Created {plugin}.",
+                    &[(
+                        "plugin",
+                        &folder.file_name().unwrap_or_default().to_string_lossy(),
+                    )],
                 ));
                 self.load_plugins();
             }
-            Err(err) => self.plugins.notice = Some(format!("Could not create the plugin: {err}")),
+            Err(err) => {
+                self.plugins.notice = Some(tr_args(
+                    "Could not create the plugin: {err}",
+                    &[("err", &err)],
+                ))
+            }
         }
     }
 
@@ -827,29 +838,36 @@ impl EditorApp {
             axcenity_plugins::Origin::User => self.plugins.user_folder(),
         };
         let Some(parent) = parent else {
-            self.plugins.notice =
-                Some("Open a project, or set the editor data folder, to install a plugin.".into());
+            self.plugins.notice = Some(
+                tr("Open a project, or set the editor data folder, to install a plugin.").into(),
+            );
             return;
         };
         match axcenity_plugins::preview(archive).and_then(|preview| {
             let permissions = if preview.permissions.is_empty() {
-                "no special permissions".to_owned()
+                tr("no special permissions").to_owned()
             } else {
                 preview.permissions.join(", ")
             };
             axcenity_plugins::install(archive, &parent).map(|folder| (preview, folder, permissions))
         }) {
             Ok((preview, folder, permissions)) => {
-                self.plugins.notice = Some(format!(
-                    "Installed {} v{} ({permissions}) into {}.",
-                    preview.name,
-                    preview.version,
-                    folder.display()
+                self.plugins.notice = Some(tr_args(
+                    "Installed {plugin} v{version} ({permissions}) into {folder}.",
+                    &[
+                        ("plugin", &preview.name),
+                        ("version", &preview.version),
+                        ("permissions", &permissions),
+                        ("folder", &folder.display()),
+                    ],
                 ));
                 self.load_plugins();
             }
             Err(err) => {
-                self.plugins.notice = Some(format!("Could not install the plugin: {err}"));
+                self.plugins.notice = Some(tr_args(
+                    "Could not install the plugin: {err}",
+                    &[("err", &err)],
+                ));
             }
         }
     }
@@ -861,14 +879,16 @@ impl EditorApp {
         };
         match axcenity_plugins::pack(&entry.found.folder, file) {
             Ok(()) => {
-                self.plugins.notice = Some(format!(
-                    "Exported {} to {}.",
-                    entry.found.name(),
-                    file.display()
+                self.plugins.notice = Some(tr_args(
+                    "Exported {plugin} to {folder}.",
+                    &[("plugin", &entry.found.name()), ("folder", &file.display())],
                 ));
             }
             Err(err) => {
-                self.plugins.notice = Some(format!("Could not export the plugin: {err}"));
+                self.plugins.notice = Some(tr_args(
+                    "Could not export the plugin: {err}",
+                    &[("err", &err)],
+                ));
             }
         }
     }
@@ -905,7 +925,7 @@ impl EditorApp {
         render_state: Option<&RenderState>,
     ) {
         let Some((index, widget)) = self.plugins.find_pane(pane) else {
-            ui.label("This plugin isn't running.");
+            ui.label(tr("This plugin isn't running."));
             return;
         };
         let size = ui.available_size();
@@ -1040,12 +1060,12 @@ impl EditorApp {
     /// The ribbon's Plugins group: each running plugin's toolbars.
     pub(in crate::app) fn plugin_ribbon_groups(&mut self, ui: &mut egui::Ui) {
         let playing = self.playing();
-        ribbon::group(ui, "Plugins", |ui| {
-            let button = RibbonButton::new(icons::PUZZLE_PIECE, "Plugins")
+        ribbon::group(ui, tr("Plugins"), |ui| {
+            let button = RibbonButton::new(icons::PUZZLE_PIECE, tr("Plugins"))
                 .selected(self.layout.is_open(Pane::Plugins));
             if ui
                 .add(button)
-                .on_hover_text("Show or hide the Plugins manager panel.")
+                .on_hover_text(tr("Show or hide the Plugins manager panel."))
                 .clicked()
             {
                 self.layout.toggle(Pane::Plugins);
@@ -1074,7 +1094,7 @@ impl EditorApp {
                         if ui
                             .add_enabled(button.enabled && !playing, ribbon_button)
                             .on_hover_text(hover)
-                            .on_disabled_hover_text("Plugins only run while editing.")
+                            .on_disabled_hover_text(tr("Plugins only run while editing."))
                             .clicked()
                         {
                             clicked = Some((index, button.id));

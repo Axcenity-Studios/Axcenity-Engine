@@ -25,6 +25,7 @@
 mod graph;
 mod values;
 
+use axcenity_locale::{tr, tr_key};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -184,42 +185,42 @@ pub struct Preset {
 
 pub const PRESETS: [Preset; 6] = [
     Preset {
-        name: "Plastic",
+        name: tr_key("Plastic"),
         color: [0.8, 0.8, 0.8],
         metalness: 0.0,
         roughness: 0.5,
         opacity: 1.0,
     },
     Preset {
-        name: "Metal",
+        name: tr_key("Metal"),
         color: [0.78, 0.78, 0.8],
         metalness: 1.0,
         roughness: 0.3,
         opacity: 1.0,
     },
     Preset {
-        name: "Glass",
+        name: tr_key("Glass"),
         color: [0.9, 0.95, 1.0],
         metalness: 0.0,
         roughness: 0.05,
         opacity: 0.3,
     },
     Preset {
-        name: "Wood",
+        name: tr_key("Wood"),
         color: [0.55, 0.36, 0.2],
         metalness: 0.0,
         roughness: 0.75,
         opacity: 1.0,
     },
     Preset {
-        name: "Stone",
+        name: tr_key("Stone"),
         color: [0.5, 0.5, 0.48],
         metalness: 0.0,
         roughness: 0.9,
         opacity: 1.0,
     },
     Preset {
-        name: "Fabric",
+        name: tr_key("Fabric"),
         color: [0.6, 0.22, 0.22],
         metalness: 0.0,
         roughness: 1.0,
@@ -513,8 +514,8 @@ impl MaterialStudio {
             ui,
             &mut view,
             &[
-                (MaterialView::Values, Some(icons::LIST), "Values"),
-                (MaterialView::Graph, Some(icons::GRAPH), "Graph"),
+                (MaterialView::Values, Some(icons::LIST), tr("Values")),
+                (MaterialView::Graph, Some(icons::GRAPH), tr("Graph")),
             ],
         );
         self.view = view;
@@ -548,7 +549,7 @@ impl MaterialStudio {
                         if !on_nodes.is_empty() || !on_graph.is_empty() {
                             ui.colored_label(
                                 theme::palette(ui.ctx()).warning,
-                                "Its graph has errors: see the Graph view.",
+                                tr("Its graph has errors: see the Graph view."),
                             );
                         }
                         values(ui, scene, &path, &file, chain.as_ref(), &mut changes);
@@ -565,11 +566,11 @@ impl MaterialStudio {
                                 widgets::button(
                                     Role::Primary,
                                     Some(icons::PAINT_BUCKET),
-                                    "Apply to selected parts",
+                                    tr("Apply to selected parts"),
                                     &theme::palette(ui.ctx()),
                                 ),
                             )
-                            .on_disabled_hover_text("Select a Part or MeshPart first.");
+                            .on_disabled_hover_text(tr("Select a Part or MeshPart first."));
                         if apply.clicked() {
                             actions.push(MaterialAction::Apply(path.clone()));
                         }
@@ -598,13 +599,13 @@ impl MaterialStudio {
             .and_then(|chain| chain.merged.shader.clone())
             .unwrap_or_default();
         let code = file.shader.clone().unwrap_or_else(|| inherited.clone());
-        widgets::section_label(ui, "Shader");
+        widgets::section_label(ui, tr("Shader"));
         responsive::toolbar(ui, |ui| {
-            value_label(ui, "Surface shader", file.shader.is_some());
+            value_label(ui, tr("Surface shader"), file.shader.is_some());
             if code.is_empty() {
                 if ui
-                    .button("Add shader")
-                    .on_hover_text("Work out the surface in WGSL, starting from an example")
+                    .button(tr("Add shader"))
+                    .on_hover_text(tr("Work out the surface in WGSL, starting from an example"))
                     .clicked()
                 {
                     changes.push((
@@ -613,8 +614,8 @@ impl MaterialStudio {
                     ));
                 }
             } else if ui
-                .button("Remove shader")
-                .on_hover_text("Draw the standard surface")
+                .button(tr("Remove shader"))
+                .on_hover_text(tr("Draw the standard surface"))
                 .clicked()
             {
                 let empty = (!inherited.is_empty()).then(String::new);
@@ -694,8 +695,10 @@ impl MaterialStudio {
         }
         if file.shader.is_none() {
             ui.label(
-                egui::RichText::new("From its base: typing here makes it this material's own.")
-                    .color(palette.text_secondary),
+                egui::RichText::new(tr(
+                    "From its base: typing here makes it this material's own.",
+                ))
+                .color(palette.text_secondary),
             );
         }
         if let Err(error) = check {
@@ -704,7 +707,7 @@ impl MaterialStudio {
                 .map_or(String::new(), |line| format!("Line {line}: "));
             ui.colored_label(palette.error, format!("{place}{}", error.message));
             ui.label(
-                egui::RichText::new("It draws in magenta checks until it's fixed.")
+                egui::RichText::new(tr("It draws in magenta checks until it's fixed."))
                     .color(palette.text_secondary),
             );
         }
@@ -717,9 +720,12 @@ impl MaterialStudio {
         actions: &mut Vec<MaterialAction>,
     ) {
         responsive::toolbar(ui, |ui| {
-            let shown = self.current.as_deref().map_or("Choose a material", |path| {
-                path.rsplit('/').next().unwrap_or(path)
-            });
+            let shown = self
+                .current
+                .as_deref()
+                .map_or(tr("Choose a material"), |path| {
+                    path.rsplit('/').next().unwrap_or(path)
+                });
             let unsaved = self.current().is_some_and(MaterialDocument::unsaved);
             let label = if unsaved {
                 format!("{shown} ●")
@@ -737,7 +743,7 @@ impl MaterialStudio {
                         }
                     }
                     if listed.is_empty() {
-                        ui.weak("No materials yet");
+                        ui.weak(tr("No materials yet"));
                     }
                     for path in listed {
                         let chosen = self.current.as_deref() == Some(path);
@@ -751,7 +757,7 @@ impl MaterialStudio {
                     .add(widgets::button(
                         Role::Secondary,
                         Some(icons::PLUS),
-                        "New material",
+                        tr("New material"),
                         &theme::palette(ui.ctx()),
                     ))
                     .clicked()
@@ -761,16 +767,21 @@ impl MaterialStudio {
             if let Some(name) = &mut self.naming {
                 let field = ui.add(
                     egui::TextEdit::singleline(name)
-                        .hint_text("Name")
+                        .hint_text(tr("Name"))
                         .desired_width(140.0),
                 );
                 field.request_focus();
                 let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
                 let valid = !name.trim().is_empty();
-                if (ui.add_enabled(valid, egui::Button::new("Make")).clicked() || enter) && valid {
+                if (ui
+                    .add_enabled(valid, egui::Button::new(tr("Make")))
+                    .clicked()
+                    || enter)
+                    && valid
+                {
                     actions.push(MaterialAction::New(name.trim().to_owned()));
                     self.naming = None;
-                } else if ui.button("Cancel").clicked()
+                } else if ui.button(tr("Cancel")).clicked()
                     || ui.input(|input| input.key_pressed(egui::Key::Escape))
                 {
                     self.naming = None;
@@ -793,8 +804,8 @@ impl MaterialStudio {
             ui,
             &mut shape,
             &[
-                (PreviewShape::Sphere, Some(icons::SPHERE), "Sphere"),
-                (PreviewShape::Cube, Some(icons::CUBE), "Cube"),
+                (PreviewShape::Sphere, Some(icons::SPHERE), tr("Sphere")),
+                (PreviewShape::Cube, Some(icons::CUBE), tr("Cube")),
                 (PreviewShape::Selected, Some(icons::CURSOR), "Part"),
             ],
         );
@@ -969,7 +980,7 @@ impl MaterialPreview {
             ui.painter_at(rect).text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "The preview needs the wgpu renderer.",
+                tr("The preview needs the wgpu renderer."),
                 egui::FontId::proportional(theme::type_scale::BODY),
                 ui.visuals().weak_text_color(),
             );
@@ -982,7 +993,7 @@ impl MaterialPreview {
             ui.painter_at(rect).text(
                 rect.left_bottom() + egui::vec2(8.0, -6.0),
                 egui::Align2::LEFT_BOTTOM,
-                "Drag to turn · scroll to zoom",
+                tr("Drag to turn · scroll to zoom"),
                 egui::FontId::proportional(theme::type_scale::SMALL),
                 egui::Color32::from_white_alpha(160),
             );

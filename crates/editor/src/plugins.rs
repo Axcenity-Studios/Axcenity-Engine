@@ -7,6 +7,7 @@
 //! Export packs a `.axcenity-plugin` for sharing, and Import installs one
 //! (the Toolbox Packs menu offers the same import).
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -400,13 +401,18 @@ pub fn show(
     let mut action = None;
     // Wraps in a narrow column rather than running past it.
     crate::responsive::toolbar(ui, |ui| {
-        if widgets::icon_button(ui, icons::ARROWS_CLOCKWISE, "Look for plugins again", false)
-            .clicked()
+        if widgets::icon_button(
+            ui,
+            icons::ARROWS_CLOCKWISE,
+            tr("Look for plugins again"),
+            false,
+        )
+        .clicked()
         {
             action = Some(PluginAction::Rescan);
         }
-        if widgets::icon_button(ui, icons::PLUS, "New Plugin…", false)
-            .on_hover_text("Scaffold a plugin folder with plugin.json and init.lua")
+        if widgets::icon_button(ui, icons::PLUS, tr("New Plugin…"), false)
+            .on_hover_text(tr("Scaffold a plugin folder with plugin.json and init.lua"))
             .clicked()
         {
             plugins.new_plugin = Some(NewPlugin {
@@ -415,11 +421,11 @@ pub fn show(
                 error: None,
             });
         }
-        if widgets::icon_button(ui, icons::DOWNLOAD_SIMPLE, "Import plugin…", false)
-            .on_hover_text("Install a .axcenity-plugin shared by another creator")
+        if widgets::icon_button(ui, icons::DOWNLOAD_SIMPLE, tr("Import plugin…"), false)
+            .on_hover_text(tr("Install a .axcenity-plugin shared by another creator"))
             .clicked()
             && let Some(file) = rfd::FileDialog::new()
-                .add_filter("Axcenity plugin", &["axcenity-plugin"])
+                .add_filter(tr("Axcenity plugin"), &["axcenity-plugin"])
                 .pick_file()
         {
             let origin = if project.is_some() {
@@ -432,7 +438,7 @@ pub fn show(
                 origin,
             });
         }
-        ui.label(RichText::new("Lua plugins for the editor").color(palette.text_weak));
+        ui.label(RichText::new(tr("Lua plugins for the editor")).color(palette.text_weak));
     });
     if let Some(notice) = &plugins.notice {
         ui.label(RichText::new(notice).small().color(palette.success));
@@ -443,18 +449,18 @@ pub fn show(
         let mut create = false;
         let mut cancel = false;
         egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.strong("New Plugin");
+            ui.strong(tr("New Plugin"));
             ui.label(
-                RichText::new("A folder with plugin.json and a starter init.lua.")
+                RichText::new(tr("A folder with plugin.json and a starter init.lua."))
                     .small()
                     .color(palette.text_weak),
             );
             ui.horizontal(|ui| {
-                ui.label("Name");
+                ui.label(tr("Name"));
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut form.name)
                         .desired_width(180.0)
-                        .hint_text("Align to Grid"),
+                        .hint_text(tr("Align to Grid")),
                 );
                 if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
                     create = true;
@@ -462,9 +468,9 @@ pub fn show(
             });
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(project.is_some(), |ui| {
-                    ui.radio_value(&mut form.into_project, true, "This project");
+                    ui.radio_value(&mut form.into_project, true, tr("This project"));
                 });
-                ui.radio_value(&mut form.into_project, false, "Your plugins");
+                ui.radio_value(&mut form.into_project, false, tr("Your plugins"));
             });
             if let Some(error) = &form.error {
                 ui.label(RichText::new(error).small().color(palette.error));
@@ -474,7 +480,7 @@ pub fn show(
                     .add(widgets::button(
                         widgets::Role::Primary,
                         None,
-                        "Create",
+                        tr("Create"),
                         &palette,
                     ))
                     .clicked()
@@ -485,7 +491,7 @@ pub fn show(
                     .add(widgets::button(
                         widgets::Role::Ghost,
                         None,
-                        "Cancel",
+                        tr("Cancel"),
                         &palette,
                     ))
                     .clicked()
@@ -499,9 +505,9 @@ pub fn show(
         } else if create {
             let name = form.name.trim().to_owned();
             if name.is_empty() {
-                form.error = Some("Give the plugin a name.".to_owned());
+                form.error = Some(tr("Give the plugin a name.").to_owned());
             } else if form.into_project && project.is_none() {
-                form.error = Some("Open a project to put the plugin there.".to_owned());
+                form.error = Some(tr("Open a project to put the plugin there.").to_owned());
             } else {
                 let origin = if form.into_project {
                     Origin::Project
@@ -532,10 +538,10 @@ pub fn show(
         widgets::empty_state(
             ui,
             icons::PUZZLE_PIECE,
-            "No plugins yet",
-            &format!(
-                "Create one with New Plugin…, import a .axcenity-plugin, or add a folder with plugin.json and init.lua in {}.",
-                places.join(" or ")
+            tr("No plugins yet"),
+            &tr_args(
+                "Create one with New Plugin…, import a .axcenity-plugin, or add a folder with plugin.json and init.lua in {folder}.",
+                &[("folder", &(places.join(" or ")))],
             ),
             None,
         );
@@ -550,7 +556,7 @@ pub fn show(
                     ui.horizontal(|ui| {
                         if ui
                             .checkbox(&mut enabled, "")
-                            .on_hover_text("Run this plugin")
+                            .on_hover_text(tr("Run this plugin"))
                             .changed()
                         {
                             action = Some(PluginAction::Enable(index, enabled));
@@ -566,10 +572,10 @@ pub fn show(
                             if widgets::icon_button(
                                 ui,
                                 icons::EXPORT,
-                                "Export .axcenity-plugin…",
+                                tr("Export .axcenity-plugin…"),
                                 false,
                             )
-                            .on_hover_text("Pack this plugin to share through the Depot")
+                            .on_hover_text(tr("Pack this plugin to share through the Depot"))
                             .clicked()
                             {
                                 let stem = entry
@@ -583,13 +589,13 @@ pub fn show(
                                         "{stem}{}",
                                         axcenity_plugins::PLUGIN_PACKAGE_SUFFIX
                                     ))
-                                    .add_filter("Axcenity plugin", &["axcenity-plugin"])
+                                    .add_filter(tr("Axcenity plugin"), &["axcenity-plugin"])
                                     .save_file()
                                 {
                                     action = Some(PluginAction::Export { index, file });
                                 }
                             }
-                            if widgets::icon_button(ui, icons::ARROW_CLOCKWISE, "Reload", false)
+                            if widgets::icon_button(ui, icons::ARROW_CLOCKWISE, tr("Reload"), false)
                                 .clicked()
                             {
                                 action = Some(PluginAction::Reload(index));
@@ -597,8 +603,8 @@ pub fn show(
                         });
                     });
                     let origin = match entry.found.origin {
-                        Origin::Project => "This project",
-                        Origin::User => "Your plugins",
+                        Origin::Project => tr("This project"),
+                        Origin::User => tr("Your plugins"),
                     };
                     let mut about = format!("{origin} · {}", entry.shown());
                     if let Ok(manifest) = &entry.found.manifest
@@ -609,9 +615,9 @@ pub fn show(
                     ui.label(RichText::new(about).small().color(palette.text_weak));
                     let status = match (&entry.running, enabled) {
                         (Some(_), _) => None,
-                        (None, false) => Some(("Off", palette.text_weak)),
+                        (None, false) => Some((tr("Off"), palette.text_weak)),
                         (None, true) if entry.untrusted.is_some() => None,
-                        (None, true) => Some(("Not running", palette.warning)),
+                        (None, true) => Some((tr("Not running"), palette.warning)),
                     };
                     if let Some((text, color)) = status {
                         ui.label(RichText::new(text).small().color(color));
@@ -621,22 +627,22 @@ pub fn show(
                             manifest.allows(axcenity_plugins::Permission::Files)
                         });
                         let what = if files {
-                            "It can change the world and read and write this project's files."
+                            tr("It can change the world and read and write this project's files.")
                         } else {
-                            "It can change the world."
+                            tr("It can change the world.")
                         };
                         let why = match project {
                             Some(project)
                                 if plugins.was_trusted(project, &entry.found.key) =>
                             {
-                                "Changed since you trusted it, so it hasn't run."
+                                tr("Changed since you trusted it, so it hasn't run.")
                             }
-                            _ => "Came with this project and hasn't run on this computer.",
+                            _ => tr("Came with this project and hasn't run on this computer."),
                         };
                         ui.label(
                             RichText::new(theme::with_icon(
                                 icons::SHIELD_WARNING,
-                                &format!("{why} {what} Trust it only if you trust where the project came from."),
+                                &tr_args("{why} {what} Trust it only if you trust where the project came from.", &[("why", &why), ("what", &what)]),
                             ))
                             .small()
                             .color(palette.warning),
@@ -645,10 +651,10 @@ pub fn show(
                             .add(widgets::button(
                                 widgets::Role::Secondary,
                                 Some(icons::SHIELD_CHECK),
-                                "Trust and start",
+                                tr("Trust and start"),
                                 &palette,
                             ))
-                            .on_hover_text("Run this plugin now and whenever this project opens, until its files change")
+                            .on_hover_text(tr("Run this plugin now and whenever this project opens, until its files change"))
                             .clicked()
                         {
                             action = Some(PluginAction::Trust(index));

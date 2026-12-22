@@ -11,6 +11,7 @@
 //! The ticking rules and what importing makes are plain methods, so
 //! they're easy to test; the app turns the answer into Instances.
 
+use axcenity_locale::tr;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -89,11 +90,11 @@ pub enum Tab {
 impl Tab {
     pub fn title(self) -> &'static str {
         match self {
-            Tab::Objects => "Objects",
-            Tab::Materials => "Materials",
-            Tab::Animation => "Animation",
-            Tab::Package => "Package",
-            Tab::Settings => "Settings",
+            Tab::Objects => tr("Objects"),
+            Tab::Materials => tr("Materials"),
+            Tab::Animation => tr("Animation"),
+            Tab::Package => tr("Package"),
+            Tab::Settings => tr("Settings"),
         }
     }
 }
@@ -377,7 +378,7 @@ impl ImportDialog {
             return package.problem();
         }
         if !self.animation_only && self.pick_objects && self.chosen().is_empty() {
-            return Some("Tick at least one object to import.".to_owned());
+            return Some(tr("Tick at least one object to import.").to_owned());
         }
         self.animation.as_ref().and_then(AnimationImport::problem)
     }
@@ -654,7 +655,7 @@ impl ImportDialog {
                 );
                 if changed {
                     ui.label(
-                        egui::RichText::new("Your map changes show once it's imported.")
+                        egui::RichText::new(tr("Your map changes show once it's imported."))
                             .size(theme::type_scale::SMALL)
                             .color(theme::palette(ui.ctx()).text_weak),
                     );
@@ -668,9 +669,9 @@ impl ImportDialog {
                 );
                 ui.painter().rect_filled(rect, 6.0, palette.inset);
                 let text = if self.animation_only {
-                    "Nothing to draw: this file only has animation."
+                    tr("Nothing to draw: this file only has animation.")
                 } else {
-                    "No preview"
+                    tr("No preview")
                 };
                 ui.painter().text(
                     rect.center(),
@@ -687,33 +688,33 @@ impl ImportDialog {
     fn tab_body(&mut self, ui: &mut egui::Ui) {
         match self.current() {
             Tab::Objects => {
-                part_title(ui, "Objects");
+                part_title(ui, tr("Objects"));
                 tabs::objects(self, ui);
                 ui.add_space(12.0);
-                part_title(ui, "Bring in as");
+                part_title(ui, tr("Bring in as"));
                 tabs::placement(self, ui);
             }
             Tab::Materials => {
-                part_title(ui, "Texture maps");
+                part_title(ui, tr("Texture maps"));
                 tabs::materials(self, ui);
             }
             Tab::Settings => {
-                part_title(ui, "Settings");
+                part_title(ui, tr("Settings"));
                 settings::settings(self, ui);
             }
             Tab::Package => {
-                part_title(ui, "Package");
+                part_title(ui, tr("Package"));
                 if let Some(package) = &mut self.package {
                     package.show(ui);
                 }
             }
             Tab::Animation => {
-                part_title(ui, "Animation");
+                part_title(ui, tr("Animation"));
                 if self.animation_only {
-                    ui.label(
+                    ui.label(tr(
                         "This file has animation but nothing to draw. Its takes become clips, \
                          for a model with the same skeleton.",
-                    );
+                    ));
                     ui.add_space(4.0);
                 }
                 let with_animator = !self.animation_only;
@@ -739,18 +740,19 @@ impl ImportDialog {
                 .truncate(),
             );
         }
-        let row = dialog::button_row(
-            ui,
-            &[
-                dialog::Button::cancel(),
-                dialog::Button::new(icons::DOWNLOAD_SIMPLE, "Import", dialog::Kind::Main)
-                    .enabled(problem.is_none())
-                    .tooltip(
-                        problem.unwrap_or("Import now, with the choices as they are on every tab."),
-                    ),
-            ],
-            dialog::Enter::Main,
-        );
+        let row =
+            dialog::button_row(
+                ui,
+                &[
+                    dialog::Button::cancel(),
+                    dialog::Button::new(icons::DOWNLOAD_SIMPLE, tr("Import"), dialog::Kind::Main)
+                        .enabled(problem.is_none())
+                        .tooltip(problem.unwrap_or(tr(
+                            "Import now, with the choices as they are on every tab.",
+                        ))),
+                ],
+                dialog::Enter::Main,
+            );
         self.import_button = Some(row.rects[1]);
         self.buttons = Some(row.rects[0].union(row.rects[1]));
         match row.picked {
