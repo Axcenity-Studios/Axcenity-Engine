@@ -7,6 +7,7 @@
 //! returns intents.
 
 use axcenity_avatar::BaseManifest;
+use axcenity_locale::tr;
 use axcenity_toolbox::character_pack::PackItem;
 use axcenity_toolbox::license;
 use eframe::egui::{self, Sense, vec2};
@@ -39,17 +40,17 @@ pub(super) fn section(
 
     let Some(pack) = &wardrobe.pack else {
         ui.label(
-            egui::RichText::new(
+            egui::RichText::new(tr(
                 "More clothes can be downloaded from the Axcenity Wardrobe. Nothing is fetched \
                  until you ask.",
-            )
+            ))
             .color(palette.text_weak),
         );
         ui.add_space(4.0);
         if wardrobe.asking() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("Asking the wardrobe…");
+                ui.label(tr("Asking the wardrobe…"));
             });
         } else if ui
             .add(widgets::button(
@@ -58,7 +59,9 @@ pub(super) fn section(
                 "Show the online wardrobe",
                 &palette,
             ))
-            .on_hover_text("Asks the Axcenity Wardrobe what it has (needs the internet)")
+            .on_hover_text(tr(
+                "Asks the Axcenity Wardrobe what it has (needs the internet)",
+            ))
             .clicked()
         {
             intents.push(Intent::Wardrobe(Ask::List));
@@ -77,7 +80,7 @@ pub(super) fn section(
             } else if widgets::icon_button(
                 ui,
                 icons::ARROWS_CLOCKWISE,
-                "Ask the wardrobe again for what it has",
+                tr("Ask the wardrobe again for what it has"),
                 false,
             )
             .clicked()
@@ -112,7 +115,7 @@ pub(super) fn section(
     }
     if !wardrobe.fresh && !wardrobe.asking() {
         ui.label(
-            egui::RichText::new("As listed the last time you asked.")
+            egui::RichText::new(tr("As listed the last time you asked."))
                 .small()
                 .color(palette.text_muted),
         );
@@ -158,7 +161,7 @@ pub(super) fn section(
                         "Cancel",
                         &palette,
                     ))
-                    .on_hover_text("Stop this download and forget the ones waiting")
+                    .on_hover_text(tr("Stop this download and forget the ones waiting"))
                     .clicked()
                 {
                     intents.push(Intent::Wardrobe(Ask::Cancel));
@@ -176,7 +179,9 @@ pub(super) fn section(
                     &format!("Download all {missing} ({})", size_text(bytes)),
                     &palette,
                 ))
-                .on_hover_text("Downloads every garment for this body, one after another")
+                .on_hover_text(tr(
+                    "Downloads every garment for this body, one after another",
+                ))
                 .clicked()
         {
             intents.push(Intent::Wardrobe(Ask::GetAll));
@@ -186,7 +191,7 @@ pub(super) fn section(
 
     if items.is_empty() {
         ui.label(
-            egui::RichText::new("Nothing in the wardrobe is made for this body yet.")
+            egui::RichText::new(tr("Nothing in the wardrobe is made for this body yet."))
                 .color(palette.text_weak),
         );
         return intents;
@@ -200,8 +205,10 @@ pub(super) fn section(
     items.sort_by(|a, b| order(a).cmp(&order(b)).then_with(|| a.label.cmp(&b.label)));
     if items.is_empty() {
         ui.label(
-            egui::RichText::new("Nothing in the wardrobe matches the search or the category.")
-                .color(palette.text_weak),
+            egui::RichText::new(tr(
+                "Nothing in the wardrobe matches the search or the category.",
+            ))
+            .color(palette.text_weak),
         );
         return intents;
     }
@@ -381,7 +388,7 @@ fn tile(
             ));
         } else if waiting {
             ui.add_enabled(false, button("Waiting".to_owned()))
-                .on_disabled_hover_text("It downloads after the one under way");
+                .on_disabled_hover_text(tr("It downloads after the one under way"));
         } else {
             match state {
                 State::Available | State::Outdated => {
@@ -422,10 +429,10 @@ fn tile(
                 }
                 State::Taken => {
                     ui.add_enabled(false, button("Yours".to_owned()))
-                        .on_disabled_hover_text(
+                        .on_disabled_hover_text(tr(
                             "Your library has an item of its own with this ID, so the \
                              wardrobe's isn't downloaded over it",
-                        );
+                        ));
                 }
             }
         }

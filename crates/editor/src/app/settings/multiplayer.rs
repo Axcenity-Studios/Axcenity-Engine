@@ -201,7 +201,10 @@ impl EditorApp {
         section(ui, tr_key("Steamworks SDK"));
         let row = ui
             .horizontal(|ui| {
-                ui.label(theme::with_icon(icons::GAME_CONTROLLER, "Steamworks SDK"));
+                ui.label(theme::with_icon(
+                    icons::GAME_CONTROLLER,
+                    tr("Steamworks SDK"),
+                ));
                 let width = (ui.available_width() - 90.0).max(120.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut self.steam_sdk)
