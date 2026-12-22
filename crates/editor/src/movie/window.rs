@@ -2,6 +2,7 @@
 //! it goes, then Render and its progress. It draws and returns what was
 //! asked for ([`MovieAction`]); `app/movie.rs` starts and steps the job.
 
+use axcenity_locale::{tr, tr_args};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
@@ -196,11 +197,13 @@ impl MovieWindow {
             }
         }
         let mut open = self.open;
-        widgets::tool_window(icons::FILM_STRIP, "Render Movie")
+        widgets::tool_window(icons::FILM_STRIP, tr("Render Movie"))
             .size(WINDOW_SIZE)
             .show(ctx, &mut open, |ui| {
                 let Some(name) = scene.sequence else {
-                    ui.label("Open a sequence in the Sequencer tab to render it as a movie.");
+                    ui.label(tr(
+                        "Open a sequence in the Sequencer tab to render it as a movie.",
+                    ));
                     return;
                 };
                 // Render and the progress stay in view; the settings above
@@ -250,28 +253,37 @@ impl MovieWindow {
             ui.add(
                 egui::ProgressBar::new(frame as f32 / total.max(1) as f32)
                     .desired_width(ui.available_width().min(WINDOW_SIZE.x - 40.0))
-                    .text(format!("Frame {frame} of {total}")),
+                    .text(tr_args(
+                        "Frame {frame} of {total}",
+                        &[("frame", &frame), ("total", &total)],
+                    )),
             );
             let state = if frame == 0 && warming > 0 {
-                format!("Warming up: {warming} frames to go")
+                tr_args(
+                    "Warming up: {warming} frames to go",
+                    &[("warming", &warming)],
+                )
             } else if frame == 0 {
-                "Starting".to_owned()
+                tr("Starting").to_owned()
             } else {
                 // From the frames kept so far; the first ones include the
                 // warm-up, so it starts a little high and settles.
                 let left = elapsed / f64::from(frame) * f64::from(total - frame);
-                format!("about {} left", clock(left))
+                tr_args("about {time} left", &[("time", &clock(left))])
             };
-            ui.label(format!("{} elapsed · {state}", clock(elapsed)));
+            ui.label(tr_args(
+                "{time} elapsed · {state}",
+                &[("time", &clock(elapsed)), ("state", &state)],
+            ));
             self.show_preview(ui);
             if ui
                 .add(widgets::button(
                     Role::Secondary,
                     Some(icons::X),
-                    "Cancel",
+                    tr("Cancel"),
                     &palette,
                 ))
-                .on_hover_text("Stop rendering. A half-written video file is removed.")
+                .on_hover_text(tr("Stop rendering. A half-written video file is removed."))
                 .clicked()
             {
                 actions.push(MovieAction::Cancel);
@@ -297,24 +309,31 @@ impl MovieWindow {
             self.show_preview(ui);
         }
         let blocked = if scene.playing {
-            Some("Stop the game first: a movie is rendered from the edited world.")
+            Some(tr(
+                "Stop the game first: a movie is rendered from the edited world.",
+            ))
         } else if scene.capabilities.is_none() {
-            Some("The editor's graphics device isn't ready yet.")
+            Some(tr("The editor's graphics device isn't ready yet."))
         } else if self.settings.output.as_os_str().is_empty() {
-            Some("Choose where to save the movie.")
+            Some(tr("Choose where to save the movie."))
         } else {
             None
         };
         ui.horizontal_wrapped(|ui| {
             let render = ui.add_enabled(
                 blocked.is_none(),
-                widgets::button(Role::Primary, Some(icons::FILM_STRIP), "Render", &palette),
+                widgets::button(
+                    Role::Primary,
+                    Some(icons::FILM_STRIP),
+                    tr("Render"),
+                    &palette,
+                ),
             );
             let render = match blocked {
                 Some(why) => render.on_disabled_hover_text(why),
-                None => render.on_hover_text(
+                None => render.on_hover_text(tr(
                     "Draw every frame and save the movie. The editor stays usable meanwhile.",
-                ),
+                )),
             };
             if render.clicked() {
                 actions.push(MovieAction::Render);
@@ -331,10 +350,10 @@ impl MovieWindow {
                     .add(widgets::button(
                         Role::Secondary,
                         Some(icons::FOLDER_OPEN),
-                        "Open folder",
+                        tr("Open folder"),
                         &palette,
                     ))
-                    .on_hover_text("Show the movie in the system's file manager")
+                    .on_hover_text(tr("Show the movie in the system's file manager"))
                     .clicked()
                 {
                     actions.push(MovieAction::OpenFolder(folder));
@@ -345,7 +364,7 @@ impl MovieWindow {
 
     /// The whole sequence or the play range.
     fn what(&mut self, ui: &mut egui::Ui, name: &str, scene: &MovieScene) {
-        widgets::section_label(ui, "What to render");
+        widgets::section_label(ui, tr("What to render"));
         let fps = self.settings.fps;
         let frames = |from: f64, to: f64| frame_count(from, to, fps);
         ui.radio_value(
@@ -365,26 +384,26 @@ impl MovieWindow {
                 to,
                 frames(from, to)
             ),
-            None => "The play range".to_owned(),
+            None => tr("The play range").to_owned(),
         };
         ui.add_enabled_ui(range.is_some(), |ui| {
             ui.radio_value(&mut self.use_range, true, label)
-                .on_disabled_hover_text(
+                .on_disabled_hover_text(tr(
                     "Mark a range with In and Out (I and O) in the Sequencer to render only \
                      that part.",
-                );
+                ));
         });
     }
 
     /// Resolution, shape and frame rate.
     fn picture(&mut self, ui: &mut egui::Ui, scene: &MovieScene) {
-        widgets::section_label(ui, "Picture");
+        widgets::section_label(ui, tr("Picture"));
         let most = scene
             .capabilities
             .map_or(MAX_SIDE, |capabilities| capabilities.max_texture_size);
         let settings = &mut self.settings;
         crate::responsive::form(ui, "movie picture", |ui| {
-            ui.label("Resolution");
+            ui.label(tr("Resolution"));
             egui::ComboBox::from_id_salt("movie resolution")
                 .selected_text(settings.resolution.label())
                 .show_ui(ui, |ui| {
@@ -398,7 +417,7 @@ impl MovieWindow {
                 });
             ui.end_row();
             if settings.resolution == Resolution::Custom {
-                ui.label("Size");
+                ui.label(tr("Size"));
                 ui.horizontal(|ui| {
                     let side = |ui: &mut egui::Ui, value: &mut u32| {
                         ui.add(
@@ -413,7 +432,7 @@ impl MovieWindow {
                 });
                 ui.end_row();
             } else {
-                ui.label("Shape");
+                ui.label(tr("Shape"));
                 egui::ComboBox::from_id_salt("movie aspect")
                     .selected_text(settings.aspect.label())
                     .show_ui(ui, |ui| {
@@ -429,13 +448,13 @@ impl MovieWindow {
                         }
                     })
                     .response
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "2.39:1 is the cinema's wide picture: what a sequence's letterbox bars \
                          leave of a 16:9 frame, as the whole movie.",
-                    );
+                    ));
                 ui.end_row();
             }
-            ui.label("Frame rate");
+            ui.label(tr("Frame rate"));
             egui::ComboBox::from_id_salt("movie fps")
                 .selected_text(format!("{} fps", settings.fps))
                 .show_ui(ui, |ui| {
@@ -444,24 +463,27 @@ impl MovieWindow {
                     }
                 })
                 .response
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Frames a second. The world moves on by exactly one frame's time for each \
                      frame, however long it takes to draw, so the movie is the same on every run.",
-                );
+                ));
             ui.end_row();
         });
         let (width, height) = settings.size(most);
-        ui.weak(format!("The movie is {width} × {height} pixels."));
+        ui.weak(tr_args(
+            "The movie is {width} × {height} pixels.",
+            &[("width", &width), ("height", &height)],
+        ));
     }
 
     /// The graphics preset, ray tracing, motion blur and warm-up.
     fn quality(&mut self, ui: &mut egui::Ui, scene: &MovieScene) {
-        widgets::section_label(ui, "Quality");
+        widgets::section_label(ui, tr("Quality"));
         let capabilities = scene.capabilities.copied().unwrap_or_default();
         let settings = &mut self.settings;
         let quality_set = &mut self.quality_set;
         crate::responsive::form(ui, "movie quality", |ui| {
-            ui.label("Graphics");
+            ui.label(tr("Graphics"));
             egui::ComboBox::from_id_salt("movie quality")
                 .selected_text(settings.quality.label())
                 .show_ui(ui, |ui| {
@@ -475,96 +497,100 @@ impl MovieWindow {
                     }
                 })
                 .response
-                .on_hover_text(
+                .on_hover_text(tr(
                     "The graphics preset the movie is drawn with, whatever the editor's own \
                      is. A movie isn't drawn in real time, so the best the machine can do is \
                      the usual choice.",
-                );
+                ));
             ui.end_row();
 
-            ui.label("Ray tracing");
+            ui.label(tr("Ray tracing"));
             let why_not = if capabilities.ray_tracing_offered {
-                "Turn on Settings > Graphics > Hardware ray tracing and restart the editor to \
-                 ray trace movies."
+                tr(
+                    "Turn on Settings > Graphics > Hardware ray tracing and restart the editor to \
+                 ray trace movies.",
+                )
             } else {
-                "This machine's graphics card can't trace rays."
+                tr("This machine's graphics card can't trace rays.")
             };
             ui.add_enabled(
                 capabilities.ray_queries,
-                egui::Checkbox::new(&mut settings.ray_tracing, "Every ray traced effect"),
+                egui::Checkbox::new(&mut settings.ray_tracing, tr("Every ray traced effect")),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Ray traced shadows, ambient occlusion, bounced light (global illumination) \
                  and reflections, each at its highest setting.",
-            )
+            ))
             .on_disabled_hover_text(why_not);
             ui.end_row();
 
-            ui.label("Motion blur");
+            ui.label(tr("Motion blur"));
             ui.horizontal(|ui| {
                 let mut own = settings.motion_blur.is_some();
                 if ui
-                    .checkbox(&mut own, "Set here")
-                    .on_hover_text(
+                    .checkbox(&mut own, tr("Set here"))
+                    .on_hover_text(tr(
                         "Off: moving things streak as the world's MotionBlurEffect says (not \
                          at all without one). On: by the strength set here, whatever the world \
                          has.",
-                    )
+                    ))
                     .changed()
                 {
                     settings.motion_blur = own.then_some(0.5);
                 }
                 if let Some(strength) = &mut settings.motion_blur {
                     ui.add(egui::Slider::new(strength, 0.0..=1.0))
-                        .on_hover_text(
+                        .on_hover_text(tr(
                             "How much of the way something moved in a frame it streaks over: \
                              0.5 is a film camera's shutter, 0 none.",
-                        );
+                        ));
                 }
             });
             ui.end_row();
 
-            ui.label("Warm-up");
+            ui.label(tr("Warm-up"));
             ui.add(
                 egui::DragValue::new(&mut settings.warm_up)
                     .speed(1.0)
                     .range(0..=600)
                     .suffix(" frames"),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Frames drawn and thrown away before the first one is kept, and a quarter as \
                  many (16 at most) after each camera cut. Ray traced light, light probes, \
                  anti-aliasing and textures on their way to the graphics card all take some \
                  frames to settle; without a warm-up the movie's first frames flicker or show \
                  blank surfaces.",
-            );
+            ));
             ui.end_row();
         });
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut settings.letterbox, "Letterbox bars")
-                .on_hover_text(
+            ui.checkbox(&mut settings.letterbox, tr("Letterbox bars"))
+                .on_hover_text(tr(
                     "Off: the bars of the sequence's Letterbox sections are left out. Turn it \
                      off when the movie's shape is already 2.39:1, so the picture isn't cut \
                      twice.",
-                );
-            ui.checkbox(&mut settings.game_ui, "The game's own UI")
-                .on_hover_text(
+                ));
+            ui.checkbox(&mut settings.game_ui, tr("The game's own UI"))
+                .on_hover_text(tr(
                     "Off: the world's Screens are hidden. The sequence's fades, bars and \
                      subtitles are always drawn.",
-                );
+                ));
         });
-        ui.weak("Depth of field and the other lens effects come from the world, as in the game.")
-            .on_hover_text(
-                "Lighting's effects (DepthOfFieldEffect, BloomEffect, ColorCorrectionEffect \
+        ui.weak(tr(
+            "Depth of field and the other lens effects come from the world, as in the game.",
+        ))
+        .on_hover_text(tr(
+            "Lighting's effects (DepthOfFieldEffect, BloomEffect, ColorCorrectionEffect \
                  and the rest) and GraphicsVolumes are drawn as the game draws them. Key \
                  their numbers in the sequence to pull focus or change the grade.",
-            );
+        ));
     }
 
     /// The format and the file.
     fn output(&mut self, ui: &mut egui::Ui, actions: &mut Vec<MovieAction>) {
         let palette = theme::palette(ui.ctx());
-        widgets::section_label(ui, "Output");
+        widgets::section_label(ui, tr("Output"));
         let available = self.formats();
         let asking = matches!(self.probe, Probe::Asking(_));
         let encoder_of = |format: Format| {
@@ -574,7 +600,7 @@ impl MovieWindow {
         let before = self.settings.format;
         let mut format = before;
         crate::responsive::form(ui, "movie output", |ui| {
-            ui.label("Format");
+            ui.label(tr("Format"));
             egui::ComboBox::from_id_salt("movie format")
                 .selected_text(format.label())
                 .show_ui(ui, |ui| {
@@ -589,9 +615,9 @@ impl MovieWindow {
                         ui.add_enabled_ui(offered, |ui| {
                             ui.selectable_value(&mut format, choice, choice.label())
                                 .on_hover_text(hint)
-                                .on_disabled_hover_text(
+                                .on_disabled_hover_text(tr(
                                     "This machine's ffmpeg has no encoder for it.",
-                                );
+                                ));
                         });
                     }
                 });
@@ -614,28 +640,30 @@ impl MovieWindow {
                     palette.warning,
                     theme::with_icon(
                         icons::WARNING,
-                        "ffmpeg wasn't found on this machine, so only a PNG image sequence can \
+                        tr(
+                            "ffmpeg wasn't found on this machine, so only a PNG image sequence can \
                          be rendered. Videos (MP4, MKV) are encoded by ffmpeg.",
+                        ),
                     ),
                 );
                 ui.weak(encode::install_hint());
-                if ui.small_button("Check again").clicked() {
+                if ui.small_button(tr("Check again")).clicked() {
                     self.check_ffmpeg();
                 }
             }
             _ => {
                 ui.weak(if asking {
-                    "Looking for ffmpeg…"
+                    tr("Looking for ffmpeg…")
                 } else {
-                    "ffmpeg hasn't been looked for yet."
+                    tr("ffmpeg hasn't been looked for yet.")
                 });
             }
         }
         ui.add_space(2.0);
         ui.label(if self.settings.format == Format::Png {
-            "Save in the folder"
+            tr("Save in the folder")
         } else {
-            "Save as"
+            tr("Save as")
         });
         // The button first, from the right, so the field takes exactly
         // what's left: a field sized by guessing the button's width makes
@@ -645,10 +673,10 @@ impl MovieWindow {
                 .add(widgets::button(
                     Role::Secondary,
                     Some(icons::FOLDER_OPEN),
-                    "Browse…",
+                    tr("Browse…"),
                     &palette,
                 ))
-                .on_hover_text("Choose the file with the system's Save dialog")
+                .on_hover_text(tr("Choose the file with the system's Save dialog"))
                 .clicked()
             {
                 actions.push(MovieAction::Browse);
@@ -664,9 +692,9 @@ impl MovieWindow {
         });
         if self.settings.output.exists() {
             ui.weak(if self.settings.format == Format::Png {
-                "The folder is there already: frames with the same names are replaced."
+                tr("The folder is there already: frames with the same names are replaced.")
             } else {
-                "The file is there already: it will be replaced."
+                tr("The file is there already: it will be replaced.")
             });
         }
     }

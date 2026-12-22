@@ -29,6 +29,7 @@
 use axcenity_core::{
     CFrame, ClassName, Color3, InstanceId, Material, ParticleType, Value, Vector3, World,
 };
+use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_render::glam::Quat;
 use axcenity_scene::{orientation_from_rotation, rotation_from_orientation};
 use eframe::egui;
@@ -186,9 +187,9 @@ pub fn panel(
                 .color(theme::palette(ui.ctx()).text_strong),
         );
         ui.weak(match scene.parts.len() {
-            0 => "nothing selected".to_owned(),
-            1 => "1 part".to_owned(),
-            n => format!("{n} parts"),
+            0 => tr("nothing selected").to_owned(),
+            1 => tr("1 part").to_owned(),
+            n => tr_args("{n} parts", &[("n", &n)]),
         });
     });
     ui.separator();
@@ -202,18 +203,18 @@ pub fn panel(
         Tool::Scale => {
             choice(
                 ui,
-                "Directions",
+                tr("Directions"),
                 &mut modes.directions,
                 &[
                     (
                         ResizeDirections::Normal,
-                        "Normal",
-                        "Move the dragged face; the opposite one stays.",
+                        tr("Normal"),
+                        tr("Move the dragged face; the opposite one stays."),
                     ),
                     (
                         ResizeDirections::Both,
-                        "Both",
-                        "Move both opposite faces; the center stays.",
+                        tr("Both"),
+                        tr("Move both opposite faces; the center stays."),
                     ),
                 ],
             );
@@ -238,12 +239,16 @@ pub fn panel(
         Tool::Anchor => switch(
             ui,
             scene,
-            "Anchored",
-            ("Anchor", icons::ANCHOR, "anchored"),
+            tr("Anchored"),
             (
-                "Unanchor",
+                tr("Anchor"),
+                icons::ANCHOR,
+                tr_key("{count} of {of} anchored"),
+            ),
+            (
+                tr("Unanchor"),
                 icons::ANCHOR_SIMPLE,
-                "Unanchored parts fall and collide.",
+                tr("Unanchored parts fall and collide."),
             ),
             &mut actions,
         ),
@@ -270,8 +275,9 @@ fn angular(
         .num_columns(2)
         .spacing([8.0, 4.0])
         .show(ui, |ui| {
-            ui.label("Extend")
-                .on_hover_text("The face of the part each copy goes against, on its own axes.");
+            ui.label(tr("Extend")).on_hover_text(tr(
+                "The face of the part each copy goes against, on its own axes.",
+            ));
             ui.horizontal(|ui| {
                 for axis in [Axis::X, Axis::Y, Axis::Z] {
                     for (side, sign) in [(Side::Plus, "+"), (Side::Minus, "-")] {
@@ -286,8 +292,8 @@ fn angular(
                 }
             });
             ui.end_row();
-            ui.label("Bend around")
-                .on_hover_text("The part's own axis the copies turn around.");
+            ui.label(tr("Bend around"))
+                .on_hover_text(tr("The part's own axis the copies turn around."));
             ui.horizontal(|ui| {
                 let bend = settings.bend_axis();
                 for axis in [Axis::X, Axis::Y, Axis::Z] {
@@ -303,7 +309,7 @@ fn angular(
                 }
             });
             ui.end_row();
-            ui.label("Angle");
+            ui.label(tr("Angle"));
             ui.horizontal(|ui| {
                 ui.add(
                     egui::DragValue::new(&mut settings.degrees)
@@ -313,15 +319,15 @@ fn angular(
                         .suffix("°"),
                 );
                 if ui
-                    .small_button("Flip")
-                    .on_hover_text("Bend the other way.")
+                    .small_button(tr("Flip"))
+                    .on_hover_text(tr("Bend the other way."))
                     .clicked()
                 {
                     settings.degrees = -settings.degrees;
                 }
             });
             ui.end_row();
-            ui.label("Copies");
+            ui.label(tr("Copies"));
             ui.horizontal(|ui| {
                 ui.add(
                     egui::DragValue::new(&mut settings.count)
@@ -330,9 +336,11 @@ fn angular(
                 );
                 let close = settings.copies_to_close();
                 if ui
-                    .add_enabled(close.is_some(), egui::Button::new("Close loop").small())
-                    .on_hover_text("As many copies as close a full ring.")
-                    .on_disabled_hover_text("Pick an angle that divides 360°, such as 15° or 30°.")
+                    .add_enabled(close.is_some(), egui::Button::new(tr("Close loop")).small())
+                    .on_hover_text(tr("As many copies as close a full ring."))
+                    .on_disabled_hover_text(tr(
+                        "Pick an angle that divides 360°, such as 15° or 30°.",
+                    ))
                     .clicked()
                     && let Some(close) = close
                 {
@@ -345,9 +353,9 @@ fn angular(
         .last()
         .is_some_and(|part| part.property("Size").is_some());
     if ui
-        .add_enabled(can, egui::Button::new(theme::with_icon(icons::SPIRAL, "Extend")))
-        .on_hover_text("Place the copies shown by the outline (Enter). The last copy is selected, so pressing again carries on.")
-        .on_disabled_hover_text("Select a part to extend.")
+        .add_enabled(can, egui::Button::new(theme::with_icon(icons::SPIRAL, tr("Extend"))))
+        .on_hover_text(tr("Place the copies shown by the outline (Enter). The last copy is selected, so pressing again carries on."))
+        .on_disabled_hover_text(tr("Select a part to extend."))
         .clicked()
     {
         actions.push(ToolAction::Extend);
@@ -368,9 +376,11 @@ fn pivot_controls(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolA
         if ui
             .add_enabled(
                 has_target,
-                egui::Button::new(theme::with_icon(icons::CROSSHAIR_SIMPLE, "Edit Pivot")),
+                egui::Button::new(theme::with_icon(icons::CROSSHAIR_SIMPLE, tr("Edit Pivot"))),
             )
-            .on_hover_text("Move or angle the object's pivot without moving the object.")
+            .on_hover_text(tr(
+                "Move or angle the object's pivot without moving the object.",
+            ))
             .clicked()
         {
             actions.push(ToolAction::ToggleEditPivot);
@@ -378,9 +388,12 @@ fn pivot_controls(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolA
         if ui
             .add_enabled(
                 has_custom,
-                egui::Button::new(theme::with_icon(icons::ARROW_COUNTER_CLOCKWISE, "Reset")),
+                egui::Button::new(theme::with_icon(
+                    icons::ARROW_COUNTER_CLOCKWISE,
+                    tr("Reset"),
+                )),
             )
-            .on_hover_text("Put the pivot back at the center.")
+            .on_hover_text(tr("Put the pivot back at the center."))
             .clicked()
         {
             actions.push(ToolAction::ResetPivot);
@@ -398,20 +411,22 @@ fn edit_pivot_panel(
 ) {
     ui.horizontal(|ui| {
         ui.label(
-            egui::RichText::new(theme::with_icon(icons::CROSSHAIR_SIMPLE, "Edit Pivot"))
+            egui::RichText::new(theme::with_icon(icons::CROSSHAIR_SIMPLE, tr("Edit Pivot")))
                 .family(theme::heading_family())
                 .color(theme::palette(ui.ctx()).text_strong),
         );
         let subtitle = scene
             .pivot_target
             .and_then(|id| scene.world.get(id))
-            .map_or("select a Part or Model", |i| i.name());
+            .map_or(tr("select a Part or Model"), |i| i.name());
         ui.weak(subtitle);
     });
     ui.separator();
     let Some(target) = scene.pivot_target else {
-        ui.weak("Select one Part or Model to move or rotate its pivot point.");
-        if ui.button("Done").clicked() {
+        ui.weak(tr(
+            "Select one Part or Model to move or rotate its pivot point.",
+        ));
+        if ui.button(tr("Done")).clicked() {
             actions.push(ToolAction::ToggleEditPivot);
         }
         return;
@@ -437,7 +452,7 @@ fn edit_pivot_panel(
         .num_columns(4)
         .spacing([4.0, 4.0])
         .show(ui, |ui| {
-            ui.label("Offset");
+            ui.label(tr("Offset"));
             for (axis, value) in [
                 ("X", &mut offset.x),
                 ("Y", &mut offset.y),
@@ -452,7 +467,7 @@ fn edit_pivot_panel(
                 );
             }
             ui.end_row();
-            ui.label("Angle");
+            ui.label(tr("Angle"));
             for (axis, value) in [
                 ("X", &mut angle.x),
                 ("Y", &mut angle.y),
@@ -490,10 +505,10 @@ fn edit_pivot_panel(
     }
     if let Some(size) = instance.property("Size").and_then(Value::as_vector3) {
         ui.horizontal(|ui| {
-            ui.label("Place");
+            ui.label(tr("Place"));
             if ui
-                .small_button("Center")
-                .on_hover_text("Center the pivot offset (keeps angle).")
+                .small_button(tr("Center"))
+                .on_hover_text(tr("Center the pivot offset (keeps angle)."))
                 .clicked()
             {
                 actions.push(ToolAction::SetPivot {
@@ -505,8 +520,8 @@ fn edit_pivot_panel(
                 });
             }
             if ui
-                .small_button("Bottom")
-                .on_hover_text("Place pivot on the bottom face.")
+                .small_button(tr("Bottom"))
+                .on_hover_text(tr("Place pivot on the bottom face."))
                 .clicked()
             {
                 actions.push(ToolAction::SetPivot {
@@ -518,8 +533,8 @@ fn edit_pivot_panel(
                 });
             }
             if ui
-                .small_button("Top")
-                .on_hover_text("Place pivot on the top face.")
+                .small_button(tr("Top"))
+                .on_hover_text(tr("Place pivot on the top face."))
                 .clicked()
             {
                 actions.push(ToolAction::SetPivot {
@@ -537,8 +552,11 @@ fn edit_pivot_panel(
     ui.separator();
     ui.horizontal(|ui| {
         if ui
-            .button(theme::with_icon(icons::ARROW_COUNTER_CLOCKWISE, "Reset"))
-            .on_hover_text("Reset both pivot position and angle to the center.")
+            .button(theme::with_icon(
+                icons::ARROW_COUNTER_CLOCKWISE,
+                tr("Reset"),
+            ))
+            .on_hover_text(tr("Reset both pivot position and angle to the center."))
             .clicked()
         {
             actions.push(ToolAction::ResetPivot);
@@ -548,7 +566,7 @@ fn edit_pivot_panel(
             .add(crate::widgets::button(
                 crate::widgets::Role::Primary,
                 None,
-                "Done",
+                tr("Done"),
                 &palette,
             ))
             .clicked()
@@ -613,7 +631,9 @@ fn transform(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction
             }
         });
     if scene.parts.len() > 1 {
-        ui.weak("The last selected part's numbers. A new Position moves them all.");
+        ui.weak(tr(
+            "The last selected part's numbers. A new Position moves them all.",
+        ));
     }
 }
 
@@ -621,23 +641,23 @@ fn transform(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction
 fn axes_choice(ui: &mut egui::Ui, modes: &mut Modes) {
     choice(
         ui,
-        "Axes",
+        tr("Axes"),
         &mut modes.axes,
         &[
             (
                 MoveAxes::Global,
-                "Global",
-                "The world's axes, from the middle of the selection.",
+                tr("Global"),
+                tr("The world's axes, from the middle of the selection."),
             ),
             (
                 MoveAxes::Local,
-                "Local",
-                "Each part moves along its own axes.",
+                tr("Local"),
+                tr("Each part moves along its own axes."),
             ),
             (
                 MoveAxes::Last,
-                "Last",
-                "Every part moves along the last selected part's axes.",
+                tr("Last"),
+                tr("Every part moves along the last selected part's axes."),
             ),
         ],
     );
@@ -647,23 +667,23 @@ fn axes_choice(ui: &mut egui::Ui, modes: &mut Modes) {
 fn pivot_choice(ui: &mut egui::Ui, modes: &mut Modes) {
     choice(
         ui,
-        "Pivot",
+        tr("Pivot"),
         &mut modes.pivot,
         &[
             (
                 RotatePivot::Center,
-                "Center",
-                "Around the middle of the selection, on the world's axes.",
+                tr("Center"),
+                tr("Around the middle of the selection, on the world's axes."),
             ),
             (
                 RotatePivot::Local,
-                "Local",
-                "Each part around its own center and axes.",
+                tr("Local"),
+                tr("Each part around its own center and axes."),
             ),
             (
                 RotatePivot::Last,
-                "Last",
-                "Around the last selected part's center and axes.",
+                tr("Last"),
+                tr("Around the last selected part's center and axes."),
             ),
         ],
     );
@@ -672,7 +692,7 @@ fn pivot_choice(ui: &mut egui::Ui, modes: &mut Modes) {
 /// The rotate snapping step.
 fn turn_step(ui: &mut egui::Ui, snap: &mut Snap) {
     ui.horizontal(|ui| {
-        ui.checkbox(&mut snap.rotate_on, "Turn");
+        ui.checkbox(&mut snap.rotate_on, tr("Turn"));
         ui.add_enabled(
             snap.rotate_on,
             egui::DragValue::new(&mut snap.rotate_step)
@@ -706,7 +726,7 @@ fn choice<T: Copy + PartialEq>(
 
 fn studs_step(ui: &mut egui::Ui, snap: &mut Snap) {
     ui.horizontal(|ui| {
-        ui.checkbox(&mut snap.move_on, "Increment");
+        ui.checkbox(&mut snap.move_on, tr("Increment"));
         ui.add_enabled(
             snap.move_on,
             egui::DragValue::new(&mut snap.move_step)
@@ -720,7 +740,7 @@ fn studs_step(ui: &mut egui::Ui, snap: &mut Snap) {
 
 fn needs_parts(ui: &mut egui::Ui, scene: &PanelScene) -> bool {
     if scene.parts.is_empty() {
-        ui.weak("Select parts to change them.");
+        ui.weak(tr("Select parts to change them."));
         return false;
     }
     true
@@ -742,11 +762,11 @@ fn paint(
         if crate::color_palette::edit_srgb(ui, &mut bytes).changed() {
             picked = Some(from_bytes(bytes));
         }
-        ui.label("Custom");
+        ui.label(tr("Custom"));
         if ui
             .add_enabled(
                 !scene.parts.is_empty(),
-                egui::Button::new("Paint selection"),
+                egui::Button::new(tr("Paint selection")),
             )
             .clicked()
         {
@@ -765,7 +785,7 @@ fn paint(
             });
         }
     }
-    ui.weak("Click a part to paint it.");
+    ui.weak(tr("Click a part to paint it."));
 }
 
 /// A material's name for people: `SmoothPlastic` as "Smooth Plastic".
@@ -852,7 +872,7 @@ fn prototype_materials(
                 }
             }
         });
-    ui.weak("Kenney's prototype textures (CC0).");
+    ui.weak(tr("Kenney's prototype textures (CC0)."));
 }
 
 fn custom_materials(
@@ -863,15 +883,19 @@ fn custom_materials(
 ) {
     ui.horizontal(|ui| {
         if ui
-            .button("New…")
-            .on_hover_text("Make a material from albedo, normal and roughness images.")
+            .button(tr("New…"))
+            .on_hover_text(tr(
+                "Make a material from albedo, normal and roughness images.",
+            ))
             .clicked()
         {
             actions.push(ToolAction::NewCustomMaterial);
         }
         if ui
-            .button("Load…")
-            .on_hover_text("Bring in a material file from anywhere on this computer.")
+            .button(tr("Load…"))
+            .on_hover_text(tr(
+                "Bring in a material file from anywhere on this computer.",
+            ))
             .clicked()
         {
             actions.push(ToolAction::LoadMaterial);
@@ -884,7 +908,7 @@ fn custom_materials(
             .filter(|path| !path.contains("/prototype/"))
     };
     if customs().next().is_none() {
-        ui.weak("This project has no custom materials yet.");
+        ui.weak(tr("This project has no custom materials yet."));
         return;
     }
     egui::ScrollArea::vertical()
@@ -969,8 +993,8 @@ fn material(
                 ui.end_row();
             }
             if let Some(mut casts) = scene.flag("CastShadow") {
-                ui.label("Shadow");
-                if ui.checkbox(&mut casts, "Casts a shadow").changed() {
+                ui.label(tr("Shadow"));
+                if ui.checkbox(&mut casts, tr("Casts a shadow")).changed() {
                     actions.push(ToolAction::Set {
                         property: "CastShadow",
                         value: Value::Bool(casts),
@@ -995,7 +1019,7 @@ fn switch(
         return;
     }
     let (count, of) = scene.count(property);
-    ui.label(format!("{count} of {of} {}", on.2));
+    ui.label(tr_args(on.2, &[("count", &count), ("of", &of)]));
     ui.horizontal(|ui| {
         if ui
             .selectable_label(of > 0 && count == of, theme::with_icon(on.1, on.0))
@@ -1017,7 +1041,7 @@ fn switch(
             });
         }
     });
-    ui.weak("Enter switches them all.");
+    ui.weak(tr("Enter switches them all."));
 }
 
 fn light(ui: &mut egui::Ui, scene: &PanelScene, class: ClassName, actions: &mut Vec<ToolAction>) {
@@ -1026,9 +1050,12 @@ fn light(ui: &mut egui::Ui, scene: &PanelScene, class: ClassName, actions: &mut 
         ui.horizontal(|ui| {
             ui.label(theme::with_icon(icon, class.as_str()));
             if ui
-                .add_enabled(!scene.parts.is_empty(), egui::Button::new("Add"))
-                .on_hover_text(format!("Put a {class} in each selected part."))
-                .on_disabled_hover_text("Select parts to light.")
+                .add_enabled(!scene.parts.is_empty(), egui::Button::new(tr("Add")))
+                .on_hover_text(tr_args(
+                    "Put a {class} in each selected part.",
+                    &[("class", &class)],
+                ))
+                .on_disabled_hover_text(tr("Select parts to light."))
                 .clicked()
             {
                 actions.push(ToolAction::AddLight(class));
@@ -1038,11 +1065,11 @@ fn light(ui: &mut egui::Ui, scene: &PanelScene, class: ClassName, actions: &mut 
     };
     ui.horizontal(|ui| {
         ui.label(theme::with_icon(icon, class.as_str()));
-        if ui.button("Add to all").clicked() {
+        if ui.button(tr("Add to all")).clicked() {
             actions.push(ToolAction::AddLight(class));
         }
         if ui
-            .button(theme::with_icon(icons::TRASH, "Remove"))
+            .button(theme::with_icon(icons::TRASH, tr("Remove")))
             .clicked()
         {
             actions.push(ToolAction::RemoveLights(class));
@@ -1061,7 +1088,7 @@ fn light(ui: &mut egui::Ui, scene: &PanelScene, class: ClassName, actions: &mut 
         .spacing([8.0, 4.0])
         .show(ui, |ui| {
             if let Some(color) = light.property("Color").and_then(Value::as_color3) {
-                ui.label("Color");
+                ui.label(tr("Color"));
                 let mut bytes = to_bytes(color);
                 if crate::color_palette::edit_srgb(ui, &mut bytes).changed() {
                     set("Color", Value::Color3(from_bytes(bytes)));
@@ -1095,7 +1122,7 @@ fn emission(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction>
     ui.separator();
     ui.label(theme::with_icon(
         theme::class_icon(ClassName::ParticleEmitter),
-        "Particles",
+        tr("Particles"),
     ));
     ui.horizontal_wrapped(|ui| {
         for kind in ParticleType::ALL {
@@ -1116,23 +1143,23 @@ fn emission(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction>
         ui.horizontal(|ui| {
             ui.weak(match emitters {
                 1 => "1 emitter".to_owned(),
-                n => format!("{n} emitters"),
+                n => tr_args("{n} emitters", &[("n", &n)]),
             });
             if ui
-                .button("Burst")
-                .on_hover_text("Give off 20 particles from each, to see them.")
+                .button(tr("Burst"))
+                .on_hover_text(tr("Give off 20 particles from each, to see them."))
                 .clicked()
             {
                 actions.push(ToolAction::Burst);
             }
             if ui
-                .button(theme::with_icon(icons::TRASH, "Remove"))
+                .button(theme::with_icon(icons::TRASH, tr("Remove")))
                 .clicked()
             {
                 actions.push(ToolAction::RemoveLights(ClassName::ParticleEmitter));
             }
         });
-        ui.weak("Fine-tune them in Properties.");
+        ui.weak(tr("Fine-tune them in Properties."));
     }
 }
 
@@ -1141,14 +1168,16 @@ fn glow(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction>) {
     let (Some(color), Some(mut strength)) =
         (scene.color("EmissiveColor"), scene.number("Emission"))
     else {
-        ui.weak("Only Parts can glow. MeshParts glow through their textures.");
+        ui.weak(tr(
+            "Only Parts can glow. MeshParts glow through their textures.",
+        ));
         return;
     };
     egui::Grid::new("emission tool")
         .num_columns(2)
         .spacing([8.0, 4.0])
         .show(ui, |ui| {
-            ui.label("Color");
+            ui.label(tr("Color"));
             let mut bytes = to_bytes(color);
             if crate::color_palette::edit_srgb(ui, &mut bytes).changed() {
                 actions.push(ToolAction::Set {
@@ -1157,10 +1186,12 @@ fn glow(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction>) {
                 });
             }
             ui.end_row();
-            ui.label("Strength");
+            ui.label(tr("Strength"));
             if ui
                 .add(egui::Slider::new(&mut strength, 0.0..=10.0).max_decimals(2))
-                .on_hover_text("0 is no glow. Above 1 it blooms (with bloom on in Lighting).")
+                .on_hover_text(tr(
+                    "0 is no glow. Above 1 it blooms (with bloom on in Lighting).",
+                ))
                 .changed()
             {
                 actions.push(ToolAction::Set {
@@ -1170,7 +1201,7 @@ fn glow(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction>) {
             }
             ui.end_row();
         });
-    if ui.button("No glow").clicked() {
+    if ui.button(tr("No glow")).clicked() {
         actions.push(ToolAction::Set {
             property: "Emission",
             value: Value::Number(0.0),
