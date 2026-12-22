@@ -38,7 +38,7 @@ use eframe::egui;
 
 use crate::screen::Screen;
 use crate::snapping::points::{self, DragKind, DragReport, Freedom, Sites, SnapPoint};
-use crate::snapping::{self, Obb, Obstacle};
+use crate::snapping::{self, Obb, Obstacle, edges};
 
 /// The smallest a part can be on any axis. Zero would
 /// leave nothing to see or click. The Scale tool stops here too.
@@ -199,6 +199,9 @@ pub struct Snap {
     /// Markers show on the parts around a move, and its corners, edge and
     /// face middles and Attachments click to theirs.
     pub points: bool,
+    /// Moved parts line their faces and middles up with those of the parts
+    /// beside them, not only the ones in their way (see `snapping::edges`).
+    pub edges: bool,
 }
 
 impl Default for Snap {
@@ -214,6 +217,7 @@ impl Default for Snap {
             collisions: false,
             join: false,
             points: true,
+            edges: true,
         }
     }
 }
@@ -229,6 +233,21 @@ impl Snap {
         Self {
             move_on: !self.move_on,
             rotate_on: !self.rotate_on,
+            ..self
+        }
+    }
+
+    /// No snapping at all while Ctrl is held during a viewport move: the
+    /// grid steps, Surfaces, Edges and Snap Points let go, so a part goes
+    /// exactly where the mouse takes it. Collisions still stop it, and
+    /// Join Surfaces still welds where it's let go.
+    pub fn free(self) -> Self {
+        Self {
+            move_on: false,
+            rotate_on: false,
+            surfaces: false,
+            points: false,
+            edges: false,
             ..self
         }
     }
@@ -1303,6 +1322,23 @@ impl Drag {
                 {
                     moved = flush;
                 }
+                // The selection's outline lines up with the parts beside
+                // it too, as one box (see `snapping::edges`).
+                let mut guides = Vec::new();
+                if snap.edges
+                    && modes.axes != MoveAxes::Local
+                    && let Some(outline) = edges::group(&boxes)
+                    && let Some(found) = edges::align(
+                        &outline.moved(direction * raw),
+                        Freedom::Along(direction),
+                        &self.obstacles,
+                        self.reach,
+                        self.reach * edges::NEIGHBOURS,
+                    )
+                {
+                    moved = raw + found.shift.dot(direction);
+                    guides = found.guides;
+                }
                 // A point beats a face: it's the more exact of the two.
                 if snap.points
                     && modes.axes != MoveAxes::Local
@@ -1310,6 +1346,7 @@ impl Drag {
                 {
                     moved = clicked;
                     link = Some(pair);
+                    guides.clear();
                 }
                 if snap.collisions {
                     let wanted = moved;
@@ -1325,10 +1362,14 @@ impl Drag {
                     // Stopped short: the two points aren't together.
                     if (moved - wanted).abs() > 1e-4 {
                         link = None;
+                        guides.clear();
                     }
                 }
                 let way = directions.last().copied().unwrap_or(direction);
                 self.note_move(way, moved, link, snap);
+                if let Some(report) = self.report.as_deref_mut() {
+                    report.guides = guides;
+                }
                 Some(
                     self.parts
                         .iter()
@@ -1604,6 +1645,7 @@ impl PivotDrag {
             collisions: false,
             join: false,
             points: false,
+            edges: false,
             ..*snap
         };
         let parts = self.drag.update_all(pointer, &pivot_snap)?;

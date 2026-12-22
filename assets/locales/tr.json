@@ -1683,6 +1683,7 @@
   "Move up": "Yukarı taşı",
   "Moved and resized parts snap flush against, or in line with, the faces of parts near them.": "Taşınan ve yeniden boyutlandırılan parçalar yakındaki parçaların yüzlerine yaslanır veya onlarla hizalanır.",
   "Moved by": "Hareket ettiren",
+  "Moved parts line their edges and middles up with the parts beside them, shown with pink lines. Hold Ctrl while moving to place freely.": "Taşınan parçalar kenarlarını ve ortalarını yanlarındaki parçalarla hizalar, pembe çizgilerle gösterilir. Serbestçe yerleştirmek için taşırken Ctrl tuşunu basılı tutun.",
   "Moved, resized and turned parts stop at solid parts (CanCollide) instead of going into them.": "Taşınan, yeniden boyutlandırılan ve döndürülen parçalar katı parçaların (CanCollide) içine girmek yerine onlarda durur.",
   "Movement": "Hareket",
   "Movement Guide": "Hareket Kılavuzu",

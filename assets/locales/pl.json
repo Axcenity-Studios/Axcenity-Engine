@@ -1683,6 +1683,7 @@
   "Move up": "W górę",
   "Moved and resized parts snap flush against, or in line with, the faces of parts near them.": "Przesuwane i skalowane części przylegają do ścian pobliskich części albo wyrównują się z nimi.",
   "Moved by": "Poruszany przez",
+  "Moved parts line their edges and middles up with the parts beside them, shown with pink lines. Hold Ctrl while moving to place freely.": "Przesuwane części wyrównują krawędzie i środki do części obok, co pokazują różowe linie. Przytrzymaj Ctrl podczas przesuwania, aby umieszczać swobodnie.",
   "Moved, resized and turned parts stop at solid parts (CanCollide) instead of going into them.": "Przesuwane, skalowane i obracane części zatrzymują się na częściach stałych (CanCollide), zamiast w nie wchodzić.",
   "Movement": "Ruch",
   "Movement Guide": "Przewodnik ruchu",
