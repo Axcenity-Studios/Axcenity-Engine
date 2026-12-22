@@ -183,6 +183,13 @@ pub enum Message {
     Redirect {
         link: String,
     },
+    /// Sounds and particle bursts the server's Scripts started this
+    /// frame (`crate::effects`), after the frame's Instances. Last, so an
+    /// engine from before it skips it.
+    Effects {
+        sounds: Vec<crate::effects::WireSound>,
+        emits: Vec<(u64, u32)>,
+    },
 }
 
 /// The first byte of a postcard message.

@@ -25,6 +25,7 @@
 
 mod content;
 mod discovery;
+mod effects;
 mod face_sync;
 mod game;
 mod handshake;
@@ -132,6 +133,8 @@ mod climb_tests;
 mod data_layer_tests;
 #[cfg(test)]
 mod decode_fuzz_tests;
+#[cfg(test)]
+mod effects_tests;
 #[cfg(test)]
 mod emulate_tests;
 #[cfg(test)]

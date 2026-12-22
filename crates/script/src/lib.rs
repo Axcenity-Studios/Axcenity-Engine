@@ -240,6 +240,21 @@ struct SoundActions(Vec<SoundAction>);
 #[derive(Default)]
 struct ParticleEmits(Vec<(InstanceId, u32)>);
 
+/// What server Scripts played and emitted, which the network sends to
+/// players' devices ([`ScriptRuntime::share_server_effects`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ServerEffects {
+    pub sounds: Vec<SoundAction>,
+    /// Each emitter, and how many particles it gave off.
+    pub emits: Vec<(InstanceId, u32)>,
+}
+
+impl ServerEffects {
+    pub fn is_empty(&self) -> bool {
+        self.sounds.is_empty() && self.emits.is_empty()
+    }
+}
+
 /// `fracture:Shatter(point, force)` calls waiting for the host's physics.
 #[derive(Default)]
 struct Shatters(Vec<Shatter>);
@@ -297,6 +312,9 @@ pub struct ScriptRuntime {
     sound_actions: Vec<SoundAction>,
     /// Particle bursts waiting for the game host's particles.
     particle_emits: Vec<(InstanceId, u32)>,
+    /// What server Scripts played and emitted, for the network to send to
+    /// players on other devices; `None` while no one is to get it.
+    server_effects: Option<ServerEffects>,
     /// Shatters waiting for the game host's physics.
     shatters: Vec<Shatter>,
     /// Game systems from other crates (roadmap L7), in the order added.
@@ -506,6 +524,7 @@ impl ScriptRuntime {
             output: Vec::new(),
             sound_actions: Vec::new(),
             particle_emits: Vec::new(),
+            server_effects: None,
             shatters: Vec::new(),
             systems: Vec::new(),
             prompts: prompt::Prompts::default(),
@@ -1105,6 +1124,45 @@ impl ScriptRuntime {
         std::mem::take(&mut self.particle_emits)
     }
 
+    /// For a server with players on other devices: from now on, keep what
+    /// server Scripts play (`Sound:Play`, `Stop`, one-shots) and emit
+    /// (`emitter:Emit`) for [`take_server_effects`](Self::take_server_effects),
+    /// besides this device's own audio and particles. Off lets them go.
+    pub fn share_server_effects(&mut self, on: bool) {
+        match (on, self.server_effects.is_some()) {
+            (true, false) => self.server_effects = Some(ServerEffects::default()),
+            (false, true) => self.server_effects = None,
+            _ => {}
+        }
+    }
+
+    /// What server Scripts played and emitted since the last call, while
+    /// [`share_server_effects`](Self::share_server_effects) is on.
+    pub fn take_server_effects(&mut self) -> ServerEffects {
+        self.server_effects
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
+    /// On a device that joined a game: plays what the server's Scripts
+    /// played and emitted, with this device's own, for the Instances it
+    /// has (a part streamed out isn't heard).
+    pub fn play_server_effects(&mut self, world: &World, effects: ServerEffects) {
+        let has = |id: InstanceId| world.contains(id);
+        self.sound_actions
+            .extend(effects.sounds.into_iter().filter(|action| match action {
+                SoundAction::Play { instance, .. } | SoundAction::Stop(instance) => has(*instance),
+                SoundAction::PlayOnce { .. } | SoundAction::PlayAt { .. } => true,
+            }));
+        self.particle_emits.extend(
+            effects
+                .emits
+                .into_iter()
+                .filter(|&(emitter, _)| has(emitter)),
+        );
+    }
+
     /// Takes the `fracture:Shatter(point, force)` and
     /// `fracture:Damage(point, amount)` calls since the last call, in
     /// order, for the host to hand to physics (`Physics::shatter`,
@@ -1125,8 +1183,16 @@ impl ScriptRuntime {
                 line.side = Some(side);
                 line
             }));
-        self.sound_actions.extend(context.take_sound_actions());
-        self.particle_emits.extend(context.take_particle_emits());
+        let sounds = context.take_sound_actions();
+        let emits = context.take_particle_emits();
+        if side == Side::Server
+            && let Some(effects) = &mut self.server_effects
+        {
+            effects.sounds.extend(sounds.iter().cloned());
+            effects.emits.extend(emits.iter().copied());
+        }
+        self.sound_actions.extend(sounds);
+        self.particle_emits.extend(emits);
         self.shatters.extend(context.take_shatters());
         self.player_events
             .extend(self.players.note(context.take_spawned()));

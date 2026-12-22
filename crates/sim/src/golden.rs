@@ -63,6 +63,9 @@ const SERVER: &[&str] = &[
     "physics.shatters", "physics.hold", "physics.kinematic", "physics.step",
     "touches.began", "touches.ended", "breaks", "health",
     "climate", "heartbeat",
+    // Without audio or drawing, what scripts asked for is let go, so it
+    // doesn't pile up.
+    "audio", "particles",
     "net.send",
 ];
 
