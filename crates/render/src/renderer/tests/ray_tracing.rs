@@ -2247,6 +2247,126 @@ mod global_illumination {
         );
     }
 
+    /// A closed dark room (walls and roof 0.2 thick) in a sunlit yard, its
+    /// +X wall at x = 3 between two columns of the camera's finest probes
+    /// (they stand at 1.5 and 4.5), and the camera inside, looking down at
+    /// the floor from under the roof (x from about -2.7 to 2.7).
+    fn dark_room_by_a_sunlit_yard() -> DrawList {
+        let grey = [0.6, 0.6, 0.6];
+        let mut list = yard(Vec3::new(1.0, 1.5, 0.3));
+        list.items = vec![
+            block(Vec3::new(0.0, -0.25, 0.0), Vec3::new(60.0, 0.5, 60.0), grey),
+            // The walls: +X, -X, +Z, -Z; then the roof.
+            block(Vec3::new(3.1, 1.6, 0.0), Vec3::new(0.2, 3.2, 12.4), grey),
+            block(Vec3::new(-6.1, 1.6, 0.0), Vec3::new(0.2, 3.2, 12.4), grey),
+            block(Vec3::new(-1.5, 1.6, 6.1), Vec3::new(9.4, 3.2, 0.2), grey),
+            block(Vec3::new(-1.5, 1.6, -6.1), Vec3::new(9.4, 3.2, 0.2), grey),
+            block(Vec3::new(-1.5, 3.1, 0.0), Vec3::new(9.4, 0.2, 12.4), grey),
+        ];
+        for floor in &mut list.items {
+            floor.material.roughness = 1.0;
+        }
+        list.camera = Camera {
+            position: Vec3::new(0.0, 2.7, 0.0),
+            look_at: Vec3::new(0.0, 0.0, 0.01),
+            fov_y_degrees: 90.0,
+        };
+        list
+    }
+
+    /// The mean brightness (0 to 255) of the floor's two strips nearest the
+    /// picture's left and right edges, darker first: the room's floor by
+    /// its -X wall's probes and by its +X wall, which has the sunlit yard's
+    /// probes just outside it.
+    fn floor_by_each_wall(renderer: &TextureRenderer) -> (f32, f32) {
+        let (width, height) = renderer.size();
+        let pixels = renderer.read_pixels();
+        let strip = |columns: std::ops::Range<u32>| {
+            let mut sum = 0.0;
+            let mut count = 0.0;
+            for y in height / 4..3 * height / 4 {
+                for x in columns.clone() {
+                    let at = 4 * (y * width + x) as usize;
+                    sum += (0..3).map(|c| f32::from(pixels[at + c])).sum::<f32>() / 3.0;
+                    count += 1.0;
+                }
+            }
+            sum / count
+        };
+        let (left, right) = (strip(1..width / 8), strip(width - width / 8..width - 1));
+        (left.min(right), left.max(right))
+    }
+
+    /// Probe visibility (DDGI-style, `probe_visibility`): a probe in the
+    /// sunlit yard just outside a thin wall doesn't light the floor inside
+    /// it. Without it, the floor by the wall took most of a third of its
+    /// light from those probes, and glowed.
+    #[test]
+    fn traced_in_software_light_doesnt_leak_through_a_thin_wall_into_a_dark_room() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let world = dark_room_by_a_sunlit_yard();
+        let floors = |visibility: bool| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.scene.light_probes.visibility_off = !visibility;
+            for _ in 0..48 {
+                renderer.render(&world).unwrap();
+            }
+            assert_eq!(
+                renderer.scene.light_probes.visibility_first() != 0,
+                visibility
+            );
+            floor_by_each_wall(&renderer)
+        };
+        let (far, near) = floors(false);
+        let (far_seen, near_seen) = floors(true);
+        eprintln!("without: {far} by -X, {near} by +X; with: {far_seen}, {near_seen}");
+        assert!(near > far + 12.0, "it leaks without: {near} against {far}");
+        assert!(
+            near_seen < far_seen + 0.25 * (near - far),
+            "it doesn't with: {near_seen} against {far_seen} (without: {near} against {far})"
+        );
+    }
+
+    /// And it takes nothing from open ground: the yard's sunlit floor in
+    /// front of its red wall, which the wall bounces red light onto, is lit
+    /// about the same with it as without.
+    #[test]
+    fn traced_in_software_probe_visibility_leaves_open_ground_lit_as_it_was() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let mut world = yard(SUN_ON_WALL);
+        world.camera = Camera {
+            position: Vec3::new(-2.0, 2.5, 0.0),
+            look_at: Vec3::new(2.0, 0.5, 0.0),
+            fov_y_degrees: 60.0,
+        };
+        let lit = |visibility: bool| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.scene.light_probes.visibility_off = !visibility;
+            for _ in 0..48 {
+                renderer.render(&world).unwrap();
+            }
+            let pixels = renderer.read_pixels();
+            let mean = |c: usize| {
+                pixels.chunks(4).map(|p| f32::from(p[c])).sum::<f32>() / (pixels.len() / 4) as f32
+            };
+            [mean(0), mean(1), mean(2)]
+        };
+        let (without, with) = (lit(false), lit(true));
+        eprintln!("without {without:?}, with {with:?}");
+        for c in 0..3 {
+            assert!(
+                (with[c] - without[c]).abs() < 0.08 * without[c] + 2.0,
+                "channel {c}: {with:?} against {without:?}"
+            );
+        }
+    }
+
     /// A grey floor under a roof of leaves (a green cut-out card with no
     /// holes, letting `through` of the light behind it through), the sun
     /// high over it, with the volume's probes under the roof starting dark.

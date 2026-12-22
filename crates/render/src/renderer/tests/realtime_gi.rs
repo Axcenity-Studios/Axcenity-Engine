@@ -127,8 +127,19 @@ pub(super) fn probes_held(renderer: &TextureRenderer) -> Vec<[[f32; 3]; 4]> {
         .collect()
 }
 
-/// Every probe in the renderer's buffer now, as the shaders read them.
+/// Every probe in the renderer's buffer now, as the shaders read them, up
+/// to their visibility (`texels_and_visibility_held`).
 pub(super) fn texels_held(renderer: &TextureRenderer) -> Vec<[[f32; 4]; 4]> {
+    let mut texels = texels_and_visibility_held(renderer);
+    let visibility = renderer.scene.light_probes.visibility_first() as usize / 4;
+    if visibility != 0 {
+        texels.truncate(visibility);
+    }
+    texels
+}
+
+/// The renderer's whole probe buffer now, four `vec4`s an entry.
+pub(super) fn texels_and_visibility_held(renderer: &TextureRenderer) -> Vec<[[f32; 4]; 4]> {
     let scene = &renderer.scene;
     let source = scene.light_probes.buffer();
     let buffer = scene.device.create_buffer(&wgpu::BufferDescriptor {
