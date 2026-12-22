@@ -54,7 +54,8 @@ struct Frame {
     // by pi, so `sky_irradiance` gives what a white matte surface returns.
     sky_light: array<vec4<f32>, 9>,
     // x: how many of `probes` are drawn, y: 1 while water reflects the
-    // screen, z: 1 while it sees through its copy of the scene (water.wgsl).
+    // screen, z: 1 while it sees through its copy of the scene (water.wgsl),
+    // w: the level the copy keeps its distances from, as f32 bits.
     reflection_probes: vec4<u32>,
     // The reflection probes drawn, smallest box first.
     probes: array<Probe, MAX_PROBES>,

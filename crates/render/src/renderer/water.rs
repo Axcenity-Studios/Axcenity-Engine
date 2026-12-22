@@ -69,6 +69,30 @@ impl WaterMode {
         self >= WaterMode::Refracted
     }
 
+    /// The level the copy keeps its distances from (water_copy.wgsl's
+    /// `copy_level_distance`): the top of the water nearest the camera, so
+    /// that where the water meets the ground, which is what the shore's
+    /// feather and foam read, the copy holds small numbers finely. 0 with
+    /// no water.
+    pub(super) fn level(list: &DrawList) -> f32 {
+        let eye = list.camera.position;
+        list.items
+            .iter()
+            .filter(|item| item.material.water.is_some())
+            .map(|item| {
+                let top = item.transform.transform_point3(glam::Vec3::Y * 0.5);
+                let half_x = item.transform.x_axis.truncate().length() * 0.5;
+                let half_z = item.transform.z_axis.truncate().length() * 0.5;
+                let outside = glam::Vec2::new(
+                    ((eye.x - top.x).abs() - half_x).max(0.0),
+                    ((eye.z - top.z).abs() - half_z).max(0.0),
+                );
+                (outside.extend(eye.y - top.y).length(), top.y)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(0.0, |(_, level)| level)
+    }
+
     /// Whether its reflections are traced by rays (LE5): it reflects the
     /// screen, the GPU traces rays (Settings > Graphics > Hardware ray
     /// tracing) and ray traced reflections are on. Like every ray traced
@@ -147,6 +171,7 @@ pub(super) fn ground_params(ground: &crate::WaterGround) -> [[f32; 4]; 2] {
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub(super) struct CopyView {
     pub(super) inv_view_proj: [[f32; 4]; 4],
+    /// w: the water's level (`WaterMode::level`).
     pub(super) camera_position: [f32; 4],
 }
 

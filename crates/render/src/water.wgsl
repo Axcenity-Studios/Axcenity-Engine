@@ -636,12 +636,31 @@ fn vs_water(vertex: VertexIn, instance: InstanceIn) -> WaterOut {
     return out;
 }
 
-// The copy of the solid scene at `uv` (0 to 1 across the scene): rgb its
-// light, a how far it is from the camera in units (`SCENE_COPY_SKY` for
-// the sky). It's bound in ambient occlusion's place, which see-through
-// surfaces never read (renderer/water.rs).
-fn scene_copy(uv: vec2<f32>) -> vec4<f32> {
-    return textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0, 0.0);
+// The copy of the solid scene at `uv` (0 to 1 across the scene), where
+// the camera sees `toward` (any point it sees there): rgb its light, a how
+// far it is from the camera in units (`SCENE_COPY_SKY` for the sky). It's
+// bound in ambient occlusion's place, which see-through surfaces never
+// read (renderer/water.rs). The copy keeps the distance as how much
+// farther it is than the water's level along the same ray (water_copy.wgsl),
+// which this adds back.
+fn scene_copy(uv: vec2<f32>, toward: vec3<f32>) -> vec4<f32> {
+    let copy = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0, 0.0);
+    return vec4<f32>(copy.rgb, copy.a + scene_copy_level(toward));
+}
+
+// `copy_level_distance` in water_copy.wgsl, along the camera's ray through
+// `toward`: how far from the camera it meets the water's level
+// (`reflection_probes.w`, its bits), or 0 if it never does.
+fn scene_copy_level(toward: vec3<f32>) -> f32 {
+    let eye = frame.camera_position.xyz;
+    let ray = toward - eye;
+    let length_ = length(ray);
+    if abs(ray.y) < 1e-5 * length_ {
+        return 0.0;
+    }
+    let t = (bitcast<f32>(frame.reflection_probes.w) - eye.y) / ray.y * length_;
+    // (65000: `SCENE_COPY_SKY`, water_copy.wgsl.)
+    return select(0.0, min(t, 65000.0), t > 0.0);
 }
 
 // Where `world` is on the screen (0 to 1 across, down), and how far in
@@ -671,7 +690,7 @@ fn water_depth_under(point: vec3<f32>, up: vec3<f32>) -> f32 {
     }
     let eye = frame.camera_position.xyz;
     let dist = distance(eye, point);
-    let behind = scene_copy(clamp(at.xy, vec2<f32>(0.0), vec2<f32>(1.0))).a;
+    let behind = scene_copy(clamp(at.xy, vec2<f32>(0.0), vec2<f32>(1.0)), point).a;
     if behind < dist - 0.05 {
         return WATER_DEEP;
     }
@@ -750,11 +769,11 @@ fn screen_reflection(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
         if at.z <= 0.0 || any(at.xy < vec2<f32>(0.0)) || any(at.xy > vec2<f32>(1.0)) {
             break;
         }
-        if distance(eye, origin + dir * far) > scene_copy(at.xy).a {
+        if distance(eye, origin + dir * far) > scene_copy(at.xy, origin + dir * far).a {
             for (var j = 0u; j < 5u; j++) {
                 let middle = 0.5 * (near + far);
                 let point = origin + dir * middle;
-                if distance(eye, point) > scene_copy(screen_point(point).xy).a {
+                if distance(eye, point) > scene_copy(screen_point(point).xy, point).a {
                     far = middle;
                 } else {
                     near = middle;
@@ -762,7 +781,7 @@ fn screen_reflection(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
             }
             let point = origin + dir * far;
             let hit = screen_point(point);
-            let scene = scene_copy(hit.xy);
+            let scene = scene_copy(hit.xy, point);
             if distance(eye, point) - scene.a > max(stride * 1.5, 0.5) {
                 return vec4<f32>(0.0);
             }
@@ -843,10 +862,19 @@ fn water_roughness(sea: Waves, calm: f32, turned: f32) -> f32 {
 
 // Two turned layers of smooth noise, 0 to 1 and about 0.5 on average: the
 // foam's breakup, round-edged at every angle (the clouds' value noise it
-// used before showed its square cells along the shore).
-fn water_foam_noise(p: vec2<f32>) -> f32 {
-    let a = water_noise(mat2x2<f32>(0.799, 0.602, -0.602, 0.799) * p).x;
-    let b = water_noise(mat2x2<f32>(0.423, -0.906, 0.906, 0.423) * p * 2.17 + vec2<f32>(5.3, -2.9)).x;
+// used before showed its square cells along the shore). `spread` is how
+// far one pixel reaches in `p`: a layer whose cells are only a pixel or two
+// across fades to its average (`FOAM_FLECKS_SHOWN`), as the waves' own
+// detail does, since flecks that small only speckle. Until 2026-12-22 they
+// were drawn however small, and from Lumen Pier's aerial the shore's foam
+// band was a speckle of single pixels.
+const FOAM_FLECKS_SHOWN: vec2<f32> = vec2<f32>(0.2, 0.5);
+fn water_foam_noise(p: vec2<f32>, spread: f32) -> f32 {
+    let shown_a = 1.0 - smoothstep(FOAM_FLECKS_SHOWN.x, FOAM_FLECKS_SHOWN.y, spread);
+    let shown_b = 1.0 - smoothstep(FOAM_FLECKS_SHOWN.x, FOAM_FLECKS_SHOWN.y, spread * 2.17);
+    let a = water_noise(mat2x2<f32>(0.799, 0.602, -0.602, 0.799) * p).x * shown_a;
+    let b = water_noise(mat2x2<f32>(0.423, -0.906, 0.906, 0.423) * p * 2.17 + vec2<f32>(5.3, -2.9)).x
+        * shown_b;
     return clamp(0.5 + 0.65 * (0.7 * a + 0.3 * b), 0.0, 1.0);
 }
 
@@ -854,7 +882,8 @@ fn water_foam_noise(p: vec2<f32>) -> f32 {
 // for their length) breaks where its crests ride high in a gust, in
 // patches that drift downwind and are torn into streaks along it. Gentle
 // water never does, whatever its height, and none without foam.
-fn water_whitecaps(rest: vec2<f32>, time: f32, look: WaterLook, sea: Waves) -> f32 {
+fn water_whitecaps(rest: vec2<f32>, time: f32, look: WaterLook, sea: Waves, footprint: f32)
+    -> f32 {
     let steepness = look.height / max(look.length, 0.5);
     let sea_state = smoothstep(0.028, 0.06, steepness) * min(look.foam * 2.0, 1.0);
     if sea_state <= 0.0 {
@@ -866,8 +895,9 @@ fn water_whitecaps(rest: vec2<f32>, time: f32, look: WaterLook, sea: Waves) -> f
     let across = vec2<f32>(-along.y, along.x);
     // Streaked: stretched three times along the wind.
     let at = rest - look.current * time - along * (look.length * 0.3 * time * look.speed);
-    let p = vec2<f32>(dot(at, along) * 0.33, dot(at, across)) * (2.5 / max(look.length, 0.5));
-    let broken = smoothstep(0.45, 0.75, water_foam_noise(p));
+    let scale = 2.5 / max(look.length, 0.5);
+    let p = vec2<f32>(dot(at, along) * 0.33, dot(at, across)) * scale;
+    let broken = smoothstep(0.45, 0.75, water_foam_noise(p, footprint * scale));
     return clamp(sea_state * crest * gust * broken * 1.4, 0.0, 0.85);
 }
 
@@ -882,7 +912,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     // across, and the longer span alone (or both summed) faded the chop
     // a few units off a beach as if it were far away.
     let wave_footprint = sqrt(length(dpdx(in.rest)) * length(dpdy(in.rest)));
-    let straight = scene_copy(pixel * frame.ambient_occlusion.zw);
+    let straight = scene_copy(pixel * frame.ambient_occlusion.zw, in.world_position);
     let look = water_look();
     let time = frame.clock.x;
     let up = normalize(in.up);
@@ -965,7 +995,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let through = 1.0 - reflectance.x;
 
     let edge_fade = smoothstep(0.0, 1.0, clamp(in.edge_mask, 0.0, 1.0));
-    let whitecaps = water_whitecaps(in.rest, time, look, sea) * calm;
+    let whitecaps = water_whitecaps(in.rest, time, look, sea, footprint) * calm;
     var alpha = 1.0;
     if frame.reflection_probes.z != 0u {
         // What's under, bent by the waves (less where it's shallow or near
@@ -973,12 +1003,18 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         // in front of the water.
         let shallow = clamp(straight.a - dist, 0.0, 1.0);
         let bend = (n - up) * look.refraction * shallow * edge_fade;
-        var under = scene_copy(screen_point(in.world_position + vec3<f32>(bend.x, 0.0, bend.z)).xy);
+        let bent = in.world_position + vec3<f32>(bend.x, 0.0, bend.z);
+        var under = scene_copy(screen_point(bent).xy, bent);
         if under.a < dist {
             under = straight;
         }
         let depth = max(under.a - dist, 0.0);
-        let vertical_depth = depth * max(dot(v, up), 0.05);
+        // How deep it is right here, for the shore's feather and foam: by
+        // the copy straight under the pixel, not where the waves bend the
+        // view, which a ripple a pixel across moves up and down a sloping
+        // beach, so the waterline and the foam's edge were grainy (until
+        // 2026-12-22).
+        let vertical_depth = max(straight.a - dist, 0.0) * max(dot(v, up), 0.05);
         // Smooth shoreline feather over the shallowest 0.14 units so water
         // blends seamlessly into terrain without a harsh or flickering seam.
         let shore_fade = smoothstep(0.0, 0.14, vertical_depth);
@@ -989,13 +1025,13 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
             let edge = 1.0 - smoothstep(0.0, look.foam, vertical_depth);
             let foam_contact = smoothstep(0.0, 0.05, vertical_depth);
             let drift = vec2<f32>(0.15, 0.11) * time * look.speed + look.current * time;
-            let pattern = smoothstep(0.3, 0.7, water_foam_noise(in.rest * 0.9 - drift) + 0.6 * edge - 0.3);
+            let pattern = smoothstep(0.3, 0.7, water_foam_noise(in.rest * 0.9 - drift, footprint * 0.9) + 0.6 * edge - 0.3);
             water = mix(water, vec3<f32>(0.9) * lit, edge * foam_contact * pattern);
         }
         water = mix(water, vec3<f32>(0.9) * lit, whitecaps);
         if rings.z > 0.0 {
             // A wake's white, broken up as the shore's is.
-            let broken = smoothstep(0.2, 0.8, water_foam_noise(in.rest * 2.3 + vec2<f32>(0.0, time)) + rings.z - 0.4);
+            let broken = smoothstep(0.2, 0.8, water_foam_noise(in.rest * 2.3 + vec2<f32>(0.0, time), footprint * 2.3) + rings.z - 0.4);
             water = mix(water, vec3<f32>(0.9) * lit, rings.z * broken * 0.8);
         }
         // A see-through part's water, shallow shorelines, and painted water
