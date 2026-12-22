@@ -17,6 +17,7 @@ use axcenity_render::glam::Vec3;
 
 use crate::gizmo::Pose;
 
+pub mod edges;
 pub mod points;
 
 /// How deep two boxes must go into each other to count as overlapping, in
