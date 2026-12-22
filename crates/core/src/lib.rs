@@ -44,6 +44,7 @@ mod strings;
 pub mod sun;
 mod terrain;
 pub mod tool;
+pub mod touch;
 mod ui_settings;
 mod value;
 pub mod vehicle_preset;

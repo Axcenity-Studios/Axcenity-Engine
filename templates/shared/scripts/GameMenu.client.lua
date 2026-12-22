@@ -2,7 +2,8 @@
 -- and shows the rail on the left. Resume, Settings, Players, Save, Load,
 -- Reset character and Leave game; the Settings card has a page each for
 -- Graphics, Sound, Chat, Controls and Interface, and VR for someone
--- playing in a headset (how they move and turn).
+-- playing in a headset (how they move and turn). On a touch screen the
+-- Controls page also opens the touch controls' edit mode.
 --
 -- START HERE in MenuSettings.module.lua for what's on and which actions
 -- can be rebound. The menu itself is the GameMenu Screen (open it in the
@@ -371,6 +372,25 @@ end)
 pause.Leave.Activated:Connect(function()
 	confirm.Visible = true
 end)
+
+-- On a touch screen the Controls page has a row that opens the touch
+-- controls' edit mode, where the player moves, sizes and hides them.
+local touchRow = actionRow:Clone()
+touchRow.Name = "TouchControls"
+touchRow.Label.Text = "Touch controls"
+touchRow.Binding.Text = "Edit layout"
+touchRow.Parent = controlsList
+touchRow.Binding.Activated:Connect(function()
+	setOpen(false)
+	GuiService:EditTouchControls()
+end)
+local function showTouchRow()
+	touchRow.Visible = InputService.TouchEnabled and GuiService.TouchControlsEnabled
+end
+showTouchRow()
+-- Asked each time the menu opens: a computer's touch screen can be used
+-- after this script starts.
+pause:GetPropertyChangedSignal("Visible"):Connect(showTouchRow)
 
 confirm.Cancel.Activated:Connect(function()
 	confirm.Visible = false

@@ -70,14 +70,14 @@ fn version_and_help_return_without_a_window() {
 #[test]
 fn a_game_played_in_a_headset_without_a_menu_gets_the_built_in_one() {
     let mut on_screen = axcenity_project::load(&part_sample()).unwrap();
-    assert!(give_built_in_menu(&mut on_screen, vr_start::VrStart::Window).is_none());
+    assert!(give_built_in_menu(&mut on_screen, vr_start::VrStart::Window, false).is_none());
     assert!(!axcenity_project::has_game_menu(
         &on_screen.world,
         &on_screen.scripts
     ));
 
     let mut in_headset = axcenity_project::load(&part_sample()).unwrap();
-    let menu = give_built_in_menu(&mut in_headset, vr_start::VrStart::IfThere)
+    let menu = give_built_in_menu(&mut in_headset, vr_start::VrStart::IfThere, false)
         .expect("the part sample has no menu of its own");
     assert!(!menu.mark.is_empty());
     let root = in_headset.world.root();
@@ -100,5 +100,9 @@ fn a_game_played_in_a_headset_without_a_menu_gets_the_built_in_one() {
             .any(|sheet| sheet.path == axcenity_project::BUILT_IN_MENU_CSS)
     );
     // Given once: the game has a menu now.
-    assert!(give_built_in_menu(&mut in_headset, vr_start::VrStart::Must).is_none());
+    assert!(give_built_in_menu(&mut in_headset, vr_start::VrStart::Must, false).is_none());
+
+    // A phone or tablet has no Escape key either.
+    let mut on_phone = axcenity_project::load(&part_sample()).unwrap();
+    assert!(give_built_in_menu(&mut on_phone, vr_start::VrStart::Window, true).is_some());
 }

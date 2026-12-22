@@ -15,6 +15,11 @@
 //! `gameProcessedEvent`. `LeaveGame` asks the host to end the game
 //! ([`ScriptRuntime::take_leave_request`](crate::ScriptRuntime::take_leave_request)).
 //!
+//! `TouchControlsEnabled` and `EditTouchControls` are the on-screen touch
+//! controls' (`ui::TouchControls`), also LocalScripts only: a game that
+//! draws its own turns the engine's off, and a settings menu opens the
+//! player's edit mode, where they move, size and hide them.
+//!
 //! `CutsceneIsPlaying` (read only, either side) is true while a Sequence
 //! with `LockPlayerInput` plays or is paused, when hosts draw none of the
 //! engine's overlays but the dialogue box, so a game's own HUD can hide
@@ -39,6 +44,12 @@ pub struct GameMenuState {
     /// True once `GuiService:LeaveGame()` was called, until the host
     /// takes it.
     pub leave: bool,
+    /// `GuiService.TouchControlsEnabled` set to false: the game draws its
+    /// own touch controls, or none.
+    pub touch_controls_off: bool,
+    /// True once `GuiService:EditTouchControls()` was called, until the
+    /// host takes it.
+    pub edit_touch_controls: bool,
 }
 
 /// Sets the game UI setting `property` to `value`. An error saying what it
@@ -113,6 +124,25 @@ impl UserData for LuaGuiService {
             }
             Ok(())
         });
+        fields.add_field_method_get("TouchControlsEnabled", |lua, _| {
+            crate::sides::check(lua, "TouchControlsEnabled")?;
+            Ok(lua
+                .app_data_ref::<GameMenuState>()
+                .is_none_or(|menu| !menu.touch_controls_off))
+        });
+        fields.add_field_method_set("TouchControlsEnabled", |lua, _, value: mlua::Value| {
+            crate::sides::check(lua, "TouchControlsEnabled")?;
+            let mlua::Value::Boolean(on) = value else {
+                return Err(mlua::Error::runtime(format!(
+                    "GuiService.TouchControlsEnabled must be true or false, not a {}",
+                    type_name(lua, &value)
+                )));
+            };
+            if let Some(mut menu) = lua.app_data_mut::<GameMenuState>() {
+                menu.touch_controls_off = !on;
+            }
+            Ok(())
+        });
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
@@ -121,6 +151,13 @@ impl UserData for LuaGuiService {
             crate::sides::check(lua, "LeaveGame")?;
             if let Some(mut menu) = lua.app_data_mut::<GameMenuState>() {
                 menu.leave = true;
+            }
+            Ok(())
+        });
+        methods.add_method("EditTouchControls", |lua, _, ()| {
+            crate::sides::check(lua, "EditTouchControls")?;
+            if let Some(mut menu) = lua.app_data_mut::<GameMenuState>() {
+                menu.edit_touch_controls = true;
             }
             Ok(())
         });

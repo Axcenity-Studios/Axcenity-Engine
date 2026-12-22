@@ -3,10 +3,13 @@
 //! for the built-in controllers (through the input map's actions), and the
 //! cursor `UserInputService.MouseBehavior` asks for.
 
+use std::collections::BTreeSet;
+
 use axcenity_character::MoveInput;
 use axcenity_core::input::{InputEvent, InputKind, InputMap, InputState};
+use axcenity_core::touch::TOUCH_PAD;
 use axcenity_core::{MouseBehavior, UserInputState, UserInputType, World};
-use axcenity_ui::{Gamepads, NavKey, PadNavigation, UiInteraction};
+use axcenity_ui::{Gamepads, NavKey, PadNavigation, TouchControls, UiInteraction};
 use winit::event::{MouseButton, Touch, TouchPhase};
 use winit::keyboard::KeyCode;
 
@@ -26,10 +29,30 @@ pub struct PlayerInput {
     /// Gamepad events from somewhere other than a plugged-in gamepad (a
     /// VR headset's controllers), waiting for the next poll.
     other_pads: Vec<InputEvent>,
+    /// The on-screen touch controls: every finger the game's GUI didn't
+    /// take goes to them first ([`Self::push`]).
+    pub touch: TouchControls,
+    /// What the touch controls pressed for the game last frame.
+    touch_pressed: TouchPressed,
+}
+
+/// What the touch controls hold down for the game, to let go of when they
+/// stop holding it.
+#[derive(Default)]
+struct TouchPressed {
+    /// Each stick pushed (`Thumbstick1`...) and where.
+    sticks: Vec<(axcenity_core::KeyCode, [f32; 2])>,
+    presses: BTreeSet<crate::touch::Press>,
+    /// Script actions' touch buttons held (`createTouchButton`).
+    script: BTreeSet<String>,
 }
 
 impl PlayerInput {
     pub fn new(map: InputMap) -> Self {
+        let touch = TouchControls::new(
+            axcenity_core::touch::TouchLayout::default_for(&map),
+            &Default::default(),
+        );
         Self {
             events: Vec::new(),
             game: InputState::default(),
@@ -38,12 +61,119 @@ impl PlayerInput {
             gamepads: Gamepads::new(),
             pads: PadNavigation::default(),
             other_pads: Vec::new(),
+            touch,
+            touch_pressed: TouchPressed::default(),
         }
     }
 
-    pub fn push(&mut self, event: InputEvent) {
+    /// One input, for the game and for LocalScripts. A finger the GUI
+    /// didn't take goes to the touch controls first: one on a stick or
+    /// button is theirs, and the game hears it as processed.
+    pub fn push(&mut self, mut event: InputEvent) {
+        if let InputKind::Touch {
+            id,
+            state,
+            position,
+        } = event.kind
+            && !event.processed
+            && self.touch.touch(id, state, position)
+        {
+            event.processed = true;
+        }
         self.game.follow(&event);
         self.events.push(event);
+    }
+
+    /// Presses for the game what the touch controls hold now: their sticks
+    /// and buttons as the touch controls' own controller (`TOUCH_PAD`), or
+    /// as a key for an action with no controller button, and lets go of
+    /// what they've stopped holding. Returns the camera fingers' movement
+    /// since the last frame (pixels, as the mouse's), and the script
+    /// actions' touch buttons pressed (true) and let go of, for the host to
+    /// call (`ScriptRuntime::press_touch_button`).
+    pub fn press_touch_controls(
+        &mut self,
+        script_actions: &BTreeSet<String>,
+    ) -> ([f32; 2], Vec<(String, bool)>) {
+        use crate::touch::{Press, press_for, stick_for};
+        let held = self.touch.held();
+        // Sticks.
+        let sticks: Vec<(axcenity_core::KeyCode, [f32; 2])> = held
+            .sticks
+            .iter()
+            .map(|(action, push)| (stick_for(&self.map, action), *push))
+            .collect();
+        let mut moved = Vec::new();
+        for &(stick, position) in &sticks {
+            let before = self
+                .touch_pressed
+                .sticks
+                .iter()
+                .find(|(other, _)| *other == stick)
+                .map_or([0.0, 0.0], |(_, at)| *at);
+            if before != position {
+                moved.push(InputKind::PadStick {
+                    pad: TOUCH_PAD,
+                    stick,
+                    position,
+                });
+            }
+        }
+        for &(stick, before) in &self.touch_pressed.sticks {
+            if before != [0.0, 0.0] && !sticks.iter().any(|(other, _)| *other == stick) {
+                moved.push(InputKind::PadStick {
+                    pad: TOUCH_PAD,
+                    stick,
+                    position: [0.0, 0.0],
+                });
+            }
+        }
+        // Buttons.
+        let mut presses = BTreeSet::new();
+        let mut script = BTreeSet::new();
+        for action in &held.actions {
+            if script_actions.contains(action) && self.map.action(action).is_none() {
+                script.insert(action.clone());
+            } else if let Some(press) = press_for(&self.map, action) {
+                presses.insert(press);
+            }
+        }
+        let kind = |press: Press, pressed: bool| match press {
+            Press::Pad(key) => InputKind::PadButton {
+                pad: TOUCH_PAD,
+                key,
+                pressed,
+            },
+            Press::Key(key) => InputKind::Key { key, pressed },
+        };
+        for &press in self.touch_pressed.presses.difference(&presses) {
+            moved.push(kind(press, false));
+        }
+        for &press in presses.difference(&self.touch_pressed.presses) {
+            moved.push(kind(press, true));
+        }
+        let mut scripted: Vec<(String, bool)> = self
+            .touch_pressed
+            .script
+            .difference(&script)
+            .map(|name| (name.clone(), false))
+            .collect();
+        scripted.extend(
+            script
+                .difference(&self.touch_pressed.script)
+                .map(|name| (name.clone(), true)),
+        );
+        self.touch_pressed = TouchPressed {
+            sticks,
+            presses,
+            script,
+        };
+        for kind in moved {
+            // Already the touch controls': not handed to them again.
+            self.game.follow(&InputEvent::new(kind));
+            self.events.push(InputEvent::new(kind));
+        }
+        (self.touch.take_look(), scripted)
     }
 
     /// The mouse moved this far, right and down positive.
