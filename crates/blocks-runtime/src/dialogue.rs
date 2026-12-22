@@ -43,59 +43,69 @@ const fn text(name: &'static str, default: &'static str) -> FieldSpec {
     }
 }
 
+/// The two answers to "whose?".
+const WHO: &[&str] = &[tr_key("Player"), tr_key("Speaker")];
+
 /// Whose attribute or tag: the player's character, or the speaker.
 const fn who(name: &'static str) -> FieldSpec {
     FieldSpec {
         name,
-        kind: FieldKind::Choice(&["Player", "Speaker"]),
+        kind: FieldKind::Choice(WHO),
         default: "Player",
     }
 }
 
 const IN: PinSpec = PinSpec::exec("");
 const NEXT: &[PinSpec] = &[PinSpec::exec("")];
-const BRANCHES: &[PinSpec] = &[PinSpec::exec("True"), PinSpec::exec("False")];
+const BRANCHES: &[PinSpec] = &[
+    PinSpec::exec(tr_key("True")),
+    PinSpec::exec(tr_key("False")),
+];
 
 /// Every node a dialogue offers, in the node menu's order.
 pub const DIALOGUE_NODES: &[NodeSpec] = &[
     NodeSpec {
         kind: "start",
-        title: "Start",
-        category: "Start",
-        help: "Where the dialogue starts. One per dialogue.",
+        title: tr_key("Start"),
+        category: tr_key("Start"),
+        help: tr_key("Where the dialogue starts. One per dialogue."),
         fields: &[],
         inputs: &[],
         outputs: NEXT,
     },
     NodeSpec {
         kind: "line",
-        title: "Line",
-        category: "Talk",
-        help: "Shows Text said by Speaker (empty: the speaker's Model's name) until the player \
+        title: tr_key("Line"),
+        category: tr_key("Talk"),
+        help: tr_key(
+            "Shows Text said by Speaker (empty: the speaker's Model's name) until the player \
                goes on. Text and Speaker can be keys from the string table, shown in the \
                player's language. Audio plays a sound file from the speaker; Animation plays \
                that state of the speaker's Animator. A Line wired straight to a Choice shows \
                the choices under it.",
+        ),
         fields: &[
-            text("Speaker", ""),
-            text("Text", ""),
-            text("Audio", ""),
-            text("Animation", ""),
+            text(tr_key("Speaker"), ""),
+            text(tr_key("Text"), ""),
+            text(tr_key("Audio"), ""),
+            text(tr_key("Animation"), ""),
         ],
         inputs: &[IN],
         outputs: NEXT,
     },
     NodeSpec {
         kind: "choice",
-        title: "Choice",
-        category: "Talk",
-        help: "Lets the player pick an option (empty options aren't shown), under the last \
+        title: tr_key("Choice"),
+        category: tr_key("Talk"),
+        help: tr_key(
+            "Lets the player pick an option (empty options aren't shown), under the last \
                Line. Each option goes on from its pin. Options can be string table keys.",
+        ),
         fields: &[
-            text("Option 1", ""),
-            text("Option 2", ""),
-            text("Option 3", ""),
-            text("Option 4", ""),
+            text(tr_key("Option 1"), ""),
+            text(tr_key("Option 2"), ""),
+            text(tr_key("Option 3"), ""),
+            text(tr_key("Option 4"), ""),
         ],
         inputs: &[IN],
         outputs: &[
@@ -107,48 +117,60 @@ pub const DIALOGUE_NODES: &[NodeSpec] = &[
     },
     NodeSpec {
         kind: "attribute_check",
-        title: "Attribute?",
-        category: "Conditions",
-        help: "True when the player's character (or the speaker) has the attribute, and it's \
+        title: tr_key("Attribute?"),
+        category: tr_key("Conditions"),
+        help: tr_key(
+            "True when the player's character (or the speaker) has the attribute, and it's \
                not false or 0; with Equals, when it's that value.",
-        fields: &[who("Of"), text("Attribute", ""), text("Equals", "")],
+        ),
+        fields: &[
+            who(tr_key("Of")),
+            text(tr_key("Attribute"), ""),
+            text(tr_key("Equals"), ""),
+        ],
         inputs: &[IN],
         outputs: BRANCHES,
     },
     NodeSpec {
         kind: "tag_check",
-        title: "Has Tag?",
-        category: "Conditions",
-        help: "True when the player's character (or the speaker) has the tag.",
-        fields: &[who("Of"), text("Tag", "")],
+        title: tr_key("Has Tag?"),
+        category: tr_key("Conditions"),
+        help: tr_key("True when the player's character (or the speaker) has the tag."),
+        fields: &[who(tr_key("Of")), text(tr_key("Tag"), "")],
         inputs: &[IN],
         outputs: BRANCHES,
     },
     NodeSpec {
         kind: "data_check",
-        title: "Data Table?",
-        category: "Conditions",
-        help: "True when the data table's row Key has Column, and it's not false or 0; with \
+        title: tr_key("Data Table?"),
+        category: tr_key("Conditions"),
+        help: tr_key(
+            "True when the data table's row Key has Column, and it's not false or 0; with \
                Equals, when it's that value.",
+        ),
         fields: &[
-            text("Table", ""),
-            text("Key", ""),
-            text("Column", ""),
-            text("Equals", ""),
+            text(tr_key("Table"), ""),
+            text(tr_key("Key"), ""),
+            text(tr_key("Column"), ""),
+            text(tr_key("Equals"), ""),
         ],
         inputs: &[IN],
         outputs: BRANCHES,
     },
     NodeSpec {
         kind: "quest_check",
-        title: "Quest?",
-        category: "Conditions",
-        help: "True when the quest (its key in the quests data table) is in this state.",
+        title: tr_key("Quest?"),
+        category: tr_key("Conditions"),
+        help: tr_key("True when the quest (its key in the quests data table) is in this state."),
         fields: &[
-            text("Quest", ""),
+            text(tr_key("Quest"), ""),
             FieldSpec {
-                name: "State",
-                kind: FieldKind::Choice(&["NotStarted", "Active", "Completed"]),
+                name: tr_key("State"),
+                kind: FieldKind::Choice(&[
+                    tr_key("NotStarted"),
+                    tr_key("Active"),
+                    tr_key("Completed"),
+                ]),
                 default: "Active",
             },
         ],
@@ -157,69 +179,83 @@ pub const DIALOGUE_NODES: &[NodeSpec] = &[
     },
     NodeSpec {
         kind: "lua_check",
-        title: "Lua Condition",
-        category: "Conditions",
-        help: "True when the Lua expression is truthy, such as \
+        title: tr_key("Lua Condition"),
+        category: tr_key("Conditions"),
+        help: tr_key(
+            "True when the Lua expression is truthy, such as \
                `player.scoreboard.Coins.Value >= 10`. It knows `player`, `character` and \
                `speaker`.",
-        fields: &[text("Code", "")],
+        ),
+        fields: &[text(tr_key("Code"), "")],
         inputs: &[IN],
         outputs: BRANCHES,
     },
     NodeSpec {
         kind: "set_attribute",
-        title: "Set Attribute",
-        category: "Actions",
-        help: "Sets an attribute of the player's character (or the speaker): a number, true \
+        title: tr_key("Set Attribute"),
+        category: tr_key("Actions"),
+        help: tr_key(
+            "Sets an attribute of the player's character (or the speaker): a number, true \
                or false, or else text.",
-        fields: &[who("On"), text("Attribute", ""), text("Value", "")],
+        ),
+        fields: &[
+            who(tr_key("On")),
+            text(tr_key("Attribute"), ""),
+            text(tr_key("Value"), ""),
+        ],
         inputs: &[IN],
         outputs: NEXT,
     },
     NodeSpec {
         kind: "give_item",
-        title: "Give Item",
-        category: "Actions",
-        help: "Puts a copy of the Tool called Item (from ServerStorage, else \
+        title: tr_key("Give Item"),
+        category: tr_key("Actions"),
+        help: tr_key(
+            "Puts a copy of the Tool called Item (from ServerStorage, else \
                SharedStorage) in the player character's Inventory.",
-        fields: &[text("Item", "")],
+        ),
+        fields: &[text(tr_key("Item"), "")],
         inputs: &[IN],
         outputs: NEXT,
     },
     NodeSpec {
         kind: "start_quest",
-        title: "Start Quest",
-        category: "Actions",
-        help: "Starts the quest (its key in the quests data table), unless it's active or done.",
-        fields: &[text("Quest", "")],
+        title: tr_key("Start Quest"),
+        category: tr_key("Actions"),
+        help: tr_key(
+            "Starts the quest (its key in the quests data table), unless it's active or done.",
+        ),
+        fields: &[text(tr_key("Quest"), "")],
         inputs: &[IN],
         outputs: NEXT,
     },
     NodeSpec {
         kind: "complete_quest",
-        title: "Complete Quest",
-        category: "Actions",
-        help: "Completes the quest, whatever its objectives say.",
-        fields: &[text("Quest", "")],
+        title: tr_key("Complete Quest"),
+        category: tr_key("Actions"),
+        help: tr_key("Completes the quest, whatever its objectives say."),
+        fields: &[text(tr_key("Quest"), "")],
         inputs: &[IN],
         outputs: NEXT,
     },
     NodeSpec {
         kind: "run_lua",
-        title: "Run Lua",
-        category: "Actions",
-        help: "Runs Lua, such as `speaker.Door:Destroy()`. It knows `player`, `character` and \
+        title: tr_key("Run Lua"),
+        category: tr_key("Actions"),
+        help: tr_key(
+            "Runs Lua, such as `speaker.Door:Destroy()`. It knows `player`, `character` and \
                `speaker`, and can't wait.",
-        fields: &[text("Code", "")],
+        ),
+        fields: &[text(tr_key("Code"), "")],
         inputs: &[IN],
         outputs: NEXT,
     },
     NodeSpec {
         kind: "end",
-        title: "End",
-        category: "Start",
-        help: "Ends the dialogue. DialogueService:Start returns its Ending.",
-        fields: &[text("Ending", "End")],
+        title: tr_key("End"),
+        category: tr_key("Start"),
+        help: tr_key("Ends the dialogue. DialogueService:Start returns its Ending."),
+        fields: &[text(tr_key("Ending"), "End")],
         inputs: &[IN],
         outputs: &[],
     },

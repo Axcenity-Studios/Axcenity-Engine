@@ -9,6 +9,8 @@ use axcenity_assets::{LodReport, LodWarning};
 use axcenity_core::streaming::{LARGE_UNIT, Partition, Settings};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 
+use axcenity_locale::{tr, tr_args, tr_key};
+
 use crate::watch::StillReport;
 use crate::{
     Basis, Change, Finding, Fix, Frame, Rule, Scripts, Severity, count, megabytes, millis,
@@ -44,31 +46,39 @@ pub(crate) fn draw_calls(frame: &Frame) -> Vec<Finding> {
     let mut findings = Vec::new();
     let shadow_draws = stats.cascade_draws.iter().sum::<u32>() + stats.lamp_shadow_draws;
     let cpu: Duration = stats.cpu_times.iter().sum();
-    let when = if frame.playing {
-        "in Play"
+    let when = tr(if frame.playing {
+        tr_key("in Play")
     } else {
-        "while editing"
-    };
+        tr_key("while editing")
+    });
     if stats.draw_calls > DRAW_CALLS_MANY {
         let mut evidence = vec![
-            format!(
-                "The viewport's last frame {when} ({}×{}) made {} draw calls.",
-                frame.size.0,
-                frame.size.1,
-                thousands(u64::from(stats.draw_calls))
+            tr_args(
+                "The viewport's last frame {when} ({width}×{height}) made {draws} draw calls.",
+                &[
+                    ("when", &when),
+                    ("width", &frame.size.0),
+                    ("height", &frame.size.1),
+                    ("draws", &thousands(u64::from(stats.draw_calls))),
+                ],
             ),
-            format!(
-                "Of them: {} for the scene ({} items in view), {} for the depth prepass, \
-                 {} for shadows.",
-                thousands(u64::from(stats.batches)),
-                thousands(u64::from(stats.items_drawn)),
-                thousands(u64::from(stats.prepass_draws)),
-                thousands(u64::from(shadow_draws)),
+            tr_args(
+                "Of them: {scene} for the scene ({items} items in view), {prepass} for the \
+                 depth prepass, {shadows} for shadows.",
+                &[
+                    ("scene", &thousands(u64::from(stats.batches))),
+                    ("items", &thousands(u64::from(stats.items_drawn))),
+                    ("prepass", &thousands(u64::from(stats.prepass_draws))),
+                    ("shadows", &thousands(u64::from(shadow_draws))),
+                ],
             ),
-            format!("Recording the frame took {} on the CPU.", millis(cpu)),
+            tr_args(
+                "Recording the frame took {time} on the CPU.",
+                &[("time", &millis(cpu))],
+            ),
         ];
         if let Some(gpu) = stats.gpu_time {
-            evidence.push(format!("The GPU took {}.", millis(gpu)));
+            evidence.push(tr_args("The GPU took {time}.", &[("time", &millis(gpu))]));
         }
         findings.push(Finding {
             rule: Rule::DrawCalls,
@@ -78,15 +88,17 @@ pub(crate) fn draw_calls(frame: &Frame) -> Vec<Finding> {
             } else {
                 Severity::Medium
             },
-            title: format!(
-                "{} draw calls in the last frame",
-                thousands(u64::from(stats.draw_calls))
+            title: tr_args(
+                "{draws} draw calls in the last frame",
+                &[("draws", &thousands(u64::from(stats.draw_calls)))],
             ),
             evidence,
-            advice: "Objects that share a mesh and a material draw together, so reuse meshes \
-                     and materials, group small parts that never move as one mesh (Group as \
-                     Mesh), and let far objects use levels of detail."
-                .to_owned(),
+            advice: tr(
+                "Objects that share a mesh and a material draw together, so reuse meshes \
+                 and materials, group small parts that never move as one mesh (Group as \
+                 Mesh), and let far objects use levels of detail.",
+            )
+            .to_owned(),
             estimate: None,
             instances: Vec::new(),
             fix: None,
@@ -103,23 +115,32 @@ pub(crate) fn draw_calls(frame: &Frame) -> Vec<Finding> {
             rule: Rule::ShadowDraws,
             basis: Basis::Measured,
             severity: Severity::Medium,
-            title: format!(
-                "Shadows made {} of the last frame's {} draw calls",
-                thousands(u64::from(shadow_draws)),
-                thousands(u64::from(stats.draw_calls))
+            title: tr_args(
+                "Shadows made {shadows} of the last frame's {draws} draw calls",
+                &[
+                    ("shadows", &thousands(u64::from(shadow_draws))),
+                    ("draws", &thousands(u64::from(stats.draw_calls))),
+                ],
             ),
             evidence: vec![
-                format!("The sun's cascades, nearest first: {cascades}."),
-                format!(
-                    "Lamps' shadow views: {} draws, {} views kept from earlier frames.",
-                    thousands(u64::from(stats.lamp_shadow_draws)),
-                    thousands(u64::from(stats.lamp_views_kept))
+                tr_args(
+                    "The sun's cascades, nearest first: {cascades}.",
+                    &[("cascades", &cascades)],
+                ),
+                tr_args(
+                    "Lamps' shadow views: {draws} draws, {kept} views kept from earlier frames.",
+                    &[
+                        ("draws", &thousands(u64::from(stats.lamp_shadow_draws))),
+                        ("kept", &thousands(u64::from(stats.lamp_views_kept))),
+                    ],
                 ),
             ],
-            advice: "Turn off CastShadow on small or far objects whose shadows aren't seen, \
-                     turn off Shadows on lamps that don't need them, or try a lower Shadow \
-                     quality in the graphics settings."
-                .to_owned(),
+            advice: tr(
+                "Turn off CastShadow on small or far objects whose shadows aren't seen, \
+                 turn off Shadows on lamps that don't need them, or try a lower Shadow \
+                 quality in the graphics settings.",
+            )
+            .to_owned(),
             estimate: None,
             instances: Vec::new(),
             fix: None,
@@ -132,27 +153,33 @@ pub(crate) fn memory(frame: &Frame) -> Vec<Finding> {
     let stats = &frame.stats;
     let mut findings = Vec::new();
     let freed = (stats.freed_for_budget > 0).then(|| {
-        format!(
-            "{} left the graphics card to fit the budgets since the settings last changed; \
-             each is sent again when next seen, which can stall a frame.",
-            count(
-                stats.freed_for_budget as usize,
-                "mesh or texture has",
-                "meshes and textures have"
-            )
+        tr_args(
+            "Sent away from the graphics card to fit the budgets since the settings last \
+             changed: {things}. Each is sent again when next seen, which can stall a frame.",
+            &[(
+                "things",
+                &count(
+                    stats.freed_for_budget as usize,
+                    tr_key("1 mesh or texture"),
+                    tr_key("{count} meshes and textures"),
+                ),
+            )],
         )
     });
     if frame.texture_budget > 0 && stats.texture_bytes_wanted > frame.texture_budget {
         let mut evidence = vec![
-            format!(
-                "Textures in the last frame take {} MB at full size; the texture memory \
-                 budget is {} MB.",
-                megabytes(stats.texture_bytes_wanted),
-                megabytes(frame.texture_budget)
+            tr_args(
+                "Textures in the last frame take {wanted} MB at full size; the texture memory \
+                 budget is {budget} MB.",
+                &[
+                    ("wanted", &megabytes(stats.texture_bytes_wanted)),
+                    ("budget", &megabytes(frame.texture_budget)),
+                ],
             ),
-            format!(
-                "{} MB are on the graphics card now, the least recently seen at lower detail.",
-                megabytes(stats.texture_bytes)
+            tr_args(
+                "{held} MB are on the graphics card now, the least recently seen at lower \
+                 detail.",
+                &[("held", &megabytes(stats.texture_bytes))],
             ),
         ];
         evidence.extend(freed.clone());
@@ -164,34 +191,40 @@ pub(crate) fn memory(frame: &Frame) -> Vec<Finding> {
             } else {
                 Severity::Medium
             },
-            title: "Textures don't fit their memory budget".to_owned(),
+            title: tr("Textures don't fit their memory budget").to_owned(),
             evidence,
-            advice: "Use textures no bigger than they're seen at (2048 pixels is plenty for \
-                     most props), share texture sets between materials, or raise Texture \
-                     memory in the graphics settings if the card has room."
-                .to_owned(),
+            advice: tr(
+                "Use textures no bigger than they're seen at (2048 pixels is plenty for \
+                 most props), share texture sets between materials, or raise Texture \
+                 memory in the graphics settings if the card has room.",
+            )
+            .to_owned(),
             estimate: None,
             instances: Vec::new(),
             fix: None,
         });
     }
     if frame.mesh_budget > 0 && stats.mesh_bytes > frame.mesh_budget {
-        let mut evidence = vec![format!(
-            "Meshes in the last frame take {} MB; their budget is {} MB (half of Texture \
-             memory).",
-            megabytes(stats.mesh_bytes),
-            megabytes(frame.mesh_budget)
+        let mut evidence = vec![tr_args(
+            "Meshes in the last frame take {used} MB; their budget is {budget} MB (half of \
+             Texture memory).",
+            &[
+                ("used", &megabytes(stats.mesh_bytes)),
+                ("budget", &megabytes(frame.mesh_budget)),
+            ],
         )];
         evidence.extend(freed);
         findings.push(Finding {
             rule: Rule::MeshMemory,
             basis: Basis::Measured,
             severity: Severity::Medium,
-            title: "Meshes don't fit their memory budget".to_owned(),
+            title: tr("Meshes don't fit their memory budget").to_owned(),
             evidence,
-            advice: "Simplify the densest models, or raise Texture memory in the graphics \
-                     settings if the card has room."
-                .to_owned(),
+            advice: tr(
+                "Simplify the densest models, or raise Texture memory in the graphics \
+                 settings if the card has room.",
+            )
+            .to_owned(),
             estimate: None,
             instances: Vec::new(),
             fix: None,
@@ -202,7 +235,13 @@ pub(crate) fn memory(frame: &Frame) -> Vec<Finding> {
 
 pub(crate) fn scripts(scripts: &Scripts) -> Vec<Finding> {
     let mut findings = Vec::new();
-    let side = |client: bool| if client { "client" } else { "server" };
+    let side = |client: bool| {
+        tr(if client {
+            tr_key("client")
+        } else {
+            tr_key("server")
+        })
+    };
     let hitches: Vec<_> = scripts
         .rows
         .iter()
@@ -213,15 +252,25 @@ pub(crate) fn scripts(scripts: &Scripts) -> Vec<Finding> {
         let evidence = hitches
             .iter()
             .map(|row| {
-                format!(
-                    "{} ({}, {}:{}) ran for up to {} at once, {} on the {}.",
-                    row.what,
-                    count(row.calls as usize, "call", "calls"),
-                    row.path,
-                    row.line,
-                    millis(row.longest),
-                    millis(row.time),
-                    side(row.client)
+                tr_args(
+                    "{what} ({calls}, {path}:{line}) ran for up to {longest} at once, {time} \
+                     on the {side}.",
+                    &[
+                        ("what", &row.what),
+                        (
+                            "calls",
+                            &count(
+                                row.calls as usize,
+                                tr_key("1 call"),
+                                tr_key("{count} calls"),
+                            ),
+                        ),
+                        ("path", &row.path),
+                        ("line", &row.line),
+                        ("longest", &millis(row.longest)),
+                        ("time", &millis(row.time)),
+                        ("side", &side(row.client)),
+                    ],
                 )
             })
             .collect();
@@ -233,14 +282,16 @@ pub(crate) fn scripts(scripts: &Scripts) -> Vec<Finding> {
             } else {
                 Severity::Medium
             },
-            title: format!(
-                "A script ran for {} without yielding in the last recording",
-                millis(worst)
+            title: tr_args(
+                "A script ran for {time} without yielding in the last recording",
+                &[("time", &millis(worst))],
             ),
             evidence,
-            advice: "Split long work over frames with task.wait(), keep loops out of event \
-                     handlers that fire often, and do heavy setup once before Play needs it."
-                .to_owned(),
+            advice: tr(
+                "Split long work over frames with task.wait(), keep loops out of event \
+                 handlers that fire often, and do heavy setup once before Play needs it.",
+            )
+            .to_owned(),
             estimate: None,
             instances: Vec::new(),
             fix: None,
@@ -258,15 +309,28 @@ pub(crate) fn scripts(scripts: &Scripts) -> Vec<Finding> {
         let evidence = costly
             .iter()
             .map(|row| {
-                format!(
-                    "{} ({}:{}): {} of the {} scripts took while recording ({:.0}%), {}.",
-                    row.what,
-                    row.path,
-                    row.line,
-                    millis(row.time),
-                    millis(scripts.total),
-                    row.time.as_secs_f64() / total * 100.0,
-                    count(row.calls as usize, "call", "calls"),
+                tr_args(
+                    "{what} ({path}:{line}): {time} of the {total} scripts took while \
+                     recording ({share}%), {calls}.",
+                    &[
+                        ("what", &row.what),
+                        ("path", &row.path),
+                        ("line", &row.line),
+                        ("time", &millis(row.time)),
+                        ("total", &millis(scripts.total)),
+                        (
+                            "share",
+                            &format!("{:.0}", row.time.as_secs_f64() / total * 100.0),
+                        ),
+                        (
+                            "calls",
+                            &count(
+                                row.calls as usize,
+                                tr_key("1 call"),
+                                tr_key("{count} calls"),
+                            ),
+                        ),
+                    ],
                 )
             })
             .collect();
@@ -274,11 +338,16 @@ pub(crate) fn scripts(scripts: &Scripts) -> Vec<Finding> {
             rule: Rule::CostlyScripts,
             basis: Basis::Measured,
             severity: Severity::Low,
-            title: format!("{} take most of the scripts' time", costly[0].what),
+            title: tr_args(
+                "{what} take most of the scripts' time",
+                &[("what", &costly[0].what)],
+            ),
             evidence,
-            advice: "Open the Profiler's Scripts tab, Functions view, to see which lines of \
-                     them take the time."
-                .to_owned(),
+            advice: tr(
+                "Open the Profiler's Scripts tab, Functions view, to see which lines of \
+                 them take the time.",
+            )
+            .to_owned(),
             estimate: None,
             instances: Vec::new(),
             fix: None,
@@ -322,33 +391,68 @@ pub(crate) fn still_parts(world: &World, still: &StillReport) -> Vec<Finding> {
         } else {
             Severity::Low
         },
-        title: format!(
-            "{} never moved in the last Play test",
-            count(parts.len(), "unanchored part", "unanchored parts")
+        title: tr_args(
+            "Never moved in the last Play test: {parts}",
+            &[(
+                "parts",
+                &count(
+                    parts.len(),
+                    tr_key("1 unanchored part"),
+                    tr_key("{count} unanchored parts"),
+                ),
+            )],
         ),
         evidence: vec![
-            format!(
-                "Watched {} for {:.0} s of Play: {} moved less than 0.05 units and 1 degree \
-                 the whole time.",
-                count(still.watched, "unanchored part", "unanchored parts"),
-                still.seconds,
-                count(assemblies.len(), "assembly", "assemblies"),
+            tr_args(
+                "Watched {parts} for {seconds} s of Play. Moved less than 0.05 units and 1 \
+                 degree the whole time: {assemblies}.",
+                &[
+                    (
+                        "parts",
+                        &count(
+                            still.watched,
+                            tr_key("1 unanchored part"),
+                            tr_key("{count} unanchored parts"),
+                        ),
+                    ),
+                    ("seconds", &format!("{:.0}", still.seconds)),
+                    (
+                        "assemblies",
+                        &count(
+                            assemblies.len(),
+                            tr_key("1 assembly"),
+                            tr_key("{count} assemblies"),
+                        ),
+                    ),
+                ],
             ),
-            "Left out: characters, Tools, seats, and parts with scripts, prompts, click \
-             detectors, joints or movers."
-                .to_owned(),
-        ],
-        advice: "Anchor what should never fall, roll or be pushed: physics then never wakes \
-                 or moves it."
+            tr(
+                "Left out: characters, Tools, seats, and parts with scripts, prompts, click \
+                 detectors, joints or movers.",
+            )
             .to_owned(),
+        ],
+        advice: tr(
+            "Anchor what should never fall, roll or be pushed: physics then never wakes or \
+             moves it.",
+        )
+        .to_owned(),
         estimate: None,
         instances: parts.clone(),
         fix: Some(Fix {
-            label: format!("Anchor {}", count(parts.len(), "part", "parts")),
-            caution: "Anchored parts never fall, roll or get pushed. Check that nothing in the \
-                      game should move them later: an explosion, a script, a player bumping \
-                      into them."
-                .to_owned(),
+            label: tr_args(
+                "Anchor {parts}",
+                &[(
+                    "parts",
+                    &count(parts.len(), tr_key("1 part"), tr_key("{count} parts")),
+                )],
+            ),
+            caution: tr(
+                "Anchored parts never fall, roll or get pushed. Check that nothing in the \
+                 game should move them later: an explosion, a script, a player bumping into \
+                 them.",
+            )
+            .to_owned(),
             changes,
         }),
     }]
@@ -404,24 +508,32 @@ pub(crate) fn missing_lods(
         .map(|(mesh, parts, full, without, at_distance)| {
             let name = mesh.rsplit('/').next().unwrap_or(&mesh).to_owned();
             let copies = parts.len();
-            let mut evidence = vec![format!(
-                "{name} has {} triangles and is placed {} ({} triangles in all).",
-                thousands(full as u64),
-                count(copies, "time", "times"),
-                thousands((full * copies) as u64)
+            let mut evidence = vec![tr_args(
+                "{name} has {triangles} triangles and is placed {times} ({all} triangles in \
+                 all).",
+                &[
+                    ("name", &name),
+                    ("triangles", &thousands(full as u64)),
+                    (
+                        "times",
+                        &count(copies, tr_key("once"), tr_key("{count} times")),
+                    ),
+                    ("all", &thousands((full * copies) as u64)),
+                ],
             )];
             if without > 0 {
-                evidence.push(format!(
-                    "{} of its triangles have no simpler copy, so they're drawn whole however \
-                     far away (often leaf cards, which can't be simplified by collapsing \
-                     edges).",
-                    thousands(without as u64)
+                evidence.push(tr_args(
+                    "{triangles} of its triangles have no simpler copy, so they're drawn \
+                     whole however far away (often leaf cards, which can't be simplified by \
+                     collapsing edges).",
+                    &[("triangles", &thousands(without as u64))],
                 ));
             }
             if at_distance > 0 {
-                evidence.push(format!(
-                    "Its simplest level still has {} triangles, drawn and shadowed far away.",
-                    thousands(at_distance as u64)
+                evidence.push(tr_args(
+                    "Its simplest level still has {triangles} triangles, drawn and shadowed \
+                     far away.",
+                    &[("triangles", &thousands(at_distance as u64))],
                 ));
             }
             Finding {
@@ -432,14 +544,20 @@ pub(crate) fn missing_lods(
                 } else {
                     Severity::Medium
                 },
-                title: format!("{name}: {} triangles without simpler copies", {
-                    thousands(without.max(at_distance) as u64)
-                }),
+                title: tr_args(
+                    "{name}: {triangles} triangles without simpler copies",
+                    &[
+                        ("name", &name),
+                        ("triangles", &thousands(without.max(at_distance) as u64)),
+                    ],
+                ),
                 evidence,
-                advice: "Open it in the LOD Inspector to see its levels. Add simpler copies \
-                         (_LOD1, _LOD2 meshes) or a far stand-in (_PROXY) in the model, or \
-                         lower the triangle count of its leaves."
-                    .to_owned(),
+                advice: tr(
+                    "Open it in the LOD Inspector to see its levels. Add simpler copies \
+                     (_LOD1, _LOD2 meshes) or a far stand-in (_PROXY) in the model, or lower \
+                     the triangle count of its leaves.",
+                )
+                .to_owned(),
                 estimate: None,
                 instances: parts,
                 fix: None,
@@ -472,32 +590,49 @@ pub(crate) fn shadow_lamps(world: &World, frame: Option<&Frame>) -> Vec<Finding>
         .map(|(id, _)| *id)
         .collect();
     let mut evidence = vec![
-        format!(
-            "{} cast shadows; each draws the objects around it again into its own shadow \
-             views when anything near it moves.",
-            count(lamps.len(), "lamp", "lamps")
+        tr_args(
+            "Lamps casting shadows: {lamps}. Each draws the objects around it again into its \
+             own shadow views when anything near it moves.",
+            &[("lamps", &thousands(lamps.len() as u64))],
         ),
-        format!(
-            "{} of them reach {SHORT_REACH:.0} units or less.",
-            thousands(short.len() as u64)
+        tr_args(
+            "{short} of them reach {reach} units or less.",
+            &[
+                ("short", &thousands(short.len() as u64)),
+                ("reach", &format!("{SHORT_REACH:.0}")),
+            ],
         ),
     ];
     if let Some(frame) = frame {
-        evidence.push(format!(
-            "The last frame drew {} lamp shadow draws and kept {} lamp shadow views from \
-             earlier frames.",
-            thousands(u64::from(frame.stats.lamp_shadow_draws)),
-            thousands(u64::from(frame.stats.lamp_views_kept))
+        evidence.push(tr_args(
+            "The last frame drew {draws} lamp shadow draws and kept {kept} lamp shadow views \
+             from earlier frames.",
+            &[
+                (
+                    "draws",
+                    &thousands(u64::from(frame.stats.lamp_shadow_draws)),
+                ),
+                ("kept", &thousands(u64::from(frame.stats.lamp_views_kept))),
+            ],
         ));
     }
     let fix = (!short.is_empty()).then(|| Fix {
-        label: format!(
-            "Turn off shadows on {}",
-            count(short.len(), "short-reach lamp", "short-reach lamps")
+        label: tr_args(
+            "Turn off shadows on {lamps}",
+            &[(
+                "lamps",
+                &count(
+                    short.len(),
+                    tr_key("1 short-reach lamp"),
+                    tr_key("{count} short-reach lamps"),
+                ),
+            )],
         ),
-        caution: "Changes the look: light from these lamps will pass through walls and \
-                  objects nearby."
-            .to_owned(),
+        caution: tr(
+            "Changes the look: light from these lamps will pass through walls and objects \
+             nearby.",
+        )
+        .to_owned(),
         changes: short
             .iter()
             .map(|&id| Change {
@@ -516,11 +651,16 @@ pub(crate) fn shadow_lamps(world: &World, frame: Option<&Frame>) -> Vec<Finding>
         } else {
             Severity::Medium
         },
-        title: format!("{} cast shadows", count(lamps.len(), "lamp", "lamps")),
+        title: tr_args(
+            "{lamps} lamps cast shadows",
+            &[("lamps", &thousands(lamps.len() as u64))],
+        ),
         evidence,
-        advice: "Keep shadows for the lamps the player sees them from: a few big ones. Small \
-                 fill lamps rarely need them."
-            .to_owned(),
+        advice: tr(
+            "Keep shadows for the lamps the player sees them from: a few big ones. Small fill \
+             lamps rarely need them.",
+        )
+        .to_owned(),
         estimate: None,
         instances: lamps.iter().map(|(id, _)| *id).collect(),
         fix,
@@ -539,18 +679,20 @@ pub(crate) fn streaming(world: &World) -> Vec<Finding> {
             rule: Rule::StreamingOff,
             basis: Basis::Heuristic,
             severity: Severity::Medium,
-            title: format!(
-                "{} and streaming is off",
-                count(parts, "part in the World", "parts in the World")
+            title: tr_args(
+                "{parts} parts in the World and streaming is off",
+                &[("parts", &thousands(parts as u64))],
             ),
-            evidence: vec![format!(
-                "With StreamingEnabled off, every player loads all {} parts when they join, \
-                 and the server sends each one.",
-                thousands(parts as u64)
+            evidence: vec![tr_args(
+                "With StreamingEnabled off, every player loads all {parts} parts when they \
+                 join, and the server sends each one.",
+                &[("parts", &thousands(parts as u64))],
             )],
-            advice: "Turn on StreamingEnabled on the World, so players get only what's \
-                     near them. Scripts on clients then wait for parts with WaitForChild."
-                .to_owned(),
+            advice: tr(
+                "Turn on StreamingEnabled on the World, so players get only what's near them. \
+                 Scripts on clients then wait for parts with WaitForChild.",
+            )
+            .to_owned(),
             estimate: None,
             instances: vec![world.workspace()],
             fix: None,
@@ -569,24 +711,30 @@ pub(crate) fn streaming(world: &World) -> Vec<Finding> {
         .map(|unit| {
             let name = world
                 .full_name(unit.root)
-                .unwrap_or_else(|| "A Model".to_owned());
+                .unwrap_or_else(|| tr("A Model").to_owned());
             Finding {
                 rule: Rule::LargeUnit,
                 basis: Basis::Heuristic,
                 severity: Severity::Medium,
-                title: format!(
-                    "{name} streams as one piece of {} Instances",
-                    thousands(unit.members.len() as u64)
+                title: tr_args(
+                    "{name} streams as one piece of {count} Instances",
+                    &[
+                        ("name", &name),
+                        ("count", &thousands(unit.members.len() as u64)),
+                    ],
                 ),
-                evidence: vec![format!(
-                    "Streaming loads and unloads it all at once: {} Instances in one go when \
-                     a player comes near (more than {} is worth splitting).",
-                    thousands(unit.members.len() as u64),
-                    thousands(LARGE_UNIT as u64)
+                evidence: vec![tr_args(
+                    "Streaming loads and unloads it all at once: {count} Instances in one go \
+                     when a player comes near (more than {most} is worth splitting).",
+                    &[
+                        ("count", &thousands(unit.members.len() as u64)),
+                        ("most", &thousands(LARGE_UNIT as u64)),
+                    ],
                 )],
-                advice: "Put its parts in Models or Folders by area, so each streams on its \
-                         own."
-                    .to_owned(),
+                advice: tr(
+                    "Put its parts in Models or Folders by area, so each streams on its own.",
+                )
+                .to_owned(),
                 estimate: None,
                 instances: vec![unit.root],
                 fix: None,
