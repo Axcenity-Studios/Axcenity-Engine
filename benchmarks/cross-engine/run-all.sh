@@ -9,6 +9,9 @@
 #   RUNS=1 run-all.sh godot unity   # a quick check of two
 #   SMOKE=1 run-all.sh              # one short run each: the checksum and
 #                                   # that a result comes out, not for timing
+#   MUTTER=1 run-all.sh             # each run on its own headless mutter whose
+#                                   # virtual monitor makes the picture exactly
+#                                   # 1920 x 1080 (as homestead/run.py --mutter)
 #
 # Build each engine's game first: build-linux.sh. Every window is a
 # Wayland window (as the Homestead runs), 1920 x 1080, vsync off. Unreal is
@@ -31,8 +34,24 @@ mkdir -p "$LOGS"
 UNREAL_GAME="$RUN_DIR/unreal/Packaged/Linux"
 UNREAL_SIMPLE="r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=2,r.Shadow.Virtual.Enable=0,r.AntiAliasingMethod=2"
 
+MUTTER="${MUTTER:-}"
+MUTTER_CORES="${MUTTER_CORES:-8-15,24-31}"
+# Axcenity's and Unity's windows have a 35-pixel title bar; Godot's and
+# Unreal's none (a window as large as its monitor is made the monitor's size).
+BAR=35
+
 pinned() {
-	taskset -c "$CORES" "$@"
+	if [ -z "$MUTTER" ]; then
+		taskset -c "$CORES" "$@"
+		return
+	fi
+	local socket="axc-xb10k-$$-$RANDOM"
+	dbus-run-session -- sh -c '
+		S=$1; B=$2; C=$3; MC=$4; shift 4
+		taskset -c "$MC" mutter --headless --wayland --no-x11 --wayland-display "$S" --virtual-monitor 1920x$((1080 + B)) >/dev/null 2>&1 & M=$!
+		for i in $(seq 150); do [ -S "$XDG_RUNTIME_DIR/$S" ] && break; sleep 0.1; done
+		WAYLAND_DISPLAY="$S" DISPLAY= taskset -c "$C" "$@"; RC=$?
+		kill $M; wait $M 2>/dev/null; exit $RC' sh "$socket" "$BAR" "$CORES" "$MUTTER_CORES" "$@"
 }
 
 check() {
@@ -56,7 +75,7 @@ run_axcenity() {
 run_godot() {
 	local exe="$RUN_DIR/godot/export-linux/XB10k.x86_64" log="$LOGS/godot-$1.log"
 	[ -x "$exe" ] || { echo "build-linux.sh godot first" >&2; return 1; }
-	(cd "$(dirname "$exe")" && pinned "$exe" --display-driver wayland --fixed-fps 60 --resolution 1920x1080) > "$log" 2>&1
+	(cd "$(dirname "$exe")" && BAR=0 pinned "$exe" --display-driver wayland --fixed-fps 60 --resolution 1920x1080) > "$log" 2>&1
 	check "$log"
 }
 
@@ -80,7 +99,7 @@ run_unreal() {
 	# -dpcvars for a Development build; a Shipping build ignores it and the
 	# game reads -xb10k-cvars itself.
 	[ "$profile" = simple ] && extra=(-dpcvars="$UNREAL_SIMPLE" -xb10k-cvars="$UNREAL_SIMPLE")
-	SDL_VIDEODRIVER=wayland pinned "$exe" -windowed -ResX=1920 -ResY=1080 -benchmark -fps=60 -nosound -nosplash -unattended \
+	SDL_VIDEODRIVER=wayland BAR=0 pinned "$exe" -windowed -ResX=1920 -ResY=1080 -benchmark -fps=60 -nosound -nosplash -unattended \
 		"${extra[@]}" > "$log" 2>&1
 	# A Shipping build keeps no log of its own: its two files go in.
 	[ -f "$project_dir/xb10k-check.txt" ] && cat "$project_dir/xb10k-check.txt" >> "$log"
