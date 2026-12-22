@@ -2166,6 +2166,11 @@ impl crate::Device for super::Device {
             .map(|it| it.raw)
             .unwrap_or(vk::PipelineCache::null());
 
+        // AXCENITY PATCH: each pipeline's name and build time at debug
+        // level, so the one a driver stalls or fails on can be found
+        // (RUST_LOG=wgpu_hal::vulkan=debug; first needed on a PowerVR phone).
+        log::debug!("building graphics pipeline {:?}", desc.label);
+        let building = std::time::Instant::now();
         let mut raw_vec = {
             profiling::scope!("vkCreateGraphicsPipelines");
             unsafe {
@@ -2175,6 +2180,11 @@ impl crate::Device for super::Device {
                     .map_err(|(_, e)| super::map_pipeline_err(e))
             }?
         };
+        log::debug!(
+            "built graphics pipeline {:?} in {} ms",
+            desc.label,
+            building.elapsed().as_millis()
+        );
 
         let raw = raw_vec.pop().unwrap();
         if let Some(label) = desc.label {
@@ -2249,6 +2259,11 @@ impl crate::Device for super::Device {
             .map(|it| it.raw)
             .unwrap_or(vk::PipelineCache::null());
 
+        // AXCENITY PATCH: each pipeline's name and build time at debug
+        // level, so the one a driver stalls or fails on can be found
+        // (RUST_LOG=wgpu_hal::vulkan=debug; first needed on a PowerVR phone).
+        log::debug!("building compute pipeline {:?}", desc.label);
+        let building = std::time::Instant::now();
         let mut raw_vec = {
             profiling::scope!("vkCreateComputePipelines");
             unsafe {
@@ -2258,6 +2273,11 @@ impl crate::Device for super::Device {
                     .map_err(|(_, e)| super::map_pipeline_err(e))
             }?
         };
+        log::debug!(
+            "built compute pipeline {:?} in {} ms",
+            desc.label,
+            building.elapsed().as_millis()
+        );
 
         let raw = raw_vec.pop().unwrap();
         if let Some(label) = desc.label {
