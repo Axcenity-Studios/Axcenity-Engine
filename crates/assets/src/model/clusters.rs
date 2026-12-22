@@ -103,7 +103,17 @@ pub(super) fn attach(primitives: &mut [Primitive], in_project: Option<InProject<
         }
     };
     for (index, mesh) in chosen.into_iter().zip(meshes) {
-        primitives[index].clusters = mesh.map(Arc::new);
+        let primitive = &mut primitives[index];
+        primitive.clusters = mesh.map(Arc::new);
+        // `lod.rs` left its copies to its clusters, unless the file has
+        // its own (VG6).
+        if primitive.lods.is_empty() {
+            if primitive.clusters.is_some() {
+                super::lod::copies_from_clusters(primitive);
+            } else {
+                super::lod::simplify_copies(primitive);
+            }
+        }
     }
 }
 
@@ -424,6 +434,47 @@ mod tests {
         assert_eq!(wanted_finer.last(), Some(&false));
     }
 
+    /// What ray traced and software GI need of a simpler copy (VG6): the
+    /// copies from cuts are closed, each edge met once each way (wound
+    /// alike), facing out (counter-clockwise seen from outside), and near
+    /// the share of triangles simplifying aims for.
+    #[test]
+    fn a_clustered_primitives_copies_are_closed_cuts_wound_outward() {
+        let (positions, normals, uvs, indices) = sphere_mesh(64);
+        let triangles = indices.len() / 3;
+        let material = super::super::ModelMaterial::default();
+        let mut made = vec![Primitive::new(positions, normals, uvs, indices, material)];
+        attach(&mut made, None);
+        let primitive = &made[0];
+        assert!(primitive.clusters.is_some());
+        assert_eq!(primitive.lods.len(), 2, "two copies");
+        for (copy, target) in primitive.lods.iter().zip([0.5, 0.25]) {
+            let kept = copy.indices.len() / 3;
+            let aim = (triangles as f32 * target) as usize;
+            assert!(kept <= aim && kept * 10 >= aim * 6, "{kept} for {aim}");
+            let at = |index: u32| copy.positions[index as usize].map(f32::to_bits);
+            let mut directed: HashMap<([u32; 3], [u32; 3]), u32> = HashMap::new();
+            let mut volume = 0.0;
+            for triangle in copy.indices.chunks(3) {
+                for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                    *directed
+                        .entry((at(triangle[a]), at(triangle[b])))
+                        .or_insert(0) += 1;
+                }
+                let [a, b, c] =
+                    [0, 1, 2].map(|corner| Vec3::from(copy.positions[triangle[corner] as usize]));
+                volume += a.dot(b.cross(c)) / 6.0;
+            }
+            let unmatched = directed
+                .iter()
+                .filter(|&(&(a, b), &count)| count != 1 || directed.get(&(b, a)) != Some(&1))
+                .count();
+            assert_eq!(unmatched, 0, "{unmatched} edges not met once each way");
+            // A sphere of radius 0.5 holds about 0.52.
+            assert!(volume > 0.45, "facing out: {volume}");
+        }
+    }
+
     #[test]
     fn a_grid_seen_along_its_length_mixes_levels_without_cracks() {
         let (positions, indices) = grid(160);
@@ -710,6 +761,30 @@ mod tests {
             indices.len() / 3,
             corners.len(),
             positions.len()
+        );
+        // Its simpler copies from cuts (VG6) against simplifying (lod.rs).
+        let material = super::super::ModelMaterial::default();
+        let mut primitive = Primitive::new(positions, normals, uvs, indices, material);
+        primitive.clusters = Some(Arc::new(mesh));
+        let started = std::time::Instant::now();
+        super::super::lod::copies_from_clusters(&mut primitive);
+        let cut = started.elapsed();
+        let from_cuts: Vec<usize> = primitive
+            .lods
+            .iter()
+            .map(|copy| copy.indices.len() / 3)
+            .collect();
+        let started = std::time::Instant::now();
+        super::super::lod::simplify_copies(&mut primitive);
+        let simplified: Vec<usize> = primitive
+            .lods
+            .iter()
+            .map(|copy| copy.indices.len() / 3)
+            .collect();
+        println!(
+            "copies from cuts in {:.1} ms: {from_cuts:?}; simplified in {:.1} ms: {simplified:?}",
+            cut.as_secs_f64() * 1e3,
+            started.elapsed().as_secs_f64() * 1e3
         );
     }
 }
