@@ -173,6 +173,18 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         instead: "send a NetworkEvent to the player with FireClient, and open or close the menu from a ClientScript that listens",
     },
     SideOnlyApi {
+        name: "TouchControlsEnabled",
+        side: Side::Client,
+        because: "the touch controls are on the player's screen",
+        instead: "send a NetworkEvent to the player with FireClient, and set it from a ClientScript that listens",
+    },
+    SideOnlyApi {
+        name: "EditTouchControls",
+        side: Side::Client,
+        because: "the touch controls are on the player's screen",
+        instead: "call it from a ClientScript, such as one behind a settings menu",
+    },
+    SideOnlyApi {
         name: "LeaveGame",
         side: Side::Client,
         because: "it ends the game on the player's own device",

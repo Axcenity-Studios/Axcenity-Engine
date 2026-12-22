@@ -103,6 +103,46 @@ impl ScriptRuntime {
         self.client.menu_open()
     }
 
+    /// `GuiService.TouchControlsEnabled`: false when a LocalScript turned
+    /// the engine's touch controls off (the game draws its own).
+    pub fn touch_controls_enabled(&self) -> bool {
+        self.client.touch_controls_enabled()
+    }
+
+    /// Whether a LocalScript called `GuiService:EditTouchControls()` since
+    /// the last call: the host opens the touch controls' edit mode.
+    pub fn take_touch_edit_request(&mut self) -> bool {
+        self.client.take_touch_edit_request()
+    }
+
+    /// What the player's device has (`InputService.TouchEnabled`,
+    /// `KeyboardEnabled`, `MouseEnabled`), as the host knows it.
+    pub fn set_input_devices(&mut self, devices: crate::InputDevices) {
+        self.client.set_input_devices(devices);
+    }
+
+    /// The actions a LocalScript bound with `createTouchButton`, each with
+    /// its button's text (`ActionService:SetTitle`).
+    pub fn touch_buttons(&self) -> Vec<(String, String)> {
+        self.client.touch_buttons()
+    }
+
+    /// A finger pressed (or lifted off) action `name`'s touch button at
+    /// `position`: its handler runs, with a Touch InputObject.
+    pub fn press_touch_button(
+        &mut self,
+        world: &mut World,
+        name: &str,
+        pressed: bool,
+        position: [f32; 2],
+    ) {
+        self.client
+            .press_touch_button(world, name, pressed, position);
+        self.join(world);
+        self.collect(Side::Client);
+        self.fire_changes(world);
+    }
+
     /// Whether a LocalScript called `GuiService:LeaveGame()` since the last
     /// call: the player closes the game and the editor stops Play.
     pub fn take_leave_request(&mut self) -> bool {
