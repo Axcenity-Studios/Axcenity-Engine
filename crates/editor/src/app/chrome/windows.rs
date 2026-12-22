@@ -96,7 +96,7 @@ pub(in crate::app) fn paused_panel(
                     ui.add_space(4.0);
                     ui.weak(theme::with_icon(
                         icons::ARROW_BEND_LEFT_DOWN,
-                        "Resumed from the coroutine below",
+                        tr("Resumed from the coroutine below"),
                     ))
                     .on_hover_text(tr(
                         "The functions above run in a coroutine that the function below \
@@ -238,7 +238,7 @@ fn variable_rows(ui: &mut egui::Ui, id: egui::Id, list: &[axcenity_script::Local
 /// button to remove it, and a box to add one.
 fn watches_section(ui: &mut egui::Ui, watches: &mut crate::watches::Watches) {
     let palette = theme::palette(ui.ctx());
-    egui::CollapsingHeader::new(theme::with_icon(icons::EYE, "Watches"))
+    egui::CollapsingHeader::new(theme::with_icon(icons::EYE, tr("Watches")))
         .id_salt("paused watches")
         .default_open(true)
         .icon(widgets::chevron)
