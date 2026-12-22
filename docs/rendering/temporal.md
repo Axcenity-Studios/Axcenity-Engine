@@ -39,7 +39,7 @@ MSAA 4× was closer to the reference in every shot: TAA's error was 5 to 65% hig
 
 ### Upscaling inside TAA
 
-Below 100% render scale with TAA on (roadmap G9 stage 2), TAA upscales the picture itself instead of the spatial upscale ([post.md](post.md)), unless the upscaler setting picks FSR 1; the Temporal choice turns TAA on to upscale ([upscaling.md](upscaling.md), which also covers the texture mip bias that keeps surfaces as sharp as the output's pixels).
+Below 100% render scale with TAA on (roadmap G9 stage 2), TAA upscales the picture itself instead of the spatial upscale ([post.md](post.md)), unless the upscaler setting picks FSR 1 (or FSR 3, whose own passes then take TAA's place and write its history targets); the Temporal and FSR 3 choices turn TAA on to upscale ([upscaling.md](upscaling.md), which also covers the texture mip bias that keeps surfaces as sharp as the output's pixels).
 
 - **History at the output's size.** `TaaTargets`' two history textures, and an output-sized HDR target (`TaaTargets::upscaled`) the result is copied into, are at the output's size while the scene is drawn smaller. Bloom and the composite pass read that target in the scene's place (`TemporalTargets::upscaled_view`), so they run at the output's size, and the post pass skips EASU: only the RCAS sharpen runs after it.
 - **More jitter places.** Each output pixel gets fewer of the scene's, so the jitter steps through more places of the Halton sequence before it repeats (`jitter_phases`): 8 × the area ratio, as FSR 2 does, held to 8 to 64 (`MAX_JITTER_PHASES`). 18 at 67%, 32 at 50%.

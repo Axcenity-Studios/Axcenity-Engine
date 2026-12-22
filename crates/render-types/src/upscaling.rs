@@ -25,16 +25,28 @@ pub enum Upscaler {
     /// into a picture at the output's size. Sharper than FSR 1, and it
     /// smooths edges itself, so anti-aliasing is TAA while it's chosen.
     Temporal,
+    /// The temporal upscale of AMD FSR 3.1 (MIT), ported to compute
+    /// shaders: like Temporal, plus FSR's reactive masks, shading-change
+    /// and disocclusion detection and locks that keep thin detail. Costs a
+    /// little more than Temporal; needs compute shaders (Temporal in its
+    /// place without them). Anti-aliasing is TAA while it's chosen.
+    Fsr3,
 }
 
 impl Upscaler {
-    pub const ALL: [Upscaler; 3] = [Upscaler::Automatic, Upscaler::Fsr1, Upscaler::Temporal];
+    pub const ALL: [Upscaler; 4] = [
+        Upscaler::Automatic,
+        Upscaler::Fsr1,
+        Upscaler::Temporal,
+        Upscaler::Fsr3,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Upscaler::Automatic => "Automatic",
             Upscaler::Fsr1 => "FSR 1",
             Upscaler::Temporal => "Temporal",
+            Upscaler::Fsr3 => "FSR 3",
         }
     }
 
@@ -44,6 +56,7 @@ impl Upscaler {
             Upscaler::Automatic => "Automatic",
             Upscaler::Fsr1 => "FSR1",
             Upscaler::Temporal => "Temporal",
+            Upscaler::Fsr3 => "FSR3",
         }
     }
 
@@ -52,7 +65,7 @@ impl Upscaler {
         match self {
             Upscaler::Automatic => taa,
             Upscaler::Fsr1 => false,
-            Upscaler::Temporal => true,
+            Upscaler::Temporal | Upscaler::Fsr3 => true,
         }
     }
 }
@@ -218,5 +231,6 @@ mod tests {
         assert!(!Upscaler::Automatic.temporal(false));
         assert!(!Upscaler::Fsr1.temporal(true));
         assert!(Upscaler::Temporal.temporal(false));
+        assert!(Upscaler::Fsr3.temporal(false));
     }
 }
