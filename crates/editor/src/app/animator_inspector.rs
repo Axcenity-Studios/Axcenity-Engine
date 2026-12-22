@@ -11,6 +11,7 @@
 
 use axcenity_anim::{AnimatorView, MatchView};
 use axcenity_core::Parameter;
+use axcenity_locale::{tr, tr_args};
 
 use super::*;
 
@@ -74,21 +75,21 @@ impl EditorApp {
         }
         let mut open = true;
         let mut picked = None;
-        crate::widgets::tool_window(icons::BONE, "Animator Inspector")
+        crate::widgets::tool_window(icons::BONE, tr("Animator Inspector"))
             .size(egui::vec2(380.0, 460.0))
             .show(ctx, &mut open, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| match &showing {
                     Showing::Stopped => {
-                        ui.label(
+                        ui.label(tr(
                             "Press Play to watch Animators at work. Then select an animated \
                              MeshPart, its Animator or a Model holding one.",
-                        );
+                        ));
                     }
                     Showing::Choose(animated) if animated.is_empty() => {
-                        ui.label("Nothing is animated in this game.");
+                        ui.label(tr("Nothing is animated in this game."));
                     }
                     Showing::Choose(animated) => {
-                        ui.label("Select an animated part, or pick one:");
+                        ui.label(tr("Select an animated part, or pick one:"));
                         for (id, name) in animated {
                             if ui.selectable_label(false, name).clicked() {
                                 picked = Some(*id);
@@ -109,19 +110,21 @@ impl EditorApp {
 fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
     ui.strong(name);
     if !view.posed {
-        ui.weak("Its skeleton isn't posed (no rigged model, or nothing moves bones).");
+        ui.weak(tr(
+            "Its skeleton isn't posed (no rigged model, or nothing moves bones).",
+        ));
     }
     if let Some(machine) = &view.machine {
         ui.add_space(4.0);
-        ui.label(egui::RichText::new("State machine").strong());
+        ui.label(egui::RichText::new(tr("State machine")).strong());
         egui::Grid::new("animator inspector machine")
             .num_columns(2)
             .striped(true)
             .show(ui, |ui| {
-                ui.label("File");
+                ui.label(tr("File"));
                 ui.label(&machine.path);
                 ui.end_row();
-                ui.label("State");
+                ui.label(tr("State"));
                 ui.add(
                     egui::ProgressBar::new(machine.progress as f32).text(format!(
                         "{}  {:.2} / {:.2} s",
@@ -132,22 +135,28 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
                 );
                 ui.end_row();
                 if let Some(fade) = &machine.fade {
-                    ui.label("Blending from");
-                    ui.add(
-                        egui::ProgressBar::new(fade.weight as f32)
-                            .text(format!("{} over {:.2} s", fade.from, fade.seconds)),
-                    );
+                    ui.label(tr("Blending from"));
+                    ui.add(egui::ProgressBar::new(fade.weight as f32).text(tr_args(
+                        "{from} over {seconds} s",
+                        &[
+                            ("from", &fade.from),
+                            ("seconds", &format!("{:.2}", fade.seconds)),
+                        ],
+                    )));
                     ui.end_row();
                 }
                 if let Some(inertia) = &machine.inertia {
-                    ui.label("Inertializing from");
-                    ui.add(
-                        egui::ProgressBar::new(inertia.weight as f32)
-                            .text(format!("{} over {:.2} s", inertia.from, inertia.seconds)),
-                    );
+                    ui.label(tr("Inertializing from"));
+                    ui.add(egui::ProgressBar::new(inertia.weight as f32).text(tr_args(
+                        "{from} over {seconds} s",
+                        &[
+                            ("from", &inertia.from),
+                            ("seconds", &format!("{:.2}", inertia.seconds)),
+                        ],
+                    )));
                     ui.end_row();
                 }
-                ui.label("Root motion");
+                ui.label(tr("Root motion"));
                 ui.label(format!(
                     "{:.3}, {:.3}, {:.3}  turn {:.1}°",
                     machine.root_travel.x,
@@ -162,31 +171,34 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
         }
         if !machine.layers.is_empty() {
             ui.add_space(4.0);
-            ui.label(egui::RichText::new("Layers").strong());
+            ui.label(egui::RichText::new(tr("Layers")).strong());
             egui::Grid::new("animator inspector layers")
                 .num_columns(2)
                 .striped(true)
                 .show(ui, |ui| {
                     for layer in &machine.layers {
                         ui.label(&layer.name);
-                        ui.add(
-                            egui::ProgressBar::new(layer.weight as f32)
-                                .text(format!("{}  weight {:.2}", layer.state, layer.weight)),
-                        );
+                        ui.add(egui::ProgressBar::new(layer.weight as f32).text(tr_args(
+                            "{state}  weight {weight}",
+                            &[
+                                ("state", &layer.state),
+                                ("weight", &format!("{:.2}", layer.weight)),
+                            ],
+                        )));
                         ui.end_row();
                     }
                 });
         }
     } else if view.animator.is_none() {
-        ui.weak("It has no Animator.");
+        ui.weak(tr("It has no Animator."));
     } else {
-        ui.weak("Its Animator has no state machine.");
+        ui.weak(tr("Its Animator has no state machine."));
     }
     if let Some(path) = &view.trajectory
         && let (Some(now), Some(last)) = (path.points.first(), path.points.last())
     {
         ui.add_space(4.0);
-        ui.label(egui::RichText::new("Predicted path").strong());
+        ui.label(egui::RichText::new(tr("Predicted path")).strong());
         let (dx, dz) = (
             last.position.x - now.position.x,
             last.position.z - now.position.z,
@@ -200,12 +212,14 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
             last.time,
             turn.to_degrees()
         ))
-        .on_hover_text("Where it means to go (MM2); the Skeletons overlay draws it");
+        .on_hover_text(tr(
+            "Where it means to go (MM2); the Skeletons overlay draws it",
+        ));
     }
     ui.add_space(4.0);
-    ui.label(egui::RichText::new("Playing over it").strong());
+    ui.label(egui::RichText::new(tr("Playing over it")).strong());
     if view.playing.is_empty() {
-        ui.weak("No AnimationTracks or Animations.");
+        ui.weak(tr("No AnimationTracks or Animations."));
     }
     egui::Grid::new("animator inspector playing")
         .num_columns(2)
@@ -220,15 +234,17 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
                     .to_owned();
                 ui.label(clip).on_hover_text(&playing.clip);
                 ui.add(
-                    egui::ProgressBar::new(playing.progress as f32)
-                        .text(format!("weight {:.2}", playing.weight)),
+                    egui::ProgressBar::new(playing.progress as f32).text(tr_args(
+                        "weight {weight}",
+                        &[("weight", &format!("{:.2}", playing.weight))],
+                    )),
                 );
                 ui.end_row();
             }
         });
     if !view.parameters.is_empty() {
         ui.add_space(4.0);
-        ui.label(egui::RichText::new("Parameters").strong());
+        ui.label(egui::RichText::new(tr("Parameters")).strong());
         egui::Grid::new("animator inspector parameters")
             .num_columns(2)
             .striped(true)
@@ -241,13 +257,16 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
             });
     }
     ui.add_space(4.0);
-    ui.label(egui::RichText::new("Fired lately").strong());
+    ui.label(egui::RichText::new(tr("Fired lately")).strong());
     if view.fired.is_empty() {
-        ui.weak("Nothing yet.");
+        ui.weak(tr("Nothing yet."));
     }
     for fired in &view.fired {
         ui.horizontal(|ui| {
-            ui.weak(format!("{:.1} s ago", fired.seconds_ago));
+            ui.weak(tr_args(
+                "{seconds} s ago",
+                &[("seconds", &format!("{:.1}", fired.seconds_ago))],
+            ));
             ui.label(&fired.what);
         });
     }
@@ -258,7 +277,7 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
 /// frame's cost, as bars against the largest.
 pub(super) fn matching_view(ui: &mut egui::Ui, matching: &MatchView) {
     ui.add_space(4.0);
-    ui.label(egui::RichText::new("Motion matching").strong());
+    ui.label(egui::RichText::new(tr("Motion matching")).strong());
     let clip = matching
         .clip
         .rsplit('/')
@@ -270,49 +289,60 @@ pub(super) fn matching_view(ui: &mut egui::Ui, matching: &MatchView) {
         .num_columns(2)
         .striped(true)
         .show(ui, |ui| {
-            ui.label("Motion Set");
+            ui.label(tr("Motion Set"));
             ui.label(matching.set.rsplit('/').next().unwrap_or(&matching.set))
                 .on_hover_text(&matching.set);
             ui.end_row();
             // The clip on its own row and its time and rate on the next, so
             // a long name is cut short (whole on hover) rather than pushing
             // the numbers off the panel.
-            ui.label("Playing");
-            let mirrored = if matching.mirrored { " (mirrored)" } else { "" };
+            ui.label(tr("Playing"));
+            let mirrored = if matching.mirrored {
+                tr(" (mirrored)")
+            } else {
+                ""
+            };
             ui.add(egui::Label::new(format!("{clip}{mirrored}")).truncate())
                 .on_hover_text(&matching.clip);
             ui.end_row();
             ui.label("");
             ui.label(format!("{:.2} s, ×{:.2}", matching.time, matching.rate));
             ui.end_row();
-            ui.label("Frame");
-            ui.label(format!("{} of {}", matching.frame, matching.frames));
+            ui.label(tr("Frame"));
+            ui.label(tr_args(
+                "{frame} of {frames}",
+                &[("frame", &matching.frame), ("frames", &matching.frames)],
+            ));
             ui.end_row();
-            ui.label("Searches");
-            ui.label(format!(
-                "{}, jumped {} times",
-                matching.searches, matching.jumps
+            ui.label(tr("Searches"));
+            ui.label(tr_args(
+                "{searches}, jumped {jumps} times",
+                &[("searches", &matching.searches), ("jumps", &matching.jumps)],
             ));
             ui.end_row();
             if let Some(settling) = matching.settling {
-                ui.label("Settling");
+                ui.label(tr("Settling"));
                 ui.add(
                     egui::ProgressBar::new(settling as f32)
                         .desired_width(bar_width(ui))
                         .text(format!("{:.0}%", settling * 100.0)),
                 )
-                .on_hover_text("A jump's offsets dying away");
+                .on_hover_text(tr("A jump's offsets dying away"));
                 ui.end_row();
             }
         });
     let Some((frame, cost, costs, stayed)) = matching.best else {
         return;
     };
-    ui.label(format!(
-        "Best frame {frame}, cost {cost:.3}{}",
-        if stayed { ", so it played on" } else { "" }
+    ui.label(tr_args(
+        if stayed {
+            "Best frame {frame}, cost {cost}, so it played on"
+        } else {
+            "Best frame {frame}, cost {cost}"
+        },
+        &[("frame", &frame), ("cost", &format!("{cost:.3}"))],
     ))
-    .on_hover_text("The last search's best frame; a lower cost fits better");
+    .on_hover_text(tr("The last search's best frame; a lower cost fits better"));
     // Each group's share: its name, its value beside the bar (a small cost's
     // bar is too short to hold its number), and the bar against the largest.
     let largest = costs.iter().copied().fold(f32::EPSILON, f32::max);
