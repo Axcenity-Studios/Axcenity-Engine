@@ -184,8 +184,8 @@ fn clear_coat(material: &mut Material, appearance: &Instance) {
     }
 }
 
-/// Places a material's maps by `appearance`'s `Tiling` and `Offset`, in
-/// place of any placement of its own.
+/// Places a material's maps by `appearance`'s `Tiling`, `Offset` and
+/// `TextureRotation`, in place of any placement of its own.
 pub(super) fn place_maps(material: &mut Material, appearance: &Instance) {
     let vector = |name, default| {
         appearance
@@ -196,6 +196,18 @@ pub(super) fn place_maps(material: &mut Material, appearance: &Instance) {
     material.uv_scale = vector("Tiling", [1.0, 1.0]);
     material.uv_rotation = 0.0;
     material.uv_offset = vector("Offset", [0.0, 0.0]);
+    turn_by_property(material, appearance);
+}
+
+/// Turns `material`'s maps by `instance`'s `TextureRotation` (degrees), on
+/// top of their own placement: a part's turns whatever texture it shows.
+pub(super) fn turn_by_property(material: &mut Material, instance: &Instance) {
+    if let Some(degrees) = instance
+        .property("TextureRotation")
+        .and_then(Value::as_number)
+    {
+        crate::material::turn_maps(material, degrees as f32);
+    }
 }
 
 /// A model's material with a SurfaceAppearance's maps in place of its own.
