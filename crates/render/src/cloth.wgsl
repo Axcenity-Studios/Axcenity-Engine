@@ -116,6 +116,7 @@ fn cloth_surface(
     dielectric: vec3<f32>,
     solid: bool,
 ) -> vec3<f32> {
+    // PHONE INSTEAD: return vec3<f32>(0.0);
     let weather = weathered(in.world_position, geometric, shaded.normal, shaded.base_color, metalness, roughness);
     let n = weather.normal;
     let base_color = weather.base_color;
@@ -201,6 +202,7 @@ fn cloth_surface(
                 solid, around) * reflectance)
         + (frame.ambient.rgb + sky) * sheen_sky);
     return lit + ambient;
+    // PHONE END
 }
 
 // One light on cloth: the layer under the sheen, dimmed by what the sheen

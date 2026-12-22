@@ -244,7 +244,7 @@ pub(super) fn shader_module(
 ) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(source)),
+        source: wgpu::ShaderSource::Wgsl(for_this_device(source)),
     })
 }
 
@@ -266,6 +266,48 @@ const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE;
 #[cfg(not(feature = "debug-views"))]
 const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::empty();
 
+/// The line that starts a part of a shader a phone leaves out, followed by
+/// the statement it puts there instead, and the line that ends the part
+/// (see `lighting.wgsl`).
+const PHONE_INSTEAD: &str = "// PHONE INSTEAD:";
+const PHONE_END: &str = "// PHONE END";
+
+/// `source` as this build's GPU compiles it: on Android and iOS
+/// (`render_types::PHONE`) with its phone cuts made ([`phone_version`]).
+/// On a desktop, or for a source with no cuts, it's unchanged.
+pub(super) fn for_this_device(source: &str) -> Cow<'_, str> {
+    if axcenity_render_types::PHONE && source.contains(PHONE_INSTEAD) {
+        Cow::Owned(phone_version(source))
+    } else {
+        Cow::Borrowed(source)
+    }
+}
+
+/// `source` with each part from a `// PHONE INSTEAD: <statement>` line to
+/// the next `// PHONE END` line replaced by that statement. This takes the
+/// code out of the text: a phone's driver still compiles code behind a
+/// branch on a constant.
+fn phone_version(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut cutting = false;
+    for line in source.lines() {
+        let trimmed = line.trim_start();
+        if cutting {
+            cutting = trimmed != PHONE_END;
+        } else if let Some(instead) = trimmed.strip_prefix(PHONE_INSTEAD) {
+            let indent = &line[..line.len() - trimmed.len()];
+            out.push_str(indent);
+            out.push_str(instead.trim());
+            out.push('\n');
+            cutting = true;
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 /// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS.
 /// The scene's pipelines are eight builds of one big shader (each took
 /// about 65 s on lavapipe), and a phone's driver building them all at once
@@ -273,7 +315,7 @@ const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::empty();
 /// (PowerVR D-Series, 2026-12-22). One at a time keeps one compile's
 /// memory; the first start is slower, and the pipeline cache makes the
 /// next ones fast.
-pub(super) const ONE_AT_A_TIME: bool = cfg!(any(target_os = "android", target_os = "ios"));
+pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE;
 
 /// Runs each of `jobs` on a thread of its own and gives back their results
 /// in the same order. For GPU objects that take long to make, such as
@@ -1569,4 +1611,54 @@ fn half_size(width: u32, height: u32, rgba: &[u8]) -> (u32, u32, Cow<'static, [u
 /// (minimized windows report 0×0, and a GPU surface can't be zero-sized).
 pub(super) fn drawable_size(width: u32, height: u32) -> Option<(u32, u32)> {
     (width > 0 && height > 0).then_some((width, height))
+}
+
+#[cfg(test)]
+mod phone_tests {
+    use super::*;
+
+    /// The shaders as a phone builds them still parse and validate,
+    /// although desktop tests only ever compile them whole, and the phone
+    /// cuts are in all of them.
+    #[test]
+    fn the_phone_versions_of_the_lit_shaders_are_valid() {
+        use wgpu::naga;
+        for (source, cuts) in [
+            (SCENE_SHADER, 9),
+            (GRASS_SHADER, 9),
+            (WATER_SHADER, 9),
+            (TRACED_WATER_SHADER, 9),
+            (TERRAIN_SHADER, 3),
+        ] {
+            assert_eq!(source.matches(PHONE_INSTEAD).count(), cuts);
+            assert_eq!(source.matches(PHONE_END).count(), cuts);
+            let phone = phone_version(source);
+            assert!(!phone.contains(PHONE_INSTEAD) && phone.len() < source.len());
+            let module = naga::front::wgsl::parse_str(&phone)
+                .unwrap_or_else(|err| panic!("{}", err.emit_to_string(&phone)));
+            naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::all(),
+            )
+            .validate(&module)
+            .unwrap_or_else(|err| panic!("{}", err.emit_to_string(&phone)));
+        }
+    }
+
+    #[test]
+    fn a_phone_cut_puts_its_statement_in_place_of_the_part() {
+        let source = "fn f() -> u32 {\n    // PHONE INSTEAD: return 0u;\n    let a = 1u;\n    return a;\n    // PHONE END\n}\n";
+        assert_eq!(
+            phone_version(source),
+            "fn f() -> u32 {\n    return 0u;\n}\n"
+        );
+    }
+
+    #[test]
+    fn a_desktop_build_leaves_its_shaders_as_written() {
+        if !axcenity_render_types::PHONE {
+            assert!(matches!(for_this_device(SCENE_SHADER), Cow::Borrowed(_)));
+        }
+        assert!(matches!(for_this_device("fn f() {}"), Cow::Borrowed(_)));
+    }
 }
