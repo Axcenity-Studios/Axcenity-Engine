@@ -6,7 +6,6 @@
 //! last one clicked's value) only once `—` is clicked.
 
 use super::*;
-use axcenity_editor_kit::number_math::Change;
 
 /// What the header calls `count` Instances: "3 Parts" when they're one
 /// class, otherwise "3 objects".

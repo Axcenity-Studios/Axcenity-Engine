@@ -2,7 +2,6 @@
 //! CFrames, enums, physical properties and the rest.
 
 use super::*;
-use axcenity_editor_kit::number_math::{self, Change};
 
 /// Where [`math_box`] notes what was typed into each axis this frame, for
 /// [`show_many`] to apply to each selected object's own value.
@@ -20,7 +19,7 @@ pub(super) fn take_typed(ui: &egui::Ui) -> [Option<Change>; 3] {
 /// Adds a number box over `current` that takes typed math (`number_math`)
 /// and notes a typed change for `axis`. True if its value changed.
 fn math_box(ui: &mut egui::Ui, axis: usize, drag: egui::DragValue<'_>, current: f64) -> bool {
-    let (response, typed) = number_math::add(ui, drag, current);
+    let (response, typed) = axcenity_editor_kit::number_math::add(ui, drag, current);
     if let Some(change) = typed {
         ui.data_mut(|d| {
             let noted: &mut [Option<Change>; 3] = d.get_temp_mut_or_default(typed_id());
