@@ -21,6 +21,7 @@
 //! [`Explorer::rows`] works out which rows are visible without any UI code,
 //! so tests can check the tree; [`Explorer::show`] only draws those rows.
 
+use axcenity_locale::tr;
 use std::collections::{HashMap, HashSet};
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
@@ -619,8 +620,9 @@ impl Explorer {
             let chips = KindFilter::ALL.len() as f32 * (ui.spacing().interact_size.y + 2.0) + 4.0;
             let width =
                 (ui.available_width() - crate::widgets::SEARCH_FIELD_MARGINS - chips).max(60.0);
-            crate::widgets::search_field(ui, &mut self.filter, "Filter", width)
-                .on_hover_text("Show only what has this in its name or class, and what it's in");
+            crate::widgets::search_field(ui, &mut self.filter, "Filter", width).on_hover_text(tr(
+                "Show only what has this in its name or class, and what it's in",
+            ));
             ui.add_space(4.0);
             for kind in KindFilter::ALL {
                 let on = self.kind == Some(kind);
@@ -884,16 +886,16 @@ impl Explorer {
                     }
                     if world.is_locked(row.id) {
                         ui.weak(icons::LOCK)
-                            .on_hover_text("Locked: the viewport can't select or change it.");
+                            .on_hover_text(tr("Locked: the viewport can't select or change it."));
                     }
                     if layer_hidden {
                         ui.weak(icons::EYE_SLASH).on_hover_text(
-                            "In a layer hidden in the Layers panel: the viewport doesn't show it.",
+                            tr("In a layer hidden in the Layers panel: the viewport doesn't show it."),
                         );
                     }
                     if kept {
                         ui.weak(icons::STACK).on_hover_text(
-                            "Kept inside a grouped MeshPart for Ungroup Mesh: out of the world,                              not drawn or collided with. The MeshPart's model stands for it.",
+                            tr("Kept inside a grouped MeshPart for Ungroup Mesh: out of the world,                              not drawn or collided with. The MeshPart's model stands for it."),
                         );
                     }
 
@@ -1253,10 +1255,10 @@ fn play_row_menu(ui: &mut egui::Ui, name: &str) -> bool {
         icons::PUSH_PIN,
         format!("Keep changes to {name}"),
     ))
-    .on_hover_text(
+    .on_hover_text(tr(
         "At Stop, copy this object's values as the game has them into the world you're \
          editing, as one undo step. Other changes made during Play are still undone.",
-    )
+    ))
     .clicked()
 }
 
@@ -1443,15 +1445,21 @@ fn row_menu(
         .is_some_and(|instance| instance.class().is_script());
     if is_script
         && ui
-            .button(theme::menu_item(ui.ctx(), icons::ARROW_SQUARE_OUT, "Open"))
+            .button(theme::menu_item(
+                ui.ctx(),
+                icons::ARROW_SQUARE_OUT,
+                tr("Open"),
+            ))
             .clicked()
     {
         chosen = Some(RowCommand::Open);
     }
     if scene_bounds(world, id).is_some()
         && ui
-            .button(theme::menu_item(ui.ctx(), icons::CUBE, "View"))
-            .on_hover_text("Look at it alone, from every side, in the Object Viewer")
+            .button(theme::menu_item(ui.ctx(), icons::CUBE, tr("View")))
+            .on_hover_text(tr(
+                "Look at it alone, from every side, in the Object Viewer",
+            ))
             .clicked()
     {
         chosen = Some(RowCommand::View);
@@ -1461,11 +1469,11 @@ fn row_menu(
         .is_some_and(|instance| instance.source_file().is_some());
     if in_object
         && ui
-            .button(theme::menu_item(ui.ctx(), icons::COPY, "Make Unique"))
-            .on_hover_text(
+            .button(theme::menu_item(ui.ctx(), icons::COPY, tr("Make Unique")))
+            .on_hover_text(tr(
                 "Copy its file next to the one its copies share, and use the copy, so changing \
                  it leaves the others alone",
-            )
+            ))
             .clicked()
     {
         chosen = Some(RowCommand::MakeUnique);
@@ -1478,7 +1486,7 @@ fn row_menu(
         if ui
             .button((icon, "  Animate"))
             .on_hover_text(
-                "Give it an Animator, a new clip and an Animation playing it, and open the clip with Record on",
+                tr("Give it an Animator, a new clip and an Animation playing it, and open the clip with Record on"),
             )
             .clicked()
         {
@@ -1490,7 +1498,7 @@ fn row_menu(
         // All Objects, so nothing is out of reach.
         let fitting = insert_menu::plan(&insert_menu::Filter::In(tree::place_of(world, id)));
         if fitting.is_empty() {
-            ui.weak("Nothing is inserted in here");
+            ui.weak(tr("Nothing is inserted in here"));
         } else {
             insert_menu::draw(ui, &fitting, &mut chosen);
         }
@@ -1511,14 +1519,16 @@ fn row_menu(
             egui::Button::new(theme::menu_item(
                 ui.ctx(),
                 icons::PACKAGE,
-                "Export Package…",
+                tr("Export Package…"),
             )),
         )
-        .on_hover_text(
+        .on_hover_text(tr(
             "Save it as a prefab, with every model, texture, sound and clip it uses, in one \
              .axpkg file to import into another project.",
-        )
-        .on_disabled_hover_text("Only parts, Models, Folders and UI in the World can be exported.")
+        ))
+        .on_disabled_hover_text(tr(
+            "Only parts, Models, Folders and UI in the World can be exported.",
+        ))
         .clicked()
     {
         chosen = Some(RowCommand::ExportPackage);
@@ -1531,12 +1541,12 @@ fn row_menu(
             .button(theme::menu_item(
                 ui.ctx(),
                 icons::SPHERE,
-                "Save as Material",
+                tr("Save as Material"),
             ))
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Save its color, material and SurfaceAppearance as a material file in \
                  assets/materials, to drag onto other parts.",
-            )
+            ))
             .clicked()
     {
         chosen = Some(RowCommand::SaveMaterial);
@@ -1553,9 +1563,9 @@ fn row_menu(
     });
     if groupable
         && ui
-            .button(theme::menu_item(ui.ctx(), icons::ARROWS_MERGE, "Group as Mesh"))
+            .button(theme::menu_item(ui.ctx(), icons::ARROWS_MERGE, tr("Group as Mesh")))
             .on_hover_text(
-                "Make the selected parts one MeshPart with one optimized model; the parts                  are kept inside it for Ungroup Mesh",
+                tr("Make the selected parts one MeshPart with one optimized model; the parts                  are kept inside it for Ungroup Mesh"),
             )
             .clicked()
     {
@@ -1566,9 +1576,9 @@ fn row_menu(
             .button(theme::menu_item(
                 ui.ctx(),
                 icons::ARROWS_OUT_SIMPLE,
-                "Ungroup Mesh",
+                tr("Ungroup Mesh"),
             ))
-            .on_hover_text("Give back the parts it was made of, where it is now")
+            .on_hover_text(tr("Give back the parts it was made of, where it is now"))
             .clicked()
     {
         chosen = Some(RowCommand::UngroupMesh);
@@ -1579,13 +1589,13 @@ fn row_menu(
             .button(theme::menu_item(
                 ui.ctx(),
                 icons::STEERING_WHEEL,
-                "Make Drivable",
+                tr("Make Drivable"),
             ))
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Turn this car into a vehicle a character can drive: its wheels (parts named \
                  Wheel, Tire or Tyre) get suspension and steering, and it gets a driver's seat \
                  with a Drive prompt. One undo step.",
-            )
+            ))
             .clicked()
     {
         chosen = Some(RowCommand::MakeDrivable);
@@ -1593,13 +1603,17 @@ fn row_menu(
     // Make Breakable: parts with no Fracture, or a Model holding some.
     if crate::app::can_make_breakable(world, id)
         && ui
-            .button(theme::menu_item(ui.ctx(), icons::HAMMER, "Make Breakable"))
-            .on_hover_text(
+            .button(theme::menu_item(
+                ui.ctx(),
+                icons::HAMMER,
+                tr("Make Breakable"),
+            ))
+            .on_hover_text(tr(
                 "Let it break: hits, weight resting on it and blasts break it, the way its \
                  Material breaks (glass shatters, wood snaps, brick crumbles). Its pieces are \
                  cut now and kept up to date, and welds between its parts break under load \
                  too. One undo step.",
-            )
+            ))
             .clicked()
     {
         chosen = Some(RowCommand::MakeBreakable);
@@ -1607,32 +1621,36 @@ fn row_menu(
     if crate::app::already_breakable(world, id) {
         ui.add_enabled(
             false,
-            egui::Button::new(theme::menu_item(ui.ctx(), icons::HAMMER, "Make Breakable")),
+            egui::Button::new(theme::menu_item(
+                ui.ctx(),
+                icons::HAMMER,
+                tr("Make Breakable"),
+            )),
         )
-        .on_disabled_hover_text(
+        .on_disabled_hover_text(tr(
             "Already breakable: its pieces are cut again by themselves when it changes. Delete \
              a part's Fracture to make it whole.",
-        );
+        ));
     }
     if crate::character_workspace::game::editable_character(world, id).is_some()
         && ui
             .button(theme::menu_item(
                 ui.ctx(),
                 icons::USER_FOCUS,
-                "Edit in Character Studio",
+                tr("Edit in Character Studio"),
             ))
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Change how this character looks in Character Studio; Done brings it back here \
                  as one undo step",
-            )
+            ))
             .clicked()
     {
         chosen = Some(RowCommand::EditCharacter);
     }
     if id != world.root()
         && ui
-            .button(theme::menu_item(ui.ctx(), icons::BUG, "Report a Bug…"))
-            .on_hover_text("Add a bug about it to the Team Board, linked to it")
+            .button(theme::menu_item(ui.ctx(), icons::BUG, tr("Report a Bug…")))
+            .on_hover_text(tr("Add a bug about it to the Team Board, linked to it"))
             .clicked()
     {
         chosen = Some(RowCommand::ReportBug);
@@ -1664,11 +1682,15 @@ fn row_menu(
     ui.separator();
 
     let renamable = world.get(id).is_some_and(properties::can_rename);
-    let rename = egui::Button::new(theme::menu_item(ui.ctx(), icons::PENCIL_SIMPLE, "Rename"))
-        .shortcut_text(crate::shortcuts::Action::Rename.menu_text(ui.ctx()));
+    let rename = egui::Button::new(theme::menu_item(
+        ui.ctx(),
+        icons::PENCIL_SIMPLE,
+        tr("Rename"),
+    ))
+    .shortcut_text(crate::shortcuts::Action::Rename.menu_text(ui.ctx()));
     if ui
         .add_enabled(renamable, rename)
-        .on_disabled_hover_text("Services keep their names.")
+        .on_disabled_hover_text(tr("Services keep their names."))
         .clicked()
     {
         chosen = Some(RowCommand::Rename);
@@ -1698,7 +1720,7 @@ fn row_menu(
     }
     let editable = tree::check_editable(world, id);
     let reason = editable.err().unwrap_or_default();
-    let duplicate = egui::Button::new(theme::menu_item(ui.ctx(), icons::COPY, "Duplicate"))
+    let duplicate = egui::Button::new(theme::menu_item(ui.ctx(), icons::COPY, tr("Duplicate")))
         .shortcut_text(crate::shortcuts::Action::Duplicate.menu_text(ui.ctx()));
     if ui
         .add_enabled(editable.is_ok(), duplicate)
@@ -1708,7 +1730,7 @@ fn row_menu(
         chosen = Some(RowCommand::Duplicate);
     }
     let deletable = tree::check_delete(world, id);
-    let delete = egui::Button::new(theme::menu_item(ui.ctx(), icons::TRASH, "Delete"))
+    let delete = egui::Button::new(theme::menu_item(ui.ctx(), icons::TRASH, tr("Delete")))
         .shortcut_text(crate::shortcuts::Action::Delete.menu_text(ui.ctx()));
     if ui
         .add_enabled(deletable.is_ok(), delete)
