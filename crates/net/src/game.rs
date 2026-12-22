@@ -2412,10 +2412,15 @@ impl Network {
                         }
                     }
                     let seat = own_seat(world, scripts);
-                    let pushes: Vec<(u64, [f32; 2])> = std::mem::take(&mut self.pushed)
-                        .into_iter()
-                        .take(crate::ownership::MOST_PUSHES)
-                        .collect();
+                    // Pushes add up between packets (`OwnedSender::due`).
+                    let pushes: Vec<(u64, [f32; 2])> = if self.owned_sender.due(self.seconds) {
+                        std::mem::take(&mut self.pushed)
+                            .into_iter()
+                            .take(crate::ownership::MOST_PUSHES)
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
                     if let Some(owned) = self.owned_sender.frame(
                         world,
                         &mine,
