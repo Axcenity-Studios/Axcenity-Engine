@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-22
+
+- **Four engines timed side by side: a Godot 4.8 port of Desert Homestead, XB10k on Linux** (`benchmarks/cross-engine/homestead/godot/`, `run.py --engine all --mutter`, `stills.py`, `run-all.sh`, `build-linux.sh`; Paul 2026-12-22: benchmarks and side-by-side views of Godot, Unity and Unreal for axcenity.com). Results: [Benchmark history](../Performance/Benchmark-History.md).
+
 ## 2026-12-21
 
 - **Remote multiplayer characters synthesize locomotion `TrajectoryIntent`, resist packet-stall Walk/Idle flicker, and play Jump/Fall/Land** (`gameplay` `humanoid.rs` `Humanoids::animate_following`, `derive_following`; found reviewing multiplayer captures): remote characters whose controllers aren't stepped locally previously received zero `TrajectoryIntent` velocity (starving motion matching), checked un-eased single-frame displacement speed (flickering Walk ↔ Idle on brief packet stalls), and never transitioned into Jump or Fall. Joined devices now synthesize `TrajectoryIntent` from eased feet velocity, use eased speed for remote Walk/Run/Idle transitions, and infer Jump/Fall/Land from vertical feet velocity with a slope-ratio guard. Tests: `sim` `a_joined_device_synthesizes_remote_intent_and_resists_packet_stalls`, `a_joined_device_plays_jump_and_fall_for_remote_characters`.
