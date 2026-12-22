@@ -28,6 +28,8 @@ pub mod decal_scatter;
 mod flatten;
 pub mod floor_plan;
 #[cfg(test)]
+mod floor_plan_opening_tests;
+#[cfg(test)]
 mod floor_plan_tests;
 mod footprint;
 #[cfg(test)]
@@ -323,7 +325,7 @@ fn make_plan_item(
             ClassName::PlanWall => floor_plan::wall_blocks(&plan, layout, plan.wall_index(item)?),
             ClassName::PlanOpening => {
                 let opening = plan.openings.iter().find(|o| o.id == item)?;
-                floor_plan::opening_blocks(&plan, opening)
+                floor_plan::opening_blocks(&plan, layout, opening)
             }
             ClassName::PlanRoom => {
                 let room = plan.rooms.iter().find(|r| r.id == item)?;

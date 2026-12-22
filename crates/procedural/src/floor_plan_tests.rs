@@ -9,17 +9,22 @@ use glam::Vec3;
 use crate::Generators;
 use crate::v3;
 
-fn assets() -> Assets {
+pub(crate) fn assets() -> Assets {
     Assets::new(std::env::temp_dir())
 }
 
-fn floor_plan(world: &mut World) -> InstanceId {
+pub(crate) fn floor_plan(world: &mut World) -> InstanceId {
     let id = world.create(ClassName::FloorPlan).unwrap();
     world.set_parent(id, Some(world.workspace())).unwrap();
     id
 }
 
-fn wall(world: &mut World, plan: InstanceId, from: (f32, f32), to: (f32, f32)) -> InstanceId {
+pub(crate) fn wall(
+    world: &mut World,
+    plan: InstanceId,
+    from: (f32, f32),
+    to: (f32, f32),
+) -> InstanceId {
     let id = world.create(ClassName::PlanWall).unwrap();
     world
         .set_property(id, "Start", Value::Vector2(Vector2::new(from.0, from.1)))
@@ -31,7 +36,7 @@ fn wall(world: &mut World, plan: InstanceId, from: (f32, f32), to: (f32, f32)) -
     id
 }
 
-fn room(world: &mut World, plan: InstanceId, at: (f32, f32)) -> InstanceId {
+pub(crate) fn room(world: &mut World, plan: InstanceId, at: (f32, f32)) -> InstanceId {
     let id = world.create(ClassName::PlanRoom).unwrap();
     world
         .set_property(id, "Point", Value::Vector2(Vector2::new(at.0, at.1)))
@@ -40,7 +45,12 @@ fn room(world: &mut World, plan: InstanceId, at: (f32, f32)) -> InstanceId {
     id
 }
 
-fn opening(world: &mut World, plan: InstanceId, wall: InstanceId, kind: &str) -> InstanceId {
+pub(crate) fn opening(
+    world: &mut World,
+    plan: InstanceId,
+    wall: InstanceId,
+    kind: &str,
+) -> InstanceId {
     let id = world.create(ClassName::PlanOpening).unwrap();
     world
         .set_property(id, "Wall", Value::Instance(Some(wall)))
@@ -59,13 +69,13 @@ fn opening(world: &mut World, plan: InstanceId, wall: InstanceId, kind: &str) ->
     id
 }
 
-fn make(world: &mut World) {
+pub(crate) fn make(world: &mut World) {
     let problems = Generators::default().update(world, &assets());
     assert!(problems.is_empty(), "{problems:?}");
 }
 
 /// Every part `ids` made: its size and whether it's a wedge.
-fn parts(world: &World, ids: &[InstanceId]) -> Vec<(String, Vec3, Vec3, bool)> {
+pub(crate) fn parts(world: &World, ids: &[InstanceId]) -> Vec<(String, Vec3, Vec3, bool)> {
     ids.iter()
         .flat_map(|&id| world.get(id).unwrap().children().to_vec())
         .map(|id| {
@@ -85,14 +95,14 @@ fn parts(world: &World, ids: &[InstanceId]) -> Vec<(String, Vec3, Vec3, bool)> {
         .collect()
 }
 
-fn volume(parts: &[(String, Vec3, Vec3, bool)]) -> f32 {
+pub(crate) fn volume(parts: &[(String, Vec3, Vec3, bool)]) -> f32 {
     parts
         .iter()
         .map(|(_, _, size, wedge)| size.x * size.y * size.z * if *wedge { 0.5 } else { 1.0 })
         .sum()
 }
 
-fn square(world: &mut World, plan: InstanceId) -> Vec<InstanceId> {
+pub(crate) fn square(world: &mut World, plan: InstanceId) -> Vec<InstanceId> {
     vec![
         wall(world, plan, (0.0, 0.0), (20.0, 0.0)),
         wall(world, plan, (20.0, 0.0), (20.0, 20.0)),
@@ -225,7 +235,9 @@ fn a_door_reaches_the_floor_and_a_plain_opening_makes_no_frame() {
     );
     assert!(parts(&world, &[hole]).is_empty());
     let frame = parts(&world, &[door]);
-    assert_eq!(frame.len(), 3, "{frame:?}");
+    let count = |name: &str| frame.iter().filter(|(n, ..)| n == name).count();
+    assert_eq!(count("Frame"), 3, "{frame:?}");
+    assert_eq!(count("Leaf"), 1, "{frame:?}");
 }
 
 #[test]
