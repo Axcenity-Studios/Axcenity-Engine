@@ -19,6 +19,34 @@ struct Grid {
     positions: Vec<[f32; 3]>,
     indices: Vec<u32>,
     clusters: Arc<ClusterMesh>,
+    /// A simpler copy, drawn in its place far away while clusters are off.
+    copy: Option<Arc<dyn MeshSource>>,
+}
+
+/// The grid's four corners as two triangles: its simpler copy.
+struct Quad;
+
+impl MeshSource for Quad {
+    fn key(&self) -> u64 {
+        7_701
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        &[
+            [-0.5, -0.5, 0.5],
+            [0.5, -0.5, 0.5],
+            [0.5, 0.5, 0.5],
+            [-0.5, 0.5, 0.5],
+        ]
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        &[[0.0, 0.0, 1.0]; 4]
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        &[]
+    }
+    fn indices(&self) -> &[u32] {
+        &[0, 1, 2, 0, 2, 3]
+    }
 }
 
 impl Grid {
@@ -115,6 +143,15 @@ impl Grid {
             positions,
             indices,
             clusters: Arc::new(clusters),
+            copy: None,
+        }
+    }
+
+    /// The grid with a simpler copy.
+    fn with_copy() -> Self {
+        Self {
+            copy: Some(Arc::new(Quad)),
+            ..Self::new()
         }
     }
 }
@@ -139,6 +176,12 @@ impl MeshSource for Grid {
     }
     fn clusters(&self) -> Option<&Arc<ClusterMesh>> {
         Some(&self.clusters)
+    }
+    fn lod_count(&self) -> usize {
+        usize::from(self.copy.is_some())
+    }
+    fn lod(&self, level: usize) -> Option<&Arc<dyn MeshSource>> {
+        self.copy.as_ref().filter(|_| level == 1)
     }
 }
 
@@ -395,4 +438,37 @@ fn a_clustered_caster_casts_its_cut_with_the_same_shadow() {
     list.shadows.enabled = false;
     let (_, unshadowed) = settled(&mut renderer, &list, true);
     assert_ne!(clustered, unshadowed, "the grid casts a shadow");
+}
+
+#[test]
+fn a_far_item_draws_its_page_and_its_full_mesh_comes_once_a_cut_wants_it() {
+    let Some((device, queue)) = cluster_device() else {
+        eprintln!("skipped: no GPU here draws clusters");
+        return;
+    };
+    let grid = Arc::new(Grid::with_copy());
+    let mut renderer = renderer((&device, &queue), 128, crate::AmbientOcclusion::Off);
+    let full_on_gpu = |renderer: &TextureRenderer| {
+        (renderer.scene.custom_meshes.get(&7_700)).is_some_and(|cached| cached.gpu.is_some())
+    };
+    // Far away it's drawn at its copy's level: its page's coarse cluster
+    // is enough, so the full mesh never goes up.
+    let far = grid_at(&grid, 10.0, 1);
+    let (stats, paged) = settled(&mut renderer, &far, true);
+    assert_eq!(stats.cluster_page_items, 1);
+    assert_eq!((stats.clusters_drawn, stats.triangles), (1, SIMPLEST));
+    assert!(!full_on_gpu(&renderer), "only the page is on the GPU");
+    let (_, copied) = settled(&mut renderer, &far, false);
+    assert!(
+        paged.chunks(4).any(|pixel| pixel[0] == 255),
+        "the square is drawn"
+    );
+    assert_eq!(paged, copied, "the same picture as its copy");
+    // Nearer, still at its copy's level, its cut wants the full clusters:
+    // held at the page's for a frame, then drawn from the full mesh.
+    let nearer = grid_at(&grid, 4.0, 1);
+    let (stats, _) = settled(&mut renderer, &nearer, true);
+    assert!(full_on_gpu(&renderer), "the full mesh went up");
+    assert_eq!(stats.cluster_page_items, 0);
+    assert_eq!((stats.clusters_drawn, stats.triangles), (4, FULL));
 }

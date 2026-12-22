@@ -383,6 +383,48 @@ mod tests {
     }
 
     #[test]
+    fn a_spheres_page_cut_from_any_distance_stays_closed() {
+        let (positions, normals, uvs, indices) = sphere_mesh(64);
+        let mesh = build(&positions, &normals, &uvs, &indices).expect("clusters");
+        let depth = mesh.resident_depth().expect("levels enough to keep a page");
+        let (page, corners) = mesh.page(depth);
+        assert!(page.is_whole());
+        // A quarter of the full mesh's triangles at most, and fewer corners.
+        assert!(
+            page.indices.len() * 4 <= indices.len(),
+            "{}",
+            page.indices.len()
+        );
+        assert!(corners.len() < positions.len());
+        let ranges = page.group_ranges().expect("groups together");
+        let mut wanted_finer = Vec::new();
+        for distance in [0.6, 3.0, 40.0, 5000.0] {
+            let mut cut = Vec::new();
+            let held = page.cut_in_view_down_to(
+                &ranges,
+                (&view(Vec3::new(0.0, 0.0, distance)), &Mat4::IDENTITY),
+                |_, _| true,
+                depth,
+                &mut cut,
+            );
+            wanted_finer.push(held);
+            let triangles: Vec<u32> = page
+                .triangles_of(&cut)
+                .iter()
+                .map(|&corner| corners[corner as usize])
+                .collect();
+            let open = edges(&positions, &triangles)
+                .into_iter()
+                .filter(|&(_, count)| count != 2)
+                .count();
+            assert_eq!(open, 0, "{open} open edges at {distance}");
+        }
+        // Up close it wants the full mesh; far away the page is enough.
+        assert_eq!(wanted_finer.first(), Some(&true));
+        assert_eq!(wanted_finer.last(), Some(&false));
+    }
+
+    #[test]
     fn a_grid_seen_along_its_length_mixes_levels_without_cracks() {
         let (positions, indices) = grid(160);
         let mesh = build(&positions, &[], &[], &indices).expect("clusters");
@@ -656,6 +698,18 @@ mod tests {
             "1,024 copies cut in {:.2} ms: {clusters} clusters, {triangles} triangles of {}",
             started.elapsed().as_secs_f64() * 1e3,
             1024 * indices.len() as u64 / 3
+        );
+        // The page kept on the GPU without the full mesh (VG5).
+        let started = std::time::Instant::now();
+        let depth = mesh.resident_depth().expect("a page");
+        let (page, corners) = mesh.page(depth);
+        println!(
+            "page from depth {depth} in {:.2} ms: {} of {} triangles, {} of {} corners",
+            started.elapsed().as_secs_f64() * 1e3,
+            page.indices.len() / 3,
+            indices.len() / 3,
+            corners.len(),
+            positions.len()
         );
     }
 }

@@ -348,6 +348,9 @@ pub struct RenderStats {
     /// Clusters the shadow views drew of casters with clusters, every
     /// view's (VG4).
     pub shadow_clusters_drawn: u32,
+    /// Items the camera drew from their mesh's page of coarse clusters,
+    /// its full mesh not on the GPU (VG5).
+    pub cluster_page_items: u32,
     /// Materials' surface shaders compiled into pipelines, and those that
     /// don't compile (drawn in the error color).
     pub surface_shaders: u32,

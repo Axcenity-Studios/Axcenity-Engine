@@ -730,6 +730,10 @@ pub(super) struct ViewCasters {
     pub(super) left_out: u32,
 }
 
+/// The mesh on the GPU with a full mesh's clusters, by the full mesh: it,
+/// or its page (`VirtualGeometry::resident_mesh`).
+pub(super) type ClusteredMesh<'a> = &'a (dyn Fn(MeshKey) -> Option<MeshKey> + Sync);
+
 /// Each of `views`' casters, grouped by how they're drawn: every caster of
 /// one mesh and cut-out material in one instanced draw, whole casters
 /// first, then cut-outs by material, so the pipeline and material change
@@ -747,9 +751,10 @@ pub(super) struct ViewCasters {
 /// Each view and each share of the casters is its own job for the CPU's
 /// threads.
 ///
-/// With `clustered` (which says whether a mesh is on the GPU with its
-/// clusters), a whole caster whose full mesh is is cast with that mesh,
-/// which the shadow pass draws as a cut of its clusters for the view
+/// With `clustered` (which gives the mesh on the GPU with a full mesh's
+/// clusters: it, or its page), a whole caster whose full mesh has one is
+/// cast with that mesh, which the shadow pass draws as a cut of its
+/// clusters for the view
 /// (`VirtualGeometry::plan_shadows`), unless the farthest cascade casts
 /// its stand-in.
 pub(super) fn casters_in_views(
@@ -757,10 +762,7 @@ pub(super) fn casters_in_views(
     views: &[ShadowView],
     cut_out_cascades: usize,
     windy: bool,
-    (by_map_size, clustered): (
-        Option<FarCascadeLods<'_>>,
-        Option<&(dyn Fn(MeshKey) -> bool + Sync)>,
-    ),
+    (by_map_size, clustered): (Option<FarCascadeLods<'_>>, Option<ClusteredMesh<'_>>),
 ) -> Vec<ViewCasters> {
     let share = worth_sharing(casters.iter().map(Vec::len).sum());
     let views: Vec<(usize, &ShadowView)> = views.iter().enumerate().collect();
@@ -792,7 +794,7 @@ pub(super) fn casters_in_views(
             let full = caster
                 .clusters
                 .filter(|_| !stand_in && material.is_none())
-                .filter(|&full| clustered.is_some_and(|clustered| clustered(full)));
+                .and_then(|full| clustered.and_then(|clustered| clustered(full)));
             Some((full.unwrap_or(mesh), material))
         };
         // Each share's casters that reach the view, with what they're
