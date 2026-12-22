@@ -1272,7 +1272,7 @@
   "Occlusion": "Kapanma",
   "Off": "Kapalı",
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "Kapalıyken dünyanın Lighting'i ne isterse istesin bloom veya ton eşleme çizilmez.",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Kapalı: bir klip ile başlar (varsa Idle olanı) ve sonrakileri Sonra oynat… ile eklersin",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Kapalı: bir klip ile başlar (varsa Idle olanı); sonrakileri eklemek için: Sonra oynat…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "Kapalıyken yalnızca seçili ışık (veya içinde bulunduğu parça) nereyi aydınlattığını gösterir.",
   "Off, the budget follows this graphics card's memory, or is the preset's where that isn't known.": "Kapalıyken bütçe bu ekran kartının belleğini izler, bilinmiyorsa hazır ayarınkidir.",
   "Off, the preset's distance is used.": "Kapalıyken hazır ayarın mesafesi kullanılır.",

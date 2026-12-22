@@ -1272,7 +1272,7 @@
   "Occlusion": "オクルージョン",
   "Off": "オフ",
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "オフにすると、ワールドの Lighting が何を求めてもブルームとトーンマッピングを描画しません。",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "オフ：1 つのクリップ（Idle があればそれ）で始まり、次のクリップは「次に再生…」で追加します",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "オフ：1 つのクリップ（Idle があればそれ）で始まり、次のクリップを追加するには: 次に再生…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "オフにすると、選択したライト（またはそれを含むパーツ）だけが照らす範囲を表示します。",
   "Off, the budget follows this graphics card's memory, or is the preset's where that isn't known.": "オフにすると、予算はこのグラフィックカードのメモリに従い、不明な場合はプリセットの値になります。",
   "Off, the preset's distance is used.": "オフにすると、プリセットの距離が使われます。",
