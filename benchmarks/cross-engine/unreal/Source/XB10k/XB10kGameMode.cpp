@@ -41,7 +41,11 @@ void AXB10kGameMode::StartPlay()
 	const double Start = FPlatformTime::Seconds();
 	Build();
 	BuildMs = (FPlatformTime::Seconds() - Start) * 1000.0;
-	UE_LOG(LogTemp, Display, TEXT("XB10K_CHECK count=%d sum=%.2f"), CheckCount, CheckSum);
+	const FString Check = FString::Printf(TEXT("XB10K_CHECK count=%d sum=%.2f"), CheckCount, CheckSum);
+	UE_LOG(LogTemp, Display, TEXT("%s"), *Check);
+	// A Shipping build keeps no log: the line goes to a file too, beside
+	// xb10k-result.json (run-all.sh adds both to the run's log).
+	FFileHelper::SaveStringToFile(Check + TEXT("\n"), *FPaths::Combine(FPaths::ProjectDir(), TEXT("xb10k-check.txt")));
 	Last = FPlatformTime::Seconds();
 	BeginFrameHandle = FCoreDelegates::OnBeginFrame.AddUObject(this, &AXB10kGameMode::OnBeginFrame);
 }

@@ -2,7 +2,7 @@
 
 The owner's showcase scene, Desert Homestead, rebuilt in Unity's High Definition Render Pipeline from what Axcenity itself draws, and both timed at the same views on the same machine. [XB10k](../README.md) compares engines on parts, physics and scripts; this compares the renderers on a real outdoor scene: 65,490 placed things (116,048 drawn items, 65,000 of them painted foliage with three levels of detail), two terrains, a 210,000-triangle house, cascaded sun shadows, volumetric fog and clouds.
 
-Since 2026-11-28 the same scene is also rebuilt in Unreal Engine 5.9 from the same dump and timed the same way ("The Unreal Engine 5 port" below).
+Since 2026-11-28 the same scene is also rebuilt in Unreal Engine 5.9 from the same dump and timed the same way ("The Unreal Engine 5 port" below), and since 2026-12-22 in Godot 4.8 ("The Godot 4 port").
 
 Results and what they say about the engine are in [results.md](results.md).
 
@@ -70,6 +70,8 @@ HDRP's lighting is in physical units and the engine's is not, so the sun (100,00
 - **The machine**, read five times a second while frames are measured: the card's load, power, clock and memory (`/sys/class/drm/card1`), the process's memory on the card (`fdinfo`), its CPU time over all threads and its memory.
 - Three runs of each; the tables show the run with the median frame rate and the range.
 
+Each dump goes in its own folder beside the Unity project (`Dump` was written 2026-11-25, `Dump-2026-12-22` on 2026-12-22); `HOMESTEAD_DUMP` names the one the ports are made from and `run.py` reads the tour from, and `unity/setup.sh` passes it to the importer (`-homesteadDump`). Since the 2026-12 dumps some plants have a third simpler copy (their far cut-out copy); every port draws it below 5% of the screen's height, as the engine does.
+
 ```bash
 benchmarks/cross-engine/homestead/dump/dump.sh "$HOME/Projects/Axcenity Projects/Desert Homestead" "$HOME/Projects/Unity Projects/Desert Homestead HDRP/Dump" assets/sequences/Tour.sequence.json
 python3 benchmarks/cross-engine/homestead/export_terrain.py "$HOME/Projects/Axcenity Projects/Desert Homestead" "$HOME/Projects/Unity Projects/Desert Homestead HDRP/Dump"
@@ -119,6 +121,41 @@ The project is not in the repository (`~/Projects/Unreal Projects/Desert Homeste
 
 Found while porting: a directional light's turn set at import came back straight down from the saved level (the house's walls lit only by the sky), so the benchmark sets the sun from the dump's direction as play starts.
 
+## The Godot 4 port
+
+Godot 4.8 (the official Linux build, `~/Applications/godot-4.8/`), Forward+ on Vulkan, rebuilds the scene from the **same dump** as the other two ports. Nothing is placed by hand. The project is not in the repository (`~/Projects/Godot Projects/Desert Homestead Godot`, 2.5 GB exported); `godot/` has its scripts, settings and export preset.
+
+1. `godot/setup.sh prepare` (`prepare.py`) writes the dump's `godot/` folder: the models grouped as the other ports group them (165 models, 65,494 instances in the 2026-12-22 dump), the meshes as Godot's arrays want them, each instance's place, turn, size, cull distance and sphere, and the terrains cut into chunks of 64 quads with their normals and weights.
+2. `godot/setup.sh import` copies the settings and scripts into the project, stages the images with their import settings (`stage.py`), runs Godot's own import headless, then `import.gd` (also headless): a material a dump material, a mesh a model and level with a surface a piece, the terrains, the sun, the look and the scene (`homestead/Homestead.scn`).
+3. `godot/setup.sh export` exports the release build (`Build/DesertHomesteadGodot.x86_64`, the Linux preset).
+
+Every step runs Godot with `--headless` (its dummy renderer: no window, no GPU).
+
+**Space and units.** Godot is right-handed with Y up, as the engine is, one unit a stud: nothing is turned over. Godot's front faces are clockwise and the engine's counter-clockwise, so `prepare.py` swaps each triangle's last two corners. Texture coordinates are as they are.
+
+**What is the same**, item by item from the table above: the engine's meshes and its own simpler copies (Godot generates no mesh LODs for them), BC7 colour and mask maps and BC5 normal maps (Godot's RGTC) with mipmaps at full size, one spatial shader (`homestead.gdshaderinc`, a variant a combination of switches) reading the dump's mask map (red metalness, green occlusion, alpha smoothness), the normal map with its scale, emission, alpha scissor for cut-outs (shadows follow them), both faces for double-sided materials and backlight for the leaves; the terrains from the same heights and weights with their seven layers mixed by weight; the sun's 4 cascades in a 4,096 atlas to 300 studs, Ultra soft shadows (PCSS from the sun's angular size) and contact shadows; TAA, SSAO (High), SSR, height fog with volumetric fog (a 160 × 90 × 64 grid, as the engine's), glow, Filmic tone mapping, color adjustment; the camera's near plane, the tour's camera, lenses, bars and fades.
+
+**Levels of detail**, `world.gd`: Godot shows an instance by its distance from the camera (`visibility_range_begin/end`), so the engine's sizes on screen (a simpler copy below 30%, 12% and 5% of the screen's height of the bounding sphere; nothing past the cull distance, fading over its last tenth; the shadow whole to 35% of it, then a copy without one) are turned into distances for the field of view in use, and turned again when the tour's lens changes. Copies are drawn as Godot draws many: a `MultiMeshInstance3D` a model, level and shadow, a chunk and a band of sizes, fading itself at each edge (5% of the edge's distance at a change of level). The engine decides for each copy and the port for each group, by the group's middle and its copies' mean radius, so a copy can switch early or late:
+
+- A model's chunks are a quarter of its median cull distance a side (16 to 128 studs) and its copies are grouped by radius in steps of 1.25×: 14,650 groups in 72,393 nodes (50,905 shown at the tour's 36°), spawned in about a second.
+- A copy's radius is within 16% of its group's mean (the engine's own hysteresis is 15%): half within 3.6%, 95% within 10%.
+- A copy's distance from its group's middle, as a share of its cull distance: half within 6%, 95% within 15%, 99% within 21%; the worst is 49% (a copy with a much shorter cull distance than its model's median).
+
+One group a model and chunk with no split by size (64 studs) was 46,107 nodes but put a third of the copies more than 20% off their size, and 2% of them more than 50%.
+
+**What is Godot's own**: its PhysicalSky with the sky lighting the scene (ambient and reflections, radiance 256), Godot's own SSAO, SSR and volumetric fog, and its shading (Burley diffuse, Schlick-GGX).
+
+**What differs, and which way it leans**: as for Unity and Unreal (wind, sun rays and dust, scripts, the terrain's anti-tiling and height blend), and
+
+- **Clouds**: Godot has no volumetric clouds, so the port draws none: Godot's saving, as wind is the other ports'.
+- **Vignette**: Godot has none; the port draws the engine's (intensity 0.2, size 0.62) as a full-screen canvas shader, a few microseconds.
+- **Point lights**: the dump's six are left out, as in the other ports.
+- **Occlusion culling**: none (Godot's needs baked occluders); Unity's port has the GPU Resident Drawer's.
+- **Counts**: draw calls, objects and triangles are Godot's own (`RenderingServer.get_rendering_info`); GPU and render-thread CPU times are `viewport_get_measured_render_time_gpu/cpu`.
+- **The look**: the sun's energy, the exposure and the sky are set by the stills' mean brightness against the engine's, as the other ports' were; `--hs-set` changes them per run (`bench.gd`'s `set_look`).
+
+Run it with `run.py --engine godot` (or `all` for the four engines; `three` is the three before it). The player is run as `DesertHomesteadGodot.x86_64 --fixed-fps 60 --resolution WxH -- --hs-view x,y,z,pitch,yaw,fov` (or `--hs-tour 61`), and writes the same JSON fields as the other ports.
+
 ## Ray tracing
 
 HDRP traces rays only with DirectX 12, so its ray traced effects need the Windows player, and that player must be built by the **Windows** editor. Unity's Linux editor builds a DirectX 12 player (`unity/setup.sh windows`, `HomesteadImport.BuildWindows`, into `Build-Windows/`), but leaves out every ray tracing shader: the `.raytrace` shaders come out empty and Lit's ray tracing passes aren't compiled (a known Unity issue). The findings are in results.md, "Ray tracing in both engines".
@@ -138,5 +175,6 @@ The engine's side: `--graphics benchmarks/features/owner-rt-shadows-ao.json` (tr
 - `unity/Assets/Homestead/Editor/HomesteadImport.cs`: the importer and the player build. `Runtime/HomesteadWorld.cs` spawns the instances with the engine's level-of-detail rules, `HomesteadBench.cs` is the benchmark, `HomesteadCatalog.cs` what the importer hands them.
 - `unity/setup.sh`: copies the scripts in and runs the editor headless (`windows`: the DirectX 12 player with ray tracing allowed).
 - `unreal/`: the Unreal Engine 5 port: `prepare.py`, `setup.sh`, the project file and config, `Source/HomesteadUE` (the world and its level-of-detail rule, the benchmark, the tour's bars) and `Source/HomesteadUEEditor` (the importer).
-- `run.py`, `collect.py`, `ablate.sh`: the runs (`--engine all` for the three), the tables, and one feature off at a time.
+- `godot/`: the Godot 4 port: `prepare.py`, `stage.py`, `setup.sh`, and `project/` (the settings, the export preset, `homestead/import.gd` the importer, `world.gd` the instances and their levels of detail, `bench.gd` the benchmark, the shaders).
+- `run.py`, `collect.py`, `ablate.sh`: the runs (`--engine all` for the four), the tables, and one feature off at a time.
 - `results.md`: the numbers and what follows from them.

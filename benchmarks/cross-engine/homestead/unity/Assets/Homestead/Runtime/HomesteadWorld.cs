@@ -13,7 +13,7 @@ public class HomesteadWorld : MonoBehaviour
     public HomesteadCatalog catalog;
 
     /// The engine's LOD_SCREEN_SIZES and SHADOW_REACH (render/src/renderer/lod.rs).
-    static readonly float[] LodScreenSizes = { 0.3f, 0.12f };
+    static readonly float[] LodScreenSizes = { 0.3f, 0.12f, 0.05f };
     const float ShadowReach = 0.35f;
 
     struct Spawned

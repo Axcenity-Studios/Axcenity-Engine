@@ -2,6 +2,7 @@
 logs/
 godot/.godot/
 godot/export/
+godot/export-linux/
 unity/Library/
 unity/Temp/
 unity/Logs/

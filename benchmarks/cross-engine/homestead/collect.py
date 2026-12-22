@@ -3,24 +3,25 @@
 
 Each folder is one of target/cross-engine/homestead/runs (ultra-1920x1080
 unless given). For every view the run with the median frame rate of each
-engine (Axcenity, Unity HDRP, Unreal Engine 5, whichever were run) is
+engine (Axcenity, Unity HDRP, Unreal Engine 5, Godot 4, whichever were run) is
 shown. The tour is cut into its shots by where the camera is,
 leaving out the first second (Axcenity's warm-up) and the half second
 after each cut (both engines load what the new view shows).
 """
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parents[2]
 RUNS = ENGINE / "target/cross-engine/homestead/runs"
-TRACK = Path.home() / "Projects/Unity Projects/Desert Homestead HDRP/Dump/tour.csv"
+TRACK = Path(os.environ.get("HOMESTEAD_DUMP", Path.home() / "Projects/Unity Projects/Desert Homestead HDRP/Dump")) / "tour.csv"
 SHOTS = [("hero", 0, 11), ("mailbox", 11, 20), ("porch", 20, 30), ("truck", 30, 40), ("windmill", 40, 50), ("crane", 50, 61)]
 ORDER = ["hero", "mailbox", "porch", "truck", "windmill", "crane", "tour"]
-ENGINES = [("axcenity", "Axcenity"), ("unity", "Unity"), ("unreal", "Unreal")]
-KEYS = {"Axcenity": "axcenity", "Unity HDRP": "unity", "Unreal": "unreal"}
+ENGINES = [("axcenity", "Axcenity"), ("unity", "Unity"), ("unreal", "Unreal"), ("godot", "Godot")]
+KEYS = {"Axcenity": "axcenity", "Unity HDRP": "unity", "Unreal": "unreal", "Godot": "godot"}
 
 
 def median_run(records):
@@ -68,7 +69,7 @@ def shot_rates(folder, engine, run):
 def table(folder):
     records = {}
     for path in sorted(folder.glob("*.json")):
-        if path.name.endswith((".frames.json", ".unity.json", ".unreal.json")):
+        if path.name.endswith((".frames.json", ".unity.json", ".unreal.json", ".godot.json")):
             continue
         record = json.loads(path.read_text())
         records.setdefault((record["view"], KEYS[record["engine"]]), []).append(record)
@@ -89,7 +90,7 @@ def table(folder):
         size = "×".join(str(v) for v in next(iter(medians.values()))["drawn_at"])
         print("| " + " | ".join([view] + [cell(medians.get(key)) for key, _ in present] + ratios + runs + [size]) + " |")
 
-    print("\n| View | Engine | Frame ms | GPU ms | CPU ms (frame thread; Unity main + render; Unreal game + render + RHI) | GPU load | GPU W | CPU cores used | Process VRAM MB | Process RAM MB | Triangles | Draw calls |")
+    print("\n| View | Engine | Frame ms | GPU ms | CPU ms (frame thread; Unity main + render; Unreal game + render + RHI; Godot render) | GPU load | GPU W | CPU cores used | Process VRAM MB | Process RAM MB | Triangles | Draw calls |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for view in views:
         for key, _ in present:
@@ -103,6 +104,9 @@ def table(folder):
             elif key == "unity":
                 cpu = f"{m['cpu_main_thread_ms']:.2f} + {m['cpu_render_thread_ms']:.2f}"
                 draws = int(m["counts"]["draw_calls"])
+            elif key == "godot":
+                cpu = f"{(m['cpu_render_thread_ms'] or 0):.2f}"
+                draws = int(m["counts"]["draw_calls"]) if m["counts"].get("draw_calls") else ""
             else:
                 cpu = f"{m['cpu_main_thread_ms']:.2f} + {m['cpu_render_thread_ms']:.2f} + {m['cpu_rhi_thread_ms']:.2f}"
                 # A Shipping build counts no draw calls.

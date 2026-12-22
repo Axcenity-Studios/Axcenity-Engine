@@ -10,6 +10,8 @@ godot.exe --headless --path . --export-release "Windows Desktop" export/XB10k.ex
 export\XB10k.exe --fixed-fps 60 --resolution 1920x1080
 ```
 
+On Linux (Godot 4.8): the `Linux` preset, `godot --headless --path . --export-release Linux export-linux/XB10k.x86_64`, run as `XB10k.x86_64 --display-driver wayland --fixed-fps 60 --resolution 1920x1080` (`../build-linux.sh godot`, `../run-all.sh godot`).
+
 The editor binary runs it too (`godot.exe --path . --fixed-fps 60 --resolution 1920x1080`), but more slowly than the export. Add `-- --xb10k-screenshot` to save `xb10k-screenshot.png` next to the executable during warm-up, to check what it draws (not for timing runs). The sun's `directional_shadow_max_distance` is 700, as the spec asks.
 
 `--fixed-fps 60` makes every frame advance 1/60 s of game time. The run prints `XB10K_CHECK` (must be count=10000 sum=98894.50) and `XB10K_RESULT {json}`, writes `xb10k-result.json` next to the executable (or to `user://`), and quits.
