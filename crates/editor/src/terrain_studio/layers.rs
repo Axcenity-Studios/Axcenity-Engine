@@ -185,7 +185,12 @@ pub(super) fn layer_editor(
         }
         slider(ui, "NormalStrength", "Normal strength", 0.0..=3.0, "");
         slider(ui, "TileSize", "Tile size", 0.25..=256.0, " units");
-        slider(ui, "TextureRotation", "Turn", -180.0..=180.0, "°");
+        // Typed, or one of the common angles (pushed below, once the
+        // sliders are done with the actions).
+        field(ui, tr("Turn"));
+        let mut turn = number("TextureRotation");
+        let turned = crate::texture_turn::turn_control(ui, &mut turn);
+        ui.end_row();
         slider(ui, "AntiTiling", "Anti-tiling", 0.0..=1.0, "");
         slider(ui, "MacroVariation", "Macro variation", 0.0..=1.0, "").on_hover_text(tr(
             "Lets its colour and roughness drift in large patches, so a field isn't one flat tone.",
@@ -195,6 +200,13 @@ pub(super) fn layer_editor(
             "Draws the height map as real depth near the camera: stones stand out of the ground \
              and hide what's behind them. Needs a height map; 0 keeps the layer flat.",
         ));
+        if turned {
+            actions.push(TerrainAction::SetLayer(
+                layer,
+                "TextureRotation",
+                Value::Number(turn),
+            ));
+        }
         field(ui, tr("Triplanar"));
         let mut triplanar = flag("Triplanar");
         if ui

@@ -38,6 +38,14 @@ MeshPart.MaterialVariant: string
 
 A material file in the project, such as "assets/materials/brick.material.json", drawn in place of every material of the model, except one a SurfaceAppearance replaces. Empty for none.
 
+#### TextureRotation
+
+```luau
+MeshPart.TextureRotation: number
+```
+
+Turns its textures, in degrees, on top of their own turn. For tiling textures (a MaterialVariant's or a SurfaceAppearance's): a model's own unwrapped texture only fits it unturned.
+
 #### Position
 
 ```luau

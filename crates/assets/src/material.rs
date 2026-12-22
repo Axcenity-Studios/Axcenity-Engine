@@ -73,6 +73,10 @@ pub struct MaterialFile {
     /// Then how far they're shifted, in copies of the texture.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offset: Option<[f32; 2]>,
+    /// Then how far they're turned, in degrees, about the middle of a copy
+    /// of the texture (a part's or SurfaceAppearance's `TextureRotation`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub double_sided: Option<bool>,
     /// How much what's drawn with it sways in the wind, by height: 0 (the
@@ -489,6 +493,7 @@ impl MaterialFile {
             },
             tiling: self.tiling.or(base.tiling),
             offset: self.offset.or(base.offset),
+            rotation: self.rotation.or(base.rotation),
             double_sided: self.double_sided.or(base.double_sided),
             sway: self.sway.or(base.sway),
             water: match (&self.water, &base.water) {
@@ -556,6 +561,7 @@ impl MaterialFile {
             },
             tiling: self.tiling.unwrap_or(default.tiling),
             offset: self.offset.unwrap_or(default.offset),
+            rotation: self.rotation.unwrap_or(default.rotation),
             double_sided: self.double_sided.unwrap_or(default.double_sided),
             sway: self.sway.unwrap_or(default.sway),
             water: self.water.as_ref().map(WaterFile::resolve),
@@ -597,6 +603,8 @@ pub struct StandardMaterial {
     pub maps: StandardMaps,
     pub tiling: [f32; 2],
     pub offset: [f32; 2],
+    /// Degrees the maps are turned about a copy's middle, after `offset`.
+    pub rotation: f32,
     pub double_sided: bool,
     /// How much it sways in the wind (0: not at all).
     pub sway: f32,
@@ -642,6 +650,7 @@ impl Default for StandardMaterial {
             maps: StandardMaps::default(),
             tiling: [1.0, 1.0],
             offset: [0.0, 0.0],
+            rotation: 0.0,
             double_sided: false,
             sway: 0.0,
             water: None,
@@ -942,6 +951,7 @@ mod tests {
             },
             tiling: Some([2.0, 3.0]),
             offset: Some([0.5, 0.25]),
+            rotation: Some(90.0),
             double_sided: Some(true),
             sway: Some(0.6),
             water: Some(WaterFile {
