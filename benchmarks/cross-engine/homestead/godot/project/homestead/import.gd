@@ -17,7 +17,14 @@ const ROOT := "res://homestead/"
 ## The look, by the stills' mean brightness against the engine's (the
 ## dump's sun is 3.25 in the engine's units).
 const LOOK_SUN := 2.5
-const LOOK_EXPOSURE := 0.55
+const LOOK_EXPOSURE := 0.5
+## Godot's PhysicalSky set to a clear desert blue (the default Rayleigh
+## colour and haze read as a flat blue-grey here), lit by the sun from the
+## dump's direction (the first directional light).
+const SKY_ENERGY := 1.35
+const SKY_RAYLEIGH_COLOR := Color(0.17, 0.33, 0.95)
+const SKY_MIE := 0.004
+const SKY_TURBIDITY := 4.0
 
 var dump := ""
 var godot_dump := ""
@@ -277,6 +284,10 @@ func make_scene(scene: Dictionary, terrain: Node3D) -> void:
 	var sky := Sky.new()
 	var sky_material := PhysicalSkyMaterial.new()
 	sky_material.use_debanding = true
+	sky_material.energy_multiplier = SKY_ENERGY
+	sky_material.rayleigh_color = SKY_RAYLEIGH_COLOR
+	sky_material.mie_coefficient = SKY_MIE
+	sky_material.turbidity = SKY_TURBIDITY
 	sky.sky_material = sky_material
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME

@@ -144,16 +144,16 @@ Every step runs Godot with `--headless` (its dummy renderer: no window, no GPU).
 
 One group a model and chunk with no split by size (64 studs) was 46,107 nodes but put a third of the copies more than 20% off their size, and 2% of them more than 50%.
 
-**What is Godot's own**: its PhysicalSky with the sky lighting the scene (ambient and reflections, radiance 256), Godot's own SSAO, SSR and volumetric fog, and its shading (Burley diffuse, Schlick-GGX).
+**What is Godot's own**: its PhysicalSkyMaterial, lit by the sun from the dump's direction and set to a clear desert blue (Rayleigh colour 0.17, 0.33, 0.95, Mie 0.004, turbidity 4, energy 1.35: the defaults read as a flat blue-grey beside the other engines' skies), with the sky lighting the scene (ambient light and reflections both from the sky, radiance 256), as a Godot project of this scene would, Godot's own SSAO, SSR and volumetric fog, and its shading (Burley diffuse, Schlick-GGX).
 
 **What differs, and which way it leans**: as for Unity and Unreal (wind, sun rays and dust, scripts, the terrain's anti-tiling and height blend), and
 
-- **Clouds**: Godot has no volumetric clouds, so the port draws none: Godot's saving, as wind is the other ports'.
+- **Clouds**: Godot has no volumetric clouds, so the port draws none (its sky is clear in every view): Godot's saving, as wind is the other ports'.
 - **Vignette**: Godot has none; the port draws the engine's (intensity 0.2, size 0.62) as a full-screen canvas shader, a few microseconds.
 - **Point lights**: the dump's six are left out, as in the other ports.
 - **Occlusion culling**: none (Godot's needs baked occluders); Unity's port has the GPU Resident Drawer's.
 - **Counts**: draw calls, objects and triangles are Godot's own (`RenderingServer.get_rendering_info`); GPU and render-thread CPU times are `viewport_get_measured_render_time_gpu/cpu`.
-- **The look**: the sun's energy (2.5, against the dump's 3.25 in the engine's units) and the exposure (0.55) are set by the stills' mean brightness against the engine's, as the other ports' were: on 2026-12-22 the six views' mean brightness came out within a few percent of the engine's on the whole. Fog is Godot's exponential fog at the engine's density near the ground (0.00015) with volumetric fog at 0.0001; Godot's own sky is darker than the engine's and its ground lighter. `--hs-set` changes these per run (`bench.gd`'s `set_look`).
+- **The look**: the sun's energy (2.5, against the dump's 3.25 in the engine's units) and the exposure (0.5) are set by the stills' mean brightness against the engine's, as the other ports' were: on 2026-12-22 the six views came out at 0.95 to 1.08 times the engine's mean brightness (1.03 on average). Fog is Godot's exponential fog at the engine's density near the ground (0.00015) with volumetric fog at 0.0001. Its ground is lighter than the engine's (the engine's height blend and micro-shadowing aren't ported, as for Unity and Unreal). `--hs-set` changes these per run (`bench.gd`'s `set_look`).
 - **The window**: borderless (Godot's libdecor title bar took two rows from the picture) and in mailbox mode: Godot's Wayland window on this machine has no vsync-off (immediate) mode, and asked for one it falls back to vsync on, capped at the display's rate. Mailbox is uncapped (the newest frame is shown at each refresh; no frame waits). The result's `vsync_mode` says which ran. A borderless window as large as its monitor is made the monitor's size, so give it a virtual monitor of exactly the size asked (`stills.py` does).
 
 Run it with `run.py --engine godot` (or `all` for the four engines; `three` is the three before it). The player is run as `DesertHomesteadGodot.x86_64 --fixed-fps 60 --resolution WxH -- --hs-view x,y,z,pitch,yaw,fov` (or `--hs-tour 61`), and writes the same JSON fields as the other ports.

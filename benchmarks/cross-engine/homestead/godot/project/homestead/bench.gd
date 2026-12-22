@@ -214,7 +214,9 @@ func show_tour_overlay(seconds: float) -> void:
 ## Changes the look for one run, to find the values the importer then
 ## bakes in and to switch one feature off at a time: ev (exposure), sun
 ## (the sun's energy), sky (the sky's energy), ambient (sky light on
-## surfaces), fog (density), fogheight, fogheightdensity, volfog (its
+## surfaces), skyenergy, rayleigh, mie, turbidity, rr, rg, rb (its Rayleigh
+## colour) (the PhysicalSky's own),
+## fog (density), fogheight, fogheightdensity, volfog (its
 ## density, 0 off), shadows (0 or 1),
 ## shadowdistance, ao (SSAO intensity, 0 off), ssr (0 or 1), contact (0 or
 ## 1), aa (0 none, 1 TAA), glow (intensity, 0 off), contrast, saturation.
@@ -227,6 +229,13 @@ func set_look(text: String) -> void:
 			"sun": sun.light_energy = v
 			"sky": look.background_energy_multiplier = v
 			"ambient": look.ambient_light_energy = v
+			"skyenergy": (look.sky.sky_material as PhysicalSkyMaterial).energy_multiplier = v
+			"rayleigh": (look.sky.sky_material as PhysicalSkyMaterial).rayleigh_coefficient = v
+			"mie": (look.sky.sky_material as PhysicalSkyMaterial).mie_coefficient = v
+			"turbidity": (look.sky.sky_material as PhysicalSkyMaterial).turbidity = v
+			"rr": (look.sky.sky_material as PhysicalSkyMaterial).rayleigh_color.r = v
+			"rg": (look.sky.sky_material as PhysicalSkyMaterial).rayleigh_color.g = v
+			"rb": (look.sky.sky_material as PhysicalSkyMaterial).rayleigh_color.b = v
 			"fog": look.fog_density = v
 			"fogheight": look.fog_height = v
 			"fogheightdensity": look.fog_height_density = v
