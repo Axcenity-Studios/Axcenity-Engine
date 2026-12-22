@@ -48,6 +48,14 @@ GuiService.MenuIsOpen: boolean
 
 Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
 
+#### TouchControlsEnabled
+
+```luau
+GuiService.TouchControlsEnabled: boolean
+```
+
+True (the default) shows the engine's touch controls on a touch screen: a movement stick, Jump, Crouch, Run, Use while a prompt shows, and Fire, Aim and Drop while a Tool is in hand, with the rest of the screen turning the camera. Set it to false in a game that draws its own. A game changes the defaults in its `touch_controls.json`. ClientScripts only. ClientScripts only.
+
 ### Functions
 
 #### LeaveGame
@@ -57,4 +65,12 @@ GuiService:LeaveGame(): ()
 ```
 
 Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. ClientScripts only. ClientScripts only.
+
+#### EditTouchControls
+
+```luau
+GuiService:EditTouchControls(): ()
+```
+
+Opens the touch controls' edit mode, as the game menu's Controls page does on a touch screen: the player drags controls where they want them, pinches or sizes them, hides the ones they don't use and sets how see-through they are, then taps Done. What they choose is kept on their device for this game. ClientScripts only. ClientScripts only.
 

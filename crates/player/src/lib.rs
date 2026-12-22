@@ -24,6 +24,7 @@ mod preload;
 mod replay_view;
 mod splash;
 mod steam;
+mod touch;
 mod vr_start;
 // Only Windows and Linux have a headset to place the room for.
 #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
@@ -46,7 +47,7 @@ use axcenity_audio::{GameAudio, SoundAction};
 use axcenity_character::{Controllers, MoveInput};
 use axcenity_core::bench::BenchRun;
 use axcenity_core::input::{InputEvent, InputKind};
-use axcenity_core::{ClassName, InstanceId, MouseBehavior, UserInputType, World};
+use axcenity_core::{ClassName, InstanceId, MouseBehavior, UserInputState, UserInputType, World};
 use axcenity_nav::Agents;
 use axcenity_net::{GameInfo, Network, ScriptCode};
 use axcenity_physics::Physics;
@@ -107,7 +108,7 @@ const PIXELS_PER_NOTCH: f32 = 40.0;
 pub const GAME_FILE: &str = "game.axgame";
 pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--lan] [--no-port-map] | --join address:port] [--relay address:port] \
                      [--password text] [--bench frames [--bench-report folder]] [--size WxH] [--quality preset] [--graphics file.json] \
-                     [--replay file] [--vr | --no-vr] \
+                     [--replay file] [--vr | --no-vr] [--touch] \
                      [project-folder | game.axgame]  (or --version [--json])\n\
                      example: cargo run -p axcenity-player -- crates/samples/projects/part\n\
                      --watch reloads a project folder's changed assets while it plays\n\
@@ -127,7 +128,9 @@ pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port]
                      Up/Down speed, Tab follows a player)\n\
                      --vr plays in the VR headset (through the system's OpenXR runtime, on Windows \
                      and Linux), the window showing what the left eye sees; --no-vr plays in the \
-                     window a game that would start in a headset (its VR is Optional or Required)";
+                     window a game that would start in a headset (its VR is Optional or Required)\n\
+                     --touch makes the left mouse button a finger and shows the touch controls, to try \
+                     a phone or tablet game's controls (also AXCENITY_MOUSE_AS_TOUCH=1)";
 
 /// The player's terrain and draw cache: it groups still parts
 /// (`TerrainCache::set_group_still_parts`, performance PI-16), since
@@ -191,14 +194,17 @@ pub fn adopt_installed_vr_runtime() {
 }
 
 /// A game that may be played in a headset (`vr_start` isn't the window)
-/// and has no menu of its own gets the game menu kit, built in, so its
-/// players can change their settings and how they move there (the menu's VR
-/// page). Returns what the assets need: the menu's mark.
+/// or on a touch screen, and has no menu of its own, gets the game menu
+/// kit, built in, so its players can change their settings and how they
+/// move there (the menu's VR page, its touch controls row): a headset or a
+/// phone has no Escape key to stop a game with. Returns what the assets
+/// need: the menu's mark.
 fn give_built_in_menu(
     project: &mut axcenity_project::Project,
     vr_start: vr_start::VrStart,
+    touch_screen: bool,
 ) -> Option<axcenity_project::BuiltInGameMenu> {
-    if vr_start == vr_start::VrStart::Window {
+    if vr_start == vr_start::VrStart::Window && !touch_screen {
         return None;
     }
     let menu = axcenity_project::add_built_in_game_menu(
@@ -285,7 +291,8 @@ pub fn run(launch: Launch) -> Result<()> {
         arguments.bench.is_some() || arguments.replay.is_some(),
         vr::HEADSETS_HERE,
     );
-    let built_in_menu = give_built_in_menu(&mut project, vr_start);
+    let touch_screen = touch::TOUCH_DEVICE || touch::mouse_as_touch(arguments.touch);
+    let built_in_menu = give_built_in_menu(&mut project, vr_start, touch_screen);
     // Saves and logs go in the player's data for this game, never the
     // game's folder.
     let data_folder = axcenity_save::game_folder(&project.manifest.name);
@@ -440,6 +447,12 @@ pub fn run(launch: Launch) -> Result<()> {
     }
     // The project's actions, before any LocalScript asks about them.
     scripts.set_input_map(project.input_map.clone());
+    // And what the device has (`InputService.TouchEnabled`...).
+    scripts.set_input_devices(axcenity_script::InputDevices {
+        touch: touch_screen,
+        keyboard: !touch::TOUCH_DEVICE,
+        mouse: !touch::TOUCH_DEVICE,
+    });
     // Scripts inside objects in levels LevelService loads later, and in
     // the StarterCharacter each player spawns as (G2).
     let worlds = levels.values().chain([&world]);
@@ -564,6 +577,14 @@ pub fn run(launch: Launch) -> Result<()> {
     app.loading_screen = loading;
     app.audio = audio;
     app.data_folder = data_folder;
+    // The touch controls: the game's, with this player's own edits.
+    app.mouse_as_touch = touch::mouse_as_touch(arguments.touch);
+    app.touch_screen = touch::TOUCH_DEVICE || app.mouse_as_touch;
+    app.touch_layout = project.touch_controls.clone();
+    app.input.touch = axcenity_ui::TouchControls::new(
+        project.touch_controls.clone(),
+        &touch::load_edits(app.data_folder.as_deref()),
+    );
     app.ray_traced_start = ray_traced_start;
     app.watcher = watcher;
     app.network = network;
@@ -1056,6 +1077,21 @@ struct App {
     ui_warnings: Vec<String>,
     /// Left-button transitions since the last frame.
     ui_mouse_events: Vec<bool>,
+    /// Fingers since the last frame, in order, before the game's GUI and
+    /// the touch controls take them (`process_touches`).
+    touches: Vec<(u64, UserInputState, [f32; 2])>,
+    /// The finger pressing the game's GUI, which is the mouse there.
+    gui_finger: Option<u64>,
+    /// The device has a touch screen, so the touch controls show: a phone
+    /// or tablet, `--touch`, or a computer whose touch screen was touched.
+    touch_screen: bool,
+    /// `--touch`: the left mouse button is finger 0.
+    mouse_as_touch: bool,
+    /// The left button is down as finger 0 (`mouse_as_touch`).
+    touch_mouse_down: bool,
+    /// The game's own touch layout (`touch_controls.json` over the
+    /// defaults), before scripts' touch buttons join it.
+    touch_layout: axcenity_core::touch::TouchLayout,
     ui_mouse_down: bool,
     /// True while the held left button is the UI's (it pressed a button,
     /// a text box or a widget), so its release is too.
@@ -1195,6 +1231,7 @@ impl App {
         camera: FlyCamera,
     ) -> Self {
         let map = scripts.input_map();
+        let touch_layout = axcenity_core::touch::TouchLayout::default_for(&map);
         App {
             title: String::new(),
             icon: None,
@@ -1238,6 +1275,12 @@ impl App {
             chat_typing: None,
             ui_warnings: Vec::new(),
             ui_mouse_events: Vec::new(),
+            touches: Vec::new(),
+            gui_finger: None,
+            touch_screen: touch::TOUCH_DEVICE,
+            mouse_as_touch: false,
+            touch_mouse_down: false,
+            touch_layout,
             ui_mouse_down: false,
             ui_mouse_taken: false,
             ui_pressed_button: None,
@@ -1669,6 +1712,169 @@ impl App {
         }
     }
 
+    /// This frame's fingers, in order. One landing on the game's GUI (a
+    /// button, text box, widget or scrolling frame) while no other finger
+    /// is there is the mouse on it until it lifts: it hovers, presses,
+    /// drags and clicks. The rest go to the touch controls and the game
+    /// (`PlayerInput::push`). Scripts hear every finger, with
+    /// `gameProcessedEvent` true for the GUI's.
+    fn process_touches(&mut self, size: (u32, u32)) {
+        let touches = std::mem::take(&mut self.touches);
+        if touches.is_empty() {
+            return;
+        }
+        self.input.touch.set_screen(size.0 as f32, size.1 as f32);
+        for (id, state, at) in touches {
+            let kind = InputKind::Touch {
+                id,
+                state,
+                position: at,
+            };
+            let gui = match state {
+                UserInputState::Begin => {
+                    self.gui_finger.is_none()
+                        && !self.input.touch.editing()
+                        && self.gui_takes(at, size)
+                }
+                _ => self.gui_finger == Some(id),
+            };
+            if !gui {
+                self.input.push(InputEvent::new(kind));
+                continue;
+            }
+            self.pointer = Some(at);
+            match state {
+                UserInputState::Begin => {
+                    self.gui_finger = Some(id);
+                    self.ui_mouse_events.push(true);
+                    self.process_ui_mouse_events(size);
+                }
+                // The held press's drag follows the pointer each frame.
+                UserInputState::Change => {}
+                _ => {
+                    self.ui_mouse_events.push(false);
+                    self.process_ui_mouse_events(size);
+                    self.gui_finger = None;
+                    // A lifted finger hovers nothing.
+                    self.pointer = None;
+                }
+            }
+            self.input.push(InputEvent::processed(kind));
+        }
+    }
+
+    /// Whether a finger landing at `at` is the game GUI's: on a button,
+    /// text box, Slider, Toggle, Dropdown (or its open list) or scrolling
+    /// frame.
+    fn gui_takes(&mut self, at: [f32; 2], size: (u32, u32)) -> bool {
+        if self.ui.open_dropdown().is_some() {
+            return true;
+        }
+        let camera = self.vr_ui_camera().unwrap_or_else(|| self.shown_camera());
+        let layout = axcenity_ui::layout_ui_interactive(
+            &self.sim.world,
+            size.0,
+            size.1,
+            &self.stylesheets,
+            UiInput {
+                pointer: Some(at),
+                pressed: None,
+                focused: self.text_focus,
+                on_top: self.loading_gui.as_ref().and_then(LoadingGui::on_top),
+            },
+            Some(&camera),
+        );
+        let [x, y] = at;
+        if layout.hit_button(x, y).is_some() || layout.hit_text_box(x, y).is_some() {
+            return true;
+        }
+        let class = |id: InstanceId| self.sim.world.get(id).map(|instance| instance.class());
+        let widget = layout
+            .hover_target(x, y)
+            .and_then(class)
+            .is_some_and(|class| {
+                matches!(
+                    class,
+                    ClassName::Slider | ClassName::Toggle | ClassName::Dropdown
+                )
+            });
+        widget
+            || layout.elements.iter().any(|element| {
+                element.interactable
+                    && element.rect.contains(x, y)
+                    && class(element.id) == Some(ClassName::ScrollingFrame)
+            })
+    }
+
+    /// The touch controls' frame: what shows (nothing on a computer
+    /// without a touch screen, while the game menu or a cutscene holds the
+    /// game, or a script turned them off), a script's touch buttons and
+    /// edit request, then what they hold pressed for the game and the
+    /// camera turned by the other fingers. Edits the player keeps with
+    /// Done are saved for this game.
+    fn step_touch_controls(&mut self) {
+        if self.sim.scripts.take_touch_edit_request() && self.touch_screen {
+            self.input.touch.begin_editing();
+        }
+        let buttons = self.sim.scripts.touch_buttons();
+        self.input
+            .touch
+            .set_game_layout(touch::game_layout(&self.touch_layout, &buttons));
+        let size = self.frame_size;
+        self.input
+            .touch
+            .set_screen(size.width as f32, size.height as f32);
+        let scripts = &self.sim.scripts;
+        let shown = self.touch_screen
+            && self.vr.is_none()
+            && scripts.touch_controls_enabled()
+            && !scripts.menu_open()
+            && !scripts.input_locked(&self.sim.world)
+            && self.text_focus.is_none()
+            && self.chat_typing.is_none();
+        self.input.touch.set_context(axcenity_ui::TouchContext {
+            shown,
+            tool: tool_in_hand(&self.sim.world),
+            prompt: !scripts.shown_prompts().is_empty(),
+        });
+        self.sim
+            .scripts
+            .set_input_devices(axcenity_script::InputDevices {
+                touch: self.touch_screen,
+                keyboard: !touch::TOUCH_DEVICE,
+                mouse: !touch::TOUCH_DEVICE,
+            });
+        let names: BTreeSet<String> = buttons.into_iter().map(|(name, _)| name).collect();
+        let (look, presses) = self.input.press_touch_controls(&names);
+        for (name, pressed) in presses {
+            let at = self
+                .input
+                .touch
+                .layout()
+                .control(&name)
+                .map(|control| control.centre(size.width as f32, size.height as f32, [0.0; 4]))
+                .unwrap_or_default();
+            self.sim
+                .scripts
+                .press_touch_button(&mut self.sim.world, &name, pressed, at);
+            print_output(&mut self.sim.scripts);
+        }
+        if look != [0.0, 0.0] && !self.sim.scripts.camera_scripted() {
+            // The same share of the screen turns as far on any screen.
+            let short = (size.width.min(size.height) as f32).max(1.0);
+            let [dx, dy] = look.map(|pixels| pixels * touch::LOOK_SCALE * 1080.0 / short);
+            if self.sim.characters.view(&self.sim.world).is_some() {
+                self.look_dx += dx;
+                self.look_dy += dy;
+            } else {
+                self.camera.look(dx, dy);
+            }
+        }
+        if let Some(edits) = self.input.touch.take_saved() {
+            touch::save_edits(self.data_folder.as_deref(), &edits);
+        }
+    }
+
     /// Moves focus by this frame's keys and controllers, before the
     /// game's input. Confirm on a button fires `Activated` as a click
     /// does, and on a text box starts typing in it. While typing, a
@@ -1888,8 +2094,10 @@ impl App {
         let mut watch = dev_console::Stopwatch::start();
         let size = self.screen_size();
         self.frame_size = size;
+        self.process_touches((size.width, size.height));
         self.process_ui_mouse_events((size.width, size.height));
         self.process_ui_navigation(seconds);
+        self.step_touch_controls();
         // What the UI did last frame and this click: MouseEnter,
         // MouseLeave and buttons' sounds.
         let events = self.ui.take_events();
@@ -2224,6 +2432,8 @@ mod ui_kit_shots;
 
 #[cfg(test)]
 mod input_tests;
+#[cfg(test)]
+mod touch_tests;
 
 #[cfg(test)]
 mod camera_tests;

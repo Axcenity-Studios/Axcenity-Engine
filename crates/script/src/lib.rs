@@ -162,7 +162,7 @@ pub use definitions::{
 };
 pub use edit::EditRuntime;
 pub use errors::error_message as error_text;
-pub use input::{KeyEvent, PromptInput};
+pub use input::{InputDevices, KeyEvent, PromptInput};
 pub use instance::LuaInstance;
 pub use lent::{WorldMut, WorldRef, world as lent_world, world_mut as lent_world_mut};
 pub use levels::Levels;

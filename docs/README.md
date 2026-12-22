@@ -116,6 +116,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | MCP measurements: definition tokens, result sizes, workflows, latency, S10k, small local models, the confusing-tool review | [mcp/benchmarks.md](mcp/benchmarks.md) |
 | In-game UI, the string table and languages | [ui.md](ui.md) |
 | The default game menu (the templates' `GameMenu`: pause rail, Settings pages bound to settings by row name, Players, Leave; `menu.css`, `MenuSettings.module.lua`) | [project/templates.md](project/templates.md) |
+| On-screen touch controls for phones and tablets (the default stick and buttons, `touch_controls.json`, the player's edit mode, fingers on the GUI, `--touch`) | [touch-controls.md](touch-controls.md) |
 | Terrain algorithms | [terrain.md](terrain.md) |
 
 Product scope is one story in `prd/`. The roadmap is one phase in `plans/`. Don't open either file in full.
