@@ -3124,7 +3124,7 @@ impl ClassName {
                 // Projects the textures from the side too, so cliffs don't stretch them.
                 ("Triplanar", Value::Bool(false)),
                 // 0 to 1: mixes in a larger, turned copy so repeats show less.
-                ("AntiTiling", Value::Number(0.3)),
+                ("AntiTiling", Value::Number(0.65)),
                 // 0 to 1: its colour and roughness drift in large patches,
                 // so a field isn't one flat tone.
                 ("MacroVariation", Value::Number(0.3)),
