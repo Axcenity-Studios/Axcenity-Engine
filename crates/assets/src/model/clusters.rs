@@ -35,6 +35,19 @@ use crate::cooked::ContentHasher;
 /// them, and each cluster costs the renderer a little to consider.
 pub(super) const MIN_TRIANGLES: usize = 2048;
 
+/// The fewest triangles a primitive gets clusters with: [`MIN_TRIANGLES`],
+/// or `AXCENITY_CLUSTER_MIN_TRIANGLES` (at least that), to measure where
+/// clusters start to pay.
+pub(super) fn min_triangles() -> usize {
+    static MIN: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *MIN.get_or_init(|| {
+        std::env::var("AXCENITY_CLUSTER_MIN_TRIANGLES")
+            .ok()
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .map_or(MIN_TRIANGLES, |value| value.max(MIN_TRIANGLES))
+    })
+}
+
 /// How many children a node of the tree over the groups has at most.
 const NODE_WIDTH: usize = 8;
 
@@ -51,7 +64,7 @@ pub(crate) fn on() -> bool {
 
 /// Whether `primitive` is drawn by its clusters (see the module's notes).
 pub(super) fn wanted(primitive: &Primitive) -> bool {
-    primitive.indices.len() / 3 >= MIN_TRIANGLES
+    primitive.indices.len() / 3 >= min_triangles()
         && primitive.indices.len().is_multiple_of(3)
         && matches!(primitive.material.alpha_mode, AlphaMode::Opaque)
         && primitive.joints.is_empty()

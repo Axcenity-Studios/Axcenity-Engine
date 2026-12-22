@@ -15,14 +15,18 @@
 //! nothing pops; what's culled is only what this frame's depth hides.
 //! Every cluster keeps its own draw, with no instances where it's culled,
 //! so no count buffer is needed (`MULTI_DRAW_INDIRECT_COUNT` isn't on
-//! Metal). `AXCENITY_NO_CLUSTER_CULLING` turns it off.
+//! Metal). Off unless `AXCENITY_CLUSTER_CULLING` is set: on the owner's
+//! desktop (2026-12-22) it cost 0.2 to 0.3 ms of GPU a frame and saved
+//! nothing measurable, in dense fields of rocks and in Desert Homestead
+//! (`docs/rendering/virtual-geometry.md`).
 
 use bytemuck::{Pod, Zeroable};
 use glam::Mat4;
 use wgpu::util::DrawIndexedIndirectArgs;
 
-/// Set (to anything) to draw every cluster the cut picks.
-pub(super) const OFF_VARIABLE: &str = "AXCENITY_NO_CLUSTER_CULLING";
+/// Set (to anything) to cull clusters on the GPU; otherwise every cluster
+/// the cut picks is drawn.
+pub(super) const ON_VARIABLE: &str = "AXCENITY_CLUSTER_CULLING";
 
 const CULLING_SHADER: &str = include_str!("../cluster_culling.wgsl");
 const PYRAMID_SHADER: &str = include_str!("../depth_pyramid.wgsl");
@@ -88,12 +92,16 @@ pub(super) struct ClusterCulling {
     camera: (Mat4, Mat4),
 }
 
-/// Whether `device` can cull clusters, and it isn't turned off.
+/// Whether `device` can cull clusters.
 pub(super) fn available(device: &wgpu::Device) -> bool {
     let limits = device.limits();
     limits.max_storage_buffers_per_shader_stage >= 4
         && limits.max_storage_textures_per_shader_stage >= 1
-        && std::env::var_os(OFF_VARIABLE).is_none()
+}
+
+/// Whether culling was asked for ([`ON_VARIABLE`]).
+pub(super) fn chosen() -> bool {
+    std::env::var_os(ON_VARIABLE).is_some()
 }
 
 impl ClusterCulling {
