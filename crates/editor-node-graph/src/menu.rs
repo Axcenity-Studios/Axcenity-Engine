@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::canvas::{MenuEntry, SearchMenu};
+use axcenity_locale::tr;
 
 /// The open node menu.
 #[derive(Clone, Debug)]
@@ -93,22 +94,32 @@ pub(super) fn show(
 ) -> MenuChoice {
     let words: Vec<String> = specs
         .iter()
-        .map(|spec| format!("{} {}", spec.title, spec.category).to_lowercase())
+        .map(|spec| {
+            // Found by its shown words and by its English ones.
+            format!(
+                "{} {} {} {}",
+                crate::node_tr(spec.title),
+                crate::node_tr(spec.category),
+                spec.title,
+                spec.category
+            )
+            .to_lowercase()
+        })
         .collect();
     let entries: Vec<MenuEntry> = specs
         .iter()
         .zip(&words)
         .map(|(spec, words)| MenuEntry {
-            group: spec.category,
+            group: crate::node_tr(spec.category),
             color: category_color(spec.category),
-            title: spec.title,
+            title: crate::node_tr(spec.title),
             words,
         })
         .collect();
     let title = if menu.from.is_some() {
-        "Nodes for this wire"
+        tr("Nodes for this wire")
     } else {
-        "Add a node"
+        tr("Add a node")
     };
     menu.menu.show(
         ui.ctx(),
@@ -117,7 +128,7 @@ pub(super) fn show(
         &entries,
         Some(&|ui: &mut egui::Ui, index: usize| {
             let info = axcenity_blocks::catalogue::node_info(specs[index]);
-            node_card(ui, &info, "Click to add it.");
+            node_card(ui, &info, tr("Click to add it."));
         }),
     )
 }

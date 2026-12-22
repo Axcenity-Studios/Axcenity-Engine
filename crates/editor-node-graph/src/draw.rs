@@ -2,6 +2,7 @@
 //! them, and its errors; and the wires between nodes.
 
 use super::*;
+use axcenity_locale::{tr, tr_key};
 
 /// Makes the controls in `ui` draw at `zoom`.
 pub(super) fn scale_style(ui: &mut egui::Ui, zoom: f32) {
@@ -86,18 +87,21 @@ pub(super) fn draw_node(
         }
         response.context_menu(|ui| {
             if ui
-                .button(theme::with_icon(icons::COPY_SIMPLE, "Duplicate"))
+                .button(theme::with_icon(icons::COPY_SIMPLE, tr("Duplicate")))
                 .clicked()
             {
                 events.push(Event::Duplicate(node.id));
                 ui.close();
             }
-            if ui.button(theme::with_icon(icons::COPY, "Copy")).clicked() {
+            if ui
+                .button(theme::with_icon(icons::COPY, tr("Copy")))
+                .clicked()
+            {
                 events.push(Event::Copy(node.id));
                 ui.close();
             }
             if ui
-                .button(theme::with_icon(icons::TRASH, "Delete"))
+                .button(theme::with_icon(icons::TRASH, tr("Delete")))
                 .clicked()
             {
                 events.push(Event::Delete(node.id));
@@ -129,7 +133,7 @@ pub(super) fn draw_node(
     painter.text(
         pos2(header.left() + s(10.0), header.center().y),
         egui::Align2::LEFT_CENTER,
-        spec.title,
+        crate::node_tr(spec.title),
         FontId::proportional(crate::theme::type_scale::BODY * z),
         colors.header_text,
     );
@@ -160,7 +164,7 @@ pub(super) fn draw_node(
         painter.text(
             pos2(rect.left() + s(10.0), middle),
             egui::Align2::LEFT_CENTER,
-            field.name,
+            crate::node_tr(field.name),
             font.clone(),
             colors.node_text,
         );
@@ -208,12 +212,13 @@ pub(super) fn draw_node(
             painter.text(
                 pos2(text_x, middle),
                 egui::Align2::LEFT_CENTER,
-                input.name,
+                crate::node_tr(input.name),
                 font.clone(),
                 colors.node_text,
             );
             if input.ty != PinType::Exec && input.typed && !connected {
-                let left = text_x + text_width(ui.ctx(), input.name, 12.0) * z + s(6.0);
+                let left =
+                    text_x + text_width(ui.ctx(), crate::node_tr(input.name), 12.0) * z + s(6.0);
                 let mut value = node.value(input.name).to_owned();
                 let boxed = Rect::from_min_size(
                     pos2(left, middle - s(ROW - 8.0) * 0.5),
@@ -255,7 +260,7 @@ pub(super) fn draw_node(
             painter.text(
                 pos2(rect.right() - s(PIN_SPACE), middle),
                 egui::Align2::RIGHT_CENTER,
-                output.name,
+                crate::node_tr(output.name),
                 font.clone(),
                 colors.node_text,
             );
@@ -315,9 +320,11 @@ pub(super) fn shown_value(field: &FieldSpec, value: &str) -> String {
             root: ObjectRoot::Gui,
             classes,
         } if value.is_empty() && (classes.is_empty() || classes.contains(&"ScreenGui")) => {
-            "(this Screen)".to_owned()
+            tr("(this Screen)").to_owned()
         }
-        _ if value.is_empty() => "(none)".to_owned(),
+        _ if value.is_empty() => tr("(none)").to_owned(),
+        // A choice is saved in English and shown in the editor's language.
+        FieldKind::Choice(_) => crate::node_tr(value).to_owned(),
         _ => value.to_owned(),
     }
 }
@@ -356,7 +363,7 @@ fn field_control(
             .collect(),
         FieldKind::Choice(choices) => choices
             .iter()
-            .map(|choice| ((*choice).to_owned(), (*choice).to_owned()))
+            .map(|choice| ((*choice).to_owned(), crate::node_tr(choice).to_owned()))
             .collect(),
         FieldKind::Object { root, classes } => objects
             .iter()
@@ -366,7 +373,7 @@ fn field_control(
             })
             .map(|object| {
                 let shown = if object.path.is_empty() {
-                    "(this Screen)".to_owned()
+                    tr("(this Screen)").to_owned()
                 } else {
                     object.path.clone()
                 };
@@ -390,11 +397,11 @@ fn field_control(
         .selected_text(selected)
         .show_ui(&mut child, |ui| {
             if choices.is_empty() {
-                ui.weak(match field.kind {
-                    FieldKind::Variable => "Add a variable beside the graph first.",
-                    FieldKind::Image => "Add an image to the project's assets first.",
-                    _ => "There's nothing of this kind.",
-                });
+                ui.weak(tr(match field.kind {
+                    FieldKind::Variable => tr_key("Add a variable beside the graph first."),
+                    FieldKind::Image => tr_key("Add an image to the project's assets first."),
+                    _ => tr_key("There's nothing of this kind."),
+                }));
             }
             for (choice, shown) in &choices {
                 if ui.selectable_label(choice == value, shown).clicked() {

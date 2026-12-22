@@ -14,6 +14,7 @@
 //! - The minimap shows every node and the part in view once some are off
 //!   screen; a click or drag on it moves the view there.
 
+use axcenity_locale::tr;
 use std::ops::RangeInclusive;
 
 use axcenity_editor_kit::theme::{self, icons};
@@ -242,7 +243,7 @@ impl Canvas {
         );
         let response = ui
             .interact(map, frame.back.id.with("minimap"), Sense::click_and_drag())
-            .on_hover_text("Click or drag to look there");
+            .on_hover_text(tr("Click or drag to look there"));
         if (response.clicked() || response.dragged())
             && let Some(at) = response.interact_pointer_pos()
         {
@@ -431,7 +432,7 @@ impl SearchMenu {
                     ui.label(egui::RichText::new(title).strong());
                     let search_box = ui.add(
                         egui::TextEdit::singleline(&mut self.search)
-                            .hint_text(theme::with_icon(icons::MAGNIFYING_GLASS, "Search"))
+                            .hint_text(theme::with_icon(icons::MAGNIFYING_GLASS, tr("Search")))
                             .desired_width(f32::INFINITY),
                     );
                     if self.fresh {
@@ -448,7 +449,7 @@ impl SearchMenu {
                         .max_height(340.0)
                         .show(ui, |ui| {
                             if matches.is_empty() {
-                                ui.weak("Nothing matches.");
+                                ui.weak(tr("Nothing matches."));
                             }
                             let mut shown = None;
                             for &index in &matches {
@@ -602,7 +603,7 @@ pub fn pin_interact(
     }
     response.context_menu(|ui| {
         if ui
-            .button(theme::with_icon(icons::LINK_BREAK, "Break links"))
+            .button(theme::with_icon(icons::LINK_BREAK, tr("Break links")))
             .clicked()
         {
             action = PinAction::Break;
@@ -617,25 +618,27 @@ pub fn pin_interact(
 pub fn zoom_buttons(ui: &mut egui::Ui, canvas: &mut Canvas, zooms: RangeInclusive<f32>) -> bool {
     let frame = ui
         .button(icons::CORNERS_OUT)
-        .on_hover_text("Frame all: fit every node into view (F frames the selection)")
+        .on_hover_text(tr(
+            "Frame all: fit every node into view (F frames the selection)",
+        ))
         .clicked();
     if ui
         .button(icons::MAGNIFYING_GLASS_PLUS)
-        .on_hover_text("Zoom in")
+        .on_hover_text(tr("Zoom in"))
         .clicked()
     {
         canvas.zoom = (canvas.zoom * 1.2).min(*zooms.end());
     }
     if ui
         .button(format!("{:.0}%", canvas.zoom * 100.0))
-        .on_hover_text("Back to 100%")
+        .on_hover_text(tr("Back to 100%"))
         .clicked()
     {
         canvas.zoom = 1.0;
     }
     if ui
         .button(icons::MAGNIFYING_GLASS_MINUS)
-        .on_hover_text("Zoom out")
+        .on_hover_text(tr("Zoom out"))
         .clicked()
     {
         canvas.zoom = (canvas.zoom / 1.2).max(*zooms.start());
