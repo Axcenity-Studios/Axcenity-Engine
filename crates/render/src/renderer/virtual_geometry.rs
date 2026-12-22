@@ -7,11 +7,15 @@
 //! passes, the camera's reflection probe and motion vectors draw them, as
 //! does every pass on a GPU without indirect draws that start at an
 //! instance (`Features::INDIRECT_FIRST_INSTANCE`), or while the variable
-//! [`OFF_VARIABLE`] is set.
+//! [`OFF_VARIABLE`] is set. The camera's reflection probe still draws the
+//! copies.
+//!
+//! Each shadow view casts a whole caster with clusters as its own cut of
+//! them for that view (VG4, [`VirtualGeometry::plan_shadows`]): by its size
+//! in the view's map, from the sun's box or the lamp's eye.
 //!
 //! A clustered item switches its level of detail with no cross-fade
-//! (`LodStates::without_fades`), so it is drawn once: its shadow, drawn
-//! with the copies, switches at once.
+//! (`LodStates::without_fades`), so it is drawn once.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -21,12 +25,12 @@ use rustc_hash::FxHashMap;
 use wgpu::util::DrawIndexedIndirectArgs;
 
 use super::cluster_culling::ClusterCulling;
-use super::culling::Frustum;
-use super::lighting::FrameUses;
+use super::culling::{Frustum, ShadowView, Sphere};
+use super::lighting::{CasterGroup, FrameUses, ViewCasters};
 use super::lod::Draw;
 use super::temporal::Moved;
 use super::types::{Batch, Counted, GpuBytes, GpuMesh, InstanceRaw, MeshKey};
-use crate::clusters::{ClusterMesh, CutView};
+use crate::clusters::{ClusterMesh, CutProjection, CutView, DEFAULT_MAX_ERROR_PIXELS};
 use crate::{MeshSource, Shape};
 
 /// Set (to anything) to draw every mesh with its simpler copies.
@@ -124,6 +128,50 @@ pub(super) struct VirtualCounts {
     /// The indirect draws those came to: a run of clusters one after
     /// another in the index buffer is one draw.
     pub(super) draws: u32,
+    /// Clusters the shadow views drew, every view's.
+    pub(super) shadow_clusters: u32,
+}
+
+/// A shadow view's casters, as the frame draws them: each group of
+/// casters, as [`ViewCasters::groups`] has it but counted among all the
+/// frame's instances, how many were left out, and how many groups are
+/// still.
+pub(super) type CastersByView = (Vec<(CasterGroup, Range<u32>)>, u32, usize);
+
+/// How a shadow view sees meshes, for their cuts, from its view and
+/// projection `matrix` and its map's `size` in texels: an orthographic box
+/// (the sun's cascades) by the height it covers, a perspective view (a
+/// lamp's) from its eye.
+pub(super) fn shadow_cut_view(matrix: Mat4, size: u32) -> CutView {
+    // Clip space's y is the view's y scaled: by `2 / height` in a box, by
+    // the field of view's cotangent in a perspective view (its rotation's
+    // rows are unit long).
+    let across = matrix.row(1).truncate().length().max(1e-12);
+    let perspective = matrix.row(3).truncate().length_squared() > 1e-12;
+    let projection = if perspective {
+        CutProjection::Perspective {
+            cot_half_fov: across,
+            near: super::types::NEAR_PLANE,
+        }
+    } else {
+        CutProjection::Orthographic {
+            height: 2.0 / across,
+        }
+    };
+    // A perspective view's eye is the point it takes to w = 0 at the
+    // centre: what its inverse takes (0, 0, 1, 0) to.
+    let eye = matrix.inverse() * glam::Vec4::Z;
+    let eye = if eye.w.abs() > 1e-12 {
+        eye.truncate() / eye.w
+    } else {
+        Vec3::ZERO
+    };
+    CutView {
+        eye,
+        projection,
+        height_pixels: size as f32,
+        max_error_pixels: DEFAULT_MAX_ERROR_PIXELS,
+    }
 }
 
 /// The frame's indirect draws, kept between frames for their buffer.
@@ -141,6 +189,9 @@ pub(super) struct VirtualGeometry {
     /// The moving items' runs drawn as clusters in the motion pass, by
     /// their first motion instance: their draws and their full mesh.
     motion: Vec<(u32, Range<u32>, MeshKey)>,
+    /// Each shadow view's groups of casters drawn as clusters, by their
+    /// first instance (every view's instances are the frame's own).
+    shadows: FxHashMap<u32, VirtualDraws>,
     pub(super) counts: VirtualCounts,
     /// Occlusion culling on the GPU (VG3), where the device can.
     pub(super) culling: Option<ClusterCulling>,
@@ -244,7 +295,7 @@ impl VirtualGeometry {
                 triangles += self.add_item(
                     clusters,
                     (&instance.model, instance.sway),
-                    (view, frustum),
+                    (view, &|sphere| frustum.touches(sphere)),
                     (index, culled),
                 );
                 self.spheres = spheres;
@@ -267,6 +318,7 @@ impl VirtualGeometry {
         self.args.clear();
         self.adopted.clear();
         self.motion.clear();
+        self.shadows.clear();
         self.counts = VirtualCounts::default();
     }
 
@@ -279,7 +331,7 @@ impl VirtualGeometry {
         &mut self,
         clusters: &GpuClusters,
         (model, sway): (&[[f32; 4]; 4], [f32; 4]),
-        (view, frustum): (&CutView, &Frustum),
+        (view, visible): (&CutView, &dyn Fn(Sphere) -> bool),
         (instance, spheres): (u32, Option<&mut Vec<[f32; 4]>>),
     ) -> u64 {
         let transform = Mat4::from_cols_array_2d(model);
@@ -291,7 +343,7 @@ impl VirtualGeometry {
             &clusters.ranges,
             view,
             &transform,
-            |center: Vec3, radius| swaying || frustum.touches((center, radius)),
+            |center: Vec3, radius| swaying || visible((center, radius)),
             &mut self.cut,
         );
         self.counts.clusters += self.cut.len() as u32;
@@ -354,7 +406,7 @@ impl VirtualGeometry {
                     self.add_item(
                         clusters,
                         (&instance.model, instance.sway),
-                        (view, frustum),
+                        (view, &|sphere| frustum.touches(sphere)),
                         (index, None),
                     );
                 }
@@ -365,6 +417,58 @@ impl VirtualGeometry {
             }
             start = end;
         }
+    }
+
+    /// Plans each shadow view's draws of its whole casters whose mesh is
+    /// on the GPU with clusters (`casters_in_views` gave them their full
+    /// mesh): each caster's own cut for `views`' [`CutView`], the clusters
+    /// the view sees. `casters` are the views' casters and their groups as
+    /// the frame draws them, in the same order as `views`.
+    pub(super) fn plan_shadows<'m>(
+        &mut self,
+        views: &[(&ShadowView, CutView)],
+        (casters, by_view): (&[ViewCasters], &[CastersByView]),
+        gpu_mesh: impl Fn(MeshKey) -> Option<&'m GpuMesh>,
+    ) {
+        self.shadows.clear();
+        let counted = self.counts.clusters;
+        for (((view, cut), casters), (groups, _, _)) in views.iter().zip(casters).zip(by_view) {
+            let starts = piece_starts(&casters.instances);
+            for ((own, relative), ((mesh, cut_out), drawn)) in casters.groups.iter().zip(groups) {
+                let Some(clusters) = cut_out
+                    .is_none()
+                    .then(|| gpu_mesh(*mesh)?.clusters.as_ref())
+                    .flatten()
+                else {
+                    continue;
+                };
+                debug_assert_eq!(own.0, *mesh);
+                let first = self.args.len() as u32;
+                let mut triangles = 0;
+                for (at, index) in relative.clone().enumerate() {
+                    let Some(instance) = instance_at(&casters.instances, &starts, index) else {
+                        continue;
+                    };
+                    triangles += self.add_item(
+                        clusters,
+                        (&instance.model, instance.sway),
+                        (cut, &|sphere| view.touches(sphere)),
+                        (drawn.start + at as u32, None),
+                    );
+                }
+                let args = first..self.args.len() as u32;
+                self.shadows
+                    .insert(drawn.start, VirtualDraws { args, triangles });
+            }
+        }
+        self.counts.shadow_clusters = self.counts.clusters - counted;
+        self.counts.clusters = counted;
+    }
+
+    /// The draws of a shadow view's group of casters drawn as clusters,
+    /// by its first instance ([`Self::plan_shadows`]).
+    pub(super) fn shadow_draws(&self, first: u32) -> Option<&VirtualDraws> {
+        self.shadows.get(&first)
     }
 
     /// The mesh to bind for the motion pass's run of `mesh` from motion
@@ -632,5 +736,34 @@ mod tests {
         for index in 0..5 {
             assert!(instance_at(&instances, &starts, index).is_some(), "{index}");
         }
+    }
+
+    #[test]
+    fn a_shadow_view_is_seen_as_its_box_or_from_its_eye() {
+        let eye = Vec3::new(1.0, 2.0, 3.0);
+        let view = glam::camera::rh::view::look_at_mat4(eye, Vec3::new(1.0, 0.0, -4.0), Vec3::Y);
+        // The sun's cascade: a box 10 high.
+        let cascade =
+            glam::camera::rh::proj::directx::orthographic(-10.0, 10.0, -5.0, 5.0, 0.0, 100.0)
+                * view;
+        let cut = shadow_cut_view(cascade, 2048);
+        let CutProjection::Orthographic { height } = cut.projection else {
+            panic!("a box: {:?}", cut.projection);
+        };
+        assert!((height - 10.0).abs() < 1e-4, "{height}");
+        assert_eq!(cut.height_pixels, 2048.0);
+        // A point light's face: 90 degrees from its eye.
+        let face = glam::camera::rh::proj::directx::perspective(
+            std::f32::consts::FRAC_PI_2,
+            1.0,
+            0.1,
+            50.0,
+        ) * view;
+        let cut = shadow_cut_view(face, 512);
+        let CutProjection::Perspective { cot_half_fov, .. } = cut.projection else {
+            panic!("a perspective view: {:?}", cut.projection);
+        };
+        assert!((cot_half_fov - 1.0).abs() < 1e-4, "{cot_half_fov}");
+        assert!(cut.eye.distance(eye) < 1e-3, "{}", cut.eye);
     }
 }
