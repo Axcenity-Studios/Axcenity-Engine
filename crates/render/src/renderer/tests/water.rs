@@ -790,3 +790,80 @@ fn a_ground_map_calms_the_waves_where_the_water_is_shallow_and_nowhere_else() {
         assert_eq!(changed(10.0), 0, "{quality:?}: nothing known on the right");
     }
 }
+
+/// A shore seen from high up: its foam band is broken into flecks only
+/// where they're several pixels across. Until 2026-12-22 the flecks, about
+/// a unit across, were drawn however small they got, so from Lumen Pier's
+/// aerial the band was a speckle of single pixels and square cells.
+#[test]
+fn shore_foam_seen_from_high_up_is_no_speckle_of_single_pixels() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&graphics(Quality::Medium));
+    // A beach sloping into the sea along +X, 1 unit down for every 25.
+    let beach = DrawItem {
+        transform: Mat4::from_scale_rotation_translation(
+            Vec3::new(400.0, 1.0, 400.0),
+            glam::Quat::from_rotation_z(-0.04),
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+        material: Material {
+            base_color: [0.4, 0.35, 0.3],
+            ..Material::default()
+        },
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    };
+    let mut sea = water(0.0);
+    sea.transform = Mat4::from_scale_rotation_translation(
+        Vec3::new(400.0, 1.0, 400.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(0.0, -0.5, 0.0),
+    );
+    if let Some(water) = &mut sea.material.water {
+        water.foam = 1.5;
+    }
+    let mut list = list_of(vec![beach, sea]);
+    list.sun.direction = Vec3::new(0.3, 1.0, 0.2).normalize();
+    list.ambient.intensity = 0.4;
+    list.shadows.enabled = false;
+    // How much each foam pixel differs from the one below it, on average,
+    // from `height` up: along the band (the shore runs up the screen), so
+    // its edges don't count.
+    let mut speckle = |height: f32| {
+        list.camera = Camera {
+            position: Vec3::new(30.0, height, 0.01),
+            look_at: Vec3::new(30.0, 0.0, 0.0),
+            fov_y_degrees: 60.0,
+        };
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        let at = |x: usize, y: usize| brightness(pixel(&pixels, Vec2::new(x as f32, y as f32)));
+        let (mut sum, mut count) = (0, 0);
+        for y in 0..SIZE as usize - 1 {
+            for x in 0..SIZE as usize {
+                let here = at(x, y);
+                // The foam band's pixels and their neighbours: lighter than
+                // the beach and the sea.
+                if here.max(at(x, y + 1)) > 330 {
+                    sum += (here - at(x, y + 1)).abs();
+                    count += 1;
+                }
+            }
+        }
+        assert!(
+            count > 100,
+            "the foam band is seen from {height} up: {count}"
+        );
+        sum as f32 / count as f32
+    };
+    let near = speckle(40.0);
+    let high = speckle(160.0);
+    eprintln!("speckle: {near} from 40 up, {high} from 160 up");
+    assert!(
+        high < near * 1.5,
+        "from 160 up the foam's neighbouring pixels differ by {high} on average, from 40 up by {near}"
+    );
+}

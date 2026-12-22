@@ -15,6 +15,7 @@
 //! by name): it isn't drawn or picked while editing, but it stays in the
 //! world and is saved unchanged. The same panel lists them ([`regions`]).
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
@@ -321,11 +322,11 @@ impl LayersPanel {
         let mut action = None;
         ui.add_enabled_ui(editable, |ui| {
             let new = ui
-                .button(theme::with_icon(icons::PLUS, "New Layer"))
+                .button(theme::with_icon(icons::PLUS, tr("New Layer")))
                 .on_hover_text(if selected > 0 {
-                    "A new layer holding what's selected"
+                    tr("A new layer holding what's selected")
                 } else {
-                    "A new, empty layer"
+                    tr("A new, empty layer")
                 });
             if new.clicked() {
                 action = Some(LayerAction::New);
@@ -339,8 +340,8 @@ impl LayersPanel {
                     widgets::empty_state(
                         ui,
                         icons::STACK_SIMPLE,
-                        "No layers",
-                        "A layer gathers what's tagged with its name, wherever it is, to hide or lock it while you work.",
+                        tr("No layers"),
+                        tr("A layer gathers what's tagged with its name, wherever it is, to hide or lock it while you work."),
                         None,
                     );
                 }
@@ -357,11 +358,11 @@ impl LayersPanel {
                             response.request_focus();
                             let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
                             let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
-                            if widgets::icon_button(ui, icons::CHECK, "Rename", false).clicked()
+                            if widgets::icon_button(ui, icons::CHECK, tr("Rename"), false).clicked()
                                 || enter
                             {
                                 finished = Some(Some(name.trim().to_owned()));
-                            } else if widgets::icon_button(ui, icons::X, "Cancel", false).clicked()
+                            } else if widgets::icon_button(ui, icons::X, tr("Cancel"), false).clicked()
                                 || escape
                             {
                                 finished = Some(None);
@@ -386,14 +387,14 @@ impl LayersPanel {
                         |ui| {
                             let more = ui.add_enabled_ui(editable, |ui| {
                                 ui.menu_button(icons::DOTS_THREE, |ui| {
-                                    let add = format!("Put the selection in {}", layer.name);
+                                    let add = tr_args("Put the selection in {layer}", &[("layer", &layer.name)]);
                                     if ui
                                         .add_enabled(
                                             selected > 0,
                                             egui::Button::new(theme::menu_item(
                                                 ui.ctx(),
                                                 icons::PLUS,
-                                                "Add Selection",
+                                                tr("Add Selection"),
                                             )),
                                         )
                                         .on_hover_text(add)
@@ -408,7 +409,7 @@ impl LayersPanel {
                                             egui::Button::new(theme::menu_item(
                                                 ui.ctx(),
                                                 icons::MINUS,
-                                                "Remove Selection",
+                                                tr("Remove Selection"),
                                             )),
                                         )
                                         .clicked()
@@ -421,9 +422,9 @@ impl LayersPanel {
                                         .button(theme::menu_item(
                                             ui.ctx(),
                                             icons::SLIDERS_HORIZONTAL,
-                                            "Layer Settings",
+                                            tr("Layer Settings"),
                                         ))
-                                        .on_hover_text("Select the layer: its Color and ActiveOnStart are in Properties")
+                                        .on_hover_text(tr("Select the layer: its Color and ActiveOnStart are in Properties"))
                                         .clicked()
                                     {
                                         action = Some(LayerAction::Edit(layer.id));
@@ -433,7 +434,7 @@ impl LayersPanel {
                                         .button(theme::menu_item(
                                             ui.ctx(),
                                             icons::PENCIL_SIMPLE,
-                                            "Rename",
+                                            tr("Rename"),
                                         ))
                                         .clicked()
                                     {
@@ -441,9 +442,9 @@ impl LayersPanel {
                                         ui.close();
                                     }
                                     if ui
-                                        .button(theme::menu_item(ui.ctx(), icons::TRASH, "Delete"))
+                                        .button(theme::menu_item(ui.ctx(), icons::TRASH, tr("Delete")))
                                         .on_hover_text(
-                                            "Delete the layer; its members stay, without its tag",
+                                            tr("Delete the layer; its members stay, without its tag"),
                                         )
                                         .clicked()
                                     {
@@ -452,22 +453,22 @@ impl LayersPanel {
                                     }
                                 })
                             });
-                            more.response.on_hover_text("More");
+                            more.response.on_hover_text(tr("More"));
                             ui.label(RichText::new(row.members.to_string()).color(palette.text_weak))
-                                .on_hover_text("Instances tagged with the layer's name");
+                                .on_hover_text(tr("Instances tagged with the layer's name"));
                             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 let (eye, eye_tip) = if row.hidden {
-                                    (icons::EYE_SLASH, "Hidden in the editor: click to show it")
+                                    (icons::EYE_SLASH, tr("Hidden in the editor: click to show it"))
                                 } else {
-                                    (icons::EYE, "Shown: click to hide it while editing")
+                                    (icons::EYE, tr("Shown: click to hide it while editing"))
                                 };
                                 if widgets::icon_button(ui, eye, eye_tip, row.hidden).clicked() {
                                     action = Some(LayerAction::ToggleHidden(layer.name.clone()));
                                 }
                                 let (lock, lock_tip) = if row.locked {
-                                    (icons::LOCK, "Locked: a click goes through it. Click to unlock")
+                                    (icons::LOCK, tr("Locked: a click goes through it. Click to unlock"))
                                 } else {
-                                    (icons::LOCK_OPEN, "Click to lock it, so a click goes through it")
+                                    (icons::LOCK_OPEN, tr("Click to lock it, so a click goes through it"))
                                 };
                                 if widgets::icon_button(ui, lock, lock_tip, row.locked).clicked() {
                                     action = Some(LayerAction::ToggleLocked(layer.name.clone()));
@@ -494,7 +495,7 @@ impl LayersPanel {
                                             .truncate()
                                             .sense(egui::Sense::click()),
                                     )
-                                    .on_hover_text("Click to select its members");
+                                    .on_hover_text(tr("Click to select its members"));
                                 if label.clicked() {
                                     action = Some(LayerAction::SelectMembers(layer.name.clone()));
                                 }
@@ -519,14 +520,15 @@ fn regions_section(
     let palette = theme::palette(ui.ctx());
     ui.add_space(8.0);
     ui.separator();
-    ui.label(RichText::new("Regions").strong()).on_hover_text(
-        "The World's top-level Folders and Models. Unload one to set it aside while you \
+    ui.label(RichText::new(tr("Regions")).strong())
+        .on_hover_text(tr(
+            "The World's top-level Folders and Models. Unload one to set it aside while you \
              work on another: it isn't drawn or picked, but it stays in the world and saves \
              unchanged. Play shows everything.",
-    );
+        ));
     if regions.is_empty() {
         ui.label(
-            RichText::new("Put the World's parts in top-level Folders or Models to unload them one region at a time.")
+            RichText::new(tr("Put the World's parts in top-level Folders or Models to unload them one region at a time."))
                 .color(palette.text_weak),
         );
         return;
@@ -538,12 +540,12 @@ fn regions_section(
             row_layout,
             |ui| {
                 ui.label(RichText::new(region.parts.to_string()).color(palette.text_weak))
-                    .on_hover_text("Parts inside it");
+                    .on_hover_text(tr("Parts inside it"));
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let tip = if region.unloaded {
-                        "Unloaded in the editor: click to load it"
+                        tr("Unloaded in the editor: click to load it")
                     } else {
-                        "Click to unload it in the editor: not drawn or picked, still saved"
+                        tr("Click to unload it in the editor: not drawn or picked, still saved")
                     };
                     let toggle = ui.add_enabled_ui(editable, |ui| {
                         widgets::icon_button(ui, icons::EJECT, tip, region.unloaded)
@@ -568,7 +570,7 @@ fn regions_section(
                                 .truncate()
                                 .sense(egui::Sense::click()),
                         )
-                        .on_hover_text("Click to select it");
+                        .on_hover_text(tr("Click to select it"));
                     if label.clicked() {
                         *action = Some(LayerAction::Edit(region.id));
                     }
