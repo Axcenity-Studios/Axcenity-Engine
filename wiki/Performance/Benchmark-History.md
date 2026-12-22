@@ -351,6 +351,10 @@ Strict misses its 5% target at 64 players because the server moves every charact
 
 Two cuts to the motion sender (`perf/strict-64`: one read of a moved part a frame for every player, and ordering only the parts each player's budget pays for) halved the container's 32-player S10k frame: Strict 44-55 → 24-26 ms, Standard 44 → 18-24 ms. On the desktop at 64 players (three repeats) the crowd's Strict then equalled Standard (11.6 ms each, was +85%) and S10k's was +68% (37.2 against 22.1 ms, was +270%); its profile put 61% of Strict's frame in the server's character steps, which keeping each part's query state between rays roughly halved in the container's profile. The desktop re-run on that (PR #753, 64 players, three repeats, median frames): S10k Standard 13.7 ms (was 22.1), Strict 15.6 (was 37.2; +13%), Strict-client-moved 13.6; crowd Standard 9.1 (was 11.6), Strict 10.1 (+11%), Strict-client-moved 8.9. Strict's S10k p99 fell from 54-110 ms to about 26. Strict is still over the 5% target. After #760 (motion senders no longer go through every part when a little over one in eight is revised): S10k Standard 13.2, Strict 14.2 (+7.7%), Strict-client-moved 13.5; crowd Standard 8.6, Strict 10.2 (+18%), Strict-client-moved 9.4 (+8.9%, runs 8.8 to 9.7). No honest flags.
 
+## What each upscaler costs (2026-12-22)
+
+`bench_upscaling` on the RX 9070 XT (RADV), the upscale's own GPU ms at 1440p, 67% / 50% render scale: Light 0.05 / 0.03, FSR 1 0.28 / 0.24, Temporal 0.28 / 0.39, FSR 3 0.86 / 0.80. Desert Homestead's tour at Ultra stayed CPU-bound at about 110 fps whatever the scale. Its post-processing pass at 50% took 0.25 (Light), 0.39 (FSR 1), 0.52 (Temporal) and 0.90 ms (FSR 3), against 0.30 native. On a Pixel 10 Pro XL (PowerVR D-Series, Hello Part at 50%), Light's post-processing took 1.52 ms against FSR 1's 2.93. The texture mip bias costs nothing measurable. Details: `docs/rendering/upscaling.md#measurements`.
+
 ## Raw data
 
 `benchmarks/results/2026-11-10-desktop-9950x3d.jsonl` holds one JSON line per run of the 2026-11-10 before/after comparison.

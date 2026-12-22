@@ -53,7 +53,22 @@ Before, a texture drawn into a 50% scene picked the mips the scene's pixels call
 
 Light's post-processing is about 1.4 ms cheaper than FSR 1's (the two passes count there), and the GPU frame about 1.1 ms shorter. FSR 1 also keeps a 10.2 MB output-sized picture that Light doesn't make. The frame rates are close because that phone is CPU-bound in this sample (about 11.5 ms encoding and 6.5 ms submitting a frame), so the saving shows in the GPU's time, not yet in frames.
 
-To come from a real GPU (the cloud machines have none, and the render tests run out of memory on the software one): picture error against a full-size frame and GPU time per mode, FSR 1 against Temporal, with and without the mip bias (`AXCENITY_NO_MIP_BIAS`).
+**Each upscaler's own cost on a desktop** (2026-12-22, RX 9070 XT, RADV, Fedora; `bench_upscaling`, a field of blocks; the upscale's cost is the upscaled frame less the same scene drawn natively at the smaller size, in ms):
+
+| Upscaler | 1080p at 67% / 50% | 1440p at 67% / 50% | 4K at 67% / 50% |
+| --- | --- | --- | --- |
+| Light | 0.04 / 0.03 | 0.05 / 0.03 | 0.01 / 0.13 |
+| FSR 1 | 0.14 / 0.13 | 0.28 / 0.24 | 0.57 / 0.50 |
+| Temporal | 0.18 / 0.22 | 0.28 / 0.39 | 0.63 / 0.81 |
+| FSR 3 | 0.49 / 0.48 | 0.86 / 0.80 | 1.14 / 1.72 |
+
+At 1440p Performance the frame dropped from 1.77 ms native to 0.60 with Light, 0.81 with FSR 1, 1.01 with Temporal and 1.43 with FSR 3. FSR 3's passes cost about twice TAA's own upscale, as AMD's do. On this light scene that leaves little saved at 67%, but a heavier scene saves more, because the scene's cost shrinks with the pixel count and the upscale's doesn't.
+
+**Desert Homestead's tour** (the same PC, the owner's Ultra settings with TAA, `--bench 600`, drawn at 2560 × 1405 and 2560 × 1373, two rounds): every run held about 110 fps with a 7.3 ms GPU frame, because the tour is CPU-bound on that machine, so neither the scale nor the upscaler moved the frame rate. The post-processing pass (where every upscaler's cost is counted) took 0.30 ms native, and at 50% 0.25 ms with Light, 0.39 with FSR 1, 0.52 with Temporal and 0.90 with FSR 3. At 67% it took 0.28, 0.39, 0.44 and 0.86 ms. The scene pass fell from 3.51 ms native to about 2.40 ms at 50%, and ambient occlusion from 0.24 to 0.11 ms. The depth prepass stayed at about 0.84 ms at every scale, and shadows rose from 1.29 to 1.96 ms. That may only be the GPU clocking down while the CPU holds the frame back, and is left to check.
+
+**The texture mip bias** (`AXCENITY_NO_MIP_BIAS`) changed no time measurably: at 50% Temporal took 0.52 against 0.55 ms without it, and FSR 1 0.39 against 0.39. It's kept for sharpness (`the_mip_bias_keeps_fine_texture_detail_when_upscaling`).
+
+All 19 upscaling GPU tests pass on that PC, the full-renderer ones included (one per process, `pc-run.sh` in the project thread).
 
 ## Tests
 
