@@ -10,6 +10,7 @@
 use axcenity_avatar::{
     BaseManifest, Colour, MaterialValue, ShadingModel, SkinLayer, SkinLayerKind, ValueKind,
 };
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::super::CharacterWorkspace;
@@ -84,8 +85,8 @@ pub(super) fn skin(
             widgets::empty_state(
                 ui,
                 crate::theme::icons::DROP,
-                "No skin material",
-                "This body has no material with skin shading to adjust.",
+                tr("No skin material"),
+                tr("This body has no material with skin shading to adjust."),
                 None,
             );
         }
@@ -185,7 +186,7 @@ pub(super) fn skin(
                                         intents.push(change(to, Gesture::Drag));
                                     }
                                     if colour != neutral
-                                        && widgets::reset_button(ui, "Back to as made (white)")
+                                        && widgets::reset_button(ui, tr("Back to as made (white)"))
                                     {
                                         intents.push(change(None, Gesture::Commit));
                                     }
@@ -232,7 +233,7 @@ fn makeup(
         return (intents, false);
     }
     let palette = theme::palette(ui.ctx());
-    widgets::section(crate::theme::icons::PAINT_BRUSH, "Makeup and markings")
+    widgets::section(crate::theme::icons::PAINT_BRUSH, tr("Makeup and markings"))
         .id_salt("makeup and markings")
         .forced(searching.then_some(true))
         .show(ui, |ui| {
@@ -262,16 +263,18 @@ fn makeup(
                     if !marking {
                         let colour = layer.colour.or(spec.colour);
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("Colour").color(palette.text_secondary));
+                            ui.label(
+                                egui::RichText::new(tr("Colour")).color(palette.text_secondary),
+                            );
                             if colour.is_none() {
                                 ui.label(
-                                    egui::RichText::new("own tone")
+                                    egui::RichText::new(tr("own tone"))
                                         .small()
                                         .color(palette.text_muted),
                                 )
-                                .on_hover_text(
+                                .on_hover_text(tr(
                                     "Without a colour it evens the skin in its own tone.",
-                                );
+                                ));
                             }
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -287,7 +290,7 @@ fn makeup(
                                     if layer.colour.is_some()
                                         && widgets::reset_button(
                                             ui,
-                                            "Back to the layer's own colour",
+                                            tr("Back to the layer's own colour"),
                                         )
                                     {
                                         let mut changed = layer.clone();
@@ -354,7 +357,7 @@ fn makeup(
                         let new = format!("{} New pattern", crate::theme::icons::SHUFFLE);
                         if ui
                             .button(new)
-                            .on_hover_text("Other spots: a new seed.")
+                            .on_hover_text(tr("Other spots: a new seed."))
                             .clicked()
                         {
                             let mut changed = layer.clone();

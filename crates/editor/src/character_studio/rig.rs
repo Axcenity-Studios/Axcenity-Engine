@@ -8,6 +8,7 @@ use axcenity_assets::{
 };
 use axcenity_core::face::{FACE_CONTROLS, FaceGroup};
 use axcenity_core::{Value, World};
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::{StudioAction, Target, file_name};
@@ -101,7 +102,7 @@ impl RigEditor {
             .unwrap_or_default()
             .to_owned();
         crate::responsive::toolbar(ui, |ui| {
-            ui.label("Profile");
+            ui.label(tr("Profile"));
             let shown = if wanted.is_empty() {
                 "Best fit".to_owned()
             } else {
@@ -133,15 +134,15 @@ impl RigEditor {
                         }
                     })
                     .response
-                    .on_disabled_hover_text("Insert a FaceControls into the MeshPart first.");
+                    .on_disabled_hover_text(tr("Insert a FaceControls into the MeshPart first."));
             });
             if let Some(face) = target.face
                 && ui
-                    .button(theme::with_icon(icons::FILM_STRIP, "Key in Animation"))
-                    .on_hover_text(
+                    .button(theme::with_icon(icons::FILM_STRIP, tr("Key in Animation")))
+                    .on_hover_text(tr(
                         "Select the FaceControls and open the Animation tab, to key its \
                          controls over time in a clip",
-                    )
+                    ))
                     .clicked()
             {
                 action = Some(StudioAction::KeyInAnimation(face));
@@ -162,11 +163,11 @@ impl RigEditor {
         }
         if target.face.is_none() {
             ui.label(
-                egui::RichText::new(
+                egui::RichText::new(tr(
                     "This MeshPart has no FaceControls: insert one to set its controls, \
                      profile, blinking and gaze. Expressions and lip syncs preview here \
                      without one.",
-                )
+                ))
                 .color(palette.text_weak),
             );
         }
@@ -212,7 +213,7 @@ impl RigEditor {
                 }
             });
 
-        widgets::section(icons::SLIDERS_HORIZONTAL, "Controls")
+        widgets::section(icons::SLIDERS_HORIZONTAL, tr("Controls"))
             .id_salt("face-controls")
             .hint("The FaceControls' own values: the face's Base layer")
             .show(ui, |ui| {
@@ -270,7 +271,7 @@ impl RigEditor {
                 }
             });
 
-        widgets::section(icons::GRAPH, "Profile mapping")
+        widgets::section(icons::GRAPH, tr("Profile mapping"))
             .id_salt("face-mapping")
             .hint("Which blend shapes each control drives, the eye and jaw bones, and how far they turn")
             .default_open(false)
@@ -291,17 +292,17 @@ impl RigEditor {
         let palette = theme::palette(ui.ctx());
         let Some(draft) = &mut self.draft else {
             ui.label(
-                egui::RichText::new(
+                egui::RichText::new(tr(
                     "Edit a copy of the matched profile to map this model's own blend shapes \
                      to the standard controls, name its eye and jaw bones, and set how far \
                      they turn. It saves as a .face.json in assets/faces.",
-                )
+                ))
                 .color(palette.text_weak),
             );
             if ui
                 .add_enabled(
                     self.matched.is_some(),
-                    egui::Button::new(theme::with_icon(icons::PENCIL_SIMPLE, "Edit mapping")),
+                    egui::Button::new(theme::with_icon(icons::PENCIL_SIMPLE, tr("Edit mapping"))),
                 )
                 .clicked()
             {
@@ -311,13 +312,13 @@ impl RigEditor {
         };
         let mut changed = false;
         let Some(model) = model else {
-            ui.label("The model isn't loaded.");
+            ui.label(tr("The model isn't loaded."));
             return None;
         };
-        widgets::section_label(ui, "Blend shapes");
+        widgets::section_label(ui, tr("Blend shapes"));
         if model.morph_targets.is_empty() {
             ui.label(
-                egui::RichText::new("This model has no blend shapes.").color(palette.text_weak),
+                egui::RichText::new(tr("This model has no blend shapes.")).color(palette.text_weak),
             );
         }
         egui::Grid::new("face-shapes")
@@ -333,7 +334,7 @@ impl RigEditor {
                         .selected_text(control.as_deref().unwrap_or("—"))
                         .width(150.0)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut control, None, "— (none)");
+                            ui.selectable_value(&mut control, None, tr("— (none)"));
                             for standard in FACE_CONTROLS {
                                 ui.selectable_value(
                                     &mut control,
@@ -349,7 +350,7 @@ impl RigEditor {
                                 .speed(0.01)
                                 .range(0.0..=2.0),
                         )
-                        .on_hover_text("How much of the shape the control's full value gives")
+                        .on_hover_text(tr("How much of the shape the control's full value gives"))
                         .changed();
                     if control != current.as_ref().map(|(c, _)| c.clone()) || weighed {
                         map_shape(&mut draft.profile, &target.name, control.as_deref(), weight);
@@ -360,7 +361,7 @@ impl RigEditor {
             });
 
         if let Some(rig) = model.rig.as_deref() {
-            widgets::section_label(ui, "Bones");
+            widgets::section_label(ui, tr("Bones"));
             egui::Grid::new("face-bones").num_columns(2).show(ui, |ui| {
                 for role in FaceBoneRole::ALL {
                     let key = role.as_str();
@@ -377,8 +378,8 @@ impl RigEditor {
                         .selected_text(shown)
                         .width(170.0)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut chosen, None, "Found by name");
-                            ui.selectable_value(&mut chosen, Some(String::new()), "None");
+                            ui.selectable_value(&mut chosen, None, tr("Found by name"));
+                            ui.selectable_value(&mut chosen, Some(String::new()), tr("None"));
                             for bone in &rig.bones {
                                 ui.selectable_value(
                                     &mut chosen,
@@ -399,7 +400,7 @@ impl RigEditor {
             });
         }
 
-        widgets::section_label(ui, "How far they turn (degrees)");
+        widgets::section_label(ui, tr("How far they turn (degrees)"));
         let limits = &mut draft.profile.limits;
         let before = *limits;
         egui::Grid::new("face-limits")
@@ -417,8 +418,8 @@ impl RigEditor {
                 }
                 // A share, not an angle: how much the lids go with eyes
                 // that turn by bones.
-                ui.label("Lids follow the eyes")
-                    .on_hover_text("How much the eyelids come down as the eyes look down and lift as they look up, when the eyes turn by bones. 0 leaves the lids still.");
+                ui.label(tr("Lids follow the eyes"))
+                    .on_hover_text(tr("How much the eyelids come down as the eyes look down and lift as they look up, when the eyes turn by bones. 0 leaves the lids still."));
                 let mut percent = limits.lids_follow * 100.0;
                 ui.add(
                     egui::DragValue::new(&mut percent)
@@ -437,7 +438,7 @@ impl RigEditor {
         let mut action = None;
         let mut discard = false;
         crate::responsive::toolbar(ui, |ui| {
-            ui.label("Save as");
+            ui.label(tr("Save as"));
             ui.add(egui::TextEdit::singleline(&mut draft.save_name).desired_width(120.0));
             let name = file_name(&draft.save_name);
             let tip = match &name {
@@ -447,7 +448,7 @@ impl RigEditor {
             if ui
                 .add_enabled(
                     name.is_some(),
-                    egui::Button::new(theme::with_icon(icons::FLOPPY_DISK, "Save profile")),
+                    egui::Button::new(theme::with_icon(icons::FLOPPY_DISK, tr("Save profile"))),
                 )
                 .on_hover_text(tip)
                 .clicked()
@@ -461,7 +462,7 @@ impl RigEditor {
                     profile,
                 });
             }
-            discard = ui.button("Discard").clicked();
+            discard = ui.button(tr("Discard")).clicked();
         });
         if discard {
             self.draft = None;
