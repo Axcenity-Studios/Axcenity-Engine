@@ -35,6 +35,7 @@ mod retarget_panel;
 // Model Studio; they keep their old paths here.
 use axcenity_editor_tools::posing;
 pub(crate) use axcenity_editor_tools::preview;
+use axcenity_locale::tr;
 pub(crate) mod property_editor;
 pub mod store;
 #[cfg(test)]
@@ -995,7 +996,7 @@ impl AnimationStudio {
                 Some((kind, path)) => alone(kind, &path),
                 None => Crumb {
                     kind: None,
-                    text: "Animation".to_owned(),
+                    text: tr("Animation").to_owned(),
                     go: None,
                 },
             }];
@@ -1177,21 +1178,23 @@ impl LibraryKind {
 
     fn label(self) -> &'static str {
         match self {
-            LibraryKind::All => "All",
-            LibraryKind::Clips => "Clips",
-            LibraryKind::StateMachines => "State machines",
-            LibraryKind::Poses => "Poses",
+            LibraryKind::All => tr("All"),
+            LibraryKind::Clips => tr("Clips"),
+            LibraryKind::StateMachines => tr("State machines"),
+            LibraryKind::Poses => tr("Poses"),
         }
     }
 
     fn hover(self) -> &'static str {
         match self {
-            LibraryKind::All => "Every clip, state machine and saved pose",
-            LibraryKind::Clips => "Clips: motion over time, played by an Animation or by a state",
-            LibraryKind::StateMachines => {
-                "State machines: which clip plays when (Idle, Walk, Jump…), by rules"
+            LibraryKind::All => tr("Every clip, state machine and saved pose"),
+            LibraryKind::Clips => {
+                tr("Clips: motion over time, played by an Animation or by a state")
             }
-            LibraryKind::Poses => "Saved poses: one-key clips from the Pose section",
+            LibraryKind::StateMachines => {
+                tr("State machines: which clip plays when (Idle, Walk, Jump…), by rules")
+            }
+            LibraryKind::Poses => tr("Saved poses: one-key clips from the Pose section"),
         }
     }
 
@@ -1222,7 +1225,7 @@ fn picker(
 ) -> Option<Pick> {
     let button = ui
         .button(format!("{} Open {}", icons::FOLDER_OPEN, icons::CARET_DOWN))
-        .on_hover_text("Open a clip or state machine in the project");
+        .on_hover_text(tr("Open a clip or state machine in the project"));
     let mut pick = None;
     egui::Popup::menu(&button)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -1249,9 +1252,9 @@ fn picker(
                 .filter(|path| needle.is_empty() || path.to_lowercase().contains(&needle))
                 .collect();
             if paths.is_empty() {
-                ui.weak("No clips or state machines yet. Animate something, import an animated FBX, or use New.");
+                ui.weak(tr("No clips or state machines yet. Animate something, import an animated FBX, or use New."));
             } else if matches.is_empty() {
-                ui.weak("Nothing matches.");
+                ui.weak(tr("Nothing matches."));
             }
             let groups = picker_rows(&matches, paths);
             let visuals = ui.visuals().clone();
@@ -1326,7 +1329,7 @@ fn picker_row(
         if depth > 0 {
             ui.add_space(12.0 * (depth - 1) as f32);
             ui.weak(icons::ARROW_ELBOW_DOWN_RIGHT)
-                .on_hover_text("A version of the clip above, kept in the folder named after it");
+                .on_hover_text(tr("A version of the clip above, kept in the folder named after it"));
         }
         let row = ui
             .add(egui::Button::selectable(
@@ -1350,8 +1353,8 @@ fn picker_row(
             *pick = Some(Pick::Open(path.clone()));
         }
         if !used.contains(path) {
-            ui.weak("not used").on_hover_text(
-                "Nothing in the scene uses it: no Animator or Animation, and no state machine an Animator plays. ⋯ deletes it.",
+            ui.weak(tr("not used")).on_hover_text(
+                tr("Nothing in the scene uses it: no Animator or Animation, and no state machine an Animator plays. ⋯ deletes it."),
             );
         }
         ui.menu_button(icons::DOTS_THREE, |ui| asset_menu(ui, path, pick));
@@ -1374,7 +1377,7 @@ fn asset_menu(ui: &mut egui::Ui, path: &str, pick: &mut Option<Pick>) {
         && ui
             .button(format!("{} New version under it", icons::COPY))
             .on_hover_text(
-                "A copy to change (trim it, or edit one part), listed under this clip; this one stays as it is",
+                tr("A copy to change (trim it, or edit one part), listed under this clip; this one stays as it is"),
             )
             .clicked()
     {
@@ -1502,36 +1505,38 @@ fn empty_state(
             creates.push(opener::Create::new(
                 AnimKind::Animator.icon(),
                 format!("Animate {name}"),
-                "An Animator, a clip and an Animation playing it, as one undo step",
+                tr("An Animator, a clip and an Animation playing it, as one undo step"),
             ));
             format!(
                 "Animate {name} to give it an Animator and a clip, then move it in the preview \
                  with Record on. Or pick up something below."
             )
         }
-        None => "Pick up a clip, a state machine or an animated object below, or select a \
-                 Part, Model or UI element in the Explorer to animate it."
-            .to_owned(),
+        None => tr(
+            "Pick up a clip, a state machine or an animated object below, or select a \
+                 Part, Model or UI element in the Explorer to animate it.",
+        )
+        .to_owned(),
     };
     creates.push(opener::Create::new(
         AnimKind::Clip.icon(),
-        "New keyed clip…",
-        "Make a clip that keys Parts, Models and UI elements (doors, props, menus)",
+        tr("New keyed clip…"),
+        tr("Make a clip that keys Parts, Models and UI elements (doors, props, menus)"),
     ));
     creates.push(opener::Create::new(
         icons::DOWNLOAD_SIMPLE,
-        "Import…",
-        "Import an animated FBX: its takes become clips",
+        tr("Import…"),
+        tr("Import an animated FBX: its takes become clips"),
     ));
     let screen = opener::Opener {
         id: "animation",
         icon: AnimKind::Animator.icon(),
-        title: "Animation",
+        title: tr("Animation"),
         sentence: &sentence,
         creates: &creates,
         recent: &start.recent,
         found: &start.found,
-        found_title: "In this place and project",
+        found_title: tr("In this place and project"),
         nothing_found: "Nothing is animated yet: no Animators in this place, and no clips or \
                         state machines in the project.",
         editable: true,
@@ -1559,25 +1564,27 @@ fn logic_empty_state(
             "{name} has no state machine yet. A state machine picks which clip plays and \
              when (idle, walk, run). Make one, or open one below."
         ),
-        None => "A state machine picks which clip plays and when (idle, walk, run). Select \
-                 a character to make one, or open one below."
-            .to_owned(),
+        None => tr(
+            "A state machine picks which clip plays and when (idle, walk, run). Select \
+                 a character to make one, or open one below.",
+        )
+        .to_owned(),
     };
     let creates = [opener::Create::new(
         AnimKind::StateMachine.icon(),
-        "New state machine…",
-        "Make a state machine with an Idle state, and give the Animator it",
+        tr("New state machine…"),
+        tr("Make a state machine with an Idle state, and give the Animator it"),
     )];
     let screen = opener::Opener {
         id: "animation logic",
         icon: AnimKind::StateMachine.icon(),
-        title: "Logic",
+        title: tr("Logic"),
         sentence: &sentence,
         creates: &creates,
         recent: &start.recent,
         found: &start.found,
-        found_title: "In this place and project",
-        nothing_found: "No state machines in the project yet.",
+        found_title: tr("In this place and project"),
+        nothing_found: tr("No state machines in the project yet."),
         editable: true,
     };
     Some(match opener::body(ui, &screen)? {

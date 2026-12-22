@@ -10,6 +10,7 @@
 //! which it is: white first for Raised, black first for Sunken.
 
 use axcenity_core::{ClassName, InstanceId, Value};
+use axcenity_locale::tr;
 use axcenity_ui::{BoxShadow, UiState};
 use eframe::egui;
 
@@ -228,15 +229,15 @@ pub(super) fn bevel_editor(
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for (label, choice) in [
-            ("None", None),
-            ("Raised", Some(true)),
-            ("Sunken", Some(false)),
+            (tr("None"), None),
+            (tr("Raised"), Some(true)),
+            (tr("Sunken"), Some(false)),
         ] {
             let on = current.map(|bevel| bevel.raised) == choice;
             let tip = match choice {
-                None => "No bevel",
-                Some(true) => "Lit on the side the light comes from, as if it stands out",
-                Some(false) => "Shaded on the side the light comes from, as if it's pressed in",
+                None => tr("No bevel"),
+                Some(true) => tr("Lit on the side the light comes from, as if it stands out"),
+                Some(false) => tr("Shaded on the side the light comes from, as if it's pressed in"),
             };
             if ui.selectable_label(on, label).on_hover_text(tip).clicked() && !on {
                 let bevel = choice.map(|raised| Bevel {
@@ -252,9 +253,9 @@ pub(super) fn bevel_editor(
         let mut tuned = None;
         responsive::form(ui, ("ui designer bevel", id), |ui| {
             for (label, value, range, speed, suffix) in [
-                ("Depth", &mut bevel.depth, 0.5..=24.0, 0.1, " px"),
-                ("Softness", &mut bevel.softness, 0.0..=32.0, 0.1, " px"),
-                ("Light", &mut bevel.angle, 0.0..=359.0, 1.0, "°"),
+                (tr("Depth"), &mut bevel.depth, 0.5..=24.0, 0.1, " px"),
+                (tr("Softness"), &mut bevel.softness, 0.0..=32.0, 0.1, " px"),
+                (tr("Light"), &mut bevel.angle, 0.0..=359.0, 1.0, "°"),
             ] {
                 ui.label(label);
                 let response = ui.add(
@@ -279,7 +280,8 @@ pub(super) fn bevel_editor(
         {
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new("Pressed shows it the other way out (#Id:active).").weak(),
+                    egui::RichText::new(tr("Pressed shows it the other way out (#Id:active)."))
+                        .weak(),
                 )
                 .wrap(),
             );

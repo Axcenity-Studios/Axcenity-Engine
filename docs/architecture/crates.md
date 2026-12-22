@@ -5,7 +5,7 @@ Which crate owns what, and what it may depend on. Read this before adding a crat
 | Crate | Owns | May depend on |
 |---|---|---|
 | `core` | Instance tree, arena, properties, events, services | `bench` (std-only timing, re-exported as `core::bench`); nothing else engine-internal |
-| `assets` | the asset system: loading glTF/FBX models (with FBX skeletons, skin weights and takes, and levels of detail simplified by `meshopt`), posing them, reading project files (`Assets`) and importing models | nothing engine-internal; plain data out |
+| `assets` | the asset system: loading glTF/FBX models (with FBX skeletons, skin weights and takes, and levels of detail simplified by `meshopt`), posing them, reading project files (`Assets`) and importing models | `render-types` only (plain data: the cluster mesh of virtualized geometry); plain data out |
 | `cook` | cooking textures ahead of time (roadmap L2): mip levels BC7-encoded with `intel_tex_2` into `.axcenity/imported/textures/` ([../rendering/textures.md](../rendering/textures.md)); editor only, never in the player | `assets` |
 | `convert` | converting model formats the engine doesn't read to `.glb` on import (P7.2, ADR-0027): USD (`.usd`, `.usda`, `.usdc`, `.usdz`) with `openusd`, composed, with units, up axis and UsdPreviewSurface materials; editor only | nothing engine-internal (`assets` only in tests) |
 | `anim` | animation: clip and animator controller files, state machines and blending, and `Animators`, which plays every Animator and poses its MeshPart | `assets`, `core` |

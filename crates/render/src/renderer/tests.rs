@@ -78,6 +78,7 @@ mod terrain_colour;
 mod texture_budget;
 mod ui;
 mod upscaling;
+mod virtual_geometry;
 mod water;
 mod water_sea;
 mod weather;
@@ -263,6 +264,7 @@ fn batch(mesh: MeshKey, transparent: bool, instances: Range<u32>) -> Batch {
         outline: false,
         part: crate::DrawnPart::Items,
         instances,
+        virtual_draws: None,
     }
 }
 

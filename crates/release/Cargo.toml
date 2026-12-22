@@ -8,6 +8,8 @@ authors.workspace = true
 
 [dependencies]
 minisign-verify.workspace = true
+# Taking user names, emails and addresses out of a crash report (`crash::scrub`).
+regex.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true

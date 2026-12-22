@@ -37,9 +37,16 @@ memory-stats.workspace = true
 png.workspace = true
 pollster.workspace = true
 serde_json.workspace = true
+# Sending a crash report a test game's player agreed to send (`crash_reports.rs`).
+ureq.workspace = true
 winit.workspace = true
 profiling.workspace = true
 axcenity-workspace-hack.workspace = true
+
+# Asking the player before a crash report is sent (`crash_reports.rs`); no
+# dialog on Android and iOS yet.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+rfd.workspace = true
 
 [dev-dependencies]
 # Tests apply character descriptions and capture them (character_capture.rs).

@@ -13,6 +13,7 @@
 //! as a `Bone` edit. It's drawn posed as Play poses it, with the parts
 //! inside it following (`stage.rs`).
 
+use axcenity_locale::tr;
 use std::sync::Arc;
 
 use axcenity_anim::{
@@ -944,7 +945,9 @@ impl ObjectPreview {
         let local = self.axes == MoveAxes::Local;
         if ui
             .selectable_label(local, if local { "Local" } else { "World" })
-            .on_hover_text("Switch between world axes and the object's / pivot's own axes.")
+            .on_hover_text(tr(
+                "Switch between world axes and the object's / pivot's own axes.",
+            ))
             .clicked()
         {
             self.axes = if local {
@@ -963,13 +966,13 @@ impl ObjectPreview {
         if ui
             .add_enabled(
                 target.is_some(),
-                egui::Button::new(theme::with_icon(icons::CROSSHAIR_SIMPLE, "Pivot"))
+                egui::Button::new(theme::with_icon(icons::CROSSHAIR_SIMPLE, tr("Pivot")))
                     .selected(self.edit_pivot),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Edit Pivot: move or rotate the selected object's pivot point and angle without \
                  moving the object or adding keyframes.",
-            )
+            ))
             .clicked()
         {
             self.edit_pivot = !self.edit_pivot;
@@ -978,9 +981,12 @@ impl ObjectPreview {
             && ui
                 .add_enabled(
                     has_custom,
-                    egui::Button::new(theme::with_icon(icons::ARROW_COUNTER_CLOCKWISE, "Reset")),
+                    egui::Button::new(theme::with_icon(
+                        icons::ARROW_COUNTER_CLOCKWISE,
+                        tr("Reset"),
+                    )),
                 )
-                .on_hover_text("Reset the selected object's pivot back to its center.")
+                .on_hover_text(tr("Reset the selected object's pivot back to its center."))
                 .clicked()
         {
             self.apply_pivot_offset(id, CFrame::IDENTITY);
@@ -1003,10 +1009,10 @@ impl ObjectPreview {
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let message = match (render_state, self.root) {
-            (None, _) => Some("The preview needs the wgpu renderer."),
-            (_, None) => {
-                Some("Select a Part, Model or Screen in the Explorer to animate a copy of it here.")
-            }
+            (None, _) => Some(tr("The preview needs the wgpu renderer.")),
+            (_, None) => Some(tr(
+                "Select a Part, Model or Screen in the Explorer to animate a copy of it here.",
+            )),
             _ => None,
         };
         let (Some(render_state), None) = (render_state, message) else {
@@ -1246,9 +1252,11 @@ impl ObjectPreview {
                 &painter,
                 rect,
                 if self.skeleton.is_some() {
-                    "Click a bone or part to select it · drag to orbit · right-drag to pan · F to frame"
+                    tr(
+                        "Click a bone or part to select it · drag to orbit · right-drag to pan · F to frame",
+                    )
                 } else {
-                    "Click to select · drag to orbit · right-drag to pan · scroll to zoom"
+                    tr("Click to select · drag to orbit · right-drag to pan · scroll to zoom")
                 },
             );
         }
@@ -1354,7 +1362,7 @@ impl ObjectPreview {
             hint(
                 &painter,
                 rect,
-                "Click an element to select it · drag it or its handles",
+                tr("Click an element to select it · drag it or its handles"),
             );
         }
         event

@@ -309,6 +309,25 @@ pub struct Manifest {
     /// Whether the built game is played in a VR headset (VR play, VR8).
     #[serde(default)]
     pub vr: VrSupport,
+    /// Where the game sends a crash report its player agreed to send (a
+    /// testing feature: axcenity.com hands out keys to test games only).
+    /// Without it, the game never asks and never sends.
+    #[serde(default)]
+    pub crash_reports: Option<CrashReports>,
+}
+
+/// `crash_reports` in the manifest: a test game's report address and key,
+/// from axcenity.com's Crash reports page (superusers only). There is no
+/// editor setting for it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CrashReports {
+    /// `https://axcenity.com/api/v1/crash-reports/`; only `https://`, or
+    /// `http://` to this computer for a test server.
+    pub url: String,
+    /// The game's sending key (`axcr_…`). It only lets a game send
+    /// reports, so it can ship inside the game.
+    pub key: String,
 }
 
 /// `vr` in the manifest: how a built game goes about a VR headset as it
@@ -803,6 +822,7 @@ pub(crate) fn load_project_with(
                 multiplayer: Multiplayer::default(),
                 steam: None,
                 vr: VrSupport::Off,
+                crash_reports: None,
             }
         }
     };

@@ -311,6 +311,15 @@ impl GameAudio {
         self.monitor = monitor;
     }
 
+    /// Silences everything at once (a phone app sent to the background),
+    /// until the next update after `false`, which brings back the world's
+    /// master volume. Nothing stops or starts.
+    pub fn set_silenced(&mut self, silenced: bool) {
+        if let Some(engine) = &mut self.engine {
+            engine.set_silenced(silenced);
+        }
+    }
+
     /// The peak levels since the last call (all 0 before the output opens).
     pub fn take_levels(&mut self) -> Levels {
         self.engine
@@ -649,6 +658,8 @@ pub struct AudioEngine<B: Backend = DefaultBackend> {
     groups: Vec<Group>,
     master_level: Arc<Level>,
     master_volume: f64,
+    /// [`Self::set_silenced`]: everything at no volume.
+    silenced: bool,
     zone: ZoneMix,
     monitor: Monitor,
     /// The walls in front of each spatial Sound ([`GameAudio::set_walls`]).
@@ -755,6 +766,7 @@ where
             groups: Vec::new(),
             master_level,
             master_volume: 1.0,
+            silenced: false,
             zone: ZoneMix {
                 zone: None,
                 reverb: Reverb::preset("Room"),
@@ -821,6 +833,19 @@ where
             used.add(std::mem::size_of_val(&*data.frames));
         }
         used
+    }
+
+    /// See [`GameAudio::set_silenced`]: the main track at no volume until
+    /// it's `false` again, then at the world's master volume from the next
+    /// update ([`Self::sync_mix`]).
+    pub fn set_silenced(&mut self, silenced: bool) {
+        self.silenced = silenced;
+        if silenced {
+            self.manager
+                .main_track()
+                .set_volume(Decibels::SILENCE, Tween::default());
+            self.master_volume = 0.0;
+        }
     }
 
     /// How many sounds are playing now: `Playing` and not yet at their end.
@@ -1137,7 +1162,11 @@ where
     /// their effects changed shape, else sets their volumes and effects.
     fn sync_mix(&mut self, world: &World) {
         let tween = Tween::default();
-        let master = world.master_volume();
+        let master = if self.silenced {
+            0.0
+        } else {
+            world.master_volume()
+        };
         if master != self.master_volume {
             self.manager
                 .main_track()

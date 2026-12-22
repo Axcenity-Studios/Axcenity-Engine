@@ -8,6 +8,8 @@
 //! `Size` an imported MeshPart starts with.
 
 mod cards;
+mod cluster_cache;
+pub mod clusters;
 mod collision;
 pub(crate) mod cooked_model;
 mod fbx;
@@ -55,6 +57,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, Weak};
 
+use axcenity_render_types::clusters::ClusterMesh;
 use glam::{Mat3, Mat4, Vec3};
 use gltf::image::Format;
 use gltf::mesh::Mode;
@@ -208,6 +211,8 @@ impl Model {
                     weights: primitive.weights.clone(),
                     morphs: primitive.morphs.clone(),
                     lods: Vec::new(),
+                    // The same triangles, so the same clusters.
+                    clusters: primitive.clusters.clone(),
                     level: primitive.level,
                 }
             })
@@ -306,6 +311,10 @@ pub struct Primitive {
     /// `_LOD2` objects, or simplified when the model was loaded (see
     /// [`lod`]). Their own `lods` are empty.
     pub lods: Vec<Primitive>,
+    /// The primitive cut into clusters at every level of detail
+    /// (virtualized geometry, [`clusters`]), for a big solid one: over
+    /// these same corners, so it's dropped wherever the triangles change.
+    pub clusters: Option<Arc<ClusterMesh>>,
     /// While reading: 0 for the full model, or which simpler copy this is.
     level: u8,
 }
@@ -389,6 +398,7 @@ impl Primitive {
             weights: Vec::new(),
             morphs: Vec::new(),
             lods: Vec::new(),
+            clusters: None,
             level: 0,
         }
     }
@@ -416,6 +426,7 @@ impl Primitive {
             weights: self.weights.clone(),
             morphs: self.morphs.clone(),
             lods: self.lods.iter().map(Primitive::shared).collect(),
+            clusters: self.clusters.clone(),
             level: self.level,
         }
     }
@@ -2234,6 +2245,7 @@ impl Reader<'_> {
                 weights,
                 morphs,
                 lods: Vec::new(),
+                clusters: None,
                 level: self.level,
             });
         }
@@ -2908,6 +2920,9 @@ fn fit_with(
                 None => primitives,
             };
             vertex_order::order(&mut primitives);
+            if let Some(in_project) = simplify {
+                clusters::attach(&mut primitives, in_project);
+            }
             primitives
         },
         hull_points,

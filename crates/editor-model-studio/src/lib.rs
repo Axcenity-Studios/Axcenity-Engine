@@ -56,6 +56,7 @@ pub mod uv_editor;
 mod validation;
 mod view;
 
+use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 pub use bake::BakeState;
 pub use collision::{COLLISION_HEADER, CollisionShape};
 pub use materials::{MaterialDropTarget, MaterialState};
@@ -107,18 +108,24 @@ pub enum Mode {
 
 /// What each of the toolbar's modes is for, in the switch's order.
 const MODE_TIPS: [&str; 5] = [
-    "Object: pick, move, turn and scale whole objects (Tab goes to Edit)",
-    "Edit: change the active object's shape, its vertices, edges and faces (Tab)",
-    "Paint: paint colour and surface maps onto the active object",
-    "Sculpt: push, pull and smooth the surface like clay",
-    "Rig: give the model bones so it can be animated, paint how much each bone moves, and test a pose",
+    tr_key("Object: pick, move, turn and scale whole objects (Tab goes to Edit)"),
+    tr_key("Edit: change the active object's shape, its vertices, edges and faces (Tab)"),
+    tr_key("Paint: paint colour and surface maps onto the active object"),
+    tr_key("Sculpt: push, pull and smooth the surface like clay"),
+    tr_key(
+        "Rig: give the model bones so it can be animated, paint how much each bone moves, and test a pose",
+    ),
 ];
 
 /// What each of Rig's steps is for.
 const RIG_TIPS: [&str; 3] = [
-    "Step 1, Skeleton: add and place bones (Add Humanoid fits a ready-made skeleton)",
-    "Step 2, Weights: give the mesh weights (Automatic Weights), then paint how strongly each bone moves each part of it",
-    "Step 3, Test Pose: turn bones to see how the mesh bends. Nothing here is saved: animate in the Animation tab",
+    tr_key("Step 1, Skeleton: add and place bones (Add Humanoid fits a ready-made skeleton)"),
+    tr_key(
+        "Step 2, Weights: give the mesh weights (Automatic Weights), then paint how strongly each bone moves each part of it",
+    ),
+    tr_key(
+        "Step 3, Test Pose: turn bones to see how the mesh bends. Nothing here is saved: animate in the Animation tab",
+    ),
 ];
 
 /// What the tab asks the app to do.
@@ -356,14 +363,17 @@ impl StudioDoc {
                 .collect(),
         };
         if targets.is_empty() {
-            return Err("Pick something to run it on".to_owned());
+            return Err(tr("Pick something to run it on").to_owned());
         }
         let shading = matches!(
             op,
             MeshOp::ShadeSmooth | MeshOp::ShadeFlat | MeshOp::AutoSmooth { .. }
         );
         if self.mode != Mode::Edit && !shading {
-            return Err(format!("{} works in Edit mode (Tab)", op.label()));
+            return Err(tr_args(
+                "{operation} works in Edit mode (Tab)",
+                &[("operation", &op.label())],
+            ));
         }
         let before = self.snapshot();
         self.perform(&op, &before, &targets)?;
@@ -380,7 +390,7 @@ impl StudioDoc {
     /// it ran: no new undo step. On an error the last result stays.
     pub fn adjust(&mut self, op: MeshOp) -> Result<(), String> {
         let Some(last) = self.last_op.take() else {
-            return Err("No operation to adjust".to_owned());
+            return Err(tr("No operation to adjust").to_owned());
         };
         let result = self.perform(&op, &last.before, &last.targets);
         self.last_op = Some(LastOp {
@@ -497,11 +507,11 @@ impl StudioDoc {
         match mode {
             Mode::Object | Mode::Armature => None,
             Mode::Edit | Mode::Paint | Mode::Sculpt | Mode::Weights if self.mesh().is_none() => {
-                Some("Pick an object with a mesh first (a group has none).")
+                Some(tr("Pick an object with a mesh first (a group has none)."))
             }
-            Mode::Weights | Mode::Pose if !bones => {
-                Some("Add bones first: in Bones, click Add Humanoid or Add Bone.")
-            }
+            Mode::Weights | Mode::Pose if !bones => Some(tr(
+                "Add bones first: in Bones, click Add Humanoid or Add Bone.",
+            )),
             _ => None,
         }
     }
@@ -820,9 +830,9 @@ impl InspectorTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            InspectorTab::ObjectPhysics => "Object / Physics",
-            InspectorTab::MaterialsLods => "Materials / LODs",
-            InspectorTab::RiggingWeights => "Rigging / Weights",
+            InspectorTab::ObjectPhysics => tr("Object / Physics"),
+            InspectorTab::MaterialsLods => tr("Materials / LODs"),
+            InspectorTab::RiggingWeights => tr("Rigging / Weights"),
         }
     }
 
@@ -1161,7 +1171,7 @@ impl ModelStudio {
             for tab in InspectorTab::ALL {
                 let undocked = self.undocked_tabs.contains(&tab);
                 let tip = if undocked {
-                    format!("{} (undocked — click to dock back)", tab.label())
+                    tr_args("{tab} (undocked — click to dock back)", &[("tab", &tab.label())])
                 } else {
                     tab.label().to_owned()
                 };
@@ -1184,9 +1194,9 @@ impl ModelStudio {
                     ui,
                     icons::ARROW_SQUARE_OUT,
                     if is_undocked {
-                        "Dock this inspector tab back into the side panel"
+                        tr("Dock this inspector tab back into the side panel")
                     } else {
-                        "Undock this inspector tab into a floating window (multi-monitor friendly)"
+                        tr("Undock this inspector tab into a floating window (multi-monitor friendly)")
                     },
                     is_undocked,
                 )
@@ -1206,11 +1216,11 @@ impl ModelStudio {
             .id_salt(("studio side", active_tab))
             .show(ui, |ui| {
                 if self.undocked_tabs.contains(&active_tab) {
-                    ui.weak(format!(
-                        "{} is open in a floating window.",
-                        active_tab.label()
+                    ui.weak(tr_args(
+                        "{tab} is open in a floating window.",
+                        &[("tab", &active_tab.label())],
                     ));
-                    if ui.button("Dock back here").clicked() {
+                    if ui.button(tr("Dock back here")).clicked() {
                         self.undocked_tabs.remove(&active_tab);
                     }
                 } else {
@@ -1315,12 +1325,15 @@ impl ModelStudio {
         let path = doc.path.clone();
         responsive::toolbar(ui, |ui| {
             let text = if unsaved {
-                format!(
-                    "{} was changed outside the editor. Load it again, losing your edits here?",
-                    doc.name()
+                tr_args(
+                    "{model} was changed outside the editor. Load it again, losing your edits here?",
+                    &[("model", &doc.name())],
                 )
             } else {
-                format!("{} was changed outside the editor.", doc.name())
+                tr_args(
+                    "{model} was changed outside the editor.",
+                    &[("model", &doc.name())],
+                )
             };
             ui.colored_label(palette.warning, text);
             let role = if unsaved { Role::Danger } else { Role::Primary };
@@ -1330,7 +1343,7 @@ impl ModelStudio {
                     widgets::button(
                         role,
                         Some(icons::ARROW_CLOCKWISE),
-                        "Load it again",
+                        tr("Load it again"),
                         &palette,
                     ),
                 )
@@ -1339,7 +1352,11 @@ impl ModelStudio {
                 actions.push(StudioAction::Reload(path.clone()));
                 self.changed_on_disk = false;
             }
-            let keep = if unsaved { "Keep my edits" } else { "Not now" };
+            let keep = if unsaved {
+                tr("Keep my edits")
+            } else {
+                tr("Not now")
+            };
             if ui.button(keep).clicked() {
                 self.changed_on_disk = false;
             }
@@ -1357,23 +1374,23 @@ impl ModelStudio {
         responsive::toolbar(ui, |ui| {
             ui.colored_label(
                 palette.warning,
-                format!(
-                    "{current} has unsaved changes. Open {} anyway?",
-                    pending.name()
+                tr_args(
+                    "{current} has unsaved changes. Open {other} anyway?",
+                    &[("current", &current), ("other", &pending.name())],
                 ),
             );
             if ui
                 .add(widgets::button(
                     Role::Danger,
                     None,
-                    "Discard and open",
+                    tr("Discard and open"),
                     &palette,
                 ))
                 .clicked()
             {
                 answer = Some(true);
             }
-            if ui.button("Keep editing").clicked() {
+            if ui.button(tr("Keep editing")).clicked() {
                 answer = Some(false);
             }
         });
@@ -1397,7 +1414,7 @@ impl ModelStudio {
         let palette = theme::palette(ui.ctx());
         responsive::toolbar(ui, |ui| {
             ui.add_enabled_ui(editable, |ui| {
-                axcenity_editor_kit::widgets::menu_button(ui, Some(icons::PLUS), "New", |ui| {
+                axcenity_editor_kit::widgets::menu_button(ui, Some(icons::PLUS), tr("New"), |ui| {
                     if self.new_menu(ui) {
                         let doc = StudioDoc::new(
                             String::new(),
@@ -1411,10 +1428,10 @@ impl ModelStudio {
                 axcenity_editor_kit::widgets::menu_button(
                     ui,
                     Some(icons::FOLDER_OPEN),
-                    "Open",
+                    tr("Open"),
                     |ui| {
                         if models.is_empty() {
-                            ui.weak("The project has no models yet.");
+                            ui.weak(tr("The project has no models yet."));
                         }
                         egui::ScrollArea::vertical()
                             .max_height(320.0)
@@ -1432,15 +1449,19 @@ impl ModelStudio {
             let Some(doc) = &mut self.doc else {
                 return;
             };
-            let label = if doc.unsaved() { "Save*" } else { "Save" };
+            let label = if doc.unsaved() {
+                tr("Save*")
+            } else {
+                tr("Save")
+            };
             if ui
                 .add_enabled(
                     editable,
                     widgets::button(Role::Primary, Some(icons::FLOPPY_DISK), label, &palette),
                 )
-                .on_hover_text(format!(
-                    "Write {} as a .glb. MeshParts using it reload.",
-                    save_name(doc)
+                .on_hover_text(tr_args(
+                    "Write {file} as a .glb. MeshParts using it reload.",
+                    &[("file", &save_name(doc))],
                 ))
                 .clicked()
             {
@@ -1452,14 +1473,14 @@ impl ModelStudio {
                     widgets::button(
                         Role::Secondary,
                         Some(icons::ARROW_SQUARE_OUT),
-                        "Edit in Blender",
+                        tr("Edit in Blender"),
                         &palette,
                     ),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Save, then open the .glb in Blender. Saving there (Ctrl+S) sends it \
                      back, and this tab offers to load it again.",
-                )
+                ))
                 .clicked()
             {
                 actions.push(StudioAction::EditInBlender);
@@ -1477,13 +1498,13 @@ impl ModelStudio {
                 ui,
                 &mut picked,
                 &[
-                    (Mode::Object, Some(icons::CUBE), "Object"),
-                    (Mode::Edit, Some(icons::POLYGON), "Edit"),
-                    (Mode::Paint, Some(icons::PAINT_BRUSH), "Paint"),
-                    (Mode::Sculpt, Some(icons::HAND_GRABBING), "Sculpt"),
-                    (Mode::Armature, Some(icons::BONE), "Rig"),
+                    (Mode::Object, Some(icons::CUBE), tr("Object")),
+                    (Mode::Edit, Some(icons::POLYGON), tr("Edit")),
+                    (Mode::Paint, Some(icons::PAINT_BRUSH), tr("Paint")),
+                    (Mode::Sculpt, Some(icons::HAND_GRABBING), tr("Sculpt")),
+                    (Mode::Armature, Some(icons::BONE), tr("Rig")),
                 ],
-                &MODE_TIPS,
+                &MODE_TIPS.map(tr),
             );
             if changed {
                 self.mode_note = doc.refuses(picked).map(|why| (doc.mode, why));
@@ -1497,11 +1518,15 @@ impl ModelStudio {
                     ui,
                     &mut step,
                     &[
-                        (Mode::Armature, Some(icons::BONE), "1 Skeleton"),
-                        (Mode::Weights, Some(icons::DROP_HALF), "2 Weights"),
-                        (Mode::Pose, Some(icons::PERSON_SIMPLE_RUN), "3 Test Pose"),
+                        (Mode::Armature, Some(icons::BONE), tr("1 Skeleton")),
+                        (Mode::Weights, Some(icons::DROP_HALF), tr("2 Weights")),
+                        (
+                            Mode::Pose,
+                            Some(icons::PERSON_SIMPLE_RUN),
+                            tr("3 Test Pose"),
+                        ),
                     ],
-                    &RIG_TIPS,
+                    &RIG_TIPS.map(tr),
                 );
                 if changed {
                     self.mode_note = doc.refuses(step).map(|why| (doc.mode, why));
@@ -1514,9 +1539,13 @@ impl ModelStudio {
                     ui,
                     &mut select,
                     &[
-                        (SelectMode::Vertex, Some(icons::DOT_OUTLINE), "Vertex"),
-                        (SelectMode::Edge, Some(icons::LINE_SEGMENT), "Edge"),
-                        (SelectMode::Face, Some(icons::SELECTION), "Face"),
+                        (SelectMode::Vertex, Some(icons::DOT_OUTLINE), tr("Vertex")),
+                        (SelectMode::Edge, Some(icons::LINE_SEGMENT), tr("Edge")),
+                        (
+                            SelectMode::Face,
+                            Some(icons::SELECTION),
+                            tr_ctx("mesh", "Face"),
+                        ),
                     ],
                 ) {
                     doc.set_select_mode(select);
@@ -1536,10 +1565,18 @@ impl ModelStudio {
             if modeling {
                 ui.separator();
                 for (tool, icon, name) in [
-                    (Tool::Select, icons::CURSOR, "Select (no handles)"),
-                    (Tool::Move, icons::ARROWS_OUT_CARDINAL, "Move handles (G)"),
-                    (Tool::Rotate, icons::ARROWS_CLOCKWISE, "Rotate handles (R)"),
-                    (Tool::Scale, icons::ARROWS_OUT, "Scale handles (S)"),
+                    (Tool::Select, icons::CURSOR, tr("Select (no handles)")),
+                    (
+                        Tool::Move,
+                        icons::ARROWS_OUT_CARDINAL,
+                        tr("Move handles (G)"),
+                    ),
+                    (
+                        Tool::Rotate,
+                        icons::ARROWS_CLOCKWISE,
+                        tr("Rotate handles (R)"),
+                    ),
+                    (Tool::Scale, icons::ARROWS_OUT, tr("Scale handles (S)")),
                 ] {
                     if widgets::icon_button(ui, icon, name, self.tool == tool).clicked() {
                         self.tool = tool;
@@ -1549,7 +1586,7 @@ impl ModelStudio {
                 if widgets::icon_button(
                     ui,
                     icons::GLOBE,
-                    "Local axes: the selection's own (the picked faces' normal is Y)",
+                    tr("Local axes: the selection's own (the picked faces' normal is Y)"),
                     local,
                 )
                 .clicked()
@@ -1564,7 +1601,7 @@ impl ModelStudio {
                 if widgets::icon_button(
                     ui,
                     icons::ARROW_UP_RIGHT,
-                    "Show normals",
+                    tr("Show normals"),
                     self.show_normals,
                 )
                 .clicked()
@@ -1574,7 +1611,7 @@ impl ModelStudio {
                 if widgets::icon_button(
                     ui,
                     icons::EYE,
-                    "X-Ray / Select Through (Alt+Z): draw and pick occluded back-faces",
+                    tr("X-Ray / Select Through (Alt+Z): draw and pick occluded back-faces"),
                     self.xray,
                 )
                 .clicked()
@@ -1584,7 +1621,7 @@ impl ModelStudio {
                 if widgets::icon_button(
                     ui,
                     icons::SHIELD,
-                    "Show Collisions: toggle green wireframe collision hulls",
+                    tr("Show Collisions: toggle green wireframe collision hulls"),
                     doc.show_collision,
                 )
                 .clicked()
@@ -1595,20 +1632,20 @@ impl ModelStudio {
             ui.separator();
             let undo = doc
                 .undo_label()
-                .map(|label| format!("Undo {label} (Ctrl+Z)"));
+                .map(|label| tr_args("Undo {label} (Ctrl+Z)", &[("label", &label)]));
             if ui
                 .add_enabled(undo.is_some(), egui::Button::new(icons::ARROW_U_UP_LEFT))
-                .on_hover_text(undo.unwrap_or_else(|| "Nothing to undo".to_owned()))
+                .on_hover_text(undo.unwrap_or_else(|| tr("Nothing to undo").to_owned()))
                 .clicked()
             {
                 doc.undo();
             }
             let redo = doc
                 .redo_label()
-                .map(|label| format!("Redo {label} (Ctrl+Y)"));
+                .map(|label| tr_args("Redo {label} (Ctrl+Y)", &[("label", &label)]));
             if ui
                 .add_enabled(redo.is_some(), egui::Button::new(icons::ARROW_U_UP_RIGHT))
-                .on_hover_text(redo.unwrap_or_else(|| "Nothing to redo".to_owned()))
+                .on_hover_text(redo.unwrap_or_else(|| tr("Nothing to redo").to_owned()))
                 .clicked()
             {
                 doc.redo();
@@ -1630,7 +1667,7 @@ impl ModelStudio {
                 && widgets::icon_button(
                     ui,
                     icons::SQUARES_FOUR,
-                    "UV editor: the active object's uvs beside the view",
+                    tr("UV editor: the active object's uvs beside the view"),
                     self.uv.open,
                 )
                 .clicked()
@@ -1668,8 +1705,8 @@ impl ModelStudio {
         }
         let (height, thickness, segments, rings, subdivisions) = shape.uses();
         let width_name = match shape {
-            PrimitiveShape::Cube | PrimitiveShape::Plane => "Size",
-            _ => "Width",
+            PrimitiveShape::Cube | PrimitiveShape::Plane => tr("Size"),
+            _ => tr("Width"),
         };
         egui::Grid::new("studio new sizes")
             .num_columns(2)
@@ -1684,33 +1721,33 @@ impl ModelStudio {
                         egui::DragValue::new(&mut settings.size)
                             .speed(0.05)
                             .range(0.01..=1000.0)
-                            .suffix(" units"),
+                            .suffix(tr(" units")),
                     );
                 });
                 if height {
-                    row(ui, "Height", &mut |ui| {
+                    row(ui, tr("Height"), &mut |ui| {
                         ui.add(
                             egui::DragValue::new(&mut settings.height)
                                 .speed(0.05)
                                 .range(0.01..=1000.0)
-                                .suffix(" units"),
+                                .suffix(tr(" units")),
                         );
                     });
                 }
                 if thickness {
-                    row(ui, "Thickness", &mut |ui| {
+                    row(ui, tr("Thickness"), &mut |ui| {
                         ui.add(
                             egui::DragValue::new(&mut settings.thickness)
                                 .speed(0.02)
                                 .range(0.01..=1000.0)
-                                .suffix(" units"),
+                                .suffix(tr(" units")),
                         );
                     });
                 }
                 if segments {
                     let name = match shape {
-                        PrimitiveShape::Cube | PrimitiveShape::Plane => "Cuts",
-                        _ => "Segments",
+                        PrimitiveShape::Cube | PrimitiveShape::Plane => tr("Cuts"),
+                        _ => tr("Segments"),
                     };
                     row(ui, name, &mut |ui| {
                         ui.add(egui::DragValue::new(&mut settings.segments).range(1..=256));
@@ -1718,16 +1755,16 @@ impl ModelStudio {
                 }
                 if rings {
                     let name = match shape {
-                        PrimitiveShape::Torus => "Ring steps",
-                        PrimitiveShape::UvSphere => "Rings",
-                        _ => "Height cuts",
+                        PrimitiveShape::Torus => tr("Ring steps"),
+                        PrimitiveShape::UvSphere => tr("Rings"),
+                        _ => tr("Height cuts"),
                     };
                     row(ui, name, &mut |ui| {
                         ui.add(egui::DragValue::new(&mut settings.rings).range(1..=256));
                     });
                 }
                 if subdivisions {
-                    row(ui, "Subdivisions", &mut |ui| {
+                    row(ui, tr("Subdivisions"), &mut |ui| {
                         ui.add(egui::DragValue::new(&mut settings.subdivisions).range(0..=5));
                     });
                 }
@@ -1736,7 +1773,7 @@ impl ModelStudio {
         ui.add(widgets::button(
             Role::Primary,
             Some(icons::PLUS),
-            &format!("Create {}", shape.label()),
+            &tr_args("Create {shape}", &[("shape", &shape.label())]),
             &palette,
         ))
         .clicked()
@@ -1751,7 +1788,7 @@ impl ModelStudio {
         let Some(doc) = &mut self.doc else {
             return;
         };
-        widgets::section_label(ui, "Objects");
+        widgets::section_label(ui, tr("Objects"));
         let palette = theme::palette(ui.ctx());
         let collision_color = egui::Color32::from_rgb(64, 217, 102);
         let mut clicked = None;
@@ -1802,12 +1839,12 @@ impl ModelStudio {
                 };
                 let mut response = ui.selectable_label(doc.objects.contains(&index), label);
                 if is_lod {
-                    response =
-                        response.on_hover_text("A far-away copy: games draw it, this view doesn't");
+                    response = response
+                        .on_hover_text(tr("A far-away copy: games draw it, this view doesn't"));
                 } else if is_col {
-                    response = response.on_hover_text(
+                    response = response.on_hover_text(tr(
                         "A collision piece: games collide with it and don't draw it",
-                    );
+                    ));
                 }
                 if response.clicked() && has_mesh {
                     clicked = Some((index, ui.input(|i| i.modifiers.shift)));
@@ -1822,21 +1859,26 @@ impl ModelStudio {
                                 collision_color
                             }),
                             |ui| {
-                                ui.label(egui::RichText::new("Auto-Generate Collision").strong());
-                                if ui.button("Convex Hull").clicked() {
+                                ui.label(
+                                    egui::RichText::new(tr("Auto-Generate Collision")).strong(),
+                                );
+                                if ui.button(tr("Convex Hull")).clicked() {
                                     gen_col = Some((index, CollisionShape::Hull));
                                     ui.close();
                                 }
-                                if ui.button("Box").clicked() {
+                                if ui.button(tr("Box")).clicked() {
                                     gen_col = Some((index, CollisionShape::Box));
                                     ui.close();
                                 }
-                                if ui.button("Capsule").clicked() {
+                                if ui.button(tr("Capsule")).clicked() {
                                     gen_col = Some((index, CollisionShape::Capsule));
                                     ui.close();
                                 }
                                 if ui
-                                    .button(format!("Convex Pieces (≤{})", doc.collision_pieces))
+                                    .button(tr_args(
+                                        "Convex Pieces (≤{max})",
+                                        &[("max", &doc.collision_pieces)],
+                                    ))
                                     .clicked()
                                 {
                                     gen_col =
@@ -1845,7 +1887,7 @@ impl ModelStudio {
                                 }
                                 if !pieces.is_empty() {
                                     ui.separator();
-                                    if ui.button("Remove Collision").clicked() {
+                                    if ui.button(tr("Remove Collision")).clicked() {
                                         remove_col = Some(index);
                                         ui.close();
                                     }
@@ -1853,7 +1895,7 @@ impl ModelStudio {
                             },
                         )
                         .response
-                        .on_hover_text("Auto-Generate Box / Convex Hull / Capsule collision");
+                        .on_hover_text(tr("Auto-Generate Box / Convex Hull / Capsule collision"));
                     });
                 }
             });
@@ -1890,7 +1932,7 @@ impl ModelStudio {
                                 egui::RichText::new(format!("{mat_name} ({faces})")).small(),
                             )
                             .on_hover_text(
-                                "Material slot: click to select, or drop a material asset here to replace all faces using it",
+                                tr("Material slot: click to select, or drop a material asset here to replace all faces using it"),
                             );
                         if resp.clicked() {
                             picked_slot = Some((index, slot));
@@ -1936,9 +1978,9 @@ impl ModelStudio {
                             doc.objects.contains(&piece_idx),
                             egui::RichText::new(text).color(collision_color),
                         )
-                        .on_hover_text(
+                        .on_hover_text(tr(
                             "Collision hull parented to this mesh (green wireframe in viewport)",
-                        );
+                        ));
                     if response.clicked() {
                         clicked = Some((piece_idx, ui.input(|i| i.modifiers.shift)));
                     }

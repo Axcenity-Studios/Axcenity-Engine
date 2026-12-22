@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 
 impl TerrainStudio {
     /// Size, strength and falloff, then the rest folded away. `extra` adds
@@ -9,9 +10,9 @@ impl TerrainStudio {
         extra: Option<&mut dyn FnMut(&mut egui::Ui)>,
     ) {
         let brush = &mut self.brush;
-        section(ui, "Brush", |ui| {
+        section(ui, tr("Brush"), |ui| {
             responsive::form(ui, "brush", |ui| {
-                field(ui, "Size").on_hover_text("The brush's radius. [ and ] change it.");
+                field(ui, tr("Size")).on_hover_text(tr("The brush's radius. [ and ] change it."));
                 responsive::wide_slider(
                     ui,
                     egui::Slider::new(&mut brush.radius, 0.5..=256.0)
@@ -20,22 +21,23 @@ impl TerrainStudio {
                         .suffix(" units"),
                 );
                 ui.end_row();
-                field(ui, "Strength");
+                field(ui, tr("Strength"));
                 responsive::wide_slider(ui, egui::Slider::new(&mut brush.strength, 0.01..=1.0));
                 ui.end_row();
-                field(ui, "Falloff").on_hover_text("How much of the brush fades toward its rim.");
+                field(ui, tr("Falloff"))
+                    .on_hover_text(tr("How much of the brush fades toward its rim."));
                 responsive::wide_slider(ui, egui::Slider::new(&mut brush.falloff, 0.0..=1.0));
                 ui.end_row();
                 if let Some(extra) = extra {
                     extra(ui);
                 }
             });
-            egui::CollapsingHeader::new("More brush settings")
+            egui::CollapsingHeader::new(tr("More brush settings"))
                 .id_salt("brush more")
                 .default_open(false)
                 .show(ui, |ui| {
                     responsive::form(ui, "brush more grid", |ui| {
-                        field(ui, "Fade");
+                        field(ui, tr("Fade"));
                         egui::ComboBox::from_id_salt("brush curve")
                             .selected_text(brush.curve.label())
                             .show_ui(ui, |ui| {
@@ -44,23 +46,23 @@ impl TerrainStudio {
                                 }
                             });
                         ui.end_row();
-                        field(ui, "Shape");
+                        field(ui, tr("Shape"));
                         widgets::segmented(
                             ui,
                             &mut brush.shape,
                             &[
-                                (Shape::Circle, Some(icons::CIRCLE), "Circle"),
-                                (Shape::Square, Some(icons::SQUARE), "Square"),
+                                (Shape::Circle, Some(icons::CIRCLE), tr("Circle")),
+                                (Shape::Square, Some(icons::SQUARE), tr("Square")),
                             ],
                         );
                         ui.end_row();
-                        field(ui, "Spacing").on_hover_text(
+                        field(ui, tr("Spacing")).on_hover_text(tr(
                             "How far apart stamps are along a stroke, as a part of the size.",
-                        );
+                        ));
                         ui.add(egui::Slider::new(&mut brush.spacing, 0.05..=1.0));
                         ui.end_row();
-                        field(ui, "Symmetry")
-                            .on_hover_text("Mirror every stamp across the terrain's middle.");
+                        field(ui, tr("Symmetry"))
+                            .on_hover_text(tr("Mirror every stamp across the terrain's middle."));
                         egui::ComboBox::from_id_salt("brush symmetry")
                             .selected_text(brush.symmetry.label())
                             .show_ui(ui, |ui| {
@@ -86,7 +88,7 @@ impl TerrainStudio {
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field(ui, "Direction");
+                field(ui, tr("Direction"));
                 egui::ComboBox::from_id_salt("flatten mode")
                     .selected_text(mode.label())
                     .show_ui(ui, |ui| {
@@ -95,16 +97,16 @@ impl TerrainStudio {
                         }
                     });
                 ui.end_row();
-                field(ui, "Height");
+                field(ui, tr("Height"));
                 ui.vertical(|ui| {
-                    ui.checkbox(&mut from_stroke, "Where the stroke starts");
+                    ui.checkbox(&mut from_stroke, tr("Where the stroke starts"));
                     ui.add_enabled(
                         !from_stroke,
                         egui::DragValue::new(&mut height).speed(0.25).suffix(" Y"),
                     )
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "The world height to level to. Ctrl+click the ground to pick it.",
-                    );
+                    ));
                 });
                 ui.end_row();
             }),
@@ -122,10 +124,10 @@ impl TerrainStudio {
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field(ui, "Level");
+                field(ui, tr("Level"));
                 ui.vertical(|ui| {
-                    ui.checkbox(&mut from_stroke, "Above where the stroke starts")
-                        .on_hover_text("Start the stroke at the bottom of a hollow and the water rises the depth above it.");
+                    ui.checkbox(&mut from_stroke, tr("Above where the stroke starts"))
+                        .on_hover_text(tr("Start the stroke at the bottom of a hollow and the water rises the depth above it."));
                     if from_stroke {
                         ui.add(
                             egui::DragValue::new(&mut depth)
@@ -133,10 +135,10 @@ impl TerrainStudio {
                                 .range(0.0..=256.0)
                                 .suffix(" units deep"),
                         )
-                        .on_hover_text("How far above where the stroke starts the water's surface rests.");
+                        .on_hover_text(tr("How far above where the stroke starts the water's surface rests."));
                     } else {
                         ui.add(egui::DragValue::new(&mut level).speed(0.25).suffix(" Y"))
-                            .on_hover_text("The world height of the water's surface. Ctrl+click the ground to pick it.");
+                            .on_hover_text(tr("The world height of the water's surface. Ctrl+click the ground to pick it."));
                     }
                 });
                 ui.end_row();
@@ -153,7 +155,7 @@ impl TerrainStudio {
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field(ui, "Shape");
+                field(ui, tr("Shape"));
                 egui::ComboBox::from_id_salt("sculpt mode")
                     .selected_text(mode.label())
                     .show_ui(ui, |ui| {
@@ -163,7 +165,7 @@ impl TerrainStudio {
                     });
                 ui.end_row();
                 if mode == SculptMode::Terrace {
-                    field(ui, "Step");
+                    field(ui, tr("Step"));
                     ui.add(units(&mut step, 0.5..=256.0));
                     ui.end_row();
                 }
@@ -180,11 +182,11 @@ impl TerrainStudio {
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field(ui, "Shape");
+                field(ui, tr("Shape"));
                 ui.vertical(|ui| {
                     egui::ComboBox::from_id_salt("stamp shape")
                         .selected_text(if image.is_some() {
-                            "Image"
+                            tr("Image")
                         } else {
                             stamp.shape.label()
                         })
@@ -204,8 +206,8 @@ impl TerrainStudio {
                         });
                     ui.horizontal(|ui| {
                         if ui
-                            .small_button(theme::with_icon(icons::IMAGE, "Heightmap…"))
-                            .on_hover_text("Stamp a greyscale PNG: white is high.")
+                            .small_button(theme::with_icon(icons::IMAGE, tr("Heightmap…")))
+                            .on_hover_text(tr("Stamp a greyscale PNG: white is high."))
                             .clicked()
                         {
                             pick = true;
@@ -216,13 +218,13 @@ impl TerrainStudio {
                     });
                 });
                 ui.end_row();
-                field(ui, "Height");
+                field(ui, tr("Height"));
                 ui.add(units(&mut stamp.height, -512.0..=512.0));
                 ui.end_row();
-                field(ui, "Turn");
+                field(ui, tr("Turn"));
                 ui.add(egui::Slider::new(&mut stamp.rotation, -180.0..=180.0).suffix("°"));
                 ui.end_row();
-                field(ui, "Combine");
+                field(ui, tr("Combine"));
                 egui::ComboBox::from_id_salt("stamp mode")
                     .selected_text(stamp.mode.label())
                     .show_ui(ui, |ui| {
@@ -249,18 +251,18 @@ impl TerrainStudio {
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field(ui, "Bumps");
+                field(ui, tr("Bumps"));
                 ui.add(units(&mut amplitude, 0.1..=128.0));
                 ui.end_row();
-                field(ui, "Bump size");
+                field(ui, tr("Bump size"));
                 ui.add(units(&mut scale, 0.5..=512.0));
                 ui.end_row();
-                field(ui, "Seed");
+                field(ui, tr("Seed"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut seed));
                     if ui
                         .small_button(icons::DICE_FIVE)
-                        .on_hover_text("Another pattern")
+                        .on_hover_text(tr("Another pattern"))
                         .clicked()
                     {
                         seed = random_seed();
@@ -279,13 +281,13 @@ impl TerrainStudio {
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field(ui, "Mode");
+                field(ui, tr("Mode"));
                 widgets::segmented(
                     ui,
                     &mut mode,
                     &[
-                        (PaintMode::Blend, None, "Blend"),
-                        (PaintMode::Replace, None, "Replace"),
+                        (PaintMode::Blend, None, tr("Blend")),
+                        (PaintMode::Replace, None, tr("Replace")),
                     ],
                 );
                 ui.end_row();
@@ -296,32 +298,36 @@ impl TerrainStudio {
 
     pub(super) fn mask_settings(&mut self, ui: &mut egui::Ui) {
         let brush = &mut self.brush;
-        section(ui, "Masks", |ui| {
+        section(ui, tr("Masks"), |ui| {
             ui.label(
-                egui::RichText::new("Every brush only changes ground that passes these.")
+                egui::RichText::new(tr("Every brush only changes ground that passes these."))
                     .size(theme::type_scale::SMALL)
                     .color(theme::palette(ui.ctx()).text_weak),
             );
             let mut heights = brush.height_limits.is_some();
             let (mut low, mut high) = brush.height_limits.unwrap_or((0.0, 64.0));
-            ui.checkbox(&mut heights, "Only between heights")
-                .on_hover_text("Units above the terrain's bottom. Raising stops at the top.");
+            ui.checkbox(&mut heights, tr("Only between heights"))
+                .on_hover_text(tr(
+                    "Units above the terrain's bottom. Raising stops at the top.",
+                ));
             if heights {
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut low).speed(0.5).suffix(" units"));
-                    ui.label("to");
+                    ui.label(tr("to"));
                     ui.add(egui::DragValue::new(&mut high).speed(0.5).suffix(" units"));
                 });
             }
             brush.height_limits = heights.then_some((low.min(high), high.max(low)));
             let mut slopes = brush.slope_limits.is_some();
             let (mut low, mut high) = brush.slope_limits.unwrap_or((0.0, 30.0));
-            ui.checkbox(&mut slopes, "Only between slopes")
-                .on_hover_text("0° is flat, 90° a wall. Show the Slope view to see them.");
+            ui.checkbox(&mut slopes, tr("Only between slopes"))
+                .on_hover_text(tr(
+                    "0° is flat, 90° a wall. Show the Slope view to see them.",
+                ));
             if slopes {
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut low).range(0.0..=90.0).suffix("°"));
-                    ui.label("to");
+                    ui.label(tr("to"));
                     ui.add(
                         egui::DragValue::new(&mut high)
                             .range(0.0..=90.0)
@@ -342,19 +348,19 @@ impl TerrainStudio {
         actions: &mut Vec<TerrainAction>,
     ) {
         let palette = theme::palette(ui.ctx());
-        section(ui, "Rules", |ui| {
+        section(ui, tr("Rules"), |ui| {
             ui.label(
-                egui::RichText::new(
+                egui::RichText::new(tr(
                     "The first layer covers everything. Each later layer whose rule holds \
                      covers the layers above it in this list. Painting still wins, and \
                      erasing paint shows the rules again.",
-                )
+                ))
                 .size(theme::type_scale::SMALL)
                 .color(palette.text_weak),
             );
             let layers = axcenity_terrain::materials::layers(world, terrain);
             if layers.is_empty() {
-                ui.weak("Add a layer below first.");
+                ui.weak(tr("Add a layer below first."));
             }
             for (index, &layer) in layers.iter().enumerate() {
                 let Some(instance) = world.get(layer) else {
@@ -379,9 +385,9 @@ impl TerrainStudio {
         let palette = theme::palette(ui.ctx());
         let before = self.generator.clone();
         let settings = &mut self.generator;
-        section(ui, "Landscape", |ui| {
+        section(ui, tr("Landscape"), |ui| {
             responsive::form(ui, "generate main", |ui| {
-                field(ui, "Preset");
+                field(ui, tr("Preset"));
                 let mut preset = settings.preset;
                 egui::ComboBox::from_id_salt("generator preset")
                     .selected_text(preset.label())
@@ -399,95 +405,95 @@ impl TerrainStudio {
                     };
                 }
                 ui.end_row();
-                field(ui, "Seed");
+                field(ui, tr("Seed"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut settings.seed));
                     if ui
                         .small_button(icons::DICE_FIVE)
-                        .on_hover_text("Randomize the seed: another landscape like it")
+                        .on_hover_text(tr("Randomize the seed: another landscape like it"))
                         .clicked()
                     {
                         settings.seed = random_seed();
                     }
                 });
                 ui.end_row();
-                field(ui, "Height");
+                field(ui, tr("Height"));
                 ui.add(egui::Slider::new(&mut settings.amplitude, 0.0..=1.0))
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "How much the land rises and falls, as part of the height range.",
-                    );
+                    ));
                 ui.end_row();
-                field(ui, "Base elevation");
+                field(ui, tr("Base elevation"));
                 ui.add(egui::Slider::new(&mut settings.base_height, 0.0..=1.0));
                 ui.end_row();
-                field(ui, "Feature size");
+                field(ui, tr("Feature size"));
                 ui.add(
                     egui::Slider::new(&mut settings.feature_size, 8.0..=4096.0)
                         .logarithmic(true)
                         .suffix(" units"),
                 );
                 ui.end_row();
-                field(ui, "Mountains");
+                field(ui, tr("Mountains"));
                 ui.add(egui::Slider::new(&mut settings.mountains, 0.0..=1.0));
                 ui.end_row();
-                field(ui, "Valleys");
+                field(ui, tr("Valleys"));
                 ui.add(egui::Slider::new(&mut settings.valleys, 0.0..=1.0));
                 ui.end_row();
-                field(ui, "Roughness");
+                field(ui, tr("Roughness"));
                 ui.add(egui::Slider::new(&mut settings.roughness, 0.0..=1.0));
                 ui.end_row();
-                field(ui, "Island");
+                field(ui, tr("Island"));
                 ui.add(egui::Slider::new(&mut settings.island, 0.0..=1.0));
                 ui.end_row();
-                field(ui, "Plains");
+                field(ui, tr("Plains"));
                 ui.add(egui::Slider::new(&mut settings.plains, 0.0..=1.0))
-                    .on_hover_text("Flattens the lowlands.");
+                    .on_hover_text(tr("Flattens the lowlands."));
                 ui.end_row();
             });
-            egui::CollapsingHeader::new("Advanced")
+            egui::CollapsingHeader::new(tr("Advanced"))
                 .id_salt("generate advanced")
                 .default_open(false)
                 .show(ui, |ui| {
                     responsive::form(ui, "generate advanced grid", |ui| {
-                        field(ui, "Octaves");
+                        field(ui, tr("Octaves"));
                         ui.add(egui::Slider::new(&mut settings.octaves, 1..=10));
                         ui.end_row();
-                        field(ui, "Persistence");
+                        field(ui, tr("Persistence"));
                         ui.add(egui::Slider::new(&mut settings.persistence, 0.1..=0.9));
                         ui.end_row();
-                        field(ui, "Lacunarity");
+                        field(ui, tr("Lacunarity"));
                         ui.add(egui::Slider::new(&mut settings.lacunarity, 1.5..=3.5));
                         ui.end_row();
-                        field(ui, "Warp");
+                        field(ui, tr("Warp"));
                         ui.add(egui::Slider::new(&mut settings.warp, 0.0..=1.0))
-                            .on_hover_text("Bends shapes so they swirl and branch.");
+                            .on_hover_text(tr("Bends shapes so they swirl and branch."));
                         ui.end_row();
-                        field(ui, "Height curve");
+                        field(ui, tr("Height curve"));
                         ui.add(egui::Slider::new(&mut settings.curve, 0.3..=3.0))
-                            .on_hover_text("Above 1: broad valleys and steep peaks.");
+                            .on_hover_text(tr("Above 1: broad valleys and steep peaks."));
                         ui.end_row();
-                        field(ui, "Terraces");
+                        field(ui, tr("Terraces"));
                         ui.add(egui::Slider::new(&mut settings.terraces, 0..=24));
                         ui.end_row();
-                        field(ui, "Terrace sharpness");
+                        field(ui, tr("Terrace sharpness"));
                         ui.add(egui::Slider::new(&mut settings.terrace_strength, 0.0..=1.0));
                         ui.end_row();
-                        field(ui, "Dunes");
+                        field(ui, tr("Dunes"));
                         ui.add(egui::Slider::new(&mut settings.dunes, 0.0..=1.0));
                         ui.end_row();
-                        field(ui, "Dune direction");
+                        field(ui, tr("Dune direction"));
                         ui.add(
                             egui::Slider::new(&mut settings.dune_direction, 0.0..=180.0)
                                 .suffix("°"),
                         );
                         ui.end_row();
-                        field(ui, "Crater");
+                        field(ui, tr("Crater"));
                         ui.add(egui::Slider::new(&mut settings.crater, 0.0..=1.0));
                         ui.end_row();
-                        field(ui, "Lowest");
+                        field(ui, tr("Lowest"));
                         ui.add(egui::Slider::new(&mut settings.min_height, 0.0..=1.0));
                         ui.end_row();
-                        field(ui, "Highest");
+                        field(ui, tr("Highest"));
                         ui.add(egui::Slider::new(&mut settings.max_height, 0.0..=1.0));
                         ui.end_row();
                     });
@@ -504,11 +510,13 @@ impl TerrainStudio {
         if self.generator != before {
             self.changed_at = Some(cx.time);
         }
-        section(ui, "Size", |ui| {
+        section(ui, tr("Size"), |ui| {
             ui.label(
-                egui::RichText::new("The terrain gets this size when the landscape is applied.")
-                    .size(theme::type_scale::SMALL)
-                    .color(palette.text_weak),
+                egui::RichText::new(tr(
+                    "The terrain gets this size when the landscape is applied.",
+                ))
+                .size(theme::type_scale::SMALL)
+                .color(palette.text_weak),
             );
             let size_before = self.new_terrain;
             self.size_controls(ui);
@@ -517,8 +525,8 @@ impl TerrainStudio {
             }
             ui.horizontal(|ui| {
                 if ui
-                    .small_button("Use the terrain's size")
-                    .on_hover_text("Keep the terrain's current size and resolution.")
+                    .small_button(tr("Use the terrain's size"))
+                    .on_hover_text(tr("Keep the terrain's current size and resolution."))
                     .clicked()
                     && let (Some(instance), Some(data)) =
                         (cx.world.get(terrain), cx.world.terrain(terrain))
@@ -534,16 +542,16 @@ impl TerrainStudio {
                 }
             });
         });
-        section(ui, "Apply", |ui| {
+        section(ui, tr("Apply"), |ui| {
             // The choices go under "Result" when narrow.
             responsive::form(ui, "apply result", |ui| {
-                field(ui, "Result");
+                field(ui, tr("Result"));
                 if widgets::segmented(
                     ui,
                     &mut self.combine,
                     &[
-                        (Combine::Replace, None, "Replaces the ground"),
-                        (Combine::Add, None, "Adds to it"),
+                        (Combine::Replace, None, tr("Replaces the ground")),
+                        (Combine::Add, None, tr("Adds to it")),
                     ],
                 ) {
                     self.changed_at = Some(cx.time);
@@ -552,20 +560,20 @@ impl TerrainStudio {
             });
             ui.checkbox(
                 &mut self.setup_materials,
-                "Add matching layers if the terrain has none",
+                tr("Add matching layers if the terrain has none"),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Grass, rock, snow and so on, with rules that lay them down by themselves.",
-            );
+            ));
             ui.checkbox(
                 &mut self.live_preview,
-                "Update the preview as settings change",
+                tr("Update the preview as settings change"),
             );
             responsive::toolbar(ui, |ui| {
                 let label = if self.preview.is_some() {
-                    "Regenerate"
+                    tr("Regenerate")
                 } else {
-                    "Preview"
+                    tr("Preview")
                 };
                 if ui
                     .add(widgets::button(
@@ -582,10 +590,10 @@ impl TerrainStudio {
                     .add(widgets::button(
                         Role::Ghost,
                         Some(icons::ARROW_COUNTER_CLOCKWISE),
-                        "Reset",
+                        tr("Reset"),
                         &palette,
                     ))
-                    .on_hover_text("Back to the preset's own settings")
+                    .on_hover_text(tr("Back to the preset's own settings"))
                     .clicked()
                 {
                     let preset = match self.generator.preset {
@@ -616,8 +624,8 @@ impl TerrainStudio {
                         .color(palette.text_weak),
                     );
                     if ui
-                        .small_button("Load its settings")
-                        .on_hover_text("Make the same landscape again, or change it a little.")
+                        .small_button(tr("Load its settings"))
+                        .on_hover_text(tr("Make the same landscape again, or change it a little."))
                         .clicked()
                     {
                         self.generator = saved;
@@ -630,22 +638,22 @@ impl TerrainStudio {
 
     pub(super) fn erosion_settings(&mut self, ui: &mut egui::Ui, actions: &mut Vec<TerrainAction>) {
         let palette = theme::palette(ui.ctx());
-        section(ui, "Erosion", |ui| {
+        section(ui, tr("Erosion"), |ui| {
             widgets::segmented(
                 ui,
                 &mut self.erosion,
                 &[
-                    (ErosionKind::Hydraulic, Some(icons::DROP), "Rain"),
-                    (ErosionKind::Thermal, Some(icons::MOUNTAINS), "Scree"),
+                    (ErosionKind::Hydraulic, Some(icons::DROP), tr("Rain")),
+                    (ErosionKind::Thermal, Some(icons::MOUNTAINS), tr("Scree")),
                 ],
             );
             ui.label(
                 egui::RichText::new(match self.erosion {
                     ErosionKind::Hydraulic => {
-                        "Raindrops run downhill, carving gullies and filling valley floors."
+                        tr("Raindrops run downhill, carving gullies and filling valley floors.")
                     }
                     ErosionKind::Thermal => {
-                        "Loose ground slides off slopes steeper than the talus angle."
+                        tr("Loose ground slides off slopes steeper than the talus angle.")
                     }
                 })
                 .size(theme::type_scale::SMALL)
@@ -654,39 +662,39 @@ impl TerrainStudio {
             responsive::form(ui, "erosion", |ui| match self.erosion {
                 ErosionKind::Hydraulic => {
                     let settings = &mut self.hydraulic;
-                    field(ui, "Quality");
+                    field(ui, tr("Quality"));
                     widgets::segmented(
                         ui,
                         &mut self.quality,
                         &[
-                            (Quality::Draft, None, "Draft"),
-                            (Quality::Normal, None, "Normal"),
-                            (Quality::High, None, "High"),
+                            (Quality::Draft, None, tr("Draft")),
+                            (Quality::Normal, None, tr("Normal")),
+                            (Quality::High, None, tr("High")),
                         ],
                     );
                     ui.end_row();
-                    field(ui, "Erosion");
+                    field(ui, tr("Erosion"));
                     ui.add(egui::Slider::new(&mut settings.erosion, 0.0..=1.0));
                     ui.end_row();
-                    field(ui, "Deposition");
+                    field(ui, tr("Deposition"));
                     ui.add(egui::Slider::new(&mut settings.deposition, 0.0..=1.0));
                     ui.end_row();
-                    field(ui, "Evaporation");
+                    field(ui, tr("Evaporation"));
                     ui.add(egui::Slider::new(&mut settings.evaporation, 0.0..=0.2));
                     ui.end_row();
-                    field(ui, "Capacity").on_hover_text("How much soil water carries.");
+                    field(ui, tr("Capacity")).on_hover_text(tr("How much soil water carries."));
                     ui.add(egui::Slider::new(&mut settings.capacity, 0.5..=16.0));
                     ui.end_row();
-                    field(ui, "Inertia");
+                    field(ui, tr("Inertia"));
                     ui.add(egui::Slider::new(&mut settings.inertia, 0.0..=0.5));
                     ui.end_row();
-                    field(ui, "Radius");
+                    field(ui, tr("Radius"));
                     ui.add(egui::Slider::new(&mut settings.radius, 1..=6).suffix(" samples"));
                     ui.end_row();
-                    field(ui, "Drop lifetime");
+                    field(ui, tr("Drop lifetime"));
                     ui.add(egui::Slider::new(&mut settings.lifetime, 8..=96).suffix(" steps"));
                     ui.end_row();
-                    field(ui, "Seed");
+                    field(ui, tr("Seed"));
                     ui.horizontal(|ui| {
                         ui.add(egui::DragValue::new(&mut settings.seed));
                         if ui.small_button(icons::DICE_FIVE).clicked() {
@@ -697,13 +705,13 @@ impl TerrainStudio {
                 }
                 ErosionKind::Thermal => {
                     let settings = &mut self.thermal;
-                    field(ui, "Talus angle");
+                    field(ui, tr("Talus angle"));
                     ui.add(egui::Slider::new(&mut settings.talus_angle, 5.0..=80.0).suffix("°"));
                     ui.end_row();
-                    field(ui, "Strength");
+                    field(ui, tr("Strength"));
                     ui.add(egui::Slider::new(&mut settings.strength, 0.05..=1.0));
                     ui.end_row();
-                    field(ui, "Iterations");
+                    field(ui, tr("Iterations"));
                     ui.add(egui::Slider::new(&mut settings.iterations, 1..=400));
                     ui.end_row();
                 }
@@ -712,10 +720,12 @@ impl TerrainStudio {
                 .add(widgets::button(
                     Role::Primary,
                     Some(icons::CLOUD_RAIN),
-                    "Preview erosion",
+                    tr("Preview erosion"),
                     &palette,
                 ))
-                .on_hover_text("Runs on a copy: the terrain only changes when you apply it.")
+                .on_hover_text(tr(
+                    "Runs on a copy: the terrain only changes when you apply it.",
+                ))
                 .clicked()
             {
                 actions.push(TerrainAction::StartErode);

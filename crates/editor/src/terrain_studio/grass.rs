@@ -8,6 +8,7 @@
 //! brush, what Shift erases and the wind the grass sways in.
 
 use super::*;
+use axcenity_locale::{tr, tr_args, tr_key};
 
 /// A GrassLayer to start from: its name and the properties it changes
 /// from a new GrassLayer's own.
@@ -37,13 +38,13 @@ impl GrassPreset {
 pub const GRASS_PRESETS: [GrassPreset; 7] = [
     GrassPreset {
         name: "Wild Meadow",
-        hint: "Knee-high grass in patches, with weeds, flowers and seed heads among it",
+        hint: tr_key("Knee-high grass in patches, with weeds, flowers and seed heads among it"),
         numbers: &[("Weeds", 0.1), ("Flowers", 0.06), ("SeedHeads", 0.06)],
         colors: &[],
     },
     GrassPreset {
         name: "Lawn",
-        hint: "Short, even and thick, with a few weeds",
+        hint: tr_key("Short, even and thick, with a few weeds"),
         numbers: &[
             ("BladeHeight", 0.35),
             ("Density", 30.0),
@@ -60,7 +61,7 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
     },
     GrassPreset {
         name: "Tall Grass",
-        hint: "Waist-high tussocks gone to seed",
+        hint: tr_key("Waist-high tussocks gone to seed"),
         numbers: &[
             ("BladeHeight", 2.6),
             ("Density", 9.0),
@@ -74,7 +75,7 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
     },
     GrassPreset {
         name: "Dry Steppe",
-        hint: "Sparse, sun-bleached tussocks with dead brush between",
+        hint: tr_key("Sparse, sun-bleached tussocks with dead brush between"),
         numbers: &[
             ("BladeHeight", 1.1),
             ("Density", 8.0),
@@ -89,7 +90,7 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
     },
     GrassPreset {
         name: "Weedy Field",
-        hint: "Rough ground taken over by docks, clover and wildflowers",
+        hint: tr_key("Rough ground taken over by docks, clover and wildflowers"),
         numbers: &[
             ("Weeds", 0.35),
             ("Flowers", 0.12),
@@ -100,7 +101,7 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
     },
     GrassPreset {
         name: "Wildflowers",
-        hint: "A flowering meadow: drifts of blossom over soft grass",
+        hint: tr_key("A flowering meadow: drifts of blossom over soft grass"),
         numbers: &[
             ("BladeHeight", 1.0),
             ("Density", 14.0),
@@ -114,7 +115,7 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
     },
     GrassPreset {
         name: "Reeds",
-        hint: "Tall, stiff, dark stems in dense clumps, for the edges of water",
+        hint: tr_key("Tall, stiff, dark stems in dense clumps, for the edges of water"),
         numbers: &[
             ("BladeHeight", 3.2),
             ("BladeWidth", 0.06),
@@ -144,7 +145,9 @@ pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
 /// meadow, with weeds and dead brush.
 pub const FOREST_GRASS: GrassPreset = GrassPreset {
     name: "Forest Grass",
-    hint: "Patchy, half-shaded grass with weeds, ferny docks and dead brush between the trees",
+    hint: tr_key(
+        "Patchy, half-shaded grass with weeds, ferny docks and dead brush between the trees",
+    ),
     numbers: &[
         ("BladeHeight", 1.1),
         ("Density", 7.0),
@@ -163,7 +166,7 @@ pub const FOREST_GRASS: GrassPreset = GrassPreset {
 /// Short, wiry turf above the trees (the Alpine biome).
 pub const ALPINE_GRASS: GrassPreset = GrassPreset {
     name: "Alpine Grass",
-    hint: "Short, wiry turf with a few mountain flowers",
+    hint: tr_key("Short, wiry turf with a few mountain flowers"),
     numbers: &[
         ("BladeHeight", 0.6),
         ("Density", 14.0),
@@ -181,7 +184,7 @@ pub const ALPINE_GRASS: GrassPreset = GrassPreset {
 /// Low, sparse, frost-browned tussocks (the Tundra world).
 pub const TUNDRA_GRASS: GrassPreset = GrassPreset {
     name: "Tundra Grass",
-    hint: "Low, sparse tussocks, browned by frost",
+    hint: tr_key("Low, sparse tussocks, browned by frost"),
     numbers: &[
         ("BladeHeight", 0.45),
         ("Density", 6.0),
@@ -279,7 +282,7 @@ impl TerrainStudio {
             .grass_type
             .filter(|id| painted.iter().any(|(p, _)| p == id))
             .or(painted.first().map(|&(id, _)| id));
-        section(ui, "Grass Types", |ui| {
+        section(ui, tr("Grass Types"), |ui| {
             ui.horizontal_wrapped(|ui| {
                 for &(layer, _) in &painted {
                     let Some(instance) = world.get(layer) else {
@@ -291,12 +294,12 @@ impl TerrainStudio {
                         tip_color(world, layer),
                         instance.name(),
                     )
-                    .on_hover_text("Paint with this grass. Right-click to change its look.");
+                    .on_hover_text(tr("Paint with this grass. Right-click to change its look."));
                     if button.clicked() {
                         self.grass_type = Some(layer);
                     }
                     button.context_menu(|ui| {
-                        if ui.button("Change its look in Properties").clicked() {
+                        if ui.button(tr("Change its look in Properties")).clicked() {
                             actions.push(TerrainAction::Select(layer));
                             ui.close();
                         }
@@ -311,7 +314,7 @@ impl TerrainStudio {
                         continue;
                     }
                     if type_button(ui, false, preset_color(&preset), preset.name)
-                        .on_hover_text(preset.hint)
+                        .on_hover_text(tr(preset.hint))
                         .clicked()
                     {
                         actions.push(TerrainAction::PaintGrass(preset));
@@ -321,7 +324,7 @@ impl TerrainStudio {
             if painted.is_empty() {
                 hint(
                     ui,
-                    "Pick a grass to paint with, or just start painting: Wild Meadow is first.",
+                    tr("Pick a grass to paint with, or just start painting: Wild Meadow is first."),
                 );
             }
         });
@@ -329,13 +332,16 @@ impl TerrainStudio {
         self.brush_settings(
             ui,
             Some(&mut |ui: &mut egui::Ui| {
-                field(ui, "Shift erases").on_hover_text(
+                field(ui, tr("Shift erases")).on_hover_text(tr(
                     "What holding Shift takes away: every grass, or only the picked type.",
-                );
+                ));
                 widgets::segmented(
                     ui,
                     &mut erase_all,
-                    &[(true, None, "All grass"), (false, None, "This type")],
+                    &[
+                        (true, None, tr("All grass")),
+                        (false, None, tr("This type")),
+                    ],
                 );
                 ui.end_row();
             }),
@@ -355,18 +361,20 @@ impl TerrainStudio {
         if wind < 0.01 {
             hint(
                 ui,
-                "There's no wind, so the grass stands still. Its sway comes from the \
+                tr(
+                    "There's no wind, so the grass stands still. Its sway comes from the \
                  Workspace's GlobalWind.",
+                ),
             );
             let palette = theme::palette(ui.ctx());
             if ui
                 .add(widgets::button(
                     Role::Secondary,
                     Some(icons::WIND),
-                    "Add a breeze",
+                    tr("Add a breeze"),
                     &palette,
                 ))
-                .on_hover_text("Set a light breeze blowing, as an undo step.")
+                .on_hover_text(tr("Set a light breeze blowing, as an undo step."))
                 .clicked()
             {
                 actions.push(TerrainAction::Breeze);
@@ -374,8 +382,9 @@ impl TerrainStudio {
         } else {
             hint(
                 ui,
-                &format!(
-                    "Swaying in a {wind:.0} units a second wind (the Workspace's GlobalWind)."
+                &tr_args(
+                    "Swaying in a {wind} units a second wind (the Workspace's GlobalWind).",
+                    &[("wind", &format!("{:.0}", wind))],
                 ),
             );
         }
@@ -392,14 +401,16 @@ impl TerrainStudio {
     ) {
         let world = cx.world;
         let layers = grass_layers(world, terrain);
-        section(ui, "Grass", |ui| {
+        section(ui, tr("Grass"), |ui| {
             if layers.is_empty() {
                 hint(
                     ui,
-                    "Wild grass over the ground, with weeds, flowers and dead brush, \
+                    tr(
+                        "Wild grass over the ground, with weeds, flowers and dead brush, \
                      drawn on the graphics card. It sways in the wind and takes snow and \
                      rain. Add it here to cover the whole terrain, or pick the Grass tool \
                      to paint it where you want it.",
+                    ),
                 );
             }
             for &layer in &layers {
@@ -411,29 +422,29 @@ impl TerrainStudio {
                         instance.property("Enabled").and_then(Value::as_bool) != Some(false);
                     if ui
                         .checkbox(&mut on, "")
-                        .on_hover_text("Show or hide this grass")
+                        .on_hover_text(tr("Show or hide this grass"))
                         .changed()
                     {
                         actions.push(TerrainAction::SetLayer(layer, "Enabled", Value::Bool(on)));
                     }
                     let painted = axcenity_scene::grass_paint_slot(instance).is_some();
                     let name = if painted {
-                        format!("{} (painted)", instance.name())
+                        tr_args("{name} (painted)", &[("name", &instance.name())])
                     } else {
                         instance.name().to_owned()
                     };
                     let row = ui
                         .selectable_label(cx.selected == Some(layer), name)
                         .on_hover_text(if painted {
-                            "Grows where the Grass brush painted it. Select it to change its look in Properties"
+                            tr("Grows where the Grass brush painted it. Select it to change its look in Properties")
                         } else {
-                            "Grows over the whole terrain. Select it to change its look in Properties"
+                            tr("Grows over the whole terrain. Select it to change its look in Properties")
                         });
                     if row.clicked() {
                         actions.push(TerrainAction::Select(layer));
                     }
                     row.context_menu(|ui| {
-                        if ui.button("Delete").clicked() {
+                        if ui.button(tr("Delete")).clicked() {
                             actions.push(TerrainAction::RemoveLayer(layer));
                             ui.close();
                         }
@@ -445,15 +456,21 @@ impl TerrainStudio {
             }
             if self.tool != Some(TerrainTool::Grass)
                 && ui
-                    .button(theme::with_icon(icons::PAINT_BRUSH, "Paint grass"))
-                    .on_hover_text("Pick the Grass brush to paint any grass type where you want it")
+                    .button(theme::with_icon(icons::PAINT_BRUSH, tr("Paint grass")))
+                    .on_hover_text(tr(
+                        "Pick the Grass brush to paint any grass type where you want it",
+                    ))
                     .clicked()
             {
                 self.pick(Some(TerrainTool::Grass));
             }
-            crate::widgets::menu_button(ui, Some(icons::PLANT), "Add grass everywhere", |ui| {
+            crate::widgets::menu_button(ui, Some(icons::PLANT), tr("Add grass everywhere"), |ui| {
                 for preset in GRASS_PRESETS {
-                    if ui.button(preset.name).on_hover_text(preset.hint).clicked() {
+                    if ui
+                        .button(preset.name)
+                        .on_hover_text(tr(preset.hint))
+                        .clicked()
+                    {
                         actions.push(TerrainAction::AddGrass(preset));
                         ui.close();
                     }
@@ -484,15 +501,15 @@ fn grass_look(
             .and_then(Value::as_number)
             .map_or(otherwise, |value| value as f32)
     };
-    hint(ui, &format!("{}'s look", instance.name()));
+    hint(ui, &tr_args("{name}'s look", &[("name", &instance.name())]));
     egui::Grid::new(("grass look", layer))
         .num_columns(2)
         .spacing([8.0, 4.0])
         .show(ui, |ui| {
             for (name, label, otherwise, tip) in [
-                ("RootColor", "Root colour", defaults.root_color, "The colour of blades at their foot."),
-                ("TipColor", "Tip colour", defaults.tip_color, "The colour of blades at their tips."),
-                ("DryColor", "Dry colour", defaults.dry_color, "The colour of dry and dead blades, and of dead brush."),
+                ("RootColor", tr("Root colour"), defaults.root_color, tr("The colour of blades at their foot.")),
+                ("TipColor", tr("Tip colour"), defaults.tip_color, tr("The colour of blades at their tips.")),
+                ("DryColor", tr("Dry colour"), defaults.dry_color, tr("The colour of dry and dead blades, and of dead brush.")),
             ] {
                 field(ui, label);
                 let color = instance
@@ -515,11 +532,11 @@ fn grass_look(
                 ui.end_row();
             }
             for (name, label, otherwise, range, suffix, tip) in [
-                ("Saturation", "Saturation", defaults.saturation, 0.0..=2.0, "", "How strong its colours are: 1 as picked, 0 grey. A little under 1 sits grass with the rest of a scene."),
-                ("Brightness", "Brightness", defaults.brightness, 0.0..=2.0, "", "How bright its colours are: 1 as picked."),
-                ("ColorVariation", "Variation", defaults.color_variation, 0.0..=1.0, "", "How much tufts' colour drifts from patch to patch."),
-                ("Dryness", "Dryness", defaults.dryness, 0.0..=1.0, "", "How much of it has dried out, in patches: 0 green all over, 1 straw."),
-                ("MaxDistance", "Drawn to", defaults.max_distance, 20.0..=600.0, " units", "How far from the camera it's drawn. It thins out gradually toward there, so farther costs more."),
+                ("Saturation", tr("Saturation"), defaults.saturation, 0.0..=2.0, "", tr("How strong its colours are: 1 as picked, 0 grey. A little under 1 sits grass with the rest of a scene.")),
+                ("Brightness", tr("Brightness"), defaults.brightness, 0.0..=2.0, "", tr("How bright its colours are: 1 as picked.")),
+                ("ColorVariation", tr("Variation"), defaults.color_variation, 0.0..=1.0, "", tr("How much tufts' colour drifts from patch to patch.")),
+                ("Dryness", tr("Dryness"), defaults.dryness, 0.0..=1.0, "", tr("How much of it has dried out, in patches: 0 green all over, 1 straw.")),
+                ("MaxDistance", tr("Drawn to"), defaults.max_distance, 20.0..=600.0, " units", tr("How far from the camera it's drawn. It thins out gradually toward there, so farther costs more.")),
             ] {
                 field(ui, label);
                 let mut value = number(name, otherwise);

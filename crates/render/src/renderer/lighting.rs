@@ -2056,6 +2056,7 @@ fn plan_part<'a>(
                             fading,
                             part: key.part,
                             instances: index..index + 1,
+                            virtual_draws: None,
                         },
                     ));
                 }

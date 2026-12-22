@@ -365,3 +365,72 @@ fn write_touch_controls_shots() {
         );
     }
 }
+
+/// Records a finger as the window reports it (`window.rs`'s Touch arm).
+fn window_finger(app: &mut App, id: u64, state: axcenity_core::UserInputState, at: [f32; 2]) {
+    super::window::follow_finger(&mut app.fingers, id, state, at);
+    app.finger(id, state, at);
+}
+
+#[test]
+fn going_to_the_background_lets_go_of_the_stick_and_the_game_waits() {
+    let (mut app, _copy) = open("character", None);
+    app.local_script(
+        "ends.client.lua",
+        r#"
+        local InputService = game:GetService("InputService")
+        InputService.TouchEnded:Connect(function(input)
+            print("ended", input.UserInputState.Name)
+        end)
+        "#,
+    );
+    for _ in 0..60 {
+        app.touch_frame();
+    }
+    let stick = app.centre_of("Move");
+    window_finger(&mut app, 1, Begin, stick);
+    app.touch_frame();
+    window_finger(&mut app, 1, Change, [stick[0], stick[1] - 200.0]);
+    for _ in 0..20 {
+        app.touch_frame();
+    }
+    app.take_lines();
+    assert_eq!(app.fingers.len(), 1, "the thumb is down");
+
+    // The phone's home button: the thumb never lifts as far as the game knows.
+    app.go_to_background();
+    assert!(app.backgrounded);
+    assert!(app.fingers.is_empty());
+    app.go_to_background();
+    app.come_back();
+    assert!(!app.backgrounded);
+    assert!(app.last_frame.is_none(), "the time away isn't a frame");
+    for _ in 0..30 {
+        app.touch_frame();
+    }
+    assert!(
+        app.take_lines().iter().any(|line| line == "ended\tCancel"),
+        "scripts hear the thumb let go of"
+    );
+    let still = app.character_body();
+    for _ in 0..10 {
+        app.touch_frame();
+    }
+    let after = app.character_body();
+    assert!(
+        (after.x - still.x).hypot(after.z - still.z) < 0.2,
+        "the stick is let go of, so the character stops: {still:?} -> {after:?}"
+    );
+}
+
+#[test]
+fn the_safe_area_comes_from_the_phone_host() {
+    let (mut app, _copy) = open("character", None);
+    app.safe_area = Some(Box::new(|| Some([90.0, 0.0, 90.0, 40.0])));
+    app.update_safe_area();
+    assert_eq!(app.input.touch.safe_area(), [90.0, 0.0, 90.0, 40.0]);
+    // A host with no answer this time keeps the last one.
+    app.safe_area = Some(Box::new(|| None));
+    app.update_safe_area();
+    assert_eq!(app.input.touch.safe_area(), [90.0, 0.0, 90.0, 40.0]);
+}

@@ -62,6 +62,7 @@ use crate::theme::{self, icons};
 use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
 mod box_select;
+pub mod floor_plan;
 mod game_input;
 mod grid;
 mod headset;
@@ -227,6 +228,8 @@ pub struct ViewportOutput {
     pub surface: Option<SurfacePick>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
+    /// What the Floor Plan tools did to the plan being edited.
+    pub plan: Option<floor_plan::PlanAction>,
     /// The mouse over the Scene View for the editor's plugins
     /// (`plugin:GetMouse()`), while any run and the game doesn't.
     pub plugin_mouse: Option<axcenity_plugins::MouseInput>,
@@ -443,6 +446,8 @@ pub struct ViewportScene<'a> {
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
+    /// The FloorPlan the Floor Plan tools edit (`floor_plan::editing`).
+    pub floor_plan: Option<InstanceId>,
     /// While plugins run (outside Play): whether one has the left button
     /// (`plugin:Activate(true)`), which then neither selects nor drags.
     pub plugin_mouse: Option<bool>,
@@ -900,6 +905,8 @@ pub struct Viewport {
     spline_press: bool,
     /// A plugin's handle being dragged.
     handle_drag: Option<plugin_handles::HandleDrag>,
+    /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
+    pub plan: floor_plan::PlanInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag).
     box_drag: Option<box_select::BoxDrag>,
 }
@@ -1050,6 +1057,7 @@ impl Viewport {
             spline_drag: None,
             spline_press: false,
             handle_drag: None,
+            plan: floor_plan::PlanInput::default(),
             box_drag: None,
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
@@ -1391,6 +1399,7 @@ impl Viewport {
             terrain_brush,
             constraint_pick,
             spline_editing,
+            floor_plan,
             plugin_mouse,
             plugin_drawings,
             plugin_handles,
@@ -1646,6 +1655,21 @@ impl Viewport {
                 self.handle_drag = None;
                 (None, false)
             };
+        // The Floor Plan tools take the left button while a plan is edited.
+        let (plan, plan_taken) = if editing
+            && brush.is_none()
+            && picking.is_none()
+            && !plugin_button
+            && !handle_taken
+            && !box_taken
+        {
+            self.plan.input(ui, &response, &screen, world, floor_plan)
+        } else {
+            self.plan.stop();
+            (None, false)
+        };
+        let plan_released = self.plan.take_released();
+        let handle_taken = handle_taken || plan_taken;
         // Splines take a press on their curve or points while editing.
         let (spline, spline_taken, spline_released) = if editing
             && brush.is_none()
@@ -1990,6 +2014,14 @@ impl Viewport {
                 selection,
                 adding,
             );
+            floor_plan::paint(
+                &ui.painter_at(rect),
+                &screen,
+                world,
+                floor_plan,
+                selection,
+                &self.plan,
+            );
         }
         if overlays.any() {
             paint_debug_overlays(
@@ -2222,12 +2254,13 @@ impl Viewport {
             widget_values,
             drag: drag.edit,
             ui_drag: drag.ui_edit,
-            drag_released: drag.released || spline_released,
+            drag_released: drag.released || spline_released || plan_released,
             drag_cancelled: drag.cancelled,
             drop,
             terrain,
             surface,
             spline,
+            plan,
             plugin_mouse,
             plugin_handle,
             render: Some(render),
