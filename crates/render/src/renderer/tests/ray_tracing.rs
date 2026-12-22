@@ -2247,6 +2247,44 @@ mod global_illumination {
         );
     }
 
+    /// The time budget (`ray_gi_budget.rs`): a batch that takes longer on
+    /// the GPU than its budget makes the next ones smaller, down to an
+    /// eighth of the setting's, and a budget it fits leaves them whole.
+    #[test]
+    fn traced_in_software_a_batch_over_its_time_budget_makes_the_next_smaller() {
+        let instance = crate::adapters::instance();
+        let Ok(adapter) = pollster::block_on(crate::adapters::adapter(&instance, None)) else {
+            return skipped();
+        };
+        if !adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            eprintln!("skipped: the adapter has no timestamps");
+            return;
+        }
+        let mut descriptor = crate::adapters::small_gpu();
+        descriptor.required_features |= wgpu::Features::TIMESTAMP_QUERY;
+        let (device, queue) = pollster::block_on(adapter.request_device(&descriptor)).unwrap();
+        let world = yard_with_block(Vec3::new(-8.0, 3.0, 0.0));
+        let traced_per_frame = |budget_ms: f32| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.render(&world).unwrap();
+            renderer.scene.ray_gi.as_mut().unwrap().budget_ms = Some(budget_ms);
+            for _ in 0..8 {
+                renderer.render(&world).unwrap();
+                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            }
+            let before = renderer.scene.probes_ray_traced().unwrap();
+            renderer.render(&world).unwrap();
+            let gi = renderer.scene.ray_gi.as_ref().unwrap();
+            (gi.probes_traced - before, gi.last_scale())
+        };
+        // Medium traces 64 a frame.
+        assert_eq!(traced_per_frame(1e6), (64, 1.0), "a budget it fits");
+        let (traced, scale) = traced_per_frame(1e-6);
+        assert_eq!(scale, crate::renderer::ray_gi_budget::LEAST_SCALE);
+        assert_eq!(traced, 8, "an eighth of Medium's 64");
+    }
+
     /// A grey floor under a roof of leaves (a green cut-out card with no
     /// holes, letting `through` of the light behind it through), the sun
     /// high over it, with the volume's probes under the roof starting dark.

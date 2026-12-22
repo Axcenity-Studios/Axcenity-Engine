@@ -41,6 +41,7 @@ use crate::graphics::{EffectiveGraphics, RayTracedGlobalIllumination};
 
 use super::LightRaw;
 use super::light_probes::{CACHED_PROBES, LightProbes};
+use super::ray_gi_budget::{Budget, budget};
 
 /// The most probes in one batch: High's.
 const MOST_PROBES: u32 = 512;
@@ -237,6 +238,13 @@ pub(super) struct RayGlobalIllumination {
     /// Probes traced and relit so far, for tests.
     pub(super) probes_traced: u64,
     pub(super) probes_relit: u64,
+    /// The pass's GPU timing and what its batches cost
+    /// (`ray_gi_budget.rs`): `None` until the first batch, then `None`
+    /// inside on a device without timestamps.
+    timing: Option<Option<Budget>>,
+    /// A budget in milliseconds in place of the setting's, for tests.
+    #[cfg(test)]
+    pub(super) budget_ms: Option<f32>,
 }
 
 /// The frame's bindings the pass reads: its uniform, the sun's shadow maps,
@@ -427,7 +435,44 @@ impl RayGlobalIllumination {
             updates: 0,
             probes_traced: 0,
             probes_relit: 0,
+            timing: None,
+            #[cfg(test)]
+            budget_ms: None,
         }
+    }
+
+    /// The scale the last batch was given to fit its time budget (1:
+    /// whole), for tests.
+    #[cfg(test)]
+    pub(super) fn last_scale(&self) -> f32 {
+        self.timing
+            .as_ref()
+            .and_then(Option::as_ref)
+            .map_or(1.0, |timing| timing.last_scale)
+    }
+
+    /// How much of the setting's batch to draw this frame: what fits its
+    /// time budget by what batches have cost (`ray_gi_budget.rs`), or all
+    /// of it where the pass can't be timed.
+    fn scale(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        setting: RayTracedGlobalIllumination,
+        (traced, relit): (u32, u32),
+    ) -> f32 {
+        let timing = self
+            .timing
+            .get_or_insert_with(|| Budget::new(device, queue));
+        let Some(timing) = timing else {
+            return 1.0;
+        };
+        timing.collect(device);
+        let ms = budget(setting);
+        #[cfg(test)]
+        let ms = self.budget_ms.or(ms);
+        let scale = ms.map_or(1.0, |ms| timing.costs.scale(ms, traced, relit));
+        timing.last_scale = scale;
+        scale
     }
 
     /// Picks this frame's batch of `probes` for `graphics`' setting, with
@@ -450,6 +495,15 @@ impl RayGlobalIllumination {
         if count == 0 {
             return None;
         }
+        // Held to the setting's time on the GPU: a costly part of the
+        // scene makes the batch smaller rather than the frame longer.
+        let whole_traced = setting.probes_traced_per_frame().clamp(1, count);
+        let scale = self.scale(
+            (device, queue),
+            setting,
+            (whole_traced, count - whole_traced),
+        );
+        let count = ((count as f32 * scale).ceil() as u32).clamp(1, count);
         self.updates = self.updates.wrapping_add(1);
         let rays = setting.rays();
         if self.cache.as_ref().is_none_or(|&(_, kept)| kept != rays) {
@@ -472,7 +526,7 @@ impl RayGlobalIllumination {
             let fresh = self.kept[slot as usize] == Some(point);
             slotted.push((index, point, slot, fresh));
         });
-        let trace_count = setting.probes_traced_per_frame().clamp(1, count);
+        let trace_count = ((whole_traced as f32 * scale).ceil() as u32).clamp(1, count);
         let mut traced: Vec<u32> = slotted
             .iter()
             .filter(|&&(.., fresh)| !fresh)
@@ -650,22 +704,41 @@ impl RayGlobalIllumination {
                 entry(3, probes.buffer().as_entire_binding()),
             ],
         );
+        // The trace and the relight in passes of their own, each timed
+        // where the pass can be (`ray_gi_budget.rs`).
+        let slot = self
+            .timing
+            .as_mut()
+            .and_then(Option::as_mut)
+            .and_then(|timing| timing.stamps(traced, relit));
+        let timing = self.timing.as_ref().and_then(Option::as_ref);
+        let writes = |which| Some(timing?.writes(slot?, which));
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("ray traced GI"),
-                timestamp_writes: None,
+                timestamp_writes: writes(0),
             });
-            pass.set_bind_group(0, frame_group, &[]);
             if traced > 0 {
+                pass.set_bind_group(0, frame_group, &[]);
                 pass.set_pipeline(&self.pipeline);
                 pass.set_bind_group(1, &trace_group, &[]);
                 pass.dispatch_workgroups(traced, 1, 1);
             }
+        }
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("ray traced GI (relight)"),
+                timestamp_writes: writes(1),
+            });
             if relit > 0 {
+                pass.set_bind_group(0, frame_group, &[]);
                 pass.set_pipeline(&self.relight);
                 pass.set_bind_group(1, &relight_group, &[]);
                 pass.dispatch_workgroups(relit, 1, 1);
             }
+        }
+        if let (Some(Some(timing)), Some(slot)) = (&mut self.timing, slot) {
+            timing.resolve(encoder, slot);
         }
         {
             // A pass of its own, once both have read the probes as they
