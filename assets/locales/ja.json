@@ -1878,7 +1878,7 @@
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "オフにすると、ワールドの Lighting が何を求めてもブルームとトーンマッピングを描画しません。",
   "Off, decals lie on the terrain under the brush, even under a vehicle or a porch. On, each drops from 20 units up onto the first terrain or colliding part below: porches, rocks, roofs.": "オフにすると、デカールは車やポーチの下でもブラシの下の地形に置かれます。オンにすると、それぞれ 20 ユニット上から下にある最初の地形または衝突するパーツに落ちます：ポーチ、岩、屋根。",
   "Off, it casts no shadow (shadow maps and ray traced): for ground cover too small for its shadow to show, which contact shadows still ground.": "オフにすると影を落としません（シャドウマップとレイトレーシング）：影が見えないほど小さく、接地影で十分に接地して見える地被向けです。",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "オフ：1 つのクリップ（Idle があればそれ）で始まり、次のクリップは「次に再生…」で追加します",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "オフ：1 つのクリップ（Idle があればそれ）で始まり、次のクリップを追加するには: 次に再生…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "オフにすると、選択したライト（またはそれを含むパーツ）だけが照らす範囲を表示します。",
   "Off, strokes don't lay it.": "オフにすると、ストロークで配置されません。",
   "Off, strokes don't place it (or erase it).": "オフにすると、ストロークで置かれません（消去もされません）。",

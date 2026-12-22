@@ -1878,7 +1878,7 @@
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "Aus zeichnet kein Bloom und kein Tonemapping, egal was die Lighting der Welt verlangt.",
   "Off, decals lie on the terrain under the brush, even under a vehicle or a porch. On, each drops from 20 units up onto the first terrain or colliding part below: porches, rocks, roofs.": "Aus: Decals liegen auf dem Terrain unter dem Pinsel, auch unter einem Fahrzeug oder einer Veranda. An: Jedes fällt aus 20 Einheiten Höhe auf das erste Terrain oder kollidierende Teil darunter: Veranden, Felsen, Dächer.",
   "Off, it casts no shadow (shadow maps and ray traced): for ground cover too small for its shadow to show, which contact shadows still ground.": "Aus: Es wirft keinen Schatten (Shadow Maps und Raytracing): für Bodenbewuchs, der zu klein ist, als dass sein Schatten sichtbar wäre, und den Kontaktschatten trotzdem verankern.",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Aus: Sie beginnt mit einem Clip (einem Idle-Clip, falls vorhanden), und du fügst die nächsten mit Dann spielen… hinzu",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Aus: Sie beginnt mit einem Clip (einem Idle-Clip, falls vorhanden), und die nächsten fügst du hinzu mit Dann spielen…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "Aus: Nur das ausgewählte Licht (oder das Part, in dem es ist) zeigt, wohin es scheint.",
   "Off, strokes don't lay it.": "Aus: Striche legen es nicht.",
   "Off, strokes don't place it (or erase it).": "Aus: Striche setzen es nicht (und radieren es nicht).",

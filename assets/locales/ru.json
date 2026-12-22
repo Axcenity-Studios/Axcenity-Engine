@@ -1878,7 +1878,7 @@
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "Если выключено, bloom и тональная компрессия не рисуются, что бы ни запрашивал Lighting мира.",
   "Off, decals lie on the terrain under the brush, even under a vehicle or a porch. On, each drops from 20 units up onto the first terrain or colliding part below: porches, rocks, roofs.": "Выключено — декали лежат на ландшафте под кистью, даже под машиной или крыльцом. Включено — каждая падает с высоты 20 единиц на первый ландшафт или сталкивающуюся деталь ниже: крыльцо, камни, крыши.",
   "Off, it casts no shadow (shadow maps and ray traced): for ground cover too small for its shadow to show, which contact shadows still ground.": "Выключено — не отбрасывает тень (карты теней и трассировка лучей): для растительности, слишком мелкой, чтобы тень была видна, которую контактные тени всё равно привязывают к земле.",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Выкл.: начинается с одного клипа (Idle, если есть), а следующие вы добавляете через «Затем играть…»",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Выкл.: начинается с одного клипа (Idle, если есть), а следующие добавляются кнопкой Затем играть…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "Если выключено, только выбранный источник (или деталь, в которой он находится) показывает, куда светит.",
   "Off, strokes don't lay it.": "Выключено — мазки её не кладут.",
   "Off, strokes don't place it (or erase it).": "Выключено — мазки его не ставят (и не стирают).",
