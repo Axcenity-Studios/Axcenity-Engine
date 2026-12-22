@@ -58,8 +58,8 @@ pub(crate) static STANDARD: &[Step] = &[
     step("climate",           Stage::Heartbeat,      ALL,  climate),
     step("heartbeat",         Stage::Heartbeat,      ALL,  heartbeat),
 
-    step("audio",             Stage::PreAnimation,   GAME, audio),
-    step("particles",         Stage::PreAnimation,   GAME, particles),
+    step("audio",             Stage::PreAnimation,   ALL,  audio),
+    step("particles",         Stage::PreAnimation,   ALL,  particles),
 
     step("animators",         Stage::Animation,      GAME, animators),
     step("footsteps",         Stage::Animation,      GAME, footsteps),

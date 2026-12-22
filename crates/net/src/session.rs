@@ -121,6 +121,11 @@ pub enum SessionEvent {
     TerrainPatch(Vec<crate::terrain_sync::WireTerrainChunk>),
     /// Item records of containers this player may see (AE-01.2).
     Items(Vec<crate::item_sync::WireContainer>),
+    /// Sounds and particle bursts the server's Scripts started.
+    Effects {
+        sounds: Vec<crate::effects::WireSound>,
+        emits: Vec<(u64, u32)>,
+    },
     /// The multi-room server put this device in room `room`, called
     /// `name`.
     InRoom { room: String, name: String },
@@ -1174,6 +1179,9 @@ impl Join {
                 }
                 Some(Message::Items { containers }) => {
                     events.push(SessionEvent::Items(containers));
+                }
+                Some(Message::Effects { sounds, emits }) => {
+                    events.push(SessionEvent::Effects { sounds, emits });
                 }
                 Some(Message::StreamedAround { request }) => {
                     events.push(SessionEvent::StreamedAround(request));

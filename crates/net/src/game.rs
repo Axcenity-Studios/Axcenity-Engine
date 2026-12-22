@@ -1925,6 +1925,7 @@ impl Network {
                     Some(reason) => host.shut_down_saying(reason),
                     None => host.shut_down(),
                 }
+                scripts.share_server_effects(false);
                 self.log.push("Stopped hosting.".to_owned());
             }
             Session::Joined(mut join) => {
@@ -2332,6 +2333,20 @@ impl Network {
                 for (peer, containers) in sends {
                     host.send_to(peer, &Message::Items { containers });
                 }
+                // What server Scripts played and emitted, after the
+                // Instances they're in (P1.4).
+                scripts.share_server_effects(!self.players.is_empty());
+                let effects = scripts.take_server_effects();
+                if !effects.is_empty() {
+                    for &peer in self.players.keys() {
+                        let (sounds, emits) = crate::effects::for_player(&effects, |id| {
+                            streams.snapshot_has(peer, id)
+                        });
+                        if !sounds.is_empty() || !emits.is_empty() {
+                            host.send_to(peer, &Message::Effects { sounds, emits });
+                        }
+                    }
+                }
                 // Then each player's share of the parts that moved.
                 self.motion_states.clear();
                 for (&peer, sender) in &mut self.motion {
@@ -2661,6 +2676,11 @@ impl Network {
                     for container in &containers {
                         item_sync::apply(world, container);
                     }
+                }
+            }
+            SessionEvent::Effects { sounds, emits } => {
+                if !self.is_hosting() && scripts.is_client_only() {
+                    scripts.play_server_effects(world, crate::effects::received(&sounds, &emits));
                 }
             }
             SessionEvent::Update(update) => {
