@@ -189,7 +189,8 @@ pub struct Renderer {
     /// The card drawing, for performance reports.
     gpu: axcenity_perf_report::Gpu,
     /// The driver's compiled pipelines kept on disk, where the card offers
-    /// it (Vulkan; `pipeline_cache.rs`), saved after the first frames.
+    /// it (Vulkan; `pipeline_cache.rs`), saved once the startup pipelines
+    /// are built and again after the first frames.
     pipeline_cache: Option<crate::pipeline_cache::DiskPipelineCache>,
     /// How long the startup pipelines took to build.
     pipelines_ms: f64,
@@ -748,7 +749,7 @@ impl Renderer {
         }
         let capabilities = read_capabilities(&device, Some(&adapter.get_info()));
         let gpu = crate::gpu_report(&adapter);
-        let pipeline_cache =
+        let mut pipeline_cache =
             crate::pipeline_cache::DiskPipelineCache::open(&device, &adapter.get_info());
         let building = std::time::Instant::now();
         let settings = settings(&capabilities);
@@ -779,6 +780,12 @@ impl Renderer {
         scene.one_frame_ahead = eyes.is_none();
         let pipelines_ms = building.elapsed().as_secs_f64() * 1000.0;
         log::info!("graphics pipelines ready in {pipelines_ms:.0} ms");
+        // Saved at once, not only after the first frames: a phone app can be
+        // closed, or its screen off, before it draws one (a Quest 3 started
+        // asleep lost its 15 s of pipelines, 2026-12-22).
+        if let Some(cache) = &mut pipeline_cache {
+            cache.save();
+        }
 
         Ok(Self {
             surface,
@@ -841,8 +848,9 @@ impl Renderer {
     }
 
     /// Saves the pipeline cache now (on a thread) if pipelines were added,
-    /// for example after a level loads. It's also saved after the first
-    /// frames and when the renderer closes.
+    /// for example after a level loads or when a phone app goes to the
+    /// background. It's also saved once the startup pipelines are built,
+    /// after the first frames and when the renderer closes.
     pub fn save_pipeline_cache(&mut self) {
         if let Some(cache) = &mut self.pipeline_cache {
             cache.save();

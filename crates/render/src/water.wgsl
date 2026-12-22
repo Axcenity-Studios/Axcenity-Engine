@@ -913,6 +913,21 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     // a few units off a beach as if it were far away.
     let wave_footprint = sqrt(length(dpdx(in.rest)) * length(dpdy(in.rest)));
     let straight = scene_copy(pixel * frame.ambient_occlusion.zw, in.world_position);
+    // How steep what the copy shows under the pixel is, by how the point it
+    // shows moves across the pixel's neighbours: 1 for a wall or a pile, 0
+    // for a beach or a floor. The depth along the view is how far below the
+    // surface that point is only for something lying flat; for a pile it's
+    // a few units below where the view meets it, however deep the water is
+    // round it. Until 2026-12-22 a pile seen from low down was taken for a
+    // beach a few units across: Lumen Pier's piles stood in a pale box of
+    // foam and see-through water down to where the view met them.
+    let to_surface = in.world_position - frame.camera_position.xyz;
+    let seen_at = frame.camera_position.xyz
+        + to_surface * (straight.a / max(length(to_surface), 1e-4));
+    let seen_normal = cross(dpdx(seen_at), dpdy(seen_at));
+    let seen_length = length(seen_normal);
+    let steep = select(0.0, 1.0 - smoothstep(0.35, 0.7, abs(seen_normal.y) / seen_length),
+        seen_length > 1e-8);
     let look = water_look();
     let time = frame.clock.x;
     let up = normalize(in.up);
@@ -1001,7 +1016,9 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         // What's under, bent by the waves (less where it's shallow or near
         // a feathered painted border), unless the bent point shows something
         // in front of the water.
-        let shallow = clamp(straight.a - dist, 0.0, 1.0);
+        // (Against a pile, fully: its foot below the surface wobbles as
+        // the waves pass, as the floor does.)
+        let shallow = max(clamp(straight.a - dist, 0.0, 1.0), steep);
         let bend = (n - up) * look.refraction * shallow * edge_fade;
         let bent = in.world_position + vec3<f32>(bend.x, 0.0, bend.z);
         var under = scene_copy(screen_point(bent).xy, bent);
@@ -1014,14 +1031,18 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         // view, which a ripple a pixel across moves up and down a sloping
         // beach, so the waterline and the foam's edge were grainy (until
         // 2026-12-22).
-        let vertical_depth = max(straight.a - dist, 0.0) * max(dot(v, up), 0.05);
+        let along = max(straight.a - dist, 0.0);
+        // Against something steep (`steep`), how far along the view it is:
+        // a band round a pile as wide as the foam reaches.
+        let vertical_depth = mix(along * max(dot(v, up), 0.05), along, steep);
         // Smooth shoreline feather over the shallowest 0.14 units so water
         // blends seamlessly into terrain without a harsh or flickering seam.
         let shore_fade = smoothstep(0.0, 0.14, vertical_depth);
         let clear = exp(-depth / look.clarity);
         var water = color + through * (under.rgb * in.tint.rgb * clear + scattered * (1.0 - clear));
         if look.foam > 0.0 {
-            // Depth straight down, from depth along the view.
+            // Depth straight down, from depth along the view (or the
+            // distance to a pile).
             let edge = 1.0 - smoothstep(0.0, look.foam, vertical_depth);
             let foam_contact = smoothstep(0.0, 0.05, vertical_depth);
             let drift = vec2<f32>(0.15, 0.11) * time * look.speed + look.current * time;

@@ -1019,16 +1019,33 @@ pub(crate) fn place(world: &mut World, id: InstanceId, state: &PartState) {
     }
 }
 
+/// A device sends what it moves at most this often, in seconds, however
+/// fast it draws: as often as moves go (`predict.rs`), so a 240 Hz screen
+/// sends no more than a 60 Hz one and stays inside Shield's datagram
+/// budget (`shield::NetworkPolicy::STANDARD`, 180 a second). Before this a
+/// device sent a packet each frame a part changed, and Shield kicked
+/// idle players on 240 Hz screens (production readiness B1).
+pub const OWNED_SEND_EVERY: f64 = 1.0 / 60.0;
+
 /// A device's side: what it last sent of the parts it moves.
 #[derive(Default)]
 pub struct OwnedSender {
     sent: BTreeMap<InstanceId, PartState>,
     since_all: f64,
+    since_sent: f64,
 }
 
 impl OwnedSender {
+    /// Whether a frame `seconds` long sends a packet: at least
+    /// [`OWNED_SEND_EVERY`] since the last one. A host takes the frame's
+    /// pushes only then, so the ones in between add up and go together.
+    pub fn due(&self, seconds: f64) -> bool {
+        self.since_sent + seconds >= OWNED_SEND_EVERY
+    }
+
     /// The packet for this frame, of `parts`' changes (all of them every
-    /// [`RESEND_ALL`]), or `None` when nothing is due.
+    /// [`RESEND_ALL`]), or `None` when nothing is due: not yet
+    /// [`OWNED_SEND_EVERY`] since the last packet, or nothing changed.
     /// `pushes` go with it whenever there are any (AP2a).
     #[allow(clippy::too_many_arguments)]
     pub fn frame(
@@ -1042,6 +1059,11 @@ impl OwnedSender {
         time: f64,
     ) -> Option<Owned> {
         self.since_all += seconds;
+        if !self.due(seconds) {
+            self.since_sent += seconds;
+            return None;
+        }
+        self.since_sent = 0.0;
         let all = self.since_all >= RESEND_ALL;
         if all {
             self.since_all = 0.0;

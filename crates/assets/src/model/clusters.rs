@@ -31,9 +31,30 @@ use super::{AlphaMode, InProject, Primitive, cluster_cache};
 use crate::cooked::ContentHasher;
 
 /// Primitives with fewer triangles than this keep only their plain levels
-/// of detail: sixteen clusters or fewer gain little from choosing among
-/// them, and each cluster costs the renderer a little to consider.
-pub(super) const MIN_TRIANGLES: usize = 2048;
+/// of detail. Measured on the owner's desktop (2026-12-22): at 2,048,
+/// Desert Homestead's 598 mid-sized items drew as clusters and the frame
+/// fell from 170 to 160 frames a second (choosing their cuts on the CPU
+/// cost more than the triangles saved); at 16,384 only 11 did and it drew
+/// at 173, while a field of 250,000-triangle rocks kept its gain (95 to
+/// 425). See `docs/rendering/virtual-geometry.md`.
+pub(super) const MIN_TRIANGLES: usize = 16_384;
+
+/// The lowest `AXCENITY_CLUSTER_MIN_TRIANGLES` takes: sixteen clusters or
+/// fewer gain little from choosing among them.
+const LOWEST_MIN_TRIANGLES: usize = 2048;
+
+/// The fewest triangles a primitive gets clusters with: [`MIN_TRIANGLES`],
+/// or `AXCENITY_CLUSTER_MIN_TRIANGLES` (2,048 at least), to measure where
+/// clusters start to pay.
+pub(super) fn min_triangles() -> usize {
+    static MIN: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *MIN.get_or_init(|| {
+        std::env::var("AXCENITY_CLUSTER_MIN_TRIANGLES")
+            .ok()
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .map_or(MIN_TRIANGLES, |value| value.max(LOWEST_MIN_TRIANGLES))
+    })
+}
 
 /// How many children a node of the tree over the groups has at most.
 const NODE_WIDTH: usize = 8;
@@ -51,7 +72,7 @@ pub(crate) fn on() -> bool {
 
 /// Whether `primitive` is drawn by its clusters (see the module's notes).
 pub(super) fn wanted(primitive: &Primitive) -> bool {
-    primitive.indices.len() / 3 >= MIN_TRIANGLES
+    primitive.indices.len() / 3 >= min_triangles()
         && primitive.indices.len().is_multiple_of(3)
         && matches!(primitive.material.alpha_mode, AlphaMode::Opaque)
         && primitive.joints.is_empty()
@@ -440,7 +461,7 @@ mod tests {
     /// the share of triangles simplifying aims for.
     #[test]
     fn a_clustered_primitives_copies_are_closed_cuts_wound_outward() {
-        let (positions, normals, uvs, indices) = sphere_mesh(64);
+        let (positions, normals, uvs, indices) = sphere_mesh(128);
         let triangles = indices.len() / 3;
         let material = super::super::ModelMaterial::default();
         let mut made = vec![Primitive::new(positions, normals, uvs, indices, material)];
@@ -584,7 +605,7 @@ mod tests {
 
     #[test]
     fn small_cut_out_see_through_or_animated_primitives_get_none() {
-        let (positions, normals, uvs, indices) = sphere_mesh(64);
+        let (positions, normals, uvs, indices) = sphere_mesh(128);
         let mut primitive = Primitive::new(
             positions,
             normals,
@@ -619,7 +640,7 @@ mod tests {
             bytes: b"model",
         };
         let ball = || {
-            let (positions, normals, uvs, indices) = sphere_mesh(64);
+            let (positions, normals, uvs, indices) = sphere_mesh(128);
             let material = super::super::ModelMaterial::default();
             vec![Primitive::new(positions, normals, uvs, indices, material)]
         };

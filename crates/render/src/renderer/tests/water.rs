@@ -867,3 +867,72 @@ fn shore_foam_seen_from_high_up_is_no_speckle_of_single_pixels() {
         "from 160 up the foam's neighbouring pixels differ by {high} on average, from 40 up by {near}"
     );
 }
+
+/// A pile standing in deep water, seen from just above the surface, gets a
+/// thin collar of foam where the water meets it and is seen bent through
+/// the water below it, not foamed and see-through down to where the view
+/// meets it, as a beach would be. Until 2026-12-22 the depth the shore
+/// reads (along the view, leaned by the view's slope) counted a pile a few
+/// units off as shallow water: Lumen Pier's piles stood in pale boxes with
+/// flat tops and white feet at the waterline (Paul's PC, 2026-12-22).
+#[test]
+fn a_pile_in_deep_water_isnt_foamed_like_a_beach() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&graphics(Quality::Medium));
+    let scene = |foam: f32| {
+        let mut sea = water(0.15);
+        if let Some(water) = &mut sea.material.water {
+            water.foam = foam;
+            water.clarity = 6.0;
+        }
+        let pile = block(
+            Vec3::new(0.8, 10.0, 0.8),
+            Vec3::new(0.0, -1.0, -4.0),
+            [0.35, 0.3, 0.25],
+        );
+        // The floor 6 units down: far too deep for the shore's foam.
+        let floor = block(
+            Vec3::new(40.0, 1.0, 40.0),
+            Vec3::new(0.0, -6.5, 0.0),
+            [0.5, 0.45, 0.35],
+        );
+        let mut list = list_of(vec![floor, pile, sea]);
+        list.camera = Camera {
+            position: Vec3::new(0.0, 0.6, 4.0),
+            look_at: Vec3::new(0.0, 0.0, -4.0),
+            fov_y_degrees: 40.0,
+        };
+        list.sun.direction = Vec3::new(0.3, 1.0, 0.4).normalize();
+        list.sun.intensity = 1.5;
+        list.ambient.intensity = 0.4;
+        list.sky.top_color = [0.2, 0.45, 1.0];
+        list.sky.horizon_color = [0.6, 0.75, 1.0];
+        list.sky.ground_color = [0.3, 0.35, 0.4];
+        list.sky.environment_intensity = 1.0;
+        list
+    };
+    renderer.render(&scene(0.0)).unwrap();
+    renderer.render(&scene(0.0)).unwrap();
+    let bare = renderer.read_pixels();
+    renderer.render(&scene(0.5)).unwrap();
+    let foamed = renderer.read_pixels();
+    // Foam half a unit deep: only a collar round the pile's foot.
+    let row = SIZE as usize * 4;
+    let half = SIZE as usize / 2;
+    let whitened = foamed[half * row..]
+        .chunks(4)
+        .zip(bare[half * row..].chunks(4))
+        .filter(|(a, b)| {
+            brightness([a[0], a[1], a[2], 255]) > brightness([b[0], b[1], b[2], 255]) + 24
+        })
+        .count();
+    eprintln!("{whitened} pixels of the water's lower half foamed");
+    assert!(
+        whitened < 40,
+        "{whitened} pixels of the water in front of the pile foamed, as if it were a beach"
+    );
+}
