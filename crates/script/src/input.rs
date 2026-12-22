@@ -12,6 +12,7 @@
 use axcenity_core::input::{
     Input, InputEvent, InputKind, InputMap, InputState, LookSettings, REBIND_PREFIX, binding_text,
 };
+use axcenity_core::touch::TOUCH_PAD;
 use axcenity_core::{InstanceId, KeyCode, MouseBehavior, UserInputState, UserInputType, Value};
 use axcenity_core::{Vector2, Vector3};
 use mlua::{
@@ -62,6 +63,29 @@ pub struct Inputs {
     /// The game's wheel notches this frame, away from the player positive,
     /// for the hotbar (Phase 45).
     wheel: f32,
+    /// What the player's device has, as the host says
+    /// (`ScriptRuntime::set_input_devices`).
+    pub devices: InputDevices,
+}
+
+/// The kinds of input the player's device has: `InputService.TouchEnabled`,
+/// `KeyboardEnabled` and `MouseEnabled`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputDevices {
+    pub touch: bool,
+    pub keyboard: bool,
+    pub mouse: bool,
+}
+
+impl Default for InputDevices {
+    /// A desktop's: a keyboard and a mouse, no touch screen.
+    fn default() -> Self {
+        Self {
+            touch: false,
+            keyboard: true,
+            mouse: true,
+        }
+    }
 }
 
 impl Default for Inputs {
@@ -77,6 +101,7 @@ impl Default for Inputs {
             gamepad: false,
             clicks: Vec::new(),
             wheel: 0.0,
+            devices: InputDevices::default(),
         }
     }
 }
@@ -94,6 +119,8 @@ struct BoundAction {
     script: Option<InstanceId>,
     priority: f64,
     touch_button: bool,
+    /// The touch button's text (`SetTitle`); its name until it's set.
+    title: Option<String>,
     /// `Enum.KeyCode` and `Enum.UserInputType` items.
     inputs: Vec<LuaEnumItem>,
     order: u64,
@@ -262,7 +289,10 @@ fn follow(lua: &Lua, event: &InputEvent) -> Option<(LuaInputObject, [f32; 2], bo
         _ => [0.0, 0.0],
     };
     let game = inputs.game.follow(event);
+    // The touch controls' own controller isn't a controller in hand:
+    // prompts keep showing what they showed.
     match event.kind {
+        InputKind::PadButton { pad, .. } | InputKind::PadStick { pad, .. } if pad == TOUCH_PAD => {}
         InputKind::PadButton { .. } => inputs.gamepad = true,
         InputKind::PadStick { position, .. }
             if position[0].hypot(position[1]) > axcenity_core::input::STICK_DEAD_ZONE =>
@@ -379,6 +409,60 @@ fn call_action(lua: &Lua, input: LuaInputObject) {
     };
     let state = LuaEnumItem::find(EnumType::UserInputState, input.state.as_str());
     let event = format!("Action \"{name}\"");
+    crate::handler_threads::run(lua, handler, (name, state, input), script, || event);
+}
+
+/// The actions bound with `createTouchButton`, in the order bound: each
+/// one's name and its button's text. Hosts with touch controls draw a
+/// button for each.
+pub fn touch_buttons(lua: &Lua) -> Vec<(String, String)> {
+    lua.app_data_ref::<Inputs>()
+        .map(|inputs| {
+            let mut bound: Vec<&BoundAction> = inputs
+                .bound
+                .iter()
+                .filter(|action| action.touch_button)
+                .collect();
+            bound.sort_by_key(|action| action.order);
+            bound
+                .into_iter()
+                .map(|action| {
+                    let title = action.title.clone().unwrap_or_else(|| action.name.clone());
+                    (action.name.clone(), title)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A finger went down on (`pressed`) or lifted off action `name`'s touch
+/// button: its handler is called with a Touch InputObject, Begin or End.
+/// Nothing for an action that has no touch button.
+pub fn press_touch_button(lua: &Lua, name: &str, pressed: bool, position: [f32; 2]) {
+    let chosen = lua.app_data_ref::<Inputs>().and_then(|inputs| {
+        inputs
+            .bound
+            .iter()
+            .find(|action| action.touch_button && action.name == name)
+            .map(|action| (action.handler.clone(), action.script))
+    });
+    let Some((handler, script)) = chosen else {
+        return;
+    };
+    let input = LuaInputObject {
+        kind: UserInputType::Touch,
+        state: if pressed {
+            UserInputState::Begin
+        } else {
+            UserInputState::End
+        },
+        key: KeyCode::Unknown,
+        position: Vector3::new(position[0], position[1], 0.0),
+        delta: Vector3::new(0.0, 0.0, 0.0),
+    };
+    let state = LuaEnumItem::find(EnumType::UserInputState, input.state.as_str());
+    let event = format!("Action \"{name}\"");
+    let name = name.to_owned();
     crate::handler_threads::run(lua, handler, (name, state, input), script, || event);
 }
 
@@ -514,6 +598,11 @@ impl UserData for LuaUserInputService {
         fields.add_field_method_get("MouseIconEnabled", |lua, _| {
             Ok(inputs_ref(lua)?.mouse_icon_enabled)
         });
+        fields.add_field_method_get("TouchEnabled", |lua, _| Ok(inputs_ref(lua)?.devices.touch));
+        fields.add_field_method_get("KeyboardEnabled", |lua, _| {
+            Ok(inputs_ref(lua)?.devices.keyboard)
+        });
+        fields.add_field_method_get("MouseEnabled", |lua, _| Ok(inputs_ref(lua)?.devices.mouse));
         fields.add_field_method_set("MouseIconEnabled", |lua, _, value: mlua::Value| {
             let mlua::Value::Boolean(shown) = value else {
                 return Err(mlua::Error::runtime(format!(
@@ -754,6 +843,7 @@ impl LuaContextActionService {
             script,
             priority,
             touch_button: touch_button.as_boolean().unwrap_or(false),
+            title: None,
             inputs: items,
             order,
         });
@@ -806,6 +896,26 @@ impl UserData for LuaContextActionService {
                 Self::bind(lua, "BindActionAtPriority", (name, handler, touch), priority, inputs)
             },
         );
+        methods.add_method("SetTitle", |lua, _, (name, title): (String, mlua::Value)| {
+            let title = match title {
+                mlua::Value::String(text) => Some(text.to_string_lossy()),
+                mlua::Value::Nil => None,
+                other => {
+                    return Err(mlua::Error::runtime(format!(
+                        "SetTitle takes the action's name and the button's text, such as \"Reload\", not a {}",
+                        type_name(lua, &other)
+                    )));
+                }
+            };
+            if let Some(action) = inputs_mut(lua)?
+                .bound
+                .iter_mut()
+                .find(|action| action.name == name)
+            {
+                action.title = title;
+            }
+            Ok(())
+        });
         methods.add_method("UnbindAction", |lua, _, name: String| {
             inputs_mut(lua)?.bound.retain(|action| action.name != name);
             Ok(())

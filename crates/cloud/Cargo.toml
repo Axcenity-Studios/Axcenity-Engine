@@ -1,0 +1,24 @@
+[package]
+name = "axcenity-cloud"
+description = "An Axcenity account in the editor: signing in to axcenity.com, and syncing a project folder with the account's cloud projects."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+axcenity-repo.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[features]
+# `testing::FakeHub`, a Hub in memory, for other crates' tests.
+testing = []
+
+[lints]
+workspace = true

@@ -520,6 +520,10 @@ impl EditorApp {
         // With no Scene View showing, a tool picked by its key would act on
         // a scene the user can't see, as its ribbon button would.
         let scene = self.scene_shown(ctx);
+        // Enter and Escape confirm or cancel looking through a Camera, and
+        // Ctrl+(Shift+)1 to 9 jump to or save bookmarks, before the tools.
+        self.look_through_keys(ctx, typing || explorer_keys);
+        self.bookmark_keys(ctx, typing);
         // The tools' single keys (1 to 5, F3X's letters) only while
         // editing, so a game gets every key. Escape goes back to Select; it
         // isn't taken, so it still closes a menu or stops the Constraint tool.

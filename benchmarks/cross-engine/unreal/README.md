@@ -10,4 +10,6 @@ Needs MSVC (Visual Studio 2022 Build Tools with the C++ tools and a Windows SDK)
    `XB10k.exe -windowed -ResX=1920 -ResY=1080 -benchmark -fps=60 -nosound`
 4. Run, simple profile: add `-dpcvars=r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=2,r.Shadow.Virtual.Enable=0,r.AntiAliasingMethod=2`
 
+On Linux (the 5.9 preview, its bundled clang): `../build-linux.sh unreal` packages a Shipping game with `RunUAT.sh BuildCookRun -platform=Linux -clientconfig=Shipping`, and `../run-all.sh unreal unreal-simple` runs both profiles. A Shipping build writes no log, so `XB10K_CHECK` also goes to `xb10k-check.txt` beside `xb10k-result.json`.
+
 `-benchmark -fps=60` gives every frame 1/60 s of game time. The log (`Saved/Logs/XB10k.log`) has `XB10K_CHECK` (must be count=10000 sum=98894.50) and `XB10K_RESULT {json}`; the JSON also goes to `xb10k-result.json` in the project directory. The game quits itself after the run.

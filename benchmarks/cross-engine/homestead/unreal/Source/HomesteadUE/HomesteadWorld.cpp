@@ -13,7 +13,7 @@ AHomesteadWorld::AHomesteadWorld()
 void AHomesteadWorld::ScreenSizes(const FHomesteadModel& Model, float VerticalFovDegrees, TArray<float>& Out)
 {
 	Out.Reset();
-	const int32 Levels = FMath::Clamp(Model.Levels, 1, 3);
+	const int32 Levels = FMath::Clamp(Model.Levels, 1, 4);
 	// Level l is drawn from its lower edge (the next level's size, or 0)
 	// up to its upper edge (the level before's).
 	auto Upper = [&](int32 Level) { return Level == 0 ? 1.f : LodScreenSizes[Level - 1]; };
