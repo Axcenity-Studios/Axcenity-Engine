@@ -387,7 +387,7 @@ impl Viewport {
         } else {
             (Vec::new(), None)
         };
-        let (pressed, down, pointer, press_origin, alt, shift) = ui.input(|input| {
+        let (pressed, down, pointer, press_origin, alt, shift, free) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
@@ -395,8 +395,15 @@ impl Viewport {
                 input.pointer.press_origin(),
                 input.modifiers.alt,
                 input.modifiers.shift,
+                // Ctrl (Cmd on a Mac) held while a part is moved: no snapping.
+                input.modifiers.command && !input.modifiers.alt,
             )
         });
+        let snap = if free && self.drag.is_some() {
+            snap.free()
+        } else {
+            snap
+        };
         let over = response.contains_pointer() && self.drag.is_none();
         let hovered = match pointer {
             Some(pointer) if over => gizmo::hovered(&shapes, pointer),
@@ -567,6 +574,9 @@ impl Viewport {
             moving.push(hit.part);
             place.obstacles = snapping::obstacles(world, &moving);
             place.sites = Box::new(snapping::points::sites(world, &moving));
+            if !others.is_empty() {
+                place.group = moving_boxes(world, &moving);
+            }
             place.reach =
                 screen.studs_per_point(screen.ray(origin).at(hit.distance)) * snapping::SNAP_POINTS;
             self.drag = Some(Dragging::Body(place, others));
@@ -878,4 +888,15 @@ impl Viewport {
             ctx.request_repaint();
         }
     }
+}
+
+/// The boxes of `moving` that have a size (not lights or emitters standing
+/// free), so a body drag can treat them as one.
+fn moving_boxes(world: &World, moving: &[InstanceId]) -> Vec<snapping::Obb> {
+    moving
+        .iter()
+        .filter_map(|&id| Pose::of(world.get(id)?))
+        .filter(|pose| pose.size.length_squared() > 0.0)
+        .map(snapping::Obb::of)
+        .collect()
 }

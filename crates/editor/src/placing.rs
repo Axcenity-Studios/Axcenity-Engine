@@ -13,7 +13,11 @@
 //!
 //! With Surfaces on, a part near the edge of a face lines up with it: its
 //! own faces snap flush with (or in line with) those of the parts around
-//! it, along the surface, from up to `reach` units away. With Collisions
+//! it, along the surface, from up to `reach` units away. With Edges on, its
+//! faces and middle also line up with the parts beside it (`edges::align`).
+//! A selection or a Model dragged together counts as the one box around
+//! it all ([`PlaceDrag::group`]): that box rests on the surface, lines up
+//! and bumps into things, not only the part under the mouse. With Collisions
 //! on, it won't go where it would be inside a solid part; it waits at the
 //! last place it fit (see `snapping.rs`).
 
@@ -23,7 +27,7 @@ use axcenity_scene::Ray;
 
 use crate::gizmo::{Pose, Snap};
 use crate::snapping::points::{self, DragReport, Freedom, Sites};
-use crate::snapping::{self, Obb, Obstacle};
+use crate::snapping::{self, Obb, Obstacle, edges};
 
 /// How close a surface's facing must be to an axis to count as flat or
 /// upright for snapping (about 2.5°).
@@ -51,6 +55,10 @@ pub struct PlaceDrag {
     pub sites: Box<Sites>,
     /// How far it has come and what it can click to, for drawing.
     pub report: Option<Box<DragReport>>,
+    /// The boxes of everything dragged along (the part's own included) as
+    /// the drag started, so a selection or a Model rests, lines up and
+    /// bumps into things as one. Empty for the part alone.
+    pub group: Vec<Obb>,
 }
 
 impl PlaceDrag {
@@ -68,6 +76,7 @@ impl PlaceDrag {
             last_free: None,
             sites: Box::default(),
             report: None,
+            group: Vec::new(),
         })
     }
 
@@ -82,62 +91,107 @@ impl PlaceDrag {
         // Only the sideways part of the grab offset: across the surface,
         // not off it.
         let sideways = self.grab_offset - normal * self.grab_offset.dot(normal);
-        let mut position = ray.at(hit.distance) + sideways;
+        let on_surface = ray.at(hit.distance) + sideways;
+        let mut position = on_surface;
         if snap.move_on && snap.move_step > 0.0 {
             snap_along_surface(&mut position, normal, snap.move_step);
         }
-        // Lift the part off the surface so its box just touches it.
-        let lift = axcenity_scene::part_half_extent(world, self.part, normal)?;
+        // Lift the part off the surface so its box just touches it, or,
+        // with others along, so the box around them all does.
+        let lift = match edges::group(&self.group).filter(|_| self.group.len() > 1) {
+            Some(outline) => outline.reach(normal) - (outline.center - self.start).dot(normal),
+            None => axcenity_scene::part_half_extent(world, self.part, normal)?,
+        };
+        let free = on_surface + normal * lift;
         let mut position = position + normal * lift;
         let pose = world.get(self.part).and_then(Pose::of);
-        if snap.surfaces
-            && let Some(pose) = pose
-        {
+        if snap.surfaces {
             // Along the two ways across a flat or upright surface.
             let off = (0..3).find(|&i| normal[i].abs() > AXIS_ALIGNED);
             for i in (0..3).filter(|&i| Some(i) != off && off.is_some()) {
                 let along = Vec3::AXES[i];
-                let obb = Obb::of(Pose { position, ..pose });
+                let boxes = self.outline_at(position, pose);
                 if let Some(shift) =
-                    snapping::flush_moves(&[obb], along, 0.0, self.reach, &self.obstacles)
+                    snapping::flush_moves(&boxes, along, 0.0, self.reach, &self.obstacles)
                 {
                     position += along * shift;
                 }
             }
         }
-        let mut link = None;
-        if snap.points
-            && let Some(pose) = pose
+        // The outline lines up with the parts beside it, from where the
+        // mouse has it (off the grid), along each way it found a line.
+        let mut guides = Vec::new();
+        if snap.edges
+            && let Some(&outline) = self.outline_at(free, pose).first()
+            && let Some(found) = edges::align(
+                &outline,
+                Freedom::Across(normal),
+                &self.obstacles,
+                self.reach,
+                self.reach * edges::NEIGHBOURS,
+            )
         {
+            let lined_up = free + found.shift;
+            for way in &found.ways {
+                position += *way * (lined_up - position).dot(*way);
+            }
+            guides = found.guides;
+            for guide in &mut guides {
+                guide[0] += position - lined_up;
+            }
+        }
+        let mut link = None;
+        if snap.points {
             let by = position - self.start;
-            let at = [Obb::of(Pose { position, ..pose })];
+            let at = self.outline_at(position, pose);
             let own = points::own_points(&at, &self.sites.own, by);
             let around = points::nearby(&at, &self.obstacles, &self.sites.others, self.reach);
             if let Some(found) = points::nearest(&own, &around, Freedom::Across(normal), self.reach)
             {
                 position += found.shift;
                 link = Some(found.to);
+                guides.clear();
             }
         }
-        if snap.collisions
-            && let Some(pose) = pose
-        {
-            let from = Obb::of(Pose {
-                position: self.start,
-                ..pose
-            });
-            let to = Obb::of(Pose { position, ..pose });
-            if snapping::collides(&[from], &[to], &self.obstacles) {
+        if snap.collisions {
+            let from = self.boxes_at(self.start, pose);
+            let to = self.boxes_at(position, pose);
+            if snapping::collides(&from, &to, &self.obstacles) {
                 position = self.last_free?;
                 link = None;
+                guides.clear();
             } else {
                 self.last_free = Some(position);
             }
         }
         self.note_move(position, pose, link, snap);
+        if let Some(report) = self.report.as_deref_mut() {
+            report.guides = guides;
+        }
         Some(Value::Vector3(Vector3::new(
             position.x, position.y, position.z,
         )))
+    }
+
+    /// The one box around everything being dragged with the part at
+    /// `position`, for lining up: a big Model's corners, not each of its
+    /// thousand parts'. Empty if the part has no box.
+    fn outline_at(&self, position: Vec3, pose: Option<Pose>) -> Vec<Obb> {
+        edges::group(&self.boxes_at(position, pose))
+            .into_iter()
+            .collect()
+    }
+
+    /// The boxes of everything being dragged with the part at `position`:
+    /// the group's, moved as far as the part, or else the part's own.
+    fn boxes_at(&self, position: Vec3, pose: Option<Pose>) -> Vec<Obb> {
+        if self.group.is_empty() {
+            return pose
+                .map(|pose| vec![Obb::of(Pose { position, ..pose })])
+                .unwrap_or_default();
+        }
+        let by = position - self.start;
+        self.group.iter().map(|obb| obb.moved(by)).collect()
     }
 }
 
@@ -232,6 +286,7 @@ mod tests {
         collisions: false,
         join: false,
         points: false,
+        edges: false,
     };
 
     #[test]
@@ -389,6 +444,85 @@ mod tests {
         // Further off, it follows the mouse.
         let position = drag.update(&world, straight_down(5.0, 0.2), &surfaces);
         assert_at(position, Vec3::new(5.0, 0.5, 0.2));
+    }
+
+    #[test]
+    fn with_edges_it_lines_up_with_a_shelf_beside_it_even_off_the_grid() {
+        let (mut world, block) = scene();
+        // A shelf off to the side, from x 2.5 to 8.5, not in the block's way.
+        part(
+            &mut world,
+            Vec3::new(5.5, 1.0, 6.0),
+            Vec3::new(6.0, 2.0, 1.0),
+        );
+        let mut drag = PlaceDrag::start(&world, block, Vec3::new(0.0, 1.0, 0.0)).unwrap();
+        drag.obstacles = around_block(&world, block);
+        drag.reach = 0.5;
+        let edges = Snap {
+            edges: true,
+            ..NO_SNAP
+        };
+        // Its left face (2.3) is 0.2 from the shelf's (2.5): lined up.
+        let position = drag.update(&world, straight_down(4.3, 3.2), &edges);
+        assert_at(position, Vec3::new(4.5, 0.5, 3.2));
+        let guides = &drag.report.as_ref().unwrap().guides;
+        assert_eq!(guides.len(), 1);
+        // The line runs from the block to the shelf, along x 2.5.
+        assert!(guides[0].iter().all(|end| (end.x - 2.5).abs() < 1e-4));
+        // With the grid on, the line still wins along X, and Z keeps the grid.
+        let grid = Snap {
+            move_on: true,
+            ..edges
+        };
+        let position = drag.update(&world, straight_down(4.3, 3.2), &grid);
+        assert_at(position, Vec3::new(4.5, 0.5, 3.0));
+        assert!(
+            (guides_of(&drag)[0][0].z - 3.0).abs() < 1e-4,
+            "the guide follows it"
+        );
+        // Edges off: the grid alone.
+        let position = drag.update(
+            &world,
+            straight_down(4.3, 3.2),
+            &Snap {
+                edges: false,
+                ..grid
+            },
+        );
+        assert_at(position, Vec3::new(4.0, 0.5, 3.0));
+    }
+
+    fn guides_of(drag: &PlaceDrag) -> Vec<[Vec3; 2]> {
+        drag.report.as_ref().unwrap().guides.clone()
+    }
+
+    #[test]
+    fn a_selection_dragged_together_rests_on_the_floor_as_one_box() {
+        let (mut world, block) = scene();
+        // A second part stacked on the block; it's the one grabbed.
+        let top = part(
+            &mut world,
+            Vec3::new(0.0, 1.5, 0.0),
+            Vec3::new(2.0, 1.0, 2.0),
+        );
+        let start_drag = |world: &World| {
+            let mut drag = PlaceDrag::start(world, top, Vec3::new(0.0, 2.0, 0.0)).unwrap();
+            drag.skip = vec![block];
+            drag
+        };
+        // Alone, the grabbed part sits on the floor and the block under it
+        // would go into it.
+        let mut drag = start_drag(&world);
+        let position = drag.update(&world, straight_down(-3.0, 3.0), &NO_SNAP);
+        assert_at(position, Vec3::new(-3.0, 0.5, 3.0));
+        // As a group, the block sits on the floor and the top stays on it.
+        let mut drag = start_drag(&world);
+        drag.group = [block, top]
+            .iter()
+            .map(|&id| Obb::of(Pose::of(world.get(id).unwrap()).unwrap()))
+            .collect();
+        let position = drag.update(&world, straight_down(-3.0, 3.0), &NO_SNAP);
+        assert_at(position, Vec3::new(-3.0, 1.5, 3.0));
     }
 
     #[test]

@@ -59,7 +59,7 @@ impl Obb {
     }
 
     /// The gap between the world boxes around the two, 0 if they meet.
-    fn gap(&self, other: &Obb) -> f32 {
+    pub(super) fn gap(&self, other: &Obb) -> f32 {
         let (a_low, a_high) = self.bounds();
         let (b_low, b_high) = other.bounds();
         let apart = (a_low - b_high).max(b_low - a_high).max(Vec3::ZERO);
@@ -229,6 +229,9 @@ pub struct DragReport {
     pub targets: Vec<SnapPoint>,
     /// The point it has clicked to.
     pub link: Option<Vec3>,
+    /// The lines Edges lined it up along, each from the moved part to the
+    /// part it lined up with (see `edges::align`).
+    pub guides: Vec<[Vec3; 2]>,
     /// How far the dragged part reaches from its middle the way it's going.
     pub reach: f32,
 }
@@ -255,6 +258,7 @@ impl DragReport {
             moved,
             targets,
             link,
+            guides: Vec::new(),
             reach: last.map_or(0.0, |obb| obb.reach(moved.normalize_or_zero())),
         }
     }
