@@ -192,9 +192,11 @@ See [docs/development.md](docs/development.md) for development setup details and
 
 ## AI disclosure and security
 
-Axcenity Engine is developed and maintained by Paul Janota with assistance from AI coding tools (such as Claude Code, Codex, and Antigravity) under human direction and review.
+Axcenity Engine is **AI-developed**: AI coding agents (Claude Code, Codex, and Antigravity) write most of its code, tests, and documentation. Paul Janota, who started the engine, directs and tests it.
 
-- **Scope:** AI assists with subsystem implementation, editor UI, refactoring, tests, and documentation. Architectural decisions (ADRs), crate boundaries, release sign-off, and licensing remain human-directed. Exported games (`axcenity-player`) and dedicated servers (`axcenity-server`) contain **zero AI models, AI SDKs, or editor/MCP code**.
+- **What AI does:** writes most of the engine, editor, and website code; writes and runs the unit, integration, and documentation tests and benchmarks; writes the guides, API reference, and engineering wiki.
+- **What Paul directs and tests:** picks every feature and its order and makes the architecture calls (ADRs, crate boundaries, desktop first); plays the builds on his own Windows and Linux PCs and sends back what looks or feels wrong; merges every change himself; signs off releases, version tags, assets, and licensing.
+- **What ships:** exported games (`axcenity-player`) and dedicated servers (`axcenity-server`) contain **zero AI models, AI SDKs, or editor/MCP code**.
 - **Security & quality safeguards:**
   - Workspace-wide `unsafe_code = "deny"` in `Cargo.toml` (with a single narrowly scoped exemption in `crates/script/src/debugger.rs`).
   - Sandboxed Luau scripting runtime (`crates/script`) preventing arbitrary filesystem, OS process, or raw socket access from game scripts.
