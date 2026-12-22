@@ -75,6 +75,9 @@ pub struct Arguments {
     /// `--no-vr`: play in the window, whatever the game's VR setting
     /// (VR8). A game set to Optional or Required looks for no headset.
     pub no_vr: bool,
+    /// `--touch`: the left mouse button is a finger and the touch controls
+    /// show, to try a phone game's controls on a computer.
+    pub touch: bool,
 }
 
 /// Hosting or joining from the start.
@@ -180,6 +183,8 @@ impl Arguments {
                 parsed.vr = true;
             } else if argument == "--no-vr" {
                 parsed.no_vr = true;
+            } else if argument == "--touch" {
+                parsed.touch = true;
             } else if argument == "--lan" {
                 parsed.lan = true;
             } else if argument == "--no-port-map" {
@@ -579,6 +584,14 @@ mod tests {
         assert!(parse(&["--no-vr"]).unwrap().no_vr);
         let both = parse(&["--vr", "--no-vr", "game.axgame"]).unwrap_err();
         assert!(both.to_string().contains("--vr and --no-vr"), "{both}");
+    }
+
+    #[test]
+    fn touch_tries_the_touch_controls_with_the_mouse() {
+        assert!(!parse(&["game.axgame"]).unwrap().touch);
+        let touch = parse(&["--touch", "game.axgame"]).unwrap();
+        assert!(touch.touch);
+        assert_eq!(touch.game, Some(PathBuf::from("game.axgame")));
     }
 
     /// A one-triangle glTF `width` units wide at `assets/models/tri.gltf`.

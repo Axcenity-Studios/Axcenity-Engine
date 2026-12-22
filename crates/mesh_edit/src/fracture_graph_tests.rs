@@ -245,3 +245,52 @@ fn a_loose_part_has_no_supports_and_an_anchored_one_in_the_air_rests_on_its_bott
     assert_eq!(graph.supports, bottom);
     let _ = std::fs::remove_dir_all(&project);
 }
+
+/// A piece rests on what any of its faces lies on, not only its corners
+/// (2026-12-22): a roof of big pieces over two small posts rests on both.
+/// Before, a piece whose corners all missed a post's top didn't rest on
+/// it, and the roof rested on one post (the showcase's destruction).
+#[test]
+fn a_big_piece_over_a_small_post_rests_on_it() {
+    let project = temp_project("posts");
+    let mut world = World::new();
+    for x in [-4.0, 4.0] {
+        part(
+            &mut world,
+            "Post",
+            Vector3::new(1.0, 6.0, 1.0),
+            Vector3::new(x, 3.0, 0.0),
+            true,
+        );
+    }
+    let roof = part(
+        &mut world,
+        "Roof",
+        Vector3::new(9.0, 1.0, 3.0),
+        Vector3::new(0.0, 6.5, 0.0),
+        true,
+    );
+    let graph = generate_graph(&world, &project, roof);
+    let over = |side: f32| {
+        graph.supports.iter().any(|&index| {
+            let center = graph.pieces[index as usize].center;
+            center[0] * side > 2.0
+        })
+    };
+    assert!(
+        over(-1.0),
+        "nothing rests on the left post: {:?}",
+        graph.supports
+    );
+    assert!(
+        over(1.0),
+        "nothing rests on the right post: {:?}",
+        graph.supports
+    );
+    // Nothing between the posts rests on anything.
+    for &index in &graph.supports {
+        let center = graph.pieces[index as usize].center;
+        assert!(center[0].abs() > 1.0, "Piece{} rests on air", index + 1);
+    }
+    let _ = std::fs::remove_dir_all(&project);
+}

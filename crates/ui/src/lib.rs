@@ -26,6 +26,7 @@ mod paint;
 mod prompt;
 mod rich;
 mod scroll;
+mod touch_controls;
 mod transition;
 mod turn;
 mod widget;
@@ -55,6 +56,7 @@ use paint::*;
 pub use prompt::{PromptView, prompt_items, prompt_text};
 pub use rich::{RichSpan, RichStroke, RichStyle, parse_rich_text, rich_text_plain};
 pub use scroll::{ScrollBar, UiScroll, scroll_bars};
+pub use touch_controls::{EditButton, TouchContext, TouchControls, TouchHeld};
 pub use turn::UiTurn;
 pub use widget::{DROPDOWN_ROWS, UiTrack};
 

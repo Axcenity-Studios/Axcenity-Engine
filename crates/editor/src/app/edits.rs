@@ -38,6 +38,21 @@ impl EditorApp {
             }
         }
     }
+    /// What a selection box in the viewport reached: it replaces the
+    /// selection, or with Shift held is added to it.
+    pub(super) fn select_boxed(&mut self, boxed: crate::viewport::BoxSelected) {
+        let mut ids = if boxed.add {
+            self.selection.clone()
+        } else {
+            Vec::new()
+        };
+        for id in boxed.ids {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        self.select_many(ids);
+    }
     /// The selected Instances that aren't inside another selected one, so
     /// deleting or duplicating a parent doesn't also do it to its children.
     pub(super) fn selection_roots(&self) -> Vec<InstanceId> {
@@ -93,6 +108,15 @@ impl EditorApp {
                     .find(|(property, _)| *property == name);
                 if let Some((_, default)) = default {
                     self.apply(id, Edit::Property(name, default));
+                }
+                return;
+            }
+            &Edit::Adjust { name, axes, range } => {
+                let value = instance.property(name);
+                if let Some(value) =
+                    value.and_then(|v| crate::properties::adjusted(v, &axes, range))
+                {
+                    self.apply(id, Edit::Property(name, value));
                 }
                 return;
             }
@@ -325,6 +349,24 @@ impl EditorApp {
                             && can_change(id, name)
                     })
                     .map(|&id| (id, vec![Edit::Property(name, value.clone())]))
+                    .collect();
+                let targets: Vec<_> = edits.iter().map(|(id, _)| *id).collect();
+                let label = format!(
+                    "Change {name} of {}",
+                    crate::properties::count_name(world, &targets)
+                );
+                (Field::Property(name), label, edits)
+            }
+            &Edit::Adjust { name, axes, range } => {
+                // Each from its own value: `+=5` moves every one by 5.
+                let edits: Vec<_> = ids
+                    .iter()
+                    .filter(|&&id| can_change(id, name))
+                    .filter_map(|&id| {
+                        let value = world.get(id)?.property(name)?;
+                        let value = crate::properties::adjusted(value, &axes, range)?;
+                        Some((id, vec![Edit::Property(name, value)]))
+                    })
                     .collect();
                 let targets: Vec<_> = edits.iter().map(|(id, _)| *id).collect();
                 let label = format!(
@@ -1369,6 +1411,11 @@ impl EditorApp {
     /// Undoes the last step, unless a handle is being dragged or the game
     /// is playing (undo would change a world that isn't on screen).
     pub(super) fn undo(&mut self) {
+        // Undo or redo while a Physics Drop runs ends the drop instead.
+        if self.physics_drop.active() {
+            self.discard_physics_drop();
+            return;
+        }
         // Over a block script, Ctrl+Z undoes in its blocks.
         if self.step_block_script(true) {
             return;
@@ -1419,6 +1466,11 @@ impl EditorApp {
     }
 
     pub(super) fn redo(&mut self) {
+        // Undo or redo while a Physics Drop runs ends the drop instead.
+        if self.physics_drop.active() {
+            self.discard_physics_drop();
+            return;
+        }
         if self.step_block_script(false) {
             return;
         }
@@ -1678,7 +1730,8 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
             }
         }
         // Turned into a property edit, or done, by `apply`.
-        Edit::PickTexture(_)
+        Edit::Adjust { .. }
+        | Edit::PickTexture(_)
         | Edit::PickGradingFile(_)
         | Edit::PickAudio
         | Edit::PickController

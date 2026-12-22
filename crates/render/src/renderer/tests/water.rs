@@ -276,6 +276,65 @@ fn water_reflects_the_sky_and_at_high_the_parts_nearby() {
     assert!(beside[0] < beside[2] + 10, "{beside:?}");
 }
 
+/// Wavy water in a grey-walled pool under a blue sky over dark ground, seen
+/// low across it: many far faces of its waves reflect down, toward the
+/// ground, and at High find the pool's walls on the screen.
+fn walled_pool() -> DrawList {
+    let grey = [0.6, 0.6, 0.58];
+    let mut list = list_of(vec![
+        water(1.2),
+        block(Vec3::new(40.0, 4.0, 1.0), Vec3::new(0.0, 0.0, -14.0), grey),
+        block(Vec3::new(1.0, 4.0, 28.0), Vec3::new(-14.0, 0.0, 0.0), grey),
+        block(Vec3::new(1.0, 4.0, 28.0), Vec3::new(14.0, 0.0, 0.0), grey),
+    ]);
+    list.camera = Camera {
+        position: Vec3::new(3.0, 2.5, 12.0),
+        look_at: Vec3::new(-2.0, 0.0, -10.0),
+        fov_y_degrees: 60.0,
+    };
+    list.sun.direction = Vec3::new(0.3, 1.0, 0.4).normalize();
+    list.sun.intensity = 2.0;
+    list.ambient.intensity = 0.3;
+    list.shadows.enabled = false;
+    list.sky.top_color = [0.2, 0.45, 1.0];
+    list.sky.horizon_color = [0.6, 0.75, 1.0];
+    list.sky.ground_color = [0.15, 0.15, 0.15];
+    list.sky.environment_intensity = 1.0;
+    list
+}
+
+/// Pixels warmer than they are blue: nothing in `walled_pool` is (its
+/// walls are a cool grey, its sky and water blue).
+fn warm_pixels(pixels: &[u8]) -> usize {
+    pixels
+        .chunks(4)
+        .filter(|p| i32::from(p[0]) > i32::from(p[2]) + 10)
+        .count()
+}
+
+#[test]
+fn reflections_found_on_the_screen_never_turn_the_water_red() {
+    // What a far face finds on the screen takes the place of what it already
+    // reflects (the ground, down there), not of the sky by the horizon:
+    // taking the sky's blue out of the ground drove it below zero, and the
+    // Aquatic sample's wave pool showed red and yellow blotches at High.
+    // Nothing here is warm, so each warm pixel is one of those.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&graphics(Quality::High));
+    renderer.render(&walled_pool()).unwrap();
+    let pixels = renderer.read_pixels();
+    let warm = warm_pixels(&pixels);
+    // 61 before the fix (2026-12-22).
+    assert_eq!(
+        warm, 0,
+        "{warm} pixels of the pool turned red or yellow at High"
+    );
+}
+
 #[test]
 fn water_draws_with_fog_weather_clouds_and_wind_and_isnt_snowed_on() {
     let Some((device, queue)) = test_device() else {

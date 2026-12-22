@@ -74,6 +74,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | How Axcenity compares with Unity, Unreal, Roblox Studio, Godot and s&box, the XB10k cross-engine results, and recommendations C1–C10 with their owners | [research/engine-comparison.md](research/engine-comparison.md) |
 | The editor window, ribbon, or theme | [editor/shell.md](editor/shell.md) |
 | Editor translations: the Language setting, `tr()` and the `locale` crate, the catalogs in `assets/locales/`, `scripts/i18n/strings.py`, system fonts for Chinese, Japanese and Korean | [editor/translations.md](editor/translations.md) |
+| Axcenity Account and cloud sync: signing the editor in to axcenity.com, Sync to Axcenity, conflict copies, downloading a cloud project, what's left out, limits (`cloud` crate) | [editor/cloud-sync.md](editor/cloud-sync.md) |
 | Selection or Properties | [editor/selection.md](editor/selection.md) |
 | Move, scale, rotate, or undo | [editor/transforms.md](editor/transforms.md) |
 | The Explorer tree | [editor/tree.md](editor/tree.md) |
@@ -83,6 +84,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Character Studio: the workspace from the start screen (presets, body, hair, clothing, stage, character files) and the Game Editor's tab for a character's face (profile, controls, mapping shapes, expressions, lip-sync timeline) | [editor/character-studio.md](editor/character-studio.md) |
 | The Model Studio tab, editable meshes (`EditMesh`, `ModelDoc`), modeling operations (`MeshOp`), modifiers and the `.meshedit.json` sidecar, Generate LODs, saving `.glb` | [editor/model-studio.md](editor/model-studio.md) |
 | Paint, materials, lights, or the angular tool | [editor/building.md](editor/building.md) |
+| Physics Drop: dropping selected parts under physics in edit mode (without Play), Scatter, Apply or Discard | [editor/physics-drop.md](editor/physics-drop.md) |
 | The Assets panel | [editor/assets.md](editor/assets.md) |
 | The Scatter pane (painting a palette of props and models onto terrain), `.axscatter` palettes, the Scatter brush op, an item's masks (noise, slope, height, moisture), the Ground Clutter palette, the decal brush (Paint decals) | [editor/scatter.md](editor/scatter.md) |
 | Learn, the Documentation page, the API Reference page, `documentation/` (user docs and GitBook) or generating `documentation/api/` | [editor/learn-and-docs.md](editor/learn-and-docs.md) |
@@ -114,6 +116,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | MCP measurements: definition tokens, result sizes, workflows, latency, S10k, small local models, the confusing-tool review | [mcp/benchmarks.md](mcp/benchmarks.md) |
 | In-game UI, the string table and languages | [ui.md](ui.md) |
 | The default game menu (the templates' `GameMenu`: pause rail, Settings pages bound to settings by row name, Players, Leave; `menu.css`, `MenuSettings.module.lua`) | [project/templates.md](project/templates.md) |
+| On-screen touch controls for phones and tablets (the default stick and buttons, `touch_controls.json`, the player's edit mode, fingers on the GUI, `--touch`) | [touch-controls.md](touch-controls.md) |
 | Terrain algorithms | [terrain.md](terrain.md) |
 
 Product scope is one story in `prd/`. The roadmap is one phase in `plans/`. Don't open either file in full.

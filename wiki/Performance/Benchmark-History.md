@@ -310,6 +310,19 @@ With anything traced, Axcenity is 1.6 to 2.1 times Unreal's frame rate. Its weak
 
 Details: `benchmarks/cross-engine/homestead/results.md`, "Ray tracing against Unreal 5.9".
 
+### Four engines: Godot 4.8 joins (2026-12-22)
+
+A Godot 4.8 port of the same dump (`homestead/godot/`, Forward+, no volumetric clouds since Godot has none), and all four timed on the Desktop under Fedora, main at `fad0bd3a4`, the owner's Ultra settings, each engine on its own headless mutter at exactly the asked size (`run.py --mutter`), pinned, three runs each. Frames a second, the median run, Axcenity / Godot / Unity HDRP / Unreal 5.9 preview 2:
+
+| View | 1920 × 1080 | 2560 × 1440 |
+|---|---|---|
+| hero | 190.4 / 298.0 / 249.7 / 167.2 | 147.4 / 214.5 / 161.6 / 135.6 |
+| porch | 210.4 / 303.9 / 248.8 / 186.9 | 169.9 / 214.4 / 165.2 / 152.7 |
+| windmill | 224.0 / 385.7 / 266.8 / 147.3 | 200.6 / 289.0 / 174.4 / 123.6 |
+| tour | 168.9 / 298.2 / 220.5 / 169.6 | 141.3 / 213.9 / 153.6 / 136.6 |
+
+Axcenity is ahead of Unreal in every still view at both sizes and level in the tour; at 1440p level with or ahead of Unity in porch, truck and windmill, 1.07 to 1.21× behind in the rest; Godot is fastest (1.26 to 1.77× Axcenity) and draws the least (no clouds, simpler terrain and fog). XB10k on Linux, median frame: Unity 3.48 ms, Axcenity 3.96, Unreal 6.01 (simple) / 6.13 (defaults), Godot 9.65. All six views and GPU, CPU and memory: `benchmarks/cross-engine/homestead/results.md`, "Four engines, 2026-12-22", and `benchmarks/cross-engine/results.md`. The numbers are on axcenity.com's Features page.
+
 ## Dedicated server cost by frame rate (PI-1, 2026-11-29)
 
 Container (4 vCPU Xeon, Linux), release `axcenity-server` at `perf/server-tick-rate` (main `6801413` for the main rows), `--insecure --no-port-map`, process CPU from `/proc/<pid>/stat` over 30 s (20 s for the idle small samples) after the server settled. One run each. Players are 16 `axcenity-bots` on the same machine (their CPU not counted).

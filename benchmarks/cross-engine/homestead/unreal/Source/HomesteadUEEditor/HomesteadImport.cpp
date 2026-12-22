@@ -520,7 +520,10 @@ bool Run(const FString& Dump, UWorld*& OutWorld)
 			PieceMaterials.Add(Piece->GetIntegerField(TEXT("material")));
 			Levels = FMath::Max(Levels, 1 + Raw[Key].Lods.Num());
 		}
-		Levels = FMath::Min(Levels, 3);
+		// The engine's levels: its own mesh and up to three simpler copies
+		// (a plant's far cut-out copy since 2026-12), each twice for foliage:
+		// 8, Unreal's MAX_STATIC_MESH_LODS.
+		Levels = FMath::Min(Levels, 4);
 		FHomesteadModel Model;
 		Model.Levels = Levels;
 		Model.bFoliage = Def->GetBoolField(TEXT("foliage"));
