@@ -1502,7 +1502,7 @@
   "Occlusion": "Occlusion",
   "Off": "Aus",
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "Aus zeichnet kein Bloom und kein Tonemapping, egal was die Lighting der Welt verlangt.",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Aus: Sie beginnt mit einem Clip (einem Idle-Clip, falls vorhanden), und du fügst die nächsten mit Dann spielen… hinzu",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Aus: Sie beginnt mit einem Clip (einem Idle-Clip, falls vorhanden), und die nächsten fügst du hinzu mit Dann spielen…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "Aus: Nur das ausgewählte Licht (oder das Part, in dem es ist) zeigt, wohin es scheint.",
   "Off, the budget follows this graphics card's memory, or is the preset's where that isn't known.": "Aus: Das Budget folgt dem Speicher dieser Grafikkarte oder ist das der Voreinstellung, wo er unbekannt ist.",
   "Off, the preset's distance is used.": "Aus: Die Distanz der Voreinstellung wird verwendet.",

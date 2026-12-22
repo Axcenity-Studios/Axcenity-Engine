@@ -1502,7 +1502,7 @@
   "Occlusion": "遮蔽",
   "Off": "关",
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "关闭时不绘制泛光或色调映射，无论世界的 Lighting 要求什么。",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "关：从一个片段开始（有 Idle 片段时用它），之后的片段用“然后播放…”添加",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "关：从一个片段开始（有 Idle 片段时用它），之后的片段通过此按钮添加：然后播放…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "关闭时，只有所选灯光（或其所在的部件）显示其照亮的范围。",
   "Off, the budget follows this graphics card's memory, or is the preset's where that isn't known.": "关闭时预算跟随这块显卡的显存，未知时使用预设的值。",
   "Off, the preset's distance is used.": "关闭时使用预设的距离。",
