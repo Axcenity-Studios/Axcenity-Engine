@@ -242,6 +242,8 @@ pub(super) enum Command {
     Tool(Tool),
     EditPivot,
     ResetPivot,
+    /// The ribbon's Physics Drop: drop the selected parts under physics.
+    PhysicsDrop,
     Snap(SnapSwitch),
     CollisionGroups,
     Insert(Insertable),
@@ -1140,6 +1142,21 @@ impl EditorApp {
             );
         }
         add(
+            Command::PhysicsDrop,
+            "Physics Drop",
+            &ribbon("Build"),
+            &["Simulate Physics", "Drop", "Scatter with Physics", "Settle"],
+            None,
+            when(
+                self.can_physics_drop(),
+                if playing {
+                    "Press Stop to edit."
+                } else {
+                    "Select parts or a Model first."
+                },
+            ),
+        );
+        add(
             Command::EditPivot,
             "Edit Pivot",
             &ribbon("Tools"),
@@ -1597,6 +1614,8 @@ impl EditorApp {
             }
             Command::Stop => self.stop(),
             Command::Tool(tool) => self.toggle_tool(tool),
+            Command::PhysicsDrop if !playing => self.start_physics_drop(),
+            Command::PhysicsDrop => {}
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),
             Command::EditPivot | Command::ResetPivot => {}
