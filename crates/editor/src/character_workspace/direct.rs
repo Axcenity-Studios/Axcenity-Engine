@@ -1002,7 +1002,7 @@ struct WornNow {
     map: Option<Arc<WornMap>>,
 }
 
-type BodyNow = (
+pub(super) type BodyNow = (
     axcenity_core::InstanceId,
     Arc<Model>,
     Option<Arc<axcenity_assets::Posed>>,
@@ -1067,7 +1067,7 @@ fn category_of(data: axcenity_avatar::Category) -> Option<Category> {
 impl CharacterWorkspace {
     /// The preview's body, its model, its pose this frame and where it
     /// stands.
-    fn body_now(&self) -> Option<BodyNow> {
+    pub(super) fn body_now(&self) -> Option<BodyNow> {
         let body = applier::body_of(&self.world, self.character?)?;
         let mesh = self
             .world

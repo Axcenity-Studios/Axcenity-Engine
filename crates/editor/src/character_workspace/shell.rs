@@ -234,10 +234,24 @@ impl CharacterWorkspace {
             // Back to the character being edited before it changes.
             self.show_held(None);
         }
+        // A kept height holds through every edit but undo and redo
+        // (`measures.rs`).
+        let holds = intent.edits() && !matches!(intent, Intent::Undo | Intent::Redo);
+        let height_before = if holds { self.height_setting() } else { None };
+        let action = self.apply_intent(intent);
+        if holds {
+            self.hold_height(height_before);
+        }
+        action
+    }
+
+    fn apply_intent(&mut self, intent: Intent) -> Option<WorkspaceAction> {
         match intent {
             Intent::SetParameter { id, value, gesture } => {
                 self.set_value(&id, value, false, gesture)
             }
+            Intent::SetHeight(metres) => self.set_height(metres),
+            Intent::KeepHeight(on) => self.keep_height(on),
             Intent::SetMirrored { id, value, gesture } => self.set_value(&id, value, true, gesture),
             Intent::Choose { id, value } => {
                 let parameter = self
