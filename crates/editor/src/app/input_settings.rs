@@ -5,6 +5,7 @@
 
 use axcenity_core::input::{Action, Input, InputMap};
 use axcenity_core::{KeyCode, UserInputType};
+use axcenity_locale::{tr, tr_args};
 
 use super::*;
 use crate::widgets;
@@ -73,7 +74,7 @@ pub(super) fn edited(map: &InputMap, edit: InputEdit) -> Result<InputMap, String
         InputEdit::AddAction { name, axis } => {
             let name = name.trim().to_owned();
             if name.is_empty() {
-                return Err("an action needs a name".to_owned());
+                return Err(tr("an action needs a name").to_owned());
             }
             if map.action(&name).is_some() {
                 return Err(format!("there's an action named \"{name}\" already"));
@@ -197,20 +198,20 @@ impl EditorApp {
         }
         let mut open = self.input_settings.open;
         let palette = theme::palette(ctx);
-        widgets::tool_window(icons::GAME_CONTROLLER, "Input")
+        widgets::tool_window(icons::GAME_CONTROLLER, tr("Input"))
             .size(egui::vec2(460.0, 0.0))
             .show(ctx, &mut open, |ui| {
                 ui.label(
-                    egui::RichText::new(
+                    egui::RichText::new(tr(
                         "What each action is bound to, for the built-in characters, UI \
                          navigation and scripts (InputService:IsActionPressed). Saved \
                          in input.json; players can rebind with RebindAction or the \
                          Controls menu (Interface > Controls).",
-                    )
+                    ))
                     .color(palette.text_weak),
                 );
                 if !editing {
-                    ui.colored_label(palette.warning, "Press Stop to change the input map.");
+                    ui.colored_label(palette.warning, tr("Press Stop to change the input map."));
                 }
                 ui.add_space(6.0);
                 ui.add_enabled_ui(editing, |ui| {
@@ -226,19 +227,19 @@ impl EditorApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.add(
                             egui::TextEdit::singleline(&mut self.input_settings.new_action)
-                                .hint_text("New action")
+                                .hint_text(tr("New action"))
                                 .desired_width(140.0),
                         );
-                        ui.checkbox(&mut self.input_settings.new_axis, "Axis");
-                        if ui.button("Add action").clicked() {
+                        ui.checkbox(&mut self.input_settings.new_axis, tr("Axis"));
+                        if ui.button(tr("Add action")).clicked() {
                             edits.push(InputEdit::AddAction {
                                 name: std::mem::take(&mut self.input_settings.new_action),
                                 axis: self.input_settings.new_axis,
                             });
                         }
                         if ui
-                            .button("Restore defaults")
-                            .on_hover_text("Put every action back as new projects have them.")
+                            .button(tr("Restore defaults"))
+                            .on_hover_text(tr("Put every action back as new projects have them."))
                             .clicked()
                         {
                             edits.push(InputEdit::Reset);
@@ -259,12 +260,12 @@ impl EditorApp {
         ui.horizontal_wrapped(|ui| {
             ui.strong(&action.name);
             if action.axis {
-                ui.label(egui::RichText::new("axis").color(palette.text_weak));
+                ui.label(egui::RichText::new(tr("axis")).color(palette.text_weak));
             }
             for (index, input) in action.inputs.iter().enumerate() {
                 let chip =
                     egui::Button::new(format!("{}  {}", input.name(), icons::X)).corner_radius(8.0);
-                if ui.add(chip).on_hover_text("Remove").clicked() {
+                if ui.add(chip).on_hover_text(tr("Remove")).clicked() {
                     edits.push(InputEdit::Remove {
                         action: action.name.clone(),
                         index,
@@ -276,7 +277,7 @@ impl EditorApp {
             let listening = self.input_settings.listening.as_deref() == Some(&action.name);
             if action.axis {
                 egui::ComboBox::from_id_salt(("add axis", &action.name))
-                    .selected_text("Add…")
+                    .selected_text(tr("Add…"))
                     .show_ui(ui, |ui| {
                         for name in AXIS_INPUTS {
                             if ui.selectable_label(false, name).clicked()
@@ -291,9 +292,9 @@ impl EditorApp {
                     });
             } else {
                 let label = if listening {
-                    "Press a key… (Escape cancels)"
+                    tr("Press a key… (Escape cancels)")
                 } else {
-                    "Press a key…"
+                    tr("Press a key…")
                 };
                 let role = if listening {
                     widgets::Role::Primary
@@ -312,7 +313,7 @@ impl EditorApp {
                     self.input_settings.listening = Some(action.name.clone());
                 }
                 egui::ComboBox::from_id_salt(("add button", &action.name))
-                    .selected_text("Add a button…")
+                    .selected_text(tr("Add a button…"))
                     .show_ui(ui, |ui| {
                         let mouse = [
                             UserInputType::MouseButton1,
@@ -337,7 +338,7 @@ impl EditorApp {
             if widgets::icon_button(
                 ui,
                 icons::TRASH,
-                &format!("Delete the action {}", action.name),
+                &tr_args("Delete the action {action}", &[("action", &action.name)]),
                 false,
             )
             .clicked()

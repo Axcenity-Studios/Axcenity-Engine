@@ -6,6 +6,7 @@
 //! It also gives the Materials tab small pictures of each map: those
 //! the model uses from its already-decoded images, picked ones read once.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -108,7 +109,7 @@ impl ImportPreview {
             let file = animation.clip_file(index, &self.mesh_id);
             let duration = file.as_ref().map_or(0.0, |file| file.duration);
             let clip = file
-                .ok_or_else(|| "the clip's take isn't in the file".to_owned())
+                .ok_or_else(|| tr("the clip's take isn't in the file").to_owned())
                 .and_then(|file| Clip::bind(file, Some(self.takes.clone()), Some(&rig)));
             self.bound = Some((row.clone(), duration, clip));
             self.time = 0.0;
@@ -154,22 +155,22 @@ impl ImportPreview {
             match playing_clip {
                 Some(name) => {
                     let (icon, hover) = if self.playing {
-                        (icons::PAUSE, "Pause")
+                        (icons::PAUSE, tr("Pause"))
                     } else {
-                        (icons::PLAY, "Play")
+                        (icons::PLAY, tr("Play"))
                     };
                     if ui.small_button(icon).on_hover_text(hover).clicked() {
                         self.playing = !self.playing;
                     }
                     ui.label(
-                        egui::RichText::new(format!("Playing {name}"))
+                        egui::RichText::new(tr_args("Playing {name}", &[("name", &name)]))
                             .size(theme::type_scale::SMALL)
                             .color(palette.text_weak),
                     );
                 }
                 None => {
                     ui.label(
-                        egui::RichText::new("As it is in the file, with its own materials")
+                        egui::RichText::new(tr("As it is in the file, with its own materials"))
                             .size(theme::type_scale::SMALL)
                             .color(palette.text_weak),
                     );

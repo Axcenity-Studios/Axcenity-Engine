@@ -4,6 +4,7 @@
 //! `axcenity_assets::model_presets`.
 
 use axcenity_assets::{BringIn, ImportCollision, ModelSettings, UpAxis};
+use axcenity_locale::{tr, tr_args};
 use eframe::egui;
 
 use super::{ImportDialog, Placement};
@@ -80,10 +81,10 @@ impl ImportDialog {
 /// "(changed)" once a choice differs from it, and Save as preset….
 pub(super) fn preset_row(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        ui.label("Preset");
+        ui.label(tr("Preset"));
         let changed = !dialog.matches_preset();
         let shown = if changed {
-            format!("{} (changed)", dialog.preset)
+            tr_args("{preset} (changed)", &[("preset", &dialog.preset)])
         } else {
             dialog.preset.clone()
         };
@@ -107,11 +108,9 @@ pub(super) fn preset_row(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
         match &mut dialog.saving {
             None => {
                 if ui
-                    .button("Save as preset…")
-                    .on_hover_text(
-                        "Keep these choices under a name, in the project's \
-                         import-presets.json, to pick for the next models.",
-                    )
+                    .button(tr("Save as preset…"))
+                    .on_hover_text(tr("Keep these choices under a name, in the project's \
+                         import-presets.json, to pick for the next models."))
                     .clicked()
                 {
                     dialog.saving = Some(if changed {
@@ -124,13 +123,13 @@ pub(super) fn preset_row(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
             Some(name) => {
                 let field = ui.add(
                     egui::TextEdit::singleline(name)
-                        .hint_text("Preset name")
+                        .hint_text(tr("Preset name"))
                         .desired_width(160.0),
                 );
                 let name = name.trim().to_owned();
                 let enter =
                     field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                let save = ui.add_enabled(!name.is_empty(), egui::Button::new("Save"));
+                let save = ui.add_enabled(!name.is_empty(), egui::Button::new(tr("Save")));
                 if (save.clicked() || enter) && !name.is_empty() {
                     let settings = dialog.current_settings();
                     dialog.save_preset = Some((name.clone(), settings));
@@ -140,7 +139,7 @@ pub(super) fn preset_row(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
                     }
                     dialog.preset = name;
                     dialog.saving = None;
-                } else if ui.button("Cancel").clicked() {
+                } else if ui.button(tr("Cancel")).clicked() {
                     dialog.saving = None;
                 }
             }
@@ -157,14 +156,14 @@ pub(super) fn settings(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
     let settings = &mut dialog.settings;
     hint(
         ui,
-        "Applied to every part the import makes. A preset holds these too.",
+        tr("Applied to every part the import makes. A preset holds these too."),
     );
     ui.add_space(8.0);
     egui::Grid::new("import model settings")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            ui.label("Scale");
+            ui.label(tr("Scale"));
             ui.horizontal(|ui| {
                 ui.add(
                     egui::DragValue::new(&mut settings.scale)
@@ -172,17 +171,17 @@ pub(super) fn settings(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
                         .speed(0.01)
                         .max_decimals(4),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Every size and distance times this. glTF, FBX and USD files already \
                      come in at their real size; use 0.01 for a file in centimetres that \
                      doesn't say so.",
-                );
+                ));
                 if ui.small_button("1").clicked() {
                     settings.scale = 1.0;
                 }
                 if ui
                     .small_button("0.01")
-                    .on_hover_text("Centimetres to units")
+                    .on_hover_text(tr("Centimetres to units"))
                     .clicked()
                 {
                     settings.scale = 0.01;
@@ -190,24 +189,27 @@ pub(super) fn settings(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
             });
             ui.end_row();
 
-            ui.label("Up axis");
+            ui.label(tr("Up axis"));
             ui.horizontal(|ui| {
-                ui.radio_value(&mut settings.up_axis, UpAxis::Y, "Y")
-                    .on_hover_text("As glTF says, and as FBX and USD files are turned on load.");
-                ui.radio_value(&mut settings.up_axis, UpAxis::Z, "Z")
-                    .on_hover_text(
+                ui.radio_value(&mut settings.up_axis, UpAxis::Y, tr("Y"))
+                    .on_hover_text(tr(
+                        "As glTF says, and as FBX and USD files are turned on load.",
+                    ));
+                ui.radio_value(&mut settings.up_axis, UpAxis::Z, tr("Z"))
+                    .on_hover_text(tr(
                         "For a file exported with Z up that doesn't say so (some OBJ and glTF \
                      exports): it's turned a quarter round so Z points up.",
-                    );
+                    ));
             });
             ui.end_row();
 
-            ui.label("Anchored");
-            ui.checkbox(&mut settings.anchored, "")
-                .on_hover_text("Parts stay where they're put: scenery, buildings, props.");
+            ui.label(tr("Anchored"));
+            ui.checkbox(&mut settings.anchored, "").on_hover_text(tr(
+                "Parts stay where they're put: scenery, buildings, props.",
+            ));
             ui.end_row();
 
-            ui.label("Collision");
+            ui.label(tr("Collision"));
             egui::ComboBox::from_id_salt("import collision")
                 .selected_text(settings.collision.item())
                 .show_ui(ui, |ui| {
@@ -216,11 +218,11 @@ pub(super) fn settings(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
                     }
                 })
                 .response
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Each part's CollisionFidelity. Default uses the file's _COL pieces, \
                      else the part's hull; Box is cheapest; PreciseConvexDecomposition fits \
                      concave shapes such as rooms and arches.",
-                );
+                ));
             ui.end_row();
         });
 }
