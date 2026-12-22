@@ -335,6 +335,7 @@ impl Primitive {
             weights: Vec::new(),
             morphs: Vec::new(),
             lods: Vec::new(),
+            clusters: None,
             level: like.level,
         }
     }
@@ -384,6 +385,7 @@ impl Primitive {
             weights: pick(&self.weights, &used),
             morphs: super::morph::remapped(&self.morphs, &remap),
             lods: Vec::new(),
+            clusters: None,
             level: self.level,
         }
     }
@@ -453,6 +455,7 @@ mod tests {
             weights: Vec::new(),
             morphs: Vec::new(),
             lods: Vec::new(),
+            clusters: None,
             level: 0,
         };
         for z in 0..side {

@@ -620,6 +620,7 @@ dependencies = [
 name = "axcenity-assets"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "axcenity-render-types",
  "axcenity-workspace-hack",
  "glam 0.34.3",
  "gltf",
