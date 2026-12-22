@@ -36,21 +36,30 @@ SHOT = PROJECT / "authoring/shot/shot.sh"
 MUTTER_CORES = "8-15,24-31"
 
 
-def in_mutter(command, width, height, env=None, log=None, timeout=600):
+def in_mutter(command, width, height, env=None, log=None, timeout=300, title_bar=35):
     """Runs a command in its own headless mutter with a virtual monitor a
-    little taller than the window (room for a title bar)."""
+    little taller than the window (room for a title bar; Godot's window has
+    none, and mutter makes a borderless window smaller than its monitor
+    the monitor's size)."""
     socket = f"axc-stills-{os.getpid()}-{time.monotonic_ns()}"
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
     inner = (
         f"taskset -c {MUTTER_CORES} mutter --headless --wayland --no-x11 --wayland-display {socket} "
-        f"--virtual-monitor {width}x{height + 35} >/dev/null 2>&1 & M=$!; "
+        f"--virtual-monitor {width}x{height + title_bar} >/dev/null 2>&1 & M=$!; "
         f"for i in $(seq 150); do [ -S '{runtime}/{socket}' ] && break; sleep 0.1; done; "
         f"WAYLAND_DISPLAY={socket} DISPLAY= taskset -c {run.CORES} \"$@\"; RC=$?; kill $M; wait $M 2>/dev/null; exit $RC"
     )
     full_env = dict(os.environ, **(env or {}))
     with open(log or os.devnull, "w") as out:
-        return subprocess.run(["dbus-run-session", "--", "sh", "-c", inner, "sh", *map(str, command)],
-                              env=full_env, stdout=out, stderr=subprocess.STDOUT, timeout=timeout).returncode
+        # Its own process group, so a hung player goes with its mutter.
+        process = subprocess.Popen(["dbus-run-session", "--", "sh", "-c", inner, "sh", *map(str, command)],
+                                   env=full_env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            return process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, 9)
+            process.wait()
+            return "timed out"
 
 
 def axcenity(views, size, out):
@@ -93,7 +102,16 @@ def port(engine, views, size, out, settings):
                        "--hs-size", asked, "--hs-frames", 30, "--hs-warmup", run.GODOT_WARMUP, "--hs-view", view,
                        "--hs-shot", shot] + (["--hs-set", settings] if settings else [])
             env = {}
-        code = in_mutter(command, width, height, env, log)
+        # Godot's and Unreal's windows have no title bar here, and a window
+        # as large as its monitor is made the monitor's size.
+        bar = 0 if engine in ("godot", "unreal") else 35
+        shot.unlink(missing_ok=True)
+        code = in_mutter(command, width, height, env, log, title_bar=bar)
+        if code != 0 or not shot.exists():
+            # Once more: a player now and then hangs as its desktop starts.
+            print(f"  {engine} {name}: exit {code}, again", flush=True)
+            shot.unlink(missing_ok=True)
+            code = in_mutter(command, width, height, env, log, title_bar=bar)
         if code != 0 or not shot.exists():
             print(f"  {engine} {name}: exit {code}, picture {'saved' if shot.exists() else 'MISSING'} (see {log})")
 
@@ -155,14 +173,15 @@ def main():
     print("| View | " + " | ".join(ENGINE_NAMES[e] for e in engines) + " |")
     print("|---|" + "---|" * len(engines))
     for name, _ in views:
-        cells, base = [], None
+        cells = []
+        # Axcenity's picture of the view, taken now or before.
+        base = brightness(out / "axcenity" / f"{name}.png") if (out / "axcenity" / f"{name}.png").exists() else None
         for engine in engines:
             path = out / engine / f"{name}.png"
             if not path.exists():
                 cells.append("")
                 continue
             value = brightness(path)
-            base = value if engine == "axcenity" else base
             cells.append(f"{value:.1f}" + (f" ({value / base:.2f}×)" if base and engine != "axcenity" else ""))
         print(f"| {name} | " + " | ".join(cells) + " |")
 

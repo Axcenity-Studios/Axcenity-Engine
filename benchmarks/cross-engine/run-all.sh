@@ -69,14 +69,17 @@ run_unity() {
 }
 
 run_unreal() {
-	local profile="$1" n="$2" log="$LOGS/unreal${profile:+-$profile}-$n.log"
+	local profile="$1" n="$2"
+	local log="$LOGS/unreal${profile:+-$profile}-$n.log"
 	local exe
 	exe=$(find "$UNREAL_GAME" -name 'XB10k-Linux-Shipping' -type f 2>/dev/null | head -1)
 	[ -n "$exe" ] || { echo "build-linux.sh unreal first" >&2; return 1; }
 	local project_dir="$UNREAL_GAME/XB10k"
 	rm -f "$project_dir/xb10k-result.json" "$project_dir/xb10k-check.txt"
 	local extra=()
-	[ "$profile" = simple ] && extra=(-dpcvars="$UNREAL_SIMPLE")
+	# -dpcvars for a Development build; a Shipping build ignores it and the
+	# game reads -xb10k-cvars itself.
+	[ "$profile" = simple ] && extra=(-dpcvars="$UNREAL_SIMPLE" -xb10k-cvars="$UNREAL_SIMPLE")
 	SDL_VIDEODRIVER=wayland pinned "$exe" -windowed -ResX=1920 -ResY=1080 -benchmark -fps=60 -nosound -nosplash -unattended \
 		"${extra[@]}" > "$log" 2>&1
 	# A Shipping build keeps no log of its own: its two files go in.

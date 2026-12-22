@@ -69,6 +69,7 @@ HDRP's lighting is in physical units and the engine's is not, so the sun (100,00
 - **Frame time** is the time between the starts of consecutive frames as each engine's own clock has it (Axcenity's timeline file, a `Stopwatch` in Unity), vsync off. FPS is frames over their time; the 1% low is the rate of the slowest hundredth.
 - **The machine**, read five times a second while frames are measured: the card's load, power, clock and memory (`/sys/class/drm/card1`), the process's memory on the card (`fdinfo`), its CPU time over all threads and its memory.
 - Three runs of each; the tables show the run with the median frame rate and the range.
+- `--mutter` (since 2026-12-22) runs each engine on its own headless mutter with a virtual monitor sized so its picture is exactly `--size` (the title bar of Axcenity's and Unity's windows added, none for Unreal's and Godot's), mutter on the other cores (8-15, 24-31), the sensors following the player by name. It replaces `--unity-size` and running by hand on virtual monitors as on 2026-11-29.
 
 Each dump goes in its own folder beside the Unity project (`Dump` was written 2026-11-25, `Dump-2026-12-22` on 2026-12-22); `HOMESTEAD_DUMP` names the one the ports are made from and `run.py` reads the tour from, and `unity/setup.sh` passes it to the importer (`-homesteadDump`). Since the 2026-12 dumps some plants have a third simpler copy (their far cut-out copy); every port draws it below 5% of the screen's height, as the engine does.
 
@@ -152,7 +153,8 @@ One group a model and chunk with no split by size (64 studs) was 46,107 nodes bu
 - **Point lights**: the dump's six are left out, as in the other ports.
 - **Occlusion culling**: none (Godot's needs baked occluders); Unity's port has the GPU Resident Drawer's.
 - **Counts**: draw calls, objects and triangles are Godot's own (`RenderingServer.get_rendering_info`); GPU and render-thread CPU times are `viewport_get_measured_render_time_gpu/cpu`.
-- **The look**: the sun's energy, the exposure and the sky are set by the stills' mean brightness against the engine's, as the other ports' were; `--hs-set` changes them per run (`bench.gd`'s `set_look`).
+- **The look**: the sun's energy (2.5, against the dump's 3.25 in the engine's units) and the exposure (0.55) are set by the stills' mean brightness against the engine's, as the other ports' were: on 2026-12-22 the six views' mean brightness came out within a few percent of the engine's on the whole. Fog is Godot's exponential fog at the engine's density near the ground (0.00015) with volumetric fog at 0.0001; Godot's own sky is darker than the engine's and its ground lighter. `--hs-set` changes these per run (`bench.gd`'s `set_look`).
+- **The window**: borderless (Godot's libdecor title bar took two rows from the picture) and in mailbox mode: Godot's Wayland window on this machine has no vsync-off (immediate) mode, and asked for one it falls back to vsync on, capped at the display's rate. Mailbox is uncapped (the newest frame is shown at each refresh; no frame waits). The result's `vsync_mode` says which ran. A borderless window as large as its monitor is made the monitor's size, so give it a virtual monitor of exactly the size asked (`stills.py` does).
 
 Run it with `run.py --engine godot` (or `all` for the four engines; `three` is the three before it). The player is run as `DesertHomesteadGodot.x86_64 --fixed-fps 60 --resolution WxH -- --hs-view x,y,z,pitch,yaw,fov` (or `--hs-tour 61`), and writes the same JSON fields as the other ports.
 

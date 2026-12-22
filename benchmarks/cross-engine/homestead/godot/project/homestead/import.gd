@@ -14,6 +14,10 @@
 extends SceneTree
 
 const ROOT := "res://homestead/"
+## The look, by the stills' mean brightness against the engine's (the
+## dump's sun is 3.25 in the engine's units).
+const LOOK_SUN := 2.5
+const LOOK_EXPOSURE := 0.55
 
 var dump := ""
 var godot_dump := ""
@@ -280,7 +284,10 @@ func make_scene(scene: Dictionary, terrain: Node3D) -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 1.0
+	# The sun's energy and the exposure are set by the stills' mean
+	# brightness against the engine's (README.md, "The Godot 4 port"):
+	# 2026-12-22, the six views within a few percent on the whole.
+	environment.tonemap_exposure = LOOK_EXPOSURE
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.2
 	environment.glow_hdr_threshold = 1.2
@@ -290,17 +297,18 @@ func make_scene(scene: Dictionary, terrain: Node3D) -> void:
 	environment.ssr_enabled = true
 	environment.ssr_max_steps = 64
 	environment.sdfgi_enabled = false
-	# The engine's height fog (density 0.0015, thinning above -130 over 50
-	# studs) and its light through the sun's shadows: Godot's fog with
-	# volumetric fog.
+	# The engine's height fog (density 0.0015 at -130, thinning upward over
+	# 50 studs: about 0.00011 to 0.0003 where the ground is) and its light
+	# through the sun's shadows: Godot's fog with volumetric fog, at the
+	# density near the ground.
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	environment.fog_density = 0.0015
+	environment.fog_density = 0.00015
 	environment.fog_sun_scatter = 0.8
 	environment.fog_aerial_perspective = 0.5
 	environment.fog_sky_affect = 0.0
 	environment.volumetric_fog_enabled = true
-	environment.volumetric_fog_density = 0.0015
+	environment.volumetric_fog_density = 0.0001
 	environment.volumetric_fog_anisotropy = 0.6
 	environment.volumetric_fog_length = 300.0
 	environment.volumetric_fog_sky_affect = 0.0
@@ -320,7 +328,7 @@ func make_scene(scene: Dictionary, terrain: Node3D) -> void:
 	var to_sun := Vector3(scene["sun"]["direction"][0], scene["sun"]["direction"][1], scene["sun"]["direction"][2]).normalized()
 	sun.basis = Basis.looking_at(-to_sun, Vector3.UP if absf(to_sun.y) < 0.99 else Vector3.FORWARD)
 	sun.light_color = Color(scene["sun"]["color"][0], scene["sun"]["color"][1], scene["sun"]["color"][2])
-	sun.light_energy = scene["sun"]["intensity"]
+	sun.light_energy = LOOK_SUN
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 300.0

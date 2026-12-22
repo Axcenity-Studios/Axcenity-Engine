@@ -14,6 +14,9 @@ CPU cores, one run at a time.
                                          through Proton: README.md, "Ray tracing")
            [--unreal-set fog=0,...]     (one feature off in Unreal: AHomesteadBench::Set)
            [--godot-set volfog=0,...]   (one feature off in Godot: bench.gd's set_look)
+           [--mutter]                   (each run on its own headless mutter with a virtual
+                                         monitor sized so the picture is exactly --size:
+                                         README.md, "How it is timed")
            [--rt shadows|shadows-ao|reflections|full|software-gi|raster]
                                         (a matched ray traced configuration: Axcenity's
                                          --graphics file and the Unreal RT build's settings,
@@ -233,18 +236,45 @@ class Sensors(threading.Thread):
         return out
 
 
-def launch(command, env, log, find=None):
-    """Runs one benchmark pinned to CORES with the sensors read beside it."""
+# --mutter: each run gets its own headless mutter (nothing else on that
+# desktop) with a virtual monitor of the window's size, plus the title bar
+# Axcenity's and Unity's windows have; mutter runs on the other cores.
+MUTTER = False
+MUTTER_CORES = os.environ.get("HOMESTEAD_MUTTER_CORES", "8-15,24-31")
+TITLE_BAR = 35
+
+
+def launch(command, env, log, find=None, monitor=None):
+    """Runs one benchmark pinned to CORES with the sensors read beside it.
+
+    With --mutter, `monitor` (width, height, title bar) is the virtual
+    monitor the run gets, and the sensors follow the player by name."""
     full_env = dict(os.environ, **env)
+    command = [str(part) for part in command]
+    if MUTTER and monitor:
+        width, height, bar = monitor
+        socket = f"axc-run-{os.getpid()}-{time.monotonic_ns()}"
+        runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+        inner = (
+            f"taskset -c {MUTTER_CORES} mutter --headless --wayland --no-x11 --wayland-display {socket} "
+            f"--virtual-monitor {width}x{height + bar} >/dev/null 2>&1 & M=$!; "
+            f"for i in $(seq 150); do [ -S '{runtime}/{socket}' ] && break; sleep 0.1; done; "
+            f"WAYLAND_DISPLAY={socket} DISPLAY= taskset -c {CORES} \"$@\"; RC=$?; kill $M; wait $M 2>/dev/null; exit $RC"
+        )
+        find = find or Path(command[0]).name
+        command = ["dbus-run-session", "--", "sh", "-c", inner, "sh", *command]
+    else:
+        command = ["taskset", "-c", CORES, *command]
     with open(log, "w") as out:
         started = time.time()
-        process = subprocess.Popen(["taskset", "-c", CORES, *map(str, command)], stdout=out, stderr=subprocess.STDOUT, env=full_env)
+        process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=full_env, start_new_session=True)
         sensors = Sensors(process.pid, find)
         sensors.start()
         try:
             process.wait(timeout=900)
         except subprocess.TimeoutExpired:
-            process.kill()
+            os.killpg(process.pid, 9)
+            process.wait()
             raise RuntimeError(f"timed out: see {log}")
         finally:
             sensors.stop.set()
@@ -305,6 +335,7 @@ def axcenity_run(name, project, frames, size, graphics, out):
         [AXCENITY_PLAYER, project, "--bench", frames, "--size", size, "--graphics", graphics],
         {"AXCENITY_BENCH_TIMELINE": str(timeline)},
         log,
+        monitor=(*map(int, size.split("x")), TITLE_BAR),
     )
     # The player's report is the line starting {"host"; other lines (the GPU
     # allocator's summary) may come after it, so don't take the last line.
@@ -371,7 +402,8 @@ def unity_run(name, view_args, frames, size, out, shot=None, settings="", player
         _, sensors = launch([PROTON, "run", UNITY_WINDOWS_PLAYER, *command], env, log, find=UNITY_WINDOWS_PLAYER.name)
     else:
         # A Wayland window like the engine's own; Unity opens an X11 one otherwise.
-        _, sensors = launch([UNITY_PLAYER, *command], {"SDL_VIDEODRIVER": "wayland"}, log)
+        _, sensors = launch([UNITY_PLAYER, *command], {"SDL_VIDEODRIVER": "wayland"}, log,
+                            monitor=(*map(int, size.split("x")), TITLE_BAR))
     result = json.loads(result_file.read_text())
     times = result.pop("frame_ms")
     start = result["measure_start_unix"]
@@ -412,7 +444,9 @@ def unreal_run(name, view_args, frames, size, out, shot=None, settings="", cvars
     if cvars:
         command.append(f"-hs-cvars={cvars}")
     # A Wayland window like the engine's own (Unreal's SDL opens an X11 one otherwise).
-    _, sensors = launch(command, {"SDL_VIDEODRIVER": "wayland"}, log)
+    # Unreal's window and Godot's have no title bar here, and a window as
+    # large as its monitor is made the monitor's size.
+    _, sensors = launch(command, {"SDL_VIDEODRIVER": "wayland"}, log, monitor=(int(width), int(height), 0))
     result = json.loads(result_file.read_text())
     times = result.pop("frame_ms")
     start = result["measure_start_unix"]
@@ -454,7 +488,7 @@ def godot_run(name, view_args, frames, size, out, shot=None, settings=""):
         command += ["--hs-shot", shot]
     if settings:
         command += ["--hs-set", settings]
-    _, sensors = launch(command, {}, log)
+    _, sensors = launch(command, {}, log, monitor=(*map(int, size.split("x")), 0))
     result = json.loads(result_file.read_text())
     times = result.pop("frame_ms")
     start = result["measure_start_unix"]
@@ -514,11 +548,14 @@ def main():
     parser.add_argument("--unity-player", default="linux", choices=["linux", "windows"],
                         help="windows: the DirectX 12 player (HDRP's ray tracing) through Proton")
     parser.add_argument("--unreal-set", default="", help="look changes for Unreal's runs (AHomesteadBench::Set)")
+    parser.add_argument("--mutter", action="store_true", help="each run on its own headless mutter, sized to --size")
     parser.add_argument("--godot-set", default="", help="look changes for Godot's runs (bench.gd's set_look)")
     parser.add_argument("--unreal-cvars", default="", help="console variables for Unreal's runs, name=value;name=value")
     parser.add_argument("--rt", default="", choices=["", *RT_CONFIGS],
                         help="a matched ray traced configuration (RT_CONFIGS): Unreal runs its ray traced build")
     args = parser.parse_args()
+    global MUTTER
+    MUTTER = args.mutter
     unreal_player = None
     if args.rt:
         graphics, unreal_set, unreal_cvars = RT_CONFIGS[args.rt]

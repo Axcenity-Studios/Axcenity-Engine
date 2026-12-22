@@ -7,7 +7,9 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform int layer_count = 1;
-uniform sampler2D layer_color[8] : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// Colour maps hold sRGB; the shader turns them linear itself (to_linear),
+// so the result does not hang on how a sampler array takes source_color.
+uniform sampler2D layer_color[8] : filter_linear_mipmap_anisotropic, repeat_enable;
 // (Sampler arrays take no hint_normal: the maps are read as they are kept.)
 uniform sampler2D layer_normal[8] : filter_linear_mipmap_anisotropic, repeat_enable;
 // Red metalness, green occlusion, blue height, alpha smoothness.
@@ -24,6 +26,10 @@ uniform vec2 size;
 uniform float samples = 1025.0;
 
 varying vec3 world;
+
+vec3 to_linear(vec3 c) {
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -46,7 +52,7 @@ void fragment() {
 			continue;
 		}
 		vec2 uv = world.xz / layer_tile[i];
-		albedo += w * texture(layer_color[i], uv).rgb * layer_tint[i];
+		albedo += w * to_linear(texture(layer_color[i], uv).rgb) * layer_tint[i];
 		// Normal maps are kept as red and green (BC5): blue is rebuilt.
 		vec3 ln;
 		ln.xy = texture(layer_normal[i], uv).rg * 2.0 - 1.0;

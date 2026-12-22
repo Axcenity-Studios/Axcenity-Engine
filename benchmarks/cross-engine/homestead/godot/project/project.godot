@@ -14,7 +14,11 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/size/resizable=false
-window/vsync/vsync_mode=0
+window/size/borderless=true
+; Mailbox: uncapped (the newest frame is shown at each refresh, none waits
+; for it). Godot's Wayland window here has no immediate (vsync off) mode:
+; asked for it, Godot falls back to vsync on.
+window/vsync/vsync_mode=3
 ; A Wayland window, as the other engines' (SDL_VIDEODRIVER=wayland).
 display_server/driver.linuxbsd="wayland"
 

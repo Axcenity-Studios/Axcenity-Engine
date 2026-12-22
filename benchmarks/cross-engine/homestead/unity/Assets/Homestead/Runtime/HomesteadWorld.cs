@@ -115,7 +115,9 @@ public class HomesteadWorld : MonoBehaviour
         float tanHalf = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad);
         var edges = new List<float>(4);
         var lods = new List<LOD>(5);
-        var used = new bool[6];
+        // Each level with a shadow and without: the engine's own mesh and up
+        // to three simpler copies.
+        var used = new bool[2 * (LodScreenSizes.Length + 1)];
         foreach (var s in spawned)
         {
             int levels = catalog.models[s.model].lods.Length;

@@ -1,4 +1,7 @@
 #include "XB10kGameMode.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "XB10kActors.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -38,6 +41,33 @@ AXB10kGameMode::AXB10kGameMode()
 void AXB10kGameMode::StartPlay()
 {
 	Super::StartPlay();
+	// A Shipping build ignores -benchmark -fps=60 and -dpcvars, so the game
+	// sets them itself: fixed game time with -benchmark, and console
+	// variables from -xb10k-cvars=name=value,name=value (run-all.sh's
+	// "simple" profile).
+	if (FParse::Param(FCommandLine::Get(), TEXT("benchmark")))
+	{
+		FApp::SetBenchmarking(true);
+		FApp::SetUseFixedTimeStep(true);
+		FApp::SetFixedDeltaTime(1.0 / 60.0);
+	}
+	FString Cvars;
+	if (FParse::Value(FCommandLine::Get(), TEXT("xb10k-cvars="), Cvars, false))
+	{
+		TArray<FString> Pairs;
+		Cvars.ParseIntoArray(Pairs, TEXT(","));
+		for (const FString& Pair : Pairs)
+		{
+			FString Name, Value;
+			if (Pair.Split(TEXT("="), &Name, &Value))
+			{
+				if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(*Name))
+				{
+					Variable->Set(*Value, ECVF_SetByCode);
+				}
+			}
+		}
+	}
 	const double Start = FPlatformTime::Seconds();
 	Build();
 	BuildMs = (FPlatformTime::Seconds() - Start) * 1000.0;

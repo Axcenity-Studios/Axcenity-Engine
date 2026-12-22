@@ -104,8 +104,11 @@ func _ready() -> void:
 		frames = mini(roundi(tour_seconds * 60.0), track.size())
 	settings = arg("--hs-set")
 
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	# Uncapped: mailbox (project.godot says why not vsync off).
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_MAILBOX)
 	Engine.max_fps = 0
+	# No title bar: Godot's own (libdecor) would take rows from the picture.
+	get_window().borderless = true
 	if OS.get_cmdline_user_args().has("--hs-fullscreen"):
 		get_window().mode = Window.MODE_EXCLUSIVE_FULLSCREEN
 	get_window().size = Vector2i(width, height)
@@ -211,7 +214,8 @@ func show_tour_overlay(seconds: float) -> void:
 ## Changes the look for one run, to find the values the importer then
 ## bakes in and to switch one feature off at a time: ev (exposure), sun
 ## (the sun's energy), sky (the sky's energy), ambient (sky light on
-## surfaces), fog (density), volfog (0 or 1), shadows (0 or 1),
+## surfaces), fog (density), fogheight, fogheightdensity, volfog (its
+## density, 0 off), shadows (0 or 1),
 ## shadowdistance, ao (SSAO intensity, 0 off), ssr (0 or 1), contact (0 or
 ## 1), aa (0 none, 1 TAA), glow (intensity, 0 off), contrast, saturation.
 func set_look(text: String) -> void:
@@ -224,7 +228,11 @@ func set_look(text: String) -> void:
 			"sky": look.background_energy_multiplier = v
 			"ambient": look.ambient_light_energy = v
 			"fog": look.fog_density = v
-			"volfog": look.volumetric_fog_enabled = v > 0.0
+			"fogheight": look.fog_height = v
+			"fogheightdensity": look.fog_height_density = v
+			"volfog":
+				look.volumetric_fog_enabled = v > 0.0
+				look.volumetric_fog_density = v
 			"shadows": sun.shadow_enabled = v > 0.0
 			"shadowdistance": sun.directional_shadow_max_distance = v
 			"ao":
@@ -244,8 +252,9 @@ func set_look(text: String) -> void:
 func _process(delta: float) -> void:
 	frame += 1
 	if frame < warmup:
-		if shot_path != "" and frame == warmup - 2:
-			shoot.call_deferred()
+		if shot_path != "" and frame == warmup - 1:
+			# The frame drawn last (the warm-up's last but one).
+			get_viewport().get_texture().get_image().save_png(shot_path)
 		return
 	var now := Time.get_ticks_usec()
 	var measured := frame - warmup
@@ -274,11 +283,6 @@ func _process(delta: float) -> void:
 		place(track[measured])
 		focus(seconds)
 		show_tour_overlay(seconds)
-
-
-func shoot() -> void:
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(shot_path)
 
 
 func report(seconds: float) -> void:
@@ -310,6 +314,7 @@ func report(seconds: float) -> void:
 		"load_ms": load_ms,
 		"set": settings,
 		"fixed_timestep": fixed_step,
+		"vsync_mode": ["disabled", "enabled", "adaptive", "mailbox"][DisplayServer.window_get_vsync_mode()],
 		"frames": n,
 		"seconds": seconds,
 		"measure_start_unix": started_unix,

@@ -10,7 +10,7 @@ godot.exe --headless --path . --export-release "Windows Desktop" export/XB10k.ex
 export\XB10k.exe --fixed-fps 60 --resolution 1920x1080
 ```
 
-On Linux (Godot 4.8): the `Linux` preset, `godot --headless --path . --export-release Linux export-linux/XB10k.x86_64`, run as `XB10k.x86_64 --display-driver wayland --fixed-fps 60 --resolution 1920x1080` (`../build-linux.sh godot`, `../run-all.sh godot`).
+On Linux (Godot 4.8): the window is borderless and in mailbox mode (`project.godot`'s `.linuxbsd` overrides: Godot's Wayland window here has no vsync-off mode and falls back to vsync on, capped at the display's rate; mailbox is uncapped). The `Linux` preset, `godot --headless --path . --export-release Linux export-linux/XB10k.x86_64`, run as `XB10k.x86_64 --display-driver wayland --fixed-fps 60 --resolution 1920x1080` (`../build-linux.sh godot`, `../run-all.sh godot`).
 
 The editor binary runs it too (`godot.exe --path . --fixed-fps 60 --resolution 1920x1080`), but more slowly than the export. Add `-- --xb10k-screenshot` to save `xb10k-screenshot.png` next to the executable during warm-up, to check what it draws (not for timing runs). The sun's `directional_shadow_max_distance` is 700, as the spec asks.
 
