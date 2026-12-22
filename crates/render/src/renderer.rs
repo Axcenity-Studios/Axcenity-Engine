@@ -96,6 +96,7 @@ mod probes;
 mod ray_ao;
 mod ray_cut_outs;
 mod ray_gi;
+mod ray_gi_budget;
 mod ray_groups;
 mod ray_reflections;
 mod ray_shadows;
