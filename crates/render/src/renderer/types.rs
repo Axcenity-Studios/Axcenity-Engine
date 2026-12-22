@@ -147,7 +147,8 @@ pub(super) struct FrameUniform {
     pub(super) sky_light: [[f32; 4]; 9],
     /// How many reflection probes are drawn, then 1 while water reflects
     /// the screen and 1 while it sees through its copy of the scene
-    /// (`water::WaterMode::flags`), then unused.
+    /// (`water::WaterMode::flags`), then the water's level, as f32 bits
+    /// (`water::WaterMode::level`).
     pub(super) reflection_probes: [u32; 4],
     /// The reflection probes drawn, smallest box first (see `probes.rs`).
     pub(super) probes: [probes::ProbeRaw; probes::MAX_PROBES],

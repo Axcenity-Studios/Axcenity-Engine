@@ -1121,6 +1121,7 @@ impl ScenePipeline {
         // Water's copy of the solid scene exists only while it's used.
         let water_mode = water::WaterMode::of(list, &self.graphics);
         frame_uniform.reflection_probes[1..3].copy_from_slice(&water_mode.flags());
+        frame_uniform.reflection_probes[3] = water::WaterMode::level(list).to_bits();
         let copy_size = water_mode.copies().then_some(self.frame_targets.size);
         if self
             .water
@@ -2813,7 +2814,10 @@ impl ScenePipeline {
                 (&targets.hdr_view, &targets.depth_view),
                 water::CopyView {
                     inv_view_proj: frame_uniform.inv_view_proj,
-                    camera_position: frame_uniform.camera_position,
+                    camera_position: {
+                        let [x, y, z, _] = frame_uniform.camera_position;
+                        [x, y, z, f32::from_bits(frame_uniform.reflection_probes[3])]
+                    },
                 },
             );
             let mut pass = begin_scene_pass(&mut encoder, targets, (true, true), keeps_depth);
