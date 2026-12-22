@@ -56,6 +56,7 @@
 
 mod api;
 pub mod assembly;
+mod balance;
 mod ball_tree;
 mod blast;
 mod blend;

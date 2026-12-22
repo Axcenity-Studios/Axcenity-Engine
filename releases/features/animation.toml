@@ -71,3 +71,15 @@ docs = "docs/research/facial-animation.md"
 version = "unreleased"
 evidence = "verified"
 source = "PR #360"
+
+[[feature]]
+id = "animation.motion-matching"
+name = "Motion matching"
+subsystem = "animation"
+description = "Animator states that pick the next pose from a motion set by matching the character's pose and predicted path."
+status = "active"
+docs = "docs/rendering/animation.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "reconstructed"
+source = "PR #482 (MM4: motion matching state, crates/anim/src/motion_match.rs), after v0.3.0-alpha.1"

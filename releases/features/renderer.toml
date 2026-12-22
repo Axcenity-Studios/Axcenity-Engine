@@ -13,6 +13,30 @@ evidence = "verified"
 source = "crates/render in the tree at tag v0.1.0-alpha.3"
 
 [[feature]]
+id = "renderer.post"
+name = "Post-processing"
+subsystem = "renderer"
+description = "HDR, bloom, exposure and tone mapping."
+status = "active"
+docs = "docs/rendering/post.md"
+[feature.introduced]
+version = "0.1.0-alpha.3"
+evidence = "verified"
+source = "crates/render/src/post.wgsl in the tree at tag v0.1.0-alpha.3"
+
+[[feature]]
+id = "renderer.sky"
+name = "Sky and environment"
+subsystem = "renderer"
+description = "The sky behind the world and the light and reflections it gives surfaces."
+status = "active"
+docs = "docs/rendering/sky.md"
+[feature.introduced]
+version = "0.1.0-alpha.3"
+evidence = "verified"
+source = "the procedural sky in crates/render/src/lighting.wgsl and Lighting's SkyTopColor in the tree at tag v0.1.0-alpha.3"
+
+[[feature]]
 id = "renderer.particles"
 name = "Particles"
 subsystem = "renderer"
