@@ -933,6 +933,7 @@ dependencies = [
  "axcenity-core",
  "axcenity-editor-kit",
  "axcenity-editor-tools",
+ "axcenity-locale",
  "axcenity-mesh-edit",
  "axcenity-physics",
  "axcenity-render",

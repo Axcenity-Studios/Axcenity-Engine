@@ -16,6 +16,7 @@
 //! channel with the checker on. Channel 2 is the second uvs, for
 //! lightmaps.
 
+use axcenity_locale::{tr, tr_args, tr_ctx};
 use std::collections::BTreeSet;
 
 use axcenity_mesh_edit::uv::{self, AlignAxis, Projection};
@@ -79,22 +80,22 @@ pub enum UvAction {
 impl UvAction {
     pub fn label(self) -> &'static str {
         match self {
-            UvAction::MarkSeam => "Mark Seam",
-            UvAction::ClearSeam => "Clear Seam",
-            UvAction::Unwrap => "Unwrap",
-            UvAction::SmartProject => "Smart UV Project",
-            UvAction::CubeProject => "Cube Projection",
-            UvAction::CylinderProject => "Cylinder Projection",
-            UvAction::SphereProject => "Sphere Projection",
-            UvAction::ProjectFromView => "Project From View",
-            UvAction::Pack => "Pack Islands",
-            UvAction::AverageScale => "Average Island Scale",
-            UvAction::Pin => "Pin",
-            UvAction::Unpin => "Unpin",
-            UvAction::Stitch => "Stitch",
-            UvAction::Align(AlignAxis::U) => "Align X",
-            UvAction::Align(AlignAxis::V) => "Align Y",
-            UvAction::ClearSecond => "Clear UV 2",
+            UvAction::MarkSeam => tr("Mark Seam"),
+            UvAction::ClearSeam => tr("Clear Seam"),
+            UvAction::Unwrap => tr("Unwrap"),
+            UvAction::SmartProject => tr("Smart UV Project"),
+            UvAction::CubeProject => tr("Cube Projection"),
+            UvAction::CylinderProject => tr("Cylinder Projection"),
+            UvAction::SphereProject => tr("Sphere Projection"),
+            UvAction::ProjectFromView => tr("Project From View"),
+            UvAction::Pack => tr("Pack Islands"),
+            UvAction::AverageScale => tr("Average Island Scale"),
+            UvAction::Pin => tr("Pin"),
+            UvAction::Unpin => tr("Unpin"),
+            UvAction::Stitch => tr("Stitch"),
+            UvAction::Align(AlignAxis::U) => tr("Align X"),
+            UvAction::Align(AlignAxis::V) => tr("Align Y"),
+            UvAction::ClearSecond => tr("Clear UV 2"),
         }
     }
 
@@ -102,31 +103,33 @@ impl UvAction {
     pub fn tip(self) -> &'static str {
         match self {
             UvAction::MarkSeam => {
-                "Mark the picked edges as cuts, where Unwrap splits the surface to lay it flat"
+                tr("Mark the picked edges as cuts, where Unwrap splits the surface to lay it flat")
             }
-            UvAction::ClearSeam => "Take the cut marks off the picked edges",
-            UvAction::Unwrap => {
-                "Lay the surface flat on the texture, cut at the seams, with as little stretching as it can"
+            UvAction::ClearSeam => tr("Take the cut marks off the picked edges"),
+            UvAction::Unwrap => tr(
+                "Lay the surface flat on the texture, cut at the seams, with as little stretching as it can",
+            ),
+            UvAction::SmartProject => tr(
+                "Unwrap without seams: split the surface where it bends sharply and lay each part flat. The quick choice for most models",
+            ),
+            UvAction::CubeProject => tr("Project the texture from six sides, like wrapping a box"),
+            UvAction::CylinderProject => {
+                tr("Wrap the texture round the model like a label on a can")
             }
-            UvAction::SmartProject => {
-                "Unwrap without seams: split the surface where it bends sharply and lay each part flat. The quick choice for most models"
-            }
-            UvAction::CubeProject => "Project the texture from six sides, like wrapping a box",
-            UvAction::CylinderProject => "Wrap the texture round the model like a label on a can",
-            UvAction::SphereProject => "Wrap the texture round the model like a map on a globe",
-            UvAction::ProjectFromView => "Lay the texture on as seen from the view's camera",
+            UvAction::SphereProject => tr("Wrap the texture round the model like a map on a globe"),
+            UvAction::ProjectFromView => tr("Lay the texture on as seen from the view's camera"),
             UvAction::Pack => {
-                "Arrange the flattened parts (islands) to fill the texture without overlapping"
+                tr("Arrange the flattened parts (islands) to fill the texture without overlapping")
             }
             UvAction::AverageScale => {
-                "Size the islands so the texture's detail is even across the model"
+                tr("Size the islands so the texture's detail is even across the model")
             }
-            UvAction::Pin => "Hold the picked uv points in place while unwrapping",
-            UvAction::Unpin => "Let the picked uv points move again",
-            UvAction::Stitch => "Join the picked edges' islands where they meet on the model",
-            UvAction::Align(AlignAxis::U) => "Line the picked uv points up across",
-            UvAction::Align(AlignAxis::V) => "Line the picked uv points up down",
-            UvAction::ClearSecond => "Remove the second uv set (the one lightmaps use)",
+            UvAction::Pin => tr("Hold the picked uv points in place while unwrapping"),
+            UvAction::Unpin => tr("Let the picked uv points move again"),
+            UvAction::Stitch => tr("Join the picked edges' islands where they meet on the model"),
+            UvAction::Align(AlignAxis::U) => tr("Line the picked uv points up across"),
+            UvAction::Align(AlignAxis::V) => tr("Line the picked uv points up down"),
+            UvAction::ClearSecond => tr("Remove the second uv set (the one lightmaps use)"),
         }
     }
 }
@@ -314,7 +317,7 @@ impl StudioDoc {
         edit: impl FnOnce(&mut EditMesh) -> Result<(), String>,
     ) -> Result<(), String> {
         let Some(mesh) = self.mesh() else {
-            return Err("Open a model with a mesh first".to_owned());
+            return Err(tr("Open a model with a mesh first").to_owned());
         };
         let mut mesh = mesh.clone();
         edit(&mut mesh)?;
@@ -355,7 +358,7 @@ impl ModelStudio {
         let result = doc.edit_uvs(action.label(), |mesh| match action {
             UvAction::MarkSeam | UvAction::ClearSeam => {
                 if edges.is_empty() {
-                    return Err("Pick edges in Edit mode to mark".to_owned());
+                    return Err(tr("Pick edges in Edit mode to mark").to_owned());
                 }
                 mesh.set_seams(edges, action == UvAction::MarkSeam);
                 Ok(())
@@ -370,18 +373,18 @@ impl ModelStudio {
             UvAction::AverageScale => uv::average_island_scale(mesh, &faces, channel),
             UvAction::Pin | UvAction::Unpin => {
                 if vertices.is_empty() {
-                    return Err("Pick uvs to pin".to_owned());
+                    return Err(tr("Pick uvs to pin").to_owned());
                 }
                 mesh.set_pins(vertices, action == UvAction::Pin);
                 Ok(())
             }
             UvAction::Stitch => match uv::stitch(mesh, &picked, channel) {
-                0 => Err("Pick both sides of a cut to stitch".to_owned()),
+                0 => Err(tr("Pick both sides of a cut to stitch").to_owned()),
                 _ => Ok(()),
             },
             UvAction::Align(axis) => {
                 if picked.len() < 2 {
-                    return Err("Pick uvs to line up".to_owned());
+                    return Err(tr("Pick uvs to line up").to_owned());
                 }
                 uv::align(mesh, &picked, axis, channel);
                 Ok(())
@@ -418,16 +421,16 @@ impl ModelStudio {
             if ui
                 .add_enabled(enabled, egui::Button::new(text))
                 .on_hover_text(tip)
-                .on_disabled_hover_text(format!("{tip}. {}", super::tools::EDIT_ONLY))
+                .on_disabled_hover_text(format!("{tip}. {}", tr(super::tools::EDIT_ONLY)))
                 .clicked()
             {
                 chosen = Some(action);
             }
         };
-        widgets::section_label(ui, "Seams");
+        widgets::section_label(ui, tr("Seams"));
         item(ui, UvAction::MarkSeam, "", edit);
         item(ui, UvAction::ClearSeam, "", edit);
-        widgets::section_label(ui, "Unwrap");
+        widgets::section_label(ui, tr("Unwrap"));
         for action in [
             UvAction::Unwrap,
             UvAction::SmartProject,
@@ -438,21 +441,21 @@ impl ModelStudio {
         ] {
             item(ui, action, "", true);
         }
-        widgets::section_label(ui, "Islands");
+        widgets::section_label(ui, tr("Islands"));
         item(ui, UvAction::Pack, "", true);
         item(ui, UvAction::AverageScale, "", true);
         let state = &mut self.uv;
         egui::Grid::new("studio uv settings")
             .num_columns(2)
             .show(ui, |ui| {
-                ui.label("Margin");
+                ui.label(tr("Margin"));
                 ui.add(
                     egui::DragValue::new(&mut state.margin)
                         .speed(0.002)
                         .range(0.0..=0.25),
                 );
                 ui.end_row();
-                ui.label("Angle limit");
+                ui.label(tr("Angle limit"));
                 ui.add(
                     egui::DragValue::new(&mut state.angle)
                         .speed(0.5)
@@ -461,7 +464,7 @@ impl ModelStudio {
                 );
                 ui.end_row();
             });
-        ui.checkbox(&mut state.rotate, "Pack turns islands");
+        ui.checkbox(&mut state.rotate, tr("Pack turns islands"));
         if self
             .doc
             .as_ref()
@@ -483,7 +486,7 @@ impl ModelStudio {
     /// The toolbar's UV menu.
     pub(super) fn uv_menu(&mut self, ui: &mut egui::Ui) {
         let mut chosen = None;
-        axcenity_editor_kit::widgets::menu_button(ui, Some(icons::SQUARES_FOUR), "UV", |ui| {
+        axcenity_editor_kit::widgets::menu_button(ui, Some(icons::SQUARES_FOUR), tr("UV"), |ui| {
             chosen = self.uv_items(ui);
             if chosen.is_some() {
                 ui.close();
@@ -540,10 +543,14 @@ impl ModelStudio {
                 ui,
                 &mut state.select,
                 &[
-                    (UvSelect::Vertex, Some(icons::DOT_OUTLINE), "Vertex"),
-                    (UvSelect::Edge, Some(icons::LINE_SEGMENT), "Edge"),
-                    (UvSelect::Face, Some(icons::SELECTION), "Face"),
-                    (UvSelect::Island, Some(icons::SQUARES_FOUR), "Island"),
+                    (UvSelect::Vertex, Some(icons::DOT_OUTLINE), tr("Vertex")),
+                    (UvSelect::Edge, Some(icons::LINE_SEGMENT), tr("Edge")),
+                    (
+                        UvSelect::Face,
+                        Some(icons::SELECTION),
+                        tr_ctx("mesh", "Face"),
+                    ),
+                    (UvSelect::Island, Some(icons::SQUARES_FOUR), tr("Island")),
                 ],
             );
             let mut channel = state.channel;
@@ -553,15 +560,15 @@ impl ModelStudio {
                 state.channel = channel;
                 state.selected.clear();
             }
-            axcenity_editor_kit::widgets::menu_button(ui, None, "Stretch", |ui| {
-                ui.selectable_value(&mut state.stretch, StretchShow::Off, "Off");
-                ui.selectable_value(&mut state.stretch, StretchShow::Angle, "By angle");
-                ui.selectable_value(&mut state.stretch, StretchShow::Area, "By area");
+            axcenity_editor_kit::widgets::menu_button(ui, None, tr("Stretch"), |ui| {
+                ui.selectable_value(&mut state.stretch, StretchShow::Off, tr("Off"));
+                ui.selectable_value(&mut state.stretch, StretchShow::Angle, tr("By angle"));
+                ui.selectable_value(&mut state.stretch, StretchShow::Area, tr("By area"));
             });
             if widgets::icon_button(
                 ui,
                 icons::CHECKERBOARD,
-                "Checker: draw a checker texture on these uvs in the 3D view",
+                tr("Checker: draw a checker texture on these uvs in the 3D view"),
                 state.checker,
             )
             .clicked()
@@ -569,7 +576,7 @@ impl ModelStudio {
                 state.checker = !state.checker;
             }
             if editable {
-                axcenity_editor_kit::widgets::menu_button(ui, None, "Edit", |ui| {
+                axcenity_editor_kit::widgets::menu_button(ui, None, tr("Edit"), |ui| {
                     for (choice, keys) in [
                         (UvAction::Pin, "P"),
                         (UvAction::Unpin, "Alt+P"),
@@ -1078,20 +1085,23 @@ impl ModelStudio {
             self.uv.overlaps = (key.0, key.1, count);
         }
         let hint = match (&self.uv.modal, &self.uv.status) {
-            (Some(modal), _) => format!(
-                "{} UVs · X Y: hold to an axis · click or Enter to keep, right-click or Esc to cancel",
-                modal.kind.label()
+            (Some(modal), _) => tr_args(
+                "{tool} UVs · X Y: hold to an axis · click or Enter to keep, right-click or Esc to cancel",
+                &[("tool", &modal.kind.label())],
             ),
             (None, Some(status)) => status.clone(),
             _ if doc.mode == Mode::Paint => match &self.paint.status {
                 Some(status) => status.clone(),
-                None => "Drag: paint the map in uv space · Ctrl-click: Clone's source · Fill: an island".to_owned(),
+                None => tr("Drag: paint the map in uv space · Ctrl-click: Clone's source · Fill: an island").to_owned(),
             },
             (None, None) if self.uv.overlaps.2 > 0 => {
-                format!("{} pairs of islands overlap · Pack Islands lays them out", self.uv.overlaps.2)
+                tr_args(
+                    "{count} pairs of islands overlap · Pack Islands lays them out",
+                    &[("count", &self.uv.overlaps.2)],
+                )
             }
             (None, None) => {
-                "Click, Shift-click, drag: pick · G R S: move · P pin · V stitch · U in the 3D view: unwrap"
+                tr("Click, Shift-click, drag: pick · G R S: move · P pin · V stitch · U in the 3D view: unwrap")
                     .to_owned()
             }
         };

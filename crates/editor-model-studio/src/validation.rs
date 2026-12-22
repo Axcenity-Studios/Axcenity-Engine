@@ -9,6 +9,7 @@
 //! Renders a compact status bar at the bottom of Model Studio with one-click
 //! quick-fix actions for any flagged issue.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_mesh_edit::MeshOp;
 use eframe::egui;
 
@@ -144,7 +145,7 @@ impl ModelStudio {
             if report.all_ok() {
                 ui.colored_label(
                     ok_color,
-                    theme::with_icon(icons::CHECK_CIRCLE, "Game Ready"),
+                    theme::with_icon(icons::CHECK_CIRCLE, tr("Game Ready")),
                 );
             } else {
                 let n = report.issue_count();
@@ -159,14 +160,19 @@ impl ModelStudio {
 
             // Collision chip
             if report.collision_ok() {
-                ui.weak(format!("✓ Valid Collision ({})", report.collision_pieces));
+                ui.weak(tr_args(
+                    "✓ Valid Collision ({pieces})",
+                    &[("pieces", &report.collision_pieces)],
+                ));
             } else if ui
                 .add_enabled(
                     editable,
-                    egui::Button::new(egui::RichText::new("⚠ Missing Collision").color(warn_color))
-                        .frame(false),
+                    egui::Button::new(
+                        egui::RichText::new(tr("⚠ Missing Collision")).color(warn_color),
+                    )
+                    .frame(false),
                 )
-                .on_hover_text("Click to auto-generate a Convex Hull collision mesh")
+                .on_hover_text(tr("Click to auto-generate a Convex Hull collision mesh"))
                 .clicked()
             {
                 fix_collision = true;
@@ -174,14 +180,14 @@ impl ModelStudio {
 
             // LODs chip
             if report.lods_ok() {
-                ui.weak(format!("✓ {} LODs", report.lod_levels));
+                ui.weak(tr_args("✓ {count} LODs", &[("count", &report.lod_levels)]));
             } else if ui
                 .add_enabled(
                     editable,
-                    egui::Button::new(egui::RichText::new("⚠ 1 LOD only").color(warn_color))
+                    egui::Button::new(egui::RichText::new(tr("⚠ 1 LOD only")).color(warn_color))
                         .frame(false),
                 )
-                .on_hover_text("Click to generate LOD 1 and LOD 2 copies")
+                .on_hover_text(tr("Click to generate LOD 1 and LOD 2 copies"))
                 .clicked()
             {
                 fix_lods = true;
@@ -189,17 +195,20 @@ impl ModelStudio {
 
             // Normals chip
             if report.normals_ok() {
-                ui.weak("✓ Normals OK");
+                ui.weak(tr("✓ Normals OK"));
             } else if ui
                 .add_enabled(
                     editable,
                     egui::Button::new(
-                        egui::RichText::new(format!("⚠ {} Bad Normals", report.bad_normals))
-                            .color(warn_color),
+                        egui::RichText::new(tr_args(
+                            "⚠ {count} Bad Normals",
+                            &[("count", &report.bad_normals)],
+                        ))
+                        .color(warn_color),
                     )
                     .frame(false),
                 )
-                .on_hover_text("Click to recalculate outward normals")
+                .on_hover_text(tr("Click to recalculate outward normals"))
                 .clicked()
             {
                 fix_normals = true;
@@ -208,20 +217,20 @@ impl ModelStudio {
             // Weights chip (only when rigged)
             if report.is_rigged {
                 if report.weights_ok() {
-                    ui.weak("✓ Weights OK");
+                    ui.weak(tr("✓ Weights OK"));
                 } else if ui
                     .add_enabled(
                         editable,
                         egui::Button::new(
-                            egui::RichText::new(format!(
-                                "⚠ {} Un-normalized Weights",
-                                report.unnormalized_weights
+                            egui::RichText::new(tr_args(
+                                "⚠ {count} Un-normalized Weights",
+                                &[("count", &report.unnormalized_weights)],
                             ))
                             .color(warn_color),
                         )
                         .frame(false),
                     )
-                    .on_hover_text("Click to normalize all skin weights to sum to 1.0")
+                    .on_hover_text(tr("Click to normalize all skin weights to sum to 1.0"))
                     .clicked()
                 {
                     fix_weights = true;

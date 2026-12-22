@@ -32,6 +32,7 @@
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_locale::tr;
 use axcenity_mesh_edit::{EditMesh, KnifePoint, SelectMode};
 use axcenity_render::Camera;
 use axcenity_render::glam::{Mat4, Quat, Vec3};
@@ -498,13 +499,13 @@ impl View {
         let hint = match (modal, doc.mode) {
             _ if extras.hint.is_some() => extras.hint.clone().unwrap_or_default(),
             (Some(modal), _) => modal.describe(),
-            (None, Mode::Object) => "Click an object · Tab: Edit mode · G R S: move, turn, scale · right-drag: turn view".to_owned(),
-            (None, Mode::Paint) => "Drag: paint · Ctrl-click: Clone's source · [ ]: radius · X: draw or erase · right-drag: turn view · Tab: Object mode".to_owned(),
-            (None, Mode::Sculpt) => "Drag: sculpt · Ctrl: the other way · Shift: smooth · [ ]: radius · right-drag: turn view · Tab: Object mode".to_owned(),
-            (None, Mode::Armature) => "Click a bone · E: extrude · G: move · X: delete · right-drag: turn view · Tab: Object mode".to_owned(),
-            (None, Mode::Weights) => "Drag: paint the picked bone's weights · Ctrl-click: pick a bone · [ ]: radius · Tab: Object mode".to_owned(),
-            (None, Mode::Pose) => "Click a bone · R: turn it · the pose isn't saved · Tab: Object mode".to_owned(),
-            (None, Mode::Edit) => "1 2 3: vertex, edge, face · Alt-click: loop · drag: box · E: extrude · I: inset · Ctrl+B: bevel · the Mesh menu has the rest, with their keys · U: unwrap".to_owned(),
+            (None, Mode::Object) => tr("Click an object · Tab: Edit mode · G R S: move, turn, scale · right-drag: turn view").to_owned(),
+            (None, Mode::Paint) => tr("Drag: paint · Ctrl-click: Clone's source · [ ]: radius · X: draw or erase · right-drag: turn view · Tab: Object mode").to_owned(),
+            (None, Mode::Sculpt) => tr("Drag: sculpt · Ctrl: the other way · Shift: smooth · [ ]: radius · right-drag: turn view · Tab: Object mode").to_owned(),
+            (None, Mode::Armature) => tr("Click a bone · E: extrude · G: move · X: delete · right-drag: turn view · Tab: Object mode").to_owned(),
+            (None, Mode::Weights) => tr("Drag: paint the picked bone's weights · Ctrl-click: pick a bone · [ ]: radius · Tab: Object mode").to_owned(),
+            (None, Mode::Pose) => tr("Click a bone · R: turn it · the pose isn't saved · Tab: Object mode").to_owned(),
+            (None, Mode::Edit) => tr("1 2 3: vertex, edge, face · Alt-click: loop · drag: box · E: extrude · I: inset · Ctrl+B: bevel · the Mesh menu has the rest, with their keys · U: unwrap").to_owned(),
         };
         let palette = theme::palette(ui.ctx());
         painter.text(
@@ -583,9 +584,9 @@ impl View {
             if !down {
                 self.drag = None;
                 return ViewAction::EndHandle(match frame.tool {
-                    Tool::Rotate => "Rotate",
-                    Tool::Scale => "Scale",
-                    _ => "Move",
+                    Tool::Rotate => tr("Rotate"),
+                    Tool::Scale => tr("Scale"),
+                    _ => tr("Move"),
                 });
             }
             let Some(at) = pointer else {
