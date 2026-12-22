@@ -1,5 +1,6 @@
 //! What's drawn over the viewport while parts are moved, resized or turned:
-//! a white guide along the change, the snap points near it, and one number
+//! a white guide along the change, the snap points near it, pink lines
+//! along the edges it has lined up with, and one number
 //! saying how far: units moved, units a face has been pulled, or degrees
 //! turned. None of it shows until something has changed.
 //!
@@ -18,6 +19,8 @@ const TARGET_COLOR: Color32 = Color32::from_rgb(235, 235, 240);
 const ATTACHMENT_COLOR: Color32 = Color32::from_rgb(110, 240, 140);
 const RING_COLOR: Color32 = Color32::from_rgb(255, 214, 40);
 const MIDDLE_COLOR: Color32 = Color32::from_rgb(90, 190, 255);
+/// The lines Edges lined a move up along.
+const ALIGN_COLOR: Color32 = Color32::from_rgb(255, 84, 196);
 const NUMBER_BACK: Color32 = crate::theme::overlay::LABEL_BACK;
 
 /// How far the guide line reaches each way, in units.
@@ -122,6 +125,7 @@ pub(super) fn paint(
     }
     match report.kind {
         DragKind::Move => {
+            paint_guides(painter, screen, &report.guides);
             let way = report.moved.normalize_or_zero();
             paint_line(painter, screen, rect, report, way, units(report.distance()));
         }
@@ -134,6 +138,24 @@ pub(super) fn paint(
             from,
             radians,
         } => paint_turn(painter, screen, rect, (pivot, axis, from), radians),
+    }
+}
+
+/// The lines a move lined up along: a dashed pink line from the moved
+/// part to each part it lined up with, a tick across each end.
+fn paint_guides(painter: &egui::Painter, screen: &Screen, guides: &[[Vec3; 2]]) {
+    let stroke = Stroke::new(1.5_f32, ALIGN_COLOR);
+    for &[from, to] in guides {
+        let Some([a, b]) = screen.line(from, to) else {
+            continue;
+        };
+        painter.extend(egui::Shape::dashed_line(&[a, b], stroke, 6.0, 4.0));
+        let across = (b - a).normalized().rot90() * 4.0;
+        if across.is_finite() {
+            for end in [a, b] {
+                painter.line_segment([end - across, end + across], stroke);
+            }
+        }
     }
 }
 

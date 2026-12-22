@@ -1,0 +1,33 @@
+[package]
+name = "axcenity-player-mobile"
+description = "The Axcenity player hosted in a phone app: Android's NativeActivity entry point (and iOS's, later), the game read from the app's package, and the app's own folders."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# An `rlib` here; the phone builds ask for the library kind they need
+# (`cargo rustc --lib --crate-type cdylib` for Android's
+# `libaxcenity_player_mobile.so`), so desktop builds of the workspace make
+# no shared library. scripts/android/build-apk.sh does that.
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+axcenity-platform.workspace = true
+# `axcenity-pack-game` (the computer that builds the app) packs the project.
+axcenity-project.workspace = true
+anyhow.workspace = true
+axcenity-workspace-hack.workspace = true
+
+# Only an Android build hosts the player: desktop builds of the workspace
+# compile the folder and argument rules (and their tests) and the packing
+# tool, not a second copy of the player.
+[target.'cfg(target_os = "android")'.dependencies]
+axcenity-player.workspace = true
+libc.workspace = true
+log.workspace = true
+winit.workspace = true
+
+[lints]
+workspace = true
