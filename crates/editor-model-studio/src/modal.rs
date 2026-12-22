@@ -303,6 +303,7 @@ mod tests {
         collisions: false,
         join: false,
         points: false,
+        edges: false,
     };
 
     #[test]
