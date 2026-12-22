@@ -272,7 +272,7 @@ pub(crate) fn part_source(
     let collides = instance.property("CanCollide").and_then(Value::as_bool) != Some(false);
     let mut notes = Vec::new();
 
-    let (mesh, looks, collision) = if axcenity_core::csg::uses_model(instance) {
+    let (mesh, mut looks, collision) = if axcenity_core::csg::uses_model(instance) {
         let mesh_id = instance
             .property("MeshId")
             .and_then(Value::as_str)
@@ -463,6 +463,12 @@ pub(crate) fn part_source(
     } else {
         return Err(format!("`{name}` isn't a part, so it can't be {verb}d"));
     };
+    // The part's own TextureRotation turns whichever textures it shows.
+    if let Some(degrees) = number("TextureRotation") {
+        for look in &mut looks {
+            turn_placement(&mut look.material, degrees as f32);
+        }
+    }
     if instance
         .children()
         .iter()
@@ -491,6 +497,20 @@ pub(crate) fn part_source(
         },
         notes,
     ))
+}
+
+/// Turns `material`'s texture placement by `degrees` more, about the middle
+/// of a copy of the texture, as the scene draws a `TextureRotation`
+/// (`axcenity_scene`'s `turn_maps`), so the grouped model looks the same.
+fn turn_placement(material: &mut ModelMaterial, degrees: f32) {
+    if !degrees.is_finite() || degrees.rem_euclid(360.0) == 0.0 {
+        return;
+    }
+    let radians = degrees.to_radians();
+    let (sin, cos) = radians.sin_cos();
+    let [u, v] = [material.uv_offset[0] - 0.5, material.uv_offset[1] - 0.5];
+    material.uv_offset = [u * cos + v * sin + 0.5, v * cos - u * sin + 0.5];
+    material.uv_rotation += radians;
 }
 
 /// Scales a Part's `[0..1]` per-face UVs so textures repeat every `tile` units,
@@ -678,7 +698,7 @@ fn variant_look(standard: &StandardMaterial, path: &str, part_color: Option<Colo
         || m.specular.is_some()
         || emissive.iter().any(|&c| c > 1.0);
     let surface_properties = needs_surface.then(|| variant_surface_properties(standard, srgb));
-    let material = ModelMaterial {
+    let mut material = ModelMaterial {
         name,
         base_color,
         metalness,
@@ -697,6 +717,7 @@ fn variant_look(standard: &StandardMaterial, path: &str, part_color: Option<Colo
         }),
         ..ModelMaterial::default()
     };
+    turn_placement(&mut material, standard.rotation);
     let mut look = GroupLook::new(&material, maps);
     look.surface_properties = surface_properties;
     look
@@ -793,6 +814,10 @@ fn variant_surface_properties(
                 standard.offset[0],
                 standard.offset[1],
             )),
+        ),
+        (
+            "TextureRotation",
+            Value::Number(f64::from(standard.rotation)),
         ),
     ];
     props.retain(|(name, _)| !name.is_empty());
@@ -945,6 +970,12 @@ fn surface_look(material: &ModelMaterial, appearance: &Instance) -> (GroupLook, 
     values.uv_scale = vector("Tiling", [1.0, 1.0]);
     values.uv_offset = vector("Offset", [0.0, 0.0]);
     values.uv_rotation = 0.0;
+    if let Some(degrees) = appearance
+        .property("TextureRotation")
+        .and_then(Value::as_number)
+    {
+        turn_placement(values, degrees as f32);
+    }
     let had_extra = !lost.is_empty();
     if had_extra {
         let mut props: Vec<(&'static str, Value)> = Vec::new();

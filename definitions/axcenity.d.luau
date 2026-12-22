@@ -2621,6 +2621,8 @@ declare extern type Part extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -2704,6 +2706,8 @@ declare extern type MeshPart extends Instance with
 	MeshId: string
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of every material of the model, except one a SurfaceAppearance replaces. Empty for none.
 	MaterialVariant: string
+	--- Turns its textures, in degrees, on top of their own turn. For tiling textures (a MaterialVariant's or a SurfaceAppearance's): a model's own unwrapped texture only fits it unturned.
+	TextureRotation: number
 	--- Where the center of the model's box is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
@@ -2948,6 +2952,8 @@ declare extern type CutterPart extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3076,6 +3082,8 @@ declare extern type Seat extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3201,6 +3209,8 @@ declare extern type VehicleSeat extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3362,6 +3372,8 @@ declare extern type DamageZone extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3479,6 +3491,8 @@ declare extern type ReverbZone extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3600,6 +3614,8 @@ declare extern type SpawnPoint extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3875,6 +3891,8 @@ declare extern type SurfaceAppearance extends Instance with
 	Tiling: Vector2
 	--- Shifts the maps across and down, in copies of the texture: `Vector2.new(0.5, 0)` moves them half a copy across.
 	Offset: Vector2
+	--- Turns the maps, in degrees, about the middle of a copy of the texture (after Tiling and Offset). The normal map turns with them, so bumps stay lit the right way.
+	TextureRotation: number
 	[string]: any
 end
 
@@ -5330,6 +5348,8 @@ declare extern type GraphicsVolume extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -5451,6 +5471,8 @@ declare extern type WeatherVolume extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -5578,6 +5600,8 @@ declare extern type WaterVolume extends Instance with
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
+	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+	TextureRotation: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -6237,7 +6261,7 @@ declare extern type TerrainLayer extends Instance with
 	AmbientOcclusionChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
 	--- Units one copy of the textures covers.
 	TileSize: number
-	--- Turns the textures, in degrees.
+	--- Turns the textures seen from above, in degrees (Triplanar's sides stay upright).
 	TextureRotation: number
 	--- Projects the textures from the sides too, so cliffs don't stretch them.
 	Triplanar: boolean

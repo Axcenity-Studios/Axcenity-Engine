@@ -25,6 +25,7 @@ mod rig;
 #[cfg(test)]
 mod tests;
 
+use axcenity_locale::tr;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -510,7 +511,7 @@ impl CharacterStudio {
             ui.painter_at(rect).text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "The model is loading or can't be read.",
+                tr("The model is loading or can't be read."),
                 egui::FontId::proportional(13.0),
                 palette.text_weak,
             );
