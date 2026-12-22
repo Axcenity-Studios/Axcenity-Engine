@@ -355,3 +355,44 @@ fn clusters_behind_a_wall_are_culled_and_drawn_the_frame_it_moves_away() {
     );
     assert_eq!(revealed, unculled, "nothing pops in");
 }
+
+#[test]
+fn a_clustered_caster_casts_its_cut_with_the_same_shadow() {
+    let Some((device, queue)) = cluster_device() else {
+        eprintln!("skipped: no GPU here draws clusters");
+        return;
+    };
+    let grid = Arc::new(Grid::new());
+    let mut renderer = renderer((&device, &queue), 64, crate::AmbientOcclusion::Off);
+    // The grid, lit by the sun behind the camera, casts its shadow on a
+    // white wall behind it.
+    let mut list = list_of(vec![
+        DrawItem {
+            shape: Shape::Mesh(grid.clone()),
+            transform: Mat4::from_translation(Vec3::new(0.0, 0.0, -2.5)),
+            id: 1,
+            ..item(Shape::Block, Vec3::ZERO, 1.0)
+        },
+        DrawItem {
+            transform: Mat4::from_scale_rotation_translation(
+                Vec3::new(5.0, 5.0, 0.1),
+                glam::Quat::IDENTITY,
+                Vec3::new(0.0, 0.0, -4.0),
+            ),
+            id: 2,
+            ..item(Shape::Block, Vec3::ZERO, 1.0)
+        },
+    ]);
+    list.sun.direction = Vec3::new(0.3, 0.2, 1.0).normalize();
+    let (stats, clustered) = settled(&mut renderer, &list, true);
+    assert!(
+        stats.shadow_clusters_drawn > 0,
+        "the sun's views cut the grid"
+    );
+    let (stats, plain) = settled(&mut renderer, &list, false);
+    assert_eq!(stats.shadow_clusters_drawn, 0);
+    assert_eq!(clustered, plain, "the same shadow");
+    list.shadows.enabled = false;
+    let (_, unshadowed) = settled(&mut renderer, &list, true);
+    assert_ne!(clustered, unshadowed, "the grid casts a shadow");
+}

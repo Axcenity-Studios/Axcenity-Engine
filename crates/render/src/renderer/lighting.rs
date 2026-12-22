@@ -746,12 +746,21 @@ pub(super) struct ViewCasters {
 /// move every frame last (`windy`: the wind blows, so swaying ones do).
 /// Each view and each share of the casters is its own job for the CPU's
 /// threads.
+///
+/// With `clustered` (which says whether a mesh is on the GPU with its
+/// clusters), a whole caster whose full mesh is is cast with that mesh,
+/// which the shadow pass draws as a cut of its clusters for the view
+/// (`VirtualGeometry::plan_shadows`), unless the farthest cascade casts
+/// its stand-in.
 pub(super) fn casters_in_views(
     casters: &[Vec<Caster>],
     views: &[ShadowView],
     cut_out_cascades: usize,
     windy: bool,
-    by_map_size: Option<FarCascadeLods<'_>>,
+    (by_map_size, clustered): (
+        Option<FarCascadeLods<'_>>,
+        Option<&(dyn Fn(MeshKey) -> bool + Sync)>,
+    ),
 ) -> Vec<ViewCasters> {
     let share = worth_sharing(casters.iter().map(Vec::len).sum());
     let views: Vec<(usize, &ShadowView)> = views.iter().enumerate().collect();
@@ -780,7 +789,11 @@ pub(super) fn casters_in_views(
                 .cut_out
                 .filter(|cut_out| stand_in || near || cut_out.every_cascade)
                 .map(|cut_out| cut_out.material);
-            Some((mesh, material))
+            let full = caster
+                .clusters
+                .filter(|_| !stand_in && material.is_none())
+                .filter(|&full| clustered.is_some_and(|clustered| clustered(full)));
+            Some((full.unwrap_or(mesh), material))
         };
         // Each share's casters that reach the view, with what they're
         // sorted by: how they're drawn, then where they are among the
@@ -1516,6 +1529,10 @@ pub(super) struct Caster {
     /// A cut-out's material: its shadow is drawn through its texture's
     /// holes (`fs_shadow_cut_out`). `None` casts the whole mesh.
     pub(super) cut_out: Option<CutOutCaster>,
+    /// Its full mesh, when that has clusters (`MeshSource::clusters`): a
+    /// view whose device draws them casts it as its own cut of them
+    /// (renderer/virtual_geometry.rs) in place of a level of detail.
+    pub(super) clusters: Option<MeshKey>,
     pub(super) sphere: Sphere,
     pub(super) raw: InstanceRaw,
 }
@@ -1999,6 +2016,12 @@ fn plan_part<'a>(
                 lods: caster_lods(item),
                 stand_in: StandInKey::of(&item.shape),
                 cut_out,
+                clusters: match &item.shape {
+                    crate::Shape::Mesh(source) if source.clusters().is_some() => {
+                        Some(MeshKey::Custom(source.key()))
+                    }
+                    _ => None,
+                },
                 sphere,
                 raw,
             });
