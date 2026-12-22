@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-22
+
+- **The editor speaks eleven more languages** ([ADR-0064](../Architecture/Architecture-Decisions/ADR-0064-Editor-Translations-Keyed-By-English-With-System-CJK-Fonts.md); new `locale` crate, `assets/locales/`, `editor-kit` `theme::interface_language`, `system_font`; Paul 2026-12-22: translations for worldwide users). Settings › Appearance › Language (default: the computer's) picks Simplified Chinese, Russian, Spanish, Brazilian Portuguese, German, Japanese, French, Korean, Polish, Turkish or Italian. First pass: the menus, ribbon, toolbar, start screen, Welcome page, panel names and Settings, 763 strings; the rest stays English. Chinese, Japanese and Korean draw in a font found on the computer with `fontdb`. `scripts/i18n/strings.py check` keeps the catalogs in step. `docs/editor/translations.md`.
+
 ## 2026-12-21
 
 - **Lighter, airy default wheel dust and adjustable `VehicleWheel.DustIntensity`** (`crates/core/src/class.rs`, `crates/scene/src/particles/wheels.rs`, `crates/script/src/definitions/docs.rs`): default wheel dust on sand/dirt/gravel is now tuned to translucent sunlit dust (`opacity` 0.26, lighter pale sand/dirt tint, `rate` 120/85/55) instead of thick dark smoke, and each `VehicleWheel` exposes `DustIntensity` (`0.0..=3.0`, default `1.0`, `0.0` disables wheel particles). Test: `wheel_dust_intensity_scales_and_disables_dust`.

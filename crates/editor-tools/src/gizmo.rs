@@ -31,6 +31,7 @@
 //! drag without a window; `viewport.rs` feeds it the mouse as a [`Pointer`].
 
 use axcenity_core::{CFrame, ClassName, Instance, InstanceId, Value, Vector3, World};
+use axcenity_locale::tr;
 use axcenity_render::glam::{Quat, Vec3};
 use axcenity_scene::{Ray, orientation_from_rotation, rotation_from_orientation};
 use eframe::egui;
@@ -142,17 +143,17 @@ impl Tool {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tool::Select => "Select",
-            Tool::Move => "Move",
-            Tool::Scale => "Resize",
-            Tool::Rotate => "Rotate",
-            Tool::Transform => "Transform",
-            Tool::Paint => "Paint",
-            Tool::Material => "Material",
-            Tool::Anchor => "Anchor",
-            Tool::Lighting => "Lighting",
-            Tool::Emission => "Emission",
-            Tool::Angular => "Angular",
+            Tool::Select => tr("Select"),
+            Tool::Move => tr("Move"),
+            Tool::Scale => tr("Resize"),
+            Tool::Rotate => tr("Rotate"),
+            Tool::Transform => tr("Transform"),
+            Tool::Paint => tr("Paint"),
+            Tool::Material => tr("Material"),
+            Tool::Anchor => tr("Anchor"),
+            Tool::Lighting => tr("Lighting"),
+            Tool::Emission => tr("Emission"),
+            Tool::Angular => tr("Angular"),
         }
     }
 

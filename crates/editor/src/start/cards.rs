@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 
 /// What the page header's buttons asked for.
 pub(super) enum HeaderAction {
@@ -302,23 +303,23 @@ pub(super) fn project_menu(ui: &mut egui::Ui, action: &mut Option<CardAction>) {
             *action = Some(picked);
         }
     };
-    item(ui, icons::FOLDER_OPEN, "Open", CardAction::Open);
-    item(ui, icons::GEAR, "Settings…", CardAction::Settings);
+    item(ui, icons::FOLDER_OPEN, tr("Open"), CardAction::Open);
+    item(ui, icons::GEAR, tr("Settings…"), CardAction::Settings);
     item(
         ui,
         icons::CLOCK_COUNTER_CLOCKWISE,
-        "Version History…",
+        tr("Version History…"),
         CardAction::History,
     );
     item(
         ui,
         icons::ARROW_SQUARE_OUT,
-        "Show in File Manager",
+        tr("Show in File Manager"),
         CardAction::Reveal,
     );
     if ui
         .button(theme::with_icon(icons::X_CIRCLE, "Remove from List"))
-        .on_hover_text("Stops tracking it here. The files are kept.")
+        .on_hover_text(tr("Stops tracking it here. The files are kept."))
         .clicked()
     {
         *action = Some(CardAction::Forget);
@@ -368,7 +369,7 @@ pub(super) fn card_menu(
             palette.text_strong.gamma_multiply(shown),
         );
     }
-    let response = response.on_hover_text("More");
+    let response = response.on_hover_text(tr("More"));
     let mut action = None;
     egui::Popup::menu(&response).show(|ui| project_menu(ui, &mut action));
     action

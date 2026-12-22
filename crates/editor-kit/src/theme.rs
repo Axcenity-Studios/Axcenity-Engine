@@ -11,6 +11,7 @@
 //! Icons are letters in the Phosphor icon font, so they go inside any text,
 //! such as `format!("{} Save", icons::FLOPPY_DISK)`, and take its size and colour.
 
+use axcenity_locale::tr;
 use std::sync::Arc;
 
 use axcenity_core::{ClassName, PartType};
@@ -206,9 +207,9 @@ impl ThemeChoice {
 
     pub fn label(self) -> &'static str {
         match self {
-            ThemeChoice::Dark => "Dark",
-            ThemeChoice::Light => "Light",
-            ThemeChoice::System => "System",
+            ThemeChoice::Dark => axcenity_locale::tr_ctx("theme", "Dark"),
+            ThemeChoice::Light => axcenity_locale::tr_ctx("theme", "Light"),
+            ThemeChoice::System => tr("System"),
             ThemeChoice::Dracula => "Dracula",
             ThemeChoice::GruvboxDark => "Gruvbox Dark",
             ThemeChoice::Nord => "Nord",
@@ -433,14 +434,14 @@ impl Accent {
 
     pub fn label(self) -> &'static str {
         match self {
-            Accent::Blue => "Blue",
-            Accent::Violet => "Violet",
-            Accent::Pink => "Pink",
-            Accent::Red => "Red",
-            Accent::Orange => "Orange",
-            Accent::Yellow => "Yellow",
-            Accent::Green => "Green",
-            Accent::Teal => "Teal",
+            Accent::Blue => tr("Blue"),
+            Accent::Violet => tr("Violet"),
+            Accent::Pink => tr("Pink"),
+            Accent::Red => tr("Red"),
+            Accent::Orange => tr("Orange"),
+            Accent::Yellow => tr("Yellow"),
+            Accent::Green => tr("Green"),
+            Accent::Teal => tr("Teal"),
         }
     }
 
@@ -480,8 +481,8 @@ impl Density {
 
     pub fn label(self) -> &'static str {
         match self {
-            Density::Comfortable => "Comfortable",
-            Density::Compact => "Compact",
+            Density::Comfortable => tr("Comfortable"),
+            Density::Compact => tr("Compact"),
         }
     }
 }
@@ -594,8 +595,8 @@ impl RibbonAlign {
 
     pub fn label(self) -> &'static str {
         match self {
-            RibbonAlign::Left => "Left",
-            RibbonAlign::Centered => "Centered",
+            RibbonAlign::Left => tr("Left"),
+            RibbonAlign::Centered => tr("Centered"),
         }
     }
 }
@@ -652,6 +653,10 @@ pub struct Appearance {
     /// The strip under the panels with the newest message, the error and
     /// warning counts, background work and the selection (V22).
     pub status_bar: bool,
+    /// The interface's language: a code from `axcenity_locale::LANGUAGES`,
+    /// or `axcenity_locale::MATCH_COMPUTER` (the default) for the
+    /// computer's display language.
+    pub language: String,
 }
 
 impl Default for Appearance {
@@ -671,6 +676,7 @@ impl Default for Appearance {
             code_font: CodeFont::JetBrainsMono,
             custom_fonts: Vec::new(),
             status_bar: true,
+            language: axcenity_locale::MATCH_COMPUTER.to_owned(),
         }
     }
 }
@@ -1576,11 +1582,17 @@ pub fn filled() -> FontFamily {
 /// [`apply`] then changes the look as Settings change.
 pub fn install(ctx: &egui::Context) {
     let default = Appearance::default();
+    let language = interface_language(&default.language);
+    axcenity_locale::set_language(language);
     ctx.set_fonts(fonts_for(&default.ui_font, &default.code_font));
     ctx.data_mut(|data| {
         data.insert_temp(
             applied_font_id(),
-            (default.ui_font.clone(), default.code_font.clone()),
+            (
+                default.ui_font.clone(),
+                default.code_font.clone(),
+                font_script(language),
+            ),
         );
         data.insert_temp(font_generation_id(), 0_u64);
     });
@@ -1596,8 +1608,14 @@ pub fn apply(ctx: &egui::Context, appearance: &Appearance) {
         data.insert_temp(density_id(), appearance.density);
         data.insert_temp(contrast_id(), appearance.increase_contrast);
         data.insert_temp(theme_choice_id(), appearance.theme);
-        let desired = (appearance.ui_font.clone(), appearance.code_font.clone());
-        let prev = data.get_temp::<(UiFont, CodeFont)>(applied_font_id());
+        let language = interface_language(&appearance.language);
+        axcenity_locale::set_language(language);
+        let desired = (
+            appearance.ui_font.clone(),
+            appearance.code_font.clone(),
+            font_script(language),
+        );
+        let prev = data.get_temp::<AppliedFonts>(applied_font_id());
         if prev.as_ref() != Some(&desired) {
             data.insert_temp(applied_font_id(), desired);
             let next = data
@@ -1627,6 +1645,127 @@ pub fn apply(ctx: &egui::Context, appearance: &Appearance) {
     if (ctx.zoom_factor() - appearance.ui_scale).abs() > f32::EPSILON {
         ctx.set_zoom_factor(appearance.ui_scale);
     }
+}
+
+/// The fonts last given to egui: the interface font, the code font and the
+/// script whose system font was added, if any.
+type AppliedFonts = (UiFont, CodeFont, Option<axcenity_locale::Script>);
+
+/// The script of `language` when it needs a font from the computer.
+fn font_script(language: &axcenity_locale::Language) -> Option<axcenity_locale::Script> {
+    language
+        .script
+        .needs_system_font()
+        .then_some(language.script)
+}
+
+/// The language a saved setting asks for, unless its characters need a
+/// font this computer doesn't have: then English, since text in boxes
+/// couldn't even be read to change the setting back.
+pub fn interface_language(choice: &str) -> &'static axcenity_locale::Language {
+    let language = axcenity_locale::resolve(choice);
+    if language.script.needs_system_font() && system_font(language.script).is_none() {
+        axcenity_locale::ENGLISH
+    } else {
+        language
+    }
+}
+
+/// A font on this computer with `script`'s characters (Chinese, Japanese,
+/// Korean), which Axcenity Sans lacks. Looked for once per script, by the
+/// family names Windows, macOS and Linux ship (then any font that has the
+/// script's characters is not searched for: these cover every desktop the
+/// editor supports). The file is read only when the language is chosen.
+pub fn system_font(script: axcenity_locale::Script) -> Option<Arc<FontData>> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static FOUND: Mutex<Option<HashMap<axcenity_locale::Script, Option<Arc<FontData>>>>> =
+        Mutex::new(None);
+    if !script.needs_system_font() {
+        return None;
+    }
+    let mut found = FOUND
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    found
+        .get_or_insert_with(HashMap::new)
+        .entry(script)
+        .or_insert_with(|| find_system_font(script).map(Arc::new))
+        .clone()
+}
+
+/// The family names to look for, best first, for `script`.
+pub fn system_font_families(script: axcenity_locale::Script) -> &'static [&'static str] {
+    use axcenity_locale::Script;
+    match script {
+        Script::SimplifiedChinese => &[
+            "Microsoft YaHei UI",
+            "Microsoft YaHei",
+            "PingFang SC",
+            "Hiragino Sans GB",
+            "Noto Sans CJK SC",
+            "Noto Sans SC",
+            "Source Han Sans SC",
+            "Source Han Sans CN",
+            "WenQuanYi Micro Hei",
+            "WenQuanYi Zen Hei",
+            "Droid Sans Fallback",
+            "SimHei",
+        ],
+        Script::Japanese => &[
+            "Yu Gothic UI",
+            "Meiryo UI",
+            "Yu Gothic",
+            "Meiryo",
+            "Hiragino Sans",
+            "Hiragino Kaku Gothic ProN",
+            "Noto Sans CJK JP",
+            "Noto Sans JP",
+            "Source Han Sans JP",
+            "IPAexGothic",
+            "IPAGothic",
+            "TakaoPGothic",
+            "Droid Sans Fallback",
+            "MS Gothic",
+        ],
+        Script::Korean => &[
+            "Malgun Gothic",
+            "Apple SD Gothic Neo",
+            "Noto Sans CJK KR",
+            "Noto Sans KR",
+            "Source Han Sans KR",
+            "NanumGothic",
+            "UnDotum",
+            "Droid Sans Fallback",
+            "Gulim",
+        ],
+        Script::Latin | Script::Cyrillic => &[],
+    }
+}
+
+fn find_system_font(script: axcenity_locale::Script) -> Option<FontData> {
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    system_font_families(script).iter().find_map(|family| {
+        let query = fontdb::Query {
+            families: &[fontdb::Family::Name(family)],
+            ..fontdb::Query::default()
+        };
+        let id = db.query(&query)?;
+        let (source, index) = db.face_source(id)?;
+        let bytes = match source {
+            fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => {
+                std::fs::read(path).ok()?
+            }
+            fontdb::Source::Binary(data) => (*data).as_ref().to_vec(),
+        };
+        let mut font = FontData::from_owned(bytes);
+        font.index = index;
+        // A variable font (Fedora's Noto Sans CJK) is drawn at Regular, not
+        // at its default instance; a static font has no such axis.
+        font.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", 400.0)]);
+        Some(font)
+    })
 }
 
 /// Builds egui's font definitions with `ui_font` as the interface typeface and
@@ -1841,7 +1980,16 @@ pub fn fonts_for(ui_font: &UiFont, code_font: &CodeFont) -> egui::FontDefinition
         },
     };
 
-    let fallbacks = fonts.families[&FontFamily::Proportional].clone();
+    let mut fallbacks = fonts.families[&FontFamily::Proportional].clone();
+    // Chinese, Japanese or Korean from the computer's font, when the
+    // interface is in one of them, right after the interface font's own
+    // characters.
+    if let Some(script) = font_script(axcenity_locale::current())
+        && let Some(data) = system_font(script)
+    {
+        fonts.font_data.insert(SYSTEM_SCRIPT_FONT.to_owned(), data);
+        fallbacks.insert(0, SYSTEM_SCRIPT_FONT.to_owned());
+    }
     let family = |first: &str| {
         let mut names = vec![first.to_string(), "Phosphor".to_string()];
         if first != "Axcenity Sans" {
@@ -1872,6 +2020,10 @@ pub fn fonts_for(ui_font: &UiFont, code_font: &CodeFont) -> egui::FontDefinition
     fonts.families.insert(filled(), family("Phosphor Fill"));
     fonts
 }
+
+/// The name the system font for Chinese, Japanese or Korean goes by in
+/// egui's font definitions.
+pub const SYSTEM_SCRIPT_FONT: &str = "System script font";
 
 /// Text sizes, spacing for the density, and motion.
 fn set_sizes(style: &mut egui::Style, appearance: &Appearance) {
@@ -2836,6 +2988,7 @@ mod tests {
                 path: "/tmp/MyFont.ttf".to_owned(),
             }],
             status_bar: false,
+            language: "de".to_owned(),
         };
         assert_eq!(Appearance::from_text(&appearance.to_text()), appearance);
         assert_eq!(Appearance::from_text("not json"), Appearance::default());

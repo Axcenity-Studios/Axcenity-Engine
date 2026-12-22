@@ -7,6 +7,7 @@
 //! to hold them, so nothing is clipped mid-slide; the open and folded
 //! headers never draw on top of each other.
 
+use axcenity_locale::tr;
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, pos2, vec2};
 
 use super::{Brand, MAX_PAGE_WIDTH, PAGE_MARGIN, Page, StartScreen, version_label};
@@ -42,8 +43,8 @@ pub enum NavLayout {
 impl NavLayout {
     pub fn label(self) -> &'static str {
         match self {
-            NavLayout::Sidebar => "Sidebar",
-            NavLayout::TopBar => "Top bar",
+            NavLayout::Sidebar => tr("Sidebar"),
+            NavLayout::TopBar => tr("Top bar"),
         }
     }
 
@@ -570,7 +571,7 @@ impl StartScreen {
         let mut settings = false;
         bar.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            settings = widgets::icon_button(ui, icons::GEAR_SIX, "Settings", false)
+            settings = widgets::icon_button(ui, icons::GEAR_SIX, tr("Settings"), false)
                 .on_hover_text(settings_tooltip(&ctx))
                 .clicked();
             if widgets::icon_button(ui, icons::SIDEBAR_SIMPLE, TO_SIDEBAR, false).clicked() {

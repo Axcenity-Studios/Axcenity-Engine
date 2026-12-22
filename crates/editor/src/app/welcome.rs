@@ -5,6 +5,7 @@
 //! the recent projects and the shortcuts worth knowing. `Layout::keep_a_document`
 //! decides when it shows; opening any document replaces it.
 
+use axcenity_locale::tr;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -163,7 +164,7 @@ impl EditorApp {
                                 .color(palette.text),
                         );
                         ui.label(
-                            RichText::new("Nothing is open. Pick up where you left off, or start something new.")
+                            RichText::new(tr("Nothing is open. Pick up where you left off, or start something new."))
                                 .color(palette.text_weak),
                         );
                         ui.add_space(theme::space::L);
@@ -187,7 +188,7 @@ impl EditorApp {
                             recent_column(ui, &palette, &tabs, &projects, &mut picked);
                         }
                         ui.add_space(theme::space::L);
-                        widgets::section_label(ui, "Shortcuts");
+                        widgets::section_label(ui, tr("Shortcuts"));
                         ui.add_space(theme::space::XS);
                         shortcut_grid(ui, &ctx, &palette);
                     });
@@ -210,7 +211,7 @@ impl EditorApp {
 
 /// Start: the ways in.
 fn start_column(ui: &mut egui::Ui, palette: &theme::Palette, picked: &mut Option<Picked>) {
-    widgets::section_label(ui, "Start");
+    widgets::section_label(ui, tr("Start"));
     ui.add_space(theme::space::XS);
     let entries = [
         (
@@ -257,10 +258,10 @@ fn recent_column(
     projects: &[(String, std::path::PathBuf)],
     picked: &mut Option<Picked>,
 ) {
-    widgets::section_label(ui, "Recent tabs");
+    widgets::section_label(ui, tr("Recent tabs"));
     ui.add_space(theme::space::XS);
     if tabs.is_empty() {
-        ui.label(RichText::new("Scripts you close show here.").color(palette.text_weak));
+        ui.label(RichText::new(tr("Scripts you close show here.")).color(palette.text_weak));
     }
     for path in tabs {
         let name = path.rsplit('/').next().unwrap_or(path);
@@ -278,10 +279,10 @@ fn recent_column(
         }
     }
     ui.add_space(theme::space::M);
-    widgets::section_label(ui, "Recent projects");
+    widgets::section_label(ui, tr("Recent projects"));
     ui.add_space(theme::space::XS);
     if projects.is_empty() {
-        ui.label(RichText::new("Other projects you open show here.").color(palette.text_weak));
+        ui.label(RichText::new(tr("Other projects you open show here.")).color(palette.text_weak));
     }
     for (name, folder) in projects {
         if ui
