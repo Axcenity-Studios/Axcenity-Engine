@@ -246,3 +246,11 @@ SurfaceAppearance.Offset: Vector2
 
 Shifts the maps across and down, in copies of the texture: `Vector2.new(0.5, 0)` moves them half a copy across.
 
+#### TextureRotation
+
+```luau
+SurfaceAppearance.TextureRotation: number
+```
+
+Turns the maps, in degrees, about the middle of a copy of the texture (after Tiling and Offset). The normal map turns with them, so bumps stay lit the right way.
+
