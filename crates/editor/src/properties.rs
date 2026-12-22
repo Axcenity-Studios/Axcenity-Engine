@@ -284,6 +284,7 @@ pub fn show(
                     | ClassName::PlanWall
                     | ClassName::PlanOpening
                     | ClassName::PlanRoom
+                    | ClassName::PlanStair
             );
             let generator = axcenity_core::spline::is_generator(instance.class()) || plan;
             if !playing
