@@ -5,6 +5,7 @@
 //! the game's UI, never the editor's own theme.
 
 use axcenity_core::{TEXT_SCALE_RANGE, UiSettings};
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::{DesignerAction, DesignerScene};
@@ -20,19 +21,19 @@ pub(super) fn settings_menu(
     responsive::room_for(ui, 40.0);
     ui.menu_button(icons::PERSON_ARMS_SPREAD, |ui| {
         let mut settings = current;
-        ui.label("Show the game UI as a player with:");
+        ui.label(tr("Show the game UI as a player with:"));
         let (min, max) = TEXT_SCALE_RANGE;
         ui.add(
             egui::Slider::new(&mut settings.text_scale, min..=max)
                 .step_by(0.05)
-                .text("Text scale"),
+                .text(tr("Text scale")),
         );
-        ui.checkbox(&mut settings.high_contrast, "Higher contrast");
-        ui.checkbox(&mut settings.reduced_motion, "Reduced motion");
+        ui.checkbox(&mut settings.high_contrast, tr("Higher contrast"));
+        ui.checkbox(&mut settings.reduced_motion, tr("Reduced motion"));
         if ui
             .add_enabled(
                 settings != UiSettings::default(),
-                egui::Button::new("Reset"),
+                egui::Button::new(tr("Reset")),
             )
             .clicked()
         {
@@ -43,5 +44,7 @@ pub(super) fn settings_menu(
         }
     })
     .response
-    .on_hover_text("Game UI settings: preview text scale, contrast and reduced motion");
+    .on_hover_text(tr(
+        "Game UI settings: preview text scale, contrast and reduced motion",
+    ));
 }

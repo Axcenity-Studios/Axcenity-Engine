@@ -2,6 +2,7 @@
 //! `Position` and `Size` offsets and CSS lengths are written in), with
 //! the selected element's extent marked. Dragging out of one makes a guide.
 
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::Guide;
@@ -160,14 +161,18 @@ pub fn draw(
             ui.id().with("ui designer top ruler"),
             egui::Sense::drag(),
         )
-        .on_hover_text("Drag down onto the artboard for a guide that elements snap to");
+        .on_hover_text(tr(
+            "Drag down onto the artboard for a guide that elements snap to",
+        ));
     let left = ui
         .interact(
             left,
             ui.id().with("ui designer left ruler"),
             egui::Sense::drag(),
         )
-        .on_hover_text("Drag right onto the artboard for a guide that elements snap to");
+        .on_hover_text(tr(
+            "Drag right onto the artboard for a guide that elements snap to",
+        ));
     if top.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
     }

@@ -19,6 +19,7 @@
 //!   with Record on.
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
+use axcenity_locale::{tr, tr_args};
 use eframe::egui;
 
 use super::{DesignerAction, DesignerScene};
@@ -176,8 +177,8 @@ pub fn progress_snippets(
     let shown_on = label.map_or(String::new(), |label| format!(", {label}"));
     vec![
         (
-            "Track steps",
-            "Write code that fills this bar as named loading steps finish",
+            tr("Track steps"),
+            tr("Write code that fills this bar as named loading steps finish"),
             format!(
                 "\n-- Fills the bar as each step finishes. Put each step's work in its function.\n\
                  local loading = {path}:Track({{\"Map\", \"Sounds\", \"Players\"}}{shown_on})\n\
@@ -190,8 +191,8 @@ pub fn progress_snippets(
             6,
         ),
         (
-            "Show health",
-            "Write code that keeps this bar showing the player's health",
+            tr("Show health"),
+            tr("Write code that keeps this bar showing the player's health"),
             format!(
                 "\n-- Keeps the bar showing the player's health as it changes.\n\
                  local character = game.Players.LocalPlayer.Character or game.Players.LocalPlayer.CharacterAdded:Wait()\n\
@@ -276,11 +277,14 @@ pub(super) fn links_section(
     // The path, to copy into a script.
     if let Some(path) = lua_path(world, id) {
         ui.horizontal(|ui| {
-            if widgets::icon_button(ui, icons::COPY, "Copy this Lua path", false).clicked() {
+            if widgets::icon_button(ui, icons::COPY, tr("Copy this Lua path"), false).clicked() {
                 ui.ctx().copy_text(path.clone());
             }
             ui.add(egui::Label::new(egui::RichText::new(&path).monospace().small()).truncate())
-                .on_hover_text(format!("{path}\nHow a ClientScript finds this element"));
+                .on_hover_text(format!(
+                    "{path}\n{}",
+                    tr("How a ClientScript finds this element")
+                ));
         });
     }
 
@@ -288,7 +292,7 @@ pub(super) fn links_section(
     let events = instance.class().events();
     if !events.is_empty() {
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("When").color(palette.text_weak));
+            ui.label(egui::RichText::new(tr("When")).color(palette.text_weak));
             for &event in events {
                 if ui
                     .add_enabled(
@@ -316,14 +320,17 @@ pub(super) fn links_section(
         && let Some(path) = lua_path(world, id)
     {
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("Code").color(palette.text_weak));
+            ui.label(egui::RichText::new(tr("Code")).color(palette.text_weak));
             for (button, hover, code, line) in progress_snippets(world, id, &path) {
                 if ui
                     .add_enabled(
                         scene.editing,
                         egui::Button::new(theme::with_icon(icons::CODE, button)).small(),
                     )
-                    .on_hover_text(format!("{hover}, in this Screen's ClientScript"))
+                    .on_hover_text(tr_args(
+                        "{hover}, in this Screen's ClientScript",
+                        &[("hover", &hover)],
+                    ))
                     .clicked()
                 {
                     actions.push(DesignerAction::AddCode {
@@ -344,7 +351,7 @@ pub(super) fn links_section(
             axcenity_editor_kit::widgets::menu_button(
                 ui,
                 Some(icons::PLAY),
-                "Play on click",
+                tr("Play on click"),
                 |ui| {
                     for &(animation, object) in &in_gui {
                         let label = format!(
@@ -369,19 +376,24 @@ pub(super) fn links_section(
                 },
             )
             .response
-            .on_hover_text("Play one of this Screen's animations when the button is clicked");
+            .on_hover_text(tr(
+                "Play one of this Screen's animations when the button is clicked",
+            ));
         });
     }
 
     // Where scripts name it.
     let found = mentions(scene.scripts, instance.name());
     if !found.is_empty() {
-        ui.label(egui::RichText::new("In scripts").color(palette.text_weak));
+        ui.label(egui::RichText::new(tr("In scripts")).color(palette.text_weak));
         for (path, line) in found.iter().take(MENTIONS_SHOWN) {
             let name = path.rsplit('/').next().unwrap_or(path);
             if ui
                 .link(format!("{} {name}:{line}", icons::FILE_CODE))
-                .on_hover_text(format!("Open {path} at line {line}"))
+                .on_hover_text(tr_args(
+                    "Open {path} at line {line}",
+                    &[("path", &path), ("line", &line)],
+                ))
                 .clicked()
             {
                 actions.push(DesignerAction::OpenScript {
@@ -391,7 +403,10 @@ pub(super) fn links_section(
             }
         }
         if found.len() > MENTIONS_SHOWN {
-            ui.weak(format!("and {} more", found.len() - MENTIONS_SHOWN));
+            ui.weak(tr_args(
+                "and {count} more",
+                &[("count", &(found.len() - MENTIONS_SHOWN))],
+            ));
         }
     }
 
@@ -401,7 +416,7 @@ pub(super) fn links_section(
         let clip = clip_name(world, animation);
         if ui
             .link(format!("{} {clip}", icons::FILM_STRIP))
-            .on_hover_text("Open this clip in the Animation tab")
+            .on_hover_text(tr("Open this clip in the Animation tab"))
             .clicked()
         {
             actions.push(DesignerAction::Edit(animation, Edit::OpenClip));
@@ -409,19 +424,19 @@ pub(super) fn links_section(
     }
     if crate::animatable::can_animate(instance.class()) {
         let label = if own.is_empty() {
-            format!("Animate {}", instance.name())
+            tr_args("Animate {name}", &[("name", &instance.name())])
         } else {
-            "New animation".to_owned()
+            tr("New animation").to_owned()
         };
         if ui
             .add_enabled(
                 scene.editing,
                 egui::Button::new(theme::with_icon(icons::FILM_SLATE, &label)),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Give it an Animator, a new clip and an Animation playing it, and open the \
                  clip in the Animation tab with Record on",
-            )
+            ))
             .clicked()
         {
             actions.push(DesignerAction::Edit(id, Edit::Animate));

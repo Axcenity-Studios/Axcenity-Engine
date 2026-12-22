@@ -6,6 +6,7 @@
 //! it ([`axcenity_ui::text_style`]), whichever rule they come from.
 
 use axcenity_core::{InstanceId, Value};
+use axcenity_locale::tr;
 use axcenity_render::{TextAlign, TextShadow, UiText, VerticalAlign};
 use eframe::egui;
 
@@ -137,17 +138,17 @@ pub(super) fn text_toolbar(
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for (toggle, icon, tip) in [
-            (Toggle::Bold, icons::TEXT_B, "Bold (Ctrl+B)"),
-            (Toggle::Italic, icons::TEXT_ITALIC, "Italic (Ctrl+I)"),
+            (Toggle::Bold, icons::TEXT_B, tr("Bold (Ctrl+B)")),
+            (Toggle::Italic, icons::TEXT_ITALIC, tr("Italic (Ctrl+I)")),
             (
                 Toggle::Underline,
                 icons::TEXT_UNDERLINE,
-                "Underline (Ctrl+U)",
+                tr("Underline (Ctrl+U)"),
             ),
             (
                 Toggle::Strikethrough,
                 icons::TEXT_STRIKETHROUGH,
-                "Strikethrough",
+                tr("Strikethrough"),
             ),
         ] {
             if widgets::icon_button(ui, icon, tip, toggle.is_on(&style)).clicked() {
@@ -157,10 +158,10 @@ pub(super) fn text_toolbar(
         }
         ui.menu_button(icons::TEXT_AA, |ui| {
             for (value, label) in [
-                ("none", "As typed"),
+                ("none", tr("As typed")),
                 ("uppercase", "UPPERCASE"),
                 ("lowercase", "lowercase"),
-                ("capitalize", "Capitalize Each Word"),
+                ("capitalize", tr("Capitalize Each Word")),
             ] {
                 if ui.button(label).clicked() {
                     set("text-transform", value.to_owned(), false);
@@ -169,7 +170,7 @@ pub(super) fn text_toolbar(
             }
         })
         .response
-        .on_hover_text("Case (CSS text-transform)");
+        .on_hover_text(tr("Case (CSS text-transform)"));
     });
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
@@ -178,19 +179,19 @@ pub(super) fn text_toolbar(
                 TextAlign::Left,
                 icons::TEXT_ALIGN_LEFT,
                 "left",
-                "Align left",
+                tr("Align left"),
             ),
             (
                 TextAlign::Center,
                 icons::TEXT_ALIGN_CENTER,
                 "center",
-                "Centre",
+                tr("Centre"),
             ),
             (
                 TextAlign::Right,
                 icons::TEXT_ALIGN_RIGHT,
                 "right",
-                "Align right",
+                tr("Align right"),
             ),
         ] {
             if widgets::icon_button(ui, icon, tip, style.align == align).clicked() {
@@ -203,19 +204,19 @@ pub(super) fn text_toolbar(
                 VerticalAlign::Top,
                 icons::ALIGN_TOP,
                 "top",
-                "Top of the box",
+                tr("Top of the box"),
             ),
             (
                 VerticalAlign::Middle,
                 icons::ALIGN_CENTER_VERTICAL,
                 "middle",
-                "Middle of the box",
+                tr("Middle of the box"),
             ),
             (
                 VerticalAlign::Bottom,
                 icons::ALIGN_BOTTOM,
                 "bottom",
-                "Bottom of the box",
+                tr("Bottom of the box"),
             ),
         ] {
             if widgets::icon_button(ui, icon, tip, style.vertical_align == align).clicked() {
@@ -224,7 +225,7 @@ pub(super) fn text_toolbar(
         }
     });
     responsive::form(ui, ("ui designer text", id), |ui| {
-        ui.label("Size");
+        ui.label(tr("Size"));
         ui.horizontal(|ui| {
             let mut size = style.font_size;
             let response = ui.add(
@@ -243,7 +244,7 @@ pub(super) fn text_toolbar(
             let mut color = rgba_bytes(style.color);
             if ui
                 .color_edit_button_srgba_unmultiplied(&mut color)
-                .on_hover_text("Text colour")
+                .on_hover_text(tr("Text colour"))
                 .changed()
             {
                 set("color", css_color(rgba_floats(color)), false);
@@ -251,7 +252,7 @@ pub(super) fn text_toolbar(
         });
         ui.end_row();
 
-        ui.label("Outline");
+        ui.label(tr("Outline"));
         ui.horizontal(|ui| {
             let stroke = style.stroke;
             let mut width = stroke.map_or(0.0, |stroke| stroke.width);
@@ -265,7 +266,7 @@ pub(super) fn text_toolbar(
             );
             let recolored = ui
                 .color_edit_button_srgba_unmultiplied(&mut bytes)
-                .on_hover_text("Outline colour")
+                .on_hover_text(tr("Outline colour"))
                 .changed();
             if response.changed() || recolored {
                 set(
@@ -277,7 +278,7 @@ pub(super) fn text_toolbar(
         });
         ui.end_row();
 
-        ui.label("Shadow");
+        ui.label(tr("Shadow"));
         // Two fixed lines, not a wrapped row: a row that wraps inside a
         // grid cell spills over the row under it.
         ui.vertical(|ui| {
@@ -298,16 +299,16 @@ pub(super) fn text_toolbar(
             };
             ui.horizontal(|ui| {
                 let [x, y] = &mut first.offset;
-                drag(ui, x, "x ", "How far right");
-                drag(ui, y, "y ", "How far down");
+                drag(ui, x, "x ", tr("How far right"));
+                drag(ui, y, "y ", tr("How far down"));
             });
             let mut recolored = false;
             ui.horizontal(|ui| {
-                drag(ui, &mut first.blur, "blur ", "How soft");
+                drag(ui, &mut first.blur, "blur ", tr("How soft"));
                 let mut bytes = rgba_bytes(first.color);
                 if ui
                     .color_edit_button_srgba_unmultiplied(&mut bytes)
-                    .on_hover_text("Shadow colour")
+                    .on_hover_text(tr("Shadow colour"))
                     .changed()
                 {
                     first.color = rgba_floats(bytes);
@@ -329,7 +330,7 @@ pub(super) fn text_toolbar(
         });
         ui.end_row();
 
-        ui.label("Letter spacing");
+        ui.label(tr("Letter spacing"));
         let mut spacing = style.letter_spacing;
         let response = ui.add(
             egui::DragValue::new(&mut spacing)
@@ -346,7 +347,7 @@ pub(super) fn text_toolbar(
         }
         ui.end_row();
 
-        ui.label("Line height");
+        ui.label(tr("Line height"));
         let mut times = style
             .line_height
             .map_or(1.2, |height| height / style.font_size.max(1.0));
@@ -357,7 +358,7 @@ pub(super) fn text_toolbar(
                     .speed(0.01)
                     .suffix(" ×"),
             )
-            .on_hover_text("Times the text size, from one line to the next");
+            .on_hover_text(tr("Times the text size, from one line to the next"));
         if response.changed() {
             set("line-height", number(times), response.dragged());
         }
@@ -366,8 +367,10 @@ pub(super) fn text_toolbar(
     ui.horizontal_wrapped(|ui| {
         let mut wrap = style.wrap;
         if ui
-            .checkbox(&mut wrap, "Wrap")
-            .on_hover_text("Break long text onto more lines (off is CSS white-space: nowrap)")
+            .checkbox(&mut wrap, tr("Wrap"))
+            .on_hover_text(tr(
+                "Break long text onto more lines (off is CSS white-space: nowrap)",
+            ))
             .changed()
         {
             set(
@@ -378,8 +381,10 @@ pub(super) fn text_toolbar(
         }
         let mut scaled = style.scaled;
         if ui
-            .checkbox(&mut scaled, "Text Scaled")
-            .on_hover_text("Shrink or grow the text to the largest size that fits, up to Size")
+            .checkbox(&mut scaled, tr("Text Scaled"))
+            .on_hover_text(tr(
+                "Shrink or grow the text to the largest size that fits, up to Size",
+            ))
             .changed()
         {
             scaled_to = Some(scaled);

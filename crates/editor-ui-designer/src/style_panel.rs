@@ -9,6 +9,7 @@
 //! element's own `#Id` rule (the element gets an `Id` if it has none), so it
 //! changes only this element. Stylesheets are saved with the rest (Ctrl+S).
 
+use axcenity_locale::tr;
 use std::ops::Range;
 
 use axcenity_core::{ClassName, InstanceId, World};
@@ -230,7 +231,7 @@ pub fn show(
     let palette = theme::palette(ui.ctx());
     ui.add_space(4.0);
     crate::widgets::divider(ui);
-    let header = egui::RichText::new(theme::with_icon(icons::PAINT_BRUSH, "Style (CSS)"))
+    let header = egui::RichText::new(theme::with_icon(icons::PAINT_BRUSH, tr("Style (CSS)")))
         .family(theme::medium_family())
         .color(palette.text_secondary);
     egui::CollapsingHeader::new(header)
@@ -240,10 +241,10 @@ pub fn show(
         .show_unindented(ui, |ui| {
             let declarations = axcenity_ui::applied_declarations(world, id, stylesheets);
             if declarations.is_empty() {
-                ui.weak(
+                ui.weak(tr(
                     "No CSS rule styles this element yet. Add a style below: it goes in a rule for \
                      this element only. Drag its handles in the viewport to move and size it.",
-                );
+                ));
             }
             // Grouped by rule, in the order the rules first appear.
             let mut rules: Vec<(&str, &str, usize)> = Vec::new();
@@ -266,7 +267,7 @@ pub fn show(
                     let file = path.rsplit('/').next().unwrap_or(path);
                     if ui
                         .link(format!("{file}:{line}"))
-                        .on_hover_text("Open the stylesheet at this rule")
+                        .on_hover_text(tr("Open the stylesheet at this rule"))
                         .clicked()
                     {
                         edit = Some(StyleEdit::Open {
@@ -382,13 +383,13 @@ fn add_row(ui: &mut egui::Ui, id: InstanceId, applied: &[CssDeclaration]) -> Opt
         .data_mut(|data| data.get_temp(memory))
         .unwrap_or_default();
     let mut made = None;
-    ui.label(egui::RichText::new("Add a style").strong());
+    ui.label(egui::RichText::new(tr("Add a style")).strong());
     let mut property_focused = false;
     let mut value_focused = false;
     ui.horizontal_wrapped(|ui| {
         let property = ui.add(
             egui::TextEdit::singleline(&mut adding.property)
-                .hint_text("property")
+                .hint_text(tr("property"))
                 .font(egui::TextStyle::Monospace)
                 .desired_width(130.0),
         );
@@ -417,7 +418,7 @@ fn add_row(ui: &mut egui::Ui, id: InstanceId, applied: &[CssDeclaration]) -> Opt
         let ready = !adding.property.is_empty() && !adding.value.trim().is_empty();
         if (ui
             .add_enabled(ready, egui::Button::new(icons::PLUS))
-            .on_hover_text("Add it to this element's own rule")
+            .on_hover_text(tr("Add it to this element's own rule"))
             .clicked()
             || entered)
             && ready

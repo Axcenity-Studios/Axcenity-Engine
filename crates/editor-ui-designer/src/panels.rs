@@ -4,6 +4,7 @@
 //! animation, then States, Bevel and Slice, folded; `fold.rs`), and the
 //! Style (CSS) section.
 
+use axcenity_locale::tr;
 use std::sync::Arc;
 
 use axcenity_core::{InstanceId, Value, World};
@@ -100,7 +101,7 @@ impl UiDesigner {
         gui: InstanceId,
         actions: &mut Vec<DesignerAction>,
     ) {
-        widgets::section_label(ui, "Elements");
+        widgets::section_label(ui, tr("Elements"));
         let palette = theme::palette(ui.ctx());
         // As many equal cells to a row as fit.
         let gap = 4.0;
@@ -127,7 +128,7 @@ impl UiDesigner {
                         egui::Stroke::new(1.0_f32, palette.border),
                         egui::StrokeKind::Inside,
                     );
-                    let text = theme::with_icon(theme::class_icon(what.class()), name);
+                    let text = theme::with_icon(theme::class_icon(what.class()), tr(name));
                     let color = if scene.editing {
                         palette.text
                     } else {
@@ -189,7 +190,7 @@ impl UiDesigner {
         gui: InstanceId,
         actions: &mut Vec<DesignerAction>,
     ) {
-        widgets::section_label(ui, "Hierarchy");
+        widgets::section_label(ui, tr("Hierarchy"));
         let palette = theme::palette(ui.ctx());
         let row_height = ui.spacing().interact_size.y;
         let rows = hierarchy(scene.world, gui);
@@ -333,7 +334,7 @@ impl UiDesigner {
             let has_text = instance.property("Text").and_then(Value::as_str).is_some();
             let fonts = has_text.then(|| self.font_choices(scene));
             responsive::form(ui, "ui designer inspector", |ui| {
-                ui.label("Name");
+                ui.label(tr("Name"));
                 let mut name = instance.name().to_owned();
                 let mut field = egui::TextEdit::singleline(&mut name)
                     .desired_width(f32::INFINITY)
@@ -355,11 +356,11 @@ impl UiDesigner {
                 }
                 ui.end_row();
                 if let Some(text) = instance.property("Text").and_then(Value::as_str) {
-                    ui.label("Text");
+                    ui.label(tr("Text"));
                     let mut text = text.to_owned();
                     if ui
                         .add(egui::TextEdit::singleline(&mut text).desired_width(f32::INFINITY))
-                        .on_hover_text("Or double-click the text on the artboard")
+                        .on_hover_text(tr("Or double-click the text on the artboard"))
                         .changed()
                     {
                         actions.push(DesignerAction::Edit(
@@ -371,7 +372,7 @@ impl UiDesigner {
                 }
                 super::strings::text_key_row(ui, scene, id, actions);
                 if let Some((built_in, project)) = &fonts {
-                    ui.label("Font");
+                    ui.label(tr("Font"));
                     let current = current_font(world, id, scene.stylesheets);
                     let mut look_again = false;
                     if let Some(family) =
@@ -413,8 +414,8 @@ impl UiDesigner {
     ) {
         let title = match (section, state) {
             // The text toolbar edits the state picked under States.
-            (Section::Text, UiState::Normal) => section.title().to_owned(),
-            (Section::Text, state) => format!("{} · {}", section.title(), state.name()),
+            (Section::Text, UiState::Normal) => tr(section.title()).to_owned(),
+            (Section::Text, state) => format!("{} · {}", tr(section.title()), state.name()),
             _ => fold::title(scene, id, section),
         };
         fold(ui, section, &title, |ui| match section {
@@ -489,7 +490,7 @@ fn look_section(
     let number = |name| instance.property(name).and_then(Value::as_number);
     responsive::form(ui, "ui designer look", |ui| {
         if let Some(mut degrees) = number("Rotation") {
-            ui.label("Rotation");
+            ui.label(tr("Rotation"));
             if ui
                 .add(
                     egui::DragValue::new(&mut degrees)
@@ -497,10 +498,10 @@ fn look_section(
                         .suffix("°")
                         .max_decimals(1),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Turns it and what's in it around its middle, clockwise. \
                      Or drag a knob just outside its corners (Shift snaps to 15°).",
-                )
+                ))
                 .changed()
             {
                 actions.push(DesignerAction::Edit(
@@ -520,19 +521,23 @@ fn look_section(
         return;
     }
     // Said once, so "Background 100%" isn't read as fully shown.
-    ui.weak("Transparency: 0% is solid, 100% is invisible.");
+    ui.weak(tr("Transparency: 0% is solid, 100% is invisible."));
     responsive::form(ui, "ui designer transparency", |ui| {
         for (name, label, tip) in [
             (
                 "BackgroundTransparency",
-                "Background",
-                "How see-through the background is",
+                tr("Background"),
+                tr("How see-through the background is"),
             ),
-            ("TextTransparency", "Text", "How see-through the text is"),
+            (
+                "TextTransparency",
+                tr("Text"),
+                tr("How see-through the text is"),
+            ),
             (
                 "ImageTransparency",
-                "Image",
-                "How see-through the picture is",
+                tr("Image"),
+                tr("How see-through the picture is"),
             ),
         ] {
             let Some(value) = number(name) else {
@@ -565,20 +570,22 @@ fn font_picker(
         .width(ui.available_width().clamp(80.0, 200.0))
         .selected_text(current)
         .show_ui(ui, |ui| {
-            widgets::section_label(ui, "Built in");
+            widgets::section_label(ui, tr("Built in"));
             for (family, kind) in built_in {
                 let label = egui::RichText::new(format!("{family}  ·  {kind}"));
                 if ui.selectable_label(family == current, label).clicked() {
                     picked = Some(family.clone());
                 }
             }
-            widgets::section_label(ui, "In this project");
+            widgets::section_label(ui, tr("In this project"));
             if project.is_empty() {
-                ui.weak("Put .ttf or .otf files in the project folder to use them here.");
+                ui.weak(tr(
+                    "Put .ttf or .otf files in the project folder to use them here.",
+                ));
             }
             if ui
-                .small_button("Look again")
-                .on_hover_text("Read the project's font files again, after adding one")
+                .small_button(tr("Look again"))
+                .on_hover_text(tr("Read the project's font files again, after adding one"))
                 .clicked()
             {
                 *look_again = true;
@@ -590,7 +597,9 @@ fn font_picker(
             }
         })
         .response
-        .on_hover_text("The font this element's text is drawn in (CSS font-family)");
+        .on_hover_text(tr(
+            "The font this element's text is drawn in (CSS font-family)",
+        ));
     picked
 }
 
@@ -666,7 +675,9 @@ fn anchor_picker(
     };
     place_numbers(ui, scene, id, (position, size), placed, in_flow, actions);
     if in_flow {
-        ui.weak("Its parent's flex layout places it, so it has no anchor.");
+        ui.weak(tr(
+            "Its parent's flex layout places it, so it has no anchor.",
+        ));
         return;
     }
     let current = (Pin::of(position.x, size.x), Pin::of(position.y, size.y));
@@ -717,9 +728,9 @@ fn anchor_picker(
         ui.add(egui::Label::new(egui::RichText::new(said).weak()).wrap());
     });
     if ui
-        .button("Reset")
+        .button(tr("Reset"))
         .on_hover_text(
-            "Anchor it to the top left, not stretched, without moving it. Or drag the diamonds on the artboard to anchor it anywhere.",
+            tr("Anchor it to the top left, not stretched, without moving it. Or drag the diamonds on the artboard to anchor it anywhere."),
         )
         .clicked()
         && let Some(action) = reset_anchor_action(world, scene.stylesheets, gui, id)
@@ -750,7 +761,7 @@ fn place_numbers(
         (
             "X",
             placed.start[0],
-            "Left edge, in design pixels from its parent's left",
+            tr("Left edge, in design pixels from its parent's left"),
             !in_flow,
             0,
             false,
@@ -758,7 +769,7 @@ fn place_numbers(
         (
             "Y",
             placed.start[1],
-            "Top edge, in design pixels from its parent's top",
+            tr("Top edge, in design pixels from its parent's top"),
             !in_flow,
             1,
             false,
@@ -766,7 +777,7 @@ fn place_numbers(
         (
             "W",
             placed.size[0],
-            "Width, in design pixels",
+            tr("Width, in design pixels"),
             true,
             0,
             true,
@@ -774,7 +785,7 @@ fn place_numbers(
         (
             "H",
             placed.size[1],
-            "Height, in design pixels",
+            tr("Height, in design pixels"),
             true,
             1,
             true,
@@ -800,7 +811,7 @@ fn place_numbers(
                     declaration.selector, declaration.property, declaration.value
                 ),
                 None if !movable => {
-                    "Its parent's flex layout places it, so it can't be moved here.".to_owned()
+                    tr("Its parent's flex layout places it, so it can't be moved here.").to_owned()
                 }
                 None => hover.to_owned(),
             };

@@ -1001,6 +1001,7 @@ dependencies = [
  "axcenity-editor-kit",
  "axcenity-editor-node-graph",
  "axcenity-editor-tools",
+ "axcenity-locale",
  "axcenity-project",
  "axcenity-render",
  "axcenity-scene",
