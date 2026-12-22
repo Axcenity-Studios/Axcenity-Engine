@@ -66,6 +66,12 @@ const CAMERA_SLOTS: u32 =
 /// Places for what probes' rays find, the camera's and then a bake's
 /// (`cache_slot`); a bake's probes past these are traced each time.
 pub(super) const CACHED_PROBES: u32 = CAMERA_SLOTS + 2048;
+/// A probe's visibility in the buffer (ray traced GI's, lighting.wgsl's
+/// `probe_visibility`): an octahedral map 8 texels a side of two numbers
+/// each, two texels a `vec4`, so as many entries as 8 probes'. Must match
+/// `PROBE_SEEN_ENTRIES` in lighting.wgsl (in `vec4`s).
+pub(super) const SEEN_ENTRIES: u32 = 32;
+const SEEN_PROBES: u32 = SEEN_ENTRIES / 4;
 /// A probe with nothing in it yet: unusable until it's traced.
 const UNTRACED: ProbeTexels = [[0.0, 0.0, 0.0, 2.0], [0.0; 4], [0.0; 4], [0.0; 4]];
 
@@ -161,6 +167,8 @@ struct CameraProbes {
     untraced: wgpu::Buffer,
     /// One grid's probes as they were before a move, copied from.
     before: wgpu::Buffer,
+    /// One grid's probes' visibility as it was before a move.
+    before_seen: wgpu::Buffer,
 }
 
 impl CameraProbes {
@@ -177,10 +185,17 @@ impl CameraProbes {
             usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let before_seen = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("camera light probes' visibility (before a move)"),
+            size: buffer_size(count * SEEN_PROBES as usize),
+            usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         Self {
             cascades: Vec::new(),
             untraced,
             before,
+            before_seen,
         }
     }
 }
@@ -256,6 +271,16 @@ pub(super) struct LightProbes {
     /// The sky each was baked with, if it keeps its sky light apart, in
     /// the same order.
     baked_skies: Vec<Option<Vec3>>,
+    /// Where each probe's visibility starts in the buffer, in probes (its
+    /// first probe's; then `SEEN_ENTRIES` a probe, in the probes' order),
+    /// or 0 when
+    /// there's none: only while ray traced GI brings the camera's probes,
+    /// whose rays find it (`ray_gi.wgsl`'s `gi_visibility`).
+    visibility: u32,
+    /// Keeps no visibility (as with `AXCENITY_NO_PROBE_VISIBILITY`), for
+    /// tests that compare.
+    #[cfg(test)]
+    pub(super) visibility_off: bool,
     /// How many times the buffer has been written, for tests.
     pub(super) uploads: u32,
     /// How many times the camera's probes have been copied along, for
@@ -272,6 +297,9 @@ impl LightProbes {
             drawn: Vec::new(),
             grids: Vec::new(),
             baked_skies: Vec::new(),
+            visibility: 0,
+            #[cfg(test)]
+            visibility_off: false,
             uploads: 0,
             moves: 0,
         }
@@ -350,6 +378,15 @@ impl LightProbes {
                     .flat_map(|sky| sky.probes.iter())
                     .map(|probe| probe.map(|[r, g, b]| [r, g, b, 0.0])),
             );
+            // Then, while rays light them, how far each probe sees in each
+            // eighth of the sphere: none until its rays find it (the w of
+            // its third coefficient says when it has).
+            self.visibility = 0;
+            if cascades > 0 && self.keeps_visibility() {
+                self.visibility = texels.len() as u32;
+                let probes = cascades as u32 * per_grid + baked;
+                texels.extend((0..probes * SEEN_PROBES).map(|_| [[0.0; 4]; 4]));
+            }
             let count = texels.len().max(1);
             if self.buffer.size() != buffer_size(count) {
                 self.buffer = probe_buffer(device, count);
@@ -442,7 +479,7 @@ impl LightProbes {
                 encoder.copy_buffer_to_buffer(&self.buffer, at, &probes.before, 0, size);
             }
             encoder.copy_buffer_to_buffer(&probes.untraced, 0, &self.buffer, at, size);
-            for (from, to, count) in rows {
+            for &(from, to, count) in &rows {
                 encoder.copy_buffer_to_buffer(
                     &probes.before,
                     u64::from(from) * texels,
@@ -450,6 +487,24 @@ impl LightProbes {
                     at + u64::from(to) * texels,
                     u64::from(count) * texels,
                 );
+            }
+            // Their visibility goes along the same way. The places nothing
+            // moved into keep what they had, but an untraced probe's flag
+            // (`UNTRACED`'s third w, 0) says it has none.
+            if self.visibility != 0 && !rows.is_empty() {
+                let seen = texels * u64::from(SEEN_PROBES);
+                let at = u64::from(self.visibility) * texels + u64::from(cascade.first) * seen;
+                let size = probes.before_seen.size();
+                encoder.copy_buffer_to_buffer(&self.buffer, at, &probes.before_seen, 0, size);
+                for (from, to, count) in rows {
+                    encoder.copy_buffer_to_buffer(
+                        &probes.before_seen,
+                        u64::from(from) * seen,
+                        &self.buffer,
+                        at + u64::from(to) * seen,
+                        u64::from(count) * seen,
+                    );
+                }
             }
             moved = true;
         }
@@ -493,21 +548,54 @@ impl LightProbes {
 
     /// Where probe `index` of the buffer stands in the world, if there's
     /// one: the middle of its cell of its volume's box.
-    pub(super) fn point(&self, mut index: u32) -> Option<Vec3> {
+    pub(super) fn point(&self, index: u32) -> Option<Vec3> {
+        let (grid, index) = self.grid_of(index)?;
+        let [x, y, z] = grid.counts;
+        let at = Vec3::new(
+            (index % x) as f32,
+            (index / x % y) as f32,
+            (index / (x * y)) as f32,
+        );
+        let cell = (at + 0.5) / Vec3::new(x as f32, y as f32, z as f32) - 0.5;
+        Some(grid.center + grid.rotation * (cell * 2.0 * grid.half_size))
+    }
+
+    /// How far apart probe `index`'s grid's probes stand, along the axis
+    /// they're closest on (lighting.wgsl's `probe_spacing` works it out
+    /// the same way), if there's such a probe.
+    pub(super) fn spacing(&self, index: u32) -> Option<f32> {
+        let (grid, _) = self.grid_of(index)?;
+        Some(grid_spacing(grid.half_size, grid.counts))
+    }
+
+    /// Probe `index`'s grid and its index there.
+    fn grid_of(&self, mut index: u32) -> Option<(&ProbeGrid, u32)> {
         for grid in &self.grids {
-            let [x, y, z] = grid.counts;
-            if index < x * y * z {
-                let at = Vec3::new(
-                    (index % x) as f32,
-                    (index / x % y) as f32,
-                    (index / (x * y)) as f32,
-                );
-                let cell = (at + 0.5) / Vec3::new(x as f32, y as f32, z as f32) - 0.5;
-                return Some(grid.center + grid.rotation * (cell * 2.0 * grid.half_size));
+            let count: u32 = grid.counts.iter().product();
+            if index < count {
+                return Some((grid, index));
             }
-            index -= x * y * z;
+            index -= count;
         }
         None
+    }
+
+    /// Whether ray traced GI's probes keep how far they see: unless
+    /// `AXCENITY_NO_PROBE_VISIBILITY` is set, to compare without (light
+    /// then leaks through walls as before).
+    fn keeps_visibility(&self) -> bool {
+        static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        #[cfg(test)]
+        if self.visibility_off {
+            return false;
+        }
+        !*OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_PROBE_VISIBILITY").is_some())
+    }
+
+    /// Where the probes' visibility starts in the buffer, in its `vec4`s
+    /// (the frame's `light_probes.z`), or 0 while there's none.
+    pub(super) fn visibility_first(&self) -> u32 {
+        4 * self.visibility
     }
 
     /// Calls `each` with the index, place in the world and cache slot
@@ -614,6 +702,13 @@ fn sky_added(baked: Vec3, now: Vec3) -> Option<Vec3> {
         channel(baked.z, now.z),
     );
     (added.abs().max_element() > 1e-3).then_some(added)
+}
+
+/// How far apart a grid of `counts` probes in a box `half_size` each way
+/// has them, along the axis they're closest on.
+fn grid_spacing(half_size: Vec3, counts: [u32; 3]) -> f32 {
+    let counts = Vec3::from_array(counts.map(|count| count.max(1) as f32));
+    (2.0 * half_size / counts).min_element()
 }
 
 fn buffer_size(probes: usize) -> u64 {
@@ -839,7 +934,12 @@ mod tests {
         assert_eq!(extent(3)[0], 384.0);
         assert_eq!(probes.count(), 3 * 2048 + 6);
         assert_eq!(probes.near_count(), 2048 + 6, "the coarser grids are far");
-        assert_eq!(probes.buffer().size(), buffer_size(3 * 2048 + 6));
+        // Their probes, then as many probes' room again eight times over
+        // for their visibility, where it starts.
+        let probes_held = 3 * 2048 + 6;
+        let seen = probes_held * SEEN_PROBES as usize;
+        assert_eq!(probes.buffer().size(), buffer_size(probes_held + seen));
+        assert_eq!(probes.visibility_first(), 4 * probes_held as u32);
         // The first coarse grid's first probe: half a spacing in from its
         // box's corner.
         let corner = probes.point(2054).unwrap();

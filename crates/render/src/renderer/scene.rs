@@ -1130,7 +1130,12 @@ impl ScenePipeline {
         }
         let (volumes, volume_count) = self.light_probes.uniform(self.sky_band0);
         frame_uniform.volumes = volumes;
-        frame_uniform.light_probes = [volume_count, u32::from(!self.sun_disc), 0, 0];
+        frame_uniform.light_probes = [
+            volume_count,
+            u32::from(!self.sun_disc),
+            self.light_probes.visibility_first(),
+            0,
+        ];
         let (scene_width, scene_height) = self.frame_targets.size;
         frame_uniform.ambient_occlusion[2] = 1.0 / scene_width as f32;
         frame_uniform.ambient_occlusion[3] = 1.0 / scene_height as f32;

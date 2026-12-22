@@ -7,15 +7,22 @@ struct Scatter {
     counts: vec4<u32>,
     settings: vec4<f32>,
     relight: vec4<u32>,
+    // x: where the probes' visibility starts in `light_probes` (0: none).
+    visibility: vec4<u32>,
 }
 
 @group(0) @binding(0) var<uniform> gi: Scatter;
 // Two a probe: xyz where it stands, w its place (the bits of a u32), then
 // its cache slot.
 @group(0) @binding(1) var<storage, read> gi_batch: array<vec4<f32>>;
-// Four a probe of the batch.
+// `GI_TRACED_ENTRIES` a probe of the batch: its four coefficients, then
+// its visibility (`SEEN_ENTRIES`).
 @group(0) @binding(2) var<storage, read> gi_traced: array<vec4<f32>>;
 @group(0) @binding(3) var<storage, read_write> light_probes: array<vec4<f32>>;
+
+// Must match ray_gi.wgsl's and lighting.wgsl's.
+const GI_TRACED_ENTRIES: u32 = 36u;
+const SEEN_ENTRIES: u32 = 32u;
 
 @compute @workgroup_size(64)
 fn cs_scatter_probes(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -28,6 +35,12 @@ fn cs_scatter_probes(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     for (var k = 0u; k < 4u; k++) {
-        light_probes[place + k] = gi_traced[4u * entry + k];
+        light_probes[place + k] = gi_traced[GI_TRACED_ENTRIES * entry + k];
+    }
+    let seen = gi.visibility.x + SEEN_ENTRIES * (place / 4u);
+    if gi.visibility.x != 0u && seen + SEEN_ENTRIES <= arrayLength(&light_probes) {
+        for (var k = 0u; k < SEEN_ENTRIES; k++) {
+            light_probes[seen + k] = gi_traced[GI_TRACED_ENTRIES * entry + 4u + k];
+        }
     }
 }

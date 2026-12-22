@@ -45,6 +45,15 @@ use super::light_probes::{CACHED_PROBES, LightProbes};
 /// The most probes in one batch: High's.
 const MOST_PROBES: u32 = 512;
 
+/// The most rays a probe has: High's. Must match `GI_MOST_RAYS` in
+/// ray_gi.wgsl.
+const MOST_RAYS: u32 = 256;
+
+/// What's kept of each probe of a batch before it's written over its
+/// place: its four coefficients, then its visibility. Must match
+/// `GI_TRACED_ENTRIES` in ray_gi.wgsl and ray_gi_scatter.wgsl.
+const TRACED_ENTRIES: u32 = 4 + super::light_probes::SEEN_ENTRIES;
+
 /// The most of the frame's lamps a hit is lit by. Must match
 /// `GI_MOST_LAMPS` in ray_gi.wgsl.
 const MOST_LAMPS: usize = 16;
@@ -81,6 +90,9 @@ pub(super) struct RayGiUniform {
     /// Probes relit after the traced, how many of them are near ones, the
     /// cache's entries a probe, probes in the batch.
     relight: [u32; 4],
+    /// Where the probes' visibility starts in the light probes' buffer, in
+    /// its `vec4`s (0: none kept); the rest unused.
+    visibility: [u32; 4],
     /// Each of the frame's first lamps' places among the kept lamps.
     lamp_slots: [u32; MOST_LAMPS],
     /// The update from which that place has held that lamp as it is.
@@ -217,8 +229,8 @@ pub(super) struct RayGlobalIllumination {
     uniform: wgpu::Buffer,
     /// Where each probe of the batch stands, its place and its slot.
     batch: wgpu::Buffer,
-    /// What the pass found for each probe of the batch, before it's
-    /// written over its place.
+    /// What the pass found for each probe of the batch (its light, then its
+    /// visibility), before it's written over its place.
     traced: wgpu::Buffer,
     /// What each kept probe's rays found when last traced, for so many rays
     /// a probe; made by `plan` for the setting's rays.
@@ -414,7 +426,7 @@ impl RayGlobalIllumination {
             ),
             traced: buffer(
                 "ray traced GI probes",
-                64 * u64::from(MOST_PROBES),
+                16 * u64::from(TRACED_ENTRIES) * u64::from(MOST_PROBES),
                 wgpu::BufferUsages::STORAGE,
             ),
             cache: None,
@@ -548,13 +560,15 @@ impl RayGlobalIllumination {
                 }
                 None => (probes.point(index).unwrap_or_default(), NO_SLOT),
             };
+            let spacing = probes.spacing(index).unwrap_or(1.0);
             standing.push([point.x, point.y, point.z, f32::from_bits(index)]);
-            standing.push([f32::from_bits(slot), 0.0, 0.0, 0.0]);
+            standing.push([f32::from_bits(slot), spacing, 0.0, 0.0]);
         }
         for &at in &relit {
             let (index, point, slot, _) = slotted[at];
+            let spacing = probes.spacing(index).unwrap_or(1.0);
             standing.push([point.x, point.y, point.z, f32::from_bits(index)]);
-            standing.push([f32::from_bits(slot), 0.0, 0.0, 0.0]);
+            standing.push([f32::from_bits(slot), spacing, 0.0, 0.0]);
         }
         queue.write_buffer(&self.batch, 0, bytemuck::cast_slice(&standing));
         let updated = |traced: u32, relit: u32| traced + relit;
@@ -574,6 +588,7 @@ impl RayGlobalIllumination {
                     keep(near_updates, near),
                 ],
                 relight: [relit.len() as u32, near_relit, rays + 2, batch],
+                visibility: [probes.visibility_first(), 0, 0, 0],
                 lamp_slots,
                 lamp_since,
             },
@@ -825,7 +840,27 @@ mod tests {
         assert!(shader.contains(&format!("GI_LAMP_SETTLE: u32 = {LAMP_SETTLE_UPDATES}u;")));
         assert!(shader.contains(&format!("GI_MOST_LAMPS: u32 = {MOST_LAMPS}u;")));
         assert!(shader.contains("GI_NO_SLOT: u32 = 0xffffffffu;") && NO_SLOT == u32::MAX);
-        assert_eq!(size_of::<RayGiUniform>(), 16 * 3 + 4 * 2 * MOST_LAMPS);
+        assert!(shader.contains(&format!("GI_MOST_RAYS: u32 = {MOST_RAYS}u;")));
+        for setting in [
+            RayTracedGlobalIllumination::Low,
+            RayTracedGlobalIllumination::Medium,
+            RayTracedGlobalIllumination::High,
+        ] {
+            assert!(setting.rays() <= MOST_RAYS, "{setting:?}");
+        }
+        let traced = format!("GI_TRACED_ENTRIES: u32 = {TRACED_ENTRIES}u;");
+        assert!(shader.contains(&traced));
+        assert!(include_str!("../ray_gi_scatter.wgsl").contains(&traced));
+        let seen = super::super::light_probes::SEEN_ENTRIES;
+        assert!(
+            include_str!("../lighting.wgsl")
+                .contains(&format!("PROBE_SEEN_ENTRIES: u32 = {seen}u;"))
+        );
+        assert!(
+            include_str!("../ray_gi_scatter.wgsl")
+                .contains(&format!("SEEN_ENTRIES: u32 = {seen}u;"))
+        );
+        assert_eq!(size_of::<RayGiUniform>(), 16 * 4 + 4 * 2 * MOST_LAMPS);
     }
 
     /// Both ways of tracing compile, with both passes, and the last step.
