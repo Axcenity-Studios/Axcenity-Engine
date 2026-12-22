@@ -2370,6 +2370,17 @@ impl App {
                     u64::from(stats.ray_tracing.alpha_layers),
                 ),
                 ("command buffers", u64::from(stats.command_buffers)),
+                ("triangles", stats.triangles),
+                // Virtual geometry (docs/rendering/virtual-geometry.md).
+                ("cluster items", u64::from(stats.cluster_items)),
+                ("clusters drawn", u64::from(stats.clusters_drawn)),
+                ("cluster draws", u64::from(stats.cluster_draws)),
+                (
+                    "shadow clusters drawn",
+                    u64::from(stats.shadow_clusters_drawn),
+                ),
+                ("cluster page items", u64::from(stats.cluster_page_items)),
+                ("mesh MB", stats.mesh_bytes >> 20),
             ]);
             let (width, height) = renderer.size();
             bench.note_size(width, height);
