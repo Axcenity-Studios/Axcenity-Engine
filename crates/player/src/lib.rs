@@ -1487,7 +1487,7 @@ impl App {
                 let (width, height) = vr.screen();
                 winit::dpi::PhysicalSize::new(width, height)
             }
-            (None, Some(window)) => window.inner_size(),
+            (None, Some(window)) => window::drawn_size(window),
             (None, None) => self.frame_size,
         }
     }

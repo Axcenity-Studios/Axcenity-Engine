@@ -94,11 +94,11 @@ linux_arm64_toolchain() {
     export "$(env_name AR aarch64-unknown-linux-gnu)=aarch64-linux-gnu-ar"
 }
 
-# Which packages ship on the target: no dedicated server on iOS; Android
+# Which packages ship on the target: no dedicated server on iOS; phone
 # apps also have the phone host (crates/player-mobile).
 packages_for() {
     case "$1" in
-        *-apple-ios*) echo "-p axcenity-player" ;;
+        *-apple-ios*) echo "-p axcenity-player -p axcenity-player-mobile" ;;
         *-linux-android) echo "-p axcenity-player -p axcenity-server -p axcenity-player-mobile" ;;
         *) echo "-p axcenity-player -p axcenity-server" ;;
     esac

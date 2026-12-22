@@ -83,8 +83,8 @@ foreach ($target in $Targets) {
     } elseif ($target -eq "aarch64-unknown-linux-gnu") {
         if (-not (IsSet (EnvName "CC" $target))) { Record "SKIP" "$name (needs an ARM64 Linux C compiler)"; continue }
     }
-    # No dedicated server on iOS; Android apps also have the phone host.
-    $packages = if ($target -like "*-apple-ios*") { @("-p", "axcenity-player") }
+    # No dedicated server on iOS; phone apps also have the phone host.
+    $packages = if ($target -like "*-apple-ios*") { @("-p", "axcenity-player", "-p", "axcenity-player-mobile") }
         elseif ($target -like "*-linux-android") { @("-p", "axcenity-player", "-p", "axcenity-server", "-p", "axcenity-player-mobile") }
         else { @("-p", "axcenity-player", "-p", "axcenity-server") }
     Write-Host ""
