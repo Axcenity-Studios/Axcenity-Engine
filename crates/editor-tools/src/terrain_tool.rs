@@ -3,6 +3,7 @@
 //! shortcut table can name each tool.
 
 use axcenity_editor_kit::theme::icons;
+use axcenity_locale::tr;
 use eframe::egui;
 
 /// One of the Terrain Studio's tools.
@@ -48,20 +49,20 @@ impl TerrainTool {
 
     pub fn label(self) -> &'static str {
         match self {
-            TerrainTool::Raise => "Raise / Lower",
-            TerrainTool::Smooth => "Smooth",
-            TerrainTool::Flatten => "Flatten",
-            TerrainTool::Sculpt => "Sculpt",
-            TerrainTool::Stamp => "Stamp",
-            TerrainTool::Noise => "Noise",
-            TerrainTool::Holes => "Holes",
-            TerrainTool::Paint => "Paint",
-            TerrainTool::Grass => "Grass",
-            TerrainTool::Water => "Water",
-            TerrainTool::Auto => "Auto Materials",
-            TerrainTool::Generate => "Generate",
-            TerrainTool::Erode => "Erosion",
-            TerrainTool::Masks => "Masks",
+            TerrainTool::Raise => tr("Raise / Lower"),
+            TerrainTool::Smooth => tr("Smooth"),
+            TerrainTool::Flatten => tr("Flatten"),
+            TerrainTool::Sculpt => tr("Sculpt"),
+            TerrainTool::Stamp => tr("Stamp"),
+            TerrainTool::Noise => tr("Noise"),
+            TerrainTool::Holes => tr("Holes"),
+            TerrainTool::Paint => tr("Paint"),
+            TerrainTool::Grass => tr("Grass"),
+            TerrainTool::Water => tr("Water"),
+            TerrainTool::Auto => tr("Auto Materials"),
+            TerrainTool::Generate => tr("Generate"),
+            TerrainTool::Erode => tr("Erosion"),
+            TerrainTool::Masks => tr("Masks"),
         }
     }
 
@@ -112,30 +113,30 @@ impl TerrainTool {
     /// One line on how to use it.
     pub fn hint(self) -> &'static str {
         match self {
-            TerrainTool::Raise => "Drag to raise the ground. Hold Shift to lower it.",
-            TerrainTool::Smooth => "Drag to even out bumps. Big shapes stay.",
-            TerrainTool::Flatten => {
-                "Drag to level the ground to the height where you start. Ctrl+click picks a height."
-            }
-            TerrainTool::Sculpt => "Drag to shape hills, ridges, valleys and cliffs.",
-            TerrainTool::Stamp => "Click to stamp a shape. Shift stamps it upside down.",
-            TerrainTool::Noise => "Drag to roughen the ground. Shift flips the bumps.",
+            TerrainTool::Raise => tr("Drag to raise the ground. Hold Shift to lower it."),
+            TerrainTool::Smooth => tr("Drag to even out bumps. Big shapes stay."),
+            TerrainTool::Flatten => tr(
+                "Drag to level the ground to the height where you start. Ctrl+click picks a height.",
+            ),
+            TerrainTool::Sculpt => tr("Drag to shape hills, ridges, valleys and cliffs."),
+            TerrainTool::Stamp => tr("Click to stamp a shape. Shift stamps it upside down."),
+            TerrainTool::Noise => tr("Drag to roughen the ground. Shift flips the bumps."),
             TerrainTool::Holes => {
-                "Drag to cut holes for cave mouths and tunnels. Shift fills them back in."
+                tr("Drag to cut holes for cave mouths and tunnels. Shift fills them back in.")
             }
-            TerrainTool::Paint => {
-                "Drag to paint the chosen layer. Shift erases back to the automatic materials. Ctrl+click picks a layer."
-            }
-            TerrainTool::Grass => {
-                "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Ctrl+click picks the grass there."
-            }
-            TerrainTool::Water => {
-                "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Ctrl+click the ground to pick the level."
-            }
-            TerrainTool::Auto => "Lay layers down by height and slope. Painting still wins.",
-            TerrainTool::Generate => "Make a landscape from a preset and a seed.",
-            TerrainTool::Erode => "Wear the landscape down with rain or gravity.",
-            TerrainTool::Masks => "Limit every brush to some heights or slopes.",
+            TerrainTool::Paint => tr(
+                "Drag to paint the chosen layer. Shift erases back to the automatic materials. Ctrl+click picks a layer.",
+            ),
+            TerrainTool::Grass => tr(
+                "Drag to paint the chosen grass. It sways in the wind. Shift erases it. Ctrl+click picks the grass there.",
+            ),
+            TerrainTool::Water => tr(
+                "Drag to paint water: ponds, lakes and rivers at a level of their own. Shift removes it. Ctrl+click the ground to pick the level.",
+            ),
+            TerrainTool::Auto => tr("Lay layers down by height and slope. Painting still wins."),
+            TerrainTool::Generate => tr("Make a landscape from a preset and a seed."),
+            TerrainTool::Erode => tr("Wear the landscape down with rain or gravity."),
+            TerrainTool::Masks => tr("Limit every brush to some heights or slopes."),
         }
     }
 }

@@ -8,6 +8,7 @@
 //! too. The tree order isn't touched, so a flex layout doesn't move.
 
 use axcenity_core::{ClassName, InstanceId, World};
+use axcenity_locale::tr;
 use axcenity_ui::Stylesheet;
 use eframe::egui;
 
@@ -36,10 +37,10 @@ impl Restack {
 
     pub fn label(self) -> &'static str {
         match self {
-            Restack::Front => "Bring to Front",
-            Restack::Forward => "Bring Forward",
-            Restack::Backward => "Send Backward",
-            Restack::Back => "Send to Back",
+            Restack::Front => tr("Bring to Front"),
+            Restack::Forward => tr("Bring Forward"),
+            Restack::Backward => tr("Send Backward"),
+            Restack::Back => tr("Send to Back"),
         }
     }
 }

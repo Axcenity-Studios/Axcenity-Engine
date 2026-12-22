@@ -928,6 +928,7 @@ impl Reader<'_> {
                 weights,
                 morphs,
                 lods: Vec::new(),
+                clusters: None,
                 level: self.level,
             });
         }

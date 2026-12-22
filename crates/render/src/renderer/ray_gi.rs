@@ -41,9 +41,21 @@ use crate::graphics::{EffectiveGraphics, RayTracedGlobalIllumination};
 
 use super::LightRaw;
 use super::light_probes::{CACHED_PROBES, LightProbes};
+use super::ray_gi_budget::{Budget, budget};
 
 /// The most probes in one batch: High's.
 const MOST_PROBES: u32 = 512;
+
+/// The most rays a probe has: High's. Must match `GI_MOST_RAYS` in
+/// ray_gi.wgsl (checked by a test).
+#[cfg(test)]
+const MOST_RAYS: u32 = 256;
+
+/// What's kept of each probe of a batch before it's written over its
+/// place: its four coefficients, then its visibility (and where it was
+/// moved). Must match
+/// `GI_TRACED_ENTRIES` in ray_gi.wgsl and ray_gi_scatter.wgsl.
+const TRACED_ENTRIES: u32 = 4 + super::light_probes::SEEN_ENTRIES;
 
 /// The most of the frame's lamps a hit is lit by. Must match
 /// `GI_MOST_LAMPS` in ray_gi.wgsl.
@@ -81,6 +93,10 @@ pub(super) struct RayGiUniform {
     /// Probes relit after the traced, how many of them are near ones, the
     /// cache's entries a probe, probes in the batch.
     relight: [u32; 4],
+    /// Where the probes' visibility starts in the light probes' buffer, in
+    /// its `vec4`s (0: none kept), then 1 if the rays move probes out of
+    /// what they're inside; the rest unused.
+    visibility: [u32; 4],
     /// Each of the frame's first lamps' places among the kept lamps.
     lamp_slots: [u32; MOST_LAMPS],
     /// The update from which that place has held that lamp as it is.
@@ -217,8 +233,8 @@ pub(super) struct RayGlobalIllumination {
     uniform: wgpu::Buffer,
     /// Where each probe of the batch stands, its place and its slot.
     batch: wgpu::Buffer,
-    /// What the pass found for each probe of the batch, before it's
-    /// written over its place.
+    /// What the pass found for each probe of the batch (its light, then its
+    /// visibility), before it's written over its place.
     traced: wgpu::Buffer,
     /// What each kept probe's rays found when last traced, for so many rays
     /// a probe; made by `plan` for the setting's rays.
@@ -237,6 +253,13 @@ pub(super) struct RayGlobalIllumination {
     /// Probes traced and relit so far, for tests.
     pub(super) probes_traced: u64,
     pub(super) probes_relit: u64,
+    /// The pass's GPU timing and what its batches cost
+    /// (`ray_gi_budget.rs`): `None` until the first batch, then `None`
+    /// inside on a device without timestamps.
+    timing: Option<Option<Budget>>,
+    /// A budget in milliseconds in place of the setting's, for tests.
+    #[cfg(test)]
+    pub(super) budget_ms: Option<f32>,
 }
 
 /// The frame's bindings the pass reads: its uniform, the sun's shadow maps,
@@ -414,7 +437,7 @@ impl RayGlobalIllumination {
             ),
             traced: buffer(
                 "ray traced GI probes",
-                64 * u64::from(MOST_PROBES),
+                16 * u64::from(TRACED_ENTRIES) * u64::from(MOST_PROBES),
                 wgpu::BufferUsages::STORAGE,
             ),
             cache: None,
@@ -427,7 +450,44 @@ impl RayGlobalIllumination {
             updates: 0,
             probes_traced: 0,
             probes_relit: 0,
+            timing: None,
+            #[cfg(test)]
+            budget_ms: None,
         }
+    }
+
+    /// The scale the last batch was given to fit its time budget (1:
+    /// whole), for tests.
+    #[cfg(test)]
+    pub(super) fn last_scale(&self) -> f32 {
+        self.timing
+            .as_ref()
+            .and_then(Option::as_ref)
+            .map_or(1.0, |timing| timing.last_scale)
+    }
+
+    /// How much of the setting's batch to draw this frame: what fits its
+    /// time budget by what batches have cost (`ray_gi_budget.rs`), or all
+    /// of it where the pass can't be timed.
+    fn scale(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        setting: RayTracedGlobalIllumination,
+        (traced, relit): (u32, u32),
+    ) -> f32 {
+        let timing = self
+            .timing
+            .get_or_insert_with(|| Budget::new(device, queue));
+        let Some(timing) = timing else {
+            return 1.0;
+        };
+        timing.collect(device);
+        let ms = budget(setting);
+        #[cfg(test)]
+        let ms = self.budget_ms.or(ms);
+        let scale = ms.map_or(1.0, |ms| timing.costs.scale(ms, traced, relit));
+        timing.last_scale = scale;
+        scale
     }
 
     /// Picks this frame's batch of `probes` for `graphics`' setting, with
@@ -450,6 +510,15 @@ impl RayGlobalIllumination {
         if count == 0 {
             return None;
         }
+        // Held to the setting's time on the GPU: a costly part of the
+        // scene makes the batch smaller rather than the frame longer.
+        let whole_traced = setting.probes_traced_per_frame().clamp(1, count);
+        let scale = self.scale(
+            (device, queue),
+            setting,
+            (whole_traced, count - whole_traced),
+        );
+        let count = ((count as f32 * scale).ceil() as u32).clamp(1, count);
         self.updates = self.updates.wrapping_add(1);
         let rays = setting.rays();
         if self.cache.as_ref().is_none_or(|&(_, kept)| kept != rays) {
@@ -472,7 +541,7 @@ impl RayGlobalIllumination {
             let fresh = self.kept[slot as usize] == Some(point);
             slotted.push((index, point, slot, fresh));
         });
-        let trace_count = setting.probes_traced_per_frame().clamp(1, count);
+        let trace_count = ((whole_traced as f32 * scale).ceil() as u32).clamp(1, count);
         let mut traced: Vec<u32> = slotted
             .iter()
             .filter(|&&(.., fresh)| !fresh)
@@ -548,13 +617,15 @@ impl RayGlobalIllumination {
                 }
                 None => (probes.point(index).unwrap_or_default(), NO_SLOT),
             };
+            let spacing = probes.spacing(index).unwrap_or(1.0);
             standing.push([point.x, point.y, point.z, f32::from_bits(index)]);
-            standing.push([f32::from_bits(slot), 0.0, 0.0, 0.0]);
+            standing.push([f32::from_bits(slot), spacing, 0.0, 0.0]);
         }
         for &at in &relit {
             let (index, point, slot, _) = slotted[at];
+            let spacing = probes.spacing(index).unwrap_or(1.0);
             standing.push([point.x, point.y, point.z, f32::from_bits(index)]);
-            standing.push([f32::from_bits(slot), 0.0, 0.0, 0.0]);
+            standing.push([f32::from_bits(slot), spacing, 0.0, 0.0]);
         }
         queue.write_buffer(&self.batch, 0, bytemuck::cast_slice(&standing));
         let updated = |traced: u32, relit: u32| traced + relit;
@@ -574,6 +645,12 @@ impl RayGlobalIllumination {
                     keep(near_updates, near),
                 ],
                 relight: [relit.len() as u32, near_relit, rays + 2, batch],
+                visibility: [
+                    probes.visibility_first(),
+                    u32::from(probes.relocates()),
+                    0,
+                    0,
+                ],
                 lamp_slots,
                 lamp_since,
             },
@@ -650,22 +727,41 @@ impl RayGlobalIllumination {
                 entry(3, probes.buffer().as_entire_binding()),
             ],
         );
+        // The trace and the relight in passes of their own, each timed
+        // where the pass can be (`ray_gi_budget.rs`).
+        let slot = self
+            .timing
+            .as_mut()
+            .and_then(Option::as_mut)
+            .and_then(|timing| timing.stamps(traced, relit));
+        let timing = self.timing.as_ref().and_then(Option::as_ref);
+        let writes = |which| Some(timing?.writes(slot?, which));
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("ray traced GI"),
-                timestamp_writes: None,
+                timestamp_writes: writes(0),
             });
-            pass.set_bind_group(0, frame_group, &[]);
             if traced > 0 {
+                pass.set_bind_group(0, frame_group, &[]);
                 pass.set_pipeline(&self.pipeline);
                 pass.set_bind_group(1, &trace_group, &[]);
                 pass.dispatch_workgroups(traced, 1, 1);
             }
+        }
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("ray traced GI (relight)"),
+                timestamp_writes: writes(1),
+            });
             if relit > 0 {
+                pass.set_bind_group(0, frame_group, &[]);
                 pass.set_pipeline(&self.relight);
                 pass.set_bind_group(1, &relight_group, &[]);
                 pass.dispatch_workgroups(relit, 1, 1);
             }
+        }
+        if let (Some(Some(timing)), Some(slot)) = (&mut self.timing, slot) {
+            timing.resolve(encoder, slot);
         }
         {
             // A pass of its own, once both have read the probes as they
@@ -825,7 +921,27 @@ mod tests {
         assert!(shader.contains(&format!("GI_LAMP_SETTLE: u32 = {LAMP_SETTLE_UPDATES}u;")));
         assert!(shader.contains(&format!("GI_MOST_LAMPS: u32 = {MOST_LAMPS}u;")));
         assert!(shader.contains("GI_NO_SLOT: u32 = 0xffffffffu;") && NO_SLOT == u32::MAX);
-        assert_eq!(size_of::<RayGiUniform>(), 16 * 3 + 4 * 2 * MOST_LAMPS);
+        assert!(shader.contains(&format!("GI_MOST_RAYS: u32 = {MOST_RAYS}u;")));
+        for setting in [
+            RayTracedGlobalIllumination::Low,
+            RayTracedGlobalIllumination::Medium,
+            RayTracedGlobalIllumination::High,
+        ] {
+            assert!(setting.rays() <= MOST_RAYS, "{setting:?}");
+        }
+        let traced = format!("GI_TRACED_ENTRIES: u32 = {TRACED_ENTRIES}u;");
+        assert!(shader.contains(&traced));
+        assert!(include_str!("../ray_gi_scatter.wgsl").contains(&traced));
+        let seen = super::super::light_probes::SEEN_ENTRIES;
+        assert!(
+            include_str!("../lighting.wgsl")
+                .contains(&format!("PROBE_SEEN_ENTRIES: u32 = {seen}u;"))
+        );
+        assert!(
+            include_str!("../ray_gi_scatter.wgsl")
+                .contains(&format!("SEEN_ENTRIES: u32 = {seen}u;"))
+        );
+        assert_eq!(size_of::<RayGiUniform>(), 16 * 4 + 4 * 2 * MOST_LAMPS);
     }
 
     /// Both ways of tracing compile, with both passes, and the last step.

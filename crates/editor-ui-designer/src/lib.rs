@@ -38,6 +38,7 @@ mod artboard;
 mod component_palette;
 pub mod components;
 pub use artboard::sketch;
+use axcenity_locale::{tr, tr_key};
 pub mod bevel;
 mod event_graph;
 mod fold;
@@ -99,14 +100,14 @@ use ui_handles::{SnapGuide, UiDrag, UiDragEdit};
 
 /// Screens to design at, or preview on: name, width and height.
 pub const SCREENS: [(&str, u32, u32); 8] = [
-    ("Desktop 1920 × 1080", 1920, 1080),
-    ("Desktop 1280 × 720", 1280, 720),
-    ("Desktop 2560 × 1440", 2560, 1440),
-    ("Ultrawide 3440 × 1440", 3440, 1440),
-    ("Old monitor 1024 × 768", 1024, 768),
-    ("Tablet 1366 × 1024", 1366, 1024),
-    ("Phone landscape 844 × 390", 844, 390),
-    ("Phone portrait 390 × 844", 390, 844),
+    (tr_key("Desktop 1920 × 1080"), 1920, 1080),
+    (tr_key("Desktop 1280 × 720"), 1280, 720),
+    (tr_key("Desktop 2560 × 1440"), 2560, 1440),
+    (tr_key("Ultrawide 3440 × 1440"), 3440, 1440),
+    (tr_key("Old monitor 1024 × 768"), 1024, 768),
+    (tr_key("Tablet 1366 × 1024"), 1366, 1024),
+    (tr_key("Phone landscape 844 × 390"), 844, 390),
+    (tr_key("Phone portrait 390 × 844"), 390, 844),
 ];
 
 /// The unsafe edges of the phone screens in [`SCREENS`] (a notch or
@@ -123,32 +124,38 @@ pub fn safe_insets((width, height): (u32, u32)) -> [f32; 4] {
 
 /// What the palette offers, with its name there.
 pub const PALETTE: [(Insertable, &str); 13] = [
-    (Insertable::Frame, "Panel"),
-    (Insertable::TextLabel, "Text"),
-    (Insertable::TextButton, "Button"),
-    (Insertable::ImageLabel, "Image"),
-    (Insertable::TextBox, "TextInput"),
-    (Insertable::PageLayout, "Pages"),
-    (Insertable::Page, "Page"),
-    (Insertable::Table, "Table"),
-    (Insertable::ScrollingFrame, "Scroll"),
-    (Insertable::Slider, "Slider"),
-    (Insertable::Toggle, "Toggle"),
-    (Insertable::Dropdown, "Dropdown"),
-    (Insertable::ProgressBar, "Progress"),
+    (Insertable::Frame, tr_key("Panel")),
+    (Insertable::TextLabel, tr_key("Text")),
+    (Insertable::TextButton, tr_key("Button")),
+    (Insertable::ImageLabel, tr_key("Image")),
+    (Insertable::TextBox, tr_key("TextInput")),
+    (Insertable::PageLayout, tr_key("Pages")),
+    (Insertable::Page, tr_key("Page")),
+    (Insertable::Table, tr_key("Table")),
+    (Insertable::ScrollingFrame, tr_key("Scroll")),
+    (Insertable::Slider, tr_key("Slider")),
+    (Insertable::Toggle, tr_key("Toggle")),
+    (Insertable::Dropdown, tr_key("Dropdown")),
+    (Insertable::ProgressBar, tr_key("Progress")),
 ];
 
 /// The scale modes, as the toolbar names them.
-pub const SCALE_MODES: [&str; 3] = ["Fixed", "Fit", "Scale"];
+pub const SCALE_MODES: [&str; 3] = [tr_key("Fixed"), tr_key("Fit"), tr_key("Scale")];
 
 /// What each scale mode does, on hover in the toolbar.
 const SCALE_MODE_TIPS: [&str; 3] = [
-    "Fixed: laid out at the window's own size, in screen pixels, unscaled: smaller on \
+    tr_key(
+        "Fixed: laid out at the window's own size, in screen pixels, unscaled: smaller on \
      big screens",
-    "Fit: scaled to fit the design size inside the screen, with empty bars on screens \
+    ),
+    tr_key(
+        "Fit: scaled to fit the design size inside the screen, with empty bars on screens \
      of another shape",
-    "Scale: scaled with the screen and fills it, keeping anchored elements against \
+    ),
+    tr_key(
+        "Scale: scaled with the screen and fills it, keeping anchored elements against \
      their edges. Best for most games",
+    ),
 ];
 
 const MIN_ZOOM: f32 = 0.05;
@@ -876,9 +883,11 @@ fn css_button(ui: &mut egui::Ui, scene: &DesignerScene, actions: &mut Vec<Design
     responsive::room_for(ui, 70.0);
     let keys = shortcuts::Action::ShowCss.menu_text(ui.ctx());
     let hover = if scene.stylesheets.is_empty() {
-        "Show the CSS. This project has no stylesheet yet: picking a style or changing \
-         one makes ui.css"
-            .to_owned()
+        tr(
+            "Show the CSS. This project has no stylesheet yet: picking a style or changing \
+         one makes ui.css",
+        )
+        .to_owned()
     } else {
         format!(
             "Show the CSS behind this design, at the selected element's rule ({keys} \
@@ -886,7 +895,7 @@ fn css_button(ui: &mut egui::Ui, scene: &DesignerScene, actions: &mut Vec<Design
         )
     };
     if ui
-        .add(egui::Button::new(theme::with_icon(icons::CODE, "CSS")))
+        .add(egui::Button::new(theme::with_icon(icons::CODE, tr("CSS"))))
         .on_hover_text(hover)
         .clicked()
     {
@@ -1065,11 +1074,11 @@ impl UiDesigner {
             self.rotate_drag = None;
             self.live = None;
             ui.add_space(8.0);
-            ui.heading(theme::with_icon(icons::LAYOUT, "UI Designer"));
-            ui.label(
+            ui.heading(theme::with_icon(icons::LAYOUT, tr("UI Designer")));
+            ui.label(tr(
                 "Lay out the game's 2D interface here: menus, buttons, a health bar. It lives \
                  in a Screen, a layer drawn over the game, and there isn't one yet.",
-            );
+            ));
             ui.add_space(4.0);
             if ui
                 .add_enabled(
@@ -1077,7 +1086,7 @@ impl UiDesigner {
                     widgets::button(
                         widgets::Role::Primary,
                         Some(icons::PLUS),
-                        "New Screen",
+                        tr("New Screen"),
                         &theme::palette(ui.ctx()),
                     ),
                 )
@@ -1106,10 +1115,10 @@ impl UiDesigner {
         }
         self.graph_hovered = false;
         if self.live.is_some() {
-            ui.weak(
+            ui.weak(tr(
                 "Live Preview: click the buttons to try the Event Graph. It runs on a copy \
                  of the world, so nothing it does is kept.",
-            );
+            ));
             let size = ui.available_size().max(egui::vec2(80.0, 80.0));
             let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
             self.live_artboard(ui, rect, scene, gui, render_state);
@@ -1242,12 +1251,12 @@ impl UiDesigner {
                             }
                         };
                         if recent.len() > 1 && guis.len() > recent.len() {
-                            widgets::section_label(ui, "Recent");
+                            widgets::section_label(ui, tr("Recent"));
                             for &id in &recent {
                                 pick(ui, id);
                             }
                             ui.separator();
-                            widgets::section_label(ui, "All");
+                            widgets::section_label(ui, tr("All"));
                         }
                         for id in guis {
                             pick(ui, id);
@@ -1268,22 +1277,24 @@ impl UiDesigner {
             ui.add_enabled_ui(scene.editing, |ui| {
                 responsive::room_for(ui, 170.0);
                 let mut mode = scale_mode(world, gui);
-                let options = SCALE_MODES.map(|mode| (mode, None, mode));
-                if widgets::segmented_tips(ui, &mut mode, &options, &SCALE_MODE_TIPS).0 {
+                let options = SCALE_MODES.map(|mode| (mode, None, tr(mode)));
+                if widgets::segmented_tips(ui, &mut mode, &options, &SCALE_MODE_TIPS.map(tr)).0 {
                     actions.push(DesignerAction::ScaleMode(gui, mode));
                 }
                 // The design size: typed, dragged or picked.
                 responsive::room_for(ui, 190.0);
-                ui.label("Design");
+                ui.label(tr("Design"));
                 let (mut w, mut h) = (width, height);
                 let changed_w = ui
                     .add(egui::DragValue::new(&mut w).range(1..=8192).speed(2.0))
-                    .on_hover_text("Design width, in pixels: the size this UI is laid out at")
+                    .on_hover_text(tr(
+                        "Design width, in pixels: the size this UI is laid out at",
+                    ))
                     .changed();
                 ui.label("×");
                 let changed_h = ui
                     .add(egui::DragValue::new(&mut h).range(1..=8192).speed(2.0))
-                    .on_hover_text("Design height, in pixels")
+                    .on_hover_text(tr("Design height, in pixels"))
                     .changed();
                 if changed_w || changed_h {
                     actions.push(DesignerAction::DesignSize {
@@ -1295,7 +1306,7 @@ impl UiDesigner {
                 ui.menu_button(icons::CARET_DOWN, |ui| {
                     for &(name, w, h) in &SCREENS {
                         if ui
-                            .selectable_label((w, h) == (width, height), name)
+                            .selectable_label((w, h) == (width, height), tr(name))
                             .clicked()
                         {
                             actions.push(DesignerAction::DesignSize {
@@ -1308,20 +1319,28 @@ impl UiDesigner {
                     }
                 })
                 .response
-                .on_hover_text("Design at a common screen size");
+                .on_hover_text(tr("Design at a common screen size"));
             });
             self.preview_picker(ui, (width, height));
             responsive::room_for(ui, 130.0);
-            if widgets::icon_button(ui, icons::MAGNIFYING_GLASS_MINUS, "Zoom out", false).clicked()
+            if widgets::icon_button(ui, icons::MAGNIFYING_GLASS_MINUS, tr("Zoom out"), false)
+                .clicked()
             {
                 self.zoom_by = Some(1.0 / 1.25);
             }
             ui.label(format!("{:.0}%", self.zoom * 100.0));
-            if widgets::icon_button(ui, icons::MAGNIFYING_GLASS_PLUS, "Zoom in", false).clicked() {
+            if widgets::icon_button(ui, icons::MAGNIFYING_GLASS_PLUS, tr("Zoom in"), false)
+                .clicked()
+            {
                 self.zoom_by = Some(1.25);
             }
-            if widgets::icon_button(ui, icons::CORNERS_OUT, "Fit the artboard into view", false)
-                .clicked()
+            if widgets::icon_button(
+                ui,
+                icons::CORNERS_OUT,
+                tr("Fit the artboard into view"),
+                false,
+            )
+            .clicked()
             {
                 self.fit();
             }
@@ -1332,46 +1351,49 @@ impl UiDesigner {
     /// a custom size.
     fn preview_picker(&mut self, ui: &mut egui::Ui, design: (u32, u32)) {
         responsive::room_for(ui, 200.0);
-        ui.label("Preview");
+        ui.label(tr("Preview"));
         let shown = self.preview.unwrap_or(design);
         let name = if self.preview.is_none() {
-            "Design size".to_owned()
+            tr("Design size").to_owned()
         } else {
             SCREENS
                 .iter()
                 .find(|(_, w, h)| (*w, *h) == shown)
-                .map_or_else(|| "Custom".to_owned(), |(name, _, _)| (*name).to_owned())
+                .map_or_else(
+                    || tr("Custom").to_owned(),
+                    |(name, _, _)| tr(name).to_owned(),
+                )
         };
         egui::ComboBox::from_id_salt("ui designer preview")
             .width(150.0)
             .selected_text(name)
             .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(self.preview.is_none(), "Design size")
+                    .selectable_label(self.preview.is_none(), tr("Design size"))
                     .clicked()
                 {
                     self.preview = None;
                 }
                 for &(name, w, h) in &SCREENS {
                     if ui
-                        .selectable_label(self.preview == Some((w, h)), name)
+                        .selectable_label(self.preview == Some((w, h)), tr(name))
                         .clicked()
                     {
                         self.preview = Some((w, h));
                     }
                 }
                 if ui
-                    .selectable_label(false, "Custom…")
-                    .on_hover_text("Type the screen size beside this")
+                    .selectable_label(false, tr("Custom…"))
+                    .on_hover_text(tr("Type the screen size beside this"))
                     .clicked()
                 {
                     self.preview = Some(shown);
                 }
             })
             .response
-            .on_hover_text(
+            .on_hover_text(tr(
                 "The screen to preview this UI on. It looks as it will in Play on that screen.",
-            );
+            ));
         if let Some((mut w, mut h)) = self.preview {
             let changed = ui
                 .add(egui::DragValue::new(&mut w).range(1..=8192).speed(2.0))
@@ -1399,23 +1421,23 @@ impl UiDesigner {
             return;
         };
         if instance.property("Enabled").and_then(Value::as_bool) == Some(false) {
-            ui.weak("Enabled is off: this Screen is hidden in Play.");
+            ui.weak(tr("Enabled is off: this Screen is hidden in Play."));
         }
         let note = match scale_mode(scene.world, gui) {
-            "Fixed" => {
+            "Fixed" => tr(
                 "Fixed: Play lays this out at the window's size, unscaled, so it's smaller on \
-                 big screens. Scale makes it look the same on every screen."
-            }
-            "Fit" => {
+                 big screens. Scale makes it look the same on every screen.",
+            ),
+            "Fit" => tr(
                 "Fit: screens of another shape get empty bars at the sides. Scale fills them, \
-                 keeping anchored elements against their edges."
-            }
+                 keeping anchored elements against their edges.",
+            ),
             _ => return,
         };
         ui.horizontal_wrapped(|ui| {
             ui.weak(note);
             if ui
-                .add_enabled(scene.editing, egui::Button::new("Use Scale"))
+                .add_enabled(scene.editing, egui::Button::new(tr("Use Scale")))
                 .clicked()
             {
                 actions.push(DesignerAction::ScaleMode(gui, "Scale"));

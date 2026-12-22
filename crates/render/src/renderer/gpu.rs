@@ -944,6 +944,9 @@ pub(super) fn upload_custom_mesh_with(
     );
     mesh.version = source.version();
     mesh.skin = skinning.upload(source);
+    if super::virtual_geometry::available(device) {
+        mesh.clusters = super::virtual_geometry::upload(device, bytes, source, format);
+    }
     if let Some((foliage, counted)) = super::foliage::upload(device, bytes, source) {
         mesh.foliage = Some(foliage);
         mesh._foliage_bytes = Some(counted);
@@ -1121,6 +1124,7 @@ pub(super) fn upload_buffers(
         _foliage_bytes: None,
         ledges: None,
         _ledge_bytes: None,
+        clusters: None,
     }
 }
 

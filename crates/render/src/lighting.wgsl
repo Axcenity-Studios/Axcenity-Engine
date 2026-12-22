@@ -69,7 +69,9 @@ struct Frame {
     contact: vec4<f32>,
     // x: how many of `volumes` are drawn, y: 1 to leave the sun's disc out
     // of the sky (while baking light probes: the sun lights surfaces
-    // directly, so a disc seen by a probe would count it twice).
+    // directly, so a disc seen by a probe would count it twice), z: where
+    // the probes' visibility starts in `light_probes` (0: none kept;
+    // `probe_visibility`).
     light_probes: vec4<u32>,
     // The light probe volumes drawn, smallest box first.
     volumes: array<Volume, MAX_VOLUMES>,
@@ -1006,11 +1008,129 @@ struct ProbeLight {
     left: f32,
 }
 
+// How far apart a volume's probes stand, along the axis they're closest
+// on (renderer/light_probes.rs `grid_spacing`, which ray traced GI's rays
+// are capped by).
+fn probe_spacing(volume: Volume) -> f32 {
+    let spacings = 2.0 * volume.extent.xyz / vec3<f32>(max(volume.grid.xyz, vec3<u32>(1u)));
+    return min(min(spacings.x, spacings.y), spacings.z);
+}
+
+// Probe visibility (ray traced GI's, `gi_visibility` in ray_gi.wgsl;
+// DDGI's, Majercik et al. 2019): how much the probe at `probe` (in its
+// box's own space, `spacing` apart) is to count for a surface at `local`
+// facing `n` (both in the box's space too, `to_world` turning that space's
+// ways back to the world's, in which the rays kept them), where `vis` is
+// its first visibility entry in `light_probes`. Its rays kept the mean
+// distance and mean squared distance they reached around each of
+// `PROBE_SEEN_SIZE`² ways (an octahedral map, two texels a vec4), capped
+// at `PROBE_SEES_SPACINGS` spacings. A surface further than most of them
+// reached its way is behind what they hit (a wall), so the probe's light
+// can't reach it: Chebyshev's bound on how likely it is the rays got that
+// far, cubed as DDGI does, read filtered so the weight has no edge. A
+// probe behind the surface (the way to it against `n`) counts less too.
+// Without this a probe outside a sunlit wall lit the floor inside.
+const PROBE_SEEN_SIZE: u32 = 8u;
+// A probe's vec4s of visibility in `light_probes`: the map, two texels
+// each, then where its rays moved it (`probe_moved`). Must match
+// `SEEN_ENTRIES` in renderer/light_probes.rs.
+const PROBE_SEEN_ENTRIES: u32 = 33u;
+// The map's vec4s, before where the probe was moved.
+const PROBE_SEEN_MAP: u32 = PROBE_SEEN_SIZE * PROBE_SEEN_SIZE / 2u;
+const PROBE_SEES_SPACINGS: f32 = 2.0;
+const PROBE_NORMAL_BIAS: f32 = 0.25;
+
+// `d` (a unit way) on the octahedral map, 0 to 1 each way.
+fn probe_seen_uv(d: vec3<f32>) -> vec2<f32> {
+    var p = d.xy / (abs(d.x) + abs(d.y) + abs(d.z));
+    if d.z < 0.0 {
+        p = (1.0 - abs(p.yx)) * select(vec2<f32>(-1.0), vec2<f32>(1.0), p >= vec2<f32>(0.0));
+    }
+    return p * 0.5 + 0.5;
+}
+
+// The unit way at `uv` (0 to 1) of the octahedral map.
+fn probe_seen_way(uv: vec2<f32>) -> vec3<f32> {
+    let o = uv * 2.0 - 1.0;
+    var d = vec3<f32>(o, 1.0 - abs(o.x) - abs(o.y));
+    if d.z < 0.0 {
+        d = vec3<f32>((1.0 - abs(d.yx)) * select(vec2<f32>(-1.0), vec2<f32>(1.0), d.xy >= vec2<f32>(0.0)), d.z);
+    }
+    return normalize(d);
+}
+
+// Texel `x` of row `y` of the visibility map starting at `vis`.
+fn probe_seen_texel(vis: u32, x: u32, y: u32) -> vec2<f32> {
+    let texel = y * PROBE_SEEN_SIZE + x;
+    let pair = light_probes[vis + texel / 2u];
+    return select(pair.xy, pair.zw, (texel & 1u) != 0u);
+}
+
+// How far ray traced GI's rays moved the probe whose visibility starts at
+// `vis` off its grid point, in the world (`ray_gi.wgsl`'s `gi_relocate`): out
+// of a wall or the ground it stood in, so it lights the room beside it
+// instead of being left out. It's lit and sees from there.
+fn probe_moved(vis: u32) -> vec3<f32> {
+    return light_probes[vis + PROBE_SEEN_MAP].xyz;
+}
+
+fn probe_visibility(probe: vec3<f32>, local: vec3<f32>, n: vec3<f32>, spacing: f32,
+    to_world: mat3x3<f32>, vis: u32) -> f32 {
+    let biased = local + n * (PROBE_NORMAL_BIAS * spacing);
+    let offset = biased - probe;
+    let distance = max(length(offset), 1e-4);
+    // The way back to the probe against the surface's facing, smooth.
+    let facing = (dot(-offset / distance, n) + 1.0) * 0.5;
+    var weight = facing * facing + 0.2;
+    // The moments around the way to the surface, filtered between the
+    // four nearest texels (held at the map's edges).
+    let size = f32(PROBE_SEEN_SIZE);
+    let at = clamp(probe_seen_uv(to_world * (offset / distance)) * size - 0.5,
+        vec2<f32>(0.0), vec2<f32>(size - 1.0));
+    let low = vec2<u32>(floor(at));
+    let high = min(low + 1u, vec2<u32>(PROBE_SEEN_SIZE - 1u));
+    let f = at - floor(at);
+    let moments = mix(
+        mix(probe_seen_texel(vis, low.x, low.y), probe_seen_texel(vis, high.x, low.y), f.x),
+        mix(probe_seen_texel(vis, low.x, high.y), probe_seen_texel(vis, high.x, high.y), f.x),
+        f.y);
+    let reach = min(distance, PROBE_SEES_SPACINGS * spacing);
+    if reach > moments.x {
+        let variance = max(moments.y - moments.x * moments.x, 1e-4 * spacing * spacing);
+        let beyond = reach - moments.x;
+        let seen = variance / (variance + beyond * beyond);
+        weight *= max(seen * seen * seen, 0.0);
+    }
+    // Crush tiny weights (as DDGI does), so a hidden probe's light doesn't
+    // leave a faint glow once the others are scaled up to make one.
+    if weight < 0.2 {
+        weight *= weight * weight / 0.04;
+    }
+    return weight;
+}
+
 fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLight {
+    return surrounding_parts_seen(position, n, d, true);
+}
+
+// `surrounding_diffuse` without the probes' visibility (`probe_visibility`),
+// where it costs more than it gives: the light reaching a thin leaf from
+// behind (its front's already weighed which probes see it; leaves are most
+// of a forest's pixels, and that second weighing cost about half a
+// millisecond a frame at 1440p in Overgrown Street) and the air's.
+fn surrounding_diffuse_unseen(position: vec3<f32>, n: vec3<f32>, environment: f32) -> vec3<f32> {
+    let parts = surrounding_parts_seen(position, n, n, false);
+    return parts.facing + parts.left * environment * sky_diffuse(n);
+}
+
+// `surrounding_parts`, weighing each probe by its visibility only if
+// `seen` (and ray traced GI keeps it).
+fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen: bool) -> ProbeLight {
     var color = vec3<f32>(0.0);
     var toward = vec3<f32>(0.0);
     var left = 1.0;
     let count = min(frame.light_probes.x, MAX_VOLUMES);
+    let visibility = select(0u, frame.light_probes.z, seen);
     for (var i = 0u; i < count; i++) {
         let volume = frame.volumes[i];
         let p = vec4<f32>(position, 1.0);
@@ -1027,6 +1147,12 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
         let low = vec3<u32>(floor(cell));
         let high = min(low + 1u, volume.grid.xyz - 1u);
         let t = cell - floor(cell);
+        // The surface's facing in the box's own space, and its probes'
+        // spacing, for their visibility.
+        let local_n = vec3<f32>(dot(volume.to_box[0].xyz, n), dot(volume.to_box[1].xyz, n),
+            dot(volume.to_box[2].xyz, n));
+        let spacing = probe_spacing(volume);
+        let to_world = mat3x3<f32>(volume.to_box[0].xyz, volume.to_box[1].xyz, volume.to_box[2].xyz);
         var c0 = vec3<f32>(0.0);
         var c1 = vec3<f32>(0.0);
         var c2 = vec3<f32>(0.0);
@@ -1043,11 +1169,21 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
             let probe = 4u * (volume.grid.w + index);
             let first = light_probes[probe];
             let second = light_probes[probe + 1u];
-            let share = shares.x * shares.y * shares.z * select(1.0, 0.0, first.w > 0.5);
+            let third = light_probes[probe + 2u];
+            var share = shares.x * shares.y * shares.z * select(1.0, 0.0, first.w > 0.5);
+            // Ray traced GI's rays found how far it sees (its third w is 1).
+            if share > 0.0 && visibility != 0u && third.w > 0.5 {
+                let vis = visibility + PROBE_SEEN_ENTRIES * (volume.grid.w + index);
+                let moved = probe_moved(vis);
+                let local_moved = vec3<f32>(dot(volume.to_box[0].xyz, moved),
+                    dot(volume.to_box[1].xyz, moved), dot(volume.to_box[2].xyz, moved));
+                let at_probe = ((vec3<f32>(at) + 0.5) / counts - 0.5) * 2.0 * half_size + local_moved;
+                share *= probe_visibility(at_probe, local, local_n, spacing, to_world, vis);
+            }
             valid += share;
             c0 += share * first.rgb;
             c1 += share * second.rgb;
-            c2 += share * light_probes[probe + 2u].rgb;
+            c2 += share * third.rgb;
             c3 += share * light_probes[probe + 3u].rgb;
             // The sky's share follows the sky drawn now, unless real-time
             // or ray traced GI traced the probe again (its second w is 1).

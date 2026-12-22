@@ -8,6 +8,7 @@
 //! changes between states animate, and Interactable turns the element off.
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
+use axcenity_locale::{tr, tr_args};
 use axcenity_ui::{Stylesheet, UiState};
 use eframe::egui;
 
@@ -164,10 +165,13 @@ impl UiDesigner {
             let (icon, tip) = if self.show_state {
                 (
                     icons::EYE,
-                    "Showing it in this state on the artboard. Click to show it as it is.",
+                    tr("Showing it in this state on the artboard. Click to show it as it is."),
                 )
             } else {
-                (icons::EYE_SLASH, "Show it in this state on the artboard")
+                (
+                    icons::EYE_SLASH,
+                    tr("Show it in this state on the artboard"),
+                )
             };
             if widgets::icon_button(ui, icon, tip, self.show_state).clicked() {
                 self.show_state = !self.show_state;
@@ -178,16 +182,22 @@ impl UiDesigner {
             own_id(world, id).unwrap_or_else(|| style_panel::id_from_name(instance.name()));
         let selector = state_selector(&element_id, state);
         let said = match state {
-            UiState::Normal => format!("How it looks most of the time ({selector})."),
-            UiState::Hover => format!(
-                "While the pointer is over it ({selector}). What isn't set here stays as in Normal."
+            UiState::Normal => tr_args(
+                "How it looks most of the time ({selector}).",
+                &[("selector", &selector)],
             ),
-            UiState::Pressed => {
-                format!("While it's held down ({selector}). Hover still applies under it.")
-            }
-            UiState::Disabled => {
-                format!("While Interactable is off ({selector}): no hover, clicks or Activated.")
-            }
+            UiState::Hover => tr_args(
+                "While the pointer is over it ({selector}). What isn't set here stays as in Normal.",
+                &[("selector", &selector)],
+            ),
+            UiState::Pressed => tr_args(
+                "While it's held down ({selector}). Hover still applies under it.",
+                &[("selector", &selector)],
+            ),
+            UiState::Disabled => tr_args(
+                "While Interactable is off ({selector}): no hover, clicks or Activated.",
+                &[("selector", &selector)],
+            ),
         };
         ui.add(egui::Label::new(egui::RichText::new(said).weak()).wrap());
 
@@ -195,12 +205,12 @@ impl UiDesigner {
             actions.push(state_style_action(id, state, property, value, dragging));
         };
         responsive::form(ui, ("ui designer states", id), |ui| {
-            ui.label("Background");
+            ui.label(tr("Background"));
             let mut bytes = background(world, id, sheets, state)
                 .map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8);
             if ui
                 .color_edit_button_srgba_unmultiplied(&mut bytes)
-                .on_hover_text("Background colour (CSS background-color)")
+                .on_hover_text(tr("Background colour (CSS background-color)"))
                 .changed()
             {
                 set(
@@ -211,7 +221,7 @@ impl UiDesigner {
             }
             ui.end_row();
 
-            ui.label("Scale");
+            ui.label(tr("Scale"));
             let transform =
                 axcenity_ui::style_value_in_state(world, id, sheets, state, "transform");
             let mut scale = scale_of(transform.as_deref());
@@ -222,10 +232,10 @@ impl UiDesigner {
                         .speed(0.005)
                         .suffix(" ×"),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Drawn bigger or smaller around its middle, without moving anything else \
                      (CSS transform: scale)",
-                );
+                ));
             if response.changed() {
                 set(
                     "transform",
@@ -235,7 +245,7 @@ impl UiDesigner {
             }
             ui.end_row();
 
-            ui.label("Opacity");
+            ui.label(tr("Opacity"));
             let mut opacity =
                 axcenity_ui::style_value_in_state(world, id, sheets, state, "opacity")
                     .and_then(|value| value.trim().parse::<f32>().ok())
@@ -246,7 +256,7 @@ impl UiDesigner {
                         .range(0.0..=1.0)
                         .speed(0.01),
                 )
-                .on_hover_text("1 is solid, 0 is invisible (CSS opacity)");
+                .on_hover_text(tr("1 is solid, 0 is invisible (CSS opacity)"));
             if response.changed() {
                 set("opacity", number(opacity), response.dragged());
             }
@@ -264,11 +274,11 @@ impl UiDesigner {
         let mut write = None;
         ui.horizontal_wrapped(|ui| {
             if ui
-                .checkbox(&mut animate, "Transition")
-                .on_hover_text(
+                .checkbox(&mut animate, tr("Transition"))
+                .on_hover_text(tr(
                     "Ease between states instead of snapping: colours, scale, opacity, sizes and \
                      shadows (CSS transition)",
-                )
+                ))
                 .changed()
             {
                 write = Some(false);
@@ -314,8 +324,10 @@ impl UiDesigner {
         let mut interactable =
             instance.property("Interactable").and_then(Value::as_bool) != Some(false);
         if ui
-            .checkbox(&mut interactable, "Interactable")
-            .on_hover_text("Off: Disabled's look, no hover, no clicks and no Activated")
+            .checkbox(&mut interactable, tr("Interactable"))
+            .on_hover_text(tr(
+                "Off: Disabled's look, no hover, no clicks and no Activated",
+            ))
             .changed()
         {
             actions.push(DesignerAction::Edit(

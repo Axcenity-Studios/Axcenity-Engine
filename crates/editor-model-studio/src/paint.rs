@@ -14,6 +14,7 @@
 //! `[` and `]` change the radius. A pen's pressure (where the platform
 //! reports it) changes the radius or strength.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -76,10 +77,10 @@ impl UvProblem {
     fn says(self) -> &'static str {
         match self {
             UvProblem::Missing => {
-                "This object has no texture layout (uvs) yet, so paint can't land on it."
+                tr("This object has no texture layout (uvs) yet, so paint can't land on it.")
             }
             UvProblem::Overlapping => {
-                "Some faces share the same texture space, so paint on one shows on the others."
+                tr("Some faces share the same texture space, so paint on one shows on the others.")
             }
         }
     }
@@ -309,7 +310,7 @@ impl ModelStudio {
             return false;
         }
         if self.paint.brush.tool == PaintTool::Clone && self.paint.clone_source.is_none() {
-            self.paint.status = Some("Ctrl-click to set where Clone copies from".to_owned());
+            self.paint.status = Some(tr("Ctrl-click to set where Clone copies from").to_owned());
             return false;
         }
         let before = doc.snapshot();
@@ -349,9 +350,9 @@ impl ModelStudio {
             set.apply_map(self.paint.map, material);
         }
         let label = match self.paint.brush.tool {
-            PaintTool::Fill => "Fill",
-            _ if stroke.painted => "Paint Stroke",
-            _ => "Start Painting",
+            PaintTool::Fill => tr("Fill"),
+            _ if stroke.painted => tr("Paint Stroke"),
+            _ => tr("Start Painting"),
         };
         doc.record(label, stroke.before);
     }
@@ -949,12 +950,12 @@ impl ModelStudio {
             return;
         };
         let state = &mut self.paint;
-        widgets::section_label(ui, "Paint");
+        widgets::section_label(ui, tr("Paint"));
         let Some(object) = doc.model.objects.get(doc.active) else {
             return;
         };
         if object.mesh.is_none() {
-            ui.weak("Pick an object with a mesh to paint.");
+            ui.weak(tr("Pick an object with a mesh to paint."));
             return;
         }
         let slots: Vec<String> = object
@@ -962,7 +963,7 @@ impl ModelStudio {
             .iter()
             .enumerate()
             .map(|(k, m)| match m.name.as_str() {
-                "" => format!("Slot {}", k + 1),
+                "" => tr_args("Slot {n}", &[("n", &(k + 1))]),
                 name => name.to_owned(),
             })
             .collect();
@@ -974,7 +975,7 @@ impl ModelStudio {
         let set_size = doc.paint_set(state.slot).map(|set| set.size);
         ui.add_enabled_ui(editable, |ui| {
             responsive::form(ui, "studio paint target", |ui| {
-                ui.label("Material");
+                ui.label(tr("Material"));
                 let mut slot = state.slot;
                 egui::ComboBox::from_id_salt("studio paint slot")
                     .selected_text(slots.get(slot as usize).cloned().unwrap_or_default())
@@ -988,7 +989,7 @@ impl ModelStudio {
                     state.texels = None;
                 }
                 ui.end_row();
-                ui.label("Resolution");
+                ui.label(tr("Resolution"));
                 match set_size {
                     Some(size) => {
                         ui.label(format!("{size} × {size}"));
@@ -1008,7 +1009,7 @@ impl ModelStudio {
                     }
                 }
                 ui.end_row();
-                ui.label("Map");
+                ui.label(tr("Map"));
                 egui::ComboBox::from_id_salt("studio paint map")
                     .selected_text(state.map.label())
                     .show_ui(ui, |ui| {
@@ -1024,15 +1025,15 @@ impl ModelStudio {
                 ui.end_row();
             });
             if set_size.is_none() {
-                ui.weak("The first stroke starts painting this material.");
+                ui.weak(tr("The first stroke starts painting this material."));
             }
             if let Some(problem) = uv_problem {
                 let palette = theme::palette(ui.ctx());
                 ui.colored_label(palette.warning, theme::with_icon(icons::WARNING, problem.says()));
                 if ui
-                    .button(theme::with_icon(icons::SQUARES_FOUR, "Smart UV Project"))
+                    .button(theme::with_icon(icons::SQUARES_FOUR, tr("Smart UV Project")))
                     .on_hover_text(
-                        "Give every face its own space on the texture (one undo step). UV > Smart UV Project does the same",
+                        tr("Give every face its own space on the texture (one undo step). UV > Smart UV Project does the same"),
                     )
                     .clicked()
                 {
@@ -1052,14 +1053,14 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
     let kind = state.map;
     let Some(map) = doc.paint_set(slot).and_then(|set| set.map(kind)) else {
         if doc.paint_set(slot).is_some() {
-            ui.weak(format!(
-                "No {} painted yet: a stroke adds it.",
-                kind.label()
+            ui.weak(tr_args(
+                "No {map} painted yet: a stroke adds it.",
+                &[("map", &kind.label())],
             ));
         }
         return;
     };
-    widgets::section_label(ui, "Layers");
+    widgets::section_label(ui, tr("Layers"));
     let active = map.active;
     let count = map.layers.len();
     let rows: Vec<(String, bool, bool)> = map
@@ -1076,7 +1077,7 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
             } else {
                 icons::EYE_SLASH
             };
-            if widgets::icon_button(ui, eye, "Show or hide the layer", !*visible).clicked() {
+            if widgets::icon_button(ui, eye, tr("Show or hide the layer"), !*visible).clicked() {
                 toggle = Some(index);
             }
             let mut text = name.clone();
@@ -1090,9 +1091,9 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
     }
     if let Some(index) = toggle {
         let label = if rows[index].1 {
-            "Hide Layer"
+            tr("Hide Layer")
         } else {
-            "Show Layer"
+            tr("Show Layer")
         };
         doc.change_paint(slot, label, None, |set| {
             if let Some(map) = set.map_mut(kind) {
@@ -1112,9 +1113,10 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
     }
     let mut action: Option<LayerChange> = None;
     responsive::toolbar(ui, |ui| {
-        if widgets::icon_button(ui, icons::PLUS, "Add a layer above this one", false).clicked() {
+        if widgets::icon_button(ui, icons::PLUS, tr("Add a layer above this one"), false).clicked()
+        {
             action = Some((
-                "Add Layer",
+                tr("Add Layer"),
                 Box::new(move |set| {
                     if let Some(map) = set.map_mut(kind) {
                         map.add_layer();
@@ -1124,11 +1126,11 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
         }
         if ui
             .add_enabled(count > 1, egui::Button::new(icons::TRASH))
-            .on_hover_text("Delete the layer")
+            .on_hover_text(tr("Delete the layer"))
             .clicked()
         {
             action = Some((
-                "Delete Layer",
+                tr("Delete Layer"),
                 Box::new(move |set| {
                     if let Some(map) = set.map_mut(kind) {
                         map.remove_layer(active);
@@ -1138,11 +1140,11 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
         }
         if ui
             .add_enabled(active + 1 < count, egui::Button::new(icons::ARROW_UP))
-            .on_hover_text("Move the layer up")
+            .on_hover_text(tr("Move the layer up"))
             .clicked()
         {
             action = Some((
-                "Move Layer",
+                tr("Move Layer"),
                 Box::new(move |set| {
                     if let Some(map) = set.map_mut(kind) {
                         map.move_layer(active, true);
@@ -1152,11 +1154,11 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
         }
         if ui
             .add_enabled(active > 0, egui::Button::new(icons::ARROW_DOWN))
-            .on_hover_text("Move the layer down")
+            .on_hover_text(tr("Move the layer down"))
             .clicked()
         {
             action = Some((
-                "Move Layer",
+                tr("Move Layer"),
                 Box::new(move |set| {
                     if let Some(map) = set.map_mut(kind) {
                         map.move_layer(active, false);
@@ -1166,11 +1168,11 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
         }
         let masked = rows[active].2;
         let (mask_label, mask_tip) = if masked {
-            ("Remove Mask", "Take the layer's mask off")
+            (tr("Remove Mask"), tr("Take the layer's mask off"))
         } else {
             (
-                "Add Mask",
-                "A mask hides the layer where it's painted black",
+                tr("Add Mask"),
+                tr("A mask hides the layer where it's painted black"),
             )
         };
         if ui.button(mask_label).on_hover_text(mask_tip).clicked() {
@@ -1193,11 +1195,14 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
     });
     if rows[active].2 {
         ui.horizontal(|ui| {
-            ui.label("Paint on");
+            ui.label(tr("Paint on"));
             widgets::segmented(
                 ui,
                 &mut state.target,
-                &[(Target::Layer, None, "Layer"), (Target::Mask, None, "Mask")],
+                &[
+                    (Target::Layer, None, tr("Layer")),
+                    (Target::Mask, None, tr("Mask")),
+                ],
             );
         });
     } else {
@@ -1219,10 +1224,10 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
     let (mut name, mut blend, mut opacity, mut bump) =
         (layer.name.clone(), layer.blend, layer.opacity, set.bump);
     responsive::form(ui, "studio paint layer", |ui| {
-        ui.label("Name");
+        ui.label(tr("Name"));
         ui.text_edit_singleline(&mut name);
         ui.end_row();
-        ui.label("Blend");
+        ui.label(tr("Blend"));
         egui::ComboBox::from_id_salt("studio paint blend")
             .selected_text(blend.label())
             .show_ui(ui, |ui| {
@@ -1231,24 +1236,24 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
                 }
             });
         ui.end_row();
-        ui.label("Opacity");
+        ui.label(tr("Opacity"));
         ui.add(egui::Slider::new(&mut opacity, 0.0..=1.0));
         ui.end_row();
         if kind == MapKind::Height {
-            ui.label("Bump");
+            ui.label(tr("Bump"));
             ui.add(egui::Slider::new(&mut bump, 0.0..=8.0));
             ui.end_row();
         }
     });
     let editing = &mut state.editing;
     if name != layer.name {
-        doc.change_paint(slot, "Rename Layer", Some(editing), |set| {
+        doc.change_paint(slot, tr("Rename Layer"), Some(editing), |set| {
             if let Some(map) = set.map_mut(kind) {
                 map.active_layer_mut().name = name;
             }
         });
     } else if blend != layer.blend || opacity != layer.opacity {
-        doc.change_paint(slot, "Layer Blend", Some(editing), |set| {
+        doc.change_paint(slot, tr("Layer Blend"), Some(editing), |set| {
             if let Some(map) = set.map_mut(kind) {
                 let layer = map.active_layer_mut();
                 layer.blend = blend;
@@ -1257,7 +1262,7 @@ fn layers_ui(ui: &mut egui::Ui, doc: &mut StudioDoc, state: &mut PaintState) {
             }
         });
     } else if bump != set.bump {
-        doc.change_paint(slot, "Bump", Some(editing), |set| set.bump = bump);
+        doc.change_paint(slot, tr("Bump"), Some(editing), |set| set.bump = bump);
     }
 }
 
@@ -1268,7 +1273,7 @@ fn brush_ui(
     images: &[String],
     actions: &mut Vec<StudioAction>,
 ) {
-    widgets::section_label(ui, "Brush");
+    widgets::section_label(ui, tr("Brush"));
     let brush = &mut state.brush;
     ui.horizontal_wrapped(|ui| {
         for tool in PaintTool::ALL {
@@ -1282,24 +1287,24 @@ fn brush_ui(
     });
     responsive::form(ui, "studio paint brush", |ui| {
         if state.target == Target::Layer && state.map.is_color() {
-            ui.label("Color");
+            ui.label(tr("Color"));
             crate::color_palette::edit_srgb(ui, &mut brush.color);
         } else if state.target == Target::Layer {
-            ui.label("Value");
+            ui.label(tr("Value"));
             ui.add(egui::Slider::new(&mut brush.value, 0.0..=1.0));
         }
         ui.end_row();
-        ui.label("Radius");
+        ui.label(tr("Radius"));
         ui.add(
             egui::Slider::new(&mut brush.radius, 1.0..=400.0)
                 .logarithmic(true)
                 .suffix(" pt"),
         );
         ui.end_row();
-        ui.label("Strength");
+        ui.label(tr("Strength"));
         ui.add(egui::Slider::new(&mut brush.strength, 0.0..=1.0));
         ui.end_row();
-        ui.label("Falloff");
+        ui.label(tr("Falloff"));
         egui::ComboBox::from_id_salt("studio paint falloff")
             .selected_text(brush.falloff.label())
             .show_ui(ui, |ui| {
@@ -1308,35 +1313,38 @@ fn brush_ui(
                 }
             });
         ui.end_row();
-        ui.label("Spacing");
+        ui.label(tr("Spacing"));
         ui.add(egui::Slider::new(&mut brush.spacing, 0.02..=2.0).logarithmic(true));
         ui.end_row();
-        ui.label("Symmetry");
+        ui.label(tr("Symmetry"));
         ui.horizontal(|ui| {
             for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
                 ui.toggle_value(&mut brush.symmetry[axis], name);
             }
         });
         ui.end_row();
-        ui.label("Pressure");
+        ui.label(tr("Pressure"));
         ui.horizontal(|ui| {
-            ui.toggle_value(&mut brush.pressure_radius, "Radius")
-                .on_hover_text(
+            ui.toggle_value(&mut brush.pressure_radius, tr("Radius"))
+                .on_hover_text(tr(
                     "A pen's pressure changes the radius (where the platform reports it)",
-                );
-            ui.toggle_value(&mut brush.pressure_strength, "Strength")
-                .on_hover_text("A pen's pressure changes the strength");
+                ));
+            ui.toggle_value(&mut brush.pressure_strength, tr("Strength"))
+                .on_hover_text(tr("A pen's pressure changes the strength"));
         });
         ui.end_row();
-        ui.label("Image");
+        ui.label(tr("Image"));
         let shown = brush
             .image
             .as_ref()
-            .map_or("None", |image| image.path.as_str());
+            .map_or(tr("None"), |image| image.path.as_str());
         egui::ComboBox::from_id_salt("studio paint image")
             .selected_text(shown.rsplit('/').next().unwrap_or(shown))
             .show_ui(ui, |ui| {
-                if ui.selectable_label(brush.image.is_none(), "None").clicked() {
+                if ui
+                    .selectable_label(brush.image.is_none(), tr("None"))
+                    .clicked()
+                {
                     brush.image = None;
                 }
                 for path in images {
@@ -1355,26 +1363,26 @@ fn brush_ui(
                 ui,
                 &mut image.mode,
                 &[
-                    (ImageMode::Stencil, None, "Stencil"),
-                    (ImageMode::Texture, None, "Texture"),
+                    (ImageMode::Stencil, None, tr("Stencil")),
+                    (ImageMode::Texture, None, tr("Texture")),
                 ],
             );
             if image.mode == ImageMode::Stencil {
                 ui.add(
                     egui::DragValue::new(&mut image.width)
                         .range(16.0..=4000.0)
-                        .suffix(" pt wide"),
+                        .suffix(tr(" pt wide")),
                 );
             }
         });
         if image.mode == ImageMode::Stencil {
-            ui.weak("Alt-drag in the view moves the stencil.");
+            ui.weak(tr("Alt-drag in the view moves the stencil."));
         }
     }
     if brush.tool == PaintTool::Clone {
         ui.weak(match state.clone_source {
-            Some(_) => "Ctrl-click sets where Clone copies from (set).",
-            None => "Ctrl-click sets where Clone copies from.",
+            Some(_) => tr("Ctrl-click sets where Clone copies from (set)."),
+            None => tr("Ctrl-click sets where Clone copies from."),
         });
     }
 }

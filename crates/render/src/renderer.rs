@@ -58,6 +58,7 @@ mod auto_exposure;
 mod camera_probe;
 mod cloud_trace;
 mod clouds;
+mod cluster_culling;
 mod clusters;
 mod cpu_timer;
 mod culling;
@@ -96,6 +97,7 @@ mod probes;
 mod ray_ao;
 mod ray_cut_outs;
 mod ray_gi;
+mod ray_gi_budget;
 mod ray_groups;
 mod ray_reflections;
 mod ray_shadows;
@@ -119,6 +121,7 @@ mod ui_pass;
 mod undrawn;
 mod uploads;
 mod upscaling;
+mod virtual_geometry;
 mod water;
 
 #[cfg(test)]
@@ -335,6 +338,13 @@ pub struct RenderStats {
     /// level they're drawn at: 0 is the mesh itself, then its simpler
     /// copies. An item cross-fading between two counts at the one coming in.
     pub lod_items: [u32; LOD_LEVELS],
+    /// Items the camera drew as clusters of their mesh (virtual geometry,
+    /// `docs/rendering/virtual-geometry.md`), the clusters it picked for
+    /// them, and the indirect draws those came to (a run of clusters next
+    /// to one another in the mesh is one).
+    pub cluster_items: u32,
+    pub clusters_drawn: u32,
+    pub cluster_draws: u32,
     /// Materials' surface shaders compiled into pipelines, and those that
     /// don't compile (drawn in the error color).
     pub surface_shaders: u32,

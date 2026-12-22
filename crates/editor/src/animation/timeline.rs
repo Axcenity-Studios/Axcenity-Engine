@@ -5,6 +5,7 @@
 //! counts seconds like the dope sheet under it; the frame under the
 //! pointer is in the bar's hover.
 
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::property_editor::{nice_step, seconds_label};
@@ -123,9 +124,9 @@ impl Timeline<'_> {
                 .interact(handle, bar.id.with(("range", index)), egui::Sense::drag())
                 .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
                 .on_hover_text(if index == 0 {
-                    "Drag the clip's start"
+                    tr("Drag the clip's start")
                 } else {
-                    "Drag the clip's end"
+                    tr("Drag the clip's end")
                 });
             let held = response.hovered() || response.dragged();
             painter.rect_filled(

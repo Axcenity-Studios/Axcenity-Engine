@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::animation::graph::words;
+use axcenity_locale::tr;
 
 /// A parameter being typed into a wire's label editor: for condition
 /// `condition` (or a new one), of `kind`.
@@ -102,7 +103,7 @@ impl ControllerDoc {
             ui.label(format!(
                 "Made by {from}'s Return setting, so it's changed there."
             ));
-            if ui.button("Edit the Return setting").clicked()
+            if ui.button(tr("Edit the Return setting")).clicked()
                 && let Some(state) = self.file.states.iter().position(|s| s.name == from)
             {
                 self.selected = Selected::Node(Node::State(state));
@@ -114,7 +115,7 @@ impl ControllerDoc {
         ui.add_space(2.0);
         // The usual ways to move on, one click each.
         ui.horizontal_wrapped(|ui| {
-            ui.label("Move on");
+            ui.label(tr("Move on"));
             let transition = &mut self.file.transitions[index];
             let finishes = transition.exit_time.is_some() && transition.conditions.is_empty();
             if ui
@@ -129,9 +130,9 @@ impl ControllerDoc {
             }
             let asked = !transition.conditions.is_empty();
             if ui
-                .selectable_label(asked, "when a script says so")
+                .selectable_label(asked, tr("when a script says so"))
                 .on_hover_text(
-                    "Wait for a parameter, a value a script sets: for example Speed (a number) set with Animator:SetNumber(\"Speed\", 3), and the condition Speed is more than 2",
+                    tr("Wait for a parameter, a value a script sets: for example Speed (a number) set with Animator:SetNumber(\"Speed\", 3), and the condition Speed is more than 2"),
                 )
                 .clicked()
                 && !asked
@@ -154,7 +155,7 @@ impl ControllerDoc {
         if !self.file.transitions[index].conditions.is_empty() {
             ui.label(
                 egui::RichText::new(
-                    "Each condition checks a parameter: a number (Speed), an on/off (IsGrounded) or a one-time trigger (Jump) that a script sets with Animator:SetNumber, SetBool or SetTrigger.",
+                    tr("Each condition checks a parameter: a number (Speed), an on/off (IsGrounded) or a one-time trigger (Jump) that a script sets with Animator:SetNumber, SetBool or SetTrigger."),
                 )
                 .weak()
                 .small(),
@@ -217,7 +218,11 @@ impl ControllerDoc {
                 if matches!(condition.test, Test::Greater | Test::Less) {
                     ui.add(egui::DragValue::new(&mut condition.value).speed(0.05));
                 }
-                if ui.small_button(icons::X).on_hover_text("Remove").clicked() {
+                if ui
+                    .small_button(icons::X)
+                    .on_hover_text(tr("Remove"))
+                    .clicked()
+                {
                     remove = Some(c);
                 }
             });
@@ -228,7 +233,7 @@ impl ControllerDoc {
         if ui
             .button(format!("{} condition", icons::PLUS))
             .on_hover_text(
-                "Add something that must also be true to move on, such as Speed > 0.1. Parameters like Speed are values your scripts set.",
+                tr("Add something that must also be true to move on, such as Speed > 0.1. Parameters like Speed are values your scripts set."),
             )
             .clicked()
         {
@@ -252,15 +257,15 @@ impl ControllerDoc {
         ui.separator();
         let mut wait = transition.exit_time.is_some();
         if ui
-            .checkbox(&mut wait, "Wait for the clip to finish")
+            .checkbox(&mut wait, tr("Wait for the clip to finish"))
             .on_hover_text(format!("Only once {from} has played its clip through"))
             .changed()
         {
             transition.exit_time = wait.then_some(1.0);
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("Blend")
-                .on_hover_text("How long the two clips mix as one becomes the other");
+            ui.label(tr("Blend"))
+                .on_hover_text(tr("How long the two clips mix as one becomes the other"));
             for (label, seconds) in BLENDS {
                 if ui
                     .selectable_label((transition.blend - seconds).abs() < 1e-9, label)
@@ -281,7 +286,7 @@ impl ControllerDoc {
         if words::never(transition) {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                "This never happens yet: add a condition, or wait for the clip.",
+                tr("This never happens yet: add a condition, or wait for the clip."),
             );
         }
         ui.separator();
@@ -309,7 +314,7 @@ impl ControllerDoc {
             ui.horizontal_wrapped(|ui| {
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut typing.name)
-                        .hint_text("New parameter")
+                        .hint_text(tr("New parameter"))
                         .desired_width(110.0),
                 );
                 if typing.name.is_empty() && !field.has_focus() && typing.problem.is_none() {
@@ -323,15 +328,15 @@ impl ControllerDoc {
                         format!("{} {}", kind.icon(), kind.label()),
                     )
                     .on_hover_text(match kind {
-                        ParameterKind::Bool => "On or off, such as IsGrounded",
-                        ParameterKind::Number => "A value, such as Speed",
-                        ParameterKind::Trigger => "Fires once, such as Jump",
+                        ParameterKind::Bool => tr("On or off, such as IsGrounded"),
+                        ParameterKind::Number => tr("A value, such as Speed"),
+                        ParameterKind::Trigger => tr("Fires once, such as Jump"),
                     });
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                add |= ui.button("Add").clicked();
-                cancel = ui.button("Cancel").clicked();
+                add |= ui.button(tr("Add")).clicked();
+                cancel = ui.button(tr("Cancel")).clicked();
             });
             if let Some(problem) = &typing.problem {
                 ui.colored_label(ui.visuals().error_fg_color, problem);

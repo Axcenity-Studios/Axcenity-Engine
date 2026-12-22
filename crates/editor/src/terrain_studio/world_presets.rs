@@ -4,6 +4,7 @@
 //! biome and rule presets; the project's own are `.axworld` files in its
 //! `presets/` folder (`project::world_presets`, `docs/terrain.md`).
 
+use axcenity_locale::{tr, tr_key};
 use axcenity_project::WorldPreset;
 
 use super::biomes::{ALPINE, BEACH, BiomePreset, LOWLAND_FOREST, MEADOW};
@@ -69,7 +70,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
     vec![
         BuiltInWorld {
             name: "Temperate Forest",
-            description: "Rolling hills split between forest and meadow by moisture",
+            description: tr_key("Rolling hills split between forest and meadow by moisture"),
             landscape: Preset::RollingHills,
             layers: None,
             biomes: &[LOWLAND_FOREST, MEADOW],
@@ -79,7 +80,9 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
         },
         BuiltInWorld {
             name: "Alpine",
-            description: "A valley with forest low down, alpine turf above it, rock faces on the steep sides and snowy peaks",
+            description: tr_key(
+                "A valley with forest low down, alpine turf above it, rock faces on the steep sides and snowy peaks",
+            ),
             landscape: Preset::AlpineValley,
             layers: None,
             biomes: &[MOUNTAIN_FOREST, ALPINE],
@@ -89,7 +92,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
         },
         BuiltInWorld {
             name: "Desert",
-            description: "Dunes with scrub here and there",
+            description: tr_key("Dunes with scrub here and there"),
             landscape: Preset::DesertDunes,
             layers: None,
             biomes: &[],
@@ -99,7 +102,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
         },
         BuiltInWorld {
             name: "Tropical Island",
-            description: "An island in the sea: beaches round a jungle",
+            description: tr_key("An island in the sea: beaches round a jungle"),
             landscape: Preset::Island,
             layers: None,
             biomes: &[JUNGLE, BEACH],
@@ -109,7 +112,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
         },
         BuiltInWorld {
             name: "Tundra",
-            description: "Cold, flat ground: moss, gravel, snow and tufts of grass",
+            description: tr_key("Cold, flat ground: moss, gravel, snow and tufts of grass"),
             landscape: Preset::Flatlands,
             layers: Some(vec![
                 LayerPreset {
@@ -138,7 +141,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
         },
         BuiltInWorld {
             name: "Meadow",
-            description: "Gentle hills of grass and flowers",
+            description: tr_key("Gentle hills of grass and flowers"),
             landscape: Preset::RollingHills,
             layers: None,
             biomes: &[MEADOW],
@@ -305,50 +308,50 @@ impl TerrainStudio {
         actions: &mut Vec<TerrainAction>,
     ) {
         let presets = cx.world_presets;
-        section(ui, "World Presets", |ui| {
+        section(ui, tr("World Presets"), |ui| {
             if presets.is_empty() {
                 return;
             }
             self.world_preset = self.world_preset.min(presets.len() - 1);
             let chosen = &presets[self.world_preset];
             responsive::form(ui, "world presets", |ui| {
-                field(ui, "World");
+                field(ui, tr("World"));
                 egui::ComboBox::from_id_salt("world preset")
                     .selected_text(chosen.name.as_str())
                     .show_ui(ui, |ui| {
                         for (index, preset) in presets.iter().enumerate() {
                             ui.selectable_value(&mut self.world_preset, index, &preset.name)
-                                .on_hover_text(&preset.description);
+                                .on_hover_text(tr(&preset.description));
                         }
                     });
                 ui.end_row();
             });
             let chosen = &presets[self.world_preset];
             if !chosen.description.is_empty() {
-                hint(ui, &chosen.description);
+                hint(ui, tr(&chosen.description));
             }
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add(widgets::button(
                         Role::Primary,
                         Some(icons::SPARKLE),
-                        "Generate with it",
+                        tr("Generate with it"),
                         &theme::palette(ui.ctx()),
                     ))
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Makes a preview of its landscape; Apply also puts in its layers, \
                          biomes, rules and water, as one undo step",
-                    )
+                    ))
                     .clicked()
                 {
                     actions.push(TerrainAction::GenerateWorldPreset(self.world_preset));
                 }
                 if ui
-                    .button("Only its materials and rules")
-                    .on_hover_text(
+                    .button(tr("Only its materials and rules"))
+                    .on_hover_text(tr(
                         "Keeps this terrain's shape and replaces its layers, biomes and scatter \
                          rules (and water) with the preset's",
-                    )
+                    ))
                     .clicked()
                 {
                     actions.push(TerrainAction::ApplyWorldPreset(self.world_preset));
@@ -363,7 +366,7 @@ impl TerrainStudio {
                             pending
                         ),
                     );
-                    if ui.small_button("Don't").clicked() {
+                    if ui.small_button(tr("Don't")).clicked() {
                         self.pending_world = None;
                     }
                 });
@@ -372,19 +375,22 @@ impl TerrainStudio {
             ui.horizontal_wrapped(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.preset_name)
-                        .hint_text("Preset name")
+                        .hint_text(tr("Preset name"))
                         .desired_width(140.0),
                 );
                 let name = self.preset_name.trim().to_owned();
                 if ui
                     .add_enabled(
                         !name.is_empty(),
-                        egui::Button::new(theme::with_icon(icons::FLOPPY_DISK, "Save as preset")),
+                        egui::Button::new(theme::with_icon(
+                            icons::FLOPPY_DISK,
+                            tr("Save as preset"),
+                        )),
                     )
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Saves this terrain's layers, biomes, rules, water and landscape \
                          settings to the project's presets folder",
-                    )
+                    ))
                     .clicked()
                 {
                     actions.push(TerrainAction::SaveWorldPreset(name));

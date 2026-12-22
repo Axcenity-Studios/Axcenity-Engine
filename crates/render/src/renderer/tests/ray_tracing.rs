@@ -2247,6 +2247,195 @@ mod global_illumination {
         );
     }
 
+    /// A closed dark room (walls and roof 0.2 thick) in a sunlit yard, its
+    /// +X wall at x = 3 between two columns of the camera's finest probes
+    /// (they stand at 1.5 and 4.5), and the camera inside, looking down at
+    /// the floor from under the roof (x from about -2.7 to 2.7).
+    fn dark_room_by_a_sunlit_yard() -> DrawList {
+        let grey = [0.6, 0.6, 0.6];
+        let mut list = yard(Vec3::new(1.0, 1.5, 0.3));
+        list.items = vec![
+            block(Vec3::new(0.0, -0.25, 0.0), Vec3::new(60.0, 0.5, 60.0), grey),
+            // The walls: +X, -X, +Z, -Z; then the roof.
+            block(Vec3::new(3.1, 1.6, 0.0), Vec3::new(0.2, 3.2, 12.4), grey),
+            block(Vec3::new(-6.1, 1.6, 0.0), Vec3::new(0.2, 3.2, 12.4), grey),
+            block(Vec3::new(-1.5, 1.6, 6.1), Vec3::new(9.4, 3.2, 0.2), grey),
+            block(Vec3::new(-1.5, 1.6, -6.1), Vec3::new(9.4, 3.2, 0.2), grey),
+            block(Vec3::new(-1.5, 3.1, 0.0), Vec3::new(9.4, 0.2, 12.4), grey),
+        ];
+        for floor in &mut list.items {
+            floor.material.roughness = 1.0;
+        }
+        list.camera = Camera {
+            position: Vec3::new(0.0, 2.7, 0.0),
+            look_at: Vec3::new(0.0, 0.0, 0.01),
+            fov_y_degrees: 90.0,
+        };
+        list
+    }
+
+    /// The mean brightness (0 to 255) of the floor's two strips nearest the
+    /// picture's left and right edges, darker first: the room's floor by
+    /// its -X wall's probes and by its +X wall, which has the sunlit yard's
+    /// probes just outside it.
+    fn floor_by_each_wall(renderer: &TextureRenderer) -> (f32, f32) {
+        let (width, height) = renderer.size();
+        let pixels = renderer.read_pixels();
+        let strip = |columns: std::ops::Range<u32>| {
+            let mut sum = 0.0;
+            let mut count = 0.0;
+            for y in height / 4..3 * height / 4 {
+                for x in columns.clone() {
+                    let at = 4 * (y * width + x) as usize;
+                    sum += (0..3).map(|c| f32::from(pixels[at + c])).sum::<f32>() / 3.0;
+                    count += 1.0;
+                }
+            }
+            sum / count
+        };
+        let (left, right) = (strip(1..width / 8), strip(width - width / 8..width - 1));
+        (left.min(right), left.max(right))
+    }
+
+    /// Probe visibility (DDGI-style, `probe_visibility`): a probe in the
+    /// sunlit yard just outside a thin wall doesn't light the floor inside
+    /// it. Without it, the floor by the wall took most of a third of its
+    /// light from those probes, and glowed.
+    #[test]
+    fn traced_in_software_light_doesnt_leak_through_a_thin_wall_into_a_dark_room() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let world = dark_room_by_a_sunlit_yard();
+        let floors = |visibility: bool| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.scene.light_probes.visibility_off = !visibility;
+            for _ in 0..48 {
+                renderer.render(&world).unwrap();
+            }
+            assert_eq!(
+                renderer.scene.light_probes.visibility_first() != 0,
+                visibility
+            );
+            floor_by_each_wall(&renderer)
+        };
+        let (far, near) = floors(false);
+        let (far_seen, near_seen) = floors(true);
+        eprintln!("without: {far} by -X, {near} by +X; with: {far_seen}, {near_seen}");
+        assert!(near > far + 12.0, "it leaks without: {near} against {far}");
+        assert!(
+            near_seen < far_seen + 0.25 * (near - far),
+            "it doesn't with: {near_seen} against {far_seen} (without: {near} against {far})"
+        );
+    }
+
+    /// And it takes nothing from open ground: the yard's sunlit floor in
+    /// front of its red wall, which the wall bounces red light onto, is lit
+    /// about the same with it as without.
+    #[test]
+    fn traced_in_software_probe_visibility_leaves_open_ground_lit_as_it_was() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let mut world = yard(SUN_ON_WALL);
+        world.camera = Camera {
+            position: Vec3::new(-2.0, 2.5, 0.0),
+            look_at: Vec3::new(2.0, 0.5, 0.0),
+            fov_y_degrees: 60.0,
+        };
+        let lit = |visibility: bool| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.scene.light_probes.visibility_off = !visibility;
+            for _ in 0..48 {
+                renderer.render(&world).unwrap();
+            }
+            let pixels = renderer.read_pixels();
+            let mean = |c: usize| {
+                pixels.chunks(4).map(|p| f32::from(p[c])).sum::<f32>() / (pixels.len() / 4) as f32
+            };
+            [mean(0), mean(1), mean(2)]
+        };
+        let (without, with) = (lit(false), lit(true));
+        eprintln!("without {without:?}, with {with:?}");
+        for c in 0..3 {
+            assert!(
+                (with[c] - without[c]).abs() < 0.08 * without[c] + 2.0,
+                "channel {c}: {with:?} against {without:?}"
+            );
+        }
+    }
+
+    /// A closed corridor (x from 1.9 to 4.1, roofed at 4.1) in a sunlit
+    /// yard on thick ground, its walls and roof 1.2 thick and standing over
+    /// the camera's finest probes (at 1.5 and 4.5 each way): every probe
+    /// round its floor is inside a wall, the roof or the ground. The camera
+    /// is inside, looking down at the floor.
+    fn corridor_in_thick_walls() -> DrawList {
+        let grey = [0.6, 0.6, 0.6];
+        let mut list = yard(Vec3::new(1.0, 1.5, 0.3));
+        list.items = vec![
+            block(Vec3::new(0.0, -2.0, 0.0), Vec3::new(60.0, 4.0, 60.0), grey),
+            // The walls: -X, +X, +Z, -Z; then the roof.
+            block(Vec3::new(1.3, 2.65, 0.0), Vec3::new(1.2, 5.3, 14.4), grey),
+            block(Vec3::new(4.7, 2.65, 0.0), Vec3::new(1.2, 5.3, 14.4), grey),
+            block(Vec3::new(3.0, 2.65, 6.6), Vec3::new(4.6, 5.3, 1.2), grey),
+            block(Vec3::new(3.0, 2.65, -6.6), Vec3::new(4.6, 5.3, 1.2), grey),
+            block(Vec3::new(3.0, 4.7, 0.0), Vec3::new(4.6, 1.2, 14.4), grey),
+        ];
+        for item in &mut list.items {
+            item.material.roughness = 1.0;
+        }
+        list.camera = Camera {
+            position: Vec3::new(3.0, 3.6, 0.0),
+            look_at: Vec3::new(3.0, 0.0, 0.01),
+            fov_y_degrees: 90.0,
+        };
+        list
+    }
+
+    /// Probe relocation (DDGI-style, `gi_relocate`): the corridor's probes
+    /// are moved out of its walls and roof into it, and light its floor as
+    /// dark as it is. Left out where they stand, the corridor took its
+    /// light from the coarser probes round it, out in the sunlit yard.
+    #[test]
+    fn traced_in_software_probes_in_thick_walls_move_out_and_light_the_corridor_between() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let world = corridor_in_thick_walls();
+        let floor = |relocation: bool| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.scene.light_probes.relocation_off = !relocation;
+            for _ in 0..48 {
+                renderer.render(&world).unwrap();
+            }
+            assert_eq!(renderer.scene.light_probes.relocates(), relocation);
+            // The floor's middle, between the walls.
+            let (width, height) = renderer.size();
+            let pixels = renderer.read_pixels();
+            let mut sum = 0.0;
+            let mut count = 0.0;
+            for y in height / 4..3 * height / 4 {
+                for x in width / 2 - width / 8..width / 2 + width / 8 {
+                    let at = 4 * (y * width + x) as usize;
+                    sum += (0..3).map(|c| f32::from(pixels[at + c])).sum::<f32>() / 3.0;
+                    count += 1.0;
+                }
+            }
+            sum / count
+        };
+        let (left_out, moved) = (floor(false), floor(true));
+        eprintln!("the corridor's floor: {left_out} with its probes left out, {moved} moved");
+        assert!(left_out > 12.0, "it's lit from outside: {left_out}");
+        assert!(
+            moved < 0.25 * left_out,
+            "it's dark with them moved: {moved} against {left_out}"
+        );
+    }
+
     /// A grey floor under a roof of leaves (a green cut-out card with no
     /// holes, letting `through` of the light behind it through), the sun
     /// high over it, with the volume's probes under the roof starting dark.
@@ -2430,6 +2619,44 @@ mod global_illumination {
         let half = Vec3::from_array(CAMERA_PROBES.map(|count| count as f32)) * 0.5;
         let at = ((point - middle) / CAMERA_SPACING + half - 0.5).round();
         at.x as usize + nx * (at.y as usize + ny * at.z as usize)
+    }
+
+    /// The time budget (`ray_gi_budget.rs`): a batch that takes longer on
+    /// the GPU than its budget makes the next ones smaller, down to an
+    /// eighth of the setting's, and a budget it fits leaves them whole.
+    #[test]
+    fn traced_in_software_a_batch_over_its_time_budget_makes_the_next_smaller() {
+        let instance = crate::adapters::instance();
+        let Ok(adapter) = pollster::block_on(crate::adapters::adapter(&instance, None)) else {
+            return skipped();
+        };
+        if !adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            eprintln!("skipped: the adapter has no timestamps");
+            return;
+        }
+        let mut descriptor = crate::adapters::small_gpu();
+        descriptor.required_features |= wgpu::Features::TIMESTAMP_QUERY;
+        let (device, queue) = pollster::block_on(adapter.request_device(&descriptor)).unwrap();
+        let world = yard_with_block(Vec3::new(-8.0, 3.0, 0.0));
+        let traced_per_frame = |budget_ms: f32| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            renderer.render(&world).unwrap();
+            renderer.scene.ray_gi.as_mut().unwrap().budget_ms = Some(budget_ms);
+            for _ in 0..8 {
+                renderer.render(&world).unwrap();
+                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            }
+            let before = renderer.scene.probes_ray_traced().unwrap();
+            renderer.render(&world).unwrap();
+            let gi = renderer.scene.ray_gi.as_ref().unwrap();
+            (gi.probes_traced - before, gi.last_scale())
+        };
+        // Medium traces 64 a frame.
+        assert_eq!(traced_per_frame(1e6), (64, 1.0), "a budget it fits");
+        let (traced, scale) = traced_per_frame(1e-6);
+        assert_eq!(scale, crate::renderer::ray_gi_budget::LEAST_SCALE);
+        assert_eq!(traced, 8, "an eighth of Medium's 64");
     }
 
     #[test]

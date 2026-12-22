@@ -13,6 +13,7 @@ axcenity-core.workspace = true
 axcenity-editor-kit.workspace = true
 axcenity-editor-node-graph.workspace = true
 axcenity-editor-tools.workspace = true
+axcenity-locale.workspace = true
 axcenity-project.workspace = true
 axcenity-render.workspace = true
 axcenity-scene.workspace = true

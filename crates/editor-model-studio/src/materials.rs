@@ -14,6 +14,7 @@
 //!   assigns the face(s)).
 
 use axcenity_assets::ModelMaterial;
+use axcenity_locale::{tr, tr_args};
 use eframe::egui;
 
 use super::{Mode, StudioDoc};
@@ -88,7 +89,7 @@ impl MaterialState {
         if let Some(before) = self.stroke_before.take()
             && self.stroke_changed
         {
-            doc.record("Paint Face Material", before);
+            doc.record(tr("Paint Face Material"), before);
         }
         self.stroke_changed = false;
     }
@@ -122,7 +123,7 @@ impl StudioDoc {
         let obj = self.model.objects.get(object)?;
         obj.mesh.as_ref()?;
         let base = if material.name.trim().is_empty() {
-            "Material".to_owned()
+            tr("Material").to_owned()
         } else {
             material.name.clone()
         };
@@ -136,7 +137,7 @@ impl StudioDoc {
         let before = self.snapshot();
         let slot = self.model.objects[object].materials.len();
         self.model.objects[object].materials.push(material);
-        self.record("Add Material Slot", before);
+        self.record(tr("Add Material Slot"), before);
         Some(slot)
     }
 
@@ -156,7 +157,7 @@ impl StudioDoc {
         }
         let before = self.snapshot();
         self.model.objects[object].materials[slot] = material;
-        self.record("Replace Material Slot", before);
+        self.record(tr("Replace Material Slot"), before);
         true
     }
 
@@ -178,7 +179,7 @@ impl StudioDoc {
             }
         }
         if changed {
-            self.record("Assign Material", before);
+            self.record(tr("Assign Material"), before);
         }
         changed
     }
@@ -214,7 +215,7 @@ impl StudioDoc {
                 mesh.set_face_material(face, slot as u32);
             }
         }
-        self.record("Paint Material onto Faces", before);
+        self.record(tr("Paint Material onto Faces"), before);
         Some(slot)
     }
 }
@@ -246,7 +247,7 @@ pub(super) fn panel(
     }
     let counts = doc.slot_face_counts(active);
 
-    widgets::section_label(ui, "Material Slots & Face Paint");
+    widgets::section_label(ui, tr("Material Slots & Face Paint"));
 
     // Face Paint toggle
     ui.add_enabled_ui(editable && slot_count > 0, |ui| {
@@ -254,7 +255,7 @@ pub(super) fn panel(
             if widgets::icon_button(
                 ui,
                 icons::PAINT_BUCKET,
-                "Face Paint: click or drag on faces in the 3D viewport to assign the active material slot",
+                tr("Face Paint: click or drag on faces in the 3D viewport to assign the active material slot"),
                 state.face_paint,
             )
             .clicked()
@@ -262,9 +263,9 @@ pub(super) fn panel(
                 state.face_paint = !state.face_paint;
             }
             ui.label(if state.face_paint {
-                egui::RichText::new("Face Paint Active (click/drag faces)").color(palette.accent)
+                egui::RichText::new(tr("Face Paint Active (click/drag faces)")).color(palette.accent)
             } else {
-                egui::RichText::new("Face Paint Brush")
+                egui::RichText::new(tr("Face Paint Brush"))
             });
         });
     });
@@ -289,15 +290,18 @@ pub(super) fn panel(
                 egui::Stroke::new(1.0, palette.border),
                 egui::StrokeKind::Inside,
             );
-            let label = format!("{} ({faces} faces)", mat.name);
+            let label = tr_args(
+                "{material} ({faces} faces)",
+                &[("material", &mat.name), ("faces", &faces)],
+            );
             if ui.selectable_label(selected, label).clicked() {
                 state.active_slot = slot;
             }
             if editable && doc.mode == Mode::Edit && !doc.selection.faces.is_empty() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .small_button("Assign")
-                        .on_hover_text("Assign selected faces to this material slot")
+                        .small_button(tr("Assign"))
+                        .on_hover_text(tr("Assign selected faces to this material slot"))
                         .clicked()
                     {
                         assign_slot = Some(slot);
@@ -317,7 +321,7 @@ pub(super) fn panel(
                 .num_columns(2)
                 .spacing([8.0, 4.0])
                 .show(ui, |ui| {
-                    ui.label("Color");
+                    ui.label(tr("Color"));
                     let mut rgb = [
                         edited.base_color[0],
                         edited.base_color[1],
@@ -331,7 +335,7 @@ pub(super) fn panel(
                     }
                     ui.end_row();
 
-                    ui.label("Roughness");
+                    ui.label(tr("Roughness"));
                     if ui
                         .add(
                             egui::DragValue::new(&mut edited.roughness)
@@ -344,7 +348,7 @@ pub(super) fn panel(
                     }
                     ui.end_row();
 
-                    ui.label("Metalness");
+                    ui.label(tr("Metalness"));
                     if ui
                         .add(
                             egui::DragValue::new(&mut edited.metalness)
@@ -370,13 +374,13 @@ pub(super) fn panel(
             widgets::button(
                 Role::Secondary,
                 Some(icons::PLUS),
-                "Add Material Slot",
+                tr("Add Material Slot"),
                 &palette,
             ),
         )
-        .on_hover_text(
+        .on_hover_text(tr(
             "Add a new material slot to this mesh (no extra draw call until faces use it)",
-        )
+        ))
         .clicked()
     {
         add_slot = true;

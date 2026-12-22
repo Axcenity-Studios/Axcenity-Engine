@@ -288,6 +288,7 @@ fn without(primitive: &Primitive, kept: &dyn Fn(&Primitive) -> Kept) -> Primitiv
             .iter()
             .map(|lod| without(lod, kept))
             .collect(),
+        clusters: None,
         level: primitive.level,
     }
 }

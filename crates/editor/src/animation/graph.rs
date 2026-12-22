@@ -33,6 +33,7 @@
 
 use axcenity_anim::files::ParameterDef;
 use axcenity_anim::{ANY_STATE, StateMachineFile};
+use axcenity_locale::tr;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
 
 use crate::asset_browser::{AssetKind, AssetPayload};
@@ -99,9 +100,9 @@ impl ParameterKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Bool => "Bool",
-            Self::Number => "Number",
-            Self::Trigger => "Trigger",
+            Self::Bool => tr("Bool"),
+            Self::Number => tr("Number"),
+            Self::Trigger => tr("Trigger"),
         }
     }
 
@@ -477,11 +478,11 @@ impl GraphView {
                 events.push(GraphEvent::MoveGroup(group_idx, [delta.x, delta.y]));
             }
             header_resp.context_menu(|ui| {
-                if ui.button("Collapse group").clicked() {
+                if ui.button(tr("Collapse group")).clicked() {
                     events.push(GraphEvent::ToggleGroup(group_idx));
                     ui.close();
                 }
-                if ui.button("Ungroup / Delete group").clicked() {
+                if ui.button(tr("Ungroup / Delete group")).clicked() {
                     events.push(GraphEvent::DeleteGroup(group_idx));
                     ui.close();
                 }
@@ -648,11 +649,11 @@ impl GraphView {
                 events.push(GraphEvent::MoveGroup(group_idx, [delta.x, delta.y]));
             }
             resp.context_menu(|ui| {
-                if ui.button("Expand group").clicked() {
+                if ui.button(tr("Expand group")).clicked() {
                     events.push(GraphEvent::ToggleGroup(group_idx));
                     ui.close();
                 }
-                if ui.button("Ungroup / Delete group").clicked() {
+                if ui.button(tr("Ungroup / Delete group")).clicked() {
                     events.push(GraphEvent::DeleteGroup(group_idx));
                     ui.close();
                 }
@@ -748,20 +749,20 @@ impl GraphView {
             }
             if node != Node::Entry {
                 response.context_menu(|ui| {
-                    if ui.button("Make Transition").clicked() {
+                    if ui.button(tr("Make Transition")).clicked() {
                         self.linking = Some(node);
                         ui.close();
                     }
                     if let Node::State(index) = node {
-                        if ui.button("Set as Default State").clicked() {
+                        if ui.button(tr("Set as Default State")).clicked() {
                             events.push(GraphEvent::SetDefault(index));
                             ui.close();
                         }
-                        if ui.button("Rename").clicked() {
+                        if ui.button(tr("Rename")).clicked() {
                             events.push(GraphEvent::Rename(index));
                             ui.close();
                         }
-                        crate::widgets::menu_button(ui, None, "Group", |ui| {
+                        crate::widgets::menu_button(ui, None, tr("Group"), |ui| {
                             if ui.button(format!("{} New group", icons::PLUS)).clicked() {
                                 let name = format!("Group {}", file.groups.len() + 1);
                                 events.push(GraphEvent::AddGroup(file.states[index].position));
@@ -784,13 +785,13 @@ impl GraphView {
                             }
                             if file.states[index].group.is_some() {
                                 ui.separator();
-                                if ui.button("Remove from group").clicked() {
+                                if ui.button(tr("Remove from group")).clicked() {
                                     events.push(GraphEvent::SetStateGroup(index, None));
                                     ui.close();
                                 }
                             }
                         });
-                        if ui.button("Delete").clicked() {
+                        if ui.button(tr("Delete")).clicked() {
                             events.push(GraphEvent::Delete(Selected::Node(node)));
                             ui.close();
                         }
@@ -808,8 +809,8 @@ impl GraphView {
                 )
                 .on_hover_cursor(egui::CursorIcon::Crosshair)
                 .on_hover_text(match node {
-                    Node::Entry => "Drag to the state the Animator starts in",
-                    _ => "Drag to another state to make a transition",
+                    Node::Entry => tr("Drag to the state the Animator starts in"),
+                    _ => tr("Drag to another state to make a transition"),
                 });
             if pin.drag_started() {
                 self.wiring = Some(node);
@@ -855,7 +856,7 @@ impl GraphView {
                     egui::Sense::click(),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Click to say when it happens");
+                .on_hover_text(tr("Click to say when it happens"));
             if response.hovered() {
                 hit_label = true;
             }
@@ -895,19 +896,19 @@ impl GraphView {
         }
         canvas.context_menu(|ui| {
             let at = self.menu_at.unwrap_or([0.0, 0.0]);
-            if ui.button("Add Empty State").clicked() {
+            if ui.button(tr("Add Empty State")).clicked() {
                 events.push(GraphEvent::AddState(at, None, None));
                 ui.close();
             }
             if ui
-                .button("Add Blend Tree")
-                .on_hover_text("A state that mixes related clips by a Number, such as Idle, Walk and Run by Speed")
+                .button(tr("Add Blend Tree"))
+                .on_hover_text(tr("A state that mixes related clips by a Number, such as Idle, Walk and Run by Speed"))
                 .clicked()
             {
                 events.push(GraphEvent::AddBlendTree(at));
                 ui.close();
             }
-            crate::widgets::menu_button(ui, None, "Add State with Clip", |ui| {
+            crate::widgets::menu_button(ui, None, tr("Add State with Clip"), |ui| {
                 if let Some(clip) = clip_list(ui, clips, "") {
                     events.push(GraphEvent::AddState(at, Some(clip), None));
                     ui.close();
@@ -916,7 +917,7 @@ impl GraphView {
             ui.separator();
             if ui
                 .button(format!("{} Add Group", icons::STACK))
-                .on_hover_text("Create a collapsible group container for related states")
+                .on_hover_text(tr("Create a collapsible group container for related states"))
                 .clicked()
             {
                 events.push(GraphEvent::AddGroup(at));
@@ -978,10 +979,10 @@ impl GraphView {
             hint(
                 &painter,
                 rect,
-                "Click the state the transition goes to (Escape cancels)",
+                tr("Click the state the transition goes to (Escape cancels)"),
             );
         } else if chip.is_some() {
-            hint(&painter, rect, "Drop it on a wire to test it there");
+            hint(&painter, rect, tr("Drop it on a wire to test it there"));
         }
         self.show_drop_menu(ui, clips, &mut events);
         events
@@ -1095,9 +1096,9 @@ impl GraphView {
         )
         .collect();
         let title = if menu.from.is_some() {
-            "New state, wired from here"
+            tr("New state, wired from here")
         } else {
-            "New state"
+            tr("New state")
         };
         let choice = menu.menu.show(
             ui.ctx(),
@@ -1142,9 +1143,9 @@ fn matching<'a>(clips: &'a [String], needle: &str) -> Vec<&'a String> {
 fn clip_list(ui: &mut egui::Ui, clips: &[String], needle: &str) -> Option<String> {
     let found = matching(clips, needle);
     if clips.is_empty() {
-        ui.weak("No clips in the project yet.");
+        ui.weak(tr("No clips in the project yet."));
     } else if found.is_empty() {
-        ui.weak("Nothing matches.");
+        ui.weak(tr("Nothing matches."));
     }
     let mut chosen = None;
     egui::ScrollArea::vertical()
@@ -1176,7 +1177,7 @@ pub fn parameters_panel(
     let mut events = Vec::new();
     chips.clear();
     ui.horizontal(|ui| {
-        ui.strong("Parameters");
+        ui.strong(tr("Parameters"));
         ui.menu_button(icons::PLUS, |ui| {
             for kind in ParameterKind::ALL {
                 if ui
@@ -1189,10 +1190,12 @@ pub fn parameters_panel(
             }
         })
         .response
-        .on_hover_text("Add a parameter: a value the game sets, which wires test");
+        .on_hover_text(tr(
+            "Add a parameter: a value the game sets, which wires test",
+        ));
     });
     if parameters.is_empty() {
-        ui.weak("None yet. + adds one.");
+        ui.weak(tr("None yet. + adds one."));
         return events;
     }
     ui.horizontal_wrapped(|ui| {

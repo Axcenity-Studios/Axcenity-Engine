@@ -4,6 +4,7 @@
 //! `::thumb`, `::check`, `::list`, `::option`).
 
 use axcenity_core::{ClassName, InstanceId, Value};
+use axcenity_locale::{tr, tr_key};
 use eframe::egui;
 
 use super::{DesignerAction, DesignerScene};
@@ -40,19 +41,23 @@ pub(super) fn widget_section(
         ClassName::Slider | ClassName::ProgressBar => {
             let names: &[(&'static str, &str)] = if class == ClassName::Slider {
                 &[
-                    ("Value", "Value"),
-                    ("MinValue", "Min"),
-                    ("MaxValue", "Max"),
-                    ("Step", "Step"),
+                    ("Value", tr_key("Value")),
+                    ("MinValue", tr_key("Min")),
+                    ("MaxValue", tr_key("Max")),
+                    ("Step", tr_key("Step")),
                 ]
             } else {
-                &[("Value", "Value"), ("MinValue", "Min"), ("MaxValue", "Max")]
+                &[
+                    ("Value", tr_key("Value")),
+                    ("MinValue", tr_key("Min")),
+                    ("MaxValue", tr_key("Max")),
+                ]
             };
             for &(name, label) in names {
                 let Some(mut value) = number(name) else {
                     continue;
                 };
-                ui.label(label);
+                ui.label(tr(label));
                 let mut drag = egui::DragValue::new(&mut value).speed(1.0);
                 if name == "Step" {
                     drag = drag.range(0.0..=f64::MAX);
@@ -62,11 +67,15 @@ pub(super) fn widget_section(
                 }
                 ui.end_row();
             }
-            ui.label("Orientation");
+            ui.label(tr("Orientation"));
             let vertical = text("Orientation").eq_ignore_ascii_case("Vertical");
             ui.horizontal(|ui| {
-                for (way, is_vertical) in [("Horizontal", false), ("Vertical", true)] {
-                    if ui.selectable_label(vertical == is_vertical, way).clicked()
+                for (way, is_vertical) in
+                    [(tr_key("Horizontal"), false), (tr_key("Vertical"), true)]
+                {
+                    if ui
+                        .selectable_label(vertical == is_vertical, tr(way))
+                        .clicked()
                         && vertical != is_vertical
                     {
                         set("Orientation", Value::String(way.to_owned()));
@@ -76,18 +85,19 @@ pub(super) fn widget_section(
             ui.end_row();
         }
         ClassName::Toggle => {
-            ui.label("On");
+            ui.label(tr("On"));
             let mut on = instance.property("Value").and_then(Value::as_bool) == Some(true);
             if ui.checkbox(&mut on, "").changed() {
                 set("Value", Value::Bool(on));
             }
             ui.end_row();
-            ui.label("Style");
+            ui.label(tr("Style"));
             let checkbox = text("Style").eq_ignore_ascii_case("Checkbox");
             ui.horizontal(|ui| {
-                for (style, is_checkbox) in [("Switch", false), ("Checkbox", true)] {
+                for (style, is_checkbox) in [(tr_key("Switch"), false), (tr_key("Checkbox"), true)]
+                {
                     if ui
-                        .selectable_label(checkbox == is_checkbox, style)
+                        .selectable_label(checkbox == is_checkbox, tr(style))
                         .clicked()
                         && checkbox != is_checkbox
                     {
@@ -98,7 +108,7 @@ pub(super) fn widget_section(
             ui.end_row();
         }
         ClassName::Dropdown => {
-            ui.label("Options").on_hover_text("One per line");
+            ui.label(tr("Options")).on_hover_text(tr("One per line"));
             let mut options = text("Options");
             if ui
                 .add(
@@ -111,7 +121,7 @@ pub(super) fn widget_section(
                 set("Options", Value::String(options.clone()));
             }
             ui.end_row();
-            ui.label("Chosen");
+            ui.label(tr("Chosen"));
             let chosen = text("Value");
             egui::ComboBox::from_id_salt(("ui designer dropdown value", id))
                 .selected_text(if chosen.is_empty() { "(none)" } else { &chosen })
@@ -128,7 +138,7 @@ pub(super) fn widget_section(
                     }
                 });
             ui.end_row();
-            ui.label("Placeholder");
+            ui.label(tr("Placeholder"));
             let mut placeholder = text("Placeholder");
             if ui
                 .add(egui::TextEdit::singleline(&mut placeholder).desired_width(f32::INFINITY))

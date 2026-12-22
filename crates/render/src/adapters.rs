@@ -200,7 +200,9 @@ pub fn ray_tracing_override() -> Option<bool> {
 /// and `=0` without it.
 ///
 /// Every device is opened through here, so it also notes which card that
-/// is, for [`opened_card_memory`].
+/// is, for [`opened_card_memory`], and asks for indirect draws that start
+/// at an item's instance where the adapter has them, which virtual
+/// geometry needs (`renderer/virtual_geometry.rs`).
 // The one unsafe call is wgpu's opt-in to its experimental features.
 #[allow(unsafe_code)]
 pub fn with_ray_queries(adapter: &wgpu::Adapter, descriptor: &mut wgpu::DeviceDescriptor<'_>) {
@@ -214,6 +216,7 @@ pub fn with_ray_queries(adapter: &wgpu::Adapter, descriptor: &mut wgpu::DeviceDe
         .features()
         .contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
     RAY_TRACING_OFFERED.store(offered, Ordering::Relaxed);
+    descriptor.required_features |= adapter.features() & wgpu::Features::INDIRECT_FIRST_INSTANCE;
     let wanted =
         ray_tracing_override().unwrap_or_else(|| RAY_TRACING_WANTED.load(Ordering::Relaxed));
     if !wanted || !offered {

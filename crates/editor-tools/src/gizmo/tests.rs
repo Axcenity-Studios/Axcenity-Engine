@@ -38,6 +38,7 @@ const NO_SNAP: Snap = Snap {
     collisions: false,
     join: false,
     points: false,
+    edges: false,
 };
 
 fn assert_near(a: Vec3, b: Vec3) {
@@ -740,6 +741,56 @@ fn with_surfaces_a_move_lands_flush_against_the_part_in_its_way() {
     // Off, it goes where the mouse says.
     let values = drag.update(ray_through(3.7, 0.0), &NO_SNAP).unwrap();
     assert_near(vector(&values, "Position"), Vec3::new(3.7, 0.0, 0.0));
+}
+
+#[test]
+fn with_edges_a_move_lines_up_with_a_part_beside_it_and_reports_the_guide() {
+    let start = pose(Vec3::ZERO, Vec3::splat(2.0));
+    // A shelf above the move's path, from x 2 to 8: Surfaces doesn't see it.
+    let shelf = snapping::wall(snapping::obb(
+        Vec3::new(5.0, 3.5, 0.0),
+        Vec3::new(6.0, 2.0, 2.0),
+        Quat::IDENTITY,
+    ));
+    let start_drag = || {
+        Drag::start(
+            Handle::Move(Axis::X),
+            some_part(),
+            start,
+            ray_through(0.0, 0.0),
+        )
+        .unwrap()
+        .among(vec![shelf], 0.5)
+    };
+    let surfaces = Snap {
+        surfaces: true,
+        ..NO_SNAP
+    };
+    let mut drag = start_drag();
+    let values = drag.update(ray_through(2.8, 0.0), &surfaces).unwrap();
+    assert_near(vector(&values, "Position"), Vec3::new(2.8, 0.0, 0.0));
+    // With Edges, its left face (1.8) lines up with the shelf's (2).
+    let edges = Snap {
+        edges: true,
+        ..surfaces
+    };
+    let mut drag = start_drag();
+    let values = drag.update(ray_through(2.8, 0.0), &edges).unwrap();
+    assert_near(vector(&values, "Position"), Vec3::new(3.0, 0.0, 0.0));
+    let guides = &drag.report().unwrap().guides;
+    assert_eq!(guides.len(), 1);
+    assert!(guides[0].iter().all(|end| (end.x - 2.0).abs() < 1e-4));
+    // Away from any line, the move step rules again, with no guide.
+    let grid = Snap {
+        move_on: true,
+        ..edges
+    };
+    let values = drag.update(ray_through(5.6, 0.0), &grid).unwrap();
+    assert_near(vector(&values, "Position"), Vec3::new(6.0, 0.0, 0.0));
+    assert!(drag.report().unwrap().guides.is_empty());
+    // Holding Ctrl lets it go exactly where the mouse is.
+    let values = drag.update(ray_through(2.8, 0.0), &grid.free()).unwrap();
+    assert_near(vector(&values, "Position"), Vec3::new(2.8, 0.0, 0.0));
 }
 
 #[test]

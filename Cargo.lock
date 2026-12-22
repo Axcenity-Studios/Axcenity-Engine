@@ -620,6 +620,7 @@ dependencies = [
 name = "axcenity-assets"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "axcenity-render-types",
  "axcenity-workspace-hack",
  "glam 0.34.3",
  "gltf",
@@ -933,6 +934,7 @@ dependencies = [
  "axcenity-core",
  "axcenity-editor-kit",
  "axcenity-editor-tools",
+ "axcenity-locale",
  "axcenity-mesh-edit",
  "axcenity-physics",
  "axcenity-render",
@@ -1000,6 +1002,7 @@ dependencies = [
  "axcenity-editor-kit",
  "axcenity-editor-node-graph",
  "axcenity-editor-tools",
+ "axcenity-locale",
  "axcenity-project",
  "axcenity-render",
  "axcenity-scene",
@@ -1192,8 +1195,25 @@ dependencies = [
  "png",
  "pollster 0.4.0",
  "profiling",
+ "rfd",
  "serde_json",
+ "ureq",
  "wgpu",
+ "winit",
+]
+
+[[package]]
+name = "axcenity-player-mobile"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "anyhow",
+ "axcenity-platform",
+ "axcenity-player",
+ "axcenity-project",
+ "axcenity-workspace-hack",
+ "jni",
+ "libc",
+ "log",
  "winit",
 ]
 
@@ -1262,6 +1282,7 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
  "minisign-verify",
+ "regex",
  "semver",
  "serde",
  "serde_json",
@@ -1636,7 +1657,6 @@ dependencies = [
  "quote",
  "rapier3d",
  "read-fonts 0.41.0",
- "regex",
  "regex-automata",
  "regex-syntax",
  "rustls",

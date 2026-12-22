@@ -645,6 +645,7 @@ impl Model {
                 weights: primitive.weights.clone(),
                 morphs,
                 lods: Vec::new(),
+                clusters: None,
                 level: primitive.level,
             }
         };

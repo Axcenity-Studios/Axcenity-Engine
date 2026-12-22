@@ -6,6 +6,7 @@
 //! default impact decal and sound sets, while exposing per-property manual
 //! overrides when specific tuning is needed.
 
+use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_mesh_edit::{SurfacePreset, SurfaceProperties};
 use eframe::egui;
 
@@ -13,7 +14,7 @@ use super::StudioDoc;
 use crate::theme::{self, icons};
 
 /// The collapsible header name.
-pub const SURFACE_HEADER: &str = "Surface & Physics";
+pub const SURFACE_HEADER: &str = tr_key("Surface & Physics");
 
 impl StudioDoc {
     /// Replaces the active object's surface properties as one undo step.
@@ -28,7 +29,7 @@ impl StudioDoc {
         if let Some(object) = self.model.objects.get_mut(self.active) {
             object.surface = surface;
         }
-        self.record("Surface Properties", before);
+        self.record(tr("Surface Properties"), before);
         true
     }
 }
@@ -51,14 +52,15 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
     let palette = theme::palette(ui.ctx());
 
     ui.add_space(6.0);
-    egui::CollapsingHeader::new(theme::with_icon(icons::ATOM, SURFACE_HEADER))
+    egui::CollapsingHeader::new(theme::with_icon(icons::ATOM, tr(SURFACE_HEADER)))
+        .id_salt(SURFACE_HEADER)
         .id_salt("studio surface properties")
         .default_open(true)
         .show(ui, |ui| {
             ui.add_enabled_ui(editable, |ui| {
                 // Surface Property Preset selector
                 ui.horizontal(|ui| {
-                    ui.label("Surface Preset");
+                    ui.label(tr("Surface Preset"));
                     egui::ComboBox::from_id_salt("studio surface preset")
                         .selected_text(surface.preset.label())
                         .show_ui(ui, |ui| {
@@ -84,11 +86,11 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
                     .spacing([8.0, 4.0])
                     .show(ui, |ui| {
                         // Mass (auto-computed or manual override)
-                        ui.label("Mass");
+                        ui.label(tr("Mass"));
                         let mut override_mass = surface.mass_override.is_some();
                         if ui
-                            .checkbox(&mut override_mass, "Override")
-                            .on_hover_text("Override auto-calculated mass (volume × density)")
+                            .checkbox(&mut override_mass, tr("Override"))
+                            .on_hover_text(tr("Override auto-calculated mass (volume × density)"))
                             .changed()
                         {
                             surface.mass_override = override_mass.then_some(auto_mass);
@@ -101,16 +103,19 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
                                     .suffix(" kg"),
                             );
                         } else {
-                            ui.label(format!("{auto_mass:.1} kg (auto)"));
+                            ui.label(tr_args(
+                                "{auto_mass} kg (auto)",
+                                &[("auto_mass", &format!("{:.1}", auto_mass))],
+                            ));
                         }
                         ui.end_row();
 
                         // Friction
-                        ui.label("Friction");
+                        ui.label(tr("Friction"));
                         let mut override_friction = surface.friction_override.is_some();
                         if ui
-                            .checkbox(&mut override_friction, "Override")
-                            .on_hover_text("Override the preset's friction coefficient")
+                            .checkbox(&mut override_friction, tr("Override"))
+                            .on_hover_text(tr("Override the preset's friction coefficient"))
                             .changed()
                         {
                             surface.friction_override =
@@ -119,16 +124,19 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
                         if let Some(friction) = &mut surface.friction_override {
                             ui.add(egui::DragValue::new(friction).speed(0.01).range(0.0..=2.0));
                         } else {
-                            ui.label(format!("{:.2} (preset)", surface.preset.friction()));
+                            ui.label(tr_args(
+                                "{value} (preset)",
+                                &[("value", &format!("{:.2}", surface.preset.friction()))],
+                            ));
                         }
                         ui.end_row();
 
                         // Bounciness / Restitution
-                        ui.label("Bounciness");
+                        ui.label(tr("Bounciness"));
                         let mut override_bounce = surface.bounciness_override.is_some();
                         if ui
-                            .checkbox(&mut override_bounce, "Override")
-                            .on_hover_text("Override the preset's restitution / bounciness")
+                            .checkbox(&mut override_bounce, tr("Override"))
+                            .on_hover_text(tr("Override the preset's restitution / bounciness"))
                             .changed()
                         {
                             surface.bounciness_override =
@@ -137,14 +145,17 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
                         if let Some(bounce) = &mut surface.bounciness_override {
                             ui.add(egui::DragValue::new(bounce).speed(0.01).range(0.0..=1.0));
                         } else {
-                            ui.label(format!("{:.2} (preset)", surface.preset.bounciness()));
+                            ui.label(tr_args(
+                                "{value} (preset)",
+                                &[("value", &format!("{:.2}", surface.preset.bounciness()))],
+                            ));
                         }
                         ui.end_row();
                     });
 
                 ui.add_space(4.0);
                 // Impact Decals & Sound Sets (collapsible sub-section)
-                egui::CollapsingHeader::new("Impact Decals & Sounds")
+                egui::CollapsingHeader::new(tr("Impact Decals & Sounds"))
                     .id_salt("studio surface reactions")
                     .default_open(false)
                     .show(ui, |ui| {
@@ -152,7 +163,7 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
                             .num_columns(2)
                             .spacing([8.0, 4.0])
                             .show(ui, |ui| {
-                                ui.label("Decal Set");
+                                ui.label(tr("Decal Set"));
                                 let mut decal = surface.effective_decal_set().to_owned();
                                 if ui.text_edit_singleline(&mut decal).changed() {
                                     surface.decal_set_override = if decal
@@ -166,7 +177,7 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
                                 }
                                 ui.end_row();
 
-                                ui.label("Sound Set");
+                                ui.label(tr("Sound Set"));
                                 let mut sound = surface.effective_sound_set().to_owned();
                                 if ui.text_edit_singleline(&mut sound).changed() {
                                     surface.sound_set_override = if sound
@@ -184,8 +195,8 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
 
                 if !surface.is_default()
                     && ui
-                        .small_button("Reset to Default")
-                        .on_hover_text("Clear preset and manual overrides")
+                        .small_button(tr("Reset to Default"))
+                        .on_hover_text(tr("Clear preset and manual overrides"))
                         .clicked()
                 {
                     surface = SurfaceProperties::default();
@@ -194,10 +205,10 @@ pub(super) fn panel(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool) {
             let _ = palette;
         })
         .header_response
-        .on_hover_text(
+        .on_hover_text(tr(
             "Surface property preset (auto-fills mass from volume × density, friction, \
              bounciness, impact decals and sound sets)",
-        );
+        ));
 
     if surface != original {
         doc.set_surface_properties(surface);

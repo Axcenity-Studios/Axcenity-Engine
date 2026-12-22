@@ -5,6 +5,7 @@
 
 use axcenity_anim::{Tolerance, fix_loop_seam, mirror, reduce_keys, retime, smooth};
 use axcenity_assets::RigDefinitions;
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::PropertyDoc;
@@ -67,8 +68,8 @@ impl PropertyDoc {
         let dropped = reduce_keys(&mut self.file, tracks.as_deref(), self.cleanup.tolerance);
         self.after_cleanup();
         match dropped {
-            0 => "No key could go without changing the motion.".to_owned(),
-            1 => "Removed 1 key.".to_owned(),
+            0 => tr("No key could go without changing the motion.").to_owned(),
+            1 => tr("Removed 1 key.").to_owned(),
             n => format!("Removed {n} keys."),
         }
     }
@@ -79,7 +80,7 @@ impl PropertyDoc {
         let moved = smooth(&mut self.file, tracks.as_deref(), self.cleanup.passes);
         self.after_cleanup();
         match moved {
-            0 => "Nothing to smooth: a track needs 3 keys or more.".to_owned(),
+            0 => tr("Nothing to smooth: a track needs 3 keys or more.").to_owned(),
             n => format!("Smoothed {n} keys."),
         }
     }
@@ -90,8 +91,8 @@ impl PropertyDoc {
         let changed = fix_loop_seam(&mut self.file, tracks.as_deref(), self.cleanup.blend);
         self.after_cleanup();
         match changed {
-            0 => "Every track already ends where it starts.".to_owned(),
-            1 => "Bent 1 track to end where it starts.".to_owned(),
+            0 => tr("Every track already ends where it starts.").to_owned(),
+            1 => tr("Bent 1 track to end where it starts.").to_owned(),
             n => format!("Bent {n} tracks to end where they start."),
         }
     }
@@ -131,13 +132,13 @@ impl PropertyDoc {
     fn cleanup_tools(&mut self, ui: &mut egui::Ui, rigs: &RigDefinitions) {
         ui.weak(match self.cleanup_tracks() {
             Some(tracks) if tracks.len() == 1 => {
-                "Changes the selected key's track (Mirror changes every bone).".to_owned()
+                tr("Changes the selected key's track (Mirror changes every bone).").to_owned()
             }
             Some(tracks) => format!(
                 "Changes the {} tracks with selected keys (Mirror changes every bone).",
                 tracks.len()
             ),
-            None => "Changes every track. Select keys to change only their tracks.".to_owned(),
+            None => tr("Changes every track. Select keys to change only their tracks.").to_owned(),
         });
         // A range for Re-time: the selected keys' span, or the whole clip.
         if self.cleanup.to <= self.cleanup.from {
@@ -167,9 +168,9 @@ impl PropertyDoc {
                     egui::Button::new(format!("{} Mirror left ↔ right", icons::FLIP_HORIZONTAL)),
                 )
                 .on_hover_text(
-                    "Swap the motion of the left and right bones as in a mirror; bones in the middle mirror in place",
+                    tr("Swap the motion of the left and right bones as in a mirror; bones in the middle mirror in place"),
                 )
-                .on_disabled_hover_text("Preview the clip on a skinned model to mirror its bones");
+                .on_disabled_hover_text(tr("Preview the clip on a skinned model to mirror its bones"));
             if button.clicked() {
                 note = Some(
                     self.mirror_bones(rigs)
@@ -179,20 +180,20 @@ impl PropertyDoc {
         }
 
         crate::responsive::form(ui, "clip cleanup", |ui| {
-            ui.label("Passes");
+            ui.label(tr("Passes"));
             ui.add(egui::DragValue::new(&mut self.cleanup.passes).range(1..=20));
             ui.end_row();
             ui.label("");
             if ui
                 .button(format!("{} Smooth", icons::WAVE_SINE))
-                .on_hover_text("Move each key toward its neighbours, softening jitter")
+                .on_hover_text(tr("Move each key toward its neighbours, softening jitter"))
                 .clicked()
             {
                 note = Some(self.smooth_keys());
             }
             ui.end_row();
 
-            ui.label("Tolerance");
+            ui.label(tr("Tolerance"));
             ui.horizontal(|ui| {
                 ui.add(
                     egui::DragValue::new(&mut self.cleanup.tolerance.value)
@@ -200,27 +201,27 @@ impl PropertyDoc {
                         .range(0.0..=10.0)
                         .max_decimals(4),
                 )
-                .on_hover_text("How far a value may move (units, colour, scale)");
+                .on_hover_text(tr("How far a value may move (units, colour, scale)"));
                 ui.add(
                     egui::DragValue::new(&mut self.cleanup.tolerance.angle)
                         .speed(0.01)
                         .range(0.0..=45.0)
                         .suffix("°"),
                 )
-                .on_hover_text("How far a turn may move");
+                .on_hover_text(tr("How far a turn may move"));
             });
             ui.end_row();
             ui.label("");
             if ui
                 .button(format!("{} Reduce keys", icons::FUNNEL))
-                .on_hover_text("Remove the keys the keys around them already make")
+                .on_hover_text(tr("Remove the keys the keys around them already make"))
                 .clicked()
             {
                 note = Some(self.reduce());
             }
             ui.end_row();
 
-            ui.label("Blend");
+            ui.label(tr("Blend"));
             ui.add(
                 egui::DragValue::new(&mut self.cleanup.blend)
                     .speed(0.01)
@@ -231,9 +232,9 @@ impl PropertyDoc {
             ui.label("");
             if ui
                 .button(format!("{} Fix loop seam", icons::REPEAT))
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Bend the end of each track onto its start, so the loop doesn't jump",
-                )
+                ))
                 .clicked()
             {
                 note = Some(self.fix_seam());
@@ -241,7 +242,7 @@ impl PropertyDoc {
             ui.end_row();
 
             let duration = self.file.duration;
-            ui.label("Range");
+            ui.label(tr("Range"));
             ui.horizontal(|ui| {
                 ui.add(
                     egui::DragValue::new(&mut self.cleanup.from)
@@ -249,7 +250,7 @@ impl PropertyDoc {
                         .range(0.0..=duration)
                         .suffix(" s"),
                 );
-                ui.label("to");
+                ui.label(tr("to"));
                 ui.add(
                     egui::DragValue::new(&mut self.cleanup.to)
                         .speed(0.01)
@@ -258,7 +259,7 @@ impl PropertyDoc {
                 );
             });
             ui.end_row();
-            ui.label("New length");
+            ui.label(tr("New length"));
             ui.add(
                 egui::DragValue::new(&mut self.cleanup.length)
                     .speed(0.01)
@@ -270,7 +271,7 @@ impl PropertyDoc {
             if ui
                 .button(format!("{} Re-time", icons::TIMER))
                 .on_hover_text(
-                    "Stretch or squeeze the keys and events in the range; later ones move with its end",
+                    tr("Stretch or squeeze the keys and events in the range; later ones move with its end"),
                 )
                 .clicked()
             {
