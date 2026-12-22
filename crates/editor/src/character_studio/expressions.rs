@@ -5,6 +5,7 @@
 use axcenity_anim::{BUILT_IN_EXPRESSIONS, expression_names, find_expression};
 use axcenity_assets::{Assets, EXPRESSION_EXTENSION, EXPRESSIONS_FOLDER, FaceExpression};
 use axcenity_core::face::{FACE_CONTROLS, face_control};
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::{StudioAction, file_name};
@@ -101,8 +102,8 @@ impl ExpressionEditor {
     fn list(&mut self, ui: &mut egui::Ui, assets: &Assets, names: &[String]) {
         let palette = theme::palette(ui.ctx());
         crate::responsive::toolbar(ui, |ui| {
-            widgets::section_label(ui, "Expressions");
-            if widgets::icon_button(ui, icons::PLUS, "New expression", false).clicked() {
+            widgets::section_label(ui, tr("Expressions"));
+            if widgets::icon_button(ui, icons::PLUS, tr("New expression"), false).clicked() {
                 *self = Self {
                     save_name: "Expression".to_owned(),
                     intensity: self.intensity,
@@ -129,7 +130,7 @@ impl ExpressionEditor {
             let selected = self.picked.as_deref() == Some(name.as_str());
             let response = ui.selectable_label(selected, text);
             let response = if built_in {
-                response.on_hover_text("Built in: saving makes the project's own copy")
+                response.on_hover_text(tr("Built in: saving makes the project's own copy"))
             } else {
                 response
             };
@@ -146,55 +147,57 @@ impl ExpressionEditor {
         let palette = theme::palette(ui.ctx());
         let mut action = None;
         crate::responsive::form(ui, "expression-preview", |ui| {
-            ui.label("Preview at");
+            ui.label(tr("Preview at"));
             ui.add(egui::Slider::new(&mut self.intensity, 0.0..=1.0));
             ui.end_row();
-            ui.label("Blend with");
+            ui.label(tr("Blend with"));
             egui::ComboBox::from_id_salt("expression-blend")
                 .selected_text(self.blend.as_deref().unwrap_or("Nothing"))
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.blend, None, "Nothing");
+                    ui.selectable_value(&mut self.blend, None, tr("Nothing"));
                     for name in names {
                         ui.selectable_value(&mut self.blend, Some(name.clone()), name);
                     }
                 });
             ui.end_row();
             if self.blend.is_some() {
-                ui.label("Blend amount");
+                ui.label(tr("Blend amount"));
                 ui.add(egui::Slider::new(&mut self.blend_amount, 0.0..=1.0))
-                    .on_hover_text("How much of the other expression the preview shows");
+                    .on_hover_text(tr("How much of the other expression the preview shows"));
                 ui.end_row();
             }
         });
-        widgets::section(icons::SMILEY, "Expression")
+        widgets::section(icons::SMILEY, tr("Expression"))
             .id_salt("expression-edit")
             .show(ui, |ui| {
                 crate::responsive::form(ui, "expression-own", |ui| {
-                    ui.label("Intensity");
+                    ui.label(tr("Intensity"));
                     ui.add(egui::Slider::new(&mut self.draft.intensity, 0.0..=2.0))
-                        .on_hover_text("Its own strength; SetExpression's intensity multiplies it");
+                        .on_hover_text(tr(
+                            "Its own strength; SetExpression's intensity multiplies it",
+                        ));
                     ui.end_row();
-                    ui.label("Transition");
+                    ui.label(tr("Transition"));
                     ui.add(
                         egui::DragValue::new(&mut self.draft.transition)
                             .speed(0.01)
                             .range(0.0..=5.0)
                             .suffix(" s"),
                     )
-                    .on_hover_text("Seconds it takes to blend in and out");
+                    .on_hover_text(tr("Seconds it takes to blend in and out"));
                     ui.end_row();
                 });
-                widgets::section_label(ui, "Controls it sets");
+                widgets::section_label(ui, tr("Controls it sets"));
                 if self.draft.controls.is_empty() {
                     ui.label(
-                        egui::RichText::new("None yet: add the controls it moves.")
+                        egui::RichText::new(tr("None yet: add the controls it moves."))
                             .color(palette.text_weak),
                     );
                 }
                 let mut remove = None;
                 for (name, value) in &mut self.draft.controls {
                     ui.horizontal(|ui| {
-                        if widgets::icon_button(ui, icons::X, "Take it out", false).clicked() {
+                        if widgets::icon_button(ui, icons::X, tr("Take it out"), false).clicked() {
                             remove = Some(name.clone());
                         }
                         ui.add(egui::Slider::new(value, 0.0..=1.0).text(name.as_str()));
@@ -205,7 +208,7 @@ impl ExpressionEditor {
                 }
                 let mut add = None;
                 egui::ComboBox::from_id_salt("expression-add")
-                    .selected_text(theme::with_icon(icons::PLUS, "Add a control"))
+                    .selected_text(theme::with_icon(icons::PLUS, tr("Add a control")))
                     .show_ui(ui, |ui| {
                         for control in FACE_CONTROLS {
                             if !self.draft.controls.contains_key(control.name)
@@ -220,7 +223,7 @@ impl ExpressionEditor {
                 }
             });
         crate::responsive::toolbar(ui, |ui| {
-            ui.label("Save as");
+            ui.label(tr("Save as"));
             ui.add(egui::TextEdit::singleline(&mut self.save_name).desired_width(120.0));
             let name = file_name(&self.save_name);
             let tip = match &name {
@@ -233,7 +236,7 @@ impl ExpressionEditor {
             if ui
                 .add_enabled(
                     name.is_some(),
-                    egui::Button::new(theme::with_icon(icons::FLOPPY_DISK, "Save expression")),
+                    egui::Button::new(theme::with_icon(icons::FLOPPY_DISK, tr("Save expression"))),
                 )
                 .on_hover_text(tip)
                 .clicked()
