@@ -32,6 +32,7 @@ mod assets;
 mod autorecover;
 mod behavior_trees;
 mod block_undo;
+mod bookmarks;
 mod branding;
 mod cameras;
 mod character_round_trip;
@@ -613,6 +614,8 @@ pub struct EditorApp {
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Camera the Scene view looks through (`cameras.rs`).
     look_through: Option<cameras::LookThrough>,
+    /// Teleport bookmarks of the open project (`app/bookmarks.rs`).
+    bookmark_state: bookmarks::BookmarkState,
     /// The environment presets' names and the Properties panel's
     /// Environment presets section (`environment_presets.rs`).
     environment_presets: crate::environment_presets::EnvironmentPresets,
@@ -1333,6 +1336,7 @@ impl EditorApp {
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             look_through: None,
+            bookmark_state: Default::default(),
             environment_presets: Default::default(),
             scatter: Default::default(),
             layout: Layout::default(),
@@ -2666,6 +2670,8 @@ mod autorecover_tests;
 mod behavior_tree_tests;
 #[cfg(test)]
 mod block_undo_tests;
+#[cfg(test)]
+mod bookmark_tests;
 #[cfg(test)]
 mod building_tests;
 #[cfg(test)]

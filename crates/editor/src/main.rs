@@ -40,6 +40,7 @@ mod autocomplete;
 mod behavior_tree;
 mod blender;
 mod block_editor;
+mod bookmarks;
 mod build_game;
 mod build_tools;
 mod character_studio;

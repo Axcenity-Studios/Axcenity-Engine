@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-22
 
+- **Cameras confirmed or cancelled from their own view, and teleport bookmarks** (`crates/editor/src/app/cameras.rs`, `crates/editor/src/bookmarks.rs`, `crates/editor/src/app/bookmarks.rs`; Paul 2026-12-22): Look through's bar has the Camera's FOV, Confirm (Enter) and Cancel (Escape, puts the Camera and the view back as one undo step); the viewport bar's Bookmarks menu and Ctrl+1 to 9 jump the Scene view to saved places per level, Ctrl+Shift+1 to 9 save them, kept in `.axcenity/bookmarks.json` (`docs/editor/shell.md`, `docs/editor/transforms.md`).
 - **The editor speaks eleven more languages** ([ADR-0064](../Architecture/Architecture-Decisions/ADR-0064-Editor-Translations-Keyed-By-English-With-System-CJK-Fonts.md); new `locale` crate, `assets/locales/`, `editor-kit` `theme::interface_language`, `system_font`; Paul 2026-12-22: translations for worldwide users). Settings › Appearance › Language (default: the computer's) picks Simplified Chinese, Russian, Spanish, Brazilian Portuguese, German, Japanese, French, Korean, Polish, Turkish or Italian. First pass: the menus, ribbon, toolbar, start screen, Welcome page, panel names and Settings, 763 strings; the rest stays English. Chinese, Japanese and Korean draw in a font found on the computer with `fontdb`. `scripts/i18n/strings.py check` keeps the catalogs in step. `docs/editor/translations.md`.
 
 ## 2026-12-21
