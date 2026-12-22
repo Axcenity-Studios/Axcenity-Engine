@@ -18,7 +18,9 @@ The first pass covers the window chrome and the start: the menus (File, Edit, Vi
 
 The second pass adds the Explorer (its filter, row badges and right-click menu), Properties (section titles, the Advanced group, multi-selection notes, file, sky, sound, clip and curve pickers, prefab overrides, attributes and tags) and Output (its toolbar, empty state and filter). Property names themselves are API names and stay English.
 
-Still English on purpose: product and feature names (Model Studio, Tree Studio, Character Studio, Sequencer, Explorer, UI Designer, Profiler, Collaborate, Axcenity Shield, Play, Stop), class and API names, theme proper names (Dracula, Nord…), code samples, the Graphics page's measured-cost notes and the settings-search descriptions. Text built with `format!`, the property tooltips that come from the class reference, and the studios (Model, Tree, Character, Animation, Sequencer, UI Designer) come in later passes.
+The third pass adds Tree Studio (its picker, every section, slider and hint), Character Studio (the character workspace's toolbar, browser, filters, wardrobe, sliders, face expressions, stage and comparison, and the Expressions, Lip Sync and Face Rig tabs) and the Sequencer (lanes, inspector, Add menu, timeline hints, rendering). It also picked up icon buttons missed in the earlier passes. The Animation editor, Model Studio and UI Designer come next.
+
+Still English on purpose: product and feature names (Model Studio, Tree Studio, Character Studio, Sequencer, Explorer, UI Designer, Profiler, Collaborate, Axcenity Shield, Play, Stop), class and API names, theme proper names (Dracula, Nord…), code samples, the Graphics page's measured-cost notes and the settings-search descriptions. Text built with `format!`, the property tooltips that come from the class reference, and the Animation editor, Model Studio and UI Designer come in later passes.
 
 ## How it works
 
@@ -38,7 +40,7 @@ Run the tools from the repository root.
 
 - `python scripts/i18n/strings.py check`: every `tr`, `tr_args`, `tr_key` and `tr_ctx` literal in the crates (outside test modules) has a non-empty entry in every catalog, and no catalog keeps keys nothing uses. Run it before committing; `cargo test -p axcenity-locale` checks that translations keep their `{placeholders}` and a closing "…".
 - `python scripts/i18n/strings.py missing de`: the strings German lacks, as JSON to fill in; `add FILE.json` merges a filled `{code: {english: text}}` file; `prune` drops unused keys.
-- `python scripts/i18n/strings.py wrap FILE…`: wraps the string literals passed to labels, buttons, tooltips and menu items in `tr(…)` and adds the import (`--also=f,g` for local helpers). Read the diff: code samples, API names and stored keys must stay unwrapped (use `tr_key` for stored keys).
+- `python scripts/i18n/strings.py wrap FILE…`: wraps the string literals passed to labels, buttons, tooltips and menu items in `tr(…)` and adds the import (`--also=f,g` for local helpers). It also wraps the text of icon buttons (`theme::with_icon`, `menu_button` with an icon, `toggle_value`). Text it can't see needs a hand edit: labels returned from an enum's `label()` (wrap each arm in `tr`), `const` tables (mark them `tr_key` and `tr` them where drawn) and `format!` strings. Read the diff: code samples, API names and stored keys must stay unwrapped (use `tr_key` for stored keys).
 
 Writing translations: German uses "du", French "vous", Spanish "tú", Brazilian Portuguese "você"; keep product, feature, class and API names in English; keep the trailing "…" on items that open a dialog.
 
