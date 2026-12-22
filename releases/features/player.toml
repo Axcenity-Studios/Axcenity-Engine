@@ -11,3 +11,15 @@ docs = "README.md"
 version = "0.1.0-alpha.3"
 evidence = "verified"
 source = "crates/player in the tree at tag v0.1.0-alpha.3"
+
+[[feature]]
+id = "player.android"
+name = "Android apps"
+subsystem = "player"
+description = "A game packed into an Android app (NativeActivity, no Java or Gradle) by scripts/android/build-apk.sh, which can also install it on a phone over USB and follow its log."
+status = "experimental"
+docs = "docs/architecture/portability.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "crates/player-mobile and scripts/android/build-apk.sh, after v0.3.0-alpha.1"
