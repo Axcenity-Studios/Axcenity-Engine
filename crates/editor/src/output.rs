@@ -15,6 +15,7 @@
 //! text), Collapse (each message once, at its newest, with how many times
 //! it came) and Clear.
 
+use axcenity_locale::tr;
 use std::collections::HashMap;
 
 use eframe::egui;
@@ -414,7 +415,7 @@ impl Output {
                         )
                         .min_size(egui::vec2(0.0, 22.0)),
                     )
-                    .on_hover_text("Remove every line")
+                    .on_hover_text(tr("Remove every line"))
                     .clicked()
                 {
                     self.clear();
@@ -422,8 +423,10 @@ impl Output {
                 if widgets::icon_button(
                     ui,
                     icons::STACK,
-                    "Collapse: show each message once, at its newest, with how many times \
+                    tr(
+                        "Collapse: show each message once, at its newest, with how many times \
                      it came",
+                    ),
                     self.collapse,
                 )
                 .clicked()
@@ -475,15 +478,15 @@ impl Output {
                 }
                 if lines.len() == start {
                     ui.label(
-                        egui::RichText::new(
+                        egui::RichText::new(tr(
                             "Nothing yet. Editor messages, and what scripts print during Play, \
                              show here. Type Lua or a command (try help) below.",
-                        )
+                        ))
                         .color(palette.text_weak),
                     );
                 } else if rows.is_empty() && filtering {
                     ui.label(
-                        egui::RichText::new("No line has that in it.").color(palette.text_weak),
+                        egui::RichText::new(tr("No line has that in it.")).color(palette.text_weak),
                     );
                 }
                 // Lines wrap, so each has its own height: as last drawn, or

@@ -1,5 +1,7 @@
 // Builds the XB10k Windows player from the command line:
 //   Unity.exe -batchmode -quit -projectPath . -executeMethod BuildXB10k.Build -logFile build.log
+// or the Linux one (Vulkan; IL2CPP when the module is installed, else Mono):
+//   Unity -batchmode -nographics -quit -projectPath . -executeMethod BuildXB10k.BuildLinux -logFile build.log
 // It makes an empty scene (Bootstrap builds everything at startup), turns on
 // URP if the project has no render pipeline yet, and writes Builds/XB10k.exe.
 using System.IO;
@@ -14,7 +16,24 @@ public static class BuildXB10k
     const string ScenePath = "Assets/XB10k/XB10k.unity";
 
     [MenuItem("XB10k/Build Windows Player")]
-    public static void Build()
+    public static void Build() => BuildFor(BuildTarget.StandaloneWindows64, Path.Combine("Builds", "XB10k.exe"));
+
+    [MenuItem("XB10k/Build Linux Player")]
+    public static void BuildLinux()
+    {
+        // Vulkan only, as the Homestead port (README.md there, "Unity on Linux").
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, new[] { GraphicsDeviceType.Vulkan });
+        // IL2CPP where its Linux module is installed (Variations/il2cpp), else Mono.
+        var engines = Path.Combine(EditorApplication.applicationContentsPath, "PlaybackEngines", "LinuxStandaloneSupport", "Variations");
+        bool il2cpp = Directory.Exists(engines) && Directory.GetDirectories(engines, "*il2cpp*").Length > 0;
+        PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone,
+            il2cpp ? ScriptingImplementation.IL2CPP : ScriptingImplementation.Mono2x);
+        Debug.Log("XB10K_BUILD scripting backend " + (il2cpp ? "IL2CPP" : "Mono"));
+        BuildFor(BuildTarget.StandaloneLinux64, Path.Combine("Builds", "XB10k.x86_64"));
+    }
+
+    static void BuildFor(BuildTarget target, string location)
     {
         EnsurePipeline();
         EnsureLitMaterial();
@@ -43,8 +62,8 @@ public static class BuildXB10k
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = new[] { ScenePath },
-            locationPathName = Path.Combine("Builds", "XB10k.exe"),
-            target = BuildTarget.StandaloneWindows64,
+            locationPathName = location,
+            target = target,
             options = BuildOptions.None,
         });
         Debug.Log("XB10K_BUILD " + report.summary.result);

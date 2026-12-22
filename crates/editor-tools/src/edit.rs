@@ -3,6 +3,7 @@
 //! [`Field`] of an Instance. The panels never change the world themselves.
 
 use axcenity_core::Value;
+pub use axcenity_editor_kit::number_math::Change;
 
 /// Something about an Instance that can be changed: its name or one property.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +17,16 @@ pub enum Field {
 pub enum Edit {
     Name(String),
     Property(&'static str, Value),
+    /// Changes a number, Vector2 or Vector3 property of each selected
+    /// Instance from its own value, one axis at a time (X, Y, Z; a number
+    /// uses X; `None` leaves that axis as each one has it), then keeps it
+    /// within `range`. Typed math such as `+=5` with several selected
+    /// (`number_math`); a set value changes only the axis it was typed in.
+    Adjust {
+        name: &'static str,
+        axes: [Option<Change>; 3],
+        range: (f64, f64),
+    },
     /// Asks for a texture file for this map property (such as a
     /// SurfaceAppearance's `ColorMap`) with the file picker. The app does
     /// that, and sets the property.
@@ -103,4 +114,30 @@ pub enum Edit {
     /// Sets this property of each selected Instance back to its class's
     /// default (↺ with several selected).
     Reset(&'static str),
+}
+
+/// The value `value` becomes under [`Edit::Adjust`]'s `axes`, kept within
+/// `range`; `None` if it isn't a number or vector.
+pub fn adjusted(value: &Value, axes: &[Option<Change>; 3], range: (f64, f64)) -> Option<Value> {
+    let change = |axis: usize, current: f64| match axes[axis] {
+        Some(change) => change.apply(current).clamp(range.0, range.1),
+        None => current,
+    };
+    Some(match value {
+        Value::Number(number) => Value::Number(change(0, *number)),
+        Value::Vector2(v) => {
+            let mut v = *v;
+            v.x = change(0, v.x as f64) as f32;
+            v.y = change(1, v.y as f64) as f32;
+            Value::Vector2(v)
+        }
+        Value::Vector3(v) => {
+            let mut v = *v;
+            v.x = change(0, v.x as f64) as f32;
+            v.y = change(1, v.y as f64) as f32;
+            v.z = change(2, v.z as f64) as f32;
+            Value::Vector3(v)
+        }
+        _ => return None,
+    })
 }

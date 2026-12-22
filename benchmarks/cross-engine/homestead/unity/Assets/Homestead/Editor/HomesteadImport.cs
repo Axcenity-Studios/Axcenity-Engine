@@ -22,7 +22,19 @@ public static class HomesteadImport
 {
     const string Root = "Assets/Homestead";
 
-    static string Dump => Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Dump");
+    /// The dump: `-homesteadDump <folder>` on the editor's command line
+    /// (unity/setup.sh passes HOMESTEAD_DUMP), or the project's `Dump`.
+    public static string Dump
+    {
+        get
+        {
+            var args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, "-homesteadDump");
+            return at >= 0 && at + 1 < args.Length
+                ? args[at + 1]
+                : Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Dump");
+        }
+    }
 
     // scene.json, as JsonUtility reads it.
     [Serializable]
@@ -799,7 +811,7 @@ public static class HomesteadTextureUses
         {
             if (normals == null)
             {
-                string path = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Dump", "scene.json");
+                string path = Path.Combine(HomesteadImport.Dump, "scene.json");
                 var uses = JsonUtility.FromJson<Uses>(File.ReadAllText(path));
                 normals = new HashSet<string>(uses.textures.Where(use => use.usage == "normal").Select(use => use.name));
             }

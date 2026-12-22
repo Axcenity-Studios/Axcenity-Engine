@@ -51,7 +51,7 @@ public:
 	int32 Instances = 0;
 
 	/// The engine's LOD_SCREEN_SIZES and SHADOW_REACH (render/src/renderer/lod.rs).
-	static constexpr float LodScreenSizes[2] = {0.3f, 0.12f};
+	static constexpr float LodScreenSizes[3] = {0.3f, 0.12f, 0.05f};
 	static constexpr float ShadowReach = 0.35f;
 
 	/// The screen sizes of a model's LODs for a camera of this vertical
