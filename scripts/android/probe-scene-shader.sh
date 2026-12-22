@@ -4,24 +4,26 @@
 # which copies get through graphics setup (docs/architecture/portability.md,
 # "Starting the renderer").
 #
-#   scripts/android/probe-scene-shader.sh [--id APP_ID] [--out DIR] [VARIANT...]
+#   scripts/android/probe-scene-shader.sh [--id APP_ID] [--out DIR]
+#       [--variants FILE] [VARIANT...]
 #
 # The game must already be on the phone (scripts/android/build-apk.sh
 # <project> --install), built from a commit that reads AXCENITY_SCENE_SHADER.
 # Each copy has some functions stubbed to a zero return
 # (scripts/shader-probe/stub.py); with no VARIANT named, every one in the
-# list below runs. Set ANDROID_SERIAL to choose a phone. The phone must stay
+# list below runs, or in FILE (one `name:function,function` per line). Set ANDROID_SERIAL to choose a phone. The phone must stay
 # unlocked.
 
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 fail() { echo "probe-scene-shader: $*" >&2; exit 1; }
 
-app_id="com.axcenity.hellopart" out="$repo/target/android/shader-probe" only=()
+app_id="com.axcenity.hellopart" out="$repo/target/android/shader-probe" only=() list=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --id) app_id="$2"; shift 2 ;;
         --out) out="$2"; shift 2 ;;
+        --variants) list="$2"; shift 2 ;;
         -h|--help) sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) fail "unknown option $1" ;;
         *) only+=("$1"); shift ;;
@@ -48,6 +50,14 @@ variants=(
     "v11:sun_arrival_parts,micro_shadow"
     "v12:surroundings,ambient_specular_whole,coated_ambient,screen_bent_normal,screen_bounce,traced_reflected"
 )
+
+if [ -n "$list" ]; then
+    [ -f "$list" ] || fail "$list doesn't exist"
+    variants=()
+    while IFS= read -r line; do
+        [ -z "$line" ] || [[ "$line" == \#* ]] || variants+=("$line")
+    done < "$list"
+fi
 
 # The scene shader is these files, in the order `SCENE_SHADER` in
 # crates/render/src/renderer/gpu.rs puts them together.

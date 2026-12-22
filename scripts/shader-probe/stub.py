@@ -3,7 +3,7 @@
 fails on: each named function's body becomes a zero return (`return T();`,
 WGSL's zero value of any type), so everything it calls drops out.
 
-    stub.py in.wgsl out.wgsl function [function ...]
+    stub.py in.wgsl out.wgsl [function ...]
 
 Used by scripts/android/probe-scene-shader.sh.
 """
@@ -41,7 +41,7 @@ def stub(source, name):
 
 
 def main():
-    if len(sys.argv) < 4:
+    if len(sys.argv) < 3:
         sys.exit(__doc__)
     source = open(sys.argv[1], encoding="utf-8").read()
     for name in sys.argv[3:]:
