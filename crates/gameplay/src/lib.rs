@@ -86,7 +86,7 @@ pub use item_grid::GridDrop;
 pub use item_service::{ItemService, item_dropped};
 pub use path_service::PathService;
 pub use story::{Story, dialogue_active, dialogue_view, quest_tracker};
-pub use tool_system::{ToolSystem, place_tools, player_inventory, step_tools};
+pub use tool_system::{ToolSystem, own_inventory, place_tools, player_inventory, step_tools};
 
 /// Adds every game system to `runtime`, in their step order. Call it before
 /// any script starts.

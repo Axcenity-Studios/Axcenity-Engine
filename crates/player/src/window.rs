@@ -707,7 +707,7 @@ impl ApplicationHandler for App {
                         .wheel(&self.sim.world, pointer, wheel_pixels(delta))
                         .apply(&mut self.sim.world)
                 });
-                if !scrolled && !tool_in_hand(&self.sim.world) {
+                if !scrolled && !tool_in_hand(&self.sim.scripts, &self.sim.world) {
                     self.zoom += wheel_notches(delta);
                 }
                 self.input.push(InputEvent {

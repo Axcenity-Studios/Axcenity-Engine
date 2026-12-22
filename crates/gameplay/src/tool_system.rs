@@ -123,19 +123,7 @@ pub fn step_tools(runtime: &mut ScriptRuntime, world: &mut World) {
     let assets = runtime.assets();
     let following = runtime.is_client_only();
     let local = runtime.local_player();
-    let mine = local
-        .and_then(|player| world.get(player)?.property("Character")?.as_instance())
-        .and_then(|character| axcenity_core::tool::inventory_in(world, character))
-        .or_else(|| {
-            // A game whose player has no Character (a character placed in
-            // the Workspace) plays the one a controller drives, unless
-            // it's another Player's.
-            let inventory = tool::player_inventory(world)?;
-            let character = world.get(inventory)?.parent()?;
-            let owner = system::player_of(world, character);
-            (!following && !runtime.is_dedicated() && (owner.is_none() || owner == local))
-                .then_some(inventory)
-        });
+    let mine = own_inventory(runtime, world);
     let (mut fired, asks) = system
         .tools
         .borrow_mut()
@@ -181,8 +169,31 @@ pub fn place_tools(runtime: &mut ScriptRuntime, world: &mut World, poses: &Poses
     runtime.fire_changes(world);
 }
 
-/// The player character's Inventory, which the default hotbar shows
-/// unless its `HotbarEnabled` is off.
+/// The first Player's character's Inventory (or the first character a
+/// controller drives). In multiplayer that's not this device's player's:
+/// hosts draw the hotbar for [`own_inventory`].
 pub fn player_inventory(world: &World) -> Option<InstanceId> {
     tool::player_inventory(world)
+}
+
+/// The Inventory of the player on this device: in its Player's
+/// `Character`, which the default hotbar shows (unless its
+/// `HotbarEnabled` is off) and the player's keys use. A game whose player
+/// has no Character (a character placed in the Workspace) plays the one a
+/// controller drives, unless it's another Player's; a dedicated server or
+/// a joined device without a character of its own has none.
+pub fn own_inventory(runtime: &ScriptRuntime, world: &World) -> Option<InstanceId> {
+    let local = runtime.local_player();
+    local
+        .and_then(|player| world.get(player)?.property("Character")?.as_instance())
+        .and_then(|character| axcenity_core::tool::inventory_in(world, character))
+        .or_else(|| {
+            let inventory = tool::player_inventory(world)?;
+            let character = world.get(inventory)?.parent()?;
+            let owner = system::player_of(world, character);
+            (!runtime.is_client_only()
+                && !runtime.is_dedicated()
+                && (owner.is_none() || owner == local))
+                .then_some(inventory)
+        })
 }

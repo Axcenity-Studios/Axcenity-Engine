@@ -462,10 +462,14 @@ fn report(lua: &Lua, path: &str, message: impl fmt::Display) {
     system::report(lua, format!("{path}: {message}"));
 }
 
-/// The local player: the Player whose Character is the player character,
-/// else the first Player.
+/// The local player: on a ClientScript's side the device's own
+/// (`LocalPlayer`), else the Player whose Character is the player
+/// character, else the first Player.
 pub(crate) fn player_of(lua: &Lua) -> Option<InstanceId> {
     let world = world(lua).ok()?;
+    if let Some(player) = system::local_player(lua).filter(|&id| world.contains(id)) {
+        return Some(player);
+    }
     let players = world.get(world.players())?.children().to_vec();
     let character = axcenity_character::player_character(&world);
     let is_player = |id: &InstanceId| {
@@ -678,7 +682,17 @@ fn subject(world: &World, running: &Running, who: &str) -> Option<InstanceId> {
     if who == "Speaker" {
         return running.speaker;
     }
-    axcenity_character::player_character(world).or(running.player)
+    character(world, running).or(running.player)
+}
+
+/// The character of the dialogue's player (on a joined device, not the
+/// first Player's), else the player character.
+fn character(world: &World, running: &Running) -> Option<InstanceId> {
+    running
+        .player
+        .and_then(|player| world.get(player)?.property("Character")?.as_instance())
+        .filter(|&id| world.contains(id))
+        .or_else(|| axcenity_character::player_character(world))
 }
 
 /// Whether `value` is what `equals` says: empty is "there and not false
@@ -793,7 +807,7 @@ fn act(lua: &Lua, running: &Running, node: &Node) -> Result<(), String> {
         "give_item" => {
             let character = {
                 let world = world(lua).map_err(|err| err.to_string())?;
-                axcenity_character::player_character(&world)
+                character(&world, running)
             };
             helper(
                 lua,
@@ -820,7 +834,7 @@ fn act(lua: &Lua, running: &Running, node: &Node) -> Result<(), String> {
 fn run_code<R: mlua::FromLuaMulti>(lua: &Lua, running: &Running, code: &str) -> Result<R, String> {
     let character = {
         let world = world(lua).map_err(|err| err.to_string())?;
-        axcenity_character::player_character(&world)
+        character(&world, running)
     };
     let env = system::engine_environment(lua).map_err(|err| err.to_string())?;
     let set = |name: &str, id: Option<InstanceId>| env.raw_set(name, to_lua(id));
