@@ -354,6 +354,59 @@ fn plank_shed_cut(
     (world, physics, made)
 }
 
+/// The showcase's last re-shoot of the shed (2026-12-21, the Desert shoot
+/// copy run headless): the roof still hung, in nine pieces, over nothing.
+/// Its pieces were cut while it lay 0.1 over the walls, so the maker made
+/// every lowest piece a support (all nine of a flat roof), and the shoot
+/// then laid it flush on the walls. Seven rested on the walls and went
+/// with them; the two in the middle rested on nothing and held for good.
+#[test]
+fn a_roof_cut_over_its_walls_and_then_laid_on_them_falls() {
+    let standing = |physics: &Physics, fracture: InstanceId| {
+        physics
+            .progressive
+            .get(&fracture)
+            .map_or(0, |s| s.standing().iter().filter(|&&s| s).count())
+    };
+    let mut checked = 0;
+    for cut in 0..4u32 {
+        let (mut world, mut physics, parts) =
+            plank_shed_cut(&format!("blast-shed-laid-{cut}"), cut * 10);
+        let (_, roof, fracture) = *parts.iter().find(|p| p.0 == "Roof").unwrap();
+        let at = world
+            .get(roof)
+            .and_then(|r| r.property("Position"))
+            .and_then(Value::as_vector3)
+            .unwrap();
+        set(
+            &mut world,
+            roof,
+            "Position",
+            Value::Vector3(v(at.x, at.y - 0.1, at.z)),
+        );
+        physics.progressive.remove(&fracture);
+        run(&mut physics, &mut world, 0.1);
+        physics.blast(
+            &mut world,
+            to_vector3(Vec3::new(0.0, 1.5, 0.0)),
+            4.0,
+            8_000.0,
+        );
+        run(&mut physics, &mut world, 2.0);
+        let walls: usize = parts
+            .iter()
+            .filter(|(name, ..)| !matches!(*name, "Roof" | "Floor"))
+            .map(|(_, _, fracture)| standing(&physics, *fracture))
+            .sum();
+        if walls > 0 {
+            continue;
+        }
+        checked += 1;
+        assert_eq!(standing(&physics, fracture), 0, "cut {cut}: the roof hangs");
+    }
+    assert!(checked >= 3, "only {checked} cuts blew every wall out");
+}
+
 /// The showcase's re-shoot of the shed fix (2026-12-21): the roof still
 /// hung after the blast. Its walls' pieces past `MaxReleasesPerStep` went
 /// in the steps after the blast, still anchored when the roof was looked
