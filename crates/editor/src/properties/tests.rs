@@ -60,7 +60,8 @@ fn part_properties_are_grouped_like_studio_and_none_are_left_out() {
             "Orientation",
             "Size",
             "PivotOffset",
-            "TileSize"
+            "TileSize",
+            "TextureRotation"
         ]
     );
     // Every property shows exactly once, with its current value.
@@ -102,7 +103,10 @@ fn surface_appearances_show_their_maps_then_how_they_are_read() {
         .map(|(name, _)| *name)
         .collect();
     // Its height map's depth sits with them, as a terrain layer's does.
-    assert_eq!(placement, ["Tiling", "Offset", "ParallaxDepth"]);
+    assert_eq!(
+        placement,
+        ["Tiling", "Offset", "TextureRotation", "ParallaxDepth"]
+    );
     let maps: Vec<&str> = sections[1]
         .properties
         .iter()
