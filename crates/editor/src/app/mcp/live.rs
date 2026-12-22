@@ -30,6 +30,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 use axcenity_mcp::{Job, Mode, Profile, Waker};
 use eframe::egui;
 use serde_json::{Value, json};
@@ -757,9 +758,11 @@ impl EditorApp {
 
         settings::page_title(
             ui,
-            "AI connections",
-            "Connect Claude Code, Google Antigravity, Codex, Cursor, VS Code or local models \
-             to this window over MCP.",
+            tr("AI connections"),
+            tr(
+                "Connect Claude Code, Google Antigravity, Codex, Cursor, VS Code or local models \
+                to this window over MCP.",
+            ),
         );
         let palette = theme::palette(ui.ctx());
         let weak = |ui: &mut egui::Ui, text: &str| {
@@ -772,45 +775,45 @@ impl EditorApp {
                 .wrap(),
             );
         };
-        settings::section(ui, "Allow AI connections");
+        settings::section(ui, tr_key("Allow AI connections"));
         ui.checkbox(
             &mut self.ai.allowed,
-            theme::with_icon(icons::ROBOT, "Allow AI connections"),
+            theme::with_icon(icons::ROBOT, tr("Allow AI connections")),
         )
-        .on_hover_text(
+        .on_hover_text(tr(
             "Clients started with axcenity-editor --mcp work in this window: you see what they \
              change, and each call is a step in Undo. Only programs on this computer that can \
              read the project's files can connect.",
-        );
+        ));
         ui.add_space(4.0);
         let row = ui
             .horizontal_wrapped(|ui| {
-                ui.label("The most a client may do");
+                ui.label(tr("The most a client may do"));
                 widgets::segmented(
                     ui,
                     &mut self.ai.most_mode,
                     &[
-                        (Mode::Read, None, "Read"),
-                        (Mode::Edit, None, "Edit"),
-                        (Mode::Full, None, "Full"),
+                        (Mode::Read, None, tr_ctx("mcp", "Read")),
+                        (Mode::Edit, None, tr_ctx("mcp", "Edit")),
+                        (Mode::Full, None, tr_ctx("mcp", "Full")),
                     ],
                 );
             })
             .response
-            .on_hover_text(
+            .on_hover_text(tr(
                 "A client asks for a mode (--mode); it gets no more than this. Edit asks before \
-             anything destructive; Full doesn't.",
-            );
+                 anything destructive; Full doesn't.",
+            ));
         settings::found(ui, &row, "The most a client may do");
         let imports = ui
             .checkbox(
                 &mut self.ai.allow_imports,
-                "Let clients import from the folders they name (--allow-import)",
+                tr("Let clients import from the folders they name (--allow-import)"),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Off: clients can't copy files from outside the project into it, whatever \
                  folders they were started with.",
-            );
+            ));
         settings::found(
             ui,
             &imports,
@@ -820,40 +823,44 @@ impl EditorApp {
         match (&self.ai.live, &self.ai.error, &self.project) {
             _ if !self.ai.allowed => weak(
                 ui,
-                "Off: a client opens its own copy of the project without a window. Don't edit \
-                 the project here at the same time; your saves would overwrite each other.",
+                tr(
+                    "Off: a client opens its own copy of the project without a window. Don't \
+                    edit the project here at the same time; your saves would overwrite each \
+                    other.",
+                ),
             ),
             (_, Some(error), _) => {
                 ui.colored_label(palette.error, theme::with_icon(icons::WARNING, error));
             }
-            (_, _, None) => weak(ui, "Open a project to take live connections."),
-            (None, _, Some(_)) => weak(ui, "Starting…"),
+            (_, _, None) => weak(ui, tr("Open a project to take live connections.")),
+            (None, _, Some(_)) => weak(ui, tr("Starting…")),
             (Some(live), _, Some(project)) => {
                 ui.label(
-                    egui::RichText::new(format!(
-                        "Taking connections for {} (port {})",
-                        project.name,
-                        live.port()
+                    egui::RichText::new(tr_args(
+                        "Taking connections for {project} (port {port})",
+                        &[("project", &project.name), ("port", &live.port())],
                     ))
                     .color(palette.success),
                 );
                 let clients = live.clients();
                 if clients.is_empty() {
-                    weak(ui, "No client is connected yet.");
+                    weak(ui, tr("No client is connected yet."));
                 }
                 for client in clients {
-                    ui.label(format!(
-                        "{} · {} mode · {} tools",
-                        client.name,
-                        client.mode.name(),
-                        client.profile.name()
+                    ui.label(tr_args(
+                        "{client} · {mode} mode · {profile} tools",
+                        &[
+                            ("client", &client.name),
+                            ("mode", &client.mode.name()),
+                            ("profile", &client.profile.name()),
+                        ],
                     ));
                 }
             }
         }
 
         ui.add_space(space::L);
-        settings::section(ui, "Implementation guide");
+        settings::section(ui, tr_key("Implementation guide"));
         let client_id = egui::Id::new("ai guide selected client");
         let profile_id = egui::Id::new("ai guide selected profile");
         let copied_id = egui::Id::new("ai guide copied until");
@@ -869,7 +876,7 @@ impl EditorApp {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
             for client in AiClientGuide::ALL {
-                if widgets::chip(ui, client.label(), selected_client == client).clicked() {
+                if widgets::chip(ui, tr(client.label()), selected_client == client).clicked() {
                     selected_client = client;
                     if client == AiClientGuide::LocalModels {
                         selected_profile = Profile::Lite;
@@ -883,7 +890,7 @@ impl EditorApp {
         ui.add_space(space::S);
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                egui::RichText::new("Tool profile")
+                egui::RichText::new(tr("Tool profile"))
                     .size(type_scale::SMALL)
                     .color(palette.text_secondary),
             );
@@ -891,9 +898,9 @@ impl EditorApp {
                 ui,
                 &mut selected_profile,
                 &[
-                    (Profile::Lite, None, "Lite (13)"),
-                    (Profile::Standard, None, "Standard (22)"),
-                    (Profile::Full, None, "Full (29)"),
+                    (Profile::Lite, None, tr("Lite (13)")),
+                    (Profile::Standard, None, tr("Standard (22)")),
+                    (Profile::Full, None, tr("Full (29)")),
                 ],
             );
         });
@@ -920,13 +927,13 @@ impl EditorApp {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(
-                    egui::RichText::new(selected_client.label())
+                    egui::RichText::new(tr(selected_client.label()))
                         .family(theme::heading_family())
                         .color(palette.text_strong),
                 );
                 ui.add(
                     egui::Label::new(
-                        egui::RichText::new(selected_client.config_where())
+                        egui::RichText::new(tr(selected_client.config_where()))
                             .size(type_scale::SMALL)
                             .color(palette.text_secondary),
                     )
@@ -935,9 +942,9 @@ impl EditorApp {
                 if self.project.is_none() {
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(
+                            egui::RichText::new(tr(
                                 "Open a project to fill in your exact project path automatically.",
-                            )
+                            ))
                             .size(type_scale::CAPTION)
                             .color(palette.warning),
                         )
@@ -948,7 +955,7 @@ impl EditorApp {
                 for (index, step) in selected_client.steps().iter().enumerate() {
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(format!("{}. {step}", index + 1))
+                            egui::RichText::new(format!("{}. {}", index + 1, tr(step)))
                                 .size(type_scale::SMALL)
                                 .color(palette.text),
                         )
@@ -982,7 +989,11 @@ impl EditorApp {
                     .unwrap_or(0.0);
                 let just_copied = now < copied_until;
                 ui.horizontal(|ui| {
-                    let label = if just_copied { "Copied!" } else { "Copy" };
+                    let label = tr(if just_copied {
+                        tr_key("Copied!")
+                    } else {
+                        tr_key("Copy")
+                    });
                     let icon = if just_copied {
                         icons::CHECK
                     } else {
@@ -1010,9 +1021,11 @@ impl EditorApp {
         ui.add_space(space::S);
         weak(
             ui,
-            "Tip: run `axcenity-editor --mcp --check <project>` in a terminal to verify your \
-             setup and print configs for all clients (docs/mcp/README.md). A client that was \
-             already running connects here once it restarts its server.",
+            tr(
+                "Tip: run `axcenity-editor --mcp --check <project>` in a terminal to verify your \
+                 setup and print configs for all clients (docs/mcp/README.md). A client that was \
+                 already running connects here once it restarts its server.",
+            ),
         );
     }
 }

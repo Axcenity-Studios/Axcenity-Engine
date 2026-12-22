@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
+use axcenity_locale::tr_key;
 use axcenity_mcp::{Args, Profile, text::estimate_tokens, tools_list_json};
 
 use super::{Headless, INSTRUCTIONS, LOG_FILE, Options, TOOLKIT_VERSION, project_info, tools_for};
@@ -212,74 +213,118 @@ impl AiClientGuide {
             AiClientGuide::ClaudeDesktop => "Claude Desktop",
             AiClientGuide::VsCode => "VS Code",
             AiClientGuide::GeminiCli => "Gemini CLI / Windsurf",
-            AiClientGuide::LocalModels => "Local models",
+            AiClientGuide::LocalModels => tr_key("Local models"),
         }
     }
 
     pub(crate) fn config_where(self) -> &'static str {
         match self {
-            AiClientGuide::ClaudeCode => "Run in a terminal (or put the JSON in .mcp.json)",
-            AiClientGuide::Antigravity => {
-                "~/.gemini/antigravity/mcp_config.json (Manage MCP Servers → View raw config)"
-            }
-            AiClientGuide::Codex => "Run in a terminal, or add to ~/.codex/config.toml",
+            AiClientGuide::ClaudeCode => tr_key("Run in a terminal (or put the JSON in .mcp.json)"),
+            AiClientGuide::Antigravity => tr_key(
+                "~/.gemini/antigravity/mcp_config.json (Manage MCP Servers → View raw config)",
+            ),
+            AiClientGuide::Codex => tr_key("Run in a terminal, or add to ~/.codex/config.toml"),
             AiClientGuide::Cursor => {
-                ".cursor/mcp.json in the project, or ~/.cursor/mcp.json globally"
+                tr_key(".cursor/mcp.json in the project, or ~/.cursor/mcp.json globally")
             }
-            AiClientGuide::ClaudeDesktop => {
-                "claude_desktop_config.json (%APPDATA%\\Claude\\ on Windows, ~/Library/Application Support/Claude/ on macOS, ~/.config/Claude/ on Linux)"
+            AiClientGuide::ClaudeDesktop => tr_key(
+                "claude_desktop_config.json (%APPDATA%\\Claude\\ on Windows, ~/Library/Application Support/Claude/ on macOS, ~/.config/Claude/ on Linux)",
+            ),
+            AiClientGuide::VsCode => {
+                tr_key(".vscode/mcp.json in your workspace (Copilot Agent mode)")
             }
-            AiClientGuide::VsCode => ".vscode/mcp.json in your workspace (Copilot Agent mode)",
             AiClientGuide::GeminiCli => {
-                "~/.gemini/settings.json (Gemini CLI) or Windsurf / Cline mcp_settings.json"
+                tr_key("~/.gemini/settings.json (Gemini CLI) or Windsurf / Cline mcp_settings.json")
             }
             AiClientGuide::LocalModels => {
-                "LM Studio mcp.json, Jan (Settings → MCP Servers), or ollmcp for Ollama"
+                tr_key("LM Studio mcp.json, Jan (Settings → MCP Servers), or ollmcp for Ollama")
             }
         }
     }
 
-    pub(crate) fn steps(self) -> &'static [&'static str] {
+    pub(crate) fn steps(self) -> Vec<&'static str> {
         match self {
-            AiClientGuide::ClaudeCode => &[
-                "Turn on \"Allow AI connections\" above so Claude works directly in this window.",
-                "Copy and run the terminal command below.",
-                "Start Claude Code and ask it to inspect or build in your scene. Use /mcp__axcenity__axcenity_build for guided builds.",
+            AiClientGuide::ClaudeCode => vec![
+                tr_key(
+                    "Turn on \"Allow AI connections\" above so Claude works directly in this window.",
+                ),
+                tr_key("Copy and run the terminal command below."),
+                tr_key(
+                    "Start Claude Code and ask it to inspect or build in your scene. Use /mcp__axcenity__axcenity_build for guided builds.",
+                ),
             ],
-            AiClientGuide::Antigravity => &[
-                "Turn on \"Allow AI connections\" above so Antigravity edits live in this window.",
-                "In Google Antigravity, open the MCP Servers panel → Manage MCP Servers → View raw config (mcp_config.json).",
-                "Paste the JSON block below into mcpServers, save, and refresh/restart the MCP server.",
+            AiClientGuide::Antigravity => vec![
+                tr_key(
+                    "Turn on \"Allow AI connections\" above so Antigravity edits live in this window.",
+                ),
+                tr_key(
+                    "In Google Antigravity, open the MCP Servers panel → Manage MCP Servers → View raw config (mcp_config.json).",
+                ),
+                tr_key(
+                    "Paste the JSON block below into mcpServers, save, and refresh/restart the MCP server.",
+                ),
             ],
-            AiClientGuide::Codex => &[
-                "Turn on \"Allow AI connections\" above so Codex edits live in this window.",
-                "Run the codex mcp add command below, or paste the TOML block into ~/.codex/config.toml.",
-                "Note: ChatGPT web & OpenAI's Responses API only connect over HTTP, while this server speaks stdio — use OpenAI Codex CLI / IDE extension.",
+            AiClientGuide::Codex => vec![
+                tr_key(
+                    "Turn on \"Allow AI connections\" above so Codex edits live in this window.",
+                ),
+                tr_key(
+                    "Run the codex mcp add command below, or paste the TOML block into ~/.codex/config.toml.",
+                ),
+                tr_key(
+                    "Note: ChatGPT web & OpenAI's Responses API only connect over HTTP, while this server speaks stdio — use OpenAI Codex CLI / IDE extension.",
+                ),
             ],
-            AiClientGuide::Cursor => &[
-                "Turn on \"Allow AI connections\" above so Cursor edits live in this window.",
-                "Create or open .cursor/mcp.json in your project (or ~/.cursor/mcp.json for all projects).",
-                "Paste the JSON below, save, then enable \"axcenity\" in Cursor Settings → Tools & MCP.",
+            AiClientGuide::Cursor => vec![
+                tr_key(
+                    "Turn on \"Allow AI connections\" above so Cursor edits live in this window.",
+                ),
+                tr_key(
+                    "Create or open .cursor/mcp.json in your project (or ~/.cursor/mcp.json for all projects).",
+                ),
+                tr_key(
+                    "Paste the JSON below, save, then enable \"axcenity\" in Cursor Settings → Tools & MCP.",
+                ),
             ],
-            AiClientGuide::ClaudeDesktop => &[
-                "Turn on \"Allow AI connections\" above so Claude Desktop edits live in this window.",
-                "Open claude_desktop_config.json (Developer → Edit Config inside Claude Desktop).",
-                "Paste the JSON below into mcpServers, save, and fully restart Claude Desktop.",
+            AiClientGuide::ClaudeDesktop => vec![
+                tr_key(
+                    "Turn on \"Allow AI connections\" above so Claude Desktop edits live in this window.",
+                ),
+                tr_key(
+                    "Open claude_desktop_config.json (Developer → Edit Config inside Claude Desktop).",
+                ),
+                tr_key(
+                    "Paste the JSON below into mcpServers, save, and fully restart Claude Desktop.",
+                ),
             ],
-            AiClientGuide::VsCode => &[
-                "Turn on \"Allow AI connections\" above so Copilot edits live in this window.",
-                "Create or open .vscode/mcp.json in your project workspace.",
-                "Paste the JSON below, click Start above the server entry, and switch Copilot Chat to Agent mode.",
+            AiClientGuide::VsCode => vec![
+                tr_key(
+                    "Turn on \"Allow AI connections\" above so Copilot edits live in this window.",
+                ),
+                tr_key("Create or open .vscode/mcp.json in your project workspace."),
+                tr_key(
+                    "Paste the JSON below, click Start above the server entry, and switch Copilot Chat to Agent mode.",
+                ),
             ],
-            AiClientGuide::GeminiCli => &[
-                "Turn on \"Allow AI connections\" above so the client edits live in this window.",
-                "Open ~/.gemini/settings.json (for Gemini CLI) or the MCP config file in Windsurf / Cline.",
-                "Paste the JSON below into mcpServers, save, and restart the client.",
+            AiClientGuide::GeminiCli => vec![
+                tr_key(
+                    "Turn on \"Allow AI connections\" above so the client edits live in this window.",
+                ),
+                tr_key(
+                    "Open ~/.gemini/settings.json (for Gemini CLI) or the MCP config file in Windsurf / Cline.",
+                ),
+                tr_key("Paste the JSON below into mcpServers, save, and restart the client."),
             ],
-            AiClientGuide::LocalModels => &[
-                "Pick the \"lite\" profile (13 tools, ~2.1k tokens) and set context length to at least 32k tokens.",
-                "Use a model with native tool calling (e.g. Qwen 3 8B+, Qwen 2.5, gpt-oss-20b, Ministral) and enable tool use in LM Studio or Jan.",
-                "Paste the JSON below into LM Studio's mcp.json (or enter Command + Arguments in Jan / ollmcp).",
+            AiClientGuide::LocalModels => vec![
+                tr_key(
+                    "Pick the \"lite\" profile (13 tools, ~2.1k tokens) and set context length to at least 32k tokens.",
+                ),
+                tr_key(
+                    "Use a model with native tool calling (e.g. Qwen 3 8B+, Qwen 2.5, gpt-oss-20b, Ministral) and enable tool use in LM Studio or Jan.",
+                ),
+                tr_key(
+                    "Paste the JSON below into LM Studio's mcp.json (or enter Command + Arguments in Jan / ollmcp).",
+                ),
             ],
         }
     }
