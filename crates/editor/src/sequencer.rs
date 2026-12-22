@@ -27,6 +27,7 @@
 //! Each edit is written to the file once the mouse is let go, as one undo
 //! step.
 
+use axcenity_locale::tr;
 use std::path::Path;
 
 use axcenity_anim::environment::{ClockTurn, EnvironmentKey};
@@ -103,16 +104,16 @@ impl Row {
 
     pub fn label(self) -> &'static str {
         match self {
-            Row::Camera => "Camera cuts",
-            Row::Environment => "Environment",
-            Row::Animation => "Animation",
-            Row::Audio => "Audio",
-            Row::Fade => "Fade",
-            Row::Letterbox => "Letterbox",
-            Row::Subtitle => "Subtitles",
-            Row::Level => "Levels",
-            Row::Text => "Text",
-            Row::Ui => "UI",
+            Row::Camera => tr("Camera cuts"),
+            Row::Environment => tr("Environment"),
+            Row::Animation => tr("Animation"),
+            Row::Audio => tr("Audio"),
+            Row::Fade => tr("Fade"),
+            Row::Letterbox => tr("Letterbox"),
+            Row::Subtitle => tr("Subtitles"),
+            Row::Level => tr("Levels"),
+            Row::Text => tr("Text"),
+            Row::Ui => tr("UI"),
         }
     }
 
@@ -352,7 +353,7 @@ impl SequenceDoc {
                         .get(i + 1)
                         .map_or(self.duration(), |next| next.time);
                     let label = if cut.camera.is_empty() {
-                        "Camera moves".to_owned()
+                        tr("Camera moves").to_owned()
                     } else {
                         name(&cut.camera)
                     };
@@ -1156,7 +1157,7 @@ impl Sequencer {
             ui.add_space(8.0);
             ui.weak(theme::with_icon(
                 icons::FILM_SLATE,
-                "The Sequencer is shown in another place too, so it's edited there.",
+                tr("The Sequencer is shown in another place too, so it's edited there."),
             ));
             return true;
         }
@@ -1170,8 +1171,8 @@ impl Sequencer {
         ui.add_space(8.0);
         ui.weak(theme::with_icon(
             icons::FILM_SLATE,
-            "The Sequencer is open in its own tab, so it's edited there. Close that tab to edit \
-             it here instead.",
+            tr("The Sequencer is open in its own tab, so it's edited there. Close that tab to edit \
+             it here instead."),
         ));
     }
 
@@ -1212,7 +1213,7 @@ impl Sequencer {
                 .selected_text(theme::with_icon(icons::FILM_SLATE, &shown))
                 .show_ui(ui, |ui| {
                     if scene.files.is_empty() {
-                        ui.weak("No sequences yet");
+                        ui.weak(tr("No sequences yet"));
                     }
                     for path in scene.files {
                         if ui
@@ -1225,7 +1226,7 @@ impl Sequencer {
                 });
             ui.add(
                 egui::TextEdit::singleline(&mut self.new_name)
-                    .hint_text("New name")
+                    .hint_text(tr("New name"))
                     .desired_width(90.0),
             );
             let name = self.new_name.trim().to_owned();
@@ -1234,7 +1235,7 @@ impl Sequencer {
                     scene.editable && !name.is_empty(),
                     egui::Button::new(icons::PLUS),
                 )
-                .on_hover_text("Make a new sequence with this name")
+                .on_hover_text(tr("Make a new sequence with this name"))
                 .clicked()
             {
                 actions.push(SequencerAction::New(name));
@@ -1281,7 +1282,7 @@ impl Sequencer {
                 ui.separator();
             }
             let mut duration = doc.duration();
-            ui.label("Length");
+            ui.label(tr("Length"));
             if ui
                 .add(
                     egui::DragValue::new(&mut duration)
@@ -1294,15 +1295,20 @@ impl Sequencer {
                 doc.set_duration(duration);
             }
             ui.toggle_value(&mut self.preview_on, format!("{} Preview", icons::EYE))
-                .on_hover_text("Show the sequence at the playhead in the Scene view, without Play");
+                .on_hover_text(tr(
+                    "Show the sequence at the playhead in the Scene view, without Play",
+                ));
             if self.preview_on {
                 let mut through = !self.own_view;
                 if ui
-                    .toggle_value(&mut through, format!("{} Shots", icons::VIDEO_CAMERA))
-                    .on_hover_text(
+                    .toggle_value(
+                        &mut through,
+                        format!("{} {}", icons::VIDEO_CAMERA, tr("Shots")),
+                    )
+                    .on_hover_text(tr(
                         "On, the Scene view looks through the sequence's shots. Off, it's your \
                          own camera, to fly around and move things from any side.",
-                    )
+                    ))
                     .changed()
                 {
                     self.own_view = !through;
@@ -1313,7 +1319,7 @@ impl Sequencer {
                     scene.editable,
                     egui::Button::new(format!("{} Insert", icons::PLUS)),
                 )
-                .on_hover_text("Put a Sequence that plays this file in the World")
+                .on_hover_text(tr("Put a Sequence that plays this file in the World"))
                 .clicked()
             {
                 actions.push(SequencerAction::Insert(doc.path.clone()));
@@ -1437,12 +1443,12 @@ fn sections_area(
     let more = transport::sequence_bar(ui, &doc.keys, mode, |ui| {
         ui.add_space(6.0);
         if ui
-            .small_button(theme::with_icon(icons::FILM_STRIP, "Render Movie"))
-            .on_hover_text(
+            .small_button(theme::with_icon(icons::FILM_STRIP, tr("Render Movie")))
+            .on_hover_text(tr(
                 "Draw the sequence frame by frame into a video file or a folder of \
                  PNGs: camera cuts, transitions, the overlay, particles and weather, at \
                  any size and quality",
-            )
+            ))
             .clicked()
         {
             actions.push(SequencerAction::RenderMovie);
@@ -1474,7 +1480,7 @@ fn sections_area(
 /// Scene view, or a value in Properties) keys it at the playhead, as Auto
 /// Key does in the Animation tab. Red while on.
 fn record_toggle(ui: &mut egui::Ui, recording: &mut bool) {
-    let text = format!("{} Record", icons::RECORD);
+    let text = format!("{} {}", icons::RECORD, tr("Record"));
     let text = if *recording {
         egui::RichText::new(text).color(theme::palette(ui.ctx()).error)
     } else {
@@ -1482,10 +1488,10 @@ fn record_toggle(ui: &mut egui::Ui, recording: &mut bool) {
     };
     if ui
         .selectable_label(*recording, text)
-        .on_hover_text(
+        .on_hover_text(tr(
             "On, moving something in the Scene view or changing it in Properties keys it at the \
              playhead. Off, changes are temporary until you key them.",
-        )
+        ))
         .clicked()
     {
         *recording = !*recording;
@@ -1534,12 +1540,12 @@ fn change_status(ui: &mut egui::Ui, doc: &mut SequenceDoc, previewing: bool) {
                         .color(palette.warning),
                     );
                     key = ui
-                        .button(theme::with_icon(icons::KEY, "Key them"))
-                        .on_hover_text("Keep the changes as keys at the playhead")
+                        .button(theme::with_icon(icons::KEY, tr("Key them")))
+                        .on_hover_text(tr("Keep the changes as keys at the playhead"))
                         .clicked();
                     discard = ui
-                        .button("Discard")
-                        .on_hover_text("Put things back as the sequence has them")
+                        .button(tr("Discard"))
+                        .on_hover_text(tr("Put things back as the sequence has them"))
                         .clicked();
                 });
             });
@@ -1551,8 +1557,8 @@ fn change_status(ui: &mut egui::Ui, doc: &mut SequenceDoc, previewing: bool) {
     } else if previewing {
         ui.weak(theme::with_icon(
             icons::EYE,
-            "Move things in the Scene view (or change them in Properties) to try changes on the \
-             sequence. They stay temporary until you key them, or turn on Record to key as you go.",
+            tr("Move things in the Scene view (or change them in Properties) to try changes on the \
+             sequence. They stay temporary until you key them, or turn on Record to key as you go."),
         ));
     }
 }
@@ -1677,14 +1683,16 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
         .picked
         .as_ref()
         .map(|picked| binding_of(picked, doc.by_tag));
-    crate::widgets::menu_button(ui, Some(icons::PLUS), "Add", |ui| {
+    crate::widgets::menu_button(ui, Some(icons::PLUS), tr("Add"), |ui| {
         let picked = binding.clone().unwrap_or_default();
         let hint = "Select what it binds in the Explorer first";
-        ui.weak("At the playhead:");
+        ui.weak(tr("At the playhead:"));
         ui.add_enabled_ui(binding.is_some(), |ui| {
             if ui
-                .button("Camera shot (the selected Camera)")
-                .on_hover_text("From the playhead to the next shot, the view is this Camera's")
+                .button(tr("Camera shot (the selected Camera)"))
+                .on_hover_text(tr(
+                    "From the playhead to the next shot, the view is this Camera's",
+                ))
                 .on_disabled_hover_text(hint)
                 .clicked()
             {
@@ -1693,26 +1701,28 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
             }
         });
         if ui
-            .button("Camera shot (the camera's own moves)")
-            .on_hover_text(
+            .button(tr("Camera shot (the camera's own moves)"))
+            .on_hover_text(tr(
                 "From the playhead, the view follows the moves Key camera keys (Camera moves)",
-            )
+            ))
             .clicked()
         {
             doc.add(Row::Camera, String::new(), "");
             ui.close();
         }
         if ui
-            .button("Subtitle")
-            .on_hover_text("A line at the bottom of the screen")
+            .button(tr("Subtitle"))
+            .on_hover_text(tr("A line at the bottom of the screen"))
             .clicked()
         {
             doc.add(Row::Subtitle, String::new(), "");
             ui.close();
         }
         if ui
-            .button("Text")
-            .on_hover_text("A title on screen: place it, size it, color it and fade it")
+            .button(tr("Text"))
+            .on_hover_text(tr(
+                "A title on screen: place it, size it, color it and fade it",
+            ))
             .clicked()
         {
             doc.add(Row::Text, String::new(), "");
@@ -1722,10 +1732,12 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
         if ui
             .add_enabled(
                 ui_target.is_some(),
-                egui::Button::new("UI (the selected Screen or Panel)"),
+                egui::Button::new(tr("UI (the selected Screen or Panel)")),
             )
-            .on_hover_text("Shows one of the game's menus or HUD for a while, hidden around it")
-            .on_disabled_hover_text("Select a Screen or a Panel in the Explorer first")
+            .on_hover_text(tr(
+                "Shows one of the game's menus or HUD for a while, hidden around it",
+            ))
+            .on_disabled_hover_text(tr("Select a Screen or a Panel in the Explorer first"))
             .clicked()
             && let Some(target) = ui_target
         {
@@ -1733,9 +1745,9 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
             ui.close();
         }
         ui.add_enabled_ui(binding.is_some(), |ui| {
-            crate::widgets::menu_button(ui, None, "Animation", |ui| {
+            crate::widgets::menu_button(ui, None, tr("Animation"), |ui| {
                 if scene.clips.is_empty() {
-                    ui.weak("No clips in the project");
+                    ui.weak(tr("No clips in the project"));
                 }
                 for clip in scene.clips {
                     if ui.button(axcenity_anim::files::clip_name(clip)).clicked() {
@@ -1745,14 +1757,14 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
                 }
             })
             .response
-            .on_hover_text("A clip played on the selected character or Animator")
+            .on_hover_text(tr("A clip played on the selected character or Animator"))
             .on_disabled_hover_text(hint);
             if ui
-                .button("Sound (the selected Sound)")
-                .on_hover_text(
+                .button(tr("Sound (the selected Sound)"))
+                .on_hover_text(tr(
                     "Adds an audio clip section for the selected Sound instance. Supports live \
                      preview, scrubbing, trimming, and splitting (Cut) on the Audio lane.",
-                )
+                ))
                 .on_disabled_hover_text(hint)
                 .clicked()
             {
@@ -1761,29 +1773,29 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
             }
         });
         if ui
-            .button("Fade")
-            .on_hover_text("The screen fades from a color")
+            .button(tr("Fade"))
+            .on_hover_text(tr("The screen fades from a color"))
             .clicked()
         {
             doc.add(Row::Fade, String::new(), "");
             ui.close();
         }
         if ui
-            .button("Letterbox")
-            .on_hover_text("Black bars at the top and bottom")
+            .button(tr("Letterbox"))
+            .on_hover_text(tr("Black bars at the top and bottom"))
             .clicked()
         {
             doc.add(Row::Letterbox, String::new(), "");
             ui.close();
         }
-        crate::widgets::menu_button(ui, None, "Sky (environment preset)", |ui| {
+        crate::widgets::menu_button(ui, None, tr("Sky (environment preset)"), |ui| {
             for preset in scene.presets {
                 if ui
                     .button(preset)
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "At the playhead the sky and the weather look like this preset; \
                          between two keys they blend from one to the next",
-                    )
+                    ))
                     .clicked()
                 {
                     doc.add(Row::Environment, String::new(), preset);
@@ -1792,14 +1804,14 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
             }
         })
         .response
-        .on_hover_text(
+        .on_hover_text(tr(
             "One key sets the time of day, the air, the clouds, the weather and the wind \
              together, from a preset. Save your own from the Properties panel's Environment \
              presets (with nothing or Lighting selected).",
-        );
-        crate::widgets::menu_button(ui, None, "Level", |ui| {
+        ));
+        crate::widgets::menu_button(ui, None, tr("Level"), |ui| {
             if scene.levels.is_empty() {
-                ui.weak("No other levels in the project");
+                ui.weak(tr("No other levels in the project"));
             }
             for level in scene.levels {
                 if ui.button(level).clicked() {
@@ -1809,8 +1821,8 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
             }
         });
         if ui
-            .button("Event")
-            .on_hover_text("A named moment; scripts hear it as EventReached")
+            .button(tr("Event"))
+            .on_hover_text(tr("A named moment; scripts hear it as EventReached"))
             .clicked()
         {
             let name = format!("Event{}", doc.keys.file.events.len() + 1);
@@ -1824,24 +1836,27 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
         }
     });
     if ui
-        .button(theme::with_icon(icons::VIDEO_CAMERA, "Key camera"))
-        .on_hover_text(
+        .button(theme::with_icon(icons::VIDEO_CAMERA, tr("Key camera")))
+        .on_hover_text(tr(
             "Key the sequence's own camera at the playhead where the Scene view's camera is",
-        )
+        ))
         .clicked()
     {
         let (position, orientation) = scene.camera;
         doc.keys.key_focus(&camera_focus(position, orientation));
     }
     let can_tag = scene.picked.as_ref().is_some_and(|p| !p.tags.is_empty());
-    ui.add_enabled(can_tag, egui::Checkbox::new(&mut doc.by_tag, "Bind by tag"))
-        .on_hover_text(
-            "New tracks find the selected Instance by its first tag, so prefab copies can be bound",
-        )
-        .on_disabled_hover_text("The selected Instance has no tags");
+    ui.add_enabled(
+        can_tag,
+        egui::Checkbox::new(&mut doc.by_tag, tr("Bind by tag")),
+    )
+    .on_hover_text(tr(
+        "New tracks find the selected Instance by its first tag, so prefab copies can be bound",
+    ))
+    .on_disabled_hover_text(tr("The selected Instance has no tags"));
     match &binding {
         Some(binding) => ui.weak(format!("Adds for {}", lanes::binding_label(binding))),
-        None => ui.weak("Select something in the Explorer to add it"),
+        None => ui.weak(tr("Select something in the Explorer to add it")),
     };
 }
 
@@ -1856,7 +1871,7 @@ fn camera_rows(
     actions: &mut Vec<SequencerAction>,
 ) {
     const OWN: &str = "The camera's own moves";
-    ui.label("Camera");
+    ui.label(tr("Camera"));
     // Older files name the World by its old name, so match what the
     // binding finds rather than its text.
     let current = axcenity_anim::sequence::resolve_binding(scene.world, &cut.camera);
@@ -1877,9 +1892,9 @@ fn camera_rows(
         .selected_text(shown)
         .show_ui(ui, |ui| {
             ui.selectable_value(&mut cut.camera, String::new(), OWN)
-                .on_hover_text("The moves Key camera keys (the Camera moves lane)");
+                .on_hover_text(tr("The moves Key camera keys (the Camera moves lane)"));
             if scene.cameras.is_empty() {
-                ui.weak("No Cameras in the Workspace yet");
+                ui.weak(tr("No Cameras in the Workspace yet"));
             }
             for camera in scene.cameras {
                 let icon = if camera.spline {
@@ -1897,15 +1912,19 @@ fn camera_rows(
             }
         })
         .response
-        .on_hover_text("Every Camera in the game, and Splines a camera can ride");
+        .on_hover_text(tr(
+            "Every Camera in the game, and Splines a camera can ride",
+        ));
     ui.end_row();
     ui.label("");
     ui.horizontal_wrapped(|ui| {
         let selected = scene.picked.as_ref().filter(|p| p.is_camera());
         if ui
-            .add_enabled(selected.is_some(), egui::Button::new("Use selected"))
-            .on_hover_text("The Camera selected in the Explorer or the Scene view")
-            .on_disabled_hover_text("Select a Camera in the Explorer or the Scene view first")
+            .add_enabled(selected.is_some(), egui::Button::new(tr("Use selected")))
+            .on_hover_text(tr("The Camera selected in the Explorer or the Scene view"))
+            .on_disabled_hover_text(tr(
+                "Select a Camera in the Explorer or the Scene view first",
+            ))
             .clicked()
             && let Some(picked) = selected
         {
@@ -1913,18 +1932,18 @@ fn camera_rows(
         }
         let mut on = picking.as_ref().is_some_and(|(id, _)| *id == cut.id);
         if ui
-            .toggle_value(&mut on, theme::with_icon(icons::CURSOR_CLICK, "Pick"))
-            .on_hover_text("Then click a Camera in the Scene view or the Explorer")
+            .toggle_value(&mut on, theme::with_icon(icons::CURSOR_CLICK, tr("Pick")))
+            .on_hover_text(tr("Then click a Camera in the Scene view or the Explorer"))
             .changed()
         {
             *picking = on.then(|| (cut.id.clone(), scene.picked.as_ref().map(|p| p.id)));
         }
         if ui
-            .button(theme::with_icon(icons::PLUS, "New camera from view"))
-            .on_hover_text(
+            .button(theme::with_icon(icons::PLUS, tr("New camera from view")))
+            .on_hover_text(tr(
                 "Put a new Camera where the Scene view's camera is (turn Shots off to aim it) \
                  and use it for this shot",
-            )
+            ))
             .clicked()
         {
             actions.push(SequencerAction::NewCamera);
@@ -1935,10 +1954,12 @@ fn camera_rows(
     if picking.as_ref().is_some_and(|(id, _)| *id == cut.id) {
         ui.colored_label(
             theme::palette(ui.ctx()).accent_text,
-            "Click a Camera in the Scene view or the Explorer",
+            tr("Click a Camera in the Scene view or the Explorer"),
         );
     } else {
-        ui.weak("Or drag a Camera from the Explorer onto the Camera lane");
+        ui.weak(tr(
+            "Or drag a Camera from the Explorer onto the Camera lane",
+        ));
     }
     ui.end_row();
 }
@@ -1946,21 +1967,21 @@ fn camera_rows(
 /// A title's settings: its words, where it sits (with Top, Middle and
 /// Bottom), how big, its color and its fades.
 fn text_rows(ui: &mut egui::Ui, s: &mut TextSection) {
-    ui.label("Text");
+    ui.label(tr("Text"));
     ui.add(
         egui::TextEdit::multiline(&mut s.text)
             .desired_rows(2)
             .desired_width(170.0),
     );
     ui.end_row();
-    ui.label("String key");
+    ui.label(tr("String key"));
     ui.add(egui::TextEdit::singleline(&mut s.key).desired_width(150.0))
-        .on_hover_text(
+        .on_hover_text(tr(
             "Optional: a key in the string table (File > Strings), shown in the player's \
              language instead of the text",
-        );
+        ));
     ui.end_row();
-    ui.label("Place");
+    ui.label(tr("Place"));
     ui.horizontal_wrapped(|ui| {
         for (name, y) in [("Top", 0.2), ("Middle", 0.5), ("Bottom", 0.75)] {
             if ui
@@ -1984,17 +2005,17 @@ fn text_rows(ui: &mut egui::Ui, s: &mut TextSection) {
                 .range(0.0..=1.0)
                 .prefix("across "),
         )
-        .on_hover_text("0 is the left edge, 1 the right");
+        .on_hover_text(tr("0 is the left edge, 1 the right"));
         ui.add(
             egui::DragValue::new(&mut s.position[1])
                 .speed(0.01)
                 .range(0.0..=1.0)
                 .prefix("down "),
         )
-        .on_hover_text("0 is the top edge, 1 the bottom");
+        .on_hover_text(tr("0 is the top edge, 1 the bottom"));
     });
     ui.end_row();
-    ui.label("Size");
+    ui.label(tr("Size"));
     ui.add(
         egui::DragValue::new(&mut s.size)
             .speed(1.0)
@@ -2002,7 +2023,7 @@ fn text_rows(ui: &mut egui::Ui, s: &mut TextSection) {
             .suffix(" pt"),
     );
     ui.end_row();
-    ui.label("Color");
+    ui.label(tr("Color"));
     ui.color_edit_button_rgb(&mut s.color);
     ui.end_row();
     for (label, value) in [("Fade in", &mut s.fade_in), ("Fade out", &mut s.fade_out)] {
@@ -2053,7 +2074,7 @@ fn transition_rows(ui: &mut egui::Ui, transition: &mut Transition) {
              The same in the game, this preview and a movie.",
         ),
     ];
-    ui.label("Transition");
+    ui.label(tr("Transition"));
     egui::ComboBox::from_id_salt("sequence transition")
         .selected_text(transition_label(transition))
         .show_ui(ui, |ui| {
@@ -2070,16 +2091,16 @@ fn transition_rows(ui: &mut egui::Ui, transition: &mut Transition) {
             }
         })
         .response
-        .on_hover_text(
+        .on_hover_text(tr(
             "How this cut takes over from the shot before it. A transition is centred on \
              the cut: half before, half after.",
-        );
+        ));
     ui.end_row();
     let (Transition::Dissolve { duration } | Transition::FadeThrough { duration, .. }) = transition
     else {
         return;
     };
-    ui.label("Lasts");
+    ui.label(tr("Lasts"));
     ui.add(
         egui::DragValue::new(duration)
             .speed(0.05)
@@ -2089,13 +2110,13 @@ fn transition_rows(ui: &mut egui::Ui, transition: &mut Transition) {
     ui.end_row();
     match transition {
         Transition::FadeThrough { color, .. } => {
-            ui.label("Color");
+            ui.label(tr("Color"));
             ui.color_edit_button_rgb(color);
             ui.end_row();
         }
         Transition::Dissolve { .. } => {
             ui.label("");
-            ui.weak("In the game and the preview it plays as a cut.");
+            ui.weak(tr("In the game and the preview it plays as a cut."));
             ui.end_row();
         }
         Transition::Cut => {}
@@ -2122,7 +2143,7 @@ fn blend_label(key: &EnvironmentKey) -> String {
 /// An environment key: its preset, how it blends to the next key and
 /// which way the clock turns on the way.
 fn environment_rows(ui: &mut egui::Ui, key: &mut EnvironmentKey, presets: &[String], last: bool) {
-    ui.label("Preset");
+    ui.label(tr("Preset"));
     egui::ComboBox::from_id_salt("sequence environment preset")
         .selected_text(key.preset.clone())
         .show_ui(ui, |ui| {
@@ -2131,20 +2152,20 @@ fn environment_rows(ui: &mut egui::Ui, key: &mut EnvironmentKey, presets: &[Stri
             }
         })
         .response
-        .on_hover_text(
+        .on_hover_text(tr(
             "What the sky and the weather look like at this key: a built-in preset or one \
              saved in this project (assets/environments).",
-        );
+        ));
     ui.end_row();
     if !presets.contains(&key.preset) {
         ui.label("");
         ui.colored_label(
             theme::palette(ui.ctx()).warning,
-            "This preset isn't in the project: the key is skipped.",
+            tr("This preset isn't in the project: the key is skipped."),
         );
         ui.end_row();
     }
-    ui.label("Blend");
+    ui.label(tr("Blend"));
     egui::ComboBox::from_id_salt("sequence environment blend")
         .selected_text(blend_label(key))
         .show_ui(ui, |ui| {
@@ -2191,9 +2212,9 @@ fn environment_rows(ui: &mut egui::Ui, key: &mut EnvironmentKey, presets: &[Stri
             );
         })
         .response
-        .on_hover_text("How the look gets from this key to the next one.");
+        .on_hover_text(tr("How the look gets from this key to the next one."));
     ui.end_row();
-    ui.label("Clock");
+    ui.label(tr("Clock"));
     egui::ComboBox::from_id_salt("sequence environment clock")
         .selected_text(clock_label(key.clock))
         .show_ui(ui, |ui| {
@@ -2202,14 +2223,14 @@ fn environment_rows(ui: &mut egui::Ui, key: &mut EnvironmentKey, presets: &[Stri
             }
         })
         .response
-        .on_hover_text(
+        .on_hover_text(tr(
             "Which way the time of day turns to the next key. The short way from morning \
              (6) to evening (20) is back through midnight: pick Forward for a day to pass.",
-        );
+        ));
     ui.end_row();
     if last {
         ui.label("");
-        ui.weak("The last key: its look is held to the end.");
+        ui.weak(tr("The last key: its look is held to the end."));
         ui.end_row();
     }
 }
@@ -2230,7 +2251,7 @@ fn section_inspector(
     actions: &mut Vec<SequencerAction>,
 ) {
     let Some(section) = doc.selected else {
-        ui.weak("Pick a section to set it, or drag it to move it.");
+        ui.weak(tr("Pick a section to set it, or drag it to move it."));
         return;
     };
     let picked = scene.picked.as_ref().map(|p| binding_of(p, doc.by_tag));
@@ -2282,7 +2303,7 @@ fn section_inspector(
             &mut start,
         );
         if !section.row.is_point() {
-            seconds(ui, "End", &mut end);
+            seconds(ui, tr("End"), &mut end);
         }
         let picking = &mut doc.picking;
         let f = &mut doc.file;
@@ -2302,8 +2323,8 @@ fn section_inspector(
             }
             Row::Animation => {
                 if let Some(s) = f.animations.get_mut(i) {
-                    binding(ui, "Animator", &mut s.target);
-                    ui.label("Clip");
+                    binding(ui, tr("Animator"), &mut s.target);
+                    ui.label(tr("Clip"));
                     egui::ComboBox::from_id_salt("sequence clip")
                         .selected_text(axcenity_anim::files::clip_name(&s.clip).to_owned())
                         .show_ui(ui, |ui| {
@@ -2316,39 +2337,39 @@ fn section_inspector(
                             }
                         });
                     ui.end_row();
-                    seconds(ui, "Blend in", &mut s.blend_in);
-                    seconds(ui, "Blend out", &mut s.blend_out);
+                    seconds(ui, tr("Blend in"), &mut s.blend_in);
+                    seconds(ui, tr("Blend out"), &mut s.blend_out);
                 }
             }
             Row::Audio => {
                 if let Some(s) = f.audio.get_mut(i) {
-                    binding(ui, "Sound", &mut s.sound);
+                    binding(ui, tr("Sound"), &mut s.sound);
                 }
             }
             Row::Fade => {
                 if let Some(s) = f.fades.get_mut(i) {
-                    share(ui, "From", &mut s.from);
-                    share(ui, "To", &mut s.to);
-                    ui.label("Color");
+                    share(ui, tr("From"), &mut s.from);
+                    share(ui, tr("To"), &mut s.to);
+                    ui.label(tr("Color"));
                     ui.color_edit_button_rgb(&mut s.color);
                     ui.end_row();
                 }
             }
             Row::Letterbox => {
                 if let Some(s) = f.letterbox.get_mut(i) {
-                    share(ui, "Bar height", &mut s.size);
-                    seconds(ui, "Slide", &mut s.ramp);
+                    share(ui, tr("Bar height"), &mut s.size);
+                    seconds(ui, tr("Slide"), &mut s.ramp);
                 }
             }
             Row::Subtitle => {
                 if let Some(s) = f.subtitles.get_mut(i) {
-                    ui.label("String key");
+                    ui.label(tr("String key"));
                     ui.add(egui::TextEdit::singleline(&mut s.key).desired_width(150.0))
-                        .on_hover_text("A key in the string table (File > Strings): shown in the player's language");
+                        .on_hover_text(tr("A key in the string table (File > Strings): shown in the player's language"));
                     ui.end_row();
-                    ui.label("Text");
+                    ui.label(tr("Text"));
                     ui.add(egui::TextEdit::singleline(&mut s.text).desired_width(150.0))
-                        .on_hover_text("Shown when the string table hasn't got the key");
+                        .on_hover_text(tr("Shown when the string table hasn't got the key"));
                     ui.end_row();
                 }
             }
@@ -2359,15 +2380,15 @@ fn section_inspector(
             }
             Row::Ui => {
                 if let Some(s) = f.ui.get_mut(i) {
-                    binding(ui, "Screen or Panel", &mut s.target);
+                    binding(ui, tr("Screen or Panel"), &mut s.target);
                     ui.label("");
-                    ui.weak("Shown from its start to its end, hidden around it");
+                    ui.weak(tr("Shown from its start to its end, hidden around it"));
                     ui.end_row();
                 }
             }
             Row::Level => {
                 if let Some(s) = f.levels.get_mut(i) {
-                    ui.label("Level");
+                    ui.label(tr("Level"));
                     egui::ComboBox::from_id_salt("sequence level")
                         .selected_text(s.level.clone())
                         .show_ui(ui, |ui| {

@@ -13,6 +13,7 @@
 //! character's value.
 
 use axcenity_avatar::{BaseManifest, Description, Parameter};
+use axcenity_locale::tr;
 
 use super::selection::{Level, parameter_feature, parameter_level};
 use super::value_of;
@@ -40,10 +41,10 @@ impl SideTool {
 
     pub fn label(self) -> &'static str {
         match self {
-            SideTool::MirrorLeftToRight => "Mirror left to right",
-            SideTool::MirrorRightToLeft => "Mirror right to left",
-            SideTool::ResetLeft => "Reset left side",
-            SideTool::ResetRight => "Reset right side",
+            SideTool::MirrorLeftToRight => tr("Mirror left to right"),
+            SideTool::MirrorRightToLeft => tr("Mirror right to left"),
+            SideTool::ResetLeft => tr("Reset left side"),
+            SideTool::ResetRight => tr("Reset right side"),
         }
     }
 
