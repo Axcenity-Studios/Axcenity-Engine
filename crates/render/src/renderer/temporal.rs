@@ -35,6 +35,7 @@ use crate::draw_list::{DrawItem, DrawList, ItemChunk, LensEffects, Skin};
 use crate::graphics::{EffectiveGraphics, MotionBlurQuality};
 use crate::mesh::Vertex;
 
+use super::fsr3::{Fsr3Frame, Fsr3Inputs, Fsr3Passes, Fsr3Targets};
 use super::gpu::{shader_module, target_bytes};
 use super::lighting::{instance_sway, is_flat};
 use super::lod::Draw;
@@ -125,6 +126,8 @@ pub(super) struct TemporalPasses {
     /// This frame's moved items, and how many fit.
     instances: wgpu::Buffer,
     instance_capacity: usize,
+    /// FSR 3's passes, made the first time it upscales.
+    fsr3: std::sync::OnceLock<Fsr3Passes>,
 }
 
 /// The motion target (two, so last frame's is still there to compare with)
@@ -155,6 +158,9 @@ struct TaaTargets {
     /// While TAA upscales: the output-sized target each frame's result is
     /// copied into, which bloom and the composite pass read.
     upscaled: Option<(wgpu::Texture, wgpu::TextureView)>,
+    /// While FSR 3 upscales in TAA's place: its targets, which write the
+    /// history targets and `upscaled` themselves.
+    fsr3: Option<Fsr3Targets>,
     /// A clone of [`super::TargetsAlive::taa`].
     _alive: Arc<()>,
 }
@@ -384,7 +390,13 @@ impl TemporalPasses {
             motion_blur,
             instances,
             instance_capacity,
+            fsr3: std::sync::OnceLock::new(),
         }
+    }
+
+    /// FSR 3's passes, made now if they haven't been.
+    fn fsr3(&self, device: &wgpu::Device) -> &Fsr3Passes {
+        self.fsr3.get_or_init(|| Fsr3Passes::new(device))
     }
 }
 
@@ -497,6 +509,9 @@ pub(super) struct TemporalUse {
     /// Whether TAA upscales when the scene is smaller than the output
     /// (the upscaler setting, `EffectiveGraphics::temporal_upscaling`).
     pub(super) upscale: bool,
+    /// Whether FSR 3's passes do that upscale in TAA's place
+    /// (`EffectiveGraphics::fsr3_upscaling`).
+    pub(super) fsr3: bool,
 }
 
 impl TemporalUse {
@@ -509,6 +524,7 @@ impl TemporalUse {
             motion_blur: wants_motion_blur && graphics.motion_blur != MotionBlurQuality::Off,
             // Only with TAA, so targets made without it compare equal.
             upscale: taa && graphics.temporal_upscaling(),
+            fsr3: taa && graphics.fsr3_upscaling(),
         }
     }
 
@@ -542,6 +558,12 @@ pub(super) fn jitter_phases(scale: f32) -> u64 {
     phases.clamp(JITTER_PHASES, MAX_JITTER_PHASES)
 }
 
+/// The jitter of frame `frame` among `phases` places.
+fn jitter_at(frame: u64, phases: u64) -> Vec2 {
+    let index = frame % phases.max(1) + 1;
+    Vec2::new(halton(index, 2), halton(index, 3)) - 0.5
+}
+
 /// Motion blur's tile size for a scene `height` pixels tall: as long as its
 /// longest half-streak, so the tiles around a pixel hold every streak that
 /// reaches it.
@@ -563,7 +585,10 @@ impl TemporalTargets {
         alive: &super::TargetsAlive,
     ) -> Self {
         let mut bytes = 0;
-        let mut texture = |label, (width, height): (u32, u32), format| {
+        // FSR 3 writes TAA's history and the upscaled target from compute
+        // shaders.
+        let fsr3 = used.fsr3 && upscaled_to.is_some_and(|_| used.taa);
+        let mut texture = |label, (width, height): (u32, u32), format, storage: bool| {
             let (width, height) = (width.max(1), height.max(1));
             bytes += target_bytes((width, height, 1), format, 1);
             device.create_texture(&wgpu::TextureDescriptor {
@@ -580,21 +605,26 @@ impl TemporalTargets {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::COPY_DST,
+                    | wgpu::TextureUsages::COPY_DST
+                    | if storage {
+                        wgpu::TextureUsages::STORAGE_BINDING
+                    } else {
+                        wgpu::TextureUsages::empty()
+                    },
                 view_formats: &[],
             })
         };
         let view = |texture: &wgpu::Texture| texture.create_view(&Default::default());
         let size = (width, height);
-        let motion_textures = [0, 1].map(|_| texture("motion vectors", size, MOTION_FORMAT));
+        let motion_textures = [0, 1].map(|_| texture("motion vectors", size, MOTION_FORMAT, false));
         let motion = [view(&motion_textures[0]), view(&motion_textures[1])];
         let upscaled_to = upscaled_to.filter(|_| used.taa);
         let history_size = upscaled_to.unwrap_or(size);
         let history = used
             .taa
-            .then(|| [0, 1].map(|_| texture("TAA history", history_size, HDR_FORMAT)));
+            .then(|| [0, 1].map(|_| texture("TAA history", history_size, HDR_FORMAT, fsr3)));
         let upscaled = upscaled_to.map(|output| {
-            let texture = texture("upscaled scene (HDR)", output, HDR_FORMAT);
+            let texture = texture("upscaled scene (HDR)", output, HDR_FORMAT, fsr3);
             let view = view(&texture);
             (texture, view)
         });
@@ -602,8 +632,8 @@ impl TemporalTargets {
             let tile = blur_tile(height);
             let tiles = (width.div_ceil(tile), height.div_ceil(tile));
             (
-                texture("motion blur", size, HDR_FORMAT),
-                view(&texture("motion blur tiles", tiles, MOTION_FORMAT)),
+                texture("motion blur", size, HDR_FORMAT, false),
+                view(&texture("motion blur tiles", tiles, MOTION_FORMAT, false)),
             )
         });
 
@@ -650,14 +680,35 @@ impl TemporalTargets {
                     ],
                 )
             });
+            let fsr3 = upscaled_to.filter(|_| fsr3).zip(upscaled.as_ref()).map(
+                |(output, (_, upscaled))| {
+                    Fsr3Targets::new(
+                        device,
+                        passes.fsr3(device),
+                        (size, output),
+                        Fsr3Inputs {
+                            color: scene.taa_source,
+                            depth: scene.depth,
+                            motion: [&motion[0], &motion[1]],
+                            history: [&views[0], &views[1]],
+                            upscaled,
+                        },
+                    )
+                },
+            );
             TaaTargets {
                 history,
                 views,
                 groups,
                 upscaled,
+                fsr3,
                 _alive: alive.taa.clone(),
             }
         });
+        bytes += taa
+            .as_ref()
+            .and_then(|taa| taa.fsr3.as_ref())
+            .map_or(0, |fsr3| fsr3.bytes);
         let blur = blur.map(|(texture, tiles)| {
             let tile_groups = [0, 1].map(|parity| {
                 group(
@@ -703,6 +754,12 @@ impl TemporalTargets {
         self.taa.is_some()
     }
 
+    /// Whether FSR 3's passes upscale in TAA's place.
+    #[cfg(test)]
+    pub(super) fn uses_fsr3(&self) -> bool {
+        self.taa.as_ref().is_some_and(|taa| taa.fsr3.is_some())
+    }
+
     /// Whether TAA upscales: its history is at the output's size.
     pub(super) fn upscales(&self) -> bool {
         self.taa.as_ref().is_some_and(|taa| taa.upscaled.is_some())
@@ -738,8 +795,16 @@ impl History {
     /// places of a Halton sequence ([`jitter_phases`]), each within half a
     /// pixel of the middle.
     pub(super) fn jitter(&self, phases: u64) -> Vec2 {
-        let index = self.frame % phases.max(1) + 1;
-        Vec2::new(halton(index, 2), halton(index, 3)) - 0.5
+        jitter_at(self.frame, phases)
+    }
+
+    /// Last frame's jitter, as [`History::jitter`] gave it (none before the
+    /// first frame).
+    pub(super) fn previous_jitter(&self, phases: u64) -> Vec2 {
+        match self.frame.checked_sub(1) {
+            Some(frame) => jitter_at(frame, phases),
+            None => Vec2::ZERO,
+        }
     }
 
     /// The camera's view as drawn this frame: `view_proj` moved by the
@@ -1049,9 +1114,22 @@ impl TemporalPasses {
         (view_proj, drawn, jitter): (Mat4, Mat4, Vec2),
         (size, upscaled_to): ((u32, u32), Option<(u32, u32)>),
         (share, quality): (f32, MotionBlurQuality),
-        clock: [f32; 4],
+        (clock, exposure, phases): ([f32; 4], f32, u64),
         moved: &Moved,
     ) {
+        // FSR 3's values, while it has upscaled.
+        if let (Some(fsr3), Some(output)) = (self.fsr3.get(), upscaled_to) {
+            fsr3.prepare(
+                queue,
+                &Fsr3Frame {
+                    sizes: (size, output),
+                    jitter: (jitter, history.previous_jitter(phases)),
+                    exposure,
+                    history: history.valid,
+                    phases,
+                },
+            );
+        }
         let probe = taa_probe();
         let (width, height) = (size.0.max(1) as f32, size.1.max(1) as f32);
         let output = upscaled_to.unwrap_or(size);
@@ -1188,6 +1266,11 @@ impl TemporalPasses {
         let Some(taa) = &targets.taa else {
             return;
         };
+        if let (Some(fsr3), Some(passes)) = (&taa.fsr3, self.fsr3.get()) {
+            // FSR 3 writes the history and the upscaled target itself.
+            passes.encode(encoder, fsr3, parity);
+            return;
+        }
         let (pipeline, into, label) = match &taa.upscaled {
             Some((texture, _)) => (&self.taau, texture, "TAA upscale"),
             None => (&self.taa, hdr, "TAA"),

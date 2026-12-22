@@ -1453,10 +1453,20 @@ impl GraphicsSettings {
                 wanted.samples(),
             ));
         }
-        // The temporal upscaler is TAA drawn at the output's size: it
-        // smooths edges itself, so it takes anti-aliasing's place.
-        let upscaler = self.upscaler();
-        let anti_aliasing = if upscaler == Upscaler::Temporal && anti_aliasing != AntiAliasing::Taa
+        // FSR 3's passes are compute shaders: without them the temporal
+        // upscaler takes its place.
+        let mut upscaler = self.upscaler();
+        if upscaler == Upscaler::Fsr3 && !capabilities.compute_shaders {
+            notes.push(
+                "Upscaling is Temporal in place of FSR 3: this GPU can't run compute shaders."
+                    .to_owned(),
+            );
+            upscaler = Upscaler::Temporal;
+        }
+        // The temporal upscalers are TAA drawn at the output's size: they
+        // smooth edges themselves, so they take anti-aliasing's place.
+        let anti_aliasing = if matches!(upscaler, Upscaler::Temporal | Upscaler::Fsr3)
+            && anti_aliasing != AntiAliasing::Taa
         {
             notes.push(format!(
                 "Anti-aliasing is TAA in place of {}: the temporal upscaler smooths edges itself.",
@@ -1856,6 +1866,12 @@ impl EffectiveGraphics {
     pub fn temporal_upscaling(&self) -> bool {
         self.upscaler
             .temporal(self.anti_aliasing == AntiAliasing::Taa)
+    }
+
+    /// Whether FSR 3's passes upscale (in TAA's place) while the scene is
+    /// drawn smaller than the output.
+    pub fn fsr3_upscaling(&self) -> bool {
+        self.upscaler == Upscaler::Fsr3 && self.anti_aliasing == AntiAliasing::Taa
     }
 
     /// How much RCAS sharpens the upscaled picture, in stops below its
@@ -3298,6 +3314,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn fsr3_upscales_in_taas_place_and_is_temporal_without_compute_shaders() {
+        let fsr3 = GraphicsSettings {
+            upscaler: Some(Upscaler::Fsr3),
+            anti_aliasing: Some(AntiAliasing::Fxaa),
+            render_scale: Some(0.5),
+            ..GraphicsSettings::preset(Quality::High)
+        };
+        let effective = fsr3.effective(&Capabilities::default());
+        assert_eq!(effective.upscaler, Upscaler::Fsr3);
+        assert_eq!(effective.anti_aliasing, AntiAliasing::Taa);
+        assert!(effective.temporal_upscaling() && effective.fsr3_upscaling());
+        let no_compute = Capabilities {
+            compute_shaders: false,
+            ..Capabilities::default()
+        };
+        let effective = fsr3.effective(&no_compute);
+        assert_eq!(effective.upscaler, Upscaler::Temporal);
+        assert!(effective.temporal_upscaling() && !effective.fsr3_upscaling());
+        assert!(
+            effective
+                .notes
+                .iter()
+                .any(|note| note.contains("in place of FSR 3")),
+            "{:?}",
+            effective.notes
+        );
     }
 
     #[test]

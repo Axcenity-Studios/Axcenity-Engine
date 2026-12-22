@@ -2149,7 +2149,7 @@ impl ScenePipeline {
                     (view_proj, drawn_view_proj, jitter),
                     (targets.size, taa_upscales.then_some(targets.output)),
                     (blur, motion_blur),
-                    clock,
+                    (clock, exposure_drawn, jitter_phases),
                     &moved,
                 );
                 Some(moved)

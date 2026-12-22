@@ -28,7 +28,7 @@ use crate::renderer::gpu;
 /// `debug-views` feature, which only the editor turns on) are left out.
 fn shaders() -> Vec<(&'static str, String)> {
     let surface = |code: &str| format!("{}\n{code}", gpu::SCENE_TEMPLATE);
-    let fixed: [(&str, &str); 37] = [
+    let fixed: [(&str, &str); 38] = [
         ("scene", gpu::SCENE_SHADER),
         ("grass", gpu::GRASS_SHADER),
         ("grass placing", gpu::GRASS_PLACE_SHADER),
@@ -51,6 +51,7 @@ fn shaders() -> Vec<(&'static str, String)> {
         ("environment bake", gpu::ENVIRONMENT_SHADER),
         ("post", include_str!("../../post.wgsl")),
         ("upscale", include_str!("../../upscale.wgsl")),
+        ("FSR 3 upscaling", include_str!("../../fsr3.wgsl")),
         ("ambient occlusion", include_str!("../../ssao.wgsl")),
         ("edges", include_str!("../../edges.wgsl")),
         ("depth of field", include_str!("../../depth_of_field.wgsl")),
