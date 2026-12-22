@@ -46,6 +46,8 @@ fn build() -> u64 {
     code ^ u64::from(!super::vertex_order::on())
         // Nor one cooked with clusters without them (`clusters.rs`).
         ^ (u64::from(!super::clusters::on()) << 1)
+        // Nor one cooked with another threshold for them.
+        ^ ((super::clusters::min_triangles() as u64) << 2)
 }
 
 fn path(project: &Path, relative: &str, pick: &str) -> std::path::PathBuf {
