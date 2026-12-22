@@ -6,6 +6,7 @@
 //! [`Done`] that [`EditorApp::cloud_frame`] takes in, so a slow connection
 //! never holds a frame.
 
+use axcenity_locale::{tr, tr_args};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
@@ -118,7 +119,7 @@ impl EditorApp {
         let Some(account) = self.cloud.account() else {
             return;
         };
-        self.cloud_task("Reading your account", move || {
+        self.cloud_task(tr("Reading your account"), move || {
             let client = client(Some(&account));
             Done::Account((|| {
                 Ok((client.me()?, client.summary()?, client.projects()?))
@@ -148,7 +149,7 @@ impl EditorApp {
             && self.cloud.busy.is_none()
         {
             let mut pending = pending.clone();
-            self.cloud_task("Waiting for axcenity.com", move || {
+            self.cloud_task(tr("Waiting for axcenity.com"), move || {
                 let result = signin::poll(&client(None), &mut pending);
                 Done::Polled(pending, result)
             });
@@ -172,7 +173,7 @@ impl EditorApp {
                 if Instant::now() >= pending.expires {
                     self.cloud.pending = None;
                     self.cloud.problem =
-                        Some("The code ran out before it was approved. Sign in again.".into());
+                        Some(tr("The code ran out before it was approved. Sign in again.").into());
                 } else {
                     let at = Instant::now() + pending.interval;
                     self.cloud.pending = Some((pending, at));
@@ -187,17 +188,21 @@ impl EditorApp {
                 let kept = self.cloud.accounts().save(&account);
                 if kept == axcenity_repo::credentials::Stored::MemoryOnly {
                     self.cloud.note = Some(
-                        "Signed in for this run only: Git has no credential helper to keep \
-                         the sign-in on this computer."
-                            .into(),
+                        tr(
+                            "Signed in for this run only: Git has no credential helper to keep \
+                         the sign-in on this computer.",
+                        )
+                        .into(),
                     );
                 }
                 self.output.info(format!(
                     "Signed in to axcenity.com as {}.",
                     account.username
                 ));
-                self.toasts
-                    .success(format!("Signed in as {}", account.username));
+                self.toasts.success(tr_args(
+                    "Signed in as {name}",
+                    &[("name", &account.username)],
+                ));
                 self.cloud.account = Some(Some(account));
                 self.cloud_refresh();
             }
@@ -217,7 +222,7 @@ impl EditorApp {
                 self.cloud.me = None;
                 self.cloud.summary = None;
                 self.cloud.projects.clear();
-                self.cloud.note = Some("Signed out. This editor's token was revoked.".into());
+                self.cloud.note = Some(tr("Signed out. This editor's token was revoked.").into());
             }
             Done::Synced(folder, result) => {
                 *self.cloud.progress.lock().unwrap() = None;
@@ -283,7 +288,7 @@ impl EditorApp {
     fn start_sign_in(&mut self) {
         self.cloud.note = None;
         let computer = axcenity_cloud::computer_name();
-        self.cloud_task("Asking axcenity.com for a code", move || {
+        self.cloud_task(tr("Asking axcenity.com for a code"), move || {
             Done::Started(signin::start(&client(None), &computer))
         });
     }
@@ -292,7 +297,7 @@ impl EditorApp {
         let Some(account) = self.cloud.account() else {
             return;
         };
-        self.cloud_task("Signing out", move || {
+        self.cloud_task(tr("Signing out"), move || {
             // Revoked on the site when it answers; forgotten here either way.
             let _ = client(Some(&account)).sign_out();
             Done::SignedOut
@@ -314,13 +319,14 @@ impl EditorApp {
             return;
         };
         if self.unsaved() && !self.save() {
-            self.cloud.problem = Some("The project couldn't be saved, so it wasn't synced.".into());
+            self.cloud.problem =
+                Some(tr("The project couldn't be saved, so it wasn't synced.").into());
             return;
         }
         let progress = self.cloud.progress.clone();
         let computer = axcenity_cloud::computer_name();
         let linked = state::read(&folder).is_some();
-        self.cloud_task("Syncing", move || {
+        self.cloud_task(tr("Syncing"), move || {
             let client = client(Some(&account));
             let mut report = |p: Progress| *progress.lock().unwrap() = Some(p);
             let result = if linked {
@@ -341,7 +347,7 @@ impl EditorApp {
         let uid = project.uid.clone();
         let progress = self.cloud.progress.clone();
         let computer = axcenity_cloud::computer_name();
-        self.cloud_task("Downloading", move || {
+        self.cloud_task(tr("Downloading"), move || {
             let client = client(Some(&account));
             let mut report = |p: Progress| *progress.lock().unwrap() = Some(p);
             let result = sync::download_project(&client, &uid, &folder, &computer, &mut report);
@@ -352,7 +358,7 @@ impl EditorApp {
     fn cloud_window(&mut self, ctx: &egui::Context) {
         let mut open = self.cloud.open;
         let mut pick = None;
-        widgets::tool_window(icons::CLOUD, "Axcenity Account")
+        widgets::tool_window(icons::CLOUD, tr("Axcenity Account"))
             .fit(460.0)
             .show(ctx, &mut open, |ui| pick = self.cloud_ui(ui));
         self.cloud.open = open;
@@ -364,17 +370,20 @@ impl EditorApp {
             Some(Pick::Sync) => self.sync_open_project(),
             Some(Pick::Unlink(folder)) => {
                 if let Err(why) = state::remove(&folder) {
-                    self.cloud.problem = Some(format!("Couldn't unlink the project: {why}"));
+                    self.cloud.problem = Some(tr_args(
+                        "Couldn't unlink the project: {why}",
+                        &[("why", &why)],
+                    ));
                 } else {
                     self.cloud.note = Some(
-                        "This project no longer syncs. The cloud copy stays in your account."
+                        tr("This project no longer syncs. The cloud copy stays in your account.")
                             .into(),
                     );
                 }
             }
             Some(Pick::Download(project)) => {
                 let start = crate::start::default_projects_folder();
-                let mut dialog = rfd::FileDialog::new().set_title("Download the project into…");
+                let mut dialog = rfd::FileDialog::new().set_title(tr("Download the project into…"));
                 if let Some(start) = start {
                     dialog = dialog.set_directory(start);
                 }
@@ -392,13 +401,13 @@ impl EditorApp {
         let busy = self.cloud.busy.as_ref().map(|(what, _)| what.clone());
         let account = self.cloud.account();
 
-        widgets::section_label(ui, "Account");
+        widgets::section_label(ui, tr("Account"));
         match (&account, &self.cloud.pending) {
             (None, Some((pending, _))) => {
                 weak(
                     ui,
                     &palette,
-                    "On axcenity.com, check the page shows this code and approve it:",
+                    tr("On axcenity.com, check the page shows this code and approve it:"),
                 );
                 ui.add(
                     egui::Label::new(
@@ -409,33 +418,39 @@ impl EditorApp {
                     .selectable(true),
                 );
                 ui.horizontal_wrapped(|ui| {
-                    ui.hyperlink_to("Open the page again", &pending.page);
-                    if ui.small_button("Cancel").clicked() {
+                    ui.hyperlink_to(tr("Open the page again"), &pending.page);
+                    if ui.small_button(tr("Cancel")).clicked() {
                         pick = Some(Pick::CancelSignIn);
                     }
                 });
-                weak(ui, &palette, "The editor is waiting for you to approve it…");
+                weak(
+                    ui,
+                    &palette,
+                    tr("The editor is waiting for you to approve it…"),
+                );
             }
             (None, None) => {
                 weak(
                     ui,
                     &palette,
-                    "Sign in with your axcenity.com account to sync projects between your \
+                    tr(
+                        "Sign in with your axcenity.com account to sync projects between your \
                      computers. Your browser opens to approve this computer; the editor's key \
                      goes to Git's credential store (your system's keychain), never into a \
                      project.",
+                    ),
                 );
                 ui.horizontal_wrapped(|ui| {
                     let button = widgets::button(
                         widgets::Role::Primary,
                         Some(icons::SIGN_IN),
-                        "Sign in with Axcenity…",
+                        tr("Sign in with Axcenity…"),
                         &palette,
                     );
                     if ui.add_enabled(busy.is_none(), button).clicked() {
                         pick = Some(Pick::SignIn);
                     }
-                    ui.hyperlink_to("Make an account", page("accounts/signup/"));
+                    ui.hyperlink_to(tr("Make an account"), page("accounts/signup/"));
                 });
             }
             (Some(account), _) => {
@@ -446,12 +461,15 @@ impl EditorApp {
                         .as_ref()
                         .map_or(account.username.clone(), |me| me.name.clone());
                     ui.label(format!(
-                        "{} Signed in as {name} (@{})",
+                        "{} {}",
                         icons::USER_CIRCLE,
-                        account.username
+                        tr_args(
+                            "Signed in as {name} (@{username})",
+                            &[("name", &name), ("username", &account.username)],
+                        )
                     ));
                     if ui
-                        .add_enabled(busy.is_none(), egui::Button::new("Sign out").small())
+                        .add_enabled(busy.is_none(), egui::Button::new(tr("Sign out")).small())
                         .clicked()
                     {
                         pick = Some(Pick::SignOut);
@@ -463,16 +481,18 @@ impl EditorApp {
                     } else {
                         summary.used as f32 / summary.quota as f32
                     };
-                    ui.add(egui::ProgressBar::new(share.clamp(0.0, 1.0)).text(format!(
-                        "{} of {} used",
-                        size(summary.used),
-                        size(summary.quota)
+                    ui.add(egui::ProgressBar::new(share.clamp(0.0, 1.0)).text(tr_args(
+                        "{used} of {quota} used",
+                        &[
+                            ("used", &size(summary.used)),
+                            ("quota", &size(summary.quota)),
+                        ],
                     )));
                 }
                 ui.horizontal_wrapped(|ui| {
-                    ui.hyperlink_to("Manage on axcenity.com", page("accounts/cloud/"));
+                    ui.hyperlink_to(tr("Manage on axcenity.com"), page("accounts/cloud/"));
                     if ui
-                        .add_enabled(busy.is_none(), egui::Button::new("Refresh").small())
+                        .add_enabled(busy.is_none(), egui::Button::new(tr("Refresh")).small())
                         .clicked()
                     {
                         pick = Some(Pick::Refresh);
@@ -483,33 +503,34 @@ impl EditorApp {
 
         if account.is_some() {
             ui.add_space(8.0);
-            widgets::section_label(ui, "This project");
+            widgets::section_label(ui, tr("This project"));
             match self.project.as_ref().map(|p| p.folder.clone()) {
-                None => weak(ui, &palette, "Open a project to sync it."),
+                None => weak(ui, &palette, tr("Open a project to sync it.")),
                 Some(folder) => {
                     let linked = state::read(&folder);
                     match &linked {
                         Some(link) => weak(
                             ui,
                             &palette,
-                            &format!(
-                                "Syncs with the cloud project {}. Last synced {}.",
-                                link.name,
-                                ago(link.synced_at)
+                            &tr_args(
+                                "Syncs with the cloud project {name}. Last synced {when}.",
+                                &[("name", &link.name), ("when", &ago(link.synced_at))],
                             ),
                         ),
                         None => weak(
                             ui,
                             &palette,
-                            "Not in the cloud yet. Sync to Axcenity saves the project, then \
+                            tr(
+                                "Not in the cloud yet. Sync to Axcenity saves the project, then \
                              uploads its files (only ones your account doesn't have already).",
+                            ),
                         ),
                     }
                     ui.horizontal_wrapped(|ui| {
                         let words = if linked.is_some() {
-                            "Sync Now"
+                            tr("Sync Now")
                         } else {
-                            "Sync to Axcenity"
+                            tr("Sync to Axcenity")
                         };
                         let button = widgets::button(
                             widgets::Role::Primary,
@@ -524,11 +545,11 @@ impl EditorApp {
                             && ui
                                 .add_enabled(
                                     busy.is_none(),
-                                    egui::Button::new("Stop syncing").small(),
+                                    egui::Button::new(tr("Stop syncing")).small(),
                                 )
-                                .on_hover_text(
+                                .on_hover_text(tr(
                                     "Unlink this folder. The cloud copy stays in your account.",
-                                )
+                                ))
                                 .clicked()
                         {
                             pick = Some(Pick::Unlink(folder.clone()));
@@ -538,9 +559,9 @@ impl EditorApp {
             }
 
             ui.add_space(8.0);
-            widgets::section_label(ui, "Your cloud projects");
+            widgets::section_label(ui, tr("Your cloud projects"));
             if self.cloud.projects.is_empty() {
-                weak(ui, &palette, "None yet.");
+                weak(ui, &palette, tr("None yet."));
             }
             let open_uid = self
                 .project
@@ -556,15 +577,24 @@ impl EditorApp {
                             weak(
                                 ui,
                                 &palette,
-                                &format!("{} files, {}", project.file_count, size(project.size)),
+                                &tr_args(
+                                    "{count} files, {size}",
+                                    &[
+                                        ("count", &project.file_count),
+                                        ("size", &size(project.size)),
+                                    ],
+                                ),
                             );
                             if open_uid.as_deref() == Some(project.uid.as_str()) {
-                                weak(ui, &palette, "(open)");
+                                weak(ui, &palette, tr("(open)"));
                             } else if ui
-                                .add_enabled(busy.is_none(), egui::Button::new("Download…").small())
-                                .on_hover_text(
-                                    "Download into a new folder on this computer and open it.",
+                                .add_enabled(
+                                    busy.is_none(),
+                                    egui::Button::new(tr("Download…")).small(),
                                 )
+                                .on_hover_text(tr(
+                                    "Download into a new folder on this computer and open it.",
+                                ))
                                 .clicked()
                             {
                                 pick = Some(Pick::Download(project.clone()));
@@ -581,10 +611,12 @@ impl EditorApp {
                 Some(p) if p.total > 0 => {
                     ui.add(
                         egui::ProgressBar::new(p.done as f32 / p.total as f32).text(format!(
-                            "{}: {} of {} {}",
-                            p.stage.words(),
-                            size(p.done),
-                            size(p.total),
+                            "{}: {} {}",
+                            stage_words(p.stage),
+                            tr_args(
+                                "{done} of {total}",
+                                &[("done", &size(p.done)), ("total", &size(p.total))],
+                            ),
                             p.file
                         )),
                     );
@@ -592,7 +624,7 @@ impl EditorApp {
                 Some(p) => {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(p.stage.words());
+                        ui.label(stage_words(p.stage));
                     });
                 }
                 None => {
@@ -645,6 +677,17 @@ fn folder_name(name: &str) -> String {
     }
 }
 
+/// What a sync stage is doing, in the editor's language.
+fn stage_words(stage: sync::Stage) -> &'static str {
+    match stage {
+        sync::Stage::Scanning => tr("Looking for changes"),
+        sync::Stage::Hashing => tr("Checking files"),
+        sync::Stage::Downloading => tr("Downloading"),
+        sync::Stage::Uploading => tr("Uploading"),
+        sync::Stage::Saving => tr("Saving to the cloud"),
+    }
+}
+
 fn weak(ui: &mut egui::Ui, palette: &theme::Palette, text: &str) {
     ui.add(egui::Label::new(egui::RichText::new(text).color(palette.text_weak)).wrap());
 }
@@ -652,7 +695,7 @@ fn weak(ui: &mut egui::Ui, palette: &theme::Palette, text: &str) {
 /// "just now", "5 minutes ago", … for seconds since 1970 (0: never).
 fn ago(secs_since_1970: u64) -> String {
     if secs_since_1970 == 0 {
-        return "never".into();
+        return tr("never").to_owned();
     }
     let at = UNIX_EPOCH + Duration::from_secs(secs_since_1970);
     let secs = SystemTime::now()
@@ -660,13 +703,13 @@ fn ago(secs_since_1970: u64) -> String {
         .unwrap_or_default()
         .as_secs();
     match secs {
-        0..60 => "just now".to_owned(),
-        60..120 => "a minute ago".to_owned(),
-        120..3600 => format!("{} minutes ago", secs / 60),
-        3600..7200 => "an hour ago".to_owned(),
-        7200..86400 => format!("{} hours ago", secs / 3600),
-        86400..172800 => "yesterday".to_owned(),
-        _ => format!("{} days ago", secs / 86400),
+        0..60 => tr("just now").to_owned(),
+        60..120 => tr("a minute ago").to_owned(),
+        120..3600 => tr_args("{count} minutes ago", &[("count", &(secs / 60))]),
+        3600..7200 => tr("an hour ago").to_owned(),
+        7200..86400 => tr_args("{count} hours ago", &[("count", &(secs / 3600))]),
+        86400..172800 => tr("yesterday").to_owned(),
+        _ => tr_args("{count} days ago", &[("count", &(secs / 86400))]),
     }
 }
 
