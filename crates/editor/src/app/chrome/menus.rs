@@ -419,8 +419,11 @@ impl EditorApp {
         ui.menu_button(tr("Edit"), |ui| {
             // Nothing can be edited mid-drag, or while the game plays.
             let busy = self.viewport.is_dragging() || self.playing();
-            // "Undo Move Pad", so it's clear what will be undone.
-            let undo_label = self.history.undo_label().map(str::to_string);
+            // "Undo Move Pad", so it's clear what will be undone: a step of
+            // the tab in use (`undo_target.rs`).
+            let steps = self.undo_steps();
+            let undo_busy = self.undo_busy();
+            let undo_label = steps.undo.first().cloned();
             let undo = egui::Button::new(item(
                 ui,
                 icons::ARROW_COUNTER_CLOCKWISE,
@@ -431,12 +434,12 @@ impl EditorApp {
             ))
             .shortcut_text(crate::shortcuts::Action::Undo.menu_text(ui.ctx()));
             if ui
-                .add_enabled(undo_label.is_some() && !busy, undo)
+                .add_enabled(undo_label.is_some() && !undo_busy, undo)
                 .clicked()
             {
                 self.undo();
             }
-            let redo_label = self.history.redo_label().map(str::to_string);
+            let redo_label = steps.redo.first().cloned();
             let redo = egui::Button::new(item(
                 ui,
                 icons::ARROW_CLOCKWISE,
@@ -447,18 +450,18 @@ impl EditorApp {
             ))
             .shortcut_text(crate::shortcuts::Action::Redo.menu_text(ui.ctx()));
             if ui
-                .add_enabled(redo_label.is_some() && !busy, redo)
+                .add_enabled(redo_label.is_some() && !undo_busy, redo)
                 .clicked()
             {
                 self.redo();
             }
-            ui.add_enabled_ui(!busy, |ui| {
+            ui.add_enabled_ui(!undo_busy, |ui| {
                 crate::widgets::menu_button(
                     ui,
                     Some(icons::CLOCK_COUNTER_CLOCKWISE),
                     tr("Undo History"),
                     |ui| {
-                        if let Some(jump) = undo_history(ui, &self.history) {
+                        if let Some(jump) = undo_history(ui, &steps) {
                             self.jump_in_history(jump);
                             ui.close();
                         }
@@ -980,9 +983,11 @@ pub(in crate::app) const HISTORY_ROWS: usize = 25;
 /// Edit ▸ Undo History: the steps that can be redone (dimmed, the furthest
 /// at the top), then the steps that can be undone, newest first. Clicking
 /// a step undoes back to before it, or redoes up to it.
-fn undo_history(ui: &mut egui::Ui, history: &crate::history::History) -> Option<HistoryJump> {
-    let undo = history.undo_labels();
-    let redo = history.redo_labels();
+fn undo_history(
+    ui: &mut egui::Ui,
+    steps: &crate::app::undo_target::UndoSteps,
+) -> Option<HistoryJump> {
+    let (undo, redo) = (&steps.undo, &steps.redo);
     if undo.is_empty() && redo.is_empty() {
         ui.weak(tr("Nothing to undo yet."));
         return None;
@@ -1008,7 +1013,7 @@ fn undo_history(ui: &mut egui::Ui, history: &crate::history::History) -> Option<
             .button(theme::menu_item(
                 ui.ctx(),
                 icons::ARROW_COUNTER_CLOCKWISE,
-                *label,
+                label,
             ))
             .tip(tr("Click to undo this step and every step after it."))
             .clicked()

@@ -348,6 +348,12 @@ The choices of `Enum.SweepJoins`.
 
 Items: `Mitre`, `Round`
 
+## Enum.MechanismMotion
+
+The choices of `Enum.MechanismMotion`.
+
+Items: `Hinge`, `Slide`
+
 ## Enum.GearDirection
 
 The choices of `Enum.GearDirection`.

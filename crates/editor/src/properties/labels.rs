@@ -31,6 +31,9 @@ const COLOR: (&str, &str) = ("Color", tr_key("Color"));
 const MATERIAL_FILE: (&str, &str) = ("MaterialVariant", tr_key("Material file"));
 const POSITION: (&str, &str) = ("Position", tr_key("Position"));
 const ORIENTATION: (&str, &str) = ("Orientation", tr_key("Orientation"));
+/// The sketch items' formulas: one line a setting, worked out from the
+/// parameters (the Sketch panel edits them line by line).
+const FORMULAS: (&str, &str) = ("Formulas", tr_key("Formulas"));
 /// Copies of a sketch solid or hole in a row, a grid or a circle.
 const PATTERN: LabeledSection = (
     tr_key("Pattern"),
@@ -230,7 +233,7 @@ pub const LAYOUTS: &[Layout] = &[
     Layout {
         class: ClassName::Sketch,
         sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
-        advanced: &[],
+        advanced: &[FORMULAS],
     },
     Layout {
         class: ClassName::SketchProfile,
@@ -246,7 +249,7 @@ pub const LAYOUTS: &[Layout] = &[
                 ("Rotation", tr_key("Turn")),
             ],
         )],
-        advanced: &[],
+        advanced: &[FORMULAS],
     },
     Layout {
         class: ClassName::SketchPoint,
@@ -256,11 +259,15 @@ pub const LAYOUTS: &[Layout] = &[
                 ("Position", tr_key("Position")),
                 ("TangentMode", tr_key("Corner")),
                 ("CornerRadius", tr_key("Corner radius")),
+                ("Lock", tr_key("To next point")),
+                ("Length", tr_key("Length to next point")),
+                ("Fixed", tr_key("Fixed in place")),
             ],
         )],
         advanced: &[
             ("InTangent", tr_key("Handle in")),
             ("OutTangent", tr_key("Handle out")),
+            FORMULAS,
         ],
     },
     Layout {
@@ -280,7 +287,7 @@ pub const LAYOUTS: &[Layout] = &[
             ),
             PATTERN,
         ],
-        advanced: &[],
+        advanced: &[FORMULAS],
     },
     Layout {
         class: ClassName::Extrude,
@@ -309,6 +316,7 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[
             ("StartOffset", tr_key("Start offset")),
+            FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),
@@ -331,6 +339,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),
@@ -348,6 +357,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),
@@ -362,6 +372,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),
