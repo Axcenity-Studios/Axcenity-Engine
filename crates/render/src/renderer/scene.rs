@@ -488,6 +488,7 @@ impl ScenePipeline {
             texture_bytes,
             mesh_bytes,
             keep_undrawn: false,
+            texture_needs: Default::default(),
             freed_for_budget: 0,
         };
         pipeline.bind_frame();
@@ -3883,6 +3884,7 @@ impl ScenePipeline {
             self.light_probes.buffer(),
         ];
         let (surface_shaders, broken_shaders) = self.surface_shaders.counts();
+        let (textures_at_need, texture_bytes_unneeded) = self.textures_at_need();
         RenderStats {
             gpu_wait: self.gpu_wait,
             cpu_times: self.cpu_times,
@@ -3972,6 +3974,8 @@ impl ScenePipeline {
             texture_bytes: self.texture_bytes.total(),
             mesh_bytes: self.mesh_bytes.total(),
             texture_bytes_wanted: self.texture_bytes_wanted(),
+            textures_at_need,
+            texture_bytes_unneeded,
             freed_for_budget: self.freed_for_budget,
             target_bytes: targets.total(),
             targets,

@@ -119,6 +119,7 @@ mod terrain_blend;
 pub(crate) mod text;
 mod texture_budget;
 mod texture_jobs;
+mod texture_need;
 mod ui_pass;
 mod undrawn;
 mod uploads;
@@ -370,6 +371,11 @@ pub struct RenderStats {
     /// texture memory budget: more than the budget when a scene's
     /// textures don't fit it ([`RenderStats::memory_warnings`]).
     pub texture_bytes_wanted: u64,
+    /// Surface textures on the GPU without the levels no view can read
+    /// (`texture_need.rs`), and those levels' bytes: what reading textures
+    /// by need saves.
+    pub textures_at_need: u32,
+    pub texture_bytes_unneeded: u64,
     /// How many meshes and textures have been freed to fit the memory
     /// budgets since the renderer was made or its graphics settings last
     /// changed, in a renderer that keeps what stops being drawn
