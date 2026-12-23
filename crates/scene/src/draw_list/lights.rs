@@ -299,7 +299,11 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
     Some(Light {
         position,
         color: [color.r, color.g, color.b],
-        brightness: number("Brightness")? as f32,
+        // Its Brightness, or its Lumens' in physical light units.
+        brightness: axcenity_core::photometry::lamp_brightness(
+            axcenity_core::photometry::LightUnits::of(world),
+            instance,
+        )? as f32,
         range: number("Range")? as f32,
         cone,
         rect,

@@ -2018,6 +2018,17 @@ declare extern type EnumSunModeItems with
 	function GetEnumItems(self): { EnumSunMode }
 end
 
+--- One choice of `Enum.LightUnits`.
+declare extern type EnumLightUnits extends EnumItem with
+end
+
+--- The choices of `Enum.LightUnits`.
+declare extern type EnumLightUnitsItems with
+	Artistic: EnumLightUnits
+	Physical: EnumLightUnits
+	function GetEnumItems(self): { EnumLightUnits }
+end
+
 --- One choice of `Enum.CameraLensMode`.
 declare extern type EnumCameraLensMode extends EnumItem with
 end
@@ -2417,6 +2428,7 @@ declare extern type EnumLibrary with
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
+	LightUnits: EnumLightUnitsItems
 	CameraLensMode: EnumCameraLensModeItems
 	CameraSensorSize: EnumCameraSensorSizeItems
 	CameraExposureMode: EnumCameraExposureModeItems
@@ -2789,6 +2801,10 @@ declare extern type Lighting extends Instance with
 	TimeZone: number
 	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
 	NorthOffset: number
+	--- How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).
+	LightUnits: EnumLightUnits | "Artistic" | "Physical"
+	--- The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.
+	SunIlluminance: number
 	[string]: any
 	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
 	function TransitionToPreset(self, name: string, seconds: number?, clock: string?): ()
@@ -5121,8 +5137,10 @@ declare extern type PointLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
 	Brightness: number
+	--- How much light it gives off in lumens (shining the same every way), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
+	Lumens: number
 	--- How far the light reaches, in units.
 	Range: number
 	--- If true, parts around the light cast shadows on every side of it. Only the few point lights nearest the camera do, as the graphics settings allow.
@@ -5144,8 +5162,10 @@ declare extern type SpotLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
 	Brightness: number
+	--- How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
+	Lumens: number
 	--- How far the light reaches, in units.
 	Range: number
 	--- The full width of the cone, in degrees.
@@ -5171,8 +5191,10 @@ declare extern type RectLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
 	Brightness: number
+	--- How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
+	Lumens: number
 	--- How far the light reaches, in units.
 	Range: number
 	--- How wide the rectangle the light shines from is, in units.

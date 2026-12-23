@@ -80,6 +80,7 @@ mod temporal;
 mod terrain_blend;
 mod terrain_colour;
 mod texture_budget;
+mod texture_levels;
 mod ui;
 mod upscaling;
 mod virtual_geometry;
