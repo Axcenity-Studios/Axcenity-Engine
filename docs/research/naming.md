@@ -11,7 +11,7 @@ Paul asked on 2026-12-01 for every likeness to Roblox Studio to leave the editor
 
 | Now | New |
 |---|---|
-| Ribbon tabs Home, Model, World, UI, Script, Test, Plugins | Create, Shape, World, Interface, Code, Playtest, Add-ons |
+| Ribbon tabs Home, Model, World, UI, Script, Test, Plugins | Create, Shape, World, Interface, Code, Playtest, Add-ons (Shape became Build and Animate was added on 2026-12-23, ease-of-use M3) |
 | Toolbox panel | Depot |
 | studs (the world unit) | units (still 0.35 m each) |
 | Baseplate (the floor in new projects) | Ground |

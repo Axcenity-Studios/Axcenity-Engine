@@ -265,9 +265,9 @@ pub(super) enum Command {
     FillProbes,
     Solid(SolidAction),
     Weld,
-    /// New Sketch (the Shape tab's Sketch group).
+    /// New Sketch (the Build tab's Sketch group).
     NewSketch,
-    /// The Measure tool, on or off (the Shape tab's Measure group).
+    /// The Measure tool, on or off (the Build tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
     Section,
@@ -282,7 +282,10 @@ pub(super) enum Command {
     TreeStudio,
     /// Insert ▸ Nature's species: a tree grown from that species' recipe.
     InsertTree(axcenity_procedural::tree::Preset),
-    /// The Scatter pane (the ribbon's Models group).
+    /// Character Studio on the selected character (the Animate tab's
+    /// Studios group).
+    CharacterStudio,
+    /// The Scatter pane (the ribbon's Terrain group).
     Scatter,
     /// A Floor Plan drawing tool (the ribbon's Architecture group),
     /// inserting a plan first if none is being edited.
@@ -872,7 +875,12 @@ impl EditorApp {
                 Command::TogglePane(pane),
                 &format!("{shown} {} Panel", pane.label()),
                 "View › Panels",
-                &[pane.label()],
+                // The ribbon's button for the Material panel says what it is.
+                &if pane == Pane::Material {
+                    vec![pane.label(), tr("Material Editor")]
+                } else {
+                    vec![pane.label()]
+                },
                 None,
                 Ok(()),
             );
@@ -1451,7 +1459,7 @@ impl EditorApp {
         add(
             Command::TreeStudio,
             tr_key("Tree Studio"),
-            &ribbon(tr_key("Models")),
+            &ribbon(tr_key("Nature")),
             &[
                 "Tree Studio",
                 "Tree Studio…",
@@ -1466,16 +1474,40 @@ impl EditorApp {
             add(
                 Command::InsertTree(species),
                 &tr_args("Insert {what}", &[("what", &tr(species.name()))]),
-                &ribbon(tr_key("Gameplay")),
+                &ribbon(tr_key("Nature")),
                 &[species.name(), "tree"],
                 None,
                 when(!playing, tr_key("Press Stop to edit.")),
             );
         }
+        let character = self.selected.filter(|&id| {
+            crate::character_workspace::game::editable_character(&self.world, id).is_some()
+        });
+        add(
+            Command::CharacterStudio,
+            tr_key("Character Studio"),
+            &ribbon(tr_key("Studios")),
+            &[
+                "Character Studio",
+                "Edit character",
+                "Character creator",
+                "Body",
+                "Clothes",
+            ],
+            None,
+            if playing {
+                Err(tr_key("Press Stop to edit."))
+            } else {
+                when(
+                    character.is_some(),
+                    tr_key("Select a character in the Explorer or the viewport first."),
+                )
+            },
+        );
         add(
             Command::Scatter,
             tr_key("Scatter"),
-            &ribbon(tr_key("Models")),
+            &ribbon(tr_key("Terrain")),
             &["Scatter", "Foliage", "Paint foliage", "Scatter tool"],
             None,
             when(project, tr_key("Open a project first.")),
@@ -1823,6 +1855,12 @@ impl EditorApp {
             Command::TerrainStudio => self.layout.open(Pane::Terrain),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
+            Command::CharacterStudio => {
+                if let Some(id) = self.selected {
+                    // A failure is said in the Output.
+                    let _ = self.edit_in_character_studio(id);
+                }
+            }
             Command::Scatter => self.open_scatter(),
             Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
             Command::AddPlanRoof if !playing => {
