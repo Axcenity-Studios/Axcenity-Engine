@@ -424,7 +424,8 @@ fn a_rooms_paint_and_trims_are_switched_on_in_one_step() {
             .filter(|&&id| app.world.get(id).unwrap().name() == name)
             .count()
     };
-    assert_eq!(count(&app, "Baseboard"), 4);
+    // One baseboard moulding round the room, a coat of paint per wall.
+    assert_eq!(count(&app, "Baseboard"), 1);
     assert_eq!(count(&app, "Paint"), 4);
     assert!(rooms(&app)[0].paint.is_some());
     app.undo();
@@ -485,7 +486,9 @@ fn baking_saves_the_models_trim_sheet_trims_are_drawn_with() {
             _ => None,
         })
         .collect();
-    assert_eq!(meshes.len(), 3, "the door's frame: {meshes:?}");
+    // The door's frame, drawn with the sheet, and its casing swept on
+    // each face.
+    assert_eq!(meshes.len(), 5, "{meshes:?}");
     for (i, mesh) in meshes.iter().enumerate() {
         assert!(mesh.ends_with(&format!("#Piece{}", i + 1)), "{mesh}");
         let file = mesh.split('#').next().unwrap();

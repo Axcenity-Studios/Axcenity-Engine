@@ -13,6 +13,9 @@
 //! (with Y down). `Flip` swaps the two. Doors open into the inside;
 //! ledges stand outside.
 
+use axcenity_mesh_edit::profile::Sweep;
+use glam::{DVec2, DVec3};
+
 use super::*;
 
 /// Units thick: a door leaf.
@@ -442,35 +445,36 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     out.extend(on_wall.block("Frame", (from, to), (head, hole.top), across, &trim));
     let inner = (from + frame, to - frame);
     if door {
-        // Casing on both faces: a leg each side and a head over them.
-        let casing_top = (head + REVEAL + CASING).min(wall.height);
-        let across_grain = across_grain(&trim);
-        for face in [
-            (thickness / 2.0, thickness / 2.0 + CASING_PROUD),
-            (-thickness / 2.0 - CASING_PROUD, -thickness / 2.0),
-        ] {
-            let legs = (hole.sill, head + REVEAL);
-            out.extend(on_wall.block(
-                "Casing",
-                (from - CASING_REACH, from + frame - REVEAL),
-                legs,
-                face,
+        // Casing on both faces: a moulding swept up one side, over the
+        // head and down the other, mitred at the corners.
+        let mut swept = Vec::new();
+        if head + REVEAL + CASING <= wall.height {
+            for (face, out_of) in [(thickness / 2.0, n), (-thickness / 2.0, -n)] {
+                let at = |along: f32, up: f32| {
+                    let p = wall.start + d * along + n * face;
+                    Vec3::new(p.x, up, p.y)
+                };
+                let (left, right) = (from + frame - REVEAL, to - frame + REVEAL);
+                let path = [
+                    at(left, hole.sill),
+                    at(left, head + REVEAL),
+                    at(right, head + REVEAL),
+                    at(right, hole.sill),
+                ];
+                swept.extend(casing(&path, d, out_of, &trim));
+            }
+        }
+        if swept.len() == 2 {
+            out.extend(swept);
+        } else {
+            boxed_casing(
+                &mut out,
+                &on_wall,
+                (from, to, frame),
+                (hole.sill, head),
+                (thickness, wall.height),
                 &trim,
-            ));
-            out.extend(on_wall.block(
-                "Casing",
-                (to - frame + REVEAL, to + CASING_REACH),
-                legs,
-                face,
-                &trim,
-            ));
-            out.extend(on_wall.block(
-                "Casing",
-                (from - CASING_REACH, to + CASING_REACH),
-                (head + REVEAL, casing_top),
-                face,
-                &across_grain,
-            ));
+            );
         }
     }
     match opening.kind {
@@ -895,6 +899,84 @@ impl Leaf {
 
 /// `look` with its texture turned a quarter, so wood's grain runs along a
 /// rail lying across instead of up.
+/// A door casing's profile, across it: X from its inner edge (at the
+/// jamb) out onto the wall, Y out of the wall's face. Thinner at the
+/// jamb, with a rounded back band at its outer edge.
+fn casing_profile() -> Vec<DVec2> {
+    [
+        (0.0, 0.0),
+        (CASING, 0.0),
+        (CASING, CASING_PROUD),
+        (CASING - 0.03, CASING_PROUD + 0.015),
+        (CASING - 0.07, CASING_PROUD),
+        (0.04, CASING_PROUD * 0.6),
+        (0.0, CASING_PROUD * 0.45),
+    ]
+    .into_iter()
+    .map(|(x, y): (f32, f32)| DVec2::new(x as f64, y as f64))
+    .collect()
+}
+
+/// A door's casing on one face of its wall: [`casing_profile`] swept
+/// along `path` (its inner edge, up one jamb, over the head and down the
+/// other), its X away from the door (the wall going `d`) and its Y
+/// `out_of` the face.
+fn casing(path: &[Vec3], d: Vec2, out_of: Vec2, look: &Look) -> Option<Block> {
+    let up = DVec3::new(out_of.x as f64, 0.0, out_of.y as f64);
+    // Walking up the first jamb, the profile's X is to the right: away
+    // from the door if that's back along the wall, else mirrored.
+    let right = DVec3::Y.cross(up);
+    let away = -DVec3::new(d.x as f64, 0.0, d.y as f64);
+    let how = Sweep {
+        up,
+        flip: right.dot(away) < 0.0,
+        ..sweeps::open()
+    };
+    sweeps::swept("Casing", &casing_profile(), path, &how, look)
+}
+
+/// A door's casing as boxes, where it can't be swept (its head would
+/// reach over the wall's top): a leg each side and a head over them, on
+/// both faces.
+fn boxed_casing(
+    out: &mut Vec<Block>,
+    on_wall: &Frame,
+    (from, to, frame): (f32, f32, f32),
+    (sill, head): (f32, f32),
+    (thickness, height): (f32, f32),
+    trim: &Look,
+) {
+    let casing_top = (head + REVEAL + CASING).min(height);
+    let across_grain = across_grain(trim);
+    for face in [
+        (thickness / 2.0, thickness / 2.0 + CASING_PROUD),
+        (-thickness / 2.0 - CASING_PROUD, -thickness / 2.0),
+    ] {
+        let legs = (sill, head + REVEAL);
+        out.extend(on_wall.block(
+            "Casing",
+            (from - CASING_REACH, from + frame - REVEAL),
+            legs,
+            face,
+            trim,
+        ));
+        out.extend(on_wall.block(
+            "Casing",
+            (to - frame + REVEAL, to + CASING_REACH),
+            legs,
+            face,
+            trim,
+        ));
+        out.extend(on_wall.block(
+            "Casing",
+            (from - CASING_REACH, to + CASING_REACH),
+            (head + REVEAL, casing_top),
+            face,
+            &across_grain,
+        ));
+    }
+}
+
 fn across_grain(look: &Look) -> Look {
     let mut look = look.clone();
     if let Look::Part { place, .. } = &mut look {

@@ -108,8 +108,51 @@ fn a_shut_door_fills_its_frame_flush_with_the_inside_face() {
     // A lever each side on a plate and a spindle; three hinges.
     assert_eq!(named(&made, "Handle").len(), 4);
     assert_eq!(named(&made, "Hinge").len(), 3);
-    // Casing round it on both faces: two legs and a head each.
-    assert_eq!(named(&made, "Casing").len(), 6);
+    // Casing round it on both faces: one moulding up a jamb, over the
+    // head and down the other, mitred at the corners.
+    assert_eq!(named(&made, "Casing").len(), 2);
+}
+
+#[test]
+fn a_doors_casing_is_one_moulding_round_it_on_each_face_of_its_wall() {
+    let (world, door) = house_with_door(&[]);
+    let plan =
+        crate::floor_plan::Plan::of(&world, world.get(door).unwrap().parent().unwrap()).unwrap();
+    let layout = crate::floor_plan::Layout::of(&plan);
+    let blocks = crate::floor_plan::opening_blocks(&plan, &layout, &plan.openings[0]);
+    let casings: Vec<_> = blocks.iter().filter(|b| b.name == "Casing").collect();
+    assert_eq!(casings.len(), 2);
+    // The wall runs along x at z 0, 1 thick; the door is 8 to 12 wide and
+    // 7.5 tall. Each casing stands out of its face, round the doorway but
+    // never over it, from the floor to 0.38 over the head.
+    let mut faces = Vec::new();
+    for casing in casings {
+        let crate::building::Look::Swept(swept) = &casing.look else {
+            panic!("a casing is swept: {casing:?}");
+        };
+        let points: Vec<Vec3> = swept
+            .body
+            .positions
+            .iter()
+            .map(|&p| casing.center + Vec3::from(p))
+            .collect();
+        let side = casing.center.z.signum();
+        faces.push(side);
+        for p in &points {
+            assert!(p.z * side >= 0.5 - 1e-3, "{p}");
+            assert!(p.z * side <= 0.5 + 0.08, "{p}");
+            let over_doorway = p.x > 8.0 + 0.1 && p.x < 12.0 - 0.1 && p.y < 7.5 - 0.15;
+            assert!(!over_doorway, "{p}");
+        }
+        let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        let high = points.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        let left = points.iter().map(|p| p.x).fold(f32::MAX, f32::min);
+        assert!(low.abs() < 1e-3, "{low}");
+        assert!((high - (7.5 - 0.12 + 0.03 + 0.35)).abs() < 1e-2, "{high}");
+        assert!((left - (8.0 - 0.26)).abs() < 1e-3, "{left}");
+    }
+    faces.sort_by(f32::total_cmp);
+    assert_eq!(faces, [-1.0, 1.0]);
 }
 
 #[test]

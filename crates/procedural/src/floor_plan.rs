@@ -229,6 +229,9 @@ pub struct Hole {
     pub to: f32,
     pub sill: f32,
     pub top: f32,
+    /// How far its trim (a door's casing) reaches past each side of it
+    /// on the walls' faces: where a baseboard stops.
+    pub trim: f32,
 }
 
 /// One room, on the plan.
@@ -610,11 +613,17 @@ impl Plan {
         let lowest = wall.top_at(from).min(wall.top_at(to));
         let sill = opening.sill.min(lowest - 0.1).max(0.0);
         let top = (sill + opening.height).min(lowest);
+        let trim = if opening.kind == OpeningKind::Door && opening.model.is_none() {
+            openings::CASING_REACH
+        } else {
+            0.0
+        };
         (top - sill > 0.05).then_some(Hole {
             from,
             to,
             sill,
             top,
+            trim,
         })
     }
 
