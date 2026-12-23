@@ -624,6 +624,11 @@ impl Session {
 
     /// Whether the game holds the view (a character controller, or a
     /// CameraType other than Custom), so the fly camera stays put.
+    /// The game's clock (`World::game_clock`), seconds since Play began.
+    pub fn clock(&self) -> f64 {
+        self.sim.world.game_clock()
+    }
+
     /// The Camera Instance the game looks through (a Sequence's cut or the
     /// scripts' viewpoint), whose lens the view is drawn with.
     pub fn looks_through(&self) -> Option<InstanceId> {
@@ -1297,6 +1302,13 @@ impl HostIo for PlayHost<'_> {
             // stepped onto, and their head is the game's camera.
             let standing = session.sim.characters.standing(&session.sim.world);
             wearer.vr.settle(standing, seconds as f32);
+            // The game's loading screen fills the headset's view while it
+            // covers the game (`vr-play` `Vr::set_covered`).
+            let covered = session
+                .loading_gui
+                .as_ref()
+                .is_some_and(|loading| loading.on_top().is_some());
+            wearer.vr.set_covered(covered);
             session.head = wearer.vr.head_camera(standing);
             // What the game's scripts read of the wearer this frame
             // (`XRService`): their head and hands in the world, and a

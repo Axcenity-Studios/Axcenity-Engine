@@ -210,8 +210,44 @@ fn unit_or_zero(v: vec3<f32>) -> vec3<f32> {
 // this frame's time, by the corner's `foliage` data (`corner_foliage`):
 // its shares of the lean and the flutter, and by as much of the wind as
 // reaches it past what shelters it (lighting.wgsl's `wind_open`).
+// Then pushed aside by what stands or moves among its leaves
+// (`touched_plant`).
 fn swayed(world: vec3<f32>, sway: vec4<f32>, foliage: vec4<f32>) -> vec3<f32> {
-    return swayed_by(world, sway, frame.clock, foliage.yz, wind_open(world));
+    return touched_plant(world,
+        swayed_by(world, sway, frame.clock, foliage.yz, wind_open(world)), sway, foliage.yz);
+}
+
+// The farthest something pushing through a plant moves a corner aside, as
+// a share of its height. Must match `TOUCH_REACH` in draw_list.rs, which
+// bounds the plant by it (`Sway::touch_reach`).
+const TOUCH_REACH: f32 = 0.35;
+
+// A swaying plant's corner `moved` (from `rest`, bent by the wind) pushed
+// aside by what's in the plant (lighting.wgsl's `plant_touch_at`): out of
+// its way, by as much as the corner gives (its foliage `weights.x`, or its
+// height up the plant as a share, so a bush's foot and a tree's trunk stay
+// put while twigs and leaves part), at most `TOUCH_REACH` of the plant's
+// height, its top dropping a little so a branch keeps its length. What
+// doesn't lean (strength 0) or hangs isn't pushed.
+fn touched_plant(rest: vec3<f32>, moved: vec3<f32>, sway: vec4<f32>, weights: vec2<f32>)
+    -> vec3<f32> {
+    if frame.plant_touch.x < 0.5 || sway.z <= 0.0 || sway.y <= 0.0 {
+        return moved;
+    }
+    let height = 1.0 / sway.y;
+    let up = clamp((rest.y - sway.x) * sway.y, 0.0, 1.0);
+    let give = select(up, min(weights.x, 1.0), weights.x >= 0.0);
+    if give <= 0.0 {
+        return moved;
+    }
+    let touch = plant_touch_at(rest.xz, rest.y - 0.1, rest.y + 0.25, 0.1 + 0.15 * height);
+    if touch.z <= 0.0 {
+        return moved;
+    }
+    let aside = min(touch.w * give, TOUCH_REACH * height);
+    let level = touch.xy / touch.z * aside;
+    let drop = min(0.5 * aside * aside * sway.y, aside);
+    return moved + vec3<f32>(level.x, -drop, level.y);
 }
 
 // Per draw item. Must match `InstanceRaw` in renderer.rs.
@@ -2095,8 +2131,11 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
         foliage), 1.0);
     let was = previous_corner(index, instance.skin, position);
     let rest_before = (previous * vec4<f32>(was, 1.0)).xyz;
-    let world_before = vec4<f32>(swayed_by(rest_before, instance.sway,
-        motion_view.previous_clock, foliage.yz, wind_open(rest_before)), 1.0);
+    // Pushed aside by this frame's touches both times: a plant held aside
+    // isn't moving.
+    let world_before = vec4<f32>(touched_plant(rest_before, swayed_by(rest_before, instance.sway,
+        motion_view.previous_clock, foliage.yz, wind_open(rest_before)), instance.sway,
+        foliage.yz), 1.0);
     var out: MotionOut;
     // A deciduous leaf's fade comes `MOTION_SHEDS` up (the pass has no
     // material): a fallen one has no motion to give.
