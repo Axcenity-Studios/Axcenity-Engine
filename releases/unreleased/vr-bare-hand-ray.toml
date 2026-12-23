@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: bare hands point and pinch"
+details = "Put the controllers down and each tracked hand gets a ray and a pinch (thumb tip to index tip): the headset's own ray for the hand where its runtime has one, otherwise a steady ray from the shoulder through the hand. A pinch no longer reaches the game as a gamepad trigger, and XRService:GetAimTransform now gives a bare hand's ray. This is the first step of playing with bare hands: pointing at the screen UI and the menu, teleporting, turning and moving by hand come next."
+features = ["player.standalone"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
