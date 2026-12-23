@@ -778,6 +778,29 @@ fn a_dissolves_frames_are_between_its_two_shots() {
     let plain = scratch("dissolve-cut").join("Mix");
     render(&gpu, two_shots(Transition::Cut), &settings(&plain), None);
     let cut = frames(&plain, 10);
+    eprintln!(
+        "PROBE cut4-left {} cut5-right {} cut6-right {} cut9-right {} cut5-cut9 {} shown8-right {}",
+        most_different(&cut[4], left),
+        most_different(&cut[5], right),
+        most_different(&cut[6], right),
+        most_different(&cut[9], right),
+        most_different(&cut[5], &cut[9]),
+        most_different(&shown[8], right)
+    );
+    for warm in [8u32, 48] {
+        let probe = scratch(&format!("dissolve-cut-{warm}")).join("Mix");
+        render(&gpu, two_shots(Transition::Cut), &MovieSettings { warm_up: warm, ..settings(&probe) }, None);
+        let c = frames(&probe, 10);
+        let d = scratch(&format!("dissolve-mix-{warm}")).join("Mix");
+        render(&gpu, sequence.clone(), &MovieSettings { warm_up: warm, ..settings(&d) }, None);
+        let m = frames(&d, 10);
+        eprintln!(
+            "PROBE warm {warm}: cut5-mix9 {} cut5-cut9 {} cut4-mix0 {}",
+            most_different(&c[5], &m[9]),
+            most_different(&c[5], &c[9]),
+            most_different(&c[4], &m[0])
+        );
+    }
     assert!(most_different(&cut[4], left) <= 2);
     assert!(most_different(&cut[5], right) <= 2);
     for folder in [folder, plain] {
