@@ -8051,6 +8051,43 @@ declare extern type Rope extends Instance with
 	[string]: any
 end
 
+--- A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins.
+declare extern type Cloth extends Instance with
+	--- Where its top edge starts. With Attachment1 it's held along the line between them.
+	Attachment0: Instance?
+	--- Where its top edge ends. A Cloth needs both Attachments.
+	Attachment1: Instance?
+	--- When false it isn't simulated or drawn.
+	Enabled: boolean
+	--- How far it hangs below its top edge, in units, from 0.1 to 500. The default is 4.
+	Height: number
+	--- How its top edge is held. "Edge" (the default): all along it, like a curtain, banner, flag or cape. "Corners": only at its two top corners, so it's a little wider than the gap and sags between them, like a sheet on two hooks.
+	Pinned: string
+	--- Its colour.
+	Color: Color
+	--- What it's made of, which sets how it looks (Fabric by default).
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- From 0 (solid, the default) to 1 (invisible).
+	Transparency: number
+	--- How much it weighs in all, in the same mass as parts. The default is 1.
+	Mass: number
+	--- From 0 (stretches like rubber) to 1 (the default: hardly stretches).
+	Stiffness: number
+	--- From 0 (folds like silk) to 1 (stiff canvas that keeps its shape). The default is 0.02.
+	BendStiffness: number
+	--- From 0 to 1: how quickly its swinging and flapping die down. The default is 0.1.
+	Damping: number
+	--- How many points across its top edge it's simulated with, 2 to 48, or 0 (the default) for about two a unit of its width, at most 16. Points down follow from its Height. More is smoother and costs more: 16 across is about 1 ms a step.
+	Resolution: number
+	--- How thick it is where it touches things, in units. The default is 0.05.
+	Thickness: number
+	--- When true (the default) the Workspace's GlobalWind blows it and makes it flap.
+	WindAffected: boolean
+	--- When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.
+	CanCollide: boolean
+	[string]: any
+end
+
 --- Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated.
 declare extern type GearConstraint extends Instance with
 	--- The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.
@@ -9278,6 +9315,7 @@ declare extern type InstanceLibrary with
 		& ((className: "RopeConstraint") -> RopeConstraint)
 		& ((className: "RodConstraint") -> RodConstraint)
 		& ((className: "Rope") -> Rope)
+		& ((className: "Cloth") -> Cloth)
 		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)

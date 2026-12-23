@@ -144,6 +144,7 @@ Instance classes: everything that can be in the tree.
 | [RopeConstraint](classes/RopeConstraint.md) | Keeps its attachments at most Length apart; closer, it's slack. |
 | [RodConstraint](classes/RodConstraint.md) | Keeps its attachments exactly Length apart, letting them turn freely. |
 | [Rope](classes/Rope.md) | A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. |
+| [Cloth](classes/Cloth.md) | A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. |
 | [GearConstraint](classes/GearConstraint.md) | Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). |
 | [LinearVelocity](classes/LinearVelocity.md) | Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. |
 | [AngularVelocity](classes/AngularVelocity.md) | Keeps Attachment0's part spinning at AngularVelocity (radians a second), turning it with at most MaxTorque. |

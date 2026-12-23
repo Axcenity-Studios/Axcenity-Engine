@@ -287,6 +287,7 @@ pub(crate) fn add_instance(
         class if class.is_joint() => items.extend(crate::constraints::draw_items(world, instance)),
         // Its points from physics, or its curve at rest (AP6).
         ClassName::Rope => crate::ropes::draw_items(world, id, instance, assets, meshes, items),
+        ClassName::Cloth => crate::cloths::draw_items(world, id, instance, items),
         _ => {
             if let Some(mut item) = part_draw_item(world, instance, assets, glow) {
                 if let Some(extra) = fixture_glow(world, instance) {

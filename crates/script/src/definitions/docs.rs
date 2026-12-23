@@ -408,6 +408,82 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.",
     ),
     (
+        ClassName::Cloth,
+        "Attachment0",
+        "Where its top edge starts. With Attachment1 it's held along the line between them.",
+    ),
+    (
+        ClassName::Cloth,
+        "Attachment1",
+        "Where its top edge ends. A Cloth needs both Attachments.",
+    ),
+    (
+        ClassName::Cloth,
+        "Enabled",
+        "When false it isn't simulated or drawn.",
+    ),
+    (
+        ClassName::Cloth,
+        "Height",
+        "How far it hangs below its top edge, in units, from 0.1 to 500. The default is 4.",
+    ),
+    (
+        ClassName::Cloth,
+        "Pinned",
+        "How its top edge is held. \"Edge\" (the default): all along it, like a curtain, banner, flag or cape. \"Corners\": only at its two top corners, so it's a little wider than the gap and sags between them, like a sheet on two hooks.",
+    ),
+    (ClassName::Cloth, "Color", "Its colour."),
+    (
+        ClassName::Cloth,
+        "Material",
+        "What it's made of, which sets how it looks (Fabric by default).",
+    ),
+    (
+        ClassName::Cloth,
+        "Transparency",
+        "From 0 (solid, the default) to 1 (invisible).",
+    ),
+    (
+        ClassName::Cloth,
+        "Mass",
+        "How much it weighs in all, in the same mass as parts. The default is 1.",
+    ),
+    (
+        ClassName::Cloth,
+        "Stiffness",
+        "From 0 (stretches like rubber) to 1 (the default: hardly stretches).",
+    ),
+    (
+        ClassName::Cloth,
+        "BendStiffness",
+        "From 0 (folds like silk) to 1 (stiff canvas that keeps its shape). The default is 0.02.",
+    ),
+    (
+        ClassName::Cloth,
+        "Damping",
+        "From 0 to 1: how quickly its swinging and flapping die down. The default is 0.1.",
+    ),
+    (
+        ClassName::Cloth,
+        "Resolution",
+        "How many points across its top edge it's simulated with, 2 to 48, or 0 (the default) for about two a unit of its width, at most 16. Points down follow from its Height. More is smoother and costs more: 16 across is about 1 ms a step.",
+    ),
+    (
+        ClassName::Cloth,
+        "Thickness",
+        "How thick it is where it touches things, in units. The default is 0.05.",
+    ),
+    (
+        ClassName::Cloth,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows it and makes it flap.",
+    ),
+    (
+        ClassName::Cloth,
+        "CanCollide",
+        "When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.",
+    ),
+    (
         ClassName::Rope,
         "LinkMesh",
         "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
@@ -9592,6 +9668,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Rope => {
             "A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. Every device simulates its own, so it looks smooth everywhere; what it pulls is the part owner's. In the editor it's drawn hanging still, as it starts when Play begins. Unlike a RopeConstraint, which only stops its parts getting further apart, it has weight and shape."
+        }
+        ClassName::Cloth => {
+            "A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."
