@@ -1974,6 +1974,17 @@ declare extern type EnumSweepJoinsItems with
 	function GetEnumItems(self): { EnumSweepJoins }
 end
 
+--- One choice of `Enum.MechanismMotion`.
+declare extern type EnumMechanismMotion extends EnumItem with
+end
+
+--- The choices of `Enum.MechanismMotion`.
+declare extern type EnumMechanismMotionItems with
+	Hinge: EnumMechanismMotion
+	Slide: EnumMechanismMotion
+	function GetEnumItems(self): { EnumMechanismMotion }
+end
+
 --- One choice of `Enum.GearDirection`.
 declare extern type EnumGearDirection extends EnumItem with
 end
@@ -2341,6 +2352,7 @@ declare extern type EnumLibrary with
 	ExtrudeOperation: EnumExtrudeOperationItems
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
+	MechanismMotion: EnumMechanismMotionItems
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
@@ -7156,7 +7168,7 @@ end
 --- Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored.
 declare extern type Mechanism extends Instance with
 	--- Hinge turns the parts around the Pivot's X axis, as a door, lid or valve does; Slide moves them along it, as a drawer or a sliding hatch does.
-	Motion: any
+	Motion: EnumMechanismMotion | "Hinge" | "Slide"
 	--- The Attachment it turns around or slides along: on the frame it hangs in, or on its own moving part, such as one at a door's hinge edge with its X axis pointing up. nil: a Hinge turns like a door around the left edge (-X side) of its part (a Model's PrimaryPart), upright, and a Slide moves toward the front (LookVector).
 	Pivot: Instance?
 	--- How far it goes when open: degrees for a Hinge (negative turns the other way), units for a Slide (negative slides back).

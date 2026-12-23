@@ -140,6 +140,7 @@ pub use reference::{Reference, SurfacePoint};
 pub use rig::{ArmBone, Armature, Skin};
 pub use sculpt::{MeshFilter, Sculpt, subdivide, voxel_remesh};
 pub use select::{SelectMode, Selection, edge_loop, face_loop};
+pub use shapes::BLOCK_FACES;
 pub use sidecar::sidecar_path;
 pub use solid::{
     Combined, Solid, combine, combine_parts, combine_parts_with, save_model, save_pieces,

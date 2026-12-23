@@ -339,6 +339,7 @@ impl ScenePipeline {
             // `AXCENITY_NO_WHOLE_SOLIDS` lights them with `fs_main` as
             // before, for comparing the two.
             whole_solids: std::env::var_os("AXCENITY_NO_WHOLE_SOLIDS").is_none(),
+            sectioned: false,
             cut_out_cascades: lighting::cut_out_cascades(),
             cascades_drawn: [None; SHADOW_CASCADES],
             casters_planned: 0,
@@ -972,6 +973,7 @@ impl ScenePipeline {
             self.realtime_gi = None;
         }
         let mut frame_uniform = frame_uniform(list, aspect, &self.graphics);
+        self.sectioned = frame_uniform.section[0] > 0.0;
         // The Path Traced view holds the clock, so the scene stands still
         // while its paths add up (renderer/path_tracer.rs).
         #[cfg(feature = "debug-views")]
@@ -3384,11 +3386,18 @@ impl ScenePipeline {
                 _ if batch.water => water,
                 _ if probe.is_some() => probe?,
                 (false, _, None) if batch.prefilled => &self.prefill_pipelines.lit[side],
-                (false, _, None) if !batch.transparent && !batch.fading && self.whole_solids => {
+                // A section cuts with `discard` (`fs_capped`, which also
+                // fills what it opens), so solids aren't lit without one.
+                (false, _, None)
+                    if !batch.transparent
+                        && !batch.fading
+                        && self.whole_solids
+                        && !self.sectioned =>
+                {
                     &self.prefill_pipelines.whole[side]
                 }
-                (false, _, Some(surface)) => surface.items.of(batch),
-                (false, _, None) => self.item_pipelines.of(batch),
+                (false, _, Some(surface)) => surface.items.of(batch, self.sectioned),
+                (false, _, None) => self.item_pipelines.of(batch, self.sectioned),
                 (true, double_sided, Some(surface)) => surface.prepass(double_sided),
                 (true, false, None) => &self.occlusion.prepass,
                 (true, true, None) => &self.occlusion.double_sided_prepass,
@@ -4824,6 +4833,7 @@ fn scene_pipelines(
         lit_double,
         whole,
         whole_double,
+        capped,
     ] = gpu::in_parallel([
         &|| create_sky_pipeline(device, frame_layout, clouds_layout, samples),
         &|| pipeline(false, false),
@@ -4846,6 +4856,17 @@ fn scene_pipelines(
         &|| prefill("fs_prefilled", true, DepthUse::Filled),
         &|| prefill("fs_prefilled", false, DepthUse::Plain),
         &|| prefill("fs_prefilled", true, DepthUse::Plain),
+        // Drawn from both sides, so the cut shows the back faces inside.
+        &|| {
+            create_pipeline(
+                device,
+                &shader,
+                ("vs_main", "fs_capped"),
+                &layouts,
+                (HDR_FORMAT, samples),
+                (false, true),
+            )
+        },
     ]);
     (
         sky,
@@ -4854,6 +4875,7 @@ fn scene_pipelines(
             transparent,
             double_sided,
             double_sided_transparent,
+            capped,
         },
         outline,
         PrefillPipelines {

@@ -101,7 +101,7 @@ The [plugins](https://github.com/Axcenity-Studios/Axcenity-Engine/tree/main/crat
 | **Escape** | Back to Select |
 | **F5** / **Shift+F5** | Play / Stop |
 | **Ctrl+S** | Save |
-| **Ctrl+Z** / **Ctrl+Y** or **Ctrl+Shift+Z** | Undo / Redo |
+| **Ctrl+Z** / **Ctrl+Y** or **Ctrl+Shift+Z** | Undo / Redo, in the tab you clicked last (a material, a table, a block script, or else the world). **Edit > Undo** says what it will undo. |
 | **Ctrl+D** | Duplicate |
 | **F2** | Rename |
 | **Delete** | Delete (Backspace too on macOS) |

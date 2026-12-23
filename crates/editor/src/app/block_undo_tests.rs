@@ -1,4 +1,5 @@
-//! Undo and the world's keys over a block script's tab (`block_undo.rs`).
+//! Undo in a block script's tab and the world's keys over it
+//! (`block_undo.rs`, `undo_target.rs`).
 
 use axcenity_blocks::{Block, BlockKind, BlockScript};
 
@@ -31,6 +32,14 @@ fn block_script_open(test: &str) -> (EditorApp, String, u64) {
     let block = part(&app, "Block");
     app.select_clicked(Some(block), egui::Modifiers::NONE, None, false);
     (app, path, tab)
+}
+
+/// Puts the script tabs in the dock as the frame does, making `tab` the
+/// tab in use (as clicking it does).
+fn use_script_tab(app: &mut EditorApp, tab: u64) {
+    app.layout
+        .sync_scripts(&app.tabs.ids(), Some(tab), app.tabs.active_id());
+    assert_eq!(app.tab_in_use(), Some(Pane::Script(tab)));
 }
 
 fn stacks(app: &EditorApp, path: &str) -> usize {
@@ -89,9 +98,12 @@ fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
 #[test]
 fn ctrl_z_over_blocks_undoes_the_blocks_not_the_world() {
     let (mut app, path, tab) = block_script_open("block-undo");
-    // A world edit first, which Ctrl+Z over the blocks must leave alone.
+    // A world edit first, made elsewhere (the Explorer), which Ctrl+Z in
+    // the blocks must leave alone.
     let block = part(&app, "Block");
     app.apply(block, crate::properties::Edit::Name("Moved".to_owned()));
+    app.note_world_steps();
+    use_script_tab(&mut app, tab);
     let ctx = theme::test_context();
     let mut time = 0.0;
     let mut run = |app: &mut EditorApp, events| {
@@ -140,7 +152,7 @@ fn ctrl_z_over_blocks_undoes_the_blocks_not_the_world() {
     };
     assert_eq!(document_steps(&app), (1, 0));
 
-    // Ctrl+Z with the mouse over the blocks takes the stack away again,
+    // Ctrl+Z in the blocks' tab takes the stack away again,
     // and the Lua with it; the part keeps its new name.
     run(&mut app, vec![key(egui::Key::Z, egui::Modifiers::COMMAND)]);
     assert_eq!(stacks(&app, &path), 1, "the drop is undone");
@@ -160,9 +172,18 @@ fn ctrl_z_over_blocks_undoes_the_blocks_not_the_world() {
     assert_eq!(stacks(&app, &path), 1);
     assert_eq!(app.world.get(block).unwrap().name(), "Moved");
 
-    // Away from the tab, Ctrl+Z is the world's again.
+    // With the mouse away from the tab too, Ctrl+Z is still the blocks'
+    // while their tab is the one in use.
     run(&mut app, vec![egui::Event::PointerGone]);
     run(&mut app, Vec::new());
+    run(&mut app, vec![key(egui::Key::Z, egui::Modifiers::COMMAND)]);
+    assert_eq!(app.world.get(block).unwrap().name(), "Moved");
+    // Once the Scene is clicked, Ctrl+Z is the world's again.
+    let scene = app.layout.dock.find_tab(&Pane::Scene).unwrap();
+    let _ = app.layout.dock.set_active_tab(scene);
+    app.layout
+        .dock
+        .set_focused_node_and_surface(egui_dock::NodePath::new(scene.surface, scene.node));
     run(&mut app, vec![key(egui::Key::Z, egui::Modifiers::COMMAND)]);
     assert_eq!(app.world.get(block).unwrap().name(), "Block");
     remove_copy(&app);

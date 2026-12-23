@@ -165,6 +165,11 @@ struct Frame {
     // its age in seconds; then x its first crest's height, y its size
     // (water.wgsl's `water_ripples`).
     water_ripples: array<vec4<f32>, 96>,
+    // The section cutting the scene open (`DrawList::section`): x how many
+    // of `section_planes` there are (0: none), then unused.
+    section: vec4<f32>,
+    // Each keeps the points where dot(xyz, point) <= w (`sectioned_out`).
+    section_planes: array<vec4<f32>, 6>,
 }
 
 // The most rings on water drawn at once (`Frame::water_ripples` holds two
@@ -256,6 +261,19 @@ struct Light {
 const LIGHTS_PER_TILE: u32 = 64u;
 
 @group(0) @binding(0) var<uniform> frame: Frame;
+
+// Whether the section (`frame.section`) cuts `point` away: it's past one
+// of its planes. False with no section.
+fn sectioned_out(point: vec3<f32>) -> bool {
+    let count = u32(frame.section.x);
+    for (var i = 0u; i < count; i = i + 1u) {
+        let plane = frame.section_planes[i];
+        if dot(plane.xyz, point) > plane.w {
+            return true;
+        }
+    }
+    return false;
+}
 
 // Box `i` of the frame's dust, for fog.wgsl: read straight from the uniform,
 // so only that box is loaded (see the note at the top of fog.wgsl).

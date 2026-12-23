@@ -11,8 +11,9 @@
 //! in how they behave (`group_mesh::FROM_FIRST`: CanCollide, CastShadow
 //! and the rest) go into separate meshes, so a see-through part that
 //! doesn't collide stays one that doesn't. Parts that aren't anchored or
-//! hold anything (a script, a prompt, a constraint) stay as they are, so a
-//! door that opens in Play keeps working.
+//! hold anything (a script, a prompt, a constraint, a breakable plan's
+//! Fracture) stay as they are, so a door that opens in Play keeps working
+//! and glass that shatters still does.
 //!
 //! The whole of it is one undo step: Bake's own step is dropped and one
 //! step from the world as it was before the bake is recorded instead.
