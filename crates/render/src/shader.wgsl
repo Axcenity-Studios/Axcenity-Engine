@@ -1801,8 +1801,7 @@ fn toon_surface(
         }
     }
 
-    let surrounding = frame.ambient.rgb
-        + surrounding_diffuse(world_position, n, frame.sky_top.w);
+    let surrounding = surrounding_diffuse(world_position, n, frame.sky_top.w);
     let ambient = occlusion * surrounding * color;
     // The rim catches the sun (where it isn't shadowed) and the sky.
     let rim = maps.toon.x * toon_step(1.0 - max(dot(n, v), 0.0), 1.0 - TOON_RIM_WIDTH,

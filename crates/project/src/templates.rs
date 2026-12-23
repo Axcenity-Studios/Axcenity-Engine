@@ -291,6 +291,8 @@ pub(super) const EMPTY_WORLD: &str = r#"{
     "properties": {
       "ToneMapping": "Neutral",
       "AutoExposure": true,
+      "ExposureDarkKeep": 0.5,
+      "ExposureBrightenSpeed": 0.5,
       "SkyImage": "assets/sky/partly-cloudy-sky.hdr",
       "ClockTime": 10.52,
       "GeographicLatitude": -36.77
@@ -334,6 +336,8 @@ pub(super) const GROUND_WORLD: &str = r#"{
     "properties": {
       "ToneMapping": "Neutral",
       "AutoExposure": true,
+      "ExposureDarkKeep": 0.5,
+      "ExposureBrightenSpeed": 0.5,
       "SkyImage": "assets/sky/partly-cloudy-sky.hdr",
       "ClockTime": 10.52,
       "GeographicLatitude": -36.77
