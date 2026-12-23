@@ -645,3 +645,33 @@ fn the_railing_tool_clicks_posts_in_place_and_railings_move_by_their_points() {
     app.undo();
     assert!(app.world.get(railings[1]).unwrap().parent().is_none());
 }
+
+#[test]
+fn the_ribbons_architecture_tools_insert_a_plan_when_none_is_edited() {
+    use super::command_palette::Command;
+    let mut app = EditorApp::new(None);
+    let ctx = crate::theme::test_context();
+    assert_eq!(app.floor_plan_editing(), None);
+    // Stairs with nothing selected: a new plan, edited with Stairs.
+    app.run_command(&ctx, Command::PlanTool(PlanTool::Stairs));
+    let plan = app.floor_plan_editing().expect("a plan was inserted");
+    assert_eq!(app.world.get(plan).unwrap().class(), ClassName::FloorPlan);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Stairs);
+    // Another tool keeps that plan.
+    app.run_command(&ctx, Command::PlanTool(PlanTool::Railing));
+    assert_eq!(app.floor_plan_editing(), Some(plan));
+    assert_eq!(app.viewport.plan.tool, PlanTool::Railing);
+    // Roof adds one over it.
+    app.run_command(&ctx, Command::AddPlanRoof);
+    assert_eq!(children_of(&app, plan, ClassName::PlanRoof).len(), 1);
+    // Every one of them is in the palette, under the ribbon's group.
+    let commands = app.palette_commands(&ctx);
+    for name in ["Wall", "Room", "Door", "Stairs", "Railing", "Roof"] {
+        assert!(
+            commands
+                .iter()
+                .any(|c| c.entry.title == name && c.entry.detail.contains("Architecture")),
+            "{name}"
+        );
+    }
+}

@@ -110,6 +110,21 @@ impl PlanTool {
         }
     }
 
+    /// Its icon, in the Floor Plan panel and on the ribbon.
+    pub fn icon(self) -> &'static str {
+        use crate::theme::icons;
+        match self {
+            PlanTool::Select => icons::CURSOR,
+            PlanTool::Wall => icons::LINE_SEGMENTS,
+            PlanTool::Room => icons::SQUARE,
+            PlanTool::Door => icons::DOOR,
+            PlanTool::Window => icons::FRAME_CORNERS,
+            PlanTool::Opening => icons::DOOR_OPEN,
+            PlanTool::Stairs => icons::LADDER,
+            PlanTool::Railing => icons::COLUMNS,
+        }
+    }
+
     /// The opening it cuts, for Door, Window and Opening.
     pub fn opening(self) -> Option<OpeningKind> {
         match self {

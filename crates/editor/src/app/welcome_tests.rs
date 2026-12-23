@@ -195,7 +195,7 @@ fn the_ribbon_centres_its_groups_when_asked() {
     assert!(left < 40.0, "Left: the groups start at {left}");
     let (left, right) = ends(theme::RibbonAlign::Centered);
     let room_after = WIDTH - right;
-    assert!(left > 200.0, "Centered: the groups start at {left}");
+    assert!(left > 150.0, "Centered: the groups start at {left}");
     assert!(
         (left - room_after).abs() < 30.0,
         "Centered: {left} before the groups, {room_after} after"

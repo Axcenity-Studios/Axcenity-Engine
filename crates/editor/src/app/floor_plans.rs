@@ -28,6 +28,78 @@ impl EditorApp {
         crate::viewport::floor_plan::editing(&self.world, self.selected)
     }
 
+    /// The ribbon's Architecture group: Floor Plan, the plan tools and
+    /// Roof, so building doesn't need the Insert menu. A tool picked with
+    /// no plan being edited inserts one first.
+    pub(in crate::app) fn architecture_ribbon(
+        &mut self,
+        ui: &mut egui::Ui,
+        hue: crate::theme::Hue,
+    ) {
+        use crate::ribbon::{self, RibbonButton};
+        let can = self.project.is_some() && !self.playing();
+        let why = if self.playing() {
+            "Press Stop to edit."
+        } else {
+            "Open a project first."
+        };
+        let editing = self.floor_plan_editing();
+        ribbon::group_tinted(ui, "Architecture", Some(hue), |ui| {
+            let plan =
+                RibbonButton::new(icons::BLUEPRINT, "Floor Plan").selected(editing.is_some());
+            if ui
+                .add_enabled(can, plan)
+                .tip("Insert a floor plan where the view looks, and draw its walls, rooms, doors, windows, stairs, railings and roofs. Select a plan or anything in it to edit it.")
+                .on_disabled_hover_text(why)
+                .clicked()
+            {
+                self.insert_floor_plan();
+            }
+            for tool in [
+                PlanTool::Wall,
+                PlanTool::Room,
+                PlanTool::Door,
+                PlanTool::Window,
+                PlanTool::Stairs,
+                PlanTool::Railing,
+            ] {
+                let button = RibbonButton::new(tool.icon(), tool.label())
+                    .selected(editing.is_some() && self.viewport.plan.tool == tool);
+                if ui
+                    .add_enabled(can, button)
+                    .tip(format!(
+                        "{} With no floor plan selected, a new one is inserted first.",
+                        tool.hint()
+                    ))
+                    .on_disabled_hover_text(why)
+                    .clicked()
+                {
+                    self.pick_plan_tool(tool);
+                }
+            }
+            let roof = RibbonButton::new(icons::HOUSE_LINE, "Roof");
+            if ui
+                .add_enabled(can && editing.is_some(), roof)
+                .tip("Add a gable roof over the floor plan's walls. Change its shape and pitch in the Floor Plan panel.")
+                .on_disabled_hover_text(if can { "Select a floor plan, or anything in one, first." } else { why })
+                .clicked()
+                && let Some(plan) = editing
+            {
+                self.add_plan_roof(plan);
+            }
+        });
+    }
+
+    /// Picks a Floor Plan tool from the ribbon, inserting a plan first if
+    /// none is being edited.
+    pub(super) fn pick_plan_tool(&mut self, tool: PlanTool) {
+        if self.floor_plan_editing().is_none() {
+            self.insert_floor_plan();
+        }
+        self.viewport.plan.stop();
+        self.viewport.plan.tool = tool;
+    }
+
     /// Insert > Floor Plan: an empty plan on what the view looks at, its
     /// floors lifted a step off the ground ([`GROUND_LIFT`]) so the ground
     /// doesn't flicker through them, selected, with the Wall tool picked so
@@ -725,16 +797,7 @@ impl EditorApp {
                             ui.label(theme::with_icon(icons::BLUEPRINT, "Floor Plan"));
                             ui.separator();
                             for tool in PlanTool::ALL {
-                                let icon = match tool {
-                                    PlanTool::Select => icons::CURSOR,
-                                    PlanTool::Wall => icons::LINE_SEGMENTS,
-                                    PlanTool::Room => icons::SQUARE,
-                                    PlanTool::Door => icons::DOOR,
-                                    PlanTool::Window => icons::FRAME_CORNERS,
-                                    PlanTool::Opening => icons::DOOR_OPEN,
-                                    PlanTool::Stairs => icons::LADDER,
-                                    PlanTool::Railing => icons::COLUMNS,
-                                };
+                                let icon = tool.icon();
                                 if ui
                                     .selectable_label(
                                         input.tool == tool,
