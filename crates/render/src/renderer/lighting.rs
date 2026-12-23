@@ -29,6 +29,7 @@ use super::parallel::{
 use super::posing::PENDING;
 use super::skinning::JointRaw;
 use super::terrain::LastArrays;
+use super::terrain_blend::{BlendItem, GroundChunk};
 use super::{
     Batch, CASCADE_SPLIT_BLEND, CLASSIC_CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_LENGTH,
     CONTACT_SHADOW_THICKNESS, FAR_PLANE, FrameUniform, InstanceRaw, LIGHT_SCALE, LIGHTS_PER_TILE,
@@ -1678,6 +1679,10 @@ pub(super) struct DrawPlan {
     /// Which of the frame's draws the camera sees, by the draw's index:
     /// the others are planned only as shadow casters.
     pub(super) in_view: Vec<bool>,
+    /// The items in view that blend into the terrain they stand in, and
+    /// the terrain chunks in view they can blend into
+    /// (renderer/terrain_blend.rs).
+    pub(super) terrain_blends: (Vec<BlendItem>, Vec<GroundChunk>),
 }
 
 /// Puts the `draws` (`list`'s items at their levels of detail, see
@@ -1993,6 +1998,10 @@ struct PlanPart<'a> {
     skins: Vec<SkinUse<'a>>,
     /// The draws the camera sees, by index.
     in_view: Vec<u32>,
+    /// As [`DrawPlan::terrain_blends`], the items' instances counted from
+    /// the share's own start.
+    blends: Vec<BlendItem>,
+    grounds: Vec<GroundChunk>,
 }
 
 /// Plans the draws `ordered` picks, in that order.
@@ -2125,6 +2134,26 @@ fn plan_part<'a>(
             instance_at = Some(index);
             part.instances.push(raw);
             part.in_view.push(at);
+            if let Some(ground) = item
+                .material
+                .terrain
+                .as_ref()
+                .filter(|terrain| !terrain.layers.on_mesh)
+                .and_then(|terrain| terrain.ground.clone())
+            {
+                part.grounds.push(GroundChunk {
+                    terrain: uses.materials[key.material as usize].terrain,
+                    ground,
+                });
+            } else if blends_into_terrain(item, transparent, key.shader.is_some()) {
+                part.blends.push(BlendItem {
+                    instance: index,
+                    mesh,
+                    center: sphere.0,
+                    radius: sphere.1,
+                    height: item.material.terrain_blend,
+                });
+            }
             let water = item.material.water.is_some();
             let outline = !transparent && outline_uniform(&item.material)[3] > 0.0;
             // A solid item of the standard material with no holes, of
@@ -2183,6 +2212,25 @@ fn plan_part<'a>(
     part
 }
 
+/// Whether `item` (`transparent` or not, drawn by a surface shader or
+/// not) is drawn blended into the terrain it stands in: a still, unposed,
+/// solid item of the standard material with a blend height, whose corners
+/// `vs_terrain_blend` places as `vs_main` does. Not water, terrain, or a
+/// mesh drawn by its clusters, whose whole mesh may not be on the GPU.
+fn blends_into_terrain(item: &DrawItem, transparent: bool, shaded: bool) -> bool {
+    let clustered =
+        matches!(&item.shape, crate::Shape::Mesh(source) if source.clusters().is_some());
+    item.material.terrain_blend > 0.0
+        && !transparent
+        && !shaded
+        && item.material.terrain.is_none()
+        && item.material.water.is_none()
+        && item.skin.is_none()
+        && item.sway.is_none()
+        && item.decal_role != DecalRole::Decal
+        && !clustered
+}
+
 /// A caster's own mesh's two simpler copies (`Caster::lods`).
 fn caster_lods(item: &DrawItem) -> [Option<MeshKey>; 2] {
     match &item.shape {
@@ -2226,6 +2274,13 @@ fn join_plan(
         if let Some(seen) = seen.as_deref_mut() {
             seen.append(&mut part.seen);
         }
+        plan.terrain_blends
+            .0
+            .extend(part.blends.into_iter().map(|blend| BlendItem {
+                instance: blend.instance + first_instance,
+                ..blend
+            }));
+        plan.terrain_blends.1.append(&mut part.grounds);
         for (kind, mut batch) in part.batches {
             batch.instances =
                 batch.instances.start + first_instance..batch.instances.end + first_instance;

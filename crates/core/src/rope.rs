@@ -19,13 +19,16 @@ pub const POINTS_PER_UNIT: f32 = 2.0;
 pub const MIN_LENGTH: f32 = 0.1;
 pub const MAX_LENGTH: f32 = 2000.0;
 
-/// Where a simulated Rope's points are, in the world, from one end
+/// Where a simulated Rope's (or Cloth's) points are, in the world, from one end
 /// (`Attachment0`) to the other. `version` changes whenever they move, so
 /// the renderer rewrites its copy only then.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SoftShape {
     pub points: Vec<Vector3>,
     pub version: u64,
+    /// 0 for a Rope. A Cloth's points are a grid this many columns
+    /// across (`cloth::Grid`), as it was built.
+    pub columns: usize,
 }
 
 /// A Rope's properties, read once and kept in range.

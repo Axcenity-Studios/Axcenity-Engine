@@ -1,4 +1,4 @@
-//! Sketches in the editor (sketch modeling): New Sketch (the Shape tab's
+//! Sketches in the editor (sketch modeling): New Sketch (the Build tab's
 //! Sketch group, Insert > Sketch, the command palette), what the Sketch
 //! tools do in the viewport (`viewport::sketch`), the Sketch panel over
 //! the Scene view, and Bake. Each change is one undo step: a sketch
@@ -241,6 +241,13 @@ impl EditorApp {
             SketchAction::Place { origin, turn } => self.place_sketch(origin, turn),
             SketchAction::Pick(id) => self.select_from_viewport(Some(id)),
             SketchAction::AddProfile { sketch, shape } => self.add_sketch_profile(sketch, &shape),
+            SketchAction::DrawOn {
+                into,
+                origin,
+                turn,
+                shape,
+                name,
+            } => self.draw_on_surface(into, (origin, turn), &shape, name),
             SketchAction::MoveProfile { profile, center } => {
                 self.set_sketch_property(profile, "Center", vector2(center));
             }
@@ -348,6 +355,85 @@ impl EditorApp {
         }
         self.place_in_sketch(sketch, items, format!("Draw {name}"));
         self.select_from_viewport(Some(profile));
+    }
+
+    /// `shape` drawn on a surface (the Sketch group's drawing tools, with
+    /// no sketch edited): into the flat sketch `into`, or a new flat sketch
+    /// at `origin` turned by `turn`, as one step. Nothing is made from it:
+    /// the Pull tool pulls it into a solid, or pushes it into a hole.
+    pub(super) fn draw_on_surface(
+        &mut self,
+        into: Option<InstanceId>,
+        (origin, turn): (Vec3, Quat),
+        shape: &Shape,
+        name: Option<&'static str>,
+    ) {
+        let before = self.world.clone();
+        let into = into.filter(|&sketch| {
+            self.world
+                .get(sketch)
+                .is_some_and(|s| s.class() == ClassName::Sketch)
+        });
+        let sketch = match into {
+            Some(sketch) => sketch,
+            None => {
+                let workspace = self.world.workspace();
+                let sketch = self
+                    .world
+                    .create(ClassName::Sketch)
+                    .expect("sketches can be made");
+                let name = tree::unique_name(&self.world, workspace, "Sketch");
+                self.world.set_name(sketch, &name).expect("just made");
+                let orientation = axcenity_procedural::orientation_from_rotation(turn);
+                let at = Vector3::new(
+                    tidy(origin.x.into()),
+                    tidy(origin.y.into()),
+                    tidy(origin.z.into()),
+                );
+                let _ = self
+                    .world
+                    .set_property(sketch, "Position", Value::Vector3(at));
+                let _ = self
+                    .world
+                    .set_property(sketch, "Orientation", Value::Vector3(orientation));
+                let _ = self.world.set_parent(sketch, Some(workspace));
+                sketch
+            }
+        };
+        let (kind, _, _) = profile_properties(shape);
+        let profile = self.new_profile(sketch, shape, name.unwrap_or(kind));
+        let _ = self.world.set_parent(profile, Some(sketch));
+        let shown = self.world.get(profile).map_or("", |p| p.name()).to_owned();
+        self.history
+            .record_world(&mut self.world, format!("Draw {shown}"), before);
+        self.history.seal();
+        self.generate_frame();
+    }
+
+    /// The Sketch group's Line, Rectangle, Circle or Arc: drawing on any
+    /// surface with `tool`, or (picked again) not.
+    pub(super) fn toggle_draw_tool(&mut self, tool: SketchTool) {
+        let input = &mut self.viewport.sketch;
+        let on = input.anywhere && input.tool == tool;
+        input.stop();
+        input.placing = false;
+        if on {
+            input.anywhere = false;
+            return;
+        }
+        input.anywhere = true;
+        input.tool = tool;
+        // One tool that takes the left button at a time.
+        self.pull_tool = None;
+        self.measure_tool = None;
+        self.pick_constraint_tool(None);
+        self.output.info(axcenity_locale::tr(
+            "Draw on any face or the ground: the shape lies flat on the face under the mouse. \
+             Drag it, or click where it starts and again where it ends; type a size and press \
+             Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and \
+             edges, and straight along X or Z. Then use Pull to pull the shape into a solid or \
+             push it into a hole. Esc puts the tool away.",
+        ));
     }
 
     /// A SketchProfile of `shape` (with its points), named from `base`
@@ -794,6 +880,7 @@ impl EditorApp {
                                     SketchTool::Circle => icons::CIRCLE,
                                     SketchTool::Polygon => icons::HEXAGON,
                                     SketchTool::Slot => icons::PILL,
+                                    SketchTool::Arc => icons::RAINBOW,
                                     SketchTool::Hole => icons::CIRCLE_DASHED,
                                 };
                                 if ui

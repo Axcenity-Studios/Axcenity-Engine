@@ -44,6 +44,10 @@ A SurfacePaint can sit in a `PlanWall` as well as a part. Where paint lies is a 
 
 `SurfacePaint:PaintAt(position, radius, layer, strength?)` (a world position; the layer is a PaintLayer or its number, 0 for the own look; it paints the side of the part's (or floor plan wall's) box nearest the point with the box as bounds, hardness 0.5), `Fill(layer, amount?)`, `Clear(layer?)` and `GetPaintAt(position, layer)`. Each writes `Data`, so paint is saved and sent like any property (`script/src/surface_paint.rs`).
 
+## Sample and guide
+
+The `surface-paint` sample (`crates/samples/projects/surface-paint`) has a free-standing wall with brick and moss painted on its plaster, a floor plan house with moss along its front wall's foot and a room's Paint Walls inside, under a Weathering. Its `moss.server.lua` grows the wall's moss a dab a second with `PaintAt`. The paint in `world.json` was made with `PaintMask::dab` (irregular patches of small dabs). Player test: `the_surface_paint_example_grows_moss_along_the_wall` (`player/src/tool_tests.rs`). The Learn page is `documentation/learn/materials-and-textures.md`, "Painting materials onto surfaces".
+
 ## Limits
 
 - A model's surfaces less than a slice (0.5 units) apart that face the same way share paint, and a triangle reads the slice of its middle, so a big triangle crossing slices can show a step where paint ends. Scripts paint a model on its box's nearest side, as a part.

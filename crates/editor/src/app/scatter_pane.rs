@@ -130,6 +130,7 @@ impl EditorApp {
                 self.save_scatter_palette();
             }
             ScatterAction::Delete => self.delete_scatter_palette(),
+            ScatterAction::NewDebris(environment) => self.new_debris_palette(environment),
             ScatterAction::OpenTerrain => self.layout.open(Pane::Terrain),
         }
     }

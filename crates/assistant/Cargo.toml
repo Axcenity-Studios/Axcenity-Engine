@@ -1,0 +1,18 @@
+[package]
+name = "axcenity-assistant"
+description = "The Axcenity editor's built-in AI assistant: connections to model providers (Claude, OpenAI-compatible servers, Gemini, local models), the chat transcript, and the requests that let a model use the editor's MCP tools. Editor-only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+axcenity-mcp.workspace = true
+axcenity-repo.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[lints]
+workspace = true
