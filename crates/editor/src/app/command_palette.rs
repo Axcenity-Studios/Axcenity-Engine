@@ -36,10 +36,11 @@ pub(super) enum Overlay {
     LightProbes,
     Culling,
     Skeletons,
+    Clearances,
 }
 
 impl Overlay {
-    pub(super) const ALL: [Overlay; 14] = [
+    pub(super) const ALL: [Overlay; 15] = [
         Overlay::Colliders,
         Overlay::Raycasts,
         Overlay::Bounds,
@@ -54,6 +55,7 @@ impl Overlay {
         Overlay::LightProbes,
         Overlay::Culling,
         Overlay::Skeletons,
+        Overlay::Clearances,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -72,6 +74,7 @@ impl Overlay {
             Overlay::LightProbes => "Light Probes",
             Overlay::Culling => "Culling",
             Overlay::Skeletons => "Skeletons",
+            Overlay::Clearances => "Clearances",
         }
     }
 
@@ -91,6 +94,7 @@ impl Overlay {
             Overlay::LightProbes => &mut overlays.light_probes,
             Overlay::Culling => &mut overlays.culling,
             Overlay::Skeletons => &mut overlays.skeletons,
+            Overlay::Clearances => &mut overlays.clearances,
         }
     }
 }

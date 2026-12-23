@@ -1450,7 +1450,7 @@ impl EditorApp {
     /// bar's Viewport menu.
     pub(in crate::app) fn overlay_items(&mut self, ui: &mut egui::Ui) {
         let overlays = &mut self.overlays;
-        let items: [(&mut bool, &'static str, &'static str, &'static str); 14] = [
+        let items: [(&mut bool, &'static str, &'static str, &'static str); 15] = [
             (
                 &mut overlays.colliders,
                 icons::CUBE,
@@ -1534,6 +1534,12 @@ impl EditorApp {
                 icons::BONE,
                 "Skeletons",
                 "Draw each rigged MeshPart's bones: where the animation has them during Play and in the Sequencer's preview, at rest while editing. The selected one's are brighter.",
+            ),
+            (
+                &mut overlays.clearances,
+                icons::RULER,
+                "Clearances",
+                "Check floor plans against common building limits: where each door swings and how wide its opening is (32 in), and each straight stair's risers (7¾ in at most), treads (10 in at least) and headroom (6 ft 8 in). Green meets the limit, amber doesn't.",
             ),
         ];
         for (on, icon, label, hint) in items {
