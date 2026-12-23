@@ -45,6 +45,25 @@ const RAIN_MELT_DEGREES: f64 = 2.0;
 /// How much slower wet ground dries while it's freezing.
 const FROZEN_DRYING: f64 = 0.15;
 
+/// Icicles (0 none to 1 long) grow along the eaves where roof snow melts
+/// and the water freezes as it drips: at most this much an hour, in full
+/// sun with frost, while at least [`ICICLE_SNOW`] studs of snow lie in the
+/// open. Out of the sun a house's own warmth still melts a little of the
+/// roof's snow ([`ICICLE_HOUSE_WARMTH`] of the sun's).
+const ICICLE_GROWTH: f64 = 0.03;
+const ICICLE_SNOW: f64 = 0.05;
+const ICICLE_HOUSE_WARMTH: f64 = 0.25;
+/// The water freezes as it drips below this many degrees, all of it by
+/// [`ICICLE_FROST`]; and colder than [`ICICLE_TOO_COLD`] the roof's snow no
+/// longer melts at all (whole from 8 degrees warmer).
+const ICICLE_FREEZES: f64 = 1.0;
+const ICICLE_FROST: f64 = -3.0;
+const ICICLE_TOO_COLD: f64 = -12.0;
+/// How much of the icicles melts an hour for each degree above
+/// [`ICICLE_THAWS`], twice that in full sun.
+const ICICLE_MELT: f64 = 0.02;
+const ICICLE_THAWS: f64 = 0.5;
+
 /// How the ground keeps the weather: the Climate's snow and drying
 /// properties.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,6 +113,8 @@ pub struct Ground {
     pub canopy: f64,
     pub wetness: f64,
     pub leaves: Leaves,
+    /// How long the icicles along the eaves are, 0 (none) to 1.
+    pub icicles: f64,
 }
 
 impl Ground {
@@ -105,6 +126,7 @@ impl Ground {
             canopy: lerp(self.canopy, other.canopy),
             wetness: lerp(self.wetness, other.wetness),
             leaves: self.leaves.mix(&other.leaves, t),
+            icicles: lerp(self.icicles, other.icicles),
         }
     }
 
@@ -234,8 +256,27 @@ impl Ground {
             canopy,
             wetness,
             leaves: self.leaves.stepped(config, &state, wetness, STEP_DAYS),
+            icicles: icicles_after(self.icicles, self.open, state.temperature, sun),
         }
     }
+}
+
+/// How long the icicles are after a step at `temperature` with `sun`
+/// (0 to 1), from `icicles` with `snow` studs lying in the open: they grow
+/// where the roof's snow melts in the sun (or from the house's warmth) and
+/// the water freezes as it drips, slower the longer they are, and melt
+/// once it's above freezing, faster in the sun.
+pub fn icicles_after(icicles: f64, snow: f64, temperature: f64, sun: f64) -> f64 {
+    let melts_roof = model::smoothstep(ICICLE_TOO_COLD, ICICLE_TOO_COLD + 8.0, temperature)
+        * (ICICLE_HOUSE_WARMTH + (1.0 - ICICLE_HOUSE_WARMTH) * sun);
+    let freezes = 1.0 - model::smoothstep(ICICLE_FROST, ICICLE_FREEZES, temperature);
+    let grows = if snow >= ICICLE_SNOW {
+        ICICLE_GROWTH * melts_roof * freezes * (1.0 - icicles).max(0.0).sqrt()
+    } else {
+        0.0
+    };
+    let melts = ICICLE_MELT * (temperature - ICICLE_THAWS).max(0.0) * (1.0 + sun);
+    (icicles + (grows - melts) * STEP_HOURS).clamp(0.0, 1.0)
 }
 
 /// The step the ground's memory is worked out from, bare and dry, to reach

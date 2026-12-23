@@ -9,6 +9,7 @@ use crate::ribbon_tabs::{ActiveTab, BuiltInTab};
 use crate::shortcuts;
 use crate::terrain_studio::TerrainTool;
 use crate::theme::ThemeChoice;
+use axcenity_locale::{tr, tr_args, tr_key};
 
 use super::files::ExportTarget;
 use super::settings;
@@ -35,10 +36,11 @@ pub(super) enum Overlay {
     LightProbes,
     Culling,
     Skeletons,
+    Clearances,
 }
 
 impl Overlay {
-    pub(super) const ALL: [Overlay; 14] = [
+    pub(super) const ALL: [Overlay; 15] = [
         Overlay::Colliders,
         Overlay::Raycasts,
         Overlay::Bounds,
@@ -53,6 +55,7 @@ impl Overlay {
         Overlay::LightProbes,
         Overlay::Culling,
         Overlay::Skeletons,
+        Overlay::Clearances,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -71,6 +74,7 @@ impl Overlay {
             Overlay::LightProbes => "Light Probes",
             Overlay::Culling => "Culling",
             Overlay::Skeletons => "Skeletons",
+            Overlay::Clearances => "Clearances",
         }
     }
 
@@ -90,6 +94,7 @@ impl Overlay {
             Overlay::LightProbes => &mut overlays.light_probes,
             Overlay::Culling => &mut overlays.culling,
             Overlay::Skeletons => &mut overlays.skeletons,
+            Overlay::Clearances => &mut overlays.clearances,
         }
     }
 }
@@ -207,6 +212,8 @@ pub(super) enum Command {
     SavedLayout(String),
     SaveLayout,
     LightCones,
+    /// Viewport > Game UI: the game's Screens while editing (P3.2).
+    GameUi,
     /// Stream While Editing (roadmap R16.3).
     StreamEditing,
     ViewCube,
@@ -248,6 +255,8 @@ pub(super) enum Command {
     ResetPivot,
     /// The ribbon's Physics Drop: drop the selected parts under physics.
     PhysicsDrop,
+    /// The ribbon's Paint Surfaces: the scene paint brush on or off.
+    PaintSurfaces,
     Snap(SnapSwitch),
     CollisionGroups,
     Insert(Insertable),
@@ -256,6 +265,12 @@ pub(super) enum Command {
     FillProbes,
     Solid(SolidAction),
     Weld,
+    /// New Sketch (the Shape tab's Sketch group).
+    NewSketch,
+    /// The Measure tool, on or off (the Shape tab's Measure group).
+    Measure,
+    /// The section view, on or off (the Measure group's Section).
+    Section,
     MakeDrivable,
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
@@ -269,6 +284,11 @@ pub(super) enum Command {
     InsertTree(axcenity_procedural::tree::Preset),
     /// The Scatter pane (the ribbon's Models group).
     Scatter,
+    /// A Floor Plan drawing tool (the ribbon's Architecture group),
+    /// inserting a plan first if none is being edited.
+    PlanTool(crate::viewport::floor_plan::PlanTool),
+    /// A roof over the floor plan being edited.
+    AddPlanRoof,
     TerrainTool(TerrainTool),
     /// A button on a plugin's toolbar.
     PluginButton {
@@ -294,6 +314,10 @@ pub(super) enum Command {
 pub(super) struct CommandEntry {
     pub command: Command,
     pub entry: Entry,
+    /// The title and detail in English, which the synonym table matches
+    /// whatever language the row is shown in.
+    pub title_en: String,
+    pub detail_en: String,
 }
 
 /// What a Quick Open row opens.
@@ -378,9 +402,9 @@ impl EditorApp {
         let playing = self.playing();
         let editing = project && !playing;
         let not_editing = if playing {
-            "Press Stop to edit."
+            tr_key("Press Stop to edit.")
         } else {
-            "Open a project first."
+            tr_key("Open a project first.")
         };
         let mut add = |command: Command,
                        title: &str,
@@ -397,46 +421,59 @@ impl EditorApp {
             // Keys from the shortcut table (design system V16).
             let shortcut = shortcut
                 .or_else(|| shortcuts::for_command(&key).map(|action| action.menu_text(ctx)));
-            let mut entry = Entry::new(key, title, detail);
+            // Shown in the editor's language; the English title stays
+            // searchable as an alias.
+            let shown = tr(title);
+            let detail_en = detail.to_owned();
+            let detail = detail.split(" › ").map(tr).collect::<Vec<_>>().join(" › ");
+            let mut entry = Entry::new(key, shown, detail);
             entry.aliases = aliases.iter().map(|alias| (*alias).to_owned()).collect();
+            if shown != title {
+                entry.aliases.push(title.to_owned());
+            }
             entry.shortcut = shortcut;
             if let Err(why) = enabled {
                 entry.enabled = false;
-                entry.disabled = why.to_owned();
+                entry.disabled = tr(why).to_owned();
             }
-            list.push(CommandEntry { command, entry });
+            list.push(CommandEntry {
+                command,
+                entry,
+                title_en: title.to_owned(),
+                detail_en,
+            });
         };
         let when = |on: bool, why: &'static str| if on { Ok(()) } else { Err(why) };
 
         // File.
         add(
             Command::NewProject,
-            "New Project…",
-            "File",
+            tr_key("New Project…"),
+            tr_key("File"),
             &[],
             None,
             Ok(()),
         );
         add(
             Command::OpenProject,
-            "Open Project…",
-            "File",
+            tr_key("Open Project…"),
+            tr_key("File"),
             &[],
             None,
             Ok(()),
         );
         add(
             Command::Save,
-            "Save",
-            "File",
+            tr_key("Save"),
+            tr_key("File"),
             &[],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::VersionHistory,
-            "Version History…",
-            "File",
+            tr_key("Version History…"),
+            tr_key("File"),
             &[],
             None,
             when(editing, not_editing),
@@ -444,38 +481,38 @@ impl EditorApp {
         let solo = self.team.is_none();
         add(
             Command::ShareTeamCreate,
-            "Start Collaborate Session…",
-            "File",
+            tr_key("Start Collaborate Session…"),
+            tr_key("File"),
             &["collaborate", "multiplayer editing", "invite", "host"],
             None,
             when(
                 editing && solo,
-                "Open a project, stop Play, and leave any session first.",
+                tr_key("Open a project, stop Play, and leave any session first."),
             ),
         );
         add(
             Command::JoinTeamCreate,
-            "Join Collaborate Session…",
-            "File",
+            tr_key("Join Collaborate Session…"),
+            tr_key("File"),
             &["collaborate", "invite link", "join session"],
             None,
             when(
                 editing && solo,
-                "Open a project, stop Play, and leave any session first.",
+                tr_key("Open a project, stop Play, and leave any session first."),
             ),
         );
         add(
             Command::SetUpCollaborate,
-            "Set Up Collaborate…",
-            "File",
+            tr_key("Set Up Collaborate…"),
+            tr_key("File"),
             &["collaborate", "tailscale", "setup", "network"],
             None,
             Ok(()),
         );
         add(
             Command::AxcenityAccount,
-            "Axcenity Account…",
-            "File",
+            tr_key("Axcenity Account…"),
+            tr_key("File"),
             &[
                 "account",
                 "sign in",
@@ -489,55 +526,55 @@ impl EditorApp {
         );
         add(
             Command::SaveCheckpoint,
-            "Save Checkpoint…",
-            "File",
+            tr_key("Save Checkpoint…"),
+            tr_key("File"),
             &["version", "pin", "history"],
             None,
             when(editing, not_editing),
         );
         add(
             Command::BackUpProject,
-            "Back Up Project",
-            "File",
+            tr_key("Back Up Project"),
+            tr_key("File"),
             &["zip", "backup", "archive"],
             None,
             when(editing, not_editing),
         );
         add(
             Command::SaveAsTemplate,
-            "Save as Template…",
-            "File",
+            tr_key("Save as Template…"),
+            tr_key("File"),
             &["template", "starter", "axtemplate", "new project"],
             None,
             when(editing, not_editing),
         );
         add(
             Command::Input,
-            "Input…",
-            "File",
+            tr_key("Input…"),
+            tr_key("File"),
             &[],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::CloseProject,
-            "Close Project",
-            "File",
+            tr_key("Close Project"),
+            tr_key("File"),
             &[],
             None,
             when(editing, not_editing),
         );
         add(
             Command::Import,
-            "Import…",
-            "File",
+            tr_key("Import…"),
+            tr_key("File"),
             &[],
             None,
             when(editing, not_editing),
         );
         add(
             Command::BuildGame(None),
-            "Build Game for This OS",
+            tr_key("Build Game for This OS"),
             "File › Build Game",
             &["For this OS"],
             None,
@@ -562,7 +599,7 @@ impl EditorApp {
             for name in profiles.names() {
                 add(
                     Command::BuildProfile(name.clone()),
-                    &format!("Build Profile: {name}"),
+                    &tr_args("Build Profile: {name}", &[("name", &name)]),
                     "File › Build Game",
                     &[&name],
                     None,
@@ -597,7 +634,7 @@ impl EditorApp {
             for (choice, label) in choices {
                 add(
                     Command::LoadingScreen(choice),
-                    &format!("Loading Screen: {label}"),
+                    &tr_args("Loading Screen: {label}", &[("label", &label)]),
                     "File › Build Game",
                     &[&label],
                     None,
@@ -606,7 +643,7 @@ impl EditorApp {
             }
             add(
                 Command::WaitForScript,
-                "Loading Screen: Wait for a Script",
+                tr_key("Loading Screen: Wait for a Script"),
                 "File › Build Game",
                 &["Wait for a script"],
                 None,
@@ -614,7 +651,7 @@ impl EditorApp {
             );
             add(
                 Command::DeveloperConsole,
-                "Game Console in Built Games",
+                tr_key("Game Console in Built Games"),
                 "File › Build Game",
                 &["Game Console (F9)"],
                 None,
@@ -622,7 +659,7 @@ impl EditorApp {
             );
             add(
                 Command::RayTracedByDefault,
-                "Ray Traced Look by Default in Built Games",
+                tr_key("Ray Traced Look by Default in Built Games"),
                 "File › Build Game",
                 &["Ray Traced Look by Default"],
                 None,
@@ -632,7 +669,7 @@ impl EditorApp {
                 let label = vr_label(vr);
                 add(
                     Command::BuiltGameVr(vr),
-                    &format!("{label} in Built Games"),
+                    &tr_args("{label} in Built Games", &[("label", &label)]),
                     "File › Build Game",
                     &[&label],
                     None,
@@ -642,79 +679,88 @@ impl EditorApp {
         }
         add(
             Command::OpenStylesheet,
-            "Open Stylesheet…",
-            "File",
+            tr_key("Open Stylesheet…"),
+            tr_key("File"),
             &[],
             None,
             when(editing, not_editing),
         );
         add(
             Command::NewStylesheet,
-            "New Stylesheet",
-            "File",
+            tr_key("New Stylesheet"),
+            tr_key("File"),
             &[],
             None,
             when(editing, not_editing),
         );
         add(
             Command::CheckAssets,
-            "Check Assets",
-            "File",
+            tr_key("Check Assets"),
+            tr_key("File"),
             &[],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::OrganizeTexturePacks,
-            "Organize Texture Packs",
-            "Assets",
+            tr_key("Organize Texture Packs"),
+            tr_key("Assets"),
             &["Group texture maps into folders", "Tidy textures"],
             None,
             when(editing, not_editing),
         );
         add(
             Command::SetUpAutocomplete,
-            "Set Up VS Code Autocomplete",
-            "File",
+            tr_key("Set Up VS Code Autocomplete"),
+            tr_key("File"),
             &[],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::Settings,
-            "Settings…",
-            "File",
+            tr_key("Settings…"),
+            tr_key("File"),
             &["Settings"],
             None,
             Ok(()),
         );
-        add(Command::Quit, "Quit", "File", &[], None, Ok(()));
+        add(
+            Command::Quit,
+            tr_key("Quit"),
+            tr_key("File"),
+            &[],
+            None,
+            Ok(()),
+        );
 
         // Edit.
         let busy = self.viewport.is_dragging() || playing;
-        let undo = self
-            .history
-            .undo_label()
-            .map(|label| format!("Undo {label}"));
-        let redo = self
-            .history
-            .redo_label()
-            .map(|label| format!("Redo {label}"));
+        // A step of the tab in use (`undo_target.rs`).
+        let steps = self.undo_steps();
+        let undo = steps.undo.first().map(|label| format!("Undo {label}"));
+        let redo = steps.redo.first().map(|label| format!("Redo {label}"));
         add(
             Command::Undo,
-            undo.as_deref().unwrap_or("Undo"),
-            "Edit",
+            undo.as_deref().unwrap_or(tr_key("Undo")),
+            tr_key("Edit"),
             &["Undo"],
             None,
-            when(undo.is_some() && !busy, "Nothing to undo."),
+            when(
+                undo.is_some() && !self.undo_busy(),
+                tr_key("Nothing to undo."),
+            ),
         );
         add(
             Command::Redo,
-            redo.as_deref().unwrap_or("Redo"),
-            "Edit",
+            redo.as_deref().unwrap_or(tr_key("Redo")),
+            tr_key("Edit"),
             &["Redo"],
             None,
-            when(redo.is_some() && !busy, "Nothing to redo."),
+            when(
+                redo.is_some() && !self.undo_busy(),
+                tr_key("Nothing to redo."),
+            ),
         );
         let selected = self.selected;
         let renamable = selected
@@ -727,69 +773,69 @@ impl EditorApp {
             selected.is_some_and(|id| tree::check_delete(&self.world, id).is_ok()) && !busy;
         add(
             Command::Rename,
-            "Rename",
-            "Edit",
+            tr_key("Rename"),
+            tr_key("Edit"),
             &[],
             None,
-            when(renamable, "Select something to rename."),
+            when(renamable, tr_key("Select something to rename.")),
         );
         add(
             Command::Duplicate,
-            "Duplicate",
-            "Edit",
+            tr_key("Duplicate"),
+            tr_key("Edit"),
             &[],
             None,
-            when(editable, "Select something to duplicate."),
+            when(editable, tr_key("Select something to duplicate.")),
         );
         add(
             Command::Delete,
-            "Delete",
-            "Edit",
+            tr_key("Delete"),
+            tr_key("Edit"),
             &[],
             None,
-            when(deletable, "Select something to delete."),
+            when(deletable, tr_key("Select something to delete.")),
         );
         add(
             Command::Search,
-            "Search Everything…",
-            "Edit",
+            tr_key("Search Everything…"),
+            tr_key("Edit"),
             &["Search", "Find", "Go to"],
             None,
             Ok(()),
         );
         add(
             Command::Palette,
-            "Command Palette",
-            "Edit",
+            tr_key("Command Palette"),
+            tr_key("Edit"),
             &[],
             None,
             Ok(()),
         );
         add(
             Command::QuickOpen,
-            "Quick Open…",
-            "Edit",
+            tr_key("Quick Open…"),
+            tr_key("Edit"),
             &["Go to file"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::FindInScripts,
-            "Find in Scripts…",
-            "Edit",
+            tr_key("Find in Scripts…"),
+            tr_key("Edit"),
             &["Search", "Replace"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::UpdateScripts,
-            "Update Scripts…",
-            "Edit",
+            tr_key("Update Scripts…"),
+            tr_key("Edit"),
             &["Rename", "Old names", "Upgrade"],
             None,
             when(
                 project && !self.playing(),
-                "Open a project, and press Stop first.",
+                tr_key("Open a project, and press Stop first."),
             ),
         );
 
@@ -801,8 +847,8 @@ impl EditorApp {
             };
             add(
                 Command::Theme(choice),
-                &format!("Theme: {label}"),
-                "Settings",
+                &tr_args("Theme: {label}", &[("label", &label)]),
+                tr_key("Settings"),
                 &[label],
                 None,
                 Ok(()),
@@ -810,8 +856,8 @@ impl EditorApp {
         }
         add(
             Command::Appearance,
-            "Appearance…",
-            "Settings",
+            tr_key("Appearance…"),
+            tr_key("Settings"),
             &[],
             None,
             Ok(()),
@@ -833,7 +879,7 @@ impl EditorApp {
         }
         add(
             Command::ShowScene,
-            "Show Scene",
+            tr_key("Show Scene"),
             "View › Panels",
             &["Scene View"],
             None,
@@ -841,7 +887,7 @@ impl EditorApp {
         );
         add(
             Command::ResetLayout,
-            "Reset Layout",
+            tr_key("Reset Layout"),
             "View › Panels",
             &[],
             None,
@@ -850,7 +896,7 @@ impl EditorApp {
         for preset in crate::layout::Preset::ALL {
             add(
                 Command::LayoutPreset(preset),
-                &format!("Layout: {}", preset.label()),
+                &tr_args("Layout: {layout}", &[("layout", &tr(preset.label()))]),
                 "View › Layout",
                 &[preset.label(), "Workspace"],
                 None,
@@ -860,7 +906,7 @@ impl EditorApp {
         for (name, _) in &self.saved_layouts.0 {
             add(
                 Command::SavedLayout(name.clone()),
-                &format!("Layout: {name}"),
+                &tr_args("Layout: {name}", &[("name", &name)]),
                 "View › Layout",
                 &[name.as_str()],
                 None,
@@ -869,7 +915,7 @@ impl EditorApp {
         }
         add(
             Command::SaveLayout,
-            "Save Current Layout…",
+            tr_key("Save Current Layout…"),
             "View › Layout",
             &["Workspace"],
             None,
@@ -878,32 +924,40 @@ impl EditorApp {
         // The Viewport menu is about the open scene: off with no project.
         add(
             Command::LightCones,
-            "Light Cones",
-            "Viewport",
+            tr_key("Light Cones"),
+            tr_key("Viewport"),
             &[],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::GameUi,
+            tr_key("Game UI"),
+            tr_key("Viewport"),
+            &["HUD", "Screens", "Show UI", "Hide UI", "Development GUI"],
+            None,
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::StreamEditing,
-            "Stream While Editing",
-            "Viewport",
+            tr_key("Stream While Editing"),
+            tr_key("Viewport"),
             &["Streaming", "Large worlds", "Editor performance"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::ViewCube,
-            "View Cube",
-            "Viewport",
+            tr_key("View Cube"),
+            tr_key("Viewport"),
             &[],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::WindDial,
-            "Wind Dial",
-            "Viewport",
+            tr_key("Wind Dial"),
+            tr_key("Viewport"),
             &[
                 "Wind",
                 "GlobalWind",
@@ -912,73 +966,73 @@ impl EditorApp {
                 "Wind sock",
             ],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::ViewportBar,
-            "Viewport Bar",
-            "Viewport",
+            tr_key("Viewport Bar"),
+            tr_key("Viewport"),
             &["Camera speed", "FPS", "Draw calls", "Wireframe", "Shaded"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::RayBadge,
-            "Ray Tracing Badge",
-            "Viewport",
+            tr_key("Ray Tracing Badge"),
+            tr_key("Viewport"),
             &["RTX", "Hide ray tracing badge"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::Grid,
-            "Grid",
-            "Viewport",
+            tr_key("Grid"),
+            tr_key("Viewport"),
             &[],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::MovementGuide,
-            "Movement Guide",
-            "Viewport",
+            tr_key("Movement Guide"),
+            tr_key("Viewport"),
             &["Move overlay", "Distance", "Snap guide"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::ViewportSettings,
-            "Viewport Settings…",
-            "Viewport",
+            tr_key("Viewport Settings…"),
+            tr_key("Viewport"),
             &[],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         for mode in ViewMode::all() {
             add(
                 Command::ViewMode(mode),
-                &format!("View Mode: {}", mode.label()),
+                &tr_args("View Mode: {mode}", &[("mode", &tr(mode.label()))]),
                 "Viewport › View Mode",
                 &[mode.label()],
                 None,
-                when(project, "Open a project first."),
+                when(project, tr_key("Open a project first.")),
             );
         }
         for overlay in Overlay::ALL {
             add(
                 Command::Overlay(overlay),
-                &format!("Overlay: {}", overlay.label()),
+                &tr_args("Overlay: {overlay}", &[("overlay", &tr(overlay.label()))]),
                 "Viewport › Overlays",
                 &[overlay.label()],
                 None,
-                when(project, "Open a project first."),
+                when(project, tr_key("Open a project first.")),
             );
         }
         // The + after the ribbon's tabs is named by its tooltip.
         add(
             Command::NewRibbonTab,
-            "New Ribbon Tab…",
-            "View",
+            tr_key("New Ribbon Tab…"),
+            tr_key("View"),
             &["Make your own tab from any of the ribbon's groups."],
             None,
             Ok(()),
@@ -986,8 +1040,8 @@ impl EditorApp {
         for tab in BuiltInTab::ALL {
             add(
                 Command::RibbonTab(tab),
-                &format!("Ribbon Tab: {}", tab.label()),
-                "View",
+                &tr_args("Ribbon Tab: {tab}", &[("tab", &tr(tab.label()))]),
+                tr_key("View"),
                 &[tab.label()],
                 None,
                 Ok(()),
@@ -997,87 +1051,97 @@ impl EditorApp {
         // Help, and Debug in debug builds.
         add(
             Command::Learn,
-            "Learn",
-            "Help",
+            tr_key("Learn"),
+            tr_key("Help"),
             &[],
             None,
             when(
                 project,
-                "Learn is on the start screen until a project is open.",
+                tr_key("Learn is on the start screen until a project is open."),
             ),
         );
         add(
             Command::CheckForUpdates,
-            "Check for Updates…",
-            "Help",
+            tr_key("Check for Updates…"),
+            tr_key("Help"),
             &["Update", "New version"],
             None,
             Ok(()),
         );
-        add(Command::About, "About Axcenity", "Help", &[], None, Ok(()));
+        add(
+            Command::About,
+            tr_key("About Axcenity"),
+            tr_key("Help"),
+            &[],
+            None,
+            Ok(()),
+        );
         add(
             Command::GraphicsBenchmark,
-            "Graphics Benchmark…",
-            "Debug",
+            tr_key("Graphics Benchmark…"),
+            tr_key("Debug"),
             &["Benchmark", "Graphics settings", "Performance", "GPU"],
             None,
             Ok(()),
         );
         add(
             Command::RenderMovie,
-            "Render Movie…",
-            "Sequencer",
+            tr_key("Render Movie…"),
+            tr_key("Sequencer"),
             &["Movie", "Video", "Film", "MP4", "Export video", "Cutscene"],
             None,
             when(
                 self.sequencer.doc.is_some(),
-                "Open a sequence in the Sequencer tab first.",
+                tr_key("Open a sequence in the Sequencer tab first."),
             ),
         );
         add(
             Command::AnimatorInspector,
-            "Animator Inspector…",
-            "Debug",
+            tr_key("Animator Inspector…"),
+            tr_key("Debug"),
             &["Animation", "State machine", "Debug animation", "Bones"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         if cfg!(debug_assertions) {
             add(
                 Command::PanicDuringPlay,
-                "Panic during Play",
-                "Debug",
+                tr_key("Panic during Play"),
+                tr_key("Debug"),
                 &[],
                 None,
-                when(playing, "Press Play first."),
+                when(playing, tr_key("Press Play first.")),
             );
         }
 
         // The ribbon.
         let ribbon = |group: &str| format!("Ribbon › {group}");
         let (play, play_alias) = if self.paused() {
-            ("Continue", "Continue")
+            (tr_key("Continue"), "Continue")
         } else {
-            ("Play", "Play")
+            (tr_key("Play"), "Play")
         };
         add(
             Command::Play,
             play,
-            &ribbon("Game"),
+            &ribbon(tr_key("Game")),
             &[play_alias],
             None,
             when(
                 (!playing || self.paused()) && project,
-                "Open a project, and press Stop.",
+                tr_key("Open a project, and press Stop."),
             ),
         );
         add(
             Command::Run,
-            "Run",
-            &ribbon("Game"),
+            tr_key("Run"),
+            &ribbon(tr_key("Game")),
             &["Run without a player", "Simulate"],
             None,
-            when(!playing && project, "Open a project, and press Stop."),
+            when(
+                !playing && project,
+                tr_key("Open a project, and press Stop."),
+            ),
         );
         for mode in crate::play::window::PlayWindow::ALL {
             let title = match mode {
@@ -1092,7 +1156,7 @@ impl EditorApp {
             add(
                 Command::PlayIn(mode),
                 title,
-                &ribbon("Game"),
+                &ribbon(tr_key("Game")),
                 &[
                     mode.label(),
                     mode.short_label(),
@@ -1103,28 +1167,28 @@ impl EditorApp {
                 if mode.offered() {
                     when(
                         project && !(playing && self.running()),
-                        "Open a project, and stop Run.",
+                        tr_key("Open a project, and stop Run."),
                     )
                 } else {
                     when(
                         false,
-                        "VR headsets are played on Windows and Linux for now.",
+                        tr_key("VR headsets are played on Windows and Linux for now."),
                     )
                 },
             );
         }
         add(
             Command::Stop,
-            "Stop",
-            &ribbon("Game"),
+            tr_key("Stop"),
+            &ribbon(tr_key("Game")),
             &[],
             None,
-            when(playing, "The game isn't playing."),
+            when(playing, tr_key("The game isn't playing.")),
         );
         add(
             Command::PauseOnErrors,
-            "Pause on errors",
-            &ribbon("Clients"),
+            tr_key("Pause on errors"),
+            &ribbon(tr_key("Clients")),
             &["Break on errors", "Debugger"],
             None,
             Ok(()),
@@ -1138,7 +1202,7 @@ impl EditorApp {
             let key = tool.key().map(|key| key.name().to_owned());
             add(
                 Command::Tool(tool),
-                &format!("{} Tool", tool.label()),
+                &tr_args("{tool} Tool", &[("tool", &tr(tool.label()))]),
                 &ribbon(group),
                 &[tool.label()],
                 key,
@@ -1147,31 +1211,52 @@ impl EditorApp {
         }
         add(
             Command::PhysicsDrop,
-            "Physics Drop",
-            &ribbon("Build"),
+            tr_key("Physics Drop"),
+            &ribbon(tr_key("Build")),
             &["Simulate Physics", "Drop", "Scatter with Physics", "Settle"],
             None,
             when(
                 self.can_physics_drop(),
                 if playing {
-                    "Press Stop to edit."
+                    tr_key("Press Stop to edit.")
                 } else {
-                    "Select parts or a Model first."
+                    tr_key("Select parts or a Model first.")
+                },
+            ),
+        );
+        add(
+            Command::PaintSurfaces,
+            tr_key("Paint Surfaces"),
+            &ribbon(tr_key("Build")),
+            &[
+                "Surface Paint",
+                "Vertex Paint",
+                "Texture Paint",
+                "Blend Materials",
+                "Paint Layers",
+            ],
+            None,
+            when(
+                !playing && !self.surface_brush_parts().is_empty(),
+                if playing {
+                    tr_key("Press Stop to edit.")
+                } else {
+                    tr_key("Select a part to paint first.")
                 },
             ),
         );
         add(
             Command::EditPivot,
-            "Edit Pivot",
-            &ribbon("Tools"),
+            tr_key("Edit Pivot"),
+            &ribbon(tr_key("Tools")),
             &["Pivot", "Pivot Point", "Pivot Tool"],
             None,
-            when(!playing, "Press Stop to edit."),
+            when(!playing, tr_key("Press Stop to edit.")),
         );
         add(
             Command::ResetPivot,
-            "Reset Pivot",
-            &ribbon("Tools"),
+            tr_key("Reset Pivot"),
+            &ribbon(tr_key("Tools")),
             &["Center Pivot"],
             None,
             when(
@@ -1179,17 +1264,17 @@ impl EditorApp {
                     && crate::viewport::pivot_target(&self.world, &self.selection, self.selected)
                         .is_some(),
                 if playing {
-                    "Press Stop to edit."
+                    tr_key("Press Stop to edit.")
                 } else {
-                    "Select a Part or Model first."
+                    tr_key("Select a Part or Model first.")
                 },
             ),
         );
         for switch in SnapSwitch::ALL {
             add(
                 Command::Snap(switch),
-                &format!("Snap: {}", switch.label()),
-                &ribbon("Snapping"),
+                &tr_args("Snap: {switch}", &[("switch", &tr(switch.label()))]),
+                &ribbon(tr_key("Snapping")),
                 &[switch.label()],
                 None,
                 Ok(()),
@@ -1197,8 +1282,8 @@ impl EditorApp {
         }
         add(
             Command::CollisionGroups,
-            "Collision Groups…",
-            &ribbon("Snapping"),
+            tr_key("Collision Groups…"),
+            &ribbon(tr_key("Snapping")),
             &[],
             None,
             Ok(()),
@@ -1213,69 +1298,114 @@ impl EditorApp {
                 }
                 add(
                     Command::Insert(what),
-                    &format!("Insert {}", what.label()),
+                    &tr_args("Insert {what}", &[("what", &tr(what.label()))]),
                     &ribbon(group),
                     &aliases,
                     None,
-                    when(!playing, "Press Stop to edit."),
+                    when(!playing, tr_key("Press Stop to edit.")),
                 );
             }
         }
         add(
             Command::BakeProbes,
-            "Bake Probes",
-            &ribbon("Lights & Sky"),
+            tr_key("Bake Probes"),
+            &ribbon(tr_key("Lights & Sky")),
             &[],
             None,
-            when(!playing, "Press Stop to edit."),
+            when(!playing, tr_key("Press Stop to edit.")),
         );
         add(
             Command::FillProbes,
-            "Fill with Probes",
-            &ribbon("Lights & Sky"),
+            tr_key("Fill with Probes"),
+            &ribbon(tr_key("Lights & Sky")),
             &["light probe volume", "global illumination"],
             None,
-            when(!playing, "Press Stop to edit."),
+            when(!playing, tr_key("Press Stop to edit.")),
         );
         let parts = self.solid_parts();
         for action in SolidAction::ALL {
             add(
                 Command::Solid(action),
                 action.label(),
-                &ribbon("Combine"),
+                &ribbon(tr_key("Combine")),
                 &[],
                 None,
                 when(
                     !playing && action.usable(&self.world, &parts),
                     if playing {
-                        "Press Stop to edit."
+                        tr_key("Press Stop to edit.")
                     } else {
                         action.needs()
                     },
                 ),
             );
         }
+        add(
+            Command::NewSketch,
+            tr_key("New Sketch"),
+            &ribbon(tr_key("Sketch")),
+            &["extrude", "bezier", "profile", "hole", "cad"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
+            Command::Measure,
+            tr_key("Measure"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "distance",
+                "length",
+                "area",
+                "volume",
+                "ruler",
+                "tape",
+                "dimension",
+                "slope",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
+            Command::Section,
+            tr_key("Section"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "cut",
+                "cutaway",
+                "plan view",
+                "clip",
+                "slice",
+                "inside",
+                "x-ray",
+                "section box",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
         let can_weld = !crate::constraints::weld_pairs(&self.world, &self.tool_parts()).is_empty();
         add(
             Command::Weld,
-            "Weld",
-            &ribbon("Constraints"),
+            tr_key("Weld"),
+            &ribbon(tr_key("Constraints")),
             &[],
             None,
-            when(!playing && can_weld, "Select two or more parts to weld."),
+            when(
+                !playing && can_weld,
+                tr_key("Select two or more parts to weld."),
+            ),
         );
         let can_drive = self
             .selected
             .is_some_and(|id| crate::explorer::can_make_drivable(&self.world, id));
         add(
             Command::MakeDrivable,
-            "Make Selected Model Drivable",
-            &ribbon("Vehicle"),
+            tr_key("Make Selected Model Drivable"),
+            &ribbon(tr_key("Vehicle")),
             &["vehicle", "car", "truck", "drivable", "wheels"],
             None,
             when(
                 !playing && can_drive,
-                "Select a car or truck Model (without a VehicleSeat) to make it drivable.",
+                tr_key("Select a car or truck Model (without a VehicleSeat) to make it drivable."),
             ),
         );
         for &class in crate::constraints::JOINTS
@@ -1284,44 +1414,44 @@ impl EditorApp {
         {
             add(
                 Command::Constraint(Some(class)),
-                &format!("Constraint Tool: {class}"),
-                &ribbon("Constraints"),
+                &tr_args("Constraint Tool: {class}", &[("class", &class)]),
+                &ribbon(tr_key("Constraints")),
                 &[class.as_str()],
                 None,
-                when(!playing, "Press Stop to edit."),
+                when(!playing, tr_key("Press Stop to edit.")),
             );
         }
         add(
             Command::Constraint(None),
-            "Stop the Constraint Tool",
-            &ribbon("Constraints"),
+            tr_key("Stop the Constraint Tool"),
+            &ribbon(tr_key("Constraints")),
             &["Stop"],
             None,
             when(
                 self.constraint_tool.is_some(),
-                "The Constraint tool isn't on.",
+                tr_key("The Constraint tool isn't on."),
             ),
         );
         add(
             Command::Import,
-            "Import…",
-            &ribbon("Models"),
+            tr_key("Import…"),
+            &ribbon(tr_key("Models")),
             &[],
             None,
             when(editing, not_editing),
         );
         add(
             Command::ModelStudio,
-            "Model Studio",
-            &ribbon("Models"),
+            tr_key("Model Studio"),
+            &ribbon(tr_key("Models")),
             &["Model Studio"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::TreeStudio,
-            "Tree Studio",
-            &ribbon("Models"),
+            tr_key("Tree Studio"),
+            &ribbon(tr_key("Models")),
             &[
                 "Tree Studio",
                 "Tree Studio…",
@@ -1330,47 +1460,77 @@ impl EditorApp {
                 "species",
             ],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         for species in axcenity_procedural::tree::Preset::ALL {
             add(
                 Command::InsertTree(species),
-                &format!("Insert {}", species.name()),
-                &ribbon("Gameplay"),
+                &tr_args("Insert {what}", &[("what", &tr(species.name()))]),
+                &ribbon(tr_key("Gameplay")),
                 &[species.name(), "tree"],
                 None,
-                when(!playing, "Press Stop to edit."),
+                when(!playing, tr_key("Press Stop to edit.")),
             );
         }
         add(
             Command::Scatter,
-            "Scatter",
-            &ribbon("Models"),
+            tr_key("Scatter"),
+            &ribbon(tr_key("Models")),
             &["Scatter", "Foliage", "Paint foliage", "Scatter tool"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
+        );
+        for tool in [
+            crate::viewport::floor_plan::PlanTool::Wall,
+            crate::viewport::floor_plan::PlanTool::Room,
+            crate::viewport::floor_plan::PlanTool::Door,
+            crate::viewport::floor_plan::PlanTool::Window,
+            crate::viewport::floor_plan::PlanTool::Stairs,
+            crate::viewport::floor_plan::PlanTool::Ramp,
+            crate::viewport::floor_plan::PlanTool::Railing,
+        ] {
+            let label = tool.label();
+            add(
+                Command::PlanTool(tool),
+                label,
+                &ribbon("Architecture"),
+                &[label, "Floor plan", "Architecture", "Building"],
+                None,
+                when(editing, tr_key("Open a project, and press Stop to edit.")),
+            );
+        }
+        add(
+            Command::AddPlanRoof,
+            "Roof",
+            &ribbon("Architecture"),
+            &["Add Roof", "Floor plan roof", "Architecture"],
+            None,
+            when(
+                self.floor_plan_editing().is_some(),
+                "Select a floor plan, or anything in one, first.",
+            ),
         );
         add(
             Command::InsertControls,
-            "Insert Controls Menu",
-            &ribbon("UI"),
+            tr_key("Insert Controls Menu"),
+            &ribbon(tr_key("UI")),
             &["Controls"],
             None,
-            when(editing, "Open a project, and press Stop to edit."),
+            when(editing, tr_key("Open a project, and press Stop to edit.")),
         );
         add(
             Command::InsertGameMenu,
-            "Insert Game Menu",
-            &ribbon("UI"),
+            tr_key("Insert Game Menu"),
+            &ribbon(tr_key("UI")),
             &["Game Menu", "pause", "settings", "escape"],
             None,
-            when(editing, "Open a project, and press Stop to edit."),
+            when(editing, tr_key("Open a project, and press Stop to edit.")),
         );
         for class in explorer::SCRIPT_CLASSES {
             add(
                 Command::InsertScript(class),
-                &format!("Insert {class}"),
-                &ribbon("Scripts"),
+                &tr_args("Insert {what}", &[("what", &class)]),
+                &ribbon(tr_key("Scripts")),
                 &[class.as_str()],
                 None,
                 when(editing, not_editing),
@@ -1378,11 +1538,11 @@ impl EditorApp {
         }
         add(
             Command::TerrainStudio,
-            "Terrain Studio",
-            &ribbon("Terrain"),
+            tr_key("Terrain Studio"),
+            &ribbon(tr_key("Terrain")),
             &["Terrain"],
             None,
-            when(project, "Open a project first."),
+            when(project, tr_key("Open a project first.")),
         );
         for tool in [
             TerrainTool::Raise,
@@ -1393,8 +1553,8 @@ impl EditorApp {
         ] {
             add(
                 Command::TerrainTool(tool),
-                &format!("Terrain Brush: {}", tool.label()),
-                &ribbon("Terrain"),
+                &tr_args("Terrain Brush: {brush}", &[("brush", &tr(tool.label()))]),
+                &ribbon(tr_key("Terrain")),
                 &[tool.label()],
                 None,
                 when(editing, not_editing),
@@ -1419,7 +1579,7 @@ impl EditorApp {
                         None,
                         when(
                             button.enabled && !playing,
-                            "Plugins only run while editing.",
+                            tr_key("Plugins only run while editing."),
                         ),
                     );
                 }
@@ -1447,7 +1607,7 @@ impl EditorApp {
                 &format!("Plugin › {name}"),
                 &[action.key.as_str()],
                 shortcut,
-                when(!playing, "Plugins only run while editing."),
+                when(!playing, tr_key("Plugins only run while editing.")),
             );
         }
         list
@@ -1559,6 +1719,7 @@ impl EditorApp {
             Command::SavedLayout(name) => self.use_saved_layout(&name),
             Command::SaveLayout => self.layout_name = Some(Default::default()),
             Command::LightCones => self.light_cones = !self.light_cones,
+            Command::GameUi => self.game_ui = !self.game_ui,
             Command::StreamEditing => {
                 self.overlays.stream_editing = !self.overlays.stream_editing;
             }
@@ -1620,6 +1781,7 @@ impl EditorApp {
             Command::Tool(tool) => self.toggle_tool(tool),
             Command::PhysicsDrop if !playing => self.start_physics_drop(),
             Command::PhysicsDrop => {}
+            Command::PaintSurfaces => self.toggle_surface_brush(),
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),
             Command::EditPivot | Command::ResetPivot => {}
@@ -1642,6 +1804,9 @@ impl EditorApp {
             }
             Command::Solid(action) if !playing => self.solid_action(action),
             Command::Weld if !playing => self.weld_selected(),
+            Command::NewSketch if !playing => self.start_sketch(),
+            Command::Measure if !playing => self.toggle_measure_tool(),
+            Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
                     self.make_drivable(id);
@@ -1659,6 +1824,12 @@ impl EditorApp {
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
             Command::Scatter => self.open_scatter(),
+            Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
+            Command::AddPlanRoof if !playing => {
+                if let Some(plan) = self.floor_plan_editing() {
+                    self.add_plan_roof(plan);
+                }
+            }
             Command::TerrainTool(tool) if !playing => self.pick_terrain_tool(tool),
             Command::PluginButton { plugin, button } if !playing => {
                 self.click_plugin_button(plugin, button);
@@ -1676,11 +1847,16 @@ impl EditorApp {
             | Command::FillProbes
             | Command::Solid(_)
             | Command::Weld
+            | Command::NewSketch
+            | Command::Measure
+            | Command::Section
             | Command::MakeDrivable
             | Command::InsertScript(_)
             | Command::InsertControls
             | Command::InsertGameMenu
             | Command::TerrainTool(_)
+            | Command::PlanTool(_)
+            | Command::AddPlanRoof
             | Command::PluginButton { .. }
             | Command::PluginAction { .. } => {
                 self.output.error("Press Stop to edit.");

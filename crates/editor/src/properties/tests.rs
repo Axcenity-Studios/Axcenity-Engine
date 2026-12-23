@@ -61,7 +61,8 @@ fn part_properties_are_grouped_like_studio_and_none_are_left_out() {
             "Size",
             "PivotOffset",
             "TileSize",
-            "TextureRotation"
+            "TextureRotation",
+            "TextureOffset"
         ]
     );
     // Every property shows exactly once, with its current value.
@@ -763,6 +764,210 @@ mod decal_section_tests {
                     &mut draw,
                 );
             }
+        }
+    }
+
+    /// The building tools' objects (floor plans and sketches) each have
+    /// sections of their own: nothing is left in Other, every setting shows
+    /// once, and each goes by a plain name. Before, their Height, Width,
+    /// Thickness, Shape and Size matched other classes' sections and
+    /// showed nowhere.
+    #[test]
+    fn building_settings_have_their_own_sections_and_plain_names() {
+        let mut world = World::new();
+        for layout in labels::LAYOUTS {
+            let id = world.create(layout.class).unwrap();
+            let instance = world.get(id).unwrap();
+            let sections = sections(instance);
+            let names: Vec<&str> = sections
+                .iter()
+                .flat_map(|section| section.properties.iter().map(|(name, _)| *name))
+                .collect();
+            assert!(
+                !sections.iter().any(|section| section.title == "Other"),
+                "{:?} still has an Other section: {sections:?}",
+                layout.class
+            );
+            assert_eq!(
+                names.len(),
+                instance.properties().count(),
+                "{:?} shows each setting once: {names:?}",
+                layout.class
+            );
+            for (name, _) in instance.properties() {
+                assert!(names.contains(&name), "{:?}.{name} shows", layout.class);
+                assert!(
+                    labels::label(layout.class, name).is_some(),
+                    "{:?}.{name} has a plain name",
+                    layout.class
+                );
+            }
+        }
+        assert!(is_advanced(ClassName::PlanStair, "StepHeight"));
+        assert!(!is_advanced(ClassName::PlanStair, "Width"));
+        assert!(is_advanced(ClassName::FloorPlan, "TrimSheet"));
+        assert!(!is_advanced(ClassName::FloorPlan, "WallHeight"));
+    }
+
+    /// A door or window shows its settings by plain names, its rare ones
+    /// folded; the filter finds them by either name.
+    #[test]
+    fn an_opening_shows_plain_names_and_the_filter_finds_either_name() {
+        let mut world = World::new();
+        let opening = world.create(ClassName::PlanOpening).unwrap();
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+
+        let shown = shown_with_filter(&world, opening, "");
+        for plain in ["Above floor", "Door leaves", "Panes across"] {
+            assert!(has(&shown, plain), "{plain} shows: {shown:?}");
+        }
+        for code in ["Sill", "Leaves", "PanesAcross"] {
+            assert!(
+                !has(&shown, code),
+                "{code} goes by its plain name: {shown:?}"
+            );
+        }
+        // One leaf is a single door, not "1".
+        assert!(has(&shown, "Single door"), "{shown:?}");
+        // The model file waits under Advanced.
+        assert!(!has(&shown, "Model file"), "{shown:?}");
+
+        // Typing the code name a script uses still finds it, and so does
+        // the plain one.
+        assert!(has(
+            &shown_with_filter(&world, opening, "sill"),
+            "Above floor"
+        ));
+        assert!(has(
+            &shown_with_filter(&world, opening, "above floor"),
+            "Above floor"
+        ));
+    }
+
+    /// A stair says how many steps its settings make, how tall and how deep.
+    #[test]
+    fn a_stair_shows_its_steps() {
+        let mut world = World::new();
+        let plan = world.create(ClassName::FloorPlan).unwrap();
+        let workspace = world.workspace();
+        world.set_parent(plan, Some(workspace)).unwrap();
+        let stair = world.create(ClassName::PlanStair).unwrap();
+        world.set_parent(stair, Some(plan)).unwrap();
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+
+        let shown = shown_with_filter(&world, stair, "");
+        for text in [
+            "Steps",
+            "Step height",
+            "Tread depth",
+            "15",
+            "Climb",
+            "Turns",
+        ] {
+            assert!(has(&shown, text), "{text} shows: {shown:?}");
+        }
+        assert!(
+            !has(&shown, "Max step height"),
+            "it's under Advanced: {shown:?}"
+        );
+        let tread = shown_with_filter(&world, stair, "tread");
+        assert!(
+            has(&tread, "Tread depth") && !has(&tread, "Climb"),
+            "{tread:?}"
+        );
+
+        // With AXCENITY_SNAPSHOTS: a stair's and a door's panels.
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            let opening = world.create(ClassName::PlanOpening).unwrap();
+            world.set_parent(opening, Some(plan)).unwrap();
+            for (id, file) in [
+                (stair, "properties-plan-stair.png"),
+                (opening, "properties-plan-opening.png"),
+                (plan, "properties-floor-plan.png"),
+            ] {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(&folder).join(file),
+                    egui::vec2(300.0, 700.0),
+                    vec![Vec::new(); 3],
+                    |ui| {
+                        ui.data_mut(|d| {
+                            d.insert_temp(egui::Id::new("properties filter"), String::new())
+                        });
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            let _ =
+                                show(ui, &world, &Assets::default(), Some(id), false, &[], |_| {});
+                        });
+                    },
+                );
+            }
+        }
+    }
+
+    /// With metres chosen, a part's Size and Position show in metres, a
+    /// stair's Rise too, and its Orientation stays in degrees; a bare number
+    /// typed into a length box is metres.
+    #[test]
+    fn lengths_show_in_the_chosen_unit() {
+        use axcenity_core::units::LengthUnit;
+        use axcenity_editor_kit::lengths::showing;
+        let mut world = World::new();
+        let part = world.create(ClassName::Part).unwrap();
+        world
+            .set_property(part, "Size", Value::Vector3(Vector3::new(5.0, 1.0, 2.0)))
+            .unwrap();
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+
+        let shown = showing(LengthUnit::Metres, || shown_with_filter(&world, part, ""));
+        // A box draws its axis ("X ") and its number apart.
+        assert!(has(&shown, "1.75 m"), "{shown:?}");
+        assert!(has(&shown, "0.35 m"), "{shown:?}");
+        // Position's and PivotOffset's axes are "0 m"; Orientation's
+        // stay "0" degrees.
+        assert_eq!(shown.iter().filter(|t| *t == "0 m").count(), 6, "{shown:?}");
+        assert!(has(&shown, "0"), "{shown:?}");
+        let shown = showing(LengthUnit::FeetAndInches, || {
+            shown_with_filter(&world, part, "size")
+        });
+        assert!(shown.iter().any(|t| t.starts_with("5' 8")), "{shown:?}");
+        // With Units chosen, as before.
+        let shown = showing(LengthUnit::Units, || {
+            shown_with_filter(&world, part, "size")
+        });
+        assert!(has(&shown, "5.0") && !has(&shown, "1.75 m"), "{shown:?}");
+
+        assert!(lengths::is_length(ClassName::Part, "Size"));
+        assert_eq!(
+            axcenity_editor_kit::number_math::parse_length("2", LengthUnit::Metres),
+            Some(axcenity_editor_kit::number_math::Change::Set(
+                2.0 * axcenity_core::units::UNITS_PER_METRE
+            ))
+        );
+
+        // With AXCENITY_SNAPSHOTS: the part's panel in metres.
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            showing(LengthUnit::Metres, || {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(folder).join("properties-lengths-metres.png"),
+                    egui::vec2(300.0, 900.0),
+                    vec![Vec::new(); 3],
+                    |ui| {
+                        ui.data_mut(|d| {
+                            d.insert_temp(egui::Id::new("properties filter"), String::new())
+                        });
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            let _ = show(
+                                ui,
+                                &world,
+                                &Assets::default(),
+                                Some(part),
+                                false,
+                                &[],
+                                |_| {},
+                            );
+                        });
+                    },
+                );
+            });
         }
     }
 }

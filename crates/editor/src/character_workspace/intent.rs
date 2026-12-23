@@ -59,6 +59,12 @@ pub enum Intent {
         value: f32,
         gesture: Gesture,
     },
+    /// Sets the body's height parameter so it stands this many metres
+    /// tall (a typed height on the Body page's Measurements).
+    SetHeight(f32),
+    /// Keeps the body's height as it is now while other sliders change,
+    /// or stops keeping it.
+    KeepHeight(bool),
     /// Sets a parameter and its mirror to the same value (Symmetry).
     SetMirrored {
         id: String,
@@ -247,6 +253,7 @@ impl Intent {
         matches!(
             self,
             Intent::SetParameter { .. }
+                | Intent::SetHeight(_)
                 | Intent::SetMirrored { .. }
                 | Intent::Choose { .. }
                 | Intent::Wear { .. }

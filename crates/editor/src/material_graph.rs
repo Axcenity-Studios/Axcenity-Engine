@@ -20,6 +20,7 @@ use axcenity_assets::{MapFile, MaterialFile, MaterialMaps, ParamValue};
 use axcenity_blocks::node_graph::{
     FieldKind, FieldSpec, GraphNode, NodeGraph, NodeLibrary, NodeSpec, PinRef, PinSpec, PinType,
 };
+use axcenity_locale::tr_key;
 use axcenity_render::SURFACE_PARAMETERS;
 
 use crate::node_graph::{numbers_text, parse_numbers};
@@ -65,15 +66,21 @@ const fn out(name: &'static str, ty: PinType) -> PinSpec {
 }
 
 /// An unwired UV input reads the mesh's texture coordinates.
-const UV_IN: PinSpec = PinSpec::value("UV", VECTOR2);
-const RESULT: &[PinSpec] = &[out("Result", ANY)];
+const UV_IN: PinSpec = PinSpec::value(tr_key("UV"), VECTOR2);
+const RESULT: &[PinSpec] = &[out(tr_key("Result"), ANY)];
 
 pub const OUTPUT: &str = "material_output";
 const NUMBER_PARAMETER: &str = "number_parameter";
 const COLOR_PARAMETER: &str = "color_parameter";
 
-pub const BLEND_MODES: &[&str] = &["Mix", "Multiply", "Screen", "Overlay", "Add"];
-pub const NOISE_TYPES: &[&str] = &["Perlin", "Value", "Voronoi"];
+pub const BLEND_MODES: &[&str] = &[
+    tr_key("Mix"),
+    tr_key("Multiply"),
+    tr_key("Screen"),
+    tr_key("Overlay"),
+    tr_key("Add"),
+];
+pub const NOISE_TYPES: &[&str] = &["Perlin", tr_key("Value"), "Voronoi"];
 
 /// A and B, B starting at 0, 1 or 2.
 const A_B: [&[PinSpec]; 3] = [
@@ -92,271 +99,316 @@ const A_B: [&[PinSpec]; 3] = [
 ];
 
 const fn binary(kind: &'static str, title: &'static str, help: &'static str, b: usize) -> NodeSpec {
-    node(kind, title, "Math", help, &[], A_B[b], RESULT)
+    node(kind, title, tr_key("Math"), help, &[], A_B[b], RESULT)
 }
 
 const fn unary(kind: &'static str, title: &'static str, help: &'static str) -> NodeSpec {
-    node(kind, title, "Math", help, &[], VALUE_IN, RESULT)
+    node(kind, title, tr_key("Math"), help, &[], VALUE_IN, RESULT)
 }
 
-const VALUE_IN: &[PinSpec] = &[PinSpec::required("Value", ANY)];
+const VALUE_IN: &[PinSpec] = &[PinSpec::required(tr_key("Value"), ANY)];
 
 /// Every node a material graph can hold.
 pub static SPECS: &[NodeSpec] = &[
     node(
         OUTPUT,
-        "Material Output",
-        "Output",
-        "The surface the graph works out. An input left unwired keeps the material's own value \
+        tr_key("Material Output"),
+        tr_key("Output"),
+        tr_key(
+            "The surface the graph works out. An input left unwired keeps the material's own value \
          (its Color, Metalness and so on, without maps).",
+        ),
         &[],
         &[
-            PinSpec::value("Base Color", VECTOR3).wired_only(),
-            PinSpec::value("Metalness", NUMBER).wired_only(),
-            PinSpec::value("Roughness", NUMBER).wired_only(),
-            PinSpec::value("Normal", VECTOR3).wired_only(),
-            PinSpec::value("Emissive", VECTOR3).wired_only(),
-            PinSpec::value("Opacity", NUMBER).wired_only(),
+            PinSpec::value(tr_key("Base Color"), VECTOR3).wired_only(),
+            PinSpec::value(tr_key("Metalness"), NUMBER).wired_only(),
+            PinSpec::value(tr_key("Roughness"), NUMBER).wired_only(),
+            PinSpec::value(tr_key("Normal"), VECTOR3).wired_only(),
+            PinSpec::value(tr_key("Emissive"), VECTOR3).wired_only(),
+            PinSpec::value(tr_key("Opacity"), NUMBER).wired_only(),
         ],
         &[],
     ),
     node(
         "material_input",
-        "Material Input",
-        "Inputs",
-        "The part's color times the material's, and the material's own values, before maps.",
+        tr_key("Material Input"),
+        tr_key("Inputs"),
+        tr_key(
+            "The part's color times the material's, and the material's own values, before maps.",
+        ),
         &[],
         &[],
         &[
-            out("Color", VECTOR3),
-            out("Opacity", NUMBER),
-            out("Metalness", NUMBER),
-            out("Roughness", NUMBER),
-            out("Emissive", VECTOR3),
+            out(tr_key("Color"), VECTOR3),
+            out(tr_key("Opacity"), NUMBER),
+            out(tr_key("Metalness"), NUMBER),
+            out(tr_key("Roughness"), NUMBER),
+            out(tr_key("Emissive"), VECTOR3),
         ],
     ),
     node(
         "uv",
-        "UV",
-        "Inputs",
-        "The mesh's texture coordinates, after the material's Tiling and Offset.",
+        tr_key("UV"),
+        tr_key("Inputs"),
+        tr_key("The mesh's texture coordinates, after the material's Tiling and Offset."),
         &[],
         &[],
-        &[out("UV", VECTOR2)],
+        &[out(tr_key("UV"), VECTOR2)],
     ),
     node(
         "tiling_offset",
-        "Tiling and Offset",
-        "Inputs",
-        "Repeats texture coordinates Tiling times as often, then shifts them by Offset.",
+        tr_key("Tiling and Offset"),
+        tr_key("Inputs"),
+        tr_key("Repeats texture coordinates Tiling times as often, then shifts them by Offset."),
         &[],
         &[
             UV_IN,
-            PinSpec::value("Tiling", VECTOR2).with_default("1, 1"),
-            PinSpec::value("Offset", VECTOR2).with_default("0, 0"),
+            PinSpec::value(tr_key("Tiling"), VECTOR2).with_default("1, 1"),
+            PinSpec::value(tr_key("Offset"), VECTOR2).with_default("0, 0"),
         ],
-        &[out("UV", VECTOR2)],
+        &[out(tr_key("UV"), VECTOR2)],
     ),
     node(
         "world_position",
-        "World Position",
-        "Inputs",
-        "Where the pixel is in the world, in units.",
+        tr_key("World Position"),
+        tr_key("Inputs"),
+        tr_key("Where the pixel is in the world, in units."),
         &[],
         &[],
-        &[out("Position", VECTOR3)],
+        &[out(tr_key("Position"), VECTOR3)],
     ),
     node(
         "normal",
-        "Normal",
-        "Inputs",
-        "The way the surface faces, in the world, before normal maps.",
+        tr_key("Normal"),
+        tr_key("Inputs"),
+        tr_key("The way the surface faces, in the world, before normal maps."),
         &[],
         &[],
-        &[out("Normal", VECTOR3)],
+        &[out(tr_key("Normal"), VECTOR3)],
     ),
     node(
         "time",
-        "Time",
-        "Inputs",
-        "Seconds since the game (or the editor) started, for surfaces that move.",
+        tr_key("Time"),
+        tr_key("Inputs"),
+        tr_key("Seconds since the game (or the editor) started, for surfaces that move."),
         &[],
         &[],
-        &[out("Seconds", NUMBER)],
+        &[out(tr_key("Seconds"), NUMBER)],
     ),
     node(
         "texture",
-        "Texture Sample",
-        "Textures",
-        "Reads an image at UV. Read as Color for pictures, Data for masks and other values. \
+        tr_key("Texture Sample"),
+        tr_key("Textures"),
+        tr_key(
+            "Reads an image at UV. Read as Color for pictures, Data for masks and other values. \
          A graph can read up to 6 images.",
+        ),
         &[
-            field("Texture", FieldKind::Image, ""),
-            field("Read as", FieldKind::Choice(&["Color", "Data"]), "Color"),
+            field(tr_key("Texture"), FieldKind::Image, ""),
+            field(
+                tr_key("Read as"),
+                FieldKind::Choice(&[tr_key("Color"), tr_key("Data")]),
+                "Color",
+            ),
         ],
         &[UV_IN],
-        &[out("Color", VECTOR3), out("Alpha", NUMBER)],
+        &[out(tr_key("Color"), VECTOR3), out(tr_key("Alpha"), NUMBER)],
     ),
     node(
         "number",
-        "Number",
-        "Values",
-        "A number.",
-        &[field("Value", FieldKind::Text, "1")],
+        tr_key("Number"),
+        tr_key("Values"),
+        tr_key("A number."),
+        &[field(tr_key("Value"), FieldKind::Text, "1")],
         &[],
-        &[out("Value", NUMBER)],
+        &[out(tr_key("Value"), NUMBER)],
     ),
     node(
         "color",
-        "Color",
-        "Values",
-        "A color, as picked (sRGB, like a part's Color).",
-        &[field("Color", FieldKind::Color, "1, 1, 1")],
+        tr_key("Color"),
+        tr_key("Values"),
+        tr_key("A color, as picked (sRGB, like a part's Color)."),
+        &[field(tr_key("Color"), FieldKind::Color, "1, 1, 1")],
         &[],
-        &[out("Color", VECTOR3)],
+        &[out(tr_key("Color"), VECTOR3)],
     ),
     node(
         "make_vector2",
-        "Make Vector2",
-        "Values",
-        "Two numbers as a Vector2.",
+        tr_key("Make Vector2"),
+        tr_key("Values"),
+        tr_key("Two numbers as a Vector2."),
         &[],
         &[
             PinSpec::value("X", NUMBER).with_default("0"),
             PinSpec::value("Y", NUMBER).with_default("0"),
         ],
-        &[out("Vector", VECTOR2)],
+        &[out(tr_key("Vector"), VECTOR2)],
     ),
     node(
         "make_vector3",
-        "Make Vector3",
-        "Values",
-        "Three numbers as a Vector3 (or a color).",
+        tr_key("Make Vector3"),
+        tr_key("Values"),
+        tr_key("Three numbers as a Vector3 (or a color)."),
         &[],
         &[
             PinSpec::value("X", NUMBER).with_default("0"),
             PinSpec::value("Y", NUMBER).with_default("0"),
             PinSpec::value("Z", NUMBER).with_default("0"),
         ],
-        &[out("Vector", VECTOR3)],
+        &[out(tr_key("Vector"), VECTOR3)],
     ),
     node(
         "split",
-        "Split",
-        "Values",
-        "A vector's numbers (a color's red, green and blue). A Vector2's Z is 0.",
+        tr_key("Split"),
+        tr_key("Values"),
+        tr_key("A vector's numbers (a color's red, green and blue). A Vector2's Z is 0."),
         &[],
-        &[PinSpec::required("Vector", ANY)],
+        &[PinSpec::required(tr_key("Vector"), ANY)],
         &[out("X", NUMBER), out("Y", NUMBER), out("Z", NUMBER)],
     ),
-    binary("add", "Add", "A + B.", 0),
-    binary("subtract", "Subtract", "A − B.", 0),
-    binary("multiply", "Multiply", "A × B.", 1),
-    binary("divide", "Divide", "A ÷ B.", 1),
-    binary("power", "Power", "A to the power of B.", 2),
-    binary("minimum", "Minimum", "The smaller of A and B.", 0),
-    binary("maximum", "Maximum", "The larger of A and B.", 0),
+    binary("add", tr_key("Add"), tr_key("A + B."), 0),
+    binary("subtract", tr_key("Subtract"), tr_key("A − B."), 0),
+    binary("multiply", tr_key("Multiply"), tr_key("A × B."), 1),
+    binary("divide", tr_key("Divide"), tr_key("A ÷ B."), 1),
+    binary("power", tr_key("Power"), tr_key("A to the power of B."), 2),
+    binary(
+        "minimum",
+        tr_key("Minimum"),
+        tr_key("The smaller of A and B."),
+        0,
+    ),
+    binary(
+        "maximum",
+        tr_key("Maximum"),
+        tr_key("The larger of A and B."),
+        0,
+    ),
     node(
         "mix",
-        "Mix",
-        "Math",
-        "A at Factor 0, B at 1, and in between.",
+        tr_key("Mix"),
+        tr_key("Math"),
+        tr_key("A at Factor 0, B at 1, and in between."),
         &[],
         &[
             PinSpec::required("A", ANY),
             PinSpec::required("B", ANY),
-            PinSpec::value("Factor", NUMBER).with_default("0.5"),
+            PinSpec::value(tr_key("Factor"), NUMBER).with_default("0.5"),
         ],
         RESULT,
     ),
-    unary("one_minus", "One Minus", "1 − Value."),
-    unary("sine", "Sine", "The sine of Value (in radians)."),
-    unary("absolute", "Absolute", "Value without its minus sign."),
-    unary("fraction", "Fraction", "What's after the decimal point."),
-    unary("saturate", "Clamp 0 to 1", "Value kept between 0 and 1."),
+    unary("one_minus", tr_key("One Minus"), tr_key("1 − Value.")),
+    unary(
+        "sine",
+        tr_key("Sine"),
+        tr_key("The sine of Value (in radians)."),
+    ),
+    unary(
+        "absolute",
+        tr_key("Absolute"),
+        tr_key("Value without its minus sign."),
+    ),
+    unary(
+        "fraction",
+        tr_key("Fraction"),
+        tr_key("What's after the decimal point."),
+    ),
+    unary(
+        "saturate",
+        tr_key("Clamp 0 to 1"),
+        tr_key("Value kept between 0 and 1."),
+    ),
     node(
         "smooth_step",
-        "Smooth Step",
-        "Math",
-        "0 below Edge 0, 1 above Edge 1, and a smooth rise between: a soft mask.",
+        tr_key("Smooth Step"),
+        tr_key("Math"),
+        tr_key("0 below Edge 0, 1 above Edge 1, and a smooth rise between: a soft mask."),
         &[],
         &[
-            PinSpec::value("Edge 0", NUMBER).with_default("0"),
-            PinSpec::value("Edge 1", NUMBER).with_default("1"),
-            PinSpec::required("Value", ANY),
+            PinSpec::value(tr_key("Edge 0"), NUMBER).with_default("0"),
+            PinSpec::value(tr_key("Edge 1"), NUMBER).with_default("1"),
+            PinSpec::required(tr_key("Value"), ANY),
         ],
         RESULT,
     ),
     node(
         "blend",
-        "Blend",
-        "Color",
-        "Blend over Base, as a paint program's layer: by Factor (0 is Base alone).",
-        &[field("Mode", FieldKind::Choice(BLEND_MODES), "Mix")],
+        tr_key("Blend"),
+        tr_key("Color"),
+        tr_key("Blend over Base, as a paint program's layer: by Factor (0 is Base alone)."),
+        &[field(tr_key("Mode"), FieldKind::Choice(BLEND_MODES), "Mix")],
         &[
-            PinSpec::required("Base", VECTOR3),
-            PinSpec::required("Blend", VECTOR3),
-            PinSpec::value("Factor", NUMBER).with_default("1"),
+            PinSpec::required(tr_key("Base"), VECTOR3),
+            PinSpec::required(tr_key("Blend"), VECTOR3),
+            PinSpec::value(tr_key("Factor"), NUMBER).with_default("1"),
         ],
-        &[out("Color", VECTOR3)],
+        &[out(tr_key("Color"), VECTOR3)],
     ),
     node(
         "hue_shift",
-        "Hue Shift",
-        "Color",
-        "Turns the color's hue around the color wheel by Shift (1 is all the way around).",
+        tr_key("Hue Shift"),
+        tr_key("Color"),
+        tr_key("Turns the color's hue around the color wheel by Shift (1 is all the way around)."),
         &[],
         &[
-            PinSpec::required("Color", VECTOR3),
-            PinSpec::value("Shift", NUMBER).with_default("0.1"),
+            PinSpec::required(tr_key("Color"), VECTOR3),
+            PinSpec::value(tr_key("Shift"), NUMBER).with_default("0.1"),
         ],
-        &[out("Color", VECTOR3)],
+        &[out(tr_key("Color"), VECTOR3)],
     ),
     node(
         "contrast",
-        "Contrast",
-        "Color",
-        "Pushes the color away from mid-grey (above 1) or toward it (below 1).",
+        tr_key("Contrast"),
+        tr_key("Color"),
+        tr_key("Pushes the color away from mid-grey (above 1) or toward it (below 1)."),
         &[],
         &[
-            PinSpec::required("Color", VECTOR3),
-            PinSpec::value("Amount", NUMBER).with_default("1.5"),
+            PinSpec::required(tr_key("Color"), VECTOR3),
+            PinSpec::value(tr_key("Amount"), NUMBER).with_default("1.5"),
         ],
-        &[out("Color", VECTOR3)],
+        &[out(tr_key("Color"), VECTOR3)],
     ),
     node(
         "noise",
-        "Noise",
-        "Noise",
-        "A pattern from 0 to 1 over UV, Scale cells across: Perlin is smooth and cloudy, Value \
+        tr_key("Noise"),
+        tr_key("Noise"),
+        tr_key(
+            "A pattern from 0 to 1 over UV, Scale cells across: Perlin is smooth and cloudy, Value \
          blockier, Voronoi the distance to the nearest of scattered points (cells and pebbles).",
-        &[field("Type", FieldKind::Choice(NOISE_TYPES), "Perlin")],
-        &[UV_IN, PinSpec::value("Scale", NUMBER).with_default("8")],
-        &[out("Value", NUMBER)],
+        ),
+        &[field(
+            tr_key("Type"),
+            FieldKind::Choice(NOISE_TYPES),
+            "Perlin",
+        )],
+        &[
+            UV_IN,
+            PinSpec::value(tr_key("Scale"), NUMBER).with_default("8"),
+        ],
+        &[out(tr_key("Value"), NUMBER)],
     ),
     node(
         NUMBER_PARAMETER,
-        "Number Parameter",
-        "Parameters",
-        "A number the material shows by Name, which instances of it can change.",
+        tr_key("Number Parameter"),
+        tr_key("Parameters"),
+        tr_key("A number the material shows by Name, which instances of it can change."),
         &[
-            field("Name", FieldKind::Text, "Amount"),
-            field("Value", FieldKind::Text, "0.5"),
+            field(tr_key("Name"), FieldKind::Text, "Amount"),
+            field(tr_key("Value"), FieldKind::Text, "0.5"),
         ],
         &[],
-        &[out("Value", NUMBER)],
+        &[out(tr_key("Value"), NUMBER)],
     ),
     node(
         COLOR_PARAMETER,
-        "Color Parameter",
-        "Parameters",
-        "A color the material shows by Name, which instances of it can change.",
+        tr_key("Color Parameter"),
+        tr_key("Parameters"),
+        tr_key("A color the material shows by Name, which instances of it can change."),
         &[
-            field("Name", FieldKind::Text, "Tint"),
-            field("Color", FieldKind::Color, "1, 1, 1"),
+            field(tr_key("Name"), FieldKind::Text, "Tint"),
+            field(tr_key("Color"), FieldKind::Color, "1, 1, 1"),
         ],
         &[],
-        &[out("Color", VECTOR3)],
+        &[out(tr_key("Color"), VECTOR3)],
     ),
 ];
 

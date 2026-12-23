@@ -2393,6 +2393,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Effect => icons::FLASK,
         ClassName::ProximityPrompt => icons::HAND_TAP,
         ClassName::ClickDetector => icons::CURSOR_CLICK,
+        ClassName::Mechanism => icons::DOOR_OPEN,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
         ClassName::ItemContainer => icons::BAG,
@@ -2410,6 +2411,8 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Model => icons::PACKAGE,
         ClassName::Folder => icons::FOLDER,
         ClassName::SurfaceAppearance => icons::IMAGE,
+        ClassName::SurfacePaint => icons::PAINT_ROLLER,
+        ClassName::PaintLayer => icons::PAINT_BRUSH,
         ClassName::ScreenGui => icons::GAME_CONTROLLER,
         ClassName::Frame => icons::CUBE,
         ClassName::TextLabel => icons::FILE_CODE,
@@ -2437,6 +2440,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Season => icons::LEAF,
         ClassName::Climate => icons::THERMOMETER,
         ClassName::ClimateSeason => icons::CALENDAR_BLANK,
+        ClassName::Weathering => icons::HOURGLASS,
         ClassName::OutlineEffect => icons::PEN_NIB,
         ClassName::ColorCorrectionEffect => icons::SWATCHES,
         ClassName::DepthOfFieldEffect => icons::BINOCULARS,
@@ -2472,6 +2476,16 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PlanRoom => icons::SQUARE,
         ClassName::PlanStair => icons::LADDER,
         ClassName::PlanRoof => icons::HOUSE_LINE,
+        ClassName::PlanRailing => icons::COLUMNS,
+        ClassName::PlanRamp => icons::TREND_UP,
+        ClassName::Sketch => icons::PENCIL_RULER,
+        ClassName::SketchProfile => icons::SHAPES,
+        ClassName::SketchPoint => icons::BEZIER_CURVE,
+        ClassName::Extrude => icons::ARROW_FAT_LINE_UP,
+        ClassName::SketchHole => icons::CIRCLE_DASHED,
+        ClassName::Sweep => icons::PATH,
+        ClassName::Revolve => icons::ARROWS_CLOCKWISE,
+        ClassName::Loft => icons::STACK,
         ClassName::ThirdPersonController => icons::PERSON_SIMPLE_WALK,
         ClassName::FirstPersonController => icons::EYE,
         ClassName::NavigationAgent => icons::ROBOT,
@@ -2480,6 +2494,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Attachment => icons::CROSSHAIR_SIMPLE,
         ClassName::WeldConstraint => icons::LINK_SIMPLE,
         ClassName::HingeConstraint => icons::DOOR_OPEN,
+        ClassName::GearConstraint => icons::GEAR_FINE,
         ClassName::BallSocketConstraint => icons::CIRCLE_NOTCH,
         ClassName::PrismaticConstraint => icons::ARROWS_HORIZONTAL,
         ClassName::CylindricalConstraint => icons::CYLINDER,
@@ -2536,7 +2551,9 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::WaterVolume
         | ClassName::Model => pick((120, 160, 240), (40, 90, 190)),
         ClassName::Folder => pick((222, 182, 92), (160, 115, 10)),
-        ClassName::SurfaceAppearance => pick((214, 130, 204), (150, 50, 140)),
+        ClassName::SurfaceAppearance | ClassName::SurfacePaint | ClassName::PaintLayer => {
+            pick((214, 130, 204), (150, 50, 140))
+        }
         ClassName::ScreenGui
         | ClassName::Frame
         | ClassName::TextLabel
@@ -2570,6 +2587,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::Season
         | ClassName::Climate
         | ClassName::ClimateSeason
+        | ClassName::Weathering
         | ClassName::OutlineEffect
         | ClassName::ColorCorrectionEffect
         | ClassName::DepthOfFieldEffect
@@ -2608,7 +2626,17 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::PlanOpening
         | ClassName::PlanRoom
         | ClassName::PlanStair
-        | ClassName::PlanRoof => pick((90, 200, 160), (20, 130, 100)),
+        | ClassName::PlanRoof
+        | ClassName::PlanRailing
+        | ClassName::PlanRamp
+        | ClassName::Sketch
+        | ClassName::SketchProfile
+        | ClassName::SketchPoint
+        | ClassName::Extrude
+        | ClassName::SketchHole
+        | ClassName::Sweep
+        | ClassName::Revolve
+        | ClassName::Loft => pick((90, 200, 160), (20, 130, 100)),
         class
             if class == ClassName::Attachment
                 || class == ClassName::WeldConstraint

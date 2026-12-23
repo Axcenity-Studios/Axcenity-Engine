@@ -362,6 +362,67 @@ fn the_room_round_the_listener_rings_and_a_zone_still_wins() {
     assert!(gone < room / 20.0, "it fades out: {gone} vs {room}");
 }
 
+/// Paul's building acoustics ask (2026-12-23): footsteps in the tiled
+/// bathroom ring like the bathroom, heard from the dry hall. A Sound the
+/// host found in another room (`sim::Acoustics::sound_rooms`) takes that
+/// room's reverb in place of the listener's, and the listener's back once
+/// it's left out; a ReverbZone the listener is in still wins.
+#[test]
+fn a_sound_in_another_room_rings_like_that_room() {
+    let mut rig = Rig::new();
+    let steps = rig.sound(STEPS, None);
+    rig.set(steps, "Spatial", Value::Bool(true));
+    rig.set(
+        steps,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 0.0, -2.0)),
+    );
+    let mut played = 0;
+    let mut tail = |rig: &mut Rig, seconds: f64| -> f32 {
+        let samples = rig.play(seconds);
+        let between: Vec<f32> = samples
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| (played + i) % STEP_PERIOD > RATE as usize / 10)
+            .map(|(_, sample)| *sample)
+            .collect();
+        played += samples.len();
+        rms(&between)
+    };
+    let dry = tail(&mut rig, 1.0);
+    assert!(dry < 1e-4, "the hall is dry: {dry}");
+
+    let tiles = Reverb {
+        decay_time: 1.6,
+        density: 0.9,
+        dry_level: 0.0,
+        wet_level: -2.0,
+    };
+    rig.engine.sound_reverbs = HashMap::from([(steps, tiles)]);
+    tail(&mut rig, 0.5);
+    let bathroom = tail(&mut rig, 1.5);
+    assert!(
+        bathroom > 0.002,
+        "the steps ring like the bathroom: {bathroom}"
+    );
+    // The listener's own room stays as it was.
+    assert_eq!(rig.engine.zone.blend, 0.0);
+
+    // A ReverbZone the listener is in wins.
+    let zone = rig.add(ClassName::ReverbZone, "Hall", rig.world.workspace());
+    rig.sync();
+    assert_eq!(rig.engine.sounds[&steps].room, None);
+    rig.world.destroy(zone).unwrap();
+    rig.sync();
+    assert_eq!(rig.engine.sounds[&steps].room, Some(tiles));
+
+    // In the same room again, it fades back to the hall's.
+    rig.engine.sound_reverbs.clear();
+    tail(&mut rig, 1.5);
+    let gone = tail(&mut rig, 3.0);
+    assert!(gone < bathroom / 20.0, "back to dry: {gone} vs {bathroom}");
+}
+
 /// Paul's Overgrown Street audit (2026-12-06): the forest's ambience was
 /// the same indoors as out. An `Outdoors` bed is whole out of doors, and
 /// in a shut room quieter and duller; through a doorway between the two.
@@ -487,6 +548,28 @@ fn each_roll_off_mode_is_heard_at_its_curve_s_volume() {
     }
 }
 
+/// A Sound heard round a corner through a doorway (`sim::Occlusion`'s
+/// `heard_from`) is heard from there: as far off as the way round is.
+#[test]
+fn a_sound_heard_through_a_doorway_is_heard_from_the_way_round() {
+    let mut rig = Rig::new();
+    let sound = noise_ahead(&mut rig, "Inverse");
+    let near = rms(&heard_at(&mut rig, sound, 10.0));
+    // The way round through the door is twice as long (straight ahead,
+    // so both ears hear it alike).
+    rig.engine
+        .heard_from
+        .insert(sound, Vector3::new(0.0, 0.0, -20.0));
+    let round = rms(&heard_at(&mut rig, sound, 10.0));
+    assert!(
+        (round / near - 0.5).abs() < 0.1,
+        "half as loud at twice the way: {round} vs {near}"
+    );
+    rig.engine.heard_from.clear();
+    let back = rms(&heard_at(&mut rig, sound, 10.0));
+    assert!((back / near - 1.0).abs() < 0.1, "{back} vs {near}");
+}
+
 #[test]
 fn a_wall_between_makes_a_sound_quieter_and_duller() {
     let mut rig = Rig::new();
@@ -585,6 +668,9 @@ fn play_at(rig: &mut Rig, x: f32, volume: f64, group: Option<InstanceId>) {
         min_distance: 5.0,
         max_distance: 60.0,
         group,
+        walls: 0.0,
+        struck: None,
+        reverb: None,
     };
     let (world, assets) = (&rig.world, &rig.assets);
     rig.engine.apply(action, world, assets).unwrap();
@@ -635,6 +721,51 @@ fn a_sound_played_at_a_place_fades_with_distance_follows_its_group_and_ends() {
     assert!(rms(&rig.play(0.25)) < 1e-4);
 }
 
+/// A step behind a wall (`SoundAction::PlayAt`'s `walls`, which the host's
+/// `sim::hear_one_shots` fills in) is quieter and duller, as a spatial
+/// Sound behind one is.
+#[test]
+fn a_sound_played_behind_walls_is_quieter_and_duller() {
+    let mut rig = Rig::new();
+    rig.engine
+        .set_listener(Listener::from_view(Vector3::default(), Vector3::default()));
+    let step = |rig: &mut Rig, walls: f32| {
+        let action = SoundAction::PlayAt {
+            sound_id: NOISE.to_owned(),
+            position: Vector3::new(0.0, 0.0, -2.0),
+            volume: 1.0,
+            speed: 1.0,
+            min_distance: 5.0,
+            max_distance: 60.0,
+            group: None,
+            walls,
+            struck: None,
+            reverb: None,
+        };
+        let (world, assets) = (&rig.world, &rig.assets);
+        rig.engine.apply(action, world, assets).unwrap();
+        let heard = rig.play(0.25);
+        let _ = rig.play(1.0);
+        heard
+    };
+    let open = step(&mut rig, 0.0);
+    let walled = step(&mut rig, 1.0);
+    let (open_rms, walled_rms) = (rms(&open), rms(&walled));
+    assert!(
+        walled_rms < open_rms * 0.6,
+        "a wall halves it: {walled_rms} vs {open_rms}"
+    );
+    // Brightness for its loudness: the highs it keeps.
+    let (open_highs, walled_highs) = (
+        brightness(&open) / open_rms,
+        brightness(&walled) / walled_rms,
+    );
+    assert!(
+        walled_highs < open_highs * 0.7,
+        "and takes off the highs: {walled_highs} vs {open_highs}"
+    );
+}
+
 /// A gunshot 100 m off (`FirearmService:PlayShot`) is heard about 0.29 s
 /// after it's fired, and duller than one close by: the air takes the highs.
 #[test]
@@ -652,6 +783,9 @@ fn a_far_sound_arrives_late_and_dulled_by_the_air() {
             min_distance: 5.0,
             max_distance: 10_000.0,
             group: None,
+            walls: 0.0,
+            struck: None,
+            reverb: None,
         };
         let (world, assets) = (&rig.world, &rig.assets);
         rig.engine.apply(action, world, assets).unwrap();

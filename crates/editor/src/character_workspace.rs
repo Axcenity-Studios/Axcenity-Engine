@@ -55,6 +55,7 @@ pub mod edit;
 pub mod expressions;
 pub mod game;
 pub mod intent;
+mod measures;
 pub mod motion;
 mod nav;
 mod numeric;
@@ -80,6 +81,8 @@ mod expressions_tests;
 mod feature_tests;
 #[cfg(test)]
 mod handle_tests;
+#[cfg(test)]
+mod measures_tests;
 #[cfg(test)]
 mod motion_tests;
 #[cfg(test)]
@@ -352,6 +355,11 @@ pub struct CharacterWorkspace {
     pub wardrobe: wardrobe::Wardrobe,
     /// Parameters Randomize leaves alone (editor state).
     pub locks: BTreeSet<String>,
+    /// The height the body is kept at while other sliders change, in
+    /// metres (`measures.rs`; editor state, never saved).
+    keep_height: Option<f32>,
+    /// The body's last measurement (`measures.rs`).
+    measured: measures::Measured,
     /// How many times Randomize was pressed: part of its seed.
     rolls: u64,
     /// The held versions and what is shown (editor state, never undone or
@@ -483,6 +491,8 @@ impl CharacterWorkspace {
             browser: browser::Browser::default(),
             wardrobe: wardrobe::Wardrobe::default(),
             locks: random::default_locks(),
+            keep_height: None,
+            measured: measures::Measured::default(),
             rolls: 0,
             comparison: Comparison::default(),
             other: None,

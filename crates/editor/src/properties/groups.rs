@@ -133,6 +133,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "Tiling",
             "Offset",
             "TextureRotation",
+            "TextureOffset",
             "Triplanar",
             "AntiTiling",
             "MacroVariation",
@@ -236,7 +237,18 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         tr_key("Sequence"),
         &["SequenceId", "AutoPlay", "Skippable", "LockPlayerInput"],
     ),
-    (tr_key("Time of Day"), &["ClockTime", "GeographicLatitude"]),
+    (
+        tr_key("Time of Day"),
+        &[
+            "SunMode",
+            "ClockTime",
+            "Date",
+            "GeographicLatitude",
+            "GeographicLongitude",
+            "TimeZone",
+            "NorthOffset",
+        ],
+    ),
     (
         tr_key("Shadows"),
         &[
@@ -550,6 +562,9 @@ pub(super) const OTHER: &str = "Other";
 /// `instance`'s properties grouped into sections, in panel order. Empty
 /// sections are left out.
 pub fn sections(instance: &Instance) -> Vec<Section> {
+    if let Some(layout) = super::labels::layout(instance.class()) {
+        return laid_out(instance, layout);
+    }
     let mut sections: Vec<Section> = GROUPS
         .iter()
         .filter(|(title, _)| match *title {
@@ -633,6 +648,48 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
     sections
 }
 
+/// The sections of a class with a layout of its own (`labels.rs`): its
+/// sections, then its rare settings (which the panel moves under
+/// Advanced), then anything the layout doesn't name, under Other, so a new
+/// property always shows.
+fn laid_out(instance: &Instance, layout: &super::labels::Layout) -> Vec<Section> {
+    let take = |rows: &[(&'static str, &'static str)]| -> Vec<(&'static str, Value)> {
+        rows.iter()
+            .filter_map(|&(name, _)| Some((name, instance.property(name)?.clone())))
+            .collect()
+    };
+    let mut sections: Vec<Section> = layout
+        .sections
+        .iter()
+        .map(|&(title, rows)| Section {
+            title,
+            properties: take(rows),
+        })
+        .collect();
+    sections.push(Section {
+        title: ADVANCED,
+        properties: take(layout.advanced),
+    });
+    let named = |name: &str| {
+        layout
+            .sections
+            .iter()
+            .flat_map(|(_, rows)| rows.iter())
+            .chain(layout.advanced)
+            .any(|(code, _)| *code == name)
+    };
+    sections.push(Section {
+        title: OTHER,
+        properties: instance
+            .properties()
+            .filter(|(name, _)| !named(name))
+            .map(|(name, value)| (name, value.clone()))
+            .collect(),
+    });
+    sections.retain(|section| !section.properties.is_empty());
+    sections
+}
+
 /// Whether a group's names are left in Other for every class but a
 /// VehicleSeat, whose own section it is.
 fn only_for_vehicle_seats(title: &str) -> bool {
@@ -645,6 +702,9 @@ pub(super) const ADVANCED: &str = tr_key("Advanced");
 /// Whether `name` on a `class` is a rare setting, shown in the Advanced
 /// section instead of its group (the list Paul approved, 2026-11-10).
 pub fn is_advanced(class: ClassName, name: &str) -> bool {
+    if let Some(rare) = super::labels::is_rare(class, name) {
+        return rare;
+    }
     let names: &[&str] = if class.is_base_part() {
         &[
             "MaterialVariant",

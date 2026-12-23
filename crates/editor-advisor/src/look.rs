@@ -10,6 +10,8 @@ use std::sync::Arc;
 use axcenity_assets::{LookReport, SkyImage};
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 
+use axcenity_locale::{tr, tr_args, tr_key};
+
 use crate::{Basis, Change, Finding, Fix, Rule, Severity, count, thousands};
 
 /// The darkest and brightest average albedo, as sRGB levels (0 to 255) of
@@ -121,14 +123,24 @@ fn linear_to_srgb(value: f32) -> f32 {
 fn albedo_problem(linear: [f32; 3]) -> Option<String> {
     let level = brightness_level(linear);
     if level < ALBEDO_DARKEST {
-        return Some(format!("too dark ({level:.0} of 255)"));
+        return Some(tr_args(
+            "too dark ({level} of 255)",
+            &[("level", &format!("{level:.0}"))],
+        ));
     }
     if level > ALBEDO_BRIGHTEST {
-        return Some(format!("too bright ({level:.0} of 255)"));
+        return Some(tr_args(
+            "too bright ({level} of 255)",
+            &[("level", &format!("{level:.0}"))],
+        ));
     }
     let (saturation, value) = saturation_and_value(linear.map(linear_to_srgb));
-    (saturation > ALBEDO_SATURATION && value > ALBEDO_SATURATED_VALUE)
-        .then(|| format!("very saturated ({:.0}%)", saturation * 100.0))
+    (saturation > ALBEDO_SATURATION && value > ALBEDO_SATURATED_VALUE).then(|| {
+        tr_args(
+            "very saturated ({percent}%)",
+            &[("percent", &format!("{:.0}", saturation * 100.0))],
+        )
+    })
 }
 
 fn albedo(world: &World, placed: &[Placed]) -> Vec<Finding> {
@@ -149,7 +161,7 @@ fn albedo(world: &World, placed: &[Placed]) -> Vec<Finding> {
             .filter_map(|material| {
                 let problem = albedo_problem(material.albedo)?;
                 let name = if material.name.is_empty() {
-                    "its material"
+                    tr("its material")
                 } else {
                     &material.name
                 };
@@ -212,9 +224,17 @@ fn albedo(world: &World, placed: &[Placed]) -> Vec<Finding> {
         if let Some(problem) = albedo_problem(linear) {
             parts += 1;
             example.get_or_insert_with(|| {
-                format!(
-                    "{} is {problem}.",
-                    world.full_name(id).unwrap_or_else(|| "A part".to_owned())
+                tr_args(
+                    "{part} is {problem}.",
+                    &[
+                        (
+                            "part",
+                            &world
+                                .full_name(id)
+                                .unwrap_or_else(|| tr("A part").to_owned()),
+                        ),
+                        ("problem", &problem),
+                    ],
                 )
             });
             if instances.len() < 5_000 {
@@ -226,34 +246,42 @@ fn albedo(world: &World, placed: &[Placed]) -> Vec<Finding> {
         return Vec::new();
     }
     if parts > 0 {
-        evidence.push(format!(
-            "{} a colour outside what natural surfaces have. {}",
-            count(parts, "part has", "parts have"),
-            example.unwrap_or_default()
+        evidence.push(tr_args(
+            "With a colour outside what natural surfaces have: {parts}. {example}",
+            &[
+                (
+                    "parts",
+                    &count(parts, tr_key("1 part"), tr_key("{count} parts")),
+                ),
+                ("example", &example.unwrap_or_default()),
+            ],
         ));
     }
     let mut what = Vec::new();
     if models > 0 {
-        what.push(count(models, "model", "models"));
+        what.push(count(models, tr_key("1 model"), tr_key("{count} models")));
     }
     if parts > 0 {
-        what.push(count(parts, "part", "parts"));
+        what.push(count(parts, tr_key("1 part"), tr_key("{count} parts")));
     }
     vec![Finding {
         rule: Rule::LookAlbedo,
         basis: Basis::Look,
         severity: Severity::Medium,
-        title: format!(
-            "{} with colours too bright, dark or saturated",
-            what.join(" and ")
+        title: tr_args(
+            "{what} with colours too bright, dark or saturated",
+            &[("what", &what.join(tr(" and ")))],
         ),
         evidence,
-        advice: format!(
-            "Real non-metal surfaces reflect between about {ALBEDO_DARKEST:.0} and \
-             {ALBEDO_BRIGHTEST:.0} of 255 of the light (sRGB brightness), and few are fully \
-             saturated. Outside that, light bounces and shades wrongly, so a surface looks \
-             painted or glows. Tone the base colour (or its texture) into that range; for a \
-             glow, use emission instead."
+        advice: tr_args(
+            "Real non-metal surfaces reflect between about {darkest} and {brightest} of 255 \
+             of the light (sRGB brightness), and few are fully saturated. Outside that, light \
+             bounces and shades wrongly, so a surface looks painted or glows. Tone the base \
+             colour (or its texture) into that range; for a glow, use emission instead.",
+            &[
+                ("darkest", &format!("{ALBEDO_DARKEST:.0}")),
+                ("brightest", &format!("{ALBEDO_BRIGHTEST:.0}")),
+            ],
         ),
         estimate: None,
         instances,
@@ -283,18 +311,20 @@ fn roughness(placed: &[Placed]) -> Vec<Finding> {
     if flat_count < FLAT_ROUGHNESS_MATERIALS || flat_count * 2 < textured {
         return Vec::new();
     }
-    let evidence = std::iter::once(format!(
-        "{} of the {} textured materials in the world have no roughness map: each is equally \
-         shiny all over.",
-        thousands(flat_count as u64),
-        thousands(textured as u64)
+    let evidence = std::iter::once(tr_args(
+        "{flat} of the {textured} textured materials in the world have no roughness map: \
+         each is equally shiny all over.",
+        &[
+            ("flat", &thousands(flat_count as u64)),
+            ("textured", &thousands(textured as u64)),
+        ],
     ))
     .chain(flat.iter().take(MOST_LISTED).map(|(model, names)| {
         let names: Vec<&str> = names
             .iter()
             .map(|name| {
                 if name.is_empty() {
-                    "its material"
+                    tr("its material")
                 } else {
                     name
                 }
@@ -307,16 +337,24 @@ fn roughness(placed: &[Placed]) -> Vec<Finding> {
         rule: Rule::LookRoughness,
         basis: Basis::Look,
         severity: Severity::Low,
-        title: format!(
-            "{} with one roughness everywhere",
-            count(flat_count, "material", "materials")
+        title: tr_args(
+            "{materials} with one roughness everywhere",
+            &[(
+                "materials",
+                &count(
+                    flat_count,
+                    tr_key("1 material"),
+                    tr_key("{count} materials"),
+                ),
+            )],
         ),
         evidence,
-        advice: "Real surfaces are rougher in some places than others (worn edges, dust, \
-                 wet patches), and that variation is much of what makes them read as real up \
-                 close. Give these materials a roughness map, or pack one into the texture \
-                 set."
-            .to_owned(),
+        advice: tr(
+            "Real surfaces are rougher in some places than others (worn edges, dust, wet \
+             patches), and that variation is much of what makes them read as real up close. \
+             Give these materials a roughness map, or pack one into the texture set.",
+        )
+        .to_owned(),
         estimate: None,
         instances: flat
             .iter()
@@ -340,6 +378,12 @@ fn sun_and_sky(inputs: &LookInputs) -> Vec<Finding> {
     let Some(lighting) = world.get(lighting_id) else {
         return Vec::new();
     };
+    // A Geographic sun is set by its date and place, which a sky picture's
+    // sun can't give back: only the Simple one is checked and moved.
+    if matches!(lighting.property("SunMode"), Some(Value::EnumItem(item)) if item.item != "Simple")
+    {
+        return Vec::new();
+    }
     let Some(path) = lighting
         .property("SkyImage")
         .and_then(Value::as_str)
@@ -362,26 +406,39 @@ fn sun_and_sky(inputs: &LookInputs) -> Vec<Finding> {
     }
     let up = |direction: [f64; 3]| direction[1].clamp(-1.0, 1.0).asin().to_degrees();
     let mut evidence = vec![
-        format!(
-            "The sky picture's sun is {:.0}° up; ClockTime {time:.2} and GeographicLatitude \
-             {latitude:.1} put the world's sun (which casts the shadows) {:.0}° up.",
-            up(sky_sun),
-            up(sun)
+        tr_args(
+            "The sky picture's sun is {sky}° up; ClockTime {time} and GeographicLatitude \
+             {latitude} put the world's sun (which casts the shadows) {sun}° up.",
+            &[
+                ("sky", &format!("{:.0}", up(sky_sun))),
+                ("time", &format!("{time:.2}")),
+                ("latitude", &format!("{latitude:.1}")),
+                ("sun", &format!("{:.0}", up(sun))),
+            ],
         ),
-        format!("They are {degrees:.0}° apart."),
+        tr_args(
+            "They are {degrees}° apart.",
+            &[("degrees", &format!("{degrees:.0}"))],
+        ),
     ];
     let fix = axcenity_core::sun::time_of_day_for(sky_sun).map(|(new_time, new_latitude)| {
         let new_time = (new_time * 100.0).round() / 100.0;
         let new_latitude = (new_latitude * 100.0).round() / 100.0;
-        evidence.push(format!(
-            "ClockTime {new_time:.2} and GeographicLatitude {new_latitude:.2} put it where the \
-             picture's sun is."
+        evidence.push(tr_args(
+            "ClockTime {time} and GeographicLatitude {latitude} put it where the picture's \
+             sun is.",
+            &[
+                ("time", &format!("{new_time:.2}")),
+                ("latitude", &format!("{new_latitude:.2}")),
+            ],
         ));
         Fix {
-            label: "Move the sun to the sky picture's sun".to_owned(),
-            caution: "Changes the look: shadows and sunlight turn to where the picture's sun \
-                      is. A script that sets ClockTime will move it again."
-                .to_owned(),
+            label: tr("Move the sun to the sky picture's sun").to_owned(),
+            caution: tr(
+                "Changes the look: shadows and sunlight turn to where the picture's sun is. A \
+                 script that sets ClockTime will move it again.",
+            )
+            .to_owned(),
             changes: [
                 ("ClockTime", time, new_time),
                 ("GeographicLatitude", latitude, new_latitude),
@@ -403,12 +460,17 @@ fn sun_and_sky(inputs: &LookInputs) -> Vec<Finding> {
         rule: Rule::LookSunSky,
         basis: Basis::Look,
         severity: Severity::High,
-        title: format!("The sun is {degrees:.0}° from the sky picture's sun"),
+        title: tr_args(
+            "The sun is {degrees}° from the sky picture's sun",
+            &[("degrees", &format!("{degrees:.0}"))],
+        ),
         evidence,
-        advice: "With a sky picture, the sun that lights the world and casts its shadows is \
-                 still set by ClockTime and GeographicLatitude. Put it where the picture's \
-                 sun is, or the light comes from one way and the bright sky from another."
-            .to_owned(),
+        advice: tr(
+            "With a sky picture, the sun that lights the world and casts its shadows is still \
+             set by ClockTime and GeographicLatitude. Put it where the picture's sun is, or \
+             the light comes from one way and the bright sky from another.",
+        )
+        .to_owned(),
         estimate: None,
         instances: vec![lighting_id],
         fix,
@@ -430,32 +492,38 @@ fn exposure(world: &World) -> Vec<Finding> {
             class == ClassName::ExposureEffect
         })
         .len();
-    let mut caution = "Changes the look: the picture brightens in the dark and darkens in \
-                       bright light, as a camera does. Set ExposureCompensation, MinExposure \
-                       and MaxExposure on Lighting to keep a dark scene dark."
-        .to_owned();
+    let mut caution = tr(
+        "Changes the look: the picture brightens in the dark and darkens in bright light, as \
+         a camera does. Set ExposureCompensation, MinExposure and MaxExposure on Lighting to \
+         keep a dark scene dark.",
+    )
+    .to_owned();
     if volumes > 0 {
-        caution.push_str(&format!(
-            " {} in GraphicsVolumes stop applying while it's on.",
-            count(volumes, "ExposureEffect", "ExposureEffects")
+        caution.push(' ');
+        caution.push_str(&tr_args(
+            "ExposureEffects in GraphicsVolumes stop applying while it's on: {count}.",
+            &[("count", &thousands(volumes as u64))],
         ));
     }
     vec![Finding {
         rule: Rule::LookExposure,
         basis: Basis::Look,
         severity: Severity::Low,
-        title: "Exposure is set by hand".to_owned(),
-        evidence: vec![format!(
-            "Lighting's AutoExposure is off, so the picture keeps Exposure {exposure:.2} \
-             everywhere: as bright in a dark room as in the open sun."
+        title: tr("Exposure is set by hand").to_owned(),
+        evidence: vec![tr_args(
+            "Lighting's AutoExposure is off, so the picture keeps Exposure {exposure} \
+             everywhere: as bright in a dark room as in the open sun.",
+            &[("exposure", &format!("{exposure:.2}"))],
         )],
-        advice: "Turn on AutoExposure, so moving between bright and dark places adapts as an \
-                 eye or a camera does. Its limits keep the look within a range."
-            .to_owned(),
+        advice: tr(
+            "Turn on AutoExposure, so moving between bright and dark places adapts as an eye \
+             or a camera does. Its limits keep the look within a range.",
+        )
+        .to_owned(),
         estimate: None,
         instances: vec![id],
         fix: Some(Fix {
-            label: "Turn on AutoExposure".to_owned(),
+            label: tr("Turn on AutoExposure").to_owned(),
             caution,
             changes: vec![Change {
                 id,
@@ -483,14 +551,17 @@ fn grading(world: &World) -> Vec<Finding> {
         rule: Rule::LookGrading,
         basis: Basis::Look,
         severity: Severity::Low,
-        title: "No colour grading".to_owned(),
+        title: tr("No colour grading").to_owned(),
         evidence: vec![
-            "Lighting has no ColorCorrectionEffect and the world has no GraphicsVolume.".to_owned(),
+            tr("Lighting has no ColorCorrectionEffect and the world has no GraphicsVolume.")
+                .to_owned(),
         ],
-        advice: "A ColorCorrectionEffect in Lighting sets the picture's overall tint, contrast \
-                 and saturation (a film's grade), and GraphicsVolumes change them by area: \
-                 cooler in shade, warmer by a fire, hazier in a valley. Keep it subtle."
-            .to_owned(),
+        advice: tr(
+            "A ColorCorrectionEffect in Lighting sets the picture's overall tint, contrast and \
+             saturation (a film's grade), and GraphicsVolumes change them by area: cooler in \
+             shade, warmer by a fire, hazier in a valley. Keep it subtle.",
+        )
+        .to_owned(),
         estimate: None,
         instances: vec![lighting],
         fix: None,

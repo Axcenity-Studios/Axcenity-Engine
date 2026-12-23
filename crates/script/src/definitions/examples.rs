@@ -1016,6 +1016,68 @@ room.Point = Vector2.new(10, 8)
 room.Parent = plan"#,
     ),
     (
+        "Sketch.Extrude",
+        r#"local sketch = Instance.new("Sketch")
+sketch.Position = Vector3.new(0, 1, 0)
+sketch.Parent = world
+sketch:AddRectangle(Vector2.new(0, 0), Vector2.new(8, 6), 1)
+sketch:AddCircle(Vector2.new(0, 0), 1.5) -- a hole through the plate
+local plate = sketch:Extrude(0.5)
+plate.Material = Enum.Material.Metal"#,
+    ),
+    (
+        "Sketch.AddHole",
+        r#"local sketch = Instance.new("Sketch")
+sketch.Position = Vector3.new(0, 1, 0)
+sketch.Parent = world
+sketch:AddRectangle(Vector2.new(0, 0), Vector2.new(8, 6))
+local plate = sketch:Extrude(-0.5) -- down from the sketch
+for _, x in { -3, 3 } do
+	local hole = sketch:AddHole(Vector2.new(x, 0), 0.4, 1)
+	hole.HoleType = Enum.SketchHoleType.Countersink
+	hole.HeadDiameter = 0.8
+end
+-- A Cut pushes all of its sketch's shapes, so a pocket gets a sketch of its own.
+local pocket = Instance.new("Sketch")
+pocket.Position = Vector3.new(0, 1, 0)
+pocket.Parent = world
+pocket:AddSlot(Vector2.new(0, 2), 3, 0.6)
+local cut = pocket:Extrude(-0.25)
+cut.Operation = Enum.ExtrudeOperation.Cut"#,
+    ),
+    (
+        "Sketch.Sweep",
+        r#"-- A handrail along a Spline whose points run up a stair and round a landing.
+local rail = Instance.new("Sketch")
+rail.Parent = world
+rail:AddMoulding("HandrailOgee")
+local sweep = rail:Sweep(world.StairRail)
+sweep.Joins = Enum.SweepJoins.Round
+sweep.JoinRadius = 0.5
+sweep.Material = Enum.Material.Wood"#,
+    ),
+    (
+        "Sketch.Revolve",
+        r#"-- A column: a strip beside the sketch's Y axis, turned all the way round.
+local column = Instance.new("Sketch")
+column.Orientation = Vector3.new(-90, 0, 0) -- stand the plane up, its Y axis vertical
+column.Parent = world
+column:AddRectangle(Vector2.new(0.4, 5), Vector2.new(0.8, 10))
+local turned = column:Revolve("Y")
+turned.Material = Enum.Material.Marble"#,
+    ),
+    (
+        "Sketch.Loft",
+        r#"local base = Instance.new("Sketch")
+base.Parent = world
+base:AddRectangle(Vector2.new(0, 0), Vector2.new(4, 4))
+local top = Instance.new("Sketch")
+top.Position = Vector3.new(0, 6, 0)
+top.Parent = world
+top:AddCircle(Vector2.new(0, 0), 1)
+base:Loft(top)"#,
+    ),
+    (
         "Spline.GetPositionAt",
         r#"local track = world.Track
 local cart = world.Cart

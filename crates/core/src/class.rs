@@ -244,6 +244,11 @@ pub enum ClassName {
     /// Inside a Climate: one season's own length, temperatures and storms,
     /// in place of its biome's.
     ClimateSeason,
+    /// Ages what it's in, as time and the weather do: moss and damp near
+    /// the ground and on what faces up, rust on metal, paint peeling, and
+    /// grime streaked down walls. Inside a Model, Folder, FloorPlan or
+    /// part it ages everything there; inside Lighting, the whole world.
+    Weathering,
     /// Inside Lighting: lines drawn along the edges of everything solid
     /// (silhouettes and creases), found on screen, with no setup per part.
     OutlineEffect,
@@ -344,6 +349,15 @@ pub enum ClassName {
     /// Inside a Terrain: one material it can be painted with, and the rule
     /// that lays it down by itself (by height and slope).
     TerrainLayer,
+    /// Inside a part: paints its PaintLayers over the part's own look, by
+    /// brush (the Paint Surfaces tool) or script, as a terrain's layers
+    /// are painted over its ground. Where each shows is kept in `Data`,
+    /// `Detail` texels a unit over the part's surface.
+    SurfacePaint,
+    /// Inside a SurfacePaint: one look it paints with (a built-in
+    /// material, a material file or texture maps), tiled `TileSize` units
+    /// a copy, and how it blends where it meets the others.
+    PaintLayer,
     /// Walks and runs a character kinematically during Play, and owns the
     /// camera from behind it. Parented to the character Model, or to a
     /// Part. Not a physics body.
@@ -413,6 +427,14 @@ pub enum ClassName {
     /// and `RightMouseClick` fire when the mouse clicks it from within
     /// `MaxActivationDistance`, and the cursor turns to `CursorIcon` over it.
     ClickDetector,
+    /// Makes the part or Model it's in a working mechanism: a door, drawer,
+    /// lid, hatch, valve or shutter. It turns around (`Motion` Hinge) or
+    /// slides along (Slide) its `Pivot` Attachment's X axis by `OpenAmount`
+    /// while `IsOpen`, unless `IsLocked` or it `NeedsPower` and isn't
+    /// `IsPowered`. During Play the server moves its parts over `OpenTime`
+    /// seconds from where they're placed (`Openness` open, normally 0), and
+    /// with `Interactive` players open and close it with an InteractPrompt.
+    Mechanism,
     /// Something a character can carry (Phase 45), a Model of parts with
     /// one `Handle`: touching a dropped one puts it in the character's
     /// Inventory, and equipping holds it in the right hand by its `Grip`.
@@ -481,6 +503,9 @@ pub enum ClassName {
     RopeConstraint,
     /// Keeps the attachments exactly `Length` apart; they turn freely.
     RodConstraint,
+    /// Couples two joints so one moves `Ratio` times as far as the other:
+    /// two meshed gears, a belt, or a rack and pinion.
+    GearConstraint,
     /// Pushes `Attachment0`'s part to move at `VectorVelocity`, with at most
     /// `MaxForce`.
     LinearVelocity,
@@ -563,6 +588,49 @@ pub enum ClassName {
     /// their shape: flat, shed, gable or hip, standing on the walls'
     /// tops. Made again whenever the plan changes and never saved.
     PlanRoof,
+    /// Inside a FloorPlan: a railing from `Start` to `End` on the plan (a
+    /// balcony's, a porch's, round a stairwell): posts, balusters and a
+    /// handrail. Made again whenever the plan changes and never saved.
+    PlanRailing,
+    /// Inside a FloorPlan: a ramp from `Start` up to `End`, never steeper
+    /// than its `Slope`, with rest landings. Made again whenever the plan
+    /// changes and never saved.
+    PlanRamp,
+    /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
+    /// plane at `Position`, turned by `Orientation` (its plane is its
+    /// local X and Z; up is its local Y). It holds SketchProfiles, and
+    /// Extrudes that make solids from them.
+    Sketch,
+    /// Inside a Sketch: one closed shape, a rectangle, circle, polygon,
+    /// slot or a path through its SketchPoints. A shape inside another
+    /// is a hole in it.
+    SketchProfile,
+    /// Inside a SketchProfile whose Shape is Path: one corner or point the
+    /// path passes, in order, with Bezier handles.
+    SketchPoint,
+    /// Inside a Sketch: a solid made by pushing the sketch's shapes up
+    /// off its plane, `Distance` units, holes and all. Made again whenever
+    /// the sketch changes and never saved. With `Operation` Cut it makes
+    /// nothing itself and cuts its shape out of the solids it overlaps.
+    Extrude,
+    /// Inside a Sketch: a hole drilled down into the sketch's face at
+    /// `Position` on it, `Diameter` across and `Depth` deep, plain,
+    /// counterbored or countersunk. It cuts the Extrudes' solids it
+    /// overlaps, and parts with the editor's Cut Parts.
+    SketchHole,
+    /// Inside a Sketch: a solid made by carrying the sketch's shapes
+    /// along the Spline `Path` (a handrail, a moulding, a gutter), its
+    /// corners mitred or rounded. Made again whenever the sketch or the
+    /// spline changes and never saved.
+    Sweep,
+    /// Inside a Sketch: a solid made by turning the sketch's shapes
+    /// `Angle` degrees round its X or Y axis (a column, a baluster, a
+    /// vase). Made again whenever the sketch changes and never saved.
+    Revolve,
+    /// Inside a Sketch: a solid from the sketch's shape to the shape of
+    /// the Sketch `To` (a square base rising into a round top). Made
+    /// again whenever either sketch changes and never saved.
+    Loft,
 }
 
 impl ClassName {
@@ -647,6 +715,7 @@ impl ClassName {
         ClassName::Season,
         ClassName::Climate,
         ClassName::ClimateSeason,
+        ClassName::Weathering,
         ClassName::OutlineEffect,
         ClassName::ColorCorrectionEffect,
         ClassName::DepthOfFieldEffect,
@@ -677,6 +746,8 @@ impl ClassName {
         ClassName::ProjectedDecal,
         ClassName::Terrain,
         ClassName::TerrainLayer,
+        ClassName::SurfacePaint,
+        ClassName::PaintLayer,
         ClassName::ThirdPersonController,
         ClassName::FirstPersonController,
         ClassName::NavigationAgent,
@@ -691,6 +762,7 @@ impl ClassName {
         ClassName::Health,
         ClassName::ProximityPrompt,
         ClassName::ClickDetector,
+        ClassName::Mechanism,
         ClassName::Tool,
         ClassName::Inventory,
         ClassName::ItemContainer,
@@ -711,6 +783,7 @@ impl ClassName {
         ClassName::SpringConstraint,
         ClassName::RopeConstraint,
         ClassName::RodConstraint,
+        ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
         ClassName::VectorForce,
@@ -738,6 +811,16 @@ impl ClassName {
         ClassName::PlanRoom,
         ClassName::PlanStair,
         ClassName::PlanRoof,
+        ClassName::PlanRailing,
+        ClassName::PlanRamp,
+        ClassName::Sketch,
+        ClassName::SketchProfile,
+        ClassName::SketchPoint,
+        ClassName::Extrude,
+        ClassName::SketchHole,
+        ClassName::Sweep,
+        ClassName::Revolve,
+        ClassName::Loft,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -812,6 +895,7 @@ impl ClassName {
             ClassName::Season => "Season",
             ClassName::Climate => "Climate",
             ClassName::ClimateSeason => "ClimateSeason",
+            ClassName::Weathering => "Weathering",
             ClassName::OutlineEffect => "OutlineEffect",
             ClassName::ColorCorrectionEffect => "ColorCorrectionEffect",
             ClassName::DepthOfFieldEffect => "DepthOfFieldEffect",
@@ -842,6 +926,8 @@ impl ClassName {
             ClassName::SplineScatter => "SplineScatter",
             ClassName::Terrain => "Terrain",
             ClassName::TerrainLayer => "TerrainLayer",
+            ClassName::SurfacePaint => "SurfacePaint",
+            ClassName::PaintLayer => "PaintLayer",
             ClassName::ThirdPersonController => "ThirdPersonController",
             ClassName::FirstPersonController => "FirstPersonController",
             ClassName::NavigationAgent => "NavigationAgent",
@@ -856,6 +942,7 @@ impl ClassName {
             ClassName::Health => "Health",
             ClassName::ProximityPrompt => "InteractPrompt",
             ClassName::ClickDetector => "Clickable",
+            ClassName::Mechanism => "Mechanism",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
             ClassName::ItemContainer => "ItemContainer",
@@ -872,6 +959,7 @@ impl ClassName {
             ClassName::SpringConstraint => "SpringConstraint",
             ClassName::RopeConstraint => "RopeConstraint",
             ClassName::RodConstraint => "RodConstraint",
+            ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
             ClassName::VectorForce => "VectorForce",
@@ -899,6 +987,16 @@ impl ClassName {
             ClassName::PlanRoom => "PlanRoom",
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
+            ClassName::PlanRailing => "PlanRailing",
+            ClassName::PlanRamp => "PlanRamp",
+            ClassName::Sketch => "Sketch",
+            ClassName::SketchProfile => "SketchProfile",
+            ClassName::SketchPoint => "SketchPoint",
+            ClassName::Extrude => "Extrude",
+            ClassName::SketchHole => "SketchHole",
+            ClassName::Sweep => "Sweep",
+            ClassName::Revolve => "Revolve",
+            ClassName::Loft => "Loft",
         }
     }
 
@@ -942,6 +1040,7 @@ impl ClassName {
             ClassName::ScreenGui | ClassName::BillboardGui => LAYER,
             ClassName::PointLight | ClassName::SpotLight | ClassName::RectLight => &["Light"],
             class if class.is_joint() || class.is_mover() => &["Constraint"],
+            ClassName::GearConstraint => &["Constraint"],
             class if class.is_sound_effect() => &["SoundEffect"],
             class if class.is_value_object() => &["ValueBase"],
             class if class.is_screen_element() => GUI,
@@ -1452,6 +1551,20 @@ impl ClassName {
                 // it was before the time of day could be set.
                 ("ClockTime", Value::Number(DEFAULT_CLOCK_TIME)),
                 ("GeographicLatitude", Value::Number(DEFAULT_LATITUDE)),
+                // How the sun is placed (`Enum.SunMode`): Simple, an
+                // equinox day from the two above, as worlds saved before
+                // had; or Geographic, the real sun for the Date, the place
+                // (latitude, GeographicLongitude) and the clock's TimeZone,
+                // with the world's north NorthOffset degrees from -Z.
+                ("SunMode", enum_item("SunMode", "Simple")),
+                // Degrees east of Greenwich (west is negative).
+                ("GeographicLongitude", Value::Number(0.0)),
+                // The day, as "YYYY-MM-DD".
+                ("Date", Value::String(crate::sun::DEFAULT_DATE.to_owned())),
+                // Hours ClockTime is ahead of UTC (New York in winter: -5).
+                ("TimeZone", Value::Number(0.0)),
+                // Degrees north is turned from -Z, clockwise seen from above.
+                ("NorthOffset", Value::Number(0.0)),
             ],
             ClassName::PointLight => [
                 vec![
@@ -1622,6 +1735,10 @@ impl ClassName {
                 // snow depths).
                 ("OpenSnowShare", Value::Number(1.0)),
                 ("CanopySnowShare", Value::Number(0.35)),
+                // How long the icicles hanging from the eaves of snowy roofs
+                // are, from 0 (none) to 1 (a Climate grows them in sunny
+                // frost and melts them in a thaw).
+                ("Icicles", Value::Number(0.0)),
                 // How often lightning flashes, from 0 (never) to 1.
                 ("Lightning", Value::Number(0.0)),
                 // Seconds a change takes to ease in: rain wetting surfaces,
@@ -1812,6 +1929,28 @@ impl ClassName {
                 // How hard a storm gets at its peak, 0 to 1.
                 ("IntensityMin", Value::Number(0.3)),
                 ("IntensityMax", Value::Number(0.7)),
+            ],
+            ClassName::Weathering => vec![
+                ("Enabled", Value::Bool(true)),
+                // How far along it is, from new (0) to long abandoned (1):
+                // grime comes first, then damp and rust, then moss and
+                // peeling paint. A script can move it on over a game's
+                // years.
+                ("Age", Value::Number(0.5)),
+                // How much of each it can come to at an Age of 1, 0 to 1.
+                ("Moss", Value::Number(0.6)),
+                ("Damp", Value::Number(0.6)),
+                ("Rust", Value::Number(0.6)),
+                ("PeelingPaint", Value::Number(0.5)),
+                ("Grime", Value::Number(0.6)),
+                // How high damp rises up a wall from the ground, in units.
+                ("DampHeight", Value::Number(3.0)),
+                // Lighting's Climate, if it has one, grows more moss, damp
+                // and rust in a wet, mild climate and less in a dry or
+                // frozen one.
+                ("FollowsClimate", Value::Bool(true)),
+                // Moves every patch, so two houses don't age alike.
+                ("Seed", Value::Number(0.0)),
             ],
             ClassName::OutlineEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -2791,6 +2930,10 @@ impl ClassName {
                     // its material's, a MaterialVariant's or a
                     // SurfaceAppearance's), on top of their own turn.
                     ("TextureRotation", Value::Number(0.0)),
+                    // Units its textures are slid along their own U and V,
+                    // after the turn, so pieces laid side by side can line
+                    // theirs up (a floor plan's floor does).
+                    ("TextureOffset", Value::Vector2(Vector2::new(0.0, 0.0))),
                 ];
                 properties.extend(collision_properties());
                 properties.extend(body_properties());
@@ -3134,6 +3277,20 @@ impl ClassName {
             // (advanced physics AP1, `docs/architecture/water.md`).
             .chain(water_physics_properties())
             .collect(),
+            ClassName::SurfacePaint => vec![
+                ("Enabled", Value::Bool(true)),
+                // Texels a unit the paint is kept at (2 to 64): 16 is a
+                // texel about 6 cm across. Changing it keeps what's painted
+                // where it is, finer or coarser.
+                (
+                    "Detail",
+                    Value::Number(crate::surface_paint::DEFAULT_DETAIL.into()),
+                ),
+                // Where each PaintLayer shows (`surface_paint::PaintMask`'s
+                // text). The brush and scripts write it; empty is none.
+                ("Data", Value::String(String::new())),
+            ],
+            ClassName::PaintLayer => paint_layer_properties(),
             ClassName::TerrainLayer => vec![
                 // The material: a tint, the texture maps (files relative to
                 // the project, empty for none) and how they're read, as on a
@@ -3396,9 +3553,11 @@ impl ClassName {
                 ("DoorModel", Value::String(String::new())),
                 ("CornerModel", Value::String(String::new())),
                 ("WallMaterial", Value::Material(Material::Brick)),
-                ("WallColor", Value::Color3(Color3::new(0.86, 0.78, 0.66))),
-                ("TrimColor", Value::Color3(Color3::new(0.55, 0.52, 0.48))),
-                ("RoofColor", Value::Color3(Color3::new(0.45, 0.24, 0.2))),
+                // Red brick, grey concrete and a dark roof: the colours the
+                // patterns gave before they turned grey (format 7).
+                ("WallColor", Value::Color3(Color3::new(0.65, 0.36, 0.25))),
+                ("TrimColor", Value::Color3(Color3::new(0.43, 0.41, 0.36))),
+                ("RoofColor", Value::Color3(Color3::new(0.17, 0.09, 0.08))),
                 ("CanCollide", Value::Bool(true)),
             ],
             ClassName::FloorPlan => vec![
@@ -3411,6 +3570,9 @@ impl ClassName {
                 ("WallHeight", Value::Number(10.0)),
                 ("WallThickness", Value::Number(1.0)),
                 ("WallMaterial", Value::Material(Material::SmoothPlastic)),
+                // A material file (as a part's MaterialVariant) the walls
+                // are drawn with instead of WallMaterial. "" for none.
+                ("WallMaterialVariant", Value::String(String::new())),
                 ("WallColor", Value::Color3(Color3::new(0.88, 0.86, 0.82))),
                 // Door and window frames.
                 ("TrimColor", Value::Color3(Color3::new(0.36, 0.3, 0.25))),
@@ -3421,6 +3583,10 @@ impl ClassName {
                 // ceilings (on top of the walls).
                 ("FloorThickness", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
+                // In Play, glass shatters, door leaves come off their
+                // hinges and railings break when hit hard enough (its
+                // pieces get Fractures; an aged Weathering weakens wood).
+                ("Breakable", Value::Bool(false)),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -3429,6 +3595,9 @@ impl ClassName {
                 // 0 takes the FloorPlan's WallHeight and WallThickness.
                 ("Height", Value::Number(0.0)),
                 ("Thickness", Value::Number(0.0)),
+                // How much higher its top is at End than at Start: a
+                // sloping top (negative slopes down).
+                ("Rise", Value::Number(0.0)),
             ],
             ClassName::PlanOpening => vec![
                 // The PlanWall it's cut into.
@@ -3450,8 +3619,25 @@ impl ClassName {
                 // Which side a single leaf hangs on, seen from the side it
                 // opens away from.
                 ("Hinge", enum_item("PlanOpeningHinge", "Left")),
-                // Degrees a door's leaves stand open, into the room.
+                // Degrees a door's leaves stand open, into the room, while
+                // it's shut (ajar).
                 ("Open", Value::Number(0.0)),
+                // How a door opens: swinging on hinges, sliding along its
+                // wall or rolling up into its head.
+                ("Operation", enum_item("PlanDoorOperation", "Hinged")),
+                // Whether a door is open: in Play it swings, slides or
+                // rolls there, on every device.
+                ("IsOpen", Value::Bool(false)),
+                // Degrees a hinged door's leaves swing to when IsOpen.
+                ("SwingAngle", Value::Number(90.0)),
+                // A locked door's prompt says so and won't open it; scripts
+                // can still set IsOpen. (`Locked` is the editor's lock.)
+                ("IsLocked", Value::Bool(false)),
+                // A player holding an item or Tool of this name unlocks a
+                // locked door with its prompt. "" for none.
+                ("KeyItem", Value::String(String::new())),
+                // Players open and close a door with a prompt in Play.
+                ("Interactive", Value::Bool(true)),
                 // Swaps its inside and outside: which way a door opens and
                 // which side a window's ledge is on.
                 ("Flip", Value::Bool(false)),
@@ -3466,6 +3652,8 @@ impl ClassName {
                 ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
                 ("Floor", Value::Bool(true)),
                 ("FloorMaterial", Value::Material(Material::WoodPlanks)),
+                // A material file the floor is drawn with instead. "" for none.
+                ("FloorMaterialVariant", Value::String(String::new())),
                 ("FloorColor", Value::Color3(Color3::new(0.6, 0.45, 0.32))),
                 ("Ceiling", Value::Bool(false)),
                 ("CeilingColor", Value::Color3(Color3::new(0.95, 0.95, 0.93))),
@@ -3477,6 +3665,10 @@ impl ClassName {
                 // under the ceiling.
                 ("Baseboard", Value::Bool(false)),
                 ("Crown", Value::Bool(false)),
+                // The PlanRoof of its own over it (a wing's), or none for
+                // the plan's main roof, which covers every room no other
+                // roof does.
+                ("Roof", Value::Instance(None)),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -3488,13 +3680,83 @@ impl ClassName {
                 // Which way L and U stairs turn, and a spiral winds.
                 ("Turn", enum_item("PlanStairTurn", "Left")),
                 ("Width", Value::Number(4.0)),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
                 // How high they climb; 0 is up to the floor above (the
-                // plan's WallHeight and FloorThickness).
+                // plan's WallHeight and FloorThickness). Straight stairs
+                // starting where others end carry on from them, a landing
+                // between; those at 0 share what's left of the climb.
                 ("Rise", Value::Number(0.0)),
                 // The tallest a step may be; they're all the same.
                 ("StepHeight", Value::Number(0.75)),
+                // Which sides have a railing, seen going up, and how high
+                // its handrail is above the steps' front edges.
+                ("Railing", enum_item("PlanStairRailing", "None")),
+                ("RailingHeight", Value::Number(3.0)),
+                // Filled in down to the floor; off, open treads on a
+                // stringer each side, and landings on posts.
+                ("Solid", Value::Bool(true)),
+                // Units each tread reaches out over the riser below it.
+                ("Nosing", Value::Number(0.1)),
+                // Open stairs (Solid off) have nothing between their
+                // treads; off, a riser board closes each step.
+                ("OpenRisers", Value::Bool(true)),
+                // How deep the landing at its top is, along the way up,
+                // where another flight carries on; 0 is as deep as the
+                // wider flight is wide.
+                ("LandingDepth", Value::Number(0.0)),
+                // A railing round its stairwell on the level above, but
+                // where it comes up.
+                ("WellRailing", Value::Bool(true)),
+                // Walked on as one smooth slope (an unseen ramp over each
+                // flight), not a bump at each step.
+                ("SmoothCollision", Value::Bool(true)),
                 ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
+            ],
+            ClassName::PlanRailing => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(10.0, 0.0))),
+                // How high on the plan it stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
+                // How much higher its End stands than its Start: a
+                // sloping railing.
+                ("Rise", Value::Number(0.0)),
+                // Its handrail's height above what it stands on.
+                ("Height", Value::Number(3.0)),
+                // The most units between balusters.
+                ("Spacing", Value::Number(0.5)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
+            ],
+            ClassName::PlanRamp => vec![
+                // The middle of its foot and of its top, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(0.0, 30.0))),
+                ("Width", Value::Number(4.0)),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
+                // How high it climbs; less if its line is too short for
+                // that at its Slope.
+                ("Rise", Value::Number(2.0)),
+                // The steepest it may be: 1 up for this many along.
+                ("Slope", Value::Number(12.0)),
+                // The most it climbs before a flat rest landing, and how
+                // long those are.
+                ("MostRise", Value::Number(2.2)),
+                ("LandingLength", Value::Number(4.4)),
+                // Which sides have a railing, seen going up, and how high.
+                ("Railing", enum_item("PlanStairRailing", "Both")),
+                ("RailingHeight", Value::Number(2.6)),
+                ("Material", Value::Material(Material::Concrete)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.62, 0.62, 0.6))),
             ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
@@ -3503,9 +3765,179 @@ impl ClassName {
                 // How far its eaves reach past the walls, in units.
                 ("Overhang", Value::Number(1.0)),
                 ("Thickness", Value::Number(0.5)),
+                // The height it stands on above the plan's ground; 0 is the
+                // top of the lowest wall round what it covers (a lower
+                // wing's roof sits on its lower walls).
+                ("Base", Value::Number(0.0)),
                 ("Material", Value::Material(Material::Slate)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.32, 0.3, 0.32))),
             ],
+            ClassName::Sketch => vec![
+                // Where its plane is, and its turn (degrees, as a part's).
+                // Its shapes are on its local X and Z, in units from here;
+                // an Extrude rises along its local Y.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
+            ],
+            ClassName::SketchProfile => vec![
+                ("Shape", enum_item("SketchShape", "Rectangle")),
+                // On the sketch, in units: X across, Y deep (its local Z).
+                ("Center", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // A Rectangle's width and depth; a Slot's length and width.
+                ("Size", Value::Vector2(Vector2::new(8.0, 4.0))),
+                // A Circle's or Polygon's radius (to its corners).
+                ("Radius", Value::Number(2.0)),
+                // A Polygon's corners.
+                ("Sides", Value::Number(6.0)),
+                // Rounds a Rectangle's corners.
+                ("CornerRadius", Value::Number(0.0)),
+                // Degrees it's turned round its Center.
+                ("Rotation", Value::Number(0.0)),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
+            ],
+            ClassName::SketchPoint => vec![
+                // On the sketch, in units, as a SketchProfile's Center.
+                ("Position", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Linear is a sharp corner (the default: straight lines),
+                // Auto bends smoothly through it, Free uses InTangent and
+                // OutTangent (Bezier handles).
+                ("TangentMode", enum_item("SplineTangentMode", "Linear")),
+                // From the point to its handles, in units (Free only).
+                ("InTangent", Value::Vector2(Vector2::new(-2.0, 0.0))),
+                ("OutTangent", Value::Vector2(Vector2::new(2.0, 0.0))),
+                // Rounds the corner at a Linear point by an arc of this
+                // radius, in units (a sketch fillet). 0 keeps it sharp.
+                ("CornerRadius", Value::Number(0.0)),
+                // Constraints on the stretch from this point to the next:
+                // kept Horizontal (along the sketch's X) or Vertical (along
+                // its Y), and Length units long (0 for any). Fixed points
+                // never move to keep them; the others share the moves.
+                ("Lock", enum_item("SketchLock", "None")),
+                ("Length", Value::Number(0.0)),
+                ("Fixed", Value::Bool(false)),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
+            ],
+            ClassName::Extrude => vec![
+                // How far it rises off the sketch, in units (below it when
+                // negative).
+                ("Distance", Value::Number(4.0)),
+                // OneSide rises from the sketch; Symmetric goes Distance/2
+                // to each side of it.
+                ("Direction", enum_item("ExtrudeDirection", "OneSide")),
+                // Units off the sketch it starts (OneSide only).
+                ("StartOffset", Value::Number(0.0)),
+                // Degrees its sides lean in as it rises (out when negative).
+                ("Taper", Value::Number(0.0)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+                // NewBody makes a solid; Cut makes none and cuts its shape
+                // out of the solids it overlaps (and parts, by Cut Parts).
+                ("Operation", enum_item("ExtrudeOperation", "NewBody")),
+                // Sharp edges round its caps, or Fillet (rounded) or
+                // Chamfer (cut off flat) by EdgeSize units, on the caps
+                // EdgesOn says.
+                ("Edges", enum_item("ExtrudeEdges", "Sharp")),
+                ("EdgeSize", Value::Number(0.25)),
+                ("EdgesOn", enum_item("ExtrudeEdgeEnds", "Both")),
+                // Hollows it out to walls this thick, in units (a shell),
+                // with the ends ShellOpen says left open. 0 is solid.
+                ("ShellThickness", Value::Number(0.0)),
+                ("ShellOpen", enum_item("ShellOpen", "Top")),
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
+            ClassName::SketchHole => vec![
+                // Where its middle is on the sketch, in units.
+                ("Position", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("Diameter", Value::Number(1.0)),
+                // How far down into the face it goes, in units.
+                ("Depth", Value::Number(2.0)),
+                // Simple, Counterbore (a wider, shallow step at the top)
+                // or Countersink (a cone at the top).
+                ("HoleType", enum_item("SketchHoleType", "Simple")),
+                // The counterbore's or countersink's width at the face.
+                ("HeadDiameter", Value::Number(2.0)),
+                // How deep a counterbore is.
+                ("HeadDepth", Value::Number(0.5)),
+                // The countersink cone's angle, in degrees.
+                ("CountersinkAngle", Value::Number(90.0)),
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
+            ClassName::Sweep => vec![
+                // The Spline it follows (its Closed setting makes a ring).
+                ("Path", Value::Instance(None)),
+                // Mitre corners sharp; Round bends them round JoinRadius.
+                ("Joins", enum_item("SweepJoins", "Mitre")),
+                ("JoinRadius", Value::Number(1.0)),
+                // The shapes go to the path's left instead of its right.
+                ("Flip", Value::Bool(false)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
+            ClassName::Revolve => vec![
+                // The sketch's axis it turns round: X or Y, through the
+                // sketch's origin.
+                ("Axis", enum_item("RevolveAxis", "Y")),
+                // Degrees it turns: 360 all the way round; less leaves
+                // flat ends (negative turns the other way).
+                ("Angle", Value::Number(360.0)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
+            ClassName::Loft => vec![
+                // The Sketch whose shape it goes to.
+                ("To", Value::Instance(None)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
                 properties.extend([
@@ -3823,6 +4255,47 @@ impl ClassName {
                 // "pointer" or "crosshair". Empty is the pointing hand.
                 ("CursorIcon", Value::String(String::new())),
             ],
+            ClassName::Mechanism => vec![
+                // Turns around the Pivot's X axis (Hinge) or slides along
+                // it (Slide).
+                ("Motion", enum_item("MechanismMotion", "Hinge")),
+                // The Attachment it turns around or slides along, on the
+                // frame or on a moving part. Empty: a Hinge turns like a
+                // door around its part's left edge, upright; a Slide moves
+                // its part (or Model) toward the front.
+                ("Pivot", Value::Instance(None)),
+                // How far it goes open: degrees for a Hinge (negative turns
+                // the other way), units for a Slide.
+                ("OpenAmount", Value::Number(90.0)),
+                // Seconds to go all the way open or closed.
+                ("OpenTime", Value::Number(0.8)),
+                // Whether it's open, or opening. Setting it opens or closes
+                // it.
+                ("IsOpen", Value::Bool(false)),
+                // On, it stays as it is: players see Locked, and Open and
+                // Toggle do nothing.
+                ("IsLocked", Value::Bool(false)),
+                // On, it only moves while IsPowered is on too, such as a
+                // shutter on a switch.
+                ("NeedsPower", Value::Bool(false)),
+                ("IsPowered", Value::Bool(false)),
+                // Seconds after it opens before it closes itself. 0 stays
+                // open.
+                ("AutoCloseDelay", Value::Number(0.0)),
+                // On, players open and close it with its Prompt (one is
+                // made in its part when it starts, if Prompt is empty).
+                ("Interactive", Value::Bool(true)),
+                // The InteractPrompt players use it with. Empty: its own.
+                ("Prompt", Value::Instance(None)),
+                // An item, such as "Cellar Key": a player holding one (an
+                // item in their containers, or a Tool of that name) unlocks
+                // it by using it while it's locked. Empty: no key does.
+                ("KeyItem", Value::String(String::new())),
+                // Read-only in scripts: how far open it is now, from 0
+                // (closed) to 1. The parts are placed at this much open
+                // (0 unless the editor left it open).
+                ("Openness", Value::Number(0.0)),
+            ],
             ClassName::Tool => vec![
                 // The part that's held and touched to pick it up. Empty is
                 // its child part named "Handle".
@@ -4008,6 +4481,19 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::GearConstraint => vec![
+                // The joints it couples: hinges, cylindrical or prismatic
+                // constraints (a turning joint and a sliding one make a
+                // rack and pinion).
+                ("Joint0", Value::Instance(None)),
+                ("Joint1", Value::Instance(None)),
+                // How far Joint1 moves for each of Joint0's: turns for each
+                // turn, or units for each turn (or unit) with a slide.
+                ("Ratio", Value::Number(1.0)),
+                // Opposite: like two gears that mesh. Same: like a belt.
+                ("Direction", enum_item("GearDirection", "Opposite")),
+                ("Enabled", Value::Bool(true)),
+            ],
             ClassName::LinearVelocity => {
                 let mut properties = mover_properties();
                 properties.extend([
@@ -4183,6 +4669,7 @@ impl ClassName {
             | ClassName::LowPassSoundEffect
             | ClassName::HighPassSoundEffect
             | ClassName::ForceField
+            | ClassName::GearConstraint
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript
@@ -4209,6 +4696,7 @@ impl ClassName {
             | ClassName::Season
             | ClassName::Climate
             | ClassName::ClimateSeason
+            | ClassName::Weathering
             | ClassName::OutlineEffect
             | ClassName::ColorCorrectionEffect
             | ClassName::DepthOfFieldEffect
@@ -4225,6 +4713,8 @@ impl ClassName {
             | ClassName::ParticleEmitter
             | ClassName::Terrain
             | ClassName::TerrainLayer
+            | ClassName::SurfacePaint
+            | ClassName::PaintLayer
             | ClassName::ScatterRule
             | ClassName::Biome
             | ClassName::TerrainPath
@@ -4232,10 +4722,19 @@ impl ClassName {
             | ClassName::BuildingGenerator
             | ClassName::FloorPlan
             | ClassName::PlanWall
-            | ClassName::PlanOpening
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
+            | ClassName::PlanRailing
+            | ClassName::PlanRamp
+            | ClassName::Sketch
+            | ClassName::SketchProfile
+            | ClassName::SketchPoint
+            | ClassName::Extrude
+            | ClassName::SketchHole
+            | ClassName::Sweep
+            | ClassName::Revolve
+            | ClassName::Loft
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint
@@ -4306,6 +4805,12 @@ impl ClassName {
                 "MouseHoverEnter",
                 "MouseHoverLeave",
             ],
+            // `Opened` and `Closed` as IsOpen changes, `StateChanged` with
+            // "Open", "Closed", "Locked" or "Unlocked", and `Denied` with the
+            // Player and why ("Locked" or "NoPower").
+            ClassName::Mechanism | ClassName::PlanOpening => {
+                &["Opened", "Closed", "StateChanged", "Denied"]
+            }
             // In and out of the hand, and the Primary action pressed and
             // let go while it's in the hand.
             ClassName::Tool => &["Equipped", "Unequipped", "Activated", "Deactivated"],
@@ -4478,9 +4983,12 @@ fn fracture_damage_mode(item: &str) -> Value {
 
 /// What turns a hinge, or a cylindrical constraint around its axis:
 /// `actuator` is None, Motor (spins at `AngularVelocity` radians a second,
-/// with at most `MotorMaxTorque`) or Servo (turns to `TargetAngle` degrees
-/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`).
-fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
+/// with at most `MotorMaxTorque`), Servo (turns to `TargetAngle` degrees
+/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`)
+/// or Spring (pulls back toward `TargetAngle` with `AngularStiffness`,
+/// slowed by `AngularDamping`). With None, `AngularFriction` is the torque
+/// it takes to turn it at all.
+fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 9] {
     [
         (actuator, actuator_type("None")),
         ("AngularVelocity", Value::Number(0.0)),
@@ -4488,14 +4996,19 @@ fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
         ("TargetAngle", Value::Number(0.0)),
         ("AngularSpeed", Value::Number(2.0)),
         ("ServoMaxTorque", Value::Number(100_000.0)),
+        ("AngularStiffness", Value::Number(200.0)),
+        ("AngularDamping", Value::Number(100.0)),
+        ("AngularFriction", Value::Number(0.0)),
     ]
 }
 
 /// What slides a prismatic or cylindrical constraint along its axis: limits
 /// in units along `Attachment0`'s X axis, and a motor (`Velocity` units a
 /// second, with at most `MotorMaxForce`) or a servo (to `TargetPosition` at
-/// up to `Speed`, with at most `ServoMaxForce`).
-fn slide_actuator() -> [(&'static str, Value); 9] {
+/// up to `Speed`, with at most `ServoMaxForce`), or a spring (pulled back
+/// toward `TargetPosition` with `Stiffness`, slowed by `Damping`). With
+/// None, `Friction` is the force it takes to slide it at all.
+fn slide_actuator() -> [(&'static str, Value); 12] {
     [
         ("LimitsEnabled", Value::Bool(false)),
         ("LowerLimit", Value::Number(-5.0)),
@@ -4506,6 +5019,9 @@ fn slide_actuator() -> [(&'static str, Value); 9] {
         ("TargetPosition", Value::Number(0.0)),
         ("Speed", Value::Number(5.0)),
         ("ServoMaxForce", Value::Number(100_000.0)),
+        ("Stiffness", Value::Number(200.0)),
+        ("Damping", Value::Number(20.0)),
+        ("Friction", Value::Number(0.0)),
     ]
 }
 
@@ -4517,7 +5033,7 @@ fn enum_item(enum_name: &str, item: &str) -> Value {
     })
 }
 
-/// An `ActuatorType` item: None, Motor or Servo.
+/// An `ActuatorType` item: None, Motor, Servo or Spring.
 fn actuator_type(item: &str) -> Value {
     Value::EnumItem(EnumItem {
         enum_name: "ActuatorType".to_owned(),
@@ -4673,10 +5189,80 @@ pub const DEFAULT_ANGULAR_DRAG: f64 = 0.5;
 /// Unreal, where a light needs no mesh: its place and turn in the world, in
 /// a Part's terms (units; degrees, Z then X then Y). Inside a part it
 /// shines from the part and these aren't used.
+/// A PaintLayer's properties: its look (a built-in `Material`, or a
+/// material file in `MaterialVariant`, or texture maps, which win over the
+/// `Material` when `ColorMap` is set), read as a TerrainLayer's maps are,
+/// and how it tiles and blends.
+fn paint_layer_properties() -> Vec<(&'static str, Value)> {
+    vec![
+        ("Material", Value::Material(Material::Brick)),
+        // A material file (`assets/materials/…`) drawn instead, as on a part.
+        ("MaterialVariant", Value::String(String::new())),
+        // Tints the look (white keeps its own colours).
+        ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+        ("ColorMap", Value::String(String::new())),
+        ("NormalMap", Value::String(String::new())),
+        ("RoughnessMap", Value::String(String::new())),
+        ("MetalnessMap", Value::String(String::new())),
+        ("AmbientOcclusionMap", Value::String(String::new())),
+        // Light means high: where layers meet, the higher one shows
+        // through (moss in the joints of brick, not over its faces).
+        ("HeightMap", Value::String(String::new())),
+        ("Metalness", Value::Number(0.0)),
+        ("Roughness", Value::Number(0.8)),
+        ("NormalStrength", Value::Number(1.0)),
+        ("NormalMapDirectX", Value::Bool(false)),
+        (
+            "RoughnessChannel",
+            Value::TextureChannel(TextureChannel::Red),
+        ),
+        ("InvertRoughness", Value::Bool(false)),
+        (
+            "MetalnessChannel",
+            Value::TextureChannel(TextureChannel::Red),
+        ),
+        (
+            "AmbientOcclusionChannel",
+            Value::TextureChannel(TextureChannel::Red),
+        ),
+        // Units one copy of the textures covers (as a part's TileSize, so a
+        // Brick layer's bricks are a Brick part's size), and its turn in
+        // degrees.
+        ("TileSize", Value::Number(8.0)),
+        ("TextureRotation", Value::Number(0.0)),
+        // 0 to 1: mixes in a larger, turned copy so repeats show less.
+        ("AntiTiling", Value::Number(0.5)),
+        // 0 to 1: how sharply it meets the layers under it where they have
+        // height maps (0 fades evenly).
+        ("HeightBlend", Value::Number(0.5)),
+    ]
+}
+
 pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
         ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
         ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+    ]
+}
+
+/// The settings a sketch feature or hole sets out copies of itself with
+/// (sketch modeling, stage 4).
+fn pattern_properties() -> Vec<(&'static str, Value)> {
+    vec![
+        // None, or copies in a Row (each PatternSpacing on from the last),
+        // a Grid (PatternCount across the sketch's X by PatternRows along
+        // its Y, PatternSpacing apart) or a Circle (PatternCount round
+        // PatternCenter through PatternAngle degrees).
+        ("Pattern", enum_item("SketchPattern", "None")),
+        ("PatternCount", Value::Number(3.0)),
+        ("PatternRows", Value::Number(2.0)),
+        ("PatternSpacing", Value::Vector2(Vector2::new(4.0, 4.0))),
+        ("PatternCenter", Value::Vector2(Vector2::new(0.0, 0.0))),
+        ("PatternAngle", Value::Number(360.0)),
+        // One line a setting, worked out from parameters (number
+        // attributes of this or any ancestor): `Distance = Height * 2`,
+        // `Size.X = Width`. "" for none.
+        ("Formulas", Value::String(String::new())),
     ]
 }
 

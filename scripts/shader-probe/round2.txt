@@ -1,0 +1,12 @@
+# Round 2 on the Pixel 10 Pro XL (2026-12-22): round 1 (the script's own
+# list) lost the device in every variant but those that stub lit_pixel or
+# pixel_surface + with_parallax. These stub more of the lighting at once.
+r1:toon_surface,skin_surface,hair_surface,cloth_surface,lit_thin_cloth,lit_leaf,shade_surface
+r2:toon_surface,skin_surface,hair_surface,cloth_surface,lit_thin_cloth,lit_leaf,shade_surface,weathered_lying,snow_glow
+r3:toon_surface,skin_surface,hair_surface,cloth_surface,lit_thin_cloth,lit_leaf,shade_surface,weathered_lying,snow_glow,fogged,screen_occlusion,see_through_specular
+r4:toon_surface,skin_surface,hair_surface,cloth_surface,lit_thin_cloth,lit_leaf,weathered_lying,snow_glow,fogged,screen_occlusion,see_through_specular
+r5:tile_lamps,lamp_slots,lamp_arrival,lightning_arrival,lightning_fill,sun_arrival_parts,micro_shadow,surroundings,ambient_specular_whole,coated_ambient,screen_bent_normal,screen_bounce,traced_reflected,bumps,coated,multi_bounce,specular_occlusion
+r6:toon_surface,skin_surface,hair_surface,cloth_surface,lit_thin_cloth,lit_leaf,skin_footprint,cut_out_blur,cut_threshold,dithered_out
+r7:shade,shade_lobes,shade_specular
+r8:pixel_surface
+r9:with_parallax

@@ -65,12 +65,37 @@ impl BodyShape {
         any.then_some(Self(values))
     }
 
+    /// The sliders `value` gives (by attribute name; `None` or a value
+    /// that isn't a finite number leaves a slider at 1), kept to the range.
+    pub fn from_values(value: impl Fn(&str) -> Option<f32>) -> Self {
+        let mut values = [1.0; 9];
+        for (slot, name) in values.iter_mut().zip(BODY_SLIDERS) {
+            if let Some(number) = value(name).filter(|number| number.is_finite()) {
+                *slot = number.clamp(RANGE.0, RANGE.1);
+            }
+        }
+        Self(values)
+    }
+
+    /// The same sliders with `name` set to `value` (kept to the range); an
+    /// unknown name changes nothing.
+    pub fn with(&self, name: &str, value: f32) -> Self {
+        let mut shape = *self;
+        if let Some(index) = BODY_SLIDERS.iter().position(|slider| *slider == name)
+            && value.is_finite()
+        {
+            shape.0[index] = value.clamp(RANGE.0, RANGE.1);
+        }
+        shape
+    }
+
     /// The `HandSize` slider of the MeshPart `part`: 1 when it isn't set.
     pub fn hand_size(world: &World, part: InstanceId) -> f32 {
         Self::read(world, part).map_or(1.0, |shape| shape.get("HandSize"))
     }
 
-    fn get(&self, name: &str) -> f32 {
+    /// Slider `name`'s value: 1 for a name that isn't a slider.
+    pub fn get(&self, name: &str) -> f32 {
         BODY_SLIDERS
             .iter()
             .position(|slider| *slider == name)

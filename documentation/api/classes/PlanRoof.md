@@ -46,6 +46,14 @@ PlanRoof.Thickness: number
 
 How thick its slopes are, in units.
 
+#### Base
+
+```luau
+PlanRoof.Base: number
+```
+
+The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
+
 #### Material
 
 ```luau
@@ -53,6 +61,14 @@ PlanRoof.Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPl
 ```
 
 What it's covered with; walled-up gable ends are the walls' material.
+
+#### MaterialVariant
+
+```luau
+PlanRoof.MaterialVariant: string
+```
+
+A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 
 #### Color
 

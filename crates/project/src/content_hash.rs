@@ -10,7 +10,9 @@
 //! so a project folder and the game Build Game makes of it have the same
 //! hash. Media (textures, models, sounds, fonts, terrain data) is left out:
 //! a build can leave texture sources out for their cooked copies, and
-//! media is most of a game's bytes.
+//! media is most of a game's bytes. So is the character library's JSON
+//! (`assets/characters/`, version 2): a build lists only the skins and
+//! items its characters use there.
 //!
 //! The hash is what the device says it loaded: a modified engine can send
 //! the right one whatever it runs. It tells apart edited copies and other
@@ -26,7 +28,7 @@ use crate::{is_block_script, read_block_script};
 
 /// Raised when what the hash covers, or how, changes: a host and a player
 /// with different versions never match.
-pub const CONTENT_HASH_VERSION: u32 = 1;
+pub const CONTENT_HASH_VERSION: u32 = 2;
 
 /// The content hash of the game in `folder` (a project folder or an
 /// unpacked game file), as 64 lowercase hex digits.
@@ -78,6 +80,9 @@ pub fn content_hash(folder: &Path) -> Result<String, PackError> {
 
 /// Whether a packed file's content is part of the hash.
 fn covered(name: &str) -> bool {
+    if name.starts_with(axcenity_avatar::LIBRARY_FOLDER) {
+        return false;
+    }
     let lower = name.to_ascii_lowercase();
     [".lua", ".luau", ".json", ".css"]
         .iter()
@@ -156,6 +161,8 @@ mod tests {
                 cooked_only: true,
                 compression_level: 0,
                 developer_console: Some(true),
+                used_character_parts_only: true,
+                max_texture_size: 0,
             };
             unpack_game(&pack_game_with(&folder, options).unwrap(), &built).unwrap();
             assert_eq!(content_hash(&built).unwrap(), hash, "{name}: built");

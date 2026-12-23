@@ -1782,6 +1782,11 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a Decal into the selected part: a picture on one of its faces (Face). \
              Pick its Texture, and set UnitsPerTileU and UnitsPerTileV to repeat it."
         }
+        Insertable::SurfacePaint => {
+            "Insert Surface Paint into the selected part: layers of other materials (brick, \
+             plaster, moss...) painted over its own look with soft edges. Set its PaintLayer's \
+             Material, then paint with the Paint Surfaces brush."
+        }
         Insertable::ProjectedDecal => {
             "Insert a Projected Decal at the camera's focus point: a box that lays its picture \
              on whatever is inside it, following its shape, for puddles, road markings and dirt. \
@@ -1911,6 +1916,12 @@ pub fn insert_hint(what: Insertable) -> String {
              days, nights and fronts, and seeded storms whose rain, sleet or snow follows it, and \
              drives the Weather, Season, clock and clouds. Pick a Biome, or Customize Seasons."
         }
+        Insertable::Weathering => {
+            "Insert a Weathering: moss and damp near the ground and on what faces up, rust on \
+             metal, paint peeling and grime streaked down walls, on everything in the selected \
+             Model, Folder, FloorPlan or part (or the whole world, from Lighting). Age moves it \
+             from new to long abandoned; a Climate grows more moss in a wet, mild year."
+        }
         Insertable::Season => {
             "Insert a Season into Lighting: the time of year. Set Season and Progress: through \
              autumn trees' leaves turn yellow, orange and red and fall, in winter they're bare, \
@@ -1962,6 +1973,18 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::ClickDetector => {
             "Insert a Click Detector into the selected part. During Play, clicking the part \
              fires MouseClick, and the cursor changes over it."
+        }
+        Insertable::Gear => {
+            "Insert a Gear: it makes one joint move with another, Ratio times as far, like \
+             two gears that mesh, a belt, or a rack and pinion. Select two hinges or sliders \
+             first (Ctrl+click) and it joins them; otherwise set Joint0 and Joint1 in \
+             Properties."
+        }
+        Insertable::Mechanism => {
+            "Insert a Mechanism into the selected part or Model to make it open and close \
+             during Play: a door swinging on its left edge by default, or a drawer, lid, \
+             hatch or valve (set Motion, Pivot and OpenAmount). Players use it with the \
+             prompt it makes; lock it with IsLocked and give it a KeyItem."
         }
         Insertable::Character => {
             "Insert a Character: the human character in its default clothes, with an Avatar, \
@@ -2052,6 +2075,12 @@ pub fn insert_hint(what: Insertable) -> String {
              after corner, or drag a Room. Walls join cleanly at corners, T-joins and \
              crossings; the Door and Window tools cut openings; every closed space gets a \
              floor. Bake keeps it as parts."
+        }
+        Insertable::Sketch => {
+            "Start a Sketch: click a part's face (or the ground) to sketch on it. Draw lines \
+             and Bezier curves, rectangles, circles, polygons and slots; a shape inside \
+             another is a hole. An Extrude pushes the shapes up into a solid you can keep \
+             changing. Bake keeps it as a model."
         }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \

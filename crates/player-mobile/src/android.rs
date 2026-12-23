@@ -21,7 +21,10 @@ use winit::event_loop::EventLoop;
 use winit::platform::android::EventLoopBuilderExtAndroid;
 use winit::platform::android::activity::AndroidApp;
 
-use crate::{ARGUMENTS_PROPERTY, GAME_ASSET, android_folders, folders_to_make, split_arguments};
+use crate::{
+    ARGUMENTS_PROPERTY, ENVIRONMENT_PROPERTY, GAME_ASSET, MORE_ENVIRONMENT_PROPERTIES,
+    android_folders, environment_settings, folders_to_make, split_arguments,
+};
 
 /// The system log's tag: `adb logcat -s Axcenity`.
 const TAG: &CStr = c"Axcenity";
@@ -63,6 +66,18 @@ fn android_main(app: AndroidApp) {
 }
 
 fn start(app: AndroidApp) -> Result<()> {
+    // A development run's environment, before anything reads it.
+    let lines = std::iter::once(ENVIRONMENT_PROPERTY)
+        .chain(MORE_ENVIRONMENT_PROPERTIES)
+        .filter_map(property);
+    for (name, value) in lines.flat_map(|line| environment_settings(&line)) {
+        log_line(INFO, &format!("{name}={value}"));
+        // SAFETY: setting a variable races only with another thread reading
+        // or writing the environment. The only other thread so far is the
+        // one copying standard output to the log, which doesn't; the player
+        // and its threads start after this.
+        unsafe { std::env::set_var(&name, &value) };
+    }
     let files = app
         .internal_data_path()
         .context("Android gave the app no internal storage folder")?;

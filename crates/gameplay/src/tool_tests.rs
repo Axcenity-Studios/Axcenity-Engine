@@ -445,3 +445,108 @@ fn bumpers_go_through_the_slots_and_a_turned_off_hotbar_ignores_its_keys() {
     key(&mut runtime, &mut world, KeyCode::One, true);
     assert_eq!(equipped(&world, inventory), Some(torch));
 }
+
+/// A Player named `name` whose Character is `character`'s Model.
+fn player_with(world: &mut World, name: &str, body: InstanceId) -> InstanceId {
+    let player = world.create(ClassName::Player).unwrap();
+    world.set_name(player, name).unwrap();
+    world.set_parent(player, Some(world.players())).unwrap();
+    let model = parent(world, body);
+    world
+        .set_property(player, "Character", Value::Instance(model))
+        .unwrap();
+    player
+}
+
+#[test]
+fn a_server_does_what_a_joined_player_asks_only_with_their_own_tools() {
+    use tool::{ToolAsk, ToolChanges, Tools};
+    let mut world = World::new();
+    let assets = axcenity_assets::Assets::default();
+    let (body_a, inventory_a) = character(&mut world, 0.0, 10.0);
+    let (body_b, inventory_b) = character(&mut world, 20.0, 10.0);
+    let (a, b) = (
+        player_with(&mut world, "A", body_a),
+        player_with(&mut world, "B", body_b),
+    );
+    let sword = tool(&mut world, "Sword", Vector3::new(50.0, 0.2, 0.0));
+    let axe = tool(&mut world, "Axe", Vector3::new(60.0, 0.2, 0.0));
+    let mut changes = ToolChanges::default();
+    tool::add(&mut world, inventory_a, sword, &mut changes).unwrap();
+    tool::add(&mut world, inventory_b, axe, &mut changes).unwrap();
+    let mut tools = Tools::default();
+    tools.note(changes);
+    tools.sync(&mut world);
+
+    // A takes their Sword out with a hotbar key; B can't take it.
+    assert!(
+        tools
+            .serve_request(&mut world, &assets, b, ToolAsk::Equip(sword))
+            .is_empty()
+    );
+    assert_eq!(equipped(&world, inventory_b), None);
+    tools.serve_request(&mut world, &assets, a, ToolAsk::Equip(sword));
+    assert_eq!(equipped(&world, inventory_a), Some(sword));
+
+    // A's click fires the Sword's Activated for the server's Scripts
+    // alone (A's device fired it for its LocalScripts); B's click on
+    // A's Sword does nothing.
+    let side = Some(axcenity_script::Side::Server);
+    assert!(
+        tools
+            .serve_request(&mut world, &assets, b, ToolAsk::Activate(sword))
+            .is_empty()
+    );
+    let fired = tools.serve_request(&mut world, &assets, a, ToolAsk::Activate(sword));
+    assert_eq!(fired.len(), 1);
+    assert_eq!(
+        (fired[0].instance, fired[0].event, fired[0].only),
+        (sword, "Activated", side)
+    );
+    // A second press while held fires nothing more; letting go ends it.
+    assert!(
+        tools
+            .serve_request(&mut world, &assets, a, ToolAsk::Activate(sword))
+            .is_empty()
+    );
+    let fired = tools.serve_request(&mut world, &assets, a, ToolAsk::Deactivate(sword));
+    assert_eq!((fired[0].event, fired[0].only), ("Deactivated", side));
+
+    // B drops only the Tool in their hand: none, so A's Sword stays.
+    assert!(
+        tools
+            .serve_request(&mut world, &assets, b, ToolAsk::Drop(sword))
+            .is_empty()
+    );
+    assert_eq!(equipped(&world, inventory_a), Some(sword));
+    tools.serve_request(&mut world, &assets, a, ToolAsk::Drop(sword));
+    assert_eq!(parent(&world, sword), Some(world.workspace()));
+
+    // A turned-off hotbar takes no hotbar keys from the device either.
+    world
+        .set_property(inventory_b, "HotbarEnabled", Value::Bool(false))
+        .unwrap();
+    tools.serve_request(&mut world, &assets, b, ToolAsk::Equip(axe));
+    assert_eq!(equipped(&world, inventory_b), None);
+}
+
+#[test]
+fn a_tool_request_names_what_it_asks() {
+    use tool::ToolAsk;
+    let mut world = World::new();
+    let (inventory, tool) = (
+        world.create(ClassName::Inventory).unwrap(),
+        world.create(ClassName::Tool).unwrap(),
+    );
+    for ask in [
+        ToolAsk::Equip(tool),
+        ToolAsk::Unequip,
+        ToolAsk::Drop(tool),
+        ToolAsk::Activate(tool),
+        ToolAsk::Deactivate(tool),
+    ] {
+        let (name, target) = ask.request(inventory);
+        assert_eq!(ToolAsk::from_request(name, target), Some(ask));
+    }
+    assert_eq!(ToolAsk::from_request("ItemService.Move", tool), None);
+}

@@ -23,6 +23,8 @@ impl EditorApp {
     pub(super) fn pick_constraint_tool(&mut self, class: Option<ClassName>) {
         self.constraint_tool = class.map(|class| ConstraintTool { class, first: None });
         if let Some(class) = class {
+            // One tool that takes the left button at a time.
+            self.measure_tool = None;
             let clicks = if crate::constraints::takes_two_surfaces(class) {
                 "click a surface on one part, then a surface on another"
             } else {

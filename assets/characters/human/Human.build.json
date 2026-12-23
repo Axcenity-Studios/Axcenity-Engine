@@ -10250,5 +10250,387 @@
    "RightRingProximal": 10.86,
    "RightLittleProximal": 10.86
   }
+ },
+ "correctives": {
+  "Corrective_Shoulder_Level_Left": {
+   "bone": "LeftUpperArm",
+   "axis": [
+    0.0,
+    -0.03013,
+    0.99955
+   ],
+   "start": 0.0,
+   "full": 45.0
+  },
+  "Corrective_Shoulder_Raised_Left": {
+   "bone": "LeftUpperArm",
+   "axis": [
+    0.0,
+    -0.03013,
+    0.99955
+   ],
+   "start": 45.0,
+   "full": 105.0
+  },
+  "Corrective_Shoulder_Lowered_Left": {
+   "bone": "LeftUpperArm",
+   "axis": [
+    0.0,
+    0.03013,
+    -0.99955
+   ],
+   "start": 0.0,
+   "full": 35.0
+  },
+  "Corrective_Elbow_Bent_Left": {
+   "bone": "LeftLowerArm",
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "start": 30.0,
+   "full": 90.0
+  },
+  "Corrective_Elbow_Folded_Left": {
+   "bone": "LeftLowerArm",
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "start": 90.0,
+   "full": 135.0
+  },
+  "Corrective_Knee_Bent_Left": {
+   "bone": "LeftLowerLeg",
+   "axis": [
+    -0.99999,
+    -0.00403,
+    0.00033
+   ],
+   "start": 30.0,
+   "full": 90.0
+  },
+  "Corrective_Knee_Folded_Left": {
+   "bone": "LeftLowerLeg",
+   "axis": [
+    -0.99999,
+    -0.00403,
+    0.00033
+   ],
+   "start": 90.0,
+   "full": 135.0
+  },
+  "Corrective_Index_Proximal_Left": {
+   "bone": "LeftIndexProximal",
+   "axis": [
+    0.01516,
+    0.1507,
+    -0.98846
+   ],
+   "start": 0.0,
+   "full": 90.0
+  },
+  "Corrective_Index_Intermediate_Left": {
+   "bone": "LeftIndexIntermediate",
+   "axis": [
+    -0.99994,
+    0.0,
+    0.01133
+   ],
+   "start": 0.0,
+   "full": 110.0
+  },
+  "Corrective_Index_Distal_Left": {
+   "bone": "LeftIndexDistal",
+   "axis": [
+    -0.99877,
+    0.0376,
+    0.03228
+   ],
+   "start": 0.0,
+   "full": 70.0
+  },
+  "Corrective_Middle_Proximal_Left": {
+   "bone": "LeftMiddleProximal",
+   "axis": [
+    0.01836,
+    -0.14005,
+    -0.98997
+   ],
+   "start": 0.0,
+   "full": 90.0
+  },
+  "Corrective_Middle_Intermediate_Left": {
+   "bone": "LeftMiddleIntermediate",
+   "axis": [
+    -0.99997,
+    0.0,
+    0.00821
+   ],
+   "start": 0.0,
+   "full": 110.0
+  },
+  "Corrective_Middle_Distal_Left": {
+   "bone": "LeftMiddleDistal",
+   "axis": [
+    -0.99804,
+    -0.05936,
+    -0.01967
+   ],
+   "start": 0.0,
+   "full": 70.0
+  },
+  "Corrective_Ring_Proximal_Left": {
+   "bone": "LeftRingProximal",
+   "axis": [
+    0.01958,
+    -0.31579,
+    -0.94863
+   ],
+   "start": 0.0,
+   "full": 90.0
+  },
+  "Corrective_Ring_Intermediate_Left": {
+   "bone": "LeftRingIntermediate",
+   "axis": [
+    -0.99998,
+    0.0,
+    0.00569
+   ],
+   "start": 0.0,
+   "full": 110.0
+  },
+  "Corrective_Ring_Distal_Left": {
+   "bone": "LeftRingDistal",
+   "axis": [
+    -0.99679,
+    -0.07494,
+    -0.02833
+   ],
+   "start": 0.0,
+   "full": 70.0
+  },
+  "Corrective_Little_Proximal_Left": {
+   "bone": "LeftLittleProximal",
+   "axis": [
+    0.02004,
+    -0.43011,
+    -0.90255
+   ],
+   "start": 0.0,
+   "full": 90.0
+  },
+  "Corrective_Little_Intermediate_Left": {
+   "bone": "LeftLittleIntermediate",
+   "axis": [
+    -0.99999,
+    0.0,
+    0.00404
+   ],
+   "start": 0.0,
+   "full": 110.0
+  },
+  "Corrective_Little_Distal_Left": {
+   "bone": "LeftLittleDistal",
+   "axis": [
+    -0.99876,
+    -0.04426,
+    -0.02271
+   ],
+   "start": 0.0,
+   "full": 70.0
+  },
+  "Corrective_Shoulder_Level_Right": {
+   "bone": "RightUpperArm",
+   "axis": [
+    0.0,
+    0.03013,
+    -0.99955
+   ],
+   "start": 0.0,
+   "full": 45.0
+  },
+  "Corrective_Shoulder_Raised_Right": {
+   "bone": "RightUpperArm",
+   "axis": [
+    0.0,
+    0.03013,
+    -0.99955
+   ],
+   "start": 45.0,
+   "full": 105.0
+  },
+  "Corrective_Shoulder_Lowered_Right": {
+   "bone": "RightUpperArm",
+   "axis": [
+    0.0,
+    -0.03013,
+    0.99955
+   ],
+   "start": 0.0,
+   "full": 35.0
+  },
+  "Corrective_Elbow_Bent_Right": {
+   "bone": "RightLowerArm",
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "start": 30.0,
+   "full": 90.0
+  },
+  "Corrective_Elbow_Folded_Right": {
+   "bone": "RightLowerArm",
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "start": 90.0,
+   "full": 135.0
+  },
+  "Corrective_Knee_Bent_Right": {
+   "bone": "RightLowerLeg",
+   "axis": [
+    -0.99999,
+    0.00403,
+    -0.00033
+   ],
+   "start": 30.0,
+   "full": 90.0
+  },
+  "Corrective_Knee_Folded_Right": {
+   "bone": "RightLowerLeg",
+   "axis": [
+    -0.99999,
+    0.00403,
+    -0.00033
+   ],
+   "start": 90.0,
+   "full": 135.0
+  },
+  "Corrective_Index_Proximal_Right": {
+   "bone": "RightIndexProximal",
+   "axis": [
+    0.01517,
+    -0.15071,
+    0.98846
+   ],
+   "start": 0.0,
+   "full": 90.0
+  },
+  "Corrective_Index_Intermediate_Right": {
+   "bone": "RightIndexIntermediate",
+   "axis": [
+    -0.99994,
+    0.0,
+    -0.01133
+   ],
+   "start": 0.0,
+   "full": 110.0
+  },
+  "Corrective_Index_Distal_Right": {
+   "bone": "RightIndexDistal",
+   "axis": [
+    -0.99877,
+    -0.0376,
+    -0.03228
+   ],
+   "start": 0.0,
+   "full": 70.0
+  },
+  "Corrective_Middle_Proximal_Right": {
+   "bone": "RightMiddleProximal",
+   "axis": [
+    0.01837,
+    0.14005,
+    0.98997
+   ],
+   "start": 0.0,
+   "full": 90.0
+  },
+  "Corrective_Middle_Intermediate_Right": {
+   "bone": "RightMiddleIntermediate",
+   "axis": [
+    -0.99997,
+    0.0,
+    -0.0082
+   ],
+   "start": 0.0,
+   "full": 110.0
+  },
+  "Corrective_Middle_Distal_Right": {
+   "bone": "RightMiddleDistal",
+   "axis": [
+    -0.99804,
+    0.05936,
+    0.01967
+   ],
+   "start": 0.0,
+   "full": 70.0
+  },
+  "Corrective_Ring_Proximal_Right": {
+   "bone": "RightRingProximal",
+   "axis": [
+    0.01958,
+    0.31579,
+    0.94863
+   ],
+   "start": 0.0,
+   "full": 90.0
+  },
+  "Corrective_Ring_Intermediate_Right": {
+   "bone": "RightRingIntermediate",
+   "axis": [
+    -0.99998,
+    0.0,
+    -0.00569
+   ],
+   "start": 0.0,
+   "full": 110.0
+  },
+  "Corrective_Ring_Distal_Right": {
+   "bone": "RightRingDistal",
+   "axis": [
+    -0.99679,
+    0.07494,
+    0.02834
+   ],
+   "start": 0.0,
+   "full": 70.0
+  },
+  "Corrective_Little_Proximal_Right": {
+   "bone": "RightLittleProximal",
+   "axis": [
+    0.02004,
+    0.43011,
+    0.90255
+   ],
+   "start": 0.0,
+   "full": 90.0
+  },
+  "Corrective_Little_Intermediate_Right": {
+   "bone": "RightLittleIntermediate",
+   "axis": [
+    -0.99999,
+    0.0,
+    -0.00404
+   ],
+   "start": 0.0,
+   "full": 110.0
+  },
+  "Corrective_Little_Distal_Right": {
+   "bone": "RightLittleDistal",
+   "axis": [
+    -0.99876,
+    0.04426,
+    0.02271
+   ],
+   "start": 0.0,
+   "full": 70.0
+  }
  }
 }

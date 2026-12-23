@@ -154,7 +154,11 @@ fn module_source(code: &str) -> String {
         source.push('\n');
     }
     source.push_str(code);
-    source
+    if axcenity_render_types::PHONE {
+        super::gpu::for_this_device(&source).into_owned()
+    } else {
+        source
+    }
 }
 
 /// How many lines come before a material's code in [`module_source`].
@@ -399,6 +403,14 @@ fn pipelines_of(
             transparent: item(true, false),
             double_sided: item(false, true),
             double_sided_transparent: item(true, true),
+            capped: create_pipeline(
+                device,
+                module,
+                ("vs_main", "fs_capped"),
+                &layouts,
+                (HDR_FORMAT, samples),
+                (false, true),
+            ),
         },
         prepass: [prepass(false), prepass(true)],
     }

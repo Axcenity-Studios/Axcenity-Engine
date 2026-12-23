@@ -111,6 +111,24 @@ impl Template {
         }
     }
 
+    /// The template's name on the command line (`axcenity-editor
+    /// --new-project ... --template <name>`): its folder in `templates/`,
+    /// or `ground` and `empty`.
+    pub fn command_name(self) -> &'static str {
+        match self {
+            Template::Ground => "ground",
+            Template::Empty => "empty",
+            _ => self.folder().unwrap_or("ground"),
+        }
+    }
+
+    /// The template whose [`command_name`](Self::command_name) is `name`.
+    pub fn from_command_name(name: &str) -> Option<Template> {
+        Template::ALL
+            .into_iter()
+            .find(|template| template.command_name() == name)
+    }
+
     /// The template's folder in `templates/`, for the genre templates.
     pub fn folder(self) -> Option<&'static str> {
         match self {
@@ -151,13 +169,6 @@ impl Template {
             }
         }
         files
-    }
-
-    /// Whether a project made from it starts under the default sky
-    /// ([`DEFAULT_SKY_PATH`]). The genre templates have skies of their own
-    /// (their times of day), so only the blank ones do.
-    pub fn has_default_sky(self) -> bool {
-        Template::BLANK.contains(&self)
     }
 
     /// Whether its players are the default character: a project made from
@@ -257,9 +268,13 @@ pub fn add_game_menu(folder: &Path) -> Result<Vec<&'static str>, SaveError> {
 
 // New worlds use Neutral tone mapping and automatic exposure; a world saved
 // without them is Classic, with a fixed exposure.
-// The blank ones start under the default sky (`default_sky.rs`), with the
-// sun where its sun is, and with the default humanoid as their players'
-// character (`default_humanoid.rs`); `create_project_from` writes their files.
+// The blank ones start under the engine's own sky: an Atmosphere (the sky
+// is sunlight scattered by air, so it follows ClockTime to sunset and night)
+// and fair-weather Clouds, at the built-in Clear preset's hour and cover
+// (`anim::environment::built_in`). At latitude 40 that sun stands 45.7° up,
+// about where the HDRI sky they had until 2026-12-23 put it (47.9°), so
+// shadows are as long as before. Their players' character is the default
+// humanoid (`default_humanoid.rs`); `create_project_from` writes its files.
 
 pub(super) const EMPTY_WORLD: &str = r#"{
   "format_version": 1,
@@ -273,10 +288,22 @@ pub(super) const EMPTY_WORLD: &str = r#"{
     "properties": {
       "ToneMapping": "Neutral",
       "AutoExposure": true,
-      "SkyImage": "assets/sky/partly-cloudy-sky.hdr",
-      "ClockTime": 10.52,
-      "GeographicLatitude": -36.77
-    }
+      "ClockTime": 13.4,
+      "GeographicLatitude": 40
+    },
+    "children": [
+      {
+        "class": "Atmosphere",
+        "name": "Atmosphere"
+      },
+      {
+        "class": "Clouds",
+        "name": "Clouds",
+        "properties": {
+          "Cover": 0.3
+        }
+      }
+    ]
   }
 }
 "#;
@@ -316,10 +343,22 @@ pub(super) const GROUND_WORLD: &str = r#"{
     "properties": {
       "ToneMapping": "Neutral",
       "AutoExposure": true,
-      "SkyImage": "assets/sky/partly-cloudy-sky.hdr",
-      "ClockTime": 10.52,
-      "GeographicLatitude": -36.77
-    }
+      "ClockTime": 13.4,
+      "GeographicLatitude": 40
+    },
+    "children": [
+      {
+        "class": "Atmosphere",
+        "name": "Atmosphere"
+      },
+      {
+        "class": "Clouds",
+        "name": "Clouds",
+        "properties": {
+          "Cover": 0.3
+        }
+      }
+    ]
   }
 }
 "#;
@@ -377,9 +416,6 @@ fn create_project_with(
             };
             write_through_temporary(&folder.join(WORLD_FILE), &world)
         });
-    if template.has_default_sky() {
-        written = written.and_then(|()| add_default_sky(&folder).map(|_| ()));
-    }
     if template.has_default_character() {
         // The human base and its default character (`game_character.rs`).
         let shipped = crate::shipped_character_library();

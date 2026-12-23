@@ -13,13 +13,19 @@
 //! ambience bed of wind and birds, is heard whole outside and indoors
 //! comes in through the openings, quieter, duller and from their side
 //! (`audio::GameAudio::set_outside`).
+//!
+//! Inside a floor plan room (`rooms.rs`), its walls say what it sounds
+//! like instead of the rays: its real volume and surfaces, and its doors
+//! and windows as open as they stand.
 
 use axcenity_assets::Assets;
-use axcenity_core::sound::{Reverb, absorption};
+use axcenity_core::sound::Reverb;
 use axcenity_core::{ClassName, Value, Vector3, World};
 use axcenity_physics::QueryParams;
 
 use crate::occlusion::{cast_past_plants, is_wall, wall_of};
+use crate::portals::Portal;
+use crate::rooms::PlanRooms;
 
 /// The ways the rays go: along each axis and toward each corner of a cube.
 pub const WAYS: usize = 14;
@@ -99,6 +105,8 @@ pub struct Acoustics {
     open_next: usize,
     /// Rays cast in the last [`step`](Self::step).
     rays: usize,
+    /// The floor plan rooms, as last refreshed.
+    rooms: PlanRooms,
 }
 
 impl Default for Acoustics {
@@ -111,6 +119,7 @@ impl Default for Acoustics {
             open_seen: [false; OPEN_WAYS],
             open_next: 0,
             rays: 0,
+            rooms: PlanRooms::default(),
         }
     }
 }
@@ -121,10 +130,7 @@ impl Acoustics {
     /// how far out of doors it is (while any Sound has `Outdoors` on).
     pub fn step(&mut self, world: &World, assets: &Assets, listener: Vector3) -> Surroundings {
         self.rays = 0;
-        let reverb = world
-            .get(world.sound_service())
-            .and_then(|service| service.property("AutoReverb"))
-            .is_some_and(|value| *value == Value::Bool(true));
+        let reverb = auto_reverb(world);
         let outdoors = world.all_of(ClassName::Sound).any(|id| {
             world
                 .get(id)
@@ -154,7 +160,48 @@ impl Acoustics {
         }
     }
 
+    /// Brings the floor plan rooms up to date, with each doorway and
+    /// window as open as `portals` says (`Occlusion::portals`, refreshed
+    /// first). Only with `SoundService.AutoReverb` on.
+    pub fn refresh_rooms(&mut self, world: &World, assets: &Assets, portals: &[Portal]) {
+        if auto_reverb(world) {
+            self.rooms.refresh(world, assets, portals);
+        } else {
+            self.rooms = PlanRooms::default();
+        }
+    }
+
+    /// The floor plan rooms, as last refreshed.
+    pub fn rooms(&self) -> &PlanRooms {
+        &self.rooms
+    }
+
+    /// The reverb each playing spatial Sound in another floor plan room
+    /// than the listener's rings with: its own room's. Empty with
+    /// `SoundService.AutoReverb` off.
+    pub fn sound_rooms(
+        &self,
+        world: &World,
+        listener: Vector3,
+    ) -> std::collections::HashMap<axcenity_core::InstanceId, Reverb> {
+        if auto_reverb(world) {
+            self.rooms.sounds_elsewhere(world, listener)
+        } else {
+            std::collections::HashMap::new()
+        }
+    }
+
     fn room(&mut self, world: &World, assets: &Assets, listener: Vector3) -> Option<RoomReverb> {
+        // In a floor plan room, its walls say; the sky overhead still ends
+        // it (a plan with no roof yet).
+        if let Some(room) = self.rooms.at(listener) {
+            self.seen = [false; WAYS];
+            let blend = 1.0 - smooth(SKY.0, SKY.1, self.sky());
+            return (blend > 0.0).then_some(RoomReverb {
+                reverb: room.reverb,
+                blend: f64::from(blend),
+            });
+        }
         // At first, every way at once; then a few a frame.
         let count = if self.seen.iter().all(|&seen| seen) {
             RAYS_PER_FRAME
@@ -227,6 +274,14 @@ impl Acoustics {
     }
 }
 
+/// Whether SoundService's `AutoReverb` is on.
+fn auto_reverb(world: &World) -> bool {
+    world
+        .get(world.sound_service())
+        .and_then(|service| service.property("AutoReverb"))
+        .is_some_and(|value| *value == Value::Bool(true))
+}
+
 /// The ways, a unit long.
 fn ways() -> [Vector3; WAYS] {
     let d = 1.0 / 3f32.sqrt();
@@ -272,8 +327,10 @@ fn met(world: &World, assets: &Assets, from: Vector3, way: Vector3) -> Option<(f
     for _ in 0..3 {
         let hit = cast_past_plants(world, assets, from, reach, &params)?;
         if is_wall(world, hit.instance) {
-            let (material, _) = wall_of(world, hit.instance);
-            return Some((hit.distance, absorption(material)));
+            return Some((
+                hit.distance,
+                wall_of(world, assets, hit.instance).absorption,
+            ));
         }
         params.filter.push(hit.instance);
     }

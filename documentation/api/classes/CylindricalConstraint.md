@@ -97,10 +97,10 @@ While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in
 #### ActuatorType
 
 ```luau
-CylindricalConstraint.ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+CylindricalConstraint.ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 ```
 
-What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).
+What slides it: `Enum.ActuatorType.None` (free, with Friction), `Motor` (slides at Velocity), `Servo` (slides to TargetPosition and holds it) or `Spring` (pulled back toward TargetPosition with Stiffness and Damping, like a sprung plunger).
 
 #### Velocity
 
@@ -124,7 +124,7 @@ With a Motor ActuatorType, the most force it slides with. `math.huge` has no lim
 CylindricalConstraint.TargetPosition: number
 ```
 
-With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.
+With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units. With a Spring, where it rests.
 
 #### Speed
 
@@ -141,6 +141,30 @@ CylindricalConstraint.ServoMaxForce: number
 ```
 
 With a Servo ActuatorType, the most force it slides and holds with.
+
+#### Stiffness
+
+```luau
+CylindricalConstraint.Stiffness: number
+```
+
+With a Spring ActuatorType, how hard it pulls back toward TargetPosition: force for each unit away. Heavier parts need more.
+
+#### Damping
+
+```luau
+CylindricalConstraint.Damping: number
+```
+
+With a Spring ActuatorType, how much it slows the slide. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+
+#### Friction
+
+```luau
+CylindricalConstraint.Friction: number
+```
+
+With no ActuatorType, the force it takes to slide it at all. It stays where it is left (a stiff drawer runner) until pushed harder than this. 0 slides freely.
 
 #### AngularLimitsEnabled
 
@@ -169,10 +193,10 @@ While AngularLimitsEnabled is on, the farthest it turns the other way, in degree
 #### AngularActuatorType
 
 ```luau
-CylindricalConstraint.AngularActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+CylindricalConstraint.AngularActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 ```
 
-What turns it around the axis: `Enum.ActuatorType.None` (free), `Motor` (spins at AngularVelocity) or `Servo` (turns to TargetAngle).
+What turns it around the axis: `Enum.ActuatorType.None` (free, with AngularFriction), `Motor` (spins at AngularVelocity), `Servo` (turns to TargetAngle) or `Spring` (pulled back toward TargetAngle with AngularStiffness and AngularDamping).
 
 #### AngularVelocity
 
@@ -196,7 +220,7 @@ With a Motor actuator, the most torque it turns with. `math.huge` has no limit.
 CylindricalConstraint.TargetAngle: number
 ```
 
-With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees.
+With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees. With a Spring, the angle it rests at.
 
 #### AngularSpeed
 
@@ -213,6 +237,30 @@ CylindricalConstraint.ServoMaxTorque: number
 ```
 
 With a Servo actuator, the most torque it turns and holds with. Too little, and a heavy load drags it.
+
+#### AngularStiffness
+
+```luau
+CylindricalConstraint.AngularStiffness: number
+```
+
+With a Spring actuator, how hard it pulls back toward TargetAngle: torque for each radian away. Heavier parts need more.
+
+#### AngularDamping
+
+```luau
+CylindricalConstraint.AngularDamping: number
+```
+
+With a Spring actuator, how much it slows the swing. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+
+#### AngularFriction
+
+```luau
+CylindricalConstraint.AngularFriction: number
+```
+
+With no actuator, the torque it takes to turn it at all. It stays where it is left (a stiff lid, a heavy valve wheel) until pushed harder than this. 0 turns freely.
 
 #### CurrentAngle
 

@@ -553,3 +553,85 @@ fn a_voiced_line_plays_its_lip_sync_on_the_speakers_face() {
     assert_eq!(voice.name(), "DialogueVoice");
     assert_eq!(output(&mut runtime), Vec::<String>::new());
 }
+
+/// On a joined device a dialogue is the device's player's: its `player`,
+/// `character` and the attributes it reads are theirs, not the first
+/// Player's (readiness P1.3: it took the first Player's character, which
+/// on a joined device is another player's).
+#[test]
+fn on_a_joined_device_a_dialogue_is_its_own_players() {
+    let folder = project("joined");
+    std::fs::write(
+        folder.join("assets/dialogue/Who.dialogue.json"),
+        json!({
+            "format_version": 1,
+            "nodes": [
+                { "id": 1, "kind": "start", "position": [0.0, 0.0], "values": {} },
+                { "id": 2, "kind": "attribute_check", "position": [0.0, 0.0],
+                  "values": { "Of": "Player", "Attribute": "Mine", "Equals": "" } },
+                { "id": 3, "kind": "run_lua", "position": [0.0, 0.0],
+                  "values": { "Code": "print('for', player.Name, character.Name)" } },
+                { "id": 4, "kind": "end", "position": [0.0, 0.0], "values": { "Ending": "mine" } },
+                { "id": 5, "kind": "end", "position": [0.0, 0.0], "values": { "Ending": "not mine" } },
+            ],
+            "wires": [
+                { "from": { "node": 1, "pin": "" }, "to": { "node": 2, "pin": "" } },
+                { "from": { "node": 2, "pin": "True" }, "to": { "node": 3, "pin": "" } },
+                { "from": { "node": 3, "pin": "" }, "to": { "node": 4, "pin": "" } },
+                { "from": { "node": 2, "pin": "False" }, "to": { "node": 5, "pin": "" } },
+            ],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (mut server_world, _, _) = farm(&folder);
+    let mine = server_world
+        .find_first_child(server_world.workspace(), "Character")
+        .unwrap();
+    // Another player's character, also driven, and first in Players.
+    let theirs = server_world.create(ClassName::Model).unwrap();
+    server_world.set_name(theirs, "Theirs").unwrap();
+    let workspace = server_world.workspace();
+    server_world.set_parent(theirs, Some(workspace)).unwrap();
+    part(&mut server_world, "Body", theirs, -6.0);
+    let controller = server_world
+        .create(ClassName::ThirdPersonController)
+        .unwrap();
+    server_world.set_parent(controller, Some(theirs)).unwrap();
+    let mut me = None;
+    for (name, character) in [("Player", theirs), ("Player2", mine)] {
+        let player = server_world.create(ClassName::Player).unwrap();
+        server_world.set_name(player, name).unwrap();
+        let players = server_world.players();
+        server_world.set_parent(player, Some(players)).unwrap();
+        server_world
+            .set_property(player, "Character", Value::Instance(Some(character)))
+            .unwrap();
+        me = Some(player);
+    }
+    let me = me.unwrap();
+    server_world
+        .set_attribute(mine, "Mine", Some(Value::Bool(true)))
+        .unwrap();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(Assets::new(&folder));
+    let mut world = World::new();
+    runtime.become_client(&mut world, server_world, me);
+    let script = world.create(ClassName::LocalScript).unwrap();
+    let starter = world.starter_player_scripts();
+    world.set_parent(script, Some(starter)).unwrap();
+    runtime.start_script(
+        &mut world,
+        script,
+        "scripts/who.client.lua",
+        r#"
+        local DialogueService = game:GetService("DialogueService")
+        print("ended", DialogueService:Start("assets/dialogue/Who.dialogue.json"))
+        "#,
+    );
+    frame(&mut runtime, &mut world, &[]);
+    assert_eq!(
+        output(&mut runtime),
+        ["for Player2 Character", "ended mine"]
+    );
+}

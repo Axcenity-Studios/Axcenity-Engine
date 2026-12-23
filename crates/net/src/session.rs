@@ -58,7 +58,13 @@ pub enum SessionEvent {
     /// budget, unreadable, or only the server's to send), so it was
     /// dropped: at most once a frame for each reason (MP3); the host's
     /// Shield decides how often one counts (`flag_every_seconds`).
-    Flagged { from: u32, reason: &'static str },
+    Flagged {
+        from: u32,
+        reason: &'static str,
+        /// For a budget run dry, how fast the device sent against what the
+        /// budget allows (Shield's evidence).
+        observed: Option<axcenity_shield::Observation>,
+    },
     /// The connection to the host was lost after joining (it crashed,
     /// stopped or the network failed), with why: the device may rejoin
     /// (multiplayer readiness MP2).
@@ -121,6 +127,11 @@ pub enum SessionEvent {
     TerrainPatch(Vec<crate::terrain_sync::WireTerrainChunk>),
     /// Item records of containers this player may see (AE-01.2).
     Items(Vec<crate::item_sync::WireContainer>),
+    /// Sounds and particle bursts the server's Scripts started.
+    Effects {
+        sounds: Vec<crate::effects::WireSound>,
+        emits: Vec<(u64, u32)>,
+    },
     /// The multi-room server put this device in room `room`, called
     /// `name`.
     InRoom { room: String, name: String },
@@ -487,7 +498,7 @@ impl Host {
         }
         // Then the players' game messages, each within its budget (MP3).
         let clock = self.clock;
-        let mut flags: Vec<(ConnectionId, u32, &'static str)> = Vec::new();
+        let mut flags: Vec<(ConnectionId, u32, &'static str, Option<Kind>)> = Vec::new();
         // Moves asked of a host without rooms (a multi-room host's router
         // answers them before its rooms see them).
         let mut no_rooms: Vec<ConnectionId> = Vec::new();
@@ -497,7 +508,10 @@ impl Host {
                 .limits
                 .entry(id)
                 .or_insert_with(|| Limits::new(clock, budgets));
-            let mut flag = |reason: &'static str| flags.push((id, peer.id, reason));
+            let mut flag = |reason: &'static str| {
+                let kind = Kind::ALL.into_iter().find(|kind| kind.reason() == reason);
+                flags.push((id, peer.id, reason, kind));
+            };
             while let Some(bytes) = self.server.receive(id, Channel::ReliableOrdered) {
                 if !limits.take(Kind::Bytes, bytes.len() as f64, clock, budgets) {
                     flag(Kind::Bytes.reason());
@@ -596,9 +610,25 @@ impl Host {
         // device sent: how often a flag counts is the game's Shield policy
         // (`flag_every_seconds`, Phase 5), which the host applies.
         let mut seen = std::collections::BTreeSet::new();
-        for (_, from, reason) in flags {
+        for (id, from, reason, kind) in flags {
             if seen.insert((from, reason)) {
-                events.push(SessionEvent::Flagged { from, reason });
+                let observed = kind.zip(self.limits.get(&id)).map(|(kind, limits)| {
+                    let quantity = match kind {
+                        Kind::Bytes => "bytes",
+                        _ => "messages",
+                    };
+                    axcenity_shield::Observation::new(
+                        quantity,
+                        limits.rate(kind, clock).round(),
+                        self.budgets.budget(kind).per_second,
+                        "per second",
+                    )
+                });
+                events.push(SessionEvent::Flagged {
+                    from,
+                    reason,
+                    observed,
+                });
             }
         }
         let clock = self.clock;
@@ -1174,6 +1204,9 @@ impl Join {
                 }
                 Some(Message::Items { containers }) => {
                     events.push(SessionEvent::Items(containers));
+                }
+                Some(Message::Effects { sounds, emits }) => {
+                    events.push(SessionEvent::Effects { sounds, emits });
                 }
                 Some(Message::StreamedAround { request }) => {
                     events.push(SessionEvent::StreamedAround(request));

@@ -13,7 +13,7 @@ use axcenity_render::glam::Mat4;
 use axcenity_render::{
     Channel, ChannelMap, ClothShading, HairShading, Makeup, Material, NormalMap, Outline,
     SKIN_MAKEUP_LAYERS, SURFACE_PARAMETERS, Shading, SkinLayers, Spots, SurfaceShader, Sway,
-    TextureMaps, Toon, Water,
+    TextureMaps, Toon, Variety, Water,
 };
 
 use crate::draw_list::{GLOW_BOOST, texture};
@@ -103,12 +103,21 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
         uv_rotation: 0.0,
         uv_offset: standard.offset,
         double_sided: standard.double_sided,
+        variety: Variety {
+            shuffle: if standard.keep_joints_lined_up {
+                0.0
+            } else {
+                standard.hide_repeats
+            },
+            patches: standard.hide_repeats,
+        },
         translucency: 0.0,
         glossy_leaf: false,
         evergreen: false,
         season_shift: 0.0,
         clear_coat: standard.clear_coat.clamp(0.0, 1.0),
         clear_coat_roughness: standard.clear_coat_roughness.clamp(0.0, 1.0),
+        aging: None,
         terrain: None,
         surface_shader: standard
             .shader

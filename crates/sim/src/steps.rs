@@ -38,8 +38,8 @@ pub(crate) static STANDARD: &[Step] = &[
     step("agents.step",       Stage::Input,          ALL,  agents_step),
     step("agents.sensed",     Stage::Input,          ALL,  agents_sensed),
     step("input.events",      Stage::Input,          GAME, input_events),
-    step("prompts",           Stage::Input,          GAME, prompts),
-    step("tools",             Stage::Input,          GAME, tools),
+    step("prompts",           Stage::Input,          ALL,  prompts),
+    step("tools",             Stage::Input,          ALL,  tools),
     step("abilities",         Stage::Input,          GAME, abilities),
 
     step("scripts.step",      Stage::PreSimulation,  ALL,  scripts_step),
@@ -58,8 +58,8 @@ pub(crate) static STANDARD: &[Step] = &[
     step("climate",           Stage::Heartbeat,      ALL,  climate),
     step("heartbeat",         Stage::Heartbeat,      ALL,  heartbeat),
 
-    step("audio",             Stage::PreAnimation,   GAME, audio),
-    step("particles",         Stage::PreAnimation,   GAME, particles),
+    step("audio",             Stage::PreAnimation,   ALL,  audio),
+    step("particles",         Stage::PreAnimation,   ALL,  particles),
 
     step("animators",         Stage::Animation,      GAME, animators),
     step("footsteps",         Stage::Animation,      GAME, footsteps),
@@ -270,11 +270,9 @@ fn prompts(ctx: &mut FrameCtx) {
     sim.scripts.step_prompts(&mut sim.world, ctx.seconds);
 }
 
-/// Tools: pickups, the hotbar, Drop and Primary.
+/// Tools: pickups, the hotbar, Drop and Primary, on every device (a
+/// joined one asks its server).
 fn tools(ctx: &mut FrameCtx) {
-    if ctx.following {
-        return;
-    }
     let sim = ctx.io.sim();
     axcenity_gameplay::step_tools(&mut sim.scripts, &mut sim.world);
 }

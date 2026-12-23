@@ -23,7 +23,9 @@ use glam::{Quat, Vec3};
 use mlua::{FromLua, Function, Lua};
 
 use axcenity_script::system::{LuaCFrame, destroyed, to_vec3, type_name};
-use axcenity_script::{LuaInstance, PromptInput, lent_world as world, lent_world_mut as world_mut};
+use axcenity_script::{
+    LuaInstance, PromptInput, Side, lent_world as world, lent_world_mut as world_mut,
+};
 
 /// The Animator parameter a character's Tool in hand sets.
 pub const EQUIPPED_PARAMETER: &str = "Equipped";
@@ -49,16 +51,26 @@ const SLOT_KEYS: [KeyCode; 10] = [
     KeyCode::Zero,
 ];
 
-/// An event with no arguments to fire on an Instance, on both sides.
+/// An event with no arguments to fire on an Instance, on both sides or
+/// on `only` one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fired {
     pub instance: InstanceId,
     pub event: &'static str,
+    pub only: Option<Side>,
 }
 
 impl Fired {
     fn bare(instance: InstanceId, event: &'static str) -> Self {
-        Self { instance, event }
+        Self::on(instance, event, None)
+    }
+
+    fn on(instance: InstanceId, event: &'static str, only: Option<Side>) -> Self {
+        Self {
+            instance,
+            event,
+            only,
+        }
     }
 }
 
@@ -482,6 +494,63 @@ fn set_equipped_parameter(world: &mut World, character: InstanceId, on: bool) {
     }
 }
 
+/// What a player's keys ask of their Inventory: on a server for its own
+/// player, or from a joined player's device as a request
+/// ([`ToolAsk::request`]), which the server checks the same way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ToolAsk {
+    /// Put this Tool in hand (a hotbar slot).
+    Equip(InstanceId),
+    /// Put away the Tool in hand.
+    Unequip,
+    /// Drop this Tool, the one in hand.
+    Drop(InstanceId),
+    /// Primary went down with this Tool in hand.
+    Activate(InstanceId),
+    /// Primary came up, or this Tool left the hand.
+    Deactivate(InstanceId),
+}
+
+impl ToolAsk {
+    const EQUIP: &str = "Tool.Equip";
+    const UNEQUIP: &str = "Tool.Unequip";
+    const DROP: &str = "Tool.Drop";
+    const ACTIVATE: &str = "Tool.Activate";
+    const DEACTIVATE: &str = "Tool.Deactivate";
+
+    /// The game system request's name and target that ask this of the
+    /// server for `inventory`.
+    pub fn request(self, inventory: InstanceId) -> (&'static str, InstanceId) {
+        match self {
+            Self::Equip(tool) => (Self::EQUIP, tool),
+            Self::Unequip => (Self::UNEQUIP, inventory),
+            Self::Drop(tool) => (Self::DROP, tool),
+            Self::Activate(tool) => (Self::ACTIVATE, tool),
+            Self::Deactivate(tool) => (Self::DEACTIVATE, tool),
+        }
+    }
+
+    /// What a request `name` on `target` asks; `None` when it isn't one.
+    pub fn from_request(name: &str, target: InstanceId) -> Option<Self> {
+        Some(match name {
+            Self::EQUIP => Self::Equip(target),
+            Self::UNEQUIP => Self::Unequip,
+            Self::DROP => Self::Drop(target),
+            Self::ACTIVATE => Self::Activate(target),
+            Self::DEACTIVATE => Self::Deactivate(target),
+            _ => return None,
+        })
+    }
+}
+
+/// A Tool whose `Activated` fired, until its `Deactivated`.
+#[derive(Clone, Copy, Debug)]
+struct Active {
+    tool: InstanceId,
+    /// The side its events fire on (`None`: both).
+    only: Option<Side>,
+}
+
 /// What the runtime keeps between frames for Tools.
 #[derive(Default)]
 pub struct Tools {
@@ -498,8 +567,9 @@ pub struct Tools {
     /// Primary and Drop as held last frame.
     primary: bool,
     drop: bool,
-    /// The Tool `Activated` last fired for, until `Deactivated`.
-    active: Option<InstanceId>,
+    /// Each Inventory's Tool `Activated` last fired for, until
+    /// `Deactivated`.
+    active: HashMap<InstanceId, Active>,
 }
 
 impl Tools {
@@ -526,9 +596,11 @@ impl Tools {
                 continue;
             }
             if let Some(old) = before.filter(|&old| world.contains(old)) {
-                if self.active == Some(old) {
-                    self.active = None;
-                    fired.push(Fired::bare(old, "Deactivated"));
+                if let Some(active) = self.active.get(&inventory).copied()
+                    && active.tool == old
+                {
+                    self.active.remove(&inventory);
+                    fired.push(Fired::on(old, "Deactivated", active.only));
                 }
                 fired.push(Fired::bare(old, "Unequipped"));
             }
@@ -546,23 +618,148 @@ impl Tools {
             }
         }
         self.fired.retain(|inventory, _| world.contains(*inventory));
+        self.active
+            .retain(|inventory, active| world.contains(*inventory) && world.contains(active.tool));
         fired
     }
 
-    /// One frame: characters with an Inventory pick up the dropped Tools
-    /// they touch while there's room, and the player's hotbar keys, Drop
-    /// and Primary act on the player character's Inventory. Every
+    /// One frame. On a server (`following` false): characters with an
+    /// Inventory pick up the dropped Tools they touch while there's room,
+    /// and the player's hotbar keys, Drop and Primary act on `mine`, this
+    /// device's player's Inventory. On a device that joined a game, its
+    /// keys come back as asks for the server, and Primary fires
+    /// `Activated` and `Deactivated` for its LocalScripts at once. Every
     /// Inventory is marked dirty, so a change from elsewhere (a save slot
-    /// loading) fires. Returns `Activated` and `Deactivated`; sync for the
-    /// rest.
-    pub fn step(&mut self, world: &mut World, assets: &Assets, input: &PromptInput) -> Vec<Fired> {
+    /// loading, the server) fires. Returns `Activated` and `Deactivated`;
+    /// sync for the rest.
+    pub fn step(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        input: &PromptInput,
+        mine: Option<InstanceId>,
+        following: bool,
+    ) -> (Vec<Fired>, Vec<ToolAsk>) {
         let mut changes = ToolChanges::default();
-        self.pick_up(world, &mut changes);
+        if !following {
+            self.pick_up(world, &mut changes);
+        }
         let mut fired = Vec::new();
-        self.follow_input(world, assets, input, &mut changes, &mut fired);
+        let asks = self.follow_input(world, input, mine);
+        let mut sent = Vec::new();
+        if let Some(inventory) = mine {
+            for ask in asks {
+                if following {
+                    if matches!(ask, ToolAsk::Activate(_) | ToolAsk::Deactivate(_)) {
+                        self.serve(
+                            world,
+                            assets,
+                            inventory,
+                            ask,
+                            Some(Side::Client),
+                            &mut changes,
+                            &mut fired,
+                        );
+                    }
+                    sent.push(ask);
+                } else {
+                    self.serve(
+                        world,
+                        assets,
+                        inventory,
+                        ask,
+                        None,
+                        &mut changes,
+                        &mut fired,
+                    );
+                }
+            }
+        }
         self.note(changes);
         self.dirty.extend(inventories(world));
+        (fired, sent)
+    }
+
+    /// On a server: what a joined player asked of their own Inventory,
+    /// checked as [`serve`](Self::serve) checks the server's own player;
+    /// their Tool's `Activated` and `Deactivated` fire for Scripts (their
+    /// device fired them for its LocalScripts).
+    pub fn serve_request(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        player: InstanceId,
+        ask: ToolAsk,
+    ) -> Vec<Fired> {
+        let Some(inventory) = world
+            .get(player)
+            .and_then(|player| player.property("Character"))
+            .and_then(Value::as_instance)
+            .and_then(|character| inventory_in(world, character))
+        else {
+            return Vec::new();
+        };
+        let mut changes = ToolChanges::default();
+        let mut fired = Vec::new();
+        self.serve(
+            world,
+            assets,
+            inventory,
+            ask,
+            Some(Side::Server),
+            &mut changes,
+            &mut fired,
+        );
+        self.note(changes);
         fired
+    }
+
+    /// Does `ask` for `inventory` if it may be done: a hotbar slot or
+    /// putting away only while `HotbarEnabled`, and only a Tool in the
+    /// Inventory; Drop and Primary only for the Tool in hand.
+    #[allow(clippy::too_many_arguments)]
+    fn serve(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        inventory: InstanceId,
+        ask: ToolAsk,
+        only: Option<Side>,
+        changes: &mut ToolChanges,
+        fired: &mut Vec<Fired>,
+    ) {
+        let in_hand = equipped(world, inventory);
+        let hotbar = flag(world, inventory, "HotbarEnabled", true);
+        match ask {
+            ToolAsk::Equip(tool) if hotbar && items(world, inventory).contains(&tool) => {
+                let _ = equip(world, assets, inventory, tool, changes);
+            }
+            ToolAsk::Unequip if hotbar => unequip_all(world, inventory, changes),
+            ToolAsk::Drop(tool) if in_hand == Some(tool) => {
+                drop_tool(world, tool, changes);
+            }
+            ToolAsk::Activate(tool) if in_hand == Some(tool) => {
+                if self
+                    .active
+                    .get(&inventory)
+                    .is_none_or(|active| active.tool != tool)
+                {
+                    self.active.insert(inventory, Active { tool, only });
+                    fired.push(Fired::on(tool, "Activated", only));
+                }
+            }
+            ToolAsk::Deactivate(tool) => {
+                if let Some(active) = self.active.get(&inventory).copied()
+                    && active.tool == tool
+                {
+                    self.active.remove(&inventory);
+                    if world.contains(tool) {
+                        fired.push(Fired::on(tool, "Deactivated", active.only));
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     fn pick_up(&mut self, world: &mut World, changes: &mut ToolChanges) {
@@ -611,14 +808,17 @@ impl Tools {
         }
     }
 
+    /// What the player's hotbar keys, mouse wheel, bumpers, Drop and
+    /// Primary ask of `mine` this frame, in order: a slot, then a drop,
+    /// then Primary. A drop or Primary goes with the Tool in hand before
+    /// the slot asked for: a server does the asks one after another, and
+    /// a joined device's server gets them in the same order.
     fn follow_input(
         &mut self,
-        world: &mut World,
-        assets: &Assets,
+        world: &World,
         input: &PromptInput,
-        changes: &mut ToolChanges,
-        fired: &mut Vec<Fired>,
-    ) {
+        mine: Option<InstanceId>,
+    ) -> Vec<ToolAsk> {
         let keys = SLOT_KEYS
             .into_iter()
             .chain([KeyCode::ButtonL1, KeyCode::ButtonR1]);
@@ -631,11 +831,12 @@ impl Tools {
         self.primary = primary;
         self.drop = drop;
 
-        let Some(inventory) = player_inventory(world) else {
-            return;
+        let mut asks = Vec::new();
+        let Some(inventory) = mine else {
+            return asks;
         };
         let tools = items(world, inventory);
-        let current = equipped(world, inventory);
+        let mut current = equipped(world, inventory);
         let slot = current.and_then(|tool| tools.iter().position(|&t| t == tool));
         if flag(world, inventory, "HotbarEnabled", true) && !tools.is_empty() {
             let count = tools.len();
@@ -666,29 +867,29 @@ impl Tools {
             }
             match pick {
                 Some(Some(index)) => {
-                    let _ = equip(world, assets, inventory, tools[index], changes);
+                    asks.push(ToolAsk::Equip(tools[index]));
+                    current = Some(tools[index]);
                 }
-                Some(None) => unequip_all(world, inventory, changes),
+                Some(None) => {
+                    asks.push(ToolAsk::Unequip);
+                    current = None;
+                }
                 None => {}
             }
         }
-        let current = equipped(world, inventory);
         if drop_pressed && let Some(tool) = current {
-            drop_tool(world, tool, changes);
+            asks.push(ToolAsk::Drop(tool));
+            current = None;
         }
-        let current = equipped(world, inventory);
-        if let Some(active) = self.active
+        if let Some(active) = self.active.get(&inventory).map(|active| active.tool)
             && (!primary || current != Some(active))
         {
-            self.active = None;
-            if world.contains(active) {
-                fired.push(Fired::bare(active, "Deactivated"));
-            }
+            asks.push(ToolAsk::Deactivate(active));
         }
         if primary_pressed && let Some(tool) = current {
-            self.active = Some(tool);
-            fired.push(Fired::bare(tool, "Activated"));
+            asks.push(ToolAsk::Activate(tool));
         }
+        asks
     }
 }
 

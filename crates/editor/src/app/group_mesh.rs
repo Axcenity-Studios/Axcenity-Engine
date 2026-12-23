@@ -26,7 +26,7 @@ use crate::tree;
 use crate::widgets::{self, Role};
 
 /// The properties the grouped MeshPart takes from the first part.
-const FROM_FIRST: [&str; 8] = [
+pub(in crate::app) const FROM_FIRST: [&str; 8] = [
     "Anchored",
     "CastShadow",
     "CanCollide",
@@ -469,50 +469,8 @@ impl EditorApp {
         };
 
         let before = self.world.clone();
-        let mesh = self
-            .world
-            .create(ClassName::MeshPart)
-            .expect("a MeshPart can be made");
-        let _ = self.world.set_name(mesh, name);
+        let mesh = grouped_mesh_part(&mut self.world, &grouped, &path, &name, parts[0]);
         let vector = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
-        let orientation = grouped.orientation();
-        let mut properties = vec![
-            ("MeshId", Value::String(path.clone())),
-            ("Position", vector(grouped.position)),
-            ("Orientation", Value::Vector3(orientation)),
-            ("Size", vector(grouped.size)),
-        ];
-        if let Some(first) = self.world.get(parts[0]) {
-            for name in FROM_FIRST {
-                if let Some(value) = first.property(name) {
-                    properties.push((name, value.clone()));
-                }
-            }
-        }
-        for (name, value) in properties {
-            let _ = self.world.set_property(mesh, name, value);
-        }
-        // Attach a SurfaceAppearance child for any material slot that needs
-        // maps beyond glTF (e.g. DirectX normals, separate metal/rough,
-        // opacity or specular maps), matched by its unique MaterialName.
-        for look in &grouped.looks {
-            if let Some(props) = &look.surface_properties {
-                let sa = self
-                    .world
-                    .create(ClassName::SurfaceAppearance)
-                    .expect("a SurfaceAppearance can be made");
-                let _ = self.world.set_name(sa, look.material.name.clone());
-                let _ = self.world.set_property(
-                    sa,
-                    "MaterialName",
-                    Value::String(look.material.name.clone()),
-                );
-                for (prop_name, value) in props {
-                    let _ = self.world.set_property(sa, prop_name, value.clone());
-                }
-                let _ = self.world.set_parent(sa, Some(mesh));
-            }
-        }
         // Where the MeshPart is now, read back as stored, so Ungroup Mesh
         // finds it unmoved exactly.
         let kept = self
@@ -598,9 +556,65 @@ impl EditorApp {
     }
 }
 
+/// A new MeshPart (not in the tree) named `name` showing `grouped` from its
+/// saved model `path`: placed and sized as the parts were, taking
+/// [`FROM_FIRST`] from the part `first`, with a SurfaceAppearance for any
+/// look that needs maps glTF can't hold.
+pub(in crate::app) fn grouped_mesh_part(
+    world: &mut World,
+    grouped: &axcenity_mesh_edit::Grouped,
+    path: &str,
+    name: &str,
+    first: InstanceId,
+) -> InstanceId {
+    let mesh = world
+        .create(ClassName::MeshPart)
+        .expect("a MeshPart can be made");
+    let _ = world.set_name(mesh, name.to_owned());
+    let vector = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
+    let orientation = grouped.orientation();
+    let mut properties = vec![
+        ("MeshId", Value::String(path.to_owned())),
+        ("Position", vector(grouped.position)),
+        ("Orientation", Value::Vector3(orientation)),
+        ("Size", vector(grouped.size)),
+    ];
+    if let Some(first) = world.get(first) {
+        for name in FROM_FIRST {
+            if let Some(value) = first.property(name) {
+                properties.push((name, value.clone()));
+            }
+        }
+    }
+    for (name, value) in properties {
+        let _ = world.set_property(mesh, name, value);
+    }
+    // Attach a SurfaceAppearance child for any material slot that needs
+    // maps beyond glTF (e.g. DirectX normals, separate metal/rough,
+    // opacity or specular maps), matched by its unique MaterialName.
+    for look in &grouped.looks {
+        if let Some(props) = &look.surface_properties {
+            let sa = world
+                .create(ClassName::SurfaceAppearance)
+                .expect("a SurfaceAppearance can be made");
+            let _ = world.set_name(sa, look.material.name.clone());
+            let _ = world.set_property(
+                sa,
+                "MaterialName",
+                Value::String(look.material.name.clone()),
+            );
+            for (prop_name, value) in props {
+                let _ = world.set_property(sa, prop_name, value.clone());
+            }
+            let _ = world.set_parent(sa, Some(mesh));
+        }
+    }
+    mesh
+}
+
 /// A UnionOperation that collides with PreciseConvexDecomposition keeps
 /// its convex pieces, so a grouped doorway can still be walked through.
-fn precise_collision(
+pub(in crate::app) fn precise_collision(
     world: &World,
     assets: &axcenity_assets::Assets,
     part: InstanceId,

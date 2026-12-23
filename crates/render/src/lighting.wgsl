@@ -5,6 +5,14 @@
 // their surfaces with `light_surface`.
 // Colors here are linear light, and can be brighter than 1 (stage 5 maps them down).
 
+// Phones' drivers can't compile the whole of this lighting (a Pixel 10 Pro
+// XL's PowerVR driver lost its device on it, 2026-12-22), so in a phone's
+// build `renderer::gpu::for_this_device` cuts the code from a comment
+// line `PHONE INSTEAD: <statement>` to the next `PHONE END` out of the
+// text, with the statement in its place: parallax (`shader.wgsl`,
+// `terrain.wgsl`) and the weather lying on surfaces. Branching on a
+// constant isn't enough: the driver still compiles what's behind it.
+
 struct Frame {
     view_proj: mat4x4<f32>,
     camera_position: vec4<f32>,
@@ -157,6 +165,11 @@ struct Frame {
     // its age in seconds; then x its first crest's height, y its size
     // (water.wgsl's `water_ripples`).
     water_ripples: array<vec4<f32>, 96>,
+    // The section cutting the scene open (`DrawList::section`): x how many
+    // of `section_planes` there are (0: none), then unused.
+    section: vec4<f32>,
+    // Each keeps the points where dot(xyz, point) <= w (`sectioned_out`).
+    section_planes: array<vec4<f32>, 6>,
 }
 
 // The most rings on water drawn at once (`Frame::water_ripples` holds two
@@ -248,6 +261,19 @@ struct Light {
 const LIGHTS_PER_TILE: u32 = 64u;
 
 @group(0) @binding(0) var<uniform> frame: Frame;
+
+// Whether the section (`frame.section`) cuts `point` away: it's past one
+// of its planes. False with no section.
+fn sectioned_out(point: vec3<f32>) -> bool {
+    let count = u32(frame.section.x);
+    for (var i = 0u; i < count; i = i + 1u) {
+        let plane = frame.section_planes[i];
+        if dot(plane.xyz, point) > plane.w {
+            return true;
+        }
+    }
+    return false;
+}
 
 // Box `i` of the frame's dust, for fog.wgsl: read straight from the uniform,
 // so only that box is loaded (see the note at the top of fog.wgsl).
@@ -1076,7 +1102,7 @@ fn probe_moved(vis: u32) -> vec3<f32> {
 }
 
 fn probe_visibility(probe: vec3<f32>, local: vec3<f32>, n: vec3<f32>, spacing: f32,
-    to_world: mat3x3<f32>, vis: u32) -> f32 {
+    to_world: mat3x3<f32>, vis: u32) -> vec2<f32> {
     let biased = local + n * (PROBE_NORMAL_BIAS * spacing);
     let offset = biased - probe;
     let distance = max(length(offset), 1e-4);
@@ -1096,19 +1122,33 @@ fn probe_visibility(probe: vec3<f32>, local: vec3<f32>, n: vec3<f32>, spacing: f
         mix(probe_seen_texel(vis, low.x, high.y), probe_seen_texel(vis, high.x, high.y), f.x),
         f.y);
     let reach = min(distance, PROBE_SEES_SPACINGS * spacing);
+    var sees = 1.0;
     if reach > moments.x {
         let variance = max(moments.y - moments.x * moments.x, 1e-4 * spacing * spacing);
         let beyond = reach - moments.x;
         let seen = variance / (variance + beyond * beyond);
-        weight *= max(seen * seen * seen, 0.0);
+        sees = max(seen * seen * seen, 0.0);
+        weight *= sees;
     }
     // Crush tiny weights (as DDGI does), so a hidden probe's light doesn't
     // leave a faint glow once the others are scaled up to make one.
     if weight < 0.2 {
         weight *= weight * weight / 0.04;
     }
-    return weight;
+    return vec2<f32>(weight, sees);
 }
+
+// Where hardly any of a volume's probes around a surface can see it (by
+// their shares, `probe_visibility`'s `sees`), what they hold is light from
+// somewhere else: a room narrower than their spacing, its probes all
+// outside its walls in the sunlit yard. Scaling the few that are left up
+// to make one (the `valid` share) turned the yard's sky into the room's
+// light, so a closed room's far wall, lit by the camera's coarser probes,
+// glowed blue from across the room and went dark up close, under the
+// finest ones. Below the first share the volume gives nothing (and leaves
+// nothing to the volumes and sky after it), fading in to all of it by the
+// second.
+const PROBES_SEEN_TRUSTED: vec2<f32> = vec2<f32>(0.05, 0.25);
 
 fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLight {
     return surrounding_parts_seen(position, n, d, true);
@@ -1162,6 +1202,10 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
         // inside a solid, R18.2; 2 for one inside something by ray traced
         // GI's rays, or not traced yet) gives its share to the others.
         var valid = 0.0;
+        // How much of the probes around it (by their shares) can see it,
+        // and their shares in all (`PROBES_SEEN_TRUSTED`).
+        var seen_share = 0.0;
+        var whole_share = 0.0;
         for (var corner = 0u; corner < 8u; corner++) {
             let far = vec3<bool>((corner & 1u) != 0u, (corner & 2u) != 0u, (corner & 4u) != 0u);
             let at = select(low, high, far);
@@ -1171,7 +1215,10 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
             let first = light_probes[probe];
             let second = light_probes[probe + 1u];
             let third = light_probes[probe + 2u];
-            var share = shares.x * shares.y * shares.z * select(1.0, 0.0, first.w > 0.5);
+            let usable = shares.x * shares.y * shares.z * select(1.0, 0.0, first.w > 0.5);
+            var share = usable;
+            whole_share += usable;
+            var sees = 1.0;
             // Ray traced GI's rays found how far it sees (its third w is 1).
             if share > 0.0 && visibility != 0u && third.w > 0.5 {
                 let vis = visibility + PROBE_SEEN_ENTRIES * (volume.grid.w + index);
@@ -1179,8 +1226,11 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
                 let local_moved = vec3<f32>(dot(volume.to_box[0].xyz, moved),
                     dot(volume.to_box[1].xyz, moved), dot(volume.to_box[2].xyz, moved));
                 let at_probe = ((vec3<f32>(at) + 0.5) / counts - 0.5) * 2.0 * half_size + local_moved;
-                share *= probe_visibility(at_probe, local, local_n, spacing, to_world, vis);
+                let weighed = probe_visibility(at_probe, local, local_n, spacing, to_world, vis);
+                share *= weighed.x;
+                sees = weighed.y;
             }
+            seen_share += usable * sees;
             valid += share;
             c0 += share * first.rgb;
             c1 += share * second.rgb;
@@ -1197,15 +1247,21 @@ fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen:
                 c3 += scaled * light_probes[sky + 3u].rgb;
             }
         }
-        // All eight left out: what's around the volume lights it.
-        if valid <= 0.0001 {
+        // All eight left out: what's around the volume lights it. (All
+        // eight hidden from it by what they see is another matter: that
+        // light can't reach it, `PROBES_SEEN_TRUSTED`.)
+        if whole_share <= 0.0001 {
             continue;
         }
         let weight = left * smoothstep(0.0, 1.0, inside / max(volume.extent.w, 0.001));
-        let light = (c0 * 0.282095 + (c1 * n.y + c2 * n.z + c3 * n.x) * 0.488603) / valid;
-        color += weight * max(light, vec3<f32>(0.0));
-        let along = (c0 * 0.282095 + (c1 * d.y + c2 * d.z + c3 * d.x) * 0.488603) / valid;
-        toward += weight * max(along, vec3<f32>(0.0));
+        let trusted = smoothstep(PROBES_SEEN_TRUSTED.x, PROBES_SEEN_TRUSTED.y,
+            seen_share / whole_share);
+        if valid > 1e-6 {
+            let light = (c0 * 0.282095 + (c1 * n.y + c2 * n.z + c3 * n.x) * 0.488603) / valid;
+            color += weight * trusted * max(light, vec3<f32>(0.0));
+            let along = (c0 * 0.282095 + (c1 * d.y + c2 * d.z + c3 * d.x) * 0.488603) / valid;
+            toward += weight * trusted * max(along, vec3<f32>(0.0));
+        }
         left -= weight;
         if left <= 0.001 {
             break;
@@ -1770,11 +1826,13 @@ fn light_surface_low(
 const SNOW_GLOW: f32 = 0.12;
 const SNOW_GLOW_COLOR: vec3<f32> = vec3<f32>(0.45, 0.7, 1.0);
 fn snow_glow(snow: f32) -> vec3<f32> {
+    // PHONE INSTEAD: return vec3<f32>(0.0);
     if snow <= 0.0 {
         return vec3<f32>(0.0);
     }
     return snow * SNOW_GLOW * SNOW_GLOW_COLOR * SNOW_COLOR
         * (sky_diffuse(vec3<f32>(0.0, 1.0, 0.0)) * frame.sky_top.w + frame.ambient.rgb);
+    // PHONE END
 }
 
 // How much darker a soaked porous surface is: water fills its pores, so
@@ -3466,6 +3524,7 @@ fn weathered_lying(
     roughness: f32,
 ) -> Weathered {
     var out = Weathered(base_color, metalness, roughness, n, 0.0, 0.0);
+    // PHONE INSTEAD: return out;
     let wetness = frame.weather.x;
     let cover = frame.weather.y;
     if wetness <= 0.0 && cover <= 0.0 {
@@ -3703,6 +3762,7 @@ fn weathered_lying(
     out.normal = normalize(rest + vec3<f32>(tilt.x, 0.0, tilt.y) * hidden);
     out.snow = hidden;
     return out;
+    // PHONE END
 }
 
 // Light arriving at a surface point from one light: its direction `l`

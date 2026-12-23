@@ -38,6 +38,14 @@ PlanRoom.FloorMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "W
 
 What its floor is made of.
 
+#### FloorMaterialVariant
+
+```luau
+PlanRoom.FloorMaterialVariant: string
+```
+
+A material file its floor is drawn with instead of FloorMaterial, tinted by FloorColor. Empty for none. Dropping a material on the floor in the editor sets it.
+
 #### FloorColor
 
 ```luau
@@ -93,4 +101,12 @@ PlanRoom.Crown: boolean
 ```
 
 A moulding 0.4 tall along the walls' tops round it (under the ceiling), in the plan's TrimColor.
+
+#### Roof
+
+```luau
+PlanRoom.Roof: Instance?
+```
+
+The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.
 

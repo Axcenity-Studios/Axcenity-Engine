@@ -31,6 +31,7 @@ use std::time::Duration;
 
 use axcenity_assets::{LodReport, LookReport, SkyImage};
 use axcenity_core::{InstanceId, Value, World};
+use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_render::RenderStats;
 
 pub use look::{
@@ -288,40 +289,50 @@ pub fn advise(inputs: &Inputs) -> (Vec<Finding>, Vec<String>) {
             findings.extend(rules::memory(&frame));
         }
         None => notes.push(
-            "No frame measured yet: open the Scene so the viewport draws, then Analyze again."
+            tr("No frame measured yet: open the Scene so the viewport draws, then Analyze again.")
                 .to_owned(),
         ),
     }
     match inputs.scripts {
         Some(scripts) if !scripts.rows.is_empty() => findings.extend(rules::scripts(scripts)),
         _ => notes.push(
-            "No script recording: press Record in the Profiler's Scripts tab while playing to \
-             include scripts."
-                .to_owned(),
+            tr(
+                "No script recording: press Record in the Profiler's Scripts tab while playing \
+                 to include scripts.",
+            )
+            .to_owned(),
         ),
     }
     match inputs.still {
         Some(still) if still.seconds >= MIN_SECONDS => {
             findings.extend(rules::still_parts(inputs.world, still));
         }
-        Some(still) => notes.push(format!(
-            "The last Play test ran {:.0} s: play at least {MIN_SECONDS:.0} s to check which \
+        Some(still) => notes.push(tr_args(
+            "The last Play test ran {seconds} s: play at least {least} s to check which \
              unanchored parts never move.",
-            still.seconds
+            &[
+                ("seconds", &format!("{:.0}", still.seconds)),
+                ("least", &format!("{MIN_SECONDS:.0}")),
+            ],
         )),
         None => notes.push(
-            "No Play test since the project opened: play it to check which unanchored parts \
-             never move."
-                .to_owned(),
+            tr(
+                "No Play test since the project opened: play it to check which unanchored \
+                 parts never move.",
+            )
+            .to_owned(),
         ),
     }
     let (lods, loading) = rules::missing_lods(inputs.world, inputs.models);
     findings.extend(lods);
     if loading > 0 {
-        notes.push(format!(
-            "{} not loaded yet, so not checked for levels of detail: Analyze again once the \
-             world has finished loading.",
-            count(loading, "model is", "models are")
+        notes.push(tr_args(
+            "Not loaded yet, so not checked for levels of detail: {models}. Analyze again \
+             once the world has finished loading.",
+            &[(
+                "models",
+                &count(loading, tr_key("1 model"), tr_key("{count} models")),
+            )],
         ));
     }
     findings.extend(rules::shadow_lamps(inputs.world, inputs.frame.as_ref()));
@@ -333,22 +344,28 @@ pub fn advise(inputs: &Inputs) -> (Vec<Finding>, Vec<String>) {
     });
     findings.extend(look);
     if unlooked > 0 && loading == 0 {
-        notes.push(format!(
-            "{} not loaded yet, so not checked for how its colours look: Analyze again once \
-             the world has finished loading.",
-            count(unlooked, "model is", "models are")
+        notes.push(tr_args(
+            "Not loaded yet, so not checked for how its colours look: {models}. Analyze \
+             again once the world has finished loading.",
+            &[(
+                "models",
+                &count(unlooked, tr_key("1 model"), tr_key("{count} models")),
+            )],
         ));
     }
     findings.sort_by_key(|finding| (finding.basis, finding.severity, finding.rule));
     (findings, notes)
 }
 
-/// "1 part" or "12,345 parts".
-pub(crate) fn count(n: usize, one: &str, many: &str) -> String {
+/// "1 part" or "12,345 parts", in the interface's language: `one` is the
+/// whole phrase for one ("1 part"), `many` the phrase for any other number
+/// with `{count}` where the number goes ("{count} parts"). Both are catalog
+/// keys, marked with `tr_key` where they're written.
+pub(crate) fn count(n: usize, one: &'static str, many: &'static str) -> String {
     if n == 1 {
-        format!("1 {one}")
+        tr(one).to_owned()
     } else {
-        format!("{} {many}", thousands(n as u64))
+        tr_args(many, &[("count", &thousands(n as u64))])
     }
 }
 

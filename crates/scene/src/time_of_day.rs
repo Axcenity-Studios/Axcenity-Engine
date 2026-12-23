@@ -4,7 +4,8 @@
 //!
 //! The sun follows an equinox day: it rises due east (+X) at 6, is highest
 //! at 12, toward the south (+Z) north of the equator, and sets due west at
-//! 18. The moon is full, opposite the sun. Whichever is above the horizon
+//! 18; with `SunMode` Geographic it's the real sun for Lighting's date and
+//! place (`axcenity_core::sun::solar_position`). The moon is full, opposite the sun. Whichever is above the horizon
 //! is the draw list's `Sun`, the one light that casts shadows from far
 //! away; both are at the horizon when it changes, where neither gives light.
 
@@ -59,14 +60,9 @@ pub(crate) fn sun_and_sky_through(
     atmosphere: Option<&Instance>,
     sky: &mut Sky,
 ) -> Sun {
-    let number_of = |name, default| match lighting.property(name) {
-        Some(Value::Number(value)) if value.is_finite() => *value,
-        _ => default,
-    };
-    let sun = sun_direction(
-        number_of("ClockTime", axcenity_core::DEFAULT_CLOCK_TIME),
-        number_of("GeographicLatitude", axcenity_core::DEFAULT_LATITUDE),
-    );
+    // Its SunMode: the equinox day, or the real sun for its date and place.
+    let [x, y, z] = axcenity_core::sun::lighting_sun(lighting);
+    let sun = Vec3::new(x as f32, y as f32, z as f32);
     let moon = -sun;
     let atmosphere = atmosphere.map(|atmosphere| Atmosphere {
         sun_direction: sun,

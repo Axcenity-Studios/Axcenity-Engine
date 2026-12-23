@@ -555,3 +555,138 @@ fn a_ball_socket_plank_bridge_with_slack_sags_and_catches_a_dropped_crate() {
         "the crate is still on the bridge: {at:?}, planks at {under}"
     );
 }
+
+#[test]
+fn a_spring_hinge_swings_a_pushed_door_shut_again() {
+    let mut world = World::new();
+    let (door, hinge) = door(&mut world);
+    actuator(&mut world, hinge, "ActuatorType", "Spring");
+    let mut physics = Physics::new();
+    run(&mut physics, &mut world, 0.5);
+    set(
+        &mut world,
+        door,
+        "AssemblyAngularVelocity",
+        Value::Vector3(v(0.0, 6.0, 0.0)),
+    );
+    let mut widest: f64 = 0.0;
+    for _ in 0..30 {
+        run(&mut physics, &mut world, 1.0 / 60.0);
+        widest = widest.max(current(&world, hinge, "CurrentAngle"));
+    }
+    assert!(widest > 20.0, "the push swung it open to {widest}");
+    // The spring pulls it back, and its damping settles it at 0.
+    run(&mut physics, &mut world, 4.0);
+    let angle = current(&world, hinge, "CurrentAngle");
+    assert!(angle.abs() < 2.0, "it settled at {angle}");
+
+    // Its rest angle is TargetAngle: a door that stands ajar.
+    number(&mut world, hinge, "TargetAngle", 45.0);
+    run(&mut physics, &mut world, 4.0);
+    let angle = current(&world, hinge, "CurrentAngle");
+    assert!((angle - 45.0).abs() < 2.0, "it settled at {angle}");
+}
+
+#[test]
+fn hinge_friction_holds_an_arm_up_until_it_is_too_little() {
+    let mut world = World::new();
+    let hinge = arm(&mut world);
+    // Its weight turns it with about 3000.
+    number(&mut world, hinge, "AngularFriction", 5_000.0);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut world, 2.0);
+    let angle = current(&world, hinge, "CurrentAngle");
+    assert!(angle.abs() < 2.0, "friction holds it where it was: {angle}");
+
+    // Too little to hold its weight, and it swings down.
+    number(&mut world, hinge, "AngularFriction", 500.0);
+    run(&mut physics, &mut world, 2.0);
+    let angle = current(&world, hinge, "CurrentAngle");
+    assert!(angle > 60.0, "the arm swings down: {angle}");
+}
+
+#[test]
+fn hinge_friction_stops_a_pushed_door_where_it_got_to() {
+    let mut world = World::new();
+    let (door, hinge) = door(&mut world);
+    number(&mut world, hinge, "AngularFriction", 100.0);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut world, 0.5);
+    set(
+        &mut world,
+        door,
+        "AssemblyAngularVelocity",
+        Value::Vector3(v(0.0, 3.0, 0.0)),
+    );
+    run(&mut physics, &mut world, 2.0);
+    let stopped = current(&world, hinge, "CurrentAngle");
+    assert!(stopped > 2.0 && stopped < 100.0, "it stopped at {stopped}");
+    run(&mut physics, &mut world, 2.0);
+    let angle = current(&world, hinge, "CurrentAngle");
+    assert!((angle - stopped).abs() < 0.5, "it stays put: {angle}");
+}
+
+/// A rail and a free block sliding along X on it, with no gravity. Returns
+/// the block and the prismatic constraint.
+fn drawer(world: &mut World) -> (InstanceId, InstanceId) {
+    let workspace = world.workspace();
+    set(world, workspace, "Gravity", Value::Number(0.0));
+    let rail = part(world, v(0.0, 5.0, 0.0), v(1.0, 1.0, 1.0), true);
+    let block = part(world, v(0.0, 5.0, 0.0), v(2.0, 1.0, 2.0), false);
+    let a0 = attachment(world, rail, v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0));
+    let a1 = attachment(world, block, v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0));
+    let prismatic = constraint(world, ClassName::PrismaticConstraint, a0, a1);
+    (block, prismatic)
+}
+
+#[test]
+fn a_spring_slide_pulls_a_pushed_block_back_to_its_target_position() {
+    let mut world = World::new();
+    let (block, prismatic) = drawer(&mut world);
+    actuator(&mut world, prismatic, "ActuatorType", "Spring");
+    set(
+        &mut world,
+        block,
+        "AssemblyLinearVelocity",
+        Value::Vector3(v(12.0, 0.0, 0.0)),
+    );
+    let mut physics = Physics::new();
+    let mut furthest: f64 = 0.0;
+    for _ in 0..30 {
+        run(&mut physics, &mut world, 1.0 / 60.0);
+        furthest = furthest.max(current(&world, prismatic, "CurrentPosition"));
+    }
+    assert!(furthest > 0.5, "the push slid it out to {furthest}");
+    run(&mut physics, &mut world, 4.0);
+    let at = current(&world, prismatic, "CurrentPosition");
+    assert!(at.abs() < 0.1, "it settled at {at}");
+
+    number(&mut world, prismatic, "TargetPosition", 2.0);
+    run(&mut physics, &mut world, 4.0);
+    let at = current(&world, prismatic, "CurrentPosition");
+    assert!((at - 2.0).abs() < 0.1, "it settled at {at}");
+}
+
+#[test]
+fn slide_friction_stops_a_pushed_block_sooner() {
+    let slid = |friction: f64| {
+        let mut world = World::new();
+        let (block, prismatic) = drawer(&mut world);
+        number(&mut world, prismatic, "Friction", friction);
+        set(
+            &mut world,
+            block,
+            "AssemblyLinearVelocity",
+            Value::Vector3(v(6.0, 0.0, 0.0)),
+        );
+        let mut physics = Physics::new();
+        run(&mut physics, &mut world, 1.0);
+        current(&world, prismatic, "CurrentPosition")
+    };
+    let (free, stiff) = (slid(0.0), slid(60.0));
+    assert!(free > 5.0, "with no friction it keeps sliding: {free}");
+    assert!(
+        stiff > 0.1 && stiff < free / 2.0,
+        "friction slows it: {stiff}"
+    );
+}

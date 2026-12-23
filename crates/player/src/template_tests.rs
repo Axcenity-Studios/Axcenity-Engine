@@ -5,6 +5,7 @@
 //! `--join` does, keeps each player's team, character, menu and stats.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU16, Ordering};
 
 use axcenity_character::MoveInput;
 use axcenity_core::input::{InputEvent, InputKind};
@@ -38,10 +39,12 @@ fn built_game(template: Template, test: &str) -> PathBuf {
     folder
 }
 
-/// How a device starts: on its own, hosting, or joining.
+/// How a device starts: on its own, hosting, as a dedicated server (no
+/// player of its own, no LocalScripts), or joining.
 enum Start<'a> {
     Alone,
     Host,
+    Dedicated,
     Join(&'a str),
 }
 
@@ -71,21 +74,41 @@ impl App {
         axcenity_project::load_starter_character(folder, &mut world).unwrap();
         scripts.set_input_map(project.input_map.clone());
         scripts.set_levels(&start_level, &start_level, levels);
-        start_scripts(&mut scripts, &mut world, &project.scripts);
-        // A discovery port of its own, so devices in one test don't share.
+        if matches!(start, Start::Dedicated) {
+            scripts.set_dedicated();
+            let server_scripts: Vec<_> = project
+                .scripts
+                .iter()
+                .filter(|script| {
+                    world.get(script.instance).map(|instance| instance.class())
+                        != Some(ClassName::LocalScript)
+                })
+                .cloned()
+                .collect();
+            start_scripts(&mut scripts, &mut world, &server_scripts);
+        } else {
+            start_scripts(&mut scripts, &mut world, &project.scripts);
+        }
+        // A discovery port of its own, so no two devices share one, in one
+        // test or in tests running side by side.
+        static DEVICES: AtomicU16 = AtomicU16::new(0);
+        let device = DEVICES.fetch_add(1, Ordering::Relaxed) % 100;
         let mut network = Network::new(GameInfo {
             name: project.manifest.name.clone(),
             version: project.manifest.version.clone(),
         })
-        .with_discovery_port(47_000 + (std::process::id() % 500) as u16 + user_id as u16);
+        .with_discovery_port(47_000 + (std::process::id() % 400) as u16 + device);
         network.set_client_scripts(client_scripts(&world, &project.scripts));
         let port = match start {
             Start::Alone => None,
-            Start::Host => Some(
-                network
-                    .host(&mut world, &mut scripts, Some(0), None, true)
-                    .unwrap(),
-            ),
+            Start::Host | Start::Dedicated => {
+                let own_player = matches!(start, Start::Host);
+                Some(
+                    network
+                        .host(&mut world, &mut scripts, Some(0), None, own_player)
+                        .unwrap(),
+                )
+            }
             Start::Join(address) => {
                 network
                     .join(&mut world, &mut scripts, address, None)
@@ -164,12 +187,17 @@ impl App {
         }
         self.begin_camera(seconds, VIEW);
         self.sim.scripts.input_events(&mut self.sim.world, events);
-        if simulates {
-            self.sim
-                .scripts
-                .step_prompts(&mut self.sim.world, f64::from(seconds));
-            axcenity_gameplay::step_tools(&mut self.sim.scripts, &mut self.sim.world);
-        }
+        // Every device steps prompts, Tools and Abilities for its own
+        // player; one following a server asks it (`sim::steps`).
+        self.sim
+            .scripts
+            .step_prompts(&mut self.sim.world, f64::from(seconds));
+        axcenity_gameplay::step_tools(&mut self.sim.scripts, &mut self.sim.world);
+        axcenity_gameplay::step_abilities(
+            &mut self.sim.scripts,
+            &mut self.sim.world,
+            f64::from(seconds),
+        );
         self.sim
             .scripts
             .step(&mut self.sim.world, f64::from(seconds));
@@ -395,9 +423,20 @@ fn visible(world: &World, gui: InstanceId, child: &str) -> bool {
 
 /// One frame on every device, host first, with `host_events` for the host.
 fn frame_all(devices: &mut [App], host_events: &[InputEvent]) {
+    frame_each(devices, &|n| {
+        if n == 0 {
+            host_events.to_vec()
+        } else {
+            Vec::new()
+        }
+    });
+}
+
+/// One frame on every device, host first, each with `events(n)` for
+/// device `n`: what that device's own player presses.
+fn frame_each(devices: &mut [App], events: &dyn Fn(usize) -> Vec<InputEvent>) {
     for (n, device) in devices.iter_mut().enumerate() {
-        let events = if n == 0 { host_events } else { &[] };
-        let problems = device.game_frame(events, MoveInput::default());
+        let problems = device.game_frame(&events(n), MoveInput::default());
         assert!(problems.is_empty(), "device {n}: {problems:#?}");
     }
     // Real UDP: give the packets a moment to cross.
@@ -428,6 +467,164 @@ fn host_taps(devices: &mut [App], tap: KeyCode) {
     for _ in 0..20 {
         frame_all(devices, &[]);
     }
+}
+
+/// The Instance at `path` (names split by `.`) under `from`.
+fn at_path(world: &World, from: InstanceId, path: &str) -> InstanceId {
+    path.split('.').fold(from, |parent, name| {
+        world
+            .find_first_child(parent, name)
+            .unwrap_or_else(|| panic!("no {name} in {path}"))
+    })
+}
+
+/// Types `text` into the TextInput at `path` in `menu`.
+fn type_into(device: &mut App, menu: InstanceId, path: &str, text: &str) {
+    let world = &mut device.sim.world;
+    let input = at_path(world, menu, path);
+    world
+        .set_property(input, "Text", Value::String(text.to_owned()))
+        .unwrap();
+}
+
+/// Presses the Button at `path` in `menu`, as a click does.
+fn press(device: &mut App, menu: InstanceId, path: &str) {
+    let button = at_path(&device.sim.world, menu, path);
+    device
+        .sim
+        .scripts
+        .fire_instance_event(&mut device.sim.world, button, "Activated", &[]);
+}
+
+/// The text of the Instance at `path` in `menu`.
+fn text_at(world: &World, menu: InstanceId, path: &str) -> String {
+    match world
+        .get(at_path(world, menu, path))
+        .unwrap()
+        .property("Text")
+    {
+        Some(Value::String(text)) => text.clone(),
+        other => panic!("{path} has no text: {other:?}"),
+    }
+}
+
+/// Production readiness P2.2: two copies of the built Arena, each started
+/// on its own with no arguments, play together through the game menu's
+/// Multiplayer card alone. One hosts on a port it's given; the other
+/// types its name and the host's address and joins; both menus say so.
+#[test]
+fn two_arenas_started_alone_host_and_join_from_the_menus_multiplayer_card() {
+    let folder = built_game(Template::Arena, "arena-menu-join");
+    let saves = temp("arena-menu-join", "saves");
+    let (host, _) = App::open_game(&folder, &saves.join("host"), 1.0, Start::Alone);
+    let (guest, _) = App::open_game(&folder, &saves.join("guest"), 2.0, Start::Alone);
+    let mut devices = vec![host, guest];
+    for _ in 0..10 {
+        frame_all(&mut devices, &[]);
+    }
+    let menu_of = |device: &App| {
+        let world = &device.sim.world;
+        let me = world
+            .get(device.sim.scripts.local_player().unwrap())
+            .unwrap()
+            .name()
+            .to_owned();
+        claimed(world, "GameMenu", &me).expect("the player's menu")
+    };
+
+    // The host opens Multiplayer and hosts on a port of its own.
+    let port = 40_000 + (std::process::id() % 20_000) as u16;
+    let menu = menu_of(&devices[0]);
+    press(&mut devices[0], menu, "Pause.Buttons.Multiplayer");
+    frame_all(&mut devices, &[]);
+    assert!(visible(&devices[0].sim.world, menu, "Multiplayer"));
+    type_into(
+        &mut devices[0],
+        menu,
+        "Multiplayer.List.YourName.Control",
+        "Ada",
+    );
+    type_into(
+        &mut devices[0],
+        menu,
+        "Multiplayer.List.Host.Port",
+        &port.to_string(),
+    );
+    press(&mut devices[0], menu, "Multiplayer.List.Host.Start");
+    run_until(
+        &mut devices,
+        5.0,
+        "the host to host",
+        &mut |_| Vec::new(),
+        &|d| d[0].network.is_hosting(),
+    );
+    for _ in 0..5 {
+        frame_all(&mut devices, &[]);
+    }
+    let world = &devices[0].sim.world;
+    let ada = player(world, "Ada");
+    assert_eq!(
+        world.get(ada).unwrap().property("DisplayName"),
+        Some(&Value::String("Ada".into()))
+    );
+    assert!(visible(
+        world,
+        at_path(world, menu, "Multiplayer.List"),
+        "Hosting"
+    ));
+    assert!(!visible(
+        world,
+        at_path(world, menu, "Multiplayer.List"),
+        "Host"
+    ));
+    let shown = text_at(world, menu, "Multiplayer.List.Hosting.Info");
+    assert!(
+        shown.contains(&port.to_string()),
+        "players join with {shown:?}"
+    );
+
+    // The guest types a name and the host's address and joins.
+    let menu = menu_of(&devices[1]);
+    press(&mut devices[1], menu, "Pause.Buttons.Multiplayer");
+    type_into(
+        &mut devices[1],
+        menu,
+        "Multiplayer.List.YourName.Control",
+        "Bea",
+    );
+    type_into(
+        &mut devices[1],
+        menu,
+        "Multiplayer.List.Join.Address",
+        &format!("127.0.0.1:{port}"),
+    );
+    press(&mut devices[1], menu, "Multiplayer.List.Join.Start");
+    run_until(
+        &mut devices,
+        10.0,
+        "both players on both devices",
+        &mut |_| Vec::new(),
+        &|d| {
+            d.iter().all(|device| {
+                let names: Vec<String> = players(&device.sim.world)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect();
+                names == ["Ada", "Bea"]
+            })
+        },
+    );
+    // The joined device now plays the host's world, with a menu of its
+    // own that says it's connected.
+    for _ in 0..30 {
+        frame_all(&mut devices, &[]);
+    }
+    let world = &devices[1].sim.world;
+    let menu = claimed(world, "GameMenu", "Bea").expect("Bea's menu on her device");
+    let list = at_path(world, menu, "Multiplayer.List");
+    assert!(visible(world, list, "Connected"));
+    assert!(!visible(world, list, "Join"));
+    assert!(devices[1].network.is_joined());
 }
 
 #[test]
@@ -596,12 +793,266 @@ fn the_arena_hosted_with_two_players_joined_keeps_each_players_team_menu_and_sta
     let _ = fs::remove_dir_all(&saves);
 }
 
+/// The Tool in hand of `name`'s character, as `world` has it.
+fn in_hand(world: &World, name: &str) -> Option<InstanceId> {
+    let character = character_of(world, player(world, name))?;
+    let inventory = world.find_first_child(character, "Inventory")?;
+    world.get(inventory)?.property("Equipped")?.as_instance()
+}
+
+/// Two joined players on opposite teams, on a host (whose own player looks
+/// on) and on a dedicated server: the first swings their Sword at the
+/// second with their own device's mouse until the second is knocked out,
+/// then puts the Sword away and takes it out again with the number keys.
+/// Readiness blocker B2: Tools used to follow the host's input alone.
+#[test]
+fn joined_players_swing_their_swords_at_each_other_on_a_host_and_a_dedicated_server() {
+    for dedicated in [false, true] {
+        let test = if dedicated {
+            "arena-joined-dedicated"
+        } else {
+            "arena-joined-host"
+        };
+        let folder = built_game(Template::Arena, test);
+        let saves = temp(test, "saves");
+        let start = if dedicated {
+            Start::Dedicated
+        } else {
+            Start::Host
+        };
+        let (server, port) = App::open_game(&folder, &saves.join("server"), 1.0, start);
+        let address = format!("127.0.0.1:{}", port.unwrap());
+        let mut devices = vec![server];
+        for user in [2.0, 3.0] {
+            let device_saves = saves.join(format!("player-{user}"));
+            let (joined, _) = App::open_game(&folder, &device_saves, user, Start::Join(&address));
+            devices.push(joined);
+        }
+        // The first to join is Player on a dedicated server (Player2
+        // beside the host's Player), and the next one is on the other team.
+        let (attacker, target) = if dedicated {
+            ("Player", "Player2")
+        } else {
+            ("Player2", "Player3")
+        };
+        let joined = devices.len() - 1;
+        let no_input = &mut |_| Vec::new();
+        run_until(
+            &mut devices,
+            10.0,
+            "both joined with Swords in hand",
+            no_input,
+            &|d| {
+                d.iter().all(|device| {
+                    let world = &device.sim.world;
+                    let everyone = players(world);
+                    everyone.len() == joined + usize::from(!dedicated)
+                        && [attacker, target]
+                            .iter()
+                            .all(|name| in_hand(world, name).is_some())
+                        // Every device's leaderboard has everyone's stats
+                        // (readiness P1.6), not just its own player's.
+                        && everyone
+                            .iter()
+                            .all(|&(_, player)| stat(world, player, "Kills").is_some())
+                })
+            },
+        );
+        {
+            let world = &devices[0].sim.world;
+            assert_ne!(
+                team(world, player(world, attacker)),
+                team(world, player(world, target))
+            );
+        }
+        // Each joined device draws its own player's hotbar, not the first
+        // player's (readiness P1.3).
+        for device in &devices[1..] {
+            let world = &device.sim.world;
+            let me = device.sim.scripts.local_player().unwrap();
+            let inventory = axcenity_gameplay::own_inventory(&device.sim.scripts, world);
+            assert_eq!(
+                inventory.and_then(|inventory| world.get(inventory)?.parent()),
+                character_of(world, me),
+                "{}'s device",
+                world.get(me).unwrap().name()
+            );
+        }
+        // Spawn ForceFields last three seconds.
+        for _ in 0..240 {
+            frame_all(&mut devices, &[]);
+        }
+        // The server puts the attacker beside the target, as a teleport
+        // would: their device takes the server's correction.
+        let world = &mut devices[0].sim.world;
+        let (mine, theirs) = (
+            character_of(world, player(world, attacker)).unwrap(),
+            character_of(world, player(world, target)).unwrap(),
+        );
+        let (to, from) = (character_at(world, theirs), character_at(world, mine));
+        move_character(
+            world,
+            mine,
+            Vector3::new(to.x - from.x, to.y - from.y, to.z + 3.0 - from.z),
+        );
+        run_until(
+            &mut devices,
+            2.0,
+            "the attacker's device took the move",
+            no_input,
+            &|d| {
+                let world = &d[1].sim.world;
+                let (mine, theirs) = (
+                    character_of(world, player(world, attacker)).unwrap(),
+                    character_of(world, player(world, target)).unwrap(),
+                );
+                let (a, b) = (character_at(world, mine), character_at(world, theirs));
+                (a.x - b.x).hypot(a.z - b.z) < 4.0
+            },
+        );
+        for _ in 0..12 {
+            frame_all(&mut devices, &[]);
+        }
+
+        // The attacker clicks every third of a second, on their device only.
+        let mut frame = 0u32;
+        let swings = |frame: u32| {
+            move |n: usize| match (n, frame % 20) {
+                (1, 0) => vec![click(true)],
+                (1, 1) => vec![click(false)],
+                _ => Vec::new(),
+            }
+        };
+        let knocked_out = |d: &[App]| {
+            d.iter().all(|device| {
+                let world = &device.sim.world;
+                // The host's own player stands on the target's team's
+                // spawn too, in reach of the swings.
+                stat(world, player(world, attacker), "Kills") >= Some(1.0)
+                    && stat(world, player(world, target), "Deaths") == Some(1.0)
+            })
+        };
+        while !knocked_out(&devices) {
+            assert!(
+                frame < 300,
+                "{target} knocked out by {attacker}'s swings within 5 s"
+            );
+            frame_each(&mut devices, &swings(frame));
+            frame += 1;
+        }
+        let line = format!("{attacker} knocked out {target}");
+        run_until(
+            &mut devices,
+            2.0,
+            "everyone heard of the knockout",
+            no_input,
+            &|d| {
+                d.iter().all(|device| {
+                    device
+                        .sim
+                        .scripts
+                        .chat_lines()
+                        .iter()
+                        .any(|said| said.text == line)
+                })
+            },
+        );
+
+        // Key 1 puts the Sword in hand away, and again takes it out, on the
+        // server and on every device.
+        let sword = in_hand(&devices[0].sim.world, attacker).unwrap();
+        let tap = |pressed: bool| {
+            move |n: usize| {
+                if n == 1 {
+                    vec![key(KeyCode::One, pressed)]
+                } else {
+                    Vec::new()
+                }
+            }
+        };
+        for expect in [None, Some(sword)] {
+            frame_each(&mut devices, &tap(true));
+            frame_each(&mut devices, &tap(false));
+            run_until(
+                &mut devices,
+                2.0,
+                "the hotbar key reached the server",
+                no_input,
+                &|d| {
+                    d.iter()
+                        .all(|device| in_hand(&device.sim.world, attacker) == expect)
+                },
+            );
+        }
+
+        for device in &mut devices {
+            device
+                .network
+                .disconnect(&mut device.sim.world, &mut device.sim.scripts);
+        }
+        let _ = fs::remove_dir_all(&folder);
+        let _ = fs::remove_dir_all(&saves);
+    }
+}
+
 /// Writes each genre template's picture, `templates/<folder>/thumbnail.png`
 /// (320 × 180): a second into the game, from the game's own camera, HUD and
 /// all, drawn at 1280 × 720 and shrunk. Run it after changing a template's
 /// world: `cargo test -p axcenity-player write_template_pictures -- --ignored`.
 /// `AXCENITY_TEMPLATE=<folder>` (such as `vr-starter`) writes that one's
 /// alone, leaving the others as they were drawn.
+/// The templates' HUD reads over a bright sky (production readiness P3.2):
+/// every text drawn over the game, rather than on a filled panel, has a
+/// shadow or an outline. The Arena's "Health 100" in pale pink was hard to
+/// read against the sky on a real screen.
+#[test]
+fn every_templates_hud_text_has_a_shadow_or_a_panel_behind_it() {
+    use axcenity_render::UiDrawItem;
+    let mut bare = Vec::new();
+    for template in Template::GAMES {
+        let test = template.folder().unwrap();
+        let folder = built_game(template, &format!("hud-{test}"));
+        let saves = temp(test, "hud-saves");
+        let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
+        for _ in 0..30 {
+            let problems = app.game_frame(&[], MoveInput::default());
+            assert!(problems.is_empty(), "{test}: {problems:#?}");
+        }
+        let layout = axcenity_ui::layout_ui(&app.sim.world, VIEW.0, VIEW.1, &app.stylesheets);
+        let mut panels = Vec::new();
+        let mut texts = 0;
+        for item in &layout.draw_items {
+            match item {
+                UiDrawItem::Rectangle(panel) if panel.color[3] >= 0.6 => panels.push(*panel),
+                UiDrawItem::Text(text) if !text.text.trim().is_empty() && text.color[3] > 0.0 => {
+                    texts += 1;
+                    let centre = [
+                        text.position[0] + text.size[0] * 0.5,
+                        text.position[1] + text.size[1] * 0.5,
+                    ];
+                    let on_a_panel = panels.iter().any(|panel| {
+                        (0..2).all(|axis| {
+                            (panel.position[axis]..=panel.position[axis] + panel.size[axis])
+                                .contains(&centre[axis])
+                        })
+                    });
+                    if !on_a_panel && text.shadows.is_empty() && text.stroke.is_none() {
+                        bare.push(format!("{test}: {:?}", text.text));
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(texts > 0, "{test} draws a HUD");
+        let _ = fs::remove_dir_all(&folder);
+        let _ = fs::remove_dir_all(&saves);
+    }
+    assert!(
+        bare.is_empty(),
+        "HUD text with nothing behind it: {bare:#?}"
+    );
+}
+
 #[test]
 #[ignore = "writes the templates' pictures; run by hand after changing one"]
 fn write_template_pictures() {
@@ -672,8 +1123,8 @@ fn write_template_pictures() {
 }
 
 /// Draws the game menu as players see it, for checking its look by eye:
-/// the rail, each Settings page, Players and the Leave dialog, over the
-/// Third Person template at 1280 × 720. The pictures go to
+/// the rail, each Settings page, Players, Multiplayer and the Leave
+/// dialog, over the Third Person template at 1280 × 720. The pictures go to
 /// `AXCENITY_SHOTS` (default `target/game-menu-shots`):
 /// `cargo test -p axcenity-player write_game_menu_shots -- --ignored`.
 #[test]
@@ -807,14 +1258,17 @@ fn write_game_menu_shots() {
         );
     };
     shoot(&app, "1-paused");
-    let steps: [(&str, &[&str]); 7] = [
+    // Third Person leaves Multiplayer out (MenuSettings), so its button
+    // is pressed hidden: the card is the Arena's.
+    let steps: [(&str, &[&str]); 8] = [
         ("2-settings-graphics", &["Pause", "Buttons", "Settings"]),
         ("3-settings-sound", &["Settings", "Tabs", "Sound"]),
         ("4-settings-chat", &["Settings", "Tabs", "Chat"]),
         ("5-settings-controls", &["Settings", "Tabs", "Controls"]),
         ("6-settings-interface", &["Settings", "Tabs", "Interface"]),
         ("7-players", &["Pause", "Buttons", "Players"]),
-        ("8-leave", &["Pause", "Leave"]),
+        ("8-multiplayer", &["Pause", "Buttons", "Multiplayer"]),
+        ("9-leave", &["Pause", "Leave"]),
     ];
     for (name, path) in steps {
         let button = find(&app.sim.world, path);

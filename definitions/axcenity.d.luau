@@ -1698,6 +1698,7 @@ declare extern type EnumActuatorTypeItems with
 	None: EnumActuatorType
 	Motor: EnumActuatorType
 	Servo: EnumActuatorType
+	Spring: EnumActuatorType
 	function GetEnumItems(self): { EnumActuatorType }
 end
 
@@ -1912,6 +1913,170 @@ declare extern type EnumSplineFollowModeItems with
 	PingPong: EnumSplineFollowMode
 	Once: EnumSplineFollowMode
 	function GetEnumItems(self): { EnumSplineFollowMode }
+end
+
+--- One choice of `Enum.SketchShape`.
+declare extern type EnumSketchShape extends EnumItem with
+end
+
+--- The choices of `Enum.SketchShape`.
+declare extern type EnumSketchShapeItems with
+	Rectangle: EnumSketchShape
+	Circle: EnumSketchShape
+	Polygon: EnumSketchShape
+	Slot: EnumSketchShape
+	Path: EnumSketchShape
+	function GetEnumItems(self): { EnumSketchShape }
+end
+
+--- One choice of `Enum.ExtrudeDirection`.
+declare extern type EnumExtrudeDirection extends EnumItem with
+end
+
+--- The choices of `Enum.ExtrudeDirection`.
+declare extern type EnumExtrudeDirectionItems with
+	OneSide: EnumExtrudeDirection
+	Symmetric: EnumExtrudeDirection
+	function GetEnumItems(self): { EnumExtrudeDirection }
+end
+
+--- One choice of `Enum.ExtrudeOperation`.
+declare extern type EnumExtrudeOperation extends EnumItem with
+end
+
+--- The choices of `Enum.ExtrudeOperation`.
+declare extern type EnumExtrudeOperationItems with
+	NewBody: EnumExtrudeOperation
+	Cut: EnumExtrudeOperation
+	function GetEnumItems(self): { EnumExtrudeOperation }
+end
+
+--- One choice of `Enum.SketchHoleType`.
+declare extern type EnumSketchHoleType extends EnumItem with
+end
+
+--- The choices of `Enum.SketchHoleType`.
+declare extern type EnumSketchHoleTypeItems with
+	Simple: EnumSketchHoleType
+	Counterbore: EnumSketchHoleType
+	Countersink: EnumSketchHoleType
+	function GetEnumItems(self): { EnumSketchHoleType }
+end
+
+--- One choice of `Enum.SweepJoins`.
+declare extern type EnumSweepJoins extends EnumItem with
+end
+
+--- The choices of `Enum.SweepJoins`.
+declare extern type EnumSweepJoinsItems with
+	Mitre: EnumSweepJoins
+	Round: EnumSweepJoins
+	function GetEnumItems(self): { EnumSweepJoins }
+end
+
+--- One choice of `Enum.MechanismMotion`.
+declare extern type EnumMechanismMotion extends EnumItem with
+end
+
+--- The choices of `Enum.MechanismMotion`.
+declare extern type EnumMechanismMotionItems with
+	Hinge: EnumMechanismMotion
+	Slide: EnumMechanismMotion
+	function GetEnumItems(self): { EnumMechanismMotion }
+end
+
+--- One choice of `Enum.GearDirection`.
+declare extern type EnumGearDirection extends EnumItem with
+end
+
+--- The choices of `Enum.GearDirection`.
+declare extern type EnumGearDirectionItems with
+	Opposite: EnumGearDirection
+	Same: EnumGearDirection
+	function GetEnumItems(self): { EnumGearDirection }
+end
+
+--- One choice of `Enum.RevolveAxis`.
+declare extern type EnumRevolveAxis extends EnumItem with
+end
+
+--- The choices of `Enum.RevolveAxis`.
+declare extern type EnumRevolveAxisItems with
+	X: EnumRevolveAxis
+	Y: EnumRevolveAxis
+	function GetEnumItems(self): { EnumRevolveAxis }
+end
+
+--- One choice of `Enum.SunMode`.
+declare extern type EnumSunMode extends EnumItem with
+end
+
+--- The choices of `Enum.SunMode`.
+declare extern type EnumSunModeItems with
+	Simple: EnumSunMode
+	Geographic: EnumSunMode
+	function GetEnumItems(self): { EnumSunMode }
+end
+
+--- One choice of `Enum.ExtrudeEdges`.
+declare extern type EnumExtrudeEdges extends EnumItem with
+end
+
+--- The choices of `Enum.ExtrudeEdges`.
+declare extern type EnumExtrudeEdgesItems with
+	Sharp: EnumExtrudeEdges
+	Fillet: EnumExtrudeEdges
+	Chamfer: EnumExtrudeEdges
+	function GetEnumItems(self): { EnumExtrudeEdges }
+end
+
+--- One choice of `Enum.ExtrudeEdgeEnds`.
+declare extern type EnumExtrudeEdgeEnds extends EnumItem with
+end
+
+--- The choices of `Enum.ExtrudeEdgeEnds`.
+declare extern type EnumExtrudeEdgeEndsItems with
+	Both: EnumExtrudeEdgeEnds
+	Top: EnumExtrudeEdgeEnds
+	Bottom: EnumExtrudeEdgeEnds
+	function GetEnumItems(self): { EnumExtrudeEdgeEnds }
+end
+
+--- One choice of `Enum.ShellOpen`.
+declare extern type EnumShellOpen extends EnumItem with
+end
+
+--- The choices of `Enum.ShellOpen`.
+declare extern type EnumShellOpenItems with
+	Top: EnumShellOpen
+	Bottom: EnumShellOpen
+	Both: EnumShellOpen
+	function GetEnumItems(self): { EnumShellOpen }
+end
+
+--- One choice of `Enum.SketchPattern`.
+declare extern type EnumSketchPattern extends EnumItem with
+end
+
+--- The choices of `Enum.SketchPattern`.
+declare extern type EnumSketchPatternItems with
+	None: EnumSketchPattern
+	Row: EnumSketchPattern
+	Grid: EnumSketchPattern
+	Circle: EnumSketchPattern
+	function GetEnumItems(self): { EnumSketchPattern }
+end
+
+--- One choice of `Enum.SketchLock`.
+declare extern type EnumSketchLock extends EnumItem with
+end
+
+--- The choices of `Enum.SketchLock`.
+declare extern type EnumSketchLockItems with
+	None: EnumSketchLock
+	Horizontal: EnumSketchLock
+	Vertical: EnumSketchLock
+	function GetEnumItems(self): { EnumSketchLock }
 end
 
 --- One choice of `Enum.BuildingRoofStyle`.
@@ -2193,6 +2358,20 @@ declare extern type EnumLibrary with
 	ClimateLengthUnit: EnumClimateLengthUnitItems
 	SplineTangentMode: EnumSplineTangentModeItems
 	SplineFollowMode: EnumSplineFollowModeItems
+	SketchShape: EnumSketchShapeItems
+	ExtrudeDirection: EnumExtrudeDirectionItems
+	ExtrudeOperation: EnumExtrudeOperationItems
+	SketchHoleType: EnumSketchHoleTypeItems
+	SweepJoins: EnumSweepJoinsItems
+	MechanismMotion: EnumMechanismMotionItems
+	GearDirection: EnumGearDirectionItems
+	RevolveAxis: EnumRevolveAxisItems
+	SunMode: EnumSunModeItems
+	ExtrudeEdges: EnumExtrudeEdgesItems
+	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
+	ShellOpen: EnumShellOpenItems
+	SketchPattern: EnumSketchPatternItems
+	SketchLock: EnumSketchLockItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
@@ -2544,6 +2723,16 @@ declare extern type Lighting extends Instance with
 	ClockTime: number
 	--- How far north of the equator the world is, in degrees (negative is south). The noon sun stands this far from straight up, toward +Z north of the equator.
 	GeographicLatitude: number
+	--- How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
+	SunMode: EnumSunMode | "Simple" | "Geographic"
+	--- How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.
+	GeographicLongitude: number
+	--- The day the sun is worked out for, as "YYYY-MM-DD" (such as "2026-06-21"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.
+	Date: string
+	--- How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.
+	TimeZone: number
+	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
+	NorthOffset: number
 	[string]: any
 	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
 	function TransitionToPreset(self, name: string, seconds: number?, clock: string?): ()
@@ -2624,6 +2813,8 @@ declare extern type Part extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -2955,6 +3146,8 @@ declare extern type CutterPart extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3085,6 +3278,8 @@ declare extern type Seat extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3212,6 +3407,8 @@ declare extern type VehicleSeat extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3375,6 +3572,8 @@ declare extern type DamageZone extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3494,6 +3693,8 @@ declare extern type ReverbZone extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3617,6 +3818,8 @@ declare extern type SpawnPoint extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -5003,6 +5206,8 @@ declare extern type Weather extends Instance with
 	OpenSnowShare: number
 	--- The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
 	CanopySnowShare: number
+	--- How long the icicles hanging from the eaves of roofs are, from 0 (none, the default) to 1 (up to about 1.4 units). They hang wherever a roof's edge stands well over the ground beside it near the camera. A Climate grows them while roof snow melts in sunny frost and melts them in a thaw, when they drip.
+	Icicles: number
 	--- How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.
 	Lightning: number
 	--- Seconds a change takes to ease in (10 by default): rain starting and stopping, surfaces wetting and drying, snow settling and melting. 0 changes at once.
@@ -5172,6 +5377,31 @@ declare extern type ClimateSeason extends Instance with
 	IntensityMin: number
 	--- How hard the strongest storm gets at its peak, from 0 to 1 (0.7 by default).
 	IntensityMax: number
+	[string]: any
+end
+
+--- Ages what it's in: moss and damp near the ground and on what faces up, rust on metal, peeling paint and grime streaked down walls. Put it in a Model, Folder, FloorPlan or part for that alone, or in Lighting for the whole world; the nearest one wins.
+declare extern type Weathering extends Instance with
+	--- Ages what it's in (true by default). When false, nothing it covers is aged, even by a Weathering further out or in Lighting.
+	Enabled: boolean
+	--- How old and neglected it looks, from 0 (new) to 1 (long abandoned); 0.5 by default. Grime comes first, then damp, rust, moss and peeling paint.
+	Age: number
+	--- How much moss and lichen grows on tops, feet and damp, shaded spots, from 0 to 1 (0.6 by default). Stone and plaster take the most, metal hardly any.
+	Moss: number
+	--- How much damp darkens walls rising from the ground, from 0 to 1 (0.6 by default).
+	Damp: number
+	--- How much metal parts rust, from 0 to 1 (0.6 by default), with runs streaking down below the patches.
+	Rust: number
+	--- How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.
+	PeelingPaint: number
+	--- How much dirt streaks down from tops, settles in corners and splashes up from the ground, from 0 to 1 (0.6 by default).
+	Grime: number
+	--- How high damp rises from the ground, in units (3 by default, up to 50). The ground is the bottom of what it's in; from Lighting, each part's own foot.
+	DampHeight: number
+	--- If true (the default), a Climate grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one.
+	FollowsClimate: boolean
+	--- Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).
+	Seed: number
 	[string]: any
 end
 
@@ -5351,6 +5581,8 @@ declare extern type GraphicsVolume extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -5474,6 +5706,8 @@ declare extern type WeatherVolume extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -5603,6 +5837,8 @@ declare extern type WaterVolume extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -6297,6 +6533,72 @@ declare extern type TerrainLayer extends Instance with
 	[string]: any
 end
 
+--- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
+declare extern type SurfacePaint extends Instance with
+	--- Whether its paint is drawn. False shows the part's own look again without losing the paint.
+	Enabled: boolean
+	--- How fine the paint is: texels per unit (16 by default, 2 to 64). Changing it keeps what's painted, coarser or finer.
+	Detail: number
+	--- The paint itself, saved as text: how much of each PaintLayer covers each spot of the part. Paint it with the Paint Surfaces brush or PaintAt rather than by hand.
+	Data: string
+	[string]: any
+	--- Paints `layer` (one of its PaintLayers, or its number: 1 for the first, 0 for the part's own look back) round `position` in the world, `radius` units across from its middle, with `strength` 0 to 1 (1 if left out) and a soft edge. Paint goes round the part's edges but never through to its back. Returns whether anything changed; it's saved in Data.
+	function PaintAt(self, position: Vector3, radius: number, layer: PaintLayer | number, strength: number?): boolean
+	--- Covers the whole part with `layer` (a PaintLayer or its number), by `amount` 0 to 1 (1 if left out). Returns whether anything changed.
+	function Fill(self, layer: PaintLayer | number, amount: number?): boolean
+	--- Takes `layer` (a PaintLayer or its number) off everywhere, or all the paint if left out, so the part's own look shows. Returns whether anything changed.
+	function Clear(self, layer: (PaintLayer | number)?): boolean
+	--- How much of `layer` (a PaintLayer or its number; 0 for the part's own look) covers the part at `position` in the world, 0 to 1, on its side nearest that point.
+	function GetPaintAt(self, position: Vector3, layer: PaintLayer | number): number
+end
+
+--- Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on.
+declare extern type PaintLayer extends Instance with
+	--- The built-in material it paints with (Brick, Plaster, Slate...), unless MaterialVariant or ColorMap is set.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file in the project, such as "assets/materials/moss.material.json", painted in place of Material. Empty for none.
+	MaterialVariant: string
+	--- Tints the layer's textures, or is its color without them.
+	Color: Color
+	--- The layer's own color texture, relative to the project folder, used in place of Material. Empty means none.
+	ColorMap: string
+	--- The layer's normal map. Empty means none.
+	NormalMap: string
+	--- The layer's roughness map. Empty means none.
+	RoughnessMap: string
+	--- The layer's metalness map. Empty means none.
+	MetalnessMap: string
+	--- The layer's ambient occlusion map. Empty means none.
+	AmbientOcclusionMap: string
+	--- The layer's height map: light is high. Where layers meet, the higher one shows through first.
+	HeightMap: string
+	--- 0 to 1: how metallic the layer is, without a metalness map.
+	Metalness: number
+	--- 0 to 1: how rough the layer is, without a roughness map.
+	Roughness: number
+	--- Scales the normal map's bumps.
+	NormalStrength: number
+	--- True for a DirectX-style normal map, whose green points down.
+	NormalMapDirectX: boolean
+	--- Which channel of RoughnessMap holds the roughness.
+	RoughnessChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Reads RoughnessMap as smoothness (1 minus the value).
+	InvertRoughness: boolean
+	--- Which channel of MetalnessMap holds the metalness.
+	MetalnessChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Which channel of AmbientOcclusionMap holds the occlusion.
+	AmbientOcclusionChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Units one copy of the textures covers (8 by default, as a part's brick).
+	TileSize: number
+	--- Turns the textures on the part, in degrees.
+	TextureRotation: number
+	--- 0 to 1: mixes in a larger, turned copy of the textures so repeats show less.
+	AntiTiling: number
+	--- 0 to 1: how sharply it meets the layers under it where they have height maps.
+	HeightBlend: number
+	[string]: any
+end
+
 --- Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. Movement is "Walk", "Run", "Crouch" or a custom mode that scripts move. It is not a physics body: tuning its speeds and limits does not change how other parts fall.
 declare extern type ThirdPersonController extends Instance with
 	--- If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.
@@ -6949,6 +7251,55 @@ declare extern type Clickable extends Instance with
 	[string]: any
 end
 
+--- Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored.
+declare extern type Mechanism extends Instance with
+	--- Hinge turns the parts around the Pivot's X axis, as a door, lid or valve does; Slide moves them along it, as a drawer or a sliding hatch does.
+	Motion: EnumMechanismMotion | "Hinge" | "Slide"
+	--- The Attachment it turns around or slides along: on the frame it hangs in, or on its own moving part, such as one at a door's hinge edge with its X axis pointing up. nil: a Hinge turns like a door around the left edge (-X side) of its part (a Model's PrimaryPart), upright, and a Slide moves toward the front (LookVector).
+	Pivot: Instance?
+	--- How far it goes when open: degrees for a Hinge (negative turns the other way), units for a Slide (negative slides back).
+	OpenAmount: number
+	--- Seconds to go all the way open or closed. It eases in and out; 0 jumps there.
+	OpenTime: number
+	--- Whether it's open or opening. Setting it opens or closes it, as Open and Close do but without checking IsLocked. With it on when the game starts, a closed one swings open.
+	IsOpen: boolean
+	--- On, it stays as it is: its prompt says Locked, Open and Toggle return false, and players who try get Denied. A player holding its KeyItem unlocks it with the prompt.
+	IsLocked: boolean
+	--- On, it only moves while IsPowered is on too, such as a shutter on a switch or a lift gate; players who try without power get Denied with "NoPower".
+	NeedsPower: boolean
+	--- Whether its power is on, for one that NeedsPower. Turning it off stops it where it is; on again, it carries on.
+	IsPowered: boolean
+	--- Seconds after it's fully open before it closes itself, such as a self-closing door. 0 stays open.
+	AutoCloseDelay: number
+	--- On, players open and close it with its Prompt during Play. Off, only scripts move it.
+	Interactive: boolean
+	--- The InteractPrompt players use it with. nil: one is made in its part (its Model's PrimaryPart, or first part) when the game starts, saying Open, Close, Locked or Unlock.
+	Prompt: Instance?
+	--- An item name, such as "Cellar Key". While it's locked, a player who holds one (in one of their item containers, or as a Tool of that name) unlocks and opens it with the prompt. Empty: no key unlocks it.
+	KeyItem: string
+	--- Read-only: how far open it is now, from 0 (closed) to 1 (OpenAmount). The server moves it over OpenTime. Its parts are placed at this much open: 0, closed, unless the editor left it open.
+	Openness: number
+	--- Fires as IsOpen turns on (it starts opening), on the server and on every player's device.
+	Opened: Signal
+	--- Fires as IsOpen turns off (it starts closing), on the server and on every player's device.
+	Closed: Signal
+	--- Fires with what it became: "Open", "Closed", "Locked" or "Unlocked", on the server and on every player's device.
+	StateChanged: Signal
+	--- Fires on the server with the Player and why ("Locked" or "NoPower") when a player tries to open or close it and can't, such as to play a rattle.
+	Denied: Signal
+	[string]: any
+	--- Scripts only: opens it, unless it's locked or needs power it hasn't got. Returns whether it's opening (true if it already was).
+	function Open(self): boolean
+	--- Scripts only: closes it, unless it needs power it hasn't got (a locked one can still be closed by a script). Returns whether it's closing.
+	function Close(self): boolean
+	--- Scripts only: opens it if it's closed and closes it if it's open, as a player's prompt does but with no Denied. Returns whether it moved.
+	function Toggle(self): boolean
+	--- Scripts only: turns IsLocked on, so it stays as it is. Fires StateChanged with "Locked".
+	function Lock(self): ()
+	--- Scripts only: turns IsLocked off. Fires StateChanged with "Unlocked".
+	function Unlock(self): ()
+end
+
 --- Something a character carries: a Model of parts with a Handle. Touching a dropped Tool puts it in the character's Inventory, if there's room; equipping it holds its Grip in the right hand (a skinned character's right hand bone, a part named RightHand, or beside the body). Activated fires on the Primary action while it's in hand. Drop with the Drop action (Backspace, or Y) or tool:Drop().
 declare extern type Tool extends Instance with
 	--- The part held in the hand and touched to pick the Tool up. nil uses its child part named "Handle".
@@ -7268,7 +7619,7 @@ declare extern type WeldConstraint extends Instance with
 	[string]: any
 end
 
---- Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it. `CurrentAngle` (read-only) is how far it's turned, in degrees.
+--- Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it, Spring pulls it back toward TargetAngle (a self-closing door); with no actuator, AngularFriction keeps it where it's left. `CurrentAngle` (read-only) is how far it's turned, in degrees.
 declare extern type HingeConstraint extends Instance with
 	--- The Attachment on the first part. The joint's axis is this attachment's X axis (its `Axis`).
 	Attachment0: Instance?
@@ -7290,18 +7641,24 @@ declare extern type HingeConstraint extends Instance with
 	LowerAngle: number
 	--- While LimitsEnabled is on, the farthest it turns the other way, in degrees.
 	UpperAngle: number
-	--- What turns it: `Enum.ActuatorType.None` (free), `Motor` (spins at AngularVelocity) or `Servo` (turns to TargetAngle and holds it).
-	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+	--- What turns it: `Enum.ActuatorType.None` (free, with AngularFriction), `Motor` (spins at AngularVelocity), `Servo` (turns to TargetAngle and holds it) or `Spring` (pulled back toward TargetAngle with AngularStiffness and AngularDamping, like a self-closing door).
+	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 	--- With a Motor actuator, how fast it turns Attachment1 around the axis, in radians a second.
 	AngularVelocity: number
 	--- With a Motor actuator, the most torque it turns with. `math.huge` has no limit.
 	MotorMaxTorque: number
-	--- With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees.
+	--- With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees. With a Spring, the angle it rests at.
 	TargetAngle: number
 	--- With a Servo actuator, the fastest it turns toward TargetAngle, in radians a second.
 	AngularSpeed: number
 	--- With a Servo actuator, the most torque it turns and holds with. Too little, and a heavy load drags it.
 	ServoMaxTorque: number
+	--- With a Spring actuator, how hard it pulls back toward TargetAngle: torque for each radian away. Heavier parts need more.
+	AngularStiffness: number
+	--- With a Spring actuator, how much it slows the swing. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+	AngularDamping: number
+	--- With no actuator, the torque it takes to turn it at all. It stays where it is left (a stiff lid, a heavy valve wheel) until pushed harder than this. 0 turns freely.
+	AngularFriction: number
 	--- How far Attachment1 is turned from Attachment0 around the axis now, in degrees from -180 to 180 (read-only).
 	CurrentAngle: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
@@ -7340,7 +7697,7 @@ declare extern type BallSocketConstraint extends Instance with
 	[string]: any
 end
 
---- Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition. `CurrentPosition` (read-only) is how far along it is, in units.
+--- Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition, Spring pulls it back toward TargetPosition; with no actuator, Friction keeps it where it's left. `CurrentPosition` (read-only) is how far along it is, in units. Visible draws a piston: a rod in a barrel as long as its travel.
 declare extern type PrismaticConstraint extends Instance with
 	--- The Attachment on the first part. The joint's axis is this attachment's X axis (its `Axis`).
 	Attachment0: Instance?
@@ -7362,18 +7719,24 @@ declare extern type PrismaticConstraint extends Instance with
 	LowerLimit: number
 	--- While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in units.
 	UpperLimit: number
-	--- What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).
-	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+	--- What slides it: `Enum.ActuatorType.None` (free, with Friction), `Motor` (slides at Velocity), `Servo` (slides to TargetPosition and holds it) or `Spring` (pulled back toward TargetPosition with Stiffness and Damping, like a sprung plunger).
+	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 	--- With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in units a second.
 	Velocity: number
 	--- With a Motor ActuatorType, the most force it slides with. `math.huge` has no limit.
 	MotorMaxForce: number
-	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.
+	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units. With a Spring, where it rests.
 	TargetPosition: number
 	--- With a Servo ActuatorType, the fastest it slides toward TargetPosition, in units a second.
 	Speed: number
 	--- With a Servo ActuatorType, the most force it slides and holds with.
 	ServoMaxForce: number
+	--- With a Spring ActuatorType, how hard it pulls back toward TargetPosition: force for each unit away. Heavier parts need more.
+	Stiffness: number
+	--- With a Spring ActuatorType, how much it slows the slide. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+	Damping: number
+	--- With no ActuatorType, the force it takes to slide it at all. It stays where it is left (a stiff drawer runner) until pushed harder than this. 0 slides freely.
+	Friction: number
 	--- How far Attachment1 is from Attachment0 along the axis now, in units (read-only).
 	CurrentPosition: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
@@ -7403,36 +7766,48 @@ declare extern type CylindricalConstraint extends Instance with
 	LowerLimit: number
 	--- While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in units.
 	UpperLimit: number
-	--- What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).
-	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+	--- What slides it: `Enum.ActuatorType.None` (free, with Friction), `Motor` (slides at Velocity), `Servo` (slides to TargetPosition and holds it) or `Spring` (pulled back toward TargetPosition with Stiffness and Damping, like a sprung plunger).
+	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 	--- With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in units a second.
 	Velocity: number
 	--- With a Motor ActuatorType, the most force it slides with. `math.huge` has no limit.
 	MotorMaxForce: number
-	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.
+	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units. With a Spring, where it rests.
 	TargetPosition: number
 	--- With a Servo ActuatorType, the fastest it slides toward TargetPosition, in units a second.
 	Speed: number
 	--- With a Servo ActuatorType, the most force it slides and holds with.
 	ServoMaxForce: number
+	--- With a Spring ActuatorType, how hard it pulls back toward TargetPosition: force for each unit away. Heavier parts need more.
+	Stiffness: number
+	--- With a Spring ActuatorType, how much it slows the slide. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+	Damping: number
+	--- With no ActuatorType, the force it takes to slide it at all. It stays where it is left (a stiff drawer runner) until pushed harder than this. 0 slides freely.
+	Friction: number
 	--- On, it only turns between LowerAngle and UpperAngle.
 	AngularLimitsEnabled: boolean
 	--- While AngularLimitsEnabled is on, the farthest it turns one way, in degrees.
 	LowerAngle: number
 	--- While AngularLimitsEnabled is on, the farthest it turns the other way, in degrees.
 	UpperAngle: number
-	--- What turns it around the axis: `Enum.ActuatorType.None` (free), `Motor` (spins at AngularVelocity) or `Servo` (turns to TargetAngle).
-	AngularActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+	--- What turns it around the axis: `Enum.ActuatorType.None` (free, with AngularFriction), `Motor` (spins at AngularVelocity), `Servo` (turns to TargetAngle) or `Spring` (pulled back toward TargetAngle with AngularStiffness and AngularDamping).
+	AngularActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 	--- With a Motor actuator, how fast it turns Attachment1 around the axis, in radians a second.
 	AngularVelocity: number
 	--- With a Motor actuator, the most torque it turns with. `math.huge` has no limit.
 	MotorMaxTorque: number
-	--- With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees.
+	--- With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees. With a Spring, the angle it rests at.
 	TargetAngle: number
 	--- With a Servo actuator, the fastest it turns toward TargetAngle, in radians a second.
 	AngularSpeed: number
 	--- With a Servo actuator, the most torque it turns and holds with. Too little, and a heavy load drags it.
 	ServoMaxTorque: number
+	--- With a Spring actuator, how hard it pulls back toward TargetAngle: torque for each radian away. Heavier parts need more.
+	AngularStiffness: number
+	--- With a Spring actuator, how much it slows the swing. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+	AngularDamping: number
+	--- With no actuator, the torque it takes to turn it at all. It stays where it is left (a stiff lid, a heavy valve wheel) until pushed harder than this. 0 turns freely.
+	AngularFriction: number
 	--- How far Attachment1 is turned from Attachment0 around the axis now, in degrees from -180 to 180 (read-only).
 	CurrentAngle: number
 	--- How far Attachment1 is from Attachment0 along the axis now, in units (read-only).
@@ -7540,6 +7915,21 @@ declare extern type RodConstraint extends Instance with
 	CurrentLength: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
+	[string]: any
+end
+
+--- Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated.
+declare extern type GearConstraint extends Instance with
+	--- The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.
+	Joint0: Instance?
+	--- The joint that follows Joint0, moving Ratio times as far. Either can drive the other.
+	Joint1: Instance?
+	--- How far Joint1 moves for each of Joint0's: turns for each turn between two turning joints (the first gear's teeth over the second's), units for each turn between a turning joint and a sliding one (a rack and pinion), or units for each unit between two slides.
+	Ratio: number
+	--- `Enum.GearDirection.Opposite` (like two gears that mesh: one turns left, the other right) or `Same` (like a belt or chain). If it runs the wrong way, swap it.
+	Direction: EnumGearDirection | "Opposite" | "Same"
+	--- Off, the joints move on their own again.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -7980,6 +8370,8 @@ declare extern type FloorPlan extends Instance with
 	WallThickness: number
 	--- What its walls are made of.
 	WallMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file (a `.material.json`, as a part's MaterialVariant) its walls are drawn with instead of WallMaterial, tinted by WallColor. Empty for none. Dropping a material on a wall in the editor sets it.
+	WallMaterialVariant: string
 	--- Its walls' color.
 	WallColor: Color
 	--- The color of its door and window frames, baseboards and crowns.
@@ -7990,6 +8382,8 @@ declare extern type FloorPlan extends Instance with
 	FloorThickness: number
 	--- If true (the default), its walls, frames and floors are solid.
 	CanCollide: boolean
+	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
+	Breakable: boolean
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
 	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}
@@ -8013,10 +8407,12 @@ declare extern type PlanWall extends Instance with
 	Height: number
 	--- How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.
 	Thickness: number
+	--- How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.
+	Rise: number
 	[string]: any
 end
 
---- Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved. A door opens in Play while IsOpen (players use its prompt unless it's IsLocked); scripts set IsOpen or call Toggle, Close, Lock and Unlock, and hear Opened, Closed, StateChanged and Denied, as on a Mechanism.
 declare extern type PlanOpening extends Instance with
 	--- The PlanWall it's cut into, in the same FloorPlan. With none, it cuts nothing.
 	Wall: Instance?
@@ -8040,15 +8436,43 @@ declare extern type PlanOpening extends Instance with
 	PanesUp: number
 	--- Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
 	Hinge: any
-	--- Degrees a door's leaves stand open, swung into the room, from 0 (shut) to 120.
+	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.
 	Open: number
+	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
+	Operation: any
+	--- Whether a door is open. In Play it moves there over about a second on every device; set it from a server Script to open or close the door for everyone. Players' prompts toggle it unless it IsLocked.
+	IsOpen: boolean
+	--- Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).
+	SwingAngle: number
+	--- A locked door's prompt says Locked and doesn't open or close it (a player trying fires Denied). Scripts can still set IsOpen.
+	IsLocked: boolean
+	--- The name of the item (or Tool) that unlocks a locked door: its prompt then says Unlock, and a player holding one unlocks and opens the door with it. "" for none.
+	KeyItem: string
+	--- Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.
+	Interactive: boolean
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
 	Flip: boolean
 	--- The colour of a door's leaves.
 	LeafColor: Color
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
+	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
+	Opened: Signal
+	--- Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.
+	Closed: Signal
+	--- Fires with what the door became: "Open", "Closed", "Locked" or "Unlocked", on the server and on every player's device.
+	StateChanged: Signal
+	--- Fires on the server with the Player and "Locked" when a player tries to open a locked door, such as to play a rattle.
+	Denied: Signal
 	[string]: any
+	--- Scripts only: closes the door, even a locked one. Returns true.
+	function Close(self): boolean
+	--- Scripts only: opens the door if it's shut and shuts it if it's open; a locked door stays shut. Returns whether it moved. (To open it, set IsOpen or call Toggle: its Open property is how far it stands ajar.)
+	function Toggle(self): boolean
+	--- Scripts only: turns IsLocked on, so players can't open it. Fires StateChanged with "Locked".
+	function Lock(self): ()
+	--- Scripts only: turns IsLocked off. Fires StateChanged with "Unlocked".
+	function Unlock(self): ()
 end
 
 --- Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on, and can paint the walls' faces round it (PaintWalls) and trim them with a Baseboard and a Crown. Its parts are made again on every device whenever the plan changes and are never saved.
@@ -8059,6 +8483,8 @@ declare extern type PlanRoom extends Instance with
 	Floor: boolean
 	--- What its floor is made of.
 	FloorMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file its floor is drawn with instead of FloorMaterial, tinted by FloorColor. Empty for none. Dropping a material on the floor in the editor sets it.
+	FloorMaterialVariant: string
 	--- Its floor's color.
 	FloorColor: Color
 	--- If true, it lays a ceiling under the top of its walls.
@@ -8073,6 +8499,8 @@ declare extern type PlanRoom extends Instance with
 	Baseboard: boolean
 	--- A moulding 0.4 tall along the walls' tops round it (under the ceiling), in the plan's TrimColor.
 	Crown: boolean
+	--- The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.
+	Roof: Instance?
 	[string]: any
 end
 
@@ -8088,12 +8516,32 @@ declare extern type PlanStair extends Instance with
 	Turn: any
 	--- How wide its flights and landing are, in units. A spiral's size comes from End.
 	Width: number
-	--- How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness.
+	--- How high on the plan its foot stands, in units: 0 (the default) is the floor. Stairs climbing to the floor above climb that much less. Straight stairs carrying on from another start at its top.
+	Base: number
+	--- How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness. Straight stairs whose Start is another's End carry on from it with a landing between; the flights with Rise 0 share what's left of the climb by their length.
 	Rise: number
 	--- The tallest a step may be, in units; Rise is split into as few equal risers as that allows.
 	StepHeight: number
+	--- Which sides have a railing, seen walking up: None (the default), Left, Right or Both (`PlanStairRailing`). A handrail RailingHeight above the steps' front edges, two balusters a step, posts at the ends and round a landing's open edges; a spiral's is round its outside.
+	Railing: any
+	--- Units its handrail is above the steps' front edges and over a landing (3).
+	RailingHeight: number
+	--- Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
+	Solid: boolean
+	--- How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.
+	Nosing: number
+	--- Open stairs (Solid off) have nothing between their treads (the default); off, a riser board closes each step.
+	OpenRisers: boolean
+	--- How deep the landing at its top is along the way up, in units, where another flight carries on from it. 0 (the default) is as deep as the wider flight is wide.
+	LandingDepth: number
+	--- If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
+	WellRailing: boolean
+	--- If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
+	SmoothCollision: boolean
 	--- What its steps are made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
 	--- The colour of its steps.
 	Color: Color
 	[string]: any
@@ -8109,10 +8557,340 @@ declare extern type PlanRoof extends Instance with
 	Overhang: number
 	--- How thick its slopes are, in units.
 	Thickness: number
+	--- The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
+	Base: number
 	--- What it's covered with; walled-up gable ends are the walls' material.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
 	--- Its colour.
 	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRailing extends Instance with
+	--- One end, on the plan.
+	Start: Vector2
+	--- The other end, on the plan.
+	End: Vector2
+	--- How high on the plan it stands, in units: 0 is the floor.
+	Base: number
+	--- How much higher its End stands than its Start, in units: a sloping railing, its balusters upright. 0 (the default) is level.
+	Rise: number
+	--- Units its handrail is above what it stands on (3).
+	Height: number
+	--- The most units between balusters (0.5).
+	Spacing: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- The colour of its posts, balusters and handrail.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRamp extends Instance with
+	--- The middle of its foot, on the plan (X across, Y deep, in units).
+	Start: Vector2
+	--- The middle of its top, on the plan.
+	End: Vector2
+	--- How wide it is, in units (4).
+	Width: number
+	--- How high on the plan its foot stands, in units: 0 is the floor.
+	Base: number
+	--- How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.
+	Rise: number
+	--- The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).
+	Slope: number
+	--- The most it climbs before a flat rest landing, in units (2.2).
+	MostRise: number
+	--- How long each rest landing is, in units (4.4).
+	LandingLength: number
+	--- Which sides have a railing, seen going up: None, Left, Right or Both (the default).
+	Railing: any
+	--- How high its handrail is above the ramp, in units (2.6).
+	RailingHeight: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
+--- A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files.
+declare extern type Sketch extends Instance with
+	--- Where its plane's origin is, in world units.
+	Position: Vector3
+	--- How its plane is turned, in degrees round X, Y and Z: at (0, 0, 0) it lies flat, its X along the world's X and its Y along the world's Z (as a FloorPlan's), and Extrudes rise up the world's Y.
+	Orientation: Vector3
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
+	[string]: any
+	--- Draws a rectangle `size` across (width, depth) round `center` on the sketch, its corners rounded by `cornerRadius` (0 if left out), and returns its SketchProfile. A shape inside another is a hole.
+	function AddRectangle(self, center: Vector2, size: Vector2, cornerRadius: number?): SketchProfile
+	--- Draws a circle of `radius` round `center` on the sketch and returns its SketchProfile.
+	function AddCircle(self, center: Vector2, radius: number): SketchProfile
+	--- Draws a regular polygon of `sides` (3 to 64), its corners `radius` from `center`, and returns its SketchProfile.
+	function AddPolygon(self, center: Vector2, radius: number, sides: number): SketchProfile
+	--- Draws a slot (a rectangle with round ends) `length` end to end and `width` across, along the sketch's X through `center` (set the profile's Rotation to turn it), and returns its SketchProfile.
+	function AddSlot(self, center: Vector2, length: number, width: number): SketchProfile
+	--- Draws a closed path through `corners` (at least three), straight from one to the next and back to the first, and returns its SketchProfile with a SketchPoint for each corner. Set a point's TangentMode to Auto or Free to curve it.
+	function AddPath(self, corners: {Vector2}): SketchProfile
+	--- Adds an Extrude that pushes every closed shape of the sketch `distance` units off its plane (below it when negative), and returns it. Set its Direction, Taper, Material and Color as for any Extrude.
+	function Extrude(self, distance: number): Extrude
+	--- Adds a SketchHole at `position` on the sketch, `diameter` wide, drilled `depth` units down into the sketch solids under its plane, and returns it. Set its HoleType to Counterbore or Countersink for a wider head.
+	function AddHole(self, position: Vector2, diameter: number, depth: number): SketchHole
+	--- Draws one of the built-in moulding profiles as a Path SketchProfile, its points editable, `offset` from the sketch's origin (none if left out), and returns it: HandrailRound, HandrailOgee, Baseboard, Crown, Cornice, Fascia, Gutter, StringCourse or Plinth. Each is drawn as a Sweep carries it: X out from the wall or post it runs along, Y up from the path.
+	function AddMoulding(self, name: string, offset: Vector2?): SketchProfile
+	--- Adds a Sweep that carries every outermost shape of the sketch along `path` (a Spline), and returns it. The sketch's X is the path's right and its Y is up. Set its Joins, Flip, Material and Color as for any Sweep.
+	function Sweep(self, path: Spline): Sweep
+	--- Adds a Revolve that turns the sketch's shapes `angle` degrees (360 if left out) round its `axis`, "X" or "Y" ("Y" if left out), through its origin, and returns it.
+	function Revolve(self, axis: string?, angle: number?): Revolve
+	--- Adds a Loft that makes a solid from this sketch's biggest shape to `to`'s (another Sketch), and returns it.
+	function Loft(self, to: Sketch): Loft
+	--- Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).
+	function ToWorld(self, point: Vector2, up: number?): Vector3
+	--- Where `position` in the world is on the sketch, however far off its plane.
+	function ToPlane(self, position: Vector3): Vector2
+end
+
+--- Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. Shapes inside others are holes.
+declare extern type SketchProfile extends Instance with
+	--- Rectangle, Circle, Polygon, Slot or Path (`SketchShape`). A Path's corners are the SketchPoints inside it, in order, closed back to the first.
+	Shape: EnumSketchShape | "Rectangle" | "Circle" | "Polygon" | "Slot" | "Path"
+	--- The middle of a Rectangle, Circle, Polygon or Slot, in the sketch's units.
+	Center: Vector2
+	--- A Rectangle's width and depth, or a Slot's length (end to end) and width.
+	Size: Vector2
+	--- A Circle's radius, or how far a Polygon's corners are from its middle.
+	Radius: number
+	--- How many sides a Polygon has (3 to 64).
+	Sides: number
+	--- How round a Rectangle's corners are, in units (0 for sharp).
+	CornerRadius: number
+	--- How far a Rectangle, Polygon or Slot is turned on the sketch, in degrees.
+	Rotation: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
+	[string]: any
+end
+
+--- Inside a Path SketchProfile: one corner of the path, in order. Linear points are sharp; Auto and Free points curve (Free through its own Bezier handles).
+declare extern type SketchPoint extends Instance with
+	--- Where the corner is, in the sketch's units.
+	Position: Vector2
+	--- Linear (a sharp corner, straight lines to its neighbours), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).
+	TangentMode: EnumSplineTangentMode | "Auto" | "Linear" | "Free"
+	--- With TangentMode Free: the handle the curve arrives along, from Position.
+	InTangent: Vector2
+	--- With TangentMode Free: the handle the curve leaves along, from Position.
+	OutTangent: Vector2
+	--- Rounds the corner at the point by an arc of this radius, in units (a sketch fillet); 0 keeps it sharp.
+	CornerRadius: number
+	--- None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.
+	Lock: EnumSketchLock | "None" | "Horizontal" | "Vertical"
+	--- Keeps the stretch from this point to the next this many units long; 0 for any length.
+	Length: number
+	--- Never moves this point to keep the path's constraints: the others move instead.
+	Fixed: boolean
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
+	[string]: any
+end
+
+--- Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open. With Operation Cut it makes no solid: its shapes are cut out of every sketch solid they reach instead.
+declare extern type Extrude extends Instance with
+	--- How far the solid rises off the sketch, in units; below it when negative.
+	Distance: number
+	--- OneSide (from StartOffset up Distance) or Symmetric (half Distance to each side of the sketch) (`ExtrudeDirection`).
+	Direction: EnumExtrudeDirection | "OneSide" | "Symmetric"
+	--- How far off the sketch a OneSide solid starts.
+	StartOffset: number
+	--- Degrees its sides lean in as it rises (out when negative), like a draft angle.
+	Taper: number
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid (through its holes too).
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
+	--- NewBody makes a solid of the shapes; Cut cuts them out of every sketch solid they reach (and of parts, with the editor's Cut Parts) (`ExtrudeOperation`).
+	Operation: EnumExtrudeOperation | "NewBody" | "Cut"
+	--- Sharp, Fillet (rounded) or Chamfer (cut off flat): how the edges round its caps are finished (`ExtrudeEdges`). An open end of a hollow one stays sharp.
+	Edges: EnumExtrudeEdges | "Sharp" | "Fillet" | "Chamfer"
+	--- How far in a Fillet or Chamfer reaches, in units.
+	EdgeSize: number
+	--- Both, Top or Bottom: which caps' edges Edges finishes (`ExtrudeEdgeEnds`).
+	EdgesOn: EnumExtrudeEdgeEnds | "Both" | "Top" | "Bottom"
+	--- Hollows the solid out to walls this thick, in units (a shell); 0 leaves it solid.
+	ShellThickness: number
+	--- Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).
+	ShellOpen: EnumShellOpen | "Top" | "Bottom" | "Both"
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
+	[string]: any
+end
+
+--- Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. Add one with Sketch:AddHole or the editor's Hole tool.
+declare extern type SketchHole extends Instance with
+	--- Where the hole is on its sketch's plane.
+	Position: Vector2
+	--- How wide the hole is.
+	Diameter: number
+	--- How far down it goes from the sketch, into the solids under its plane.
+	Depth: number
+	--- Simple, Counterbore (a wider, flat-bottomed head) or Countersink (a cone-shaped head) (`SketchHoleType`).
+	HoleType: EnumSketchHoleType | "Simple" | "Counterbore" | "Countersink"
+	--- How wide a Counterbore's or Countersink's head is at the face.
+	HeadDiameter: number
+	--- How deep a Counterbore's head goes.
+	HeadDepth: number
+	--- A Countersink's cone, in degrees across (90 is common for screws).
+	CountersinkAngle: number
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
+	[string]: any
+end
+
+--- Inside a Sketch: a solid made by carrying the sketch's shapes along the Spline in Path, as a handrail, moulding, gutter or trim, its corners mitred or rounded. The shapes are drawn across the path: the sketch's X is the path's right and its Y is up, with the origin on the path, wherever the sketch itself stands. Every outermost shape is swept (shapes inside others are left out). It's a MeshPart named Body, made again on every device whenever the sketch or the spline changes and never saved. Add one with Sketch:Sweep; Sketch:AddMoulding draws a built-in profile to sweep.
+declare extern type Sweep extends Instance with
+	--- The Spline it follows. A Closed spline makes a ring with no ends.
+	Path: Instance?
+	--- Mitre (sharp corners) or Round (corners bent round JoinRadius) (`SweepJoins`).
+	Joins: EnumSweepJoins | "Mitre" | "Round"
+	--- With Joins Round: how far round each corner bends, in units (less where the stretches are too short).
+	JoinRadius: number
+	--- Puts the shapes on the path's left instead of its right.
+	Flip: boolean
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid.
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
+	[string]: any
+end
+
+--- Inside a Sketch: a solid made by turning the sketch's outermost shapes Angle degrees round its X or Y axis (through its origin): a column, a baluster, a vase. A shape must keep to one side of the axis. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved. Add one with Sketch:Revolve.
+declare extern type Revolve extends Instance with
+	--- X or Y: the sketch's axis, through its origin, that it turns round (`RevolveAxis`).
+	Axis: EnumRevolveAxis | "X" | "Y"
+	--- Degrees it turns: 360 all the way round; less leaves flat ends (negative turns the other way).
+	Angle: number
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid.
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
+	[string]: any
+end
+
+--- Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. Each shape is resampled to the same number of points and lined up with the other. It's a MeshPart named Body, made again on every device whenever either sketch changes and never saved. Add one with Sketch:Loft.
+declare extern type Loft extends Instance with
+	--- The Sketch whose biggest shape the solid goes to, from its own sketch's biggest shape.
+	To: Instance?
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid.
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8198,6 +8976,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Season") -> Season)
 		& ((className: "Climate") -> Climate)
 		& ((className: "ClimateSeason") -> ClimateSeason)
+		& ((className: "Weathering") -> Weathering)
 		& ((className: "OutlineEffect") -> OutlineEffect)
 		& ((className: "ColorCorrectionEffect") -> ColorCorrectionEffect)
 		& ((className: "DepthOfFieldEffect") -> DepthOfFieldEffect)
@@ -8228,6 +9007,8 @@ declare extern type InstanceLibrary with
 		& ((className: "ProjectedDecal") -> ProjectedDecal)
 		& ((className: "Terrain") -> Terrain)
 		& ((className: "TerrainLayer") -> TerrainLayer)
+		& ((className: "SurfacePaint") -> SurfacePaint)
+		& ((className: "PaintLayer") -> PaintLayer)
 		& ((className: "ThirdPersonController") -> ThirdPersonController)
 		& ((className: "FirstPersonController") -> FirstPersonController)
 		& ((className: "NavigationAgent") -> NavigationAgent)
@@ -8242,6 +9023,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Health") -> Health)
 		& ((className: "InteractPrompt") -> InteractPrompt)
 		& ((className: "Clickable") -> Clickable)
+		& ((className: "Mechanism") -> Mechanism)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)
 		& ((className: "ItemContainer") -> ItemContainer)
@@ -8259,6 +9041,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SpringConstraint") -> SpringConstraint)
 		& ((className: "RopeConstraint") -> RopeConstraint)
 		& ((className: "RodConstraint") -> RodConstraint)
+		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)
 		& ((className: "VectorForce") -> VectorForce)
@@ -8285,6 +9068,16 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanRoom") -> PlanRoom)
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
+		& ((className: "PlanRailing") -> PlanRailing)
+		& ((className: "PlanRamp") -> PlanRamp)
+		& ((className: "Sketch") -> Sketch)
+		& ((className: "SketchProfile") -> SketchProfile)
+		& ((className: "SketchPoint") -> SketchPoint)
+		& ((className: "Extrude") -> Extrude)
+		& ((className: "SketchHole") -> SketchHole)
+		& ((className: "Sweep") -> Sweep)
+		& ((className: "Revolve") -> Revolve)
+		& ((className: "Loft") -> Loft)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

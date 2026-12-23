@@ -319,54 +319,81 @@ fn every_template_makes_a_project_that_loads_cleanly() {
     fs::remove_dir_all(parent).unwrap();
 }
 
-/// Ground and Empty start under the default sky: its file is in the
-/// project (the bytes the engine carries), Lighting points at it and the
-/// sun stands where the picture's does. The genre templates keep their own
-/// skies and get no copy.
+/// Ground and Empty start under the engine's own sky: no sky picture, an
+/// Atmosphere and fair-weather Clouds in Lighting, and a sun about as high
+/// as the HDRI they had until 2026-12-23. No template writes a sky file.
 #[test]
-fn blank_projects_start_under_the_default_sky() {
-    let parent = temp_folder("default-sky");
+fn blank_projects_start_under_the_engines_own_sky() {
+    let parent = temp_folder("engine-sky");
     for template in Template::ALL {
         let folder = create_project_from(&parent, template.name(), template).unwrap();
         let project = load(&folder).unwrap();
-        let lighting = project.world.get(project.world.lighting()).unwrap();
+        let world = &project.world;
+        let lighting = world.get(world.lighting()).unwrap();
         let sky = lighting.property("SkyImage").and_then(Value::as_str);
+        assert_eq!(sky, Some(""), "{template:?}");
+        assert!(!folder.join("assets/sky").exists(), "{template:?}");
+        if !Template::BLANK.contains(&template) {
+            continue;
+        }
         let number = |name| match lighting.property(name) {
             Some(Value::Number(value)) => *value,
             _ => f64::NAN,
         };
-        if template.has_default_sky() {
-            assert_eq!(sky, Some(DEFAULT_SKY_PATH), "{template:?}");
-            assert_eq!(
-                fs::read(folder.join(DEFAULT_SKY_PATH)).unwrap(),
-                DEFAULT_SKY
-            );
-            assert_eq!(number("ClockTime"), DEFAULT_SKY_CLOCK_TIME, "{template:?}");
-            assert_eq!(number("GeographicLatitude"), DEFAULT_SKY_LATITUDE);
-        } else {
-            assert_eq!(sky, Some(""), "{template:?}");
-            assert!(!folder.join(DEFAULT_SKY_PATH).exists(), "{template:?}");
-        }
+        let classes: Vec<ClassName> = lighting
+            .children()
+            .iter()
+            .filter_map(|&child| world.get(child).map(|child| child.class()))
+            .collect();
+        assert_eq!(
+            classes,
+            [ClassName::Atmosphere, ClassName::Clouds],
+            "{template:?}"
+        );
+        let [_, up, _] =
+            axcenity_core::sun::sun_direction(number("ClockTime"), number("GeographicLatitude"));
+        let height = up.asin().to_degrees();
+        assert!((40.0..55.0).contains(&height), "{template:?}: {height}°");
     }
     fs::remove_dir_all(parent).unwrap();
 }
 
-/// The built-in sky is a whole 2:1 Radiance picture, and adding it to a
-/// project keeps a file already there.
+/// A world saved under the old built-in HDRI (Ground and Empty until
+/// 2026-12-23) keeps it: the picture is the project's own file, so it opens
+/// with the same sky and sun, and saves them back unchanged.
 #[test]
-fn the_default_sky_is_a_2_to_1_hdr_and_adding_it_keeps_an_existing_file() {
-    assert!(DEFAULT_SKY.starts_with(b"#?RADIANCE"));
-    let header = String::from_utf8_lossy(&DEFAULT_SKY[..200]);
-    assert!(header.contains("-Y 1024 +X 2048"), "{header}");
-
-    let folder = temp_folder("default-sky-kept");
-    let file = folder.join(DEFAULT_SKY_PATH);
-    assert_eq!(add_default_sky(&folder).unwrap(), DEFAULT_SKY_PATH);
-    assert_eq!(fs::read(&file).unwrap(), DEFAULT_SKY);
-    fs::write(&file, b"mine").unwrap();
-    assert_eq!(add_default_sky(&folder).unwrap(), DEFAULT_SKY_PATH);
-    assert_eq!(fs::read(&file).unwrap(), b"mine");
-    fs::remove_dir_all(folder).unwrap();
+fn a_world_saved_under_the_old_default_sky_keeps_it() {
+    let old = r#"{
+  "format_version": 1,
+  "lighting": {
+    "properties": {
+      "ToneMapping": "Neutral",
+      "AutoExposure": true,
+      "SkyImage": "assets/sky/partly-cloudy-sky.hdr",
+      "ClockTime": 10.52,
+      "GeographicLatitude": -36.77
+    }
+  }
+}"#;
+    let world = parse_world(old).unwrap();
+    let lighting = world.get(world.lighting()).unwrap();
+    assert_eq!(
+        lighting.property("SkyImage").and_then(Value::as_str),
+        Some("assets/sky/partly-cloudy-sky.hdr")
+    );
+    assert!(lighting.children().is_empty(), "no Atmosphere is added");
+    let again = parse_world(&write_world(&world)).unwrap();
+    let lighting = again.get(again.lighting()).unwrap();
+    for (name, value) in [
+        (
+            "SkyImage",
+            Value::String("assets/sky/partly-cloudy-sky.hdr".into()),
+        ),
+        ("ClockTime", Value::Number(10.52)),
+        ("GeographicLatitude", Value::Number(-36.77)),
+    ] {
+        assert_eq!(lighting.property(name), Some(&value), "{name}");
+    }
 }
 
 /// A genre template's own file wins over the shared one of the same path:
@@ -1387,4 +1414,14 @@ fn the_vr_setting_is_kept_in_the_manifest_and_off_takes_it_out_again() {
         assert!(!vr.label().is_empty() && vr.meaning().contains("monitor"));
     }
     let _ = fs::remove_dir_all(&parent);
+}
+
+#[test]
+fn every_template_has_a_command_line_name_that_finds_it() {
+    for template in Template::ALL {
+        let name = template.command_name();
+        assert_eq!(Template::from_command_name(name), Some(template), "{name}");
+    }
+    assert_eq!(Template::from_command_name("arena"), Some(Template::Arena));
+    assert_eq!(Template::from_command_name("Multiplayer Arena"), None);
 }

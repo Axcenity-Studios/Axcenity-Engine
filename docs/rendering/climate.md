@@ -10,6 +10,8 @@ A `Climate` inside Lighting runs the year during Play: a calendar through Spring
 
 **ClimateSeason** (in a Climate): one season's `Length`, `MinTemperature`, `MaxTemperature` (mean daily low and high), `PrecipitationChance` (per day), `StormMinHours`, `StormMaxHours`, `DrySpellMinHours`, `DrySpellMaxHours` (0: none) and `IntensityMin`, `IntensityMax`, in place of the biome's for its `Season`. The inspector's Customize Seasons adds all four filled from the biome; `Climate:ApplyBiome` rewrites them.
 
+A `Weathering` with `FollowsClimate` grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one ([weathering.md](weathering.md)).
+
 ## How
 
 `core/src/climate.rs` reads the config (`ClimateConfig::read`); `climate/model.rs` is the maths, every part a pure function of the config, the seed and the time:
@@ -27,6 +29,7 @@ A `Climate` inside Lighting runs the year during Play: a calendar through Spring
 - **Snow** lays `SnowfallRate × Intensity` studs an hour in the open, times a seeded factor per storm and per year (`StormVariance`: ±60% and ±50% at 1); sleet a seventh as much; under a whole canopy a third (`CANOPY_CATCH` 0.65 kept off). It packs down 0.3% an hour and stops at `MaxSnowDepth`.
 - **Melt**: `MeltRate` studs per degree above freezing an hour; in the open the sun adds up to `SunMelt` times that at noon (sun from 06:00 to 18:00, a fifth through overcast); under crowns `CanopyMelt` of it and no sun, so the shade's snow outlasts the open's in spring. Rain melts snow as if 2 degrees warmer.
 - **Wetness**: rain wets 1.5 an hour at full intensity, sleet 1, and each stud of meltwater 30; when nothing wet falls it dries by `DryingRate` an hour scaled by warmth (a quarter at 0°, up from there) and up to three times faster in full sun, 15% as fast frozen.
+- **Icicles** (`icicles_after`, weathering stage 2): with at least 0.05 studs of snow in the open they grow up to 0.03 an hour where the roof's snow melts and the water freezes as it drips: by the sun (a quarter as much out of it, the house's own warmth), not at all colder than -12° and fully from -4°, freezing below 1° and wholly by -3°, slower the longer they are (`√(1 − icicles)`). Above 0.5° they melt 0.02 an hour a degree, twice that in full sun. A sunny day at -2° grows them to about 0.3; a day at 6° melts them. Written to the Weather's `Icicles` ([weather.md](weather.md#icicles)).
 
 What the climate writes into the Weather: `Wetness` is the ground's; `SnowThickness` the deeper of the open's and the canopy's depth (at least 0.01, since 0 means the default); `SnowCover` rises to whole by 0.12 studs; `OpenSnowShare` and `CanopySnowShare` are each depth over that thickness. The scene eases the shares with the rest (`Weather::snow_shares`), the renderer puts them in `Frame::climate` (xy), and lighting.wgsl's `weather_open_shares` lies the snow between them by the field's canopy. Everything that reads the snow's depth through it (terrain lift, snow on items, prints, banks) follows. On the CPU, `core::weather::weather_under(world, target, point, canopy)` reads the same depth under a canopy (`weather_at` is the open's), for footsteps and movement.
 

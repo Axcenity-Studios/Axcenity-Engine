@@ -214,6 +214,10 @@ impl EditorApp {
             }
             return;
         }
+        if what == Insertable::Gear {
+            self.insert_gear(near);
+            return;
+        }
         if what == Insertable::NavigationAgent {
             self.insert_agent(near.or(self.selected));
             return;
@@ -235,6 +239,10 @@ impl EditorApp {
         }
         if what == Insertable::FloorPlan {
             self.insert_floor_plan();
+            return;
+        }
+        if what == Insertable::Sketch {
+            self.start_sketch();
             return;
         }
         if what == Insertable::SplineFollower {
@@ -462,6 +470,10 @@ impl EditorApp {
                 );
             }
         }
+        if what == Insertable::SurfacePaint {
+            self.insert_surface_paint(near.or(self.selected));
+            return;
+        }
         if what == Insertable::Fracture {
             let parent = tree::insert_parent(&self.world, near.or(self.selected), what);
             let in_part = self.world.get(parent).is_some_and(|instance| {
@@ -563,6 +575,43 @@ impl EditorApp {
             what.class().as_str(),
             vec![("Destination", Value::Vector3(feet))],
         );
+    }
+
+    /// Inserts a Gear between the first two turning or sliding joints
+    /// selected (in the order they were selected), inside `near` (the row
+    /// the Insert menu was opened on) or else the Workspace, and selects
+    /// it. With fewer, it's left for Properties to fill in.
+    fn insert_gear(&mut self, near: Option<InstanceId>) {
+        let joints: Vec<InstanceId> = self
+            .selection
+            .iter()
+            .copied()
+            .filter(|&id| {
+                self.world.get(id).is_some_and(|instance| {
+                    matches!(
+                        instance.class(),
+                        ClassName::HingeConstraint
+                            | ClassName::CylindricalConstraint
+                            | ClassName::PrismaticConstraint
+                    )
+                })
+            })
+            .take(2)
+            .collect();
+        let properties = match joints[..] {
+            [joint0, joint1] => vec![
+                ("Joint0", Value::Instance(Some(joint0))),
+                ("Joint1", Value::Instance(Some(joint1))),
+            ],
+            _ => Vec::new(),
+        };
+        if properties.is_empty() {
+            self.output.info(
+                "Set the Gear's Joint0 and Joint1 in Properties, or select two hinges or \
+                 sliders first and insert it again.",
+            );
+        }
+        self.insert_named(Insertable::Gear, near, "Gear", properties);
     }
 
     /// Like [`insert`](Self::insert), but named `wanted` (with a number on
@@ -1116,5 +1165,36 @@ impl EditorApp {
         }];
         self.history.record_tree(&mut self.world, label, moves);
         true
+    }
+
+    /// Inserts a SurfacePaint into the part `near` is, with one PaintLayer
+    /// in it to paint with, as one step. A SurfacePaint only paints the
+    /// part it's in, so with no part selected it says so.
+    fn insert_surface_paint(&mut self, near: Option<InstanceId>) {
+        let what = Insertable::SurfacePaint;
+        let parent = tree::insert_parent(&self.world, near, what);
+        let in_part = self.world.get(parent).is_some_and(|instance| {
+            instance.class().is_base_part() && instance.class() != ClassName::Terrain
+        });
+        if !in_part {
+            self.output.warning(
+                "Surface Paint paints the Part or MeshPart it's inside: select one first.",
+            );
+            return;
+        }
+        let paint = tree::create(&mut self.world, what, Vector3::default());
+        let layer = self
+            .world
+            .create(ClassName::PaintLayer)
+            .expect("a PaintLayer isn't a service");
+        let _ = self.world.set_name(layer, "PaintLayer");
+        let _ = self.world.set_parent(layer, Some(paint));
+        let name = tree::unique_name(&self.world, parent, "SurfacePaint");
+        self.world.set_name(paint, &name).expect("just created");
+        let end = self.world.get(parent).map_or(0, |p| p.children().len());
+        let place = Place { parent, index: end };
+        if self.place(paint, Some(place), format!("Insert {name}")) {
+            self.select_from_viewport(Some(paint));
+        }
     }
 }

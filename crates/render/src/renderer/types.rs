@@ -249,6 +249,12 @@ pub(super) struct FrameUniform {
     /// its first crest's height and y its size (water.wgsl's
     /// `water_ripples`).
     pub(super) water_ripples: [[f32; 4]; 2 * crate::MAX_WATER_RIPPLES],
+    /// The section cutting the scene open (`DrawList::section`): x how
+    /// many of `section_planes` there are (0: none), then unused.
+    pub(super) section: [f32; 4],
+    /// Each keeps the points where xyz · point <= w (lighting.wgsl's
+    /// `sectioned_out`).
+    pub(super) section_planes: [[f32; 4]; crate::MAX_SECTION_PLANES],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -728,6 +734,13 @@ pub(super) struct MapsUniform {
     pub(super) outline: [f32; 4],
     /// The surface shader's values ([`crate::Material::surface_parameters`]).
     pub(super) params: [[f32; 4]; SURFACE_PARAMETERS],
+    /// Its Weathering's look ([`crate::Aging`], aging.wgsl): the shares of
+    /// moss, damp, rust and peeling paint.
+    pub(super) aging: [f32; 4],
+    /// Then grime's share, the ground's height (below -1e8: the item's own
+    /// bottom), how high damp rises, and 1 for bare wood under the paint
+    /// plus the seed's fraction.
+    pub(super) aging_place: [f32; 4],
 }
 
 /// [`MapsUniform::shading`]'s models, as shader.wgsl names them.
@@ -779,7 +792,7 @@ pub(super) const MATERIAL_TEXTURES: usize = 8;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct MaterialKey {
     pub(super) textures: [Option<u64>; MATERIAL_TEXTURES],
-    pub(super) maps: [[u32; 4]; 12 + SURFACE_PARAMETERS],
+    pub(super) maps: [[u32; 4]; 14 + SURFACE_PARAMETERS],
     /// A terrain chunk's binding (see `terrain::TerrainKey`), all 0 for
     /// everything else.
     pub(super) terrain: terrain::TerrainKey,
@@ -1230,12 +1243,18 @@ pub(super) struct ItemPipelines {
     pub(super) transparent: wgpu::RenderPipeline,
     pub(super) double_sided: wgpu::RenderPipeline,
     pub(super) double_sided_transparent: wgpu::RenderPipeline,
+    /// Solid one-sided items while a section cuts the scene open: drawn
+    /// from both sides, their back faces filled flat where the cut shows
+    /// their inside (shader.wgsl's `fs_capped`).
+    pub(super) capped: wgpu::RenderPipeline,
 }
 
 impl ItemPipelines {
-    /// The pipeline that draws `batch`.
-    pub(super) fn of(&self, batch: &Batch) -> &wgpu::RenderPipeline {
+    /// The pipeline that draws `batch`, with a section cutting the scene
+    /// open or not (`sectioned`).
+    pub(super) fn of(&self, batch: &Batch, sectioned: bool) -> &wgpu::RenderPipeline {
         match (batch.transparent, batch.double_sided) {
+            (false, false) if sectioned => &self.capped,
             (false, false) => &self.opaque,
             (true, false) => &self.transparent,
             (false, true) => &self.double_sided,
@@ -1311,6 +1330,9 @@ pub(super) struct ScenePipeline {
     /// Whether solid items with nothing left out are lit by a shader with
     /// no `discard` ([`PrefillPipelines::whole`]).
     pub(super) whole_solids: bool,
+    /// Whether this frame's draw list has a section (`DrawList::section`):
+    /// solid items are then lit by `fs_capped`, which cuts and fills.
+    pub(super) sectioned: bool,
     /// How many of the sun's nearest cascades a cut-out casts through its
     /// holes in ([`lighting::cut_out_cascades`]); past them it casts its
     /// whole mesh.

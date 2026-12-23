@@ -88,6 +88,15 @@ impl EditorApp {
         if clicks.weld {
             self.weld_selected();
         }
+        if clicks.new_sketch {
+            self.start_sketch();
+        }
+        if clicks.measure {
+            self.toggle_measure_tool();
+        }
+        if clicks.section {
+            self.toggle_section();
+        }
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
         }
@@ -641,6 +650,24 @@ impl EditorApp {
                 {
                     self.start_physics_drop();
                 }
+                let paint = RibbonButton::new(icons::PAINT_ROLLER, tr("Paint Surfaces"))
+                    .selected(self.surface_brush.painting);
+                if ui
+                    .add_enabled(!playing && !self.surface_brush_parts().is_empty(), paint)
+                    .tip(tr(
+                        "Paint other materials (brick, plaster, moss...) onto the selected parts \
+                         with a brush, blended over their own look. Its layers and settings are \
+                         in Properties.",
+                    ))
+                    .on_disabled_hover_text(if playing {
+                        tr("Press Stop to edit.")
+                    } else {
+                        tr("Select a part to paint first.")
+                    })
+                    .clicked()
+                {
+                    self.toggle_surface_brush();
+                }
             }),
             RibbonGroup::Snapping => {
                 ribbon::group_tinted(ui, tr("Snapping"), Some(group.hue()), |ui| {
@@ -654,15 +681,15 @@ impl EditorApp {
                                 &mut snap.move_on,
                                 theme::menu_item(ui.ctx(), icons::GRID_FOUR, tr("Move")),
                             )
-                            .tip(tr("Move and scale in steps of this many units."));
+                            .tip(tr("Move and scale in steps of this length."));
                             // Typed math such as 0.25*2 (`number_math`).
                             let current = f64::from(snap.move_step);
                             let drag = egui::DragValue::new(&mut snap.move_step)
                                 .range(Snap::MIN_MOVE_STEP..=1000.0)
                                 .speed(0.05)
                                 .max_decimals(3)
-                                .suffix(" units");
-                            axcenity_editor_kit::number_math::add_enabled(
+                                .suffix(axcenity_editor_kit::lengths::box_suffix());
+                            axcenity_editor_kit::number_math::add_length_enabled(
                                 ui,
                                 snap.move_on,
                                 drag,
@@ -1008,6 +1035,51 @@ impl EditorApp {
                     }
                 })
             }
+            RibbonGroup::Sketch => {
+                ribbon::group_tinted(ui, tr("Sketch"), Some(group.hue()), |ui| {
+                    let placing = self.viewport.sketch.placing;
+                    let button = RibbonButton::new(icons::PENCIL_RULER, tr("New Sketch"))
+                        .selected(placing || self.sketch_editing().is_some());
+                    clicks.new_sketch = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Sketch on a part's face or the ground: click where, then draw lines, \
+                         Bezier curves, rectangles, circles, polygons and slots. Closed shapes \
+                         rise into a solid you can push and taper; a shape inside another is a \
+                         hole. Everything stays editable until you Bake it.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                })
+            }
+            RibbonGroup::Measure => {
+                ribbon::group_tinted(ui, tr("Measure"), Some(group.hue()), |ui| {
+                    let button = RibbonButton::new(icons::RULER, tr("Measure"))
+                        .selected(self.measure_tool.is_some());
+                    clicks.measure = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Click points in the Scene View to measure the distance between \
+                         them and the length of the path through them; click the first point \
+                         again for the area inside. Also gives the selected parts' volume and \
+                         surface area. Lengths show in the unit chosen in Settings.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let button = RibbonButton::new(icons::SCISSORS, tr("Section"))
+                        .selected(self.section_cut().is_some());
+                    clicks.section = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Cut the Scene View open to see inside: everything above a height \
+                         is cut away, like a plan drawing, or only what's inside a box is kept. \
+                         Walls and floors the cut goes through are filled solid, and clicks go \
+                         through what's cut away.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                })
+            }
             RibbonGroup::Constraints => {
                 ribbon::group_tinted(ui, tr("Constraints"), Some(group.hue()), |ui| {
                     let can_weld =
@@ -1241,6 +1313,7 @@ impl EditorApp {
                     }
                 })
             }
+            RibbonGroup::Architecture => self.architecture_ribbon(ui, group.hue()),
             RibbonGroup::Terrain => {
                 ribbon::group_tinted(ui, tr("Terrain"), Some(group.hue()), |ui| {
                     use crate::terrain_studio::TerrainTool;
@@ -1354,7 +1427,7 @@ impl EditorApp {
                 {
                     self.grid = !self.grid;
                 }
-                    let any = self.overlays.any() || self.light_cones;
+                    let any = self.overlays.any() || self.light_cones || self.game_ui;
                     let button = RibbonButton::new(icons::STACK_SIMPLE, tr("Overlays"))
                         .selected(any)
                         .dropdown();
@@ -1392,7 +1465,7 @@ impl EditorApp {
     /// bar's Viewport menu.
     pub(in crate::app) fn overlay_items(&mut self, ui: &mut egui::Ui) {
         let overlays = &mut self.overlays;
-        let items: [(&mut bool, &'static str, &'static str, &'static str); 14] = [
+        let items: [(&mut bool, &'static str, &'static str, &'static str); 15] = [
             (
                 &mut overlays.colliders,
                 icons::CUBE,
@@ -1477,6 +1550,12 @@ impl EditorApp {
                 "Skeletons",
                 "Draw each rigged MeshPart's bones: where the animation has them during Play and in the Sequencer's preview, at rest while editing. The selected one's are brighter.",
             ),
+            (
+                &mut overlays.clearances,
+                icons::RULER,
+                "Clearances",
+                "Check floor plans against common building limits: where each door swings and how wide its opening is (32 in), and each straight stair's risers (7¾ in at most), treads (10 in at least) and headroom (6 ft 8 in). Green meets the limit, amber doesn't.",
+            ),
         ];
         for (on, icon, label, hint) in items {
             overlay_menu_item(ui, on, icon, label, hint);
@@ -1489,6 +1568,15 @@ impl EditorApp {
             tr("Light Cones"),
             tr(
                 "Show where every light shines. Off, only the selected light (or the part it's in) shows its cone.",
+            ),
+        );
+        overlay_menu_item(
+            ui,
+            &mut self.game_ui,
+            icons::BROWSER,
+            tr("Game UI"),
+            tr(
+                "The game's Screens (its HUD and menus) over the scene while editing. Off, they show only in Play, or while one of their elements is selected.",
             ),
         );
         overlay_menu_item(

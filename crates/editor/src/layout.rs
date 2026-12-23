@@ -89,6 +89,10 @@ pub enum Pane {
     Material,
     /// Every tag in the world (`tags.rs`). Starts closed.
     Tags,
+    /// The Floor Plan panel's tools as a tab (`app/floor_plans.rs`), in
+    /// place of the panel over the Scene view. Starts closed; that
+    /// panel's Dock button opens it.
+    FloorPlan,
     /// The data layers (`layers.rs`, roadmap R16.2). Starts closed.
     Layers,
     /// The project's levels (`levels.rs`, Phase 48). Starts closed.
@@ -180,6 +184,7 @@ impl Pane {
                 Pane::Levels,
                 Pane::Layers,
                 Pane::Tags,
+                Pane::FloorPlan,
             ],
         },
         PaneGroup {
@@ -229,7 +234,7 @@ impl Pane {
     ];
 
     /// The panels that can be closed and opened again, in menu order.
-    pub const CLOSABLE: [Pane; 33] = [
+    pub const CLOSABLE: [Pane; 34] = [
         Pane::Explorer,
         Pane::Properties,
         Pane::Console,
@@ -248,6 +253,7 @@ impl Pane {
         Pane::DataTable,
         Pane::Material,
         Pane::Tags,
+        Pane::FloorPlan,
         Pane::Layers,
         Pane::Levels,
         Pane::Sequencer,
@@ -287,6 +293,7 @@ impl Pane {
             Pane::DataTable => tr("Data Table"),
             Pane::Material => tr("Material"),
             Pane::Tags => tr("Tags"),
+            Pane::FloorPlan => tr("Floor Plan"),
             Pane::Layers => tr("Layers"),
             Pane::Levels => tr("Levels"),
             Pane::Sequencer => tr("Sequencer"),
@@ -329,6 +336,7 @@ impl Pane {
             Pane::DataTable => icons::TABLE,
             Pane::Material => icons::SPHERE,
             Pane::Tags => icons::TAG,
+            Pane::FloorPlan => icons::BLUEPRINT,
             Pane::Layers => icons::STACK_SIMPLE,
             Pane::Levels => icons::STACK,
             Pane::Sequencer => icons::FILM_SLATE,
@@ -485,16 +493,27 @@ impl Layout {
         if let Some(found) = self.dock.find_tab(&pane) {
             // Fails only for a tab that isn't there, and this one was just found.
             let _ = self.dock.set_active_tab(found);
+            let leaf = egui_dock::NodePath::new(found.surface, found.node);
+            // A document shown is the one in use: Ctrl+Z is its own
+            // (`app/undo_target.rs`).
+            if pane.is_document() {
+                self.dock.set_focused_node_and_surface(leaf);
+            }
             // A collapsed panel opens to show it.
-            dock_chrome::expand(
-                &mut self.dock,
-                egui_dock::NodePath::new(found.surface, found.node),
-            );
+            dock_chrome::expand(&mut self.dock, leaf);
             return;
         }
         if let Some(window) = self.windows.iter_mut().find(|w| w.holds(pane)) {
             if let Some(found) = window.dock.find_tab(&pane) {
                 let _ = window.dock.set_active_tab(found);
+                if pane.is_document() {
+                    window
+                        .dock
+                        .set_focused_node_and_surface(egui_dock::NodePath::new(
+                            found.surface,
+                            found.node,
+                        ));
+                }
                 dock_chrome::expand(
                     &mut window.dock,
                     egui_dock::NodePath::new(found.surface, found.node),
@@ -548,6 +567,7 @@ impl Layout {
             Pane::Terrain
             | Pane::Scatter
             | Pane::Tags
+            | Pane::FloorPlan
             | Pane::Layers
             | Pane::Levels
             | Pane::Plugins
@@ -565,6 +585,17 @@ impl Layout {
                 .map(|(node, _)| node),
             None => None,
         };
+        // A document opened is the one in use: Ctrl+Z is its own
+        // (`app/undo_target.rs`).
+        if pane.is_document()
+            && let Some(node) = beside
+        {
+            self.dock
+                .set_focused_node_and_surface(egui_dock::NodePath::new(
+                    egui_dock::SurfaceIndex::main(),
+                    node,
+                ));
+        }
         let tree = self.dock.main_surface_mut();
         match (pane, beside) {
             (_, Some(node)) => {
@@ -578,6 +609,7 @@ impl Layout {
                 | Pane::Terrain
                 | Pane::Scatter
                 | Pane::Tags
+                | Pane::FloorPlan
                 | Pane::Layers
                 | Pane::Levels
                 | Pane::Plugins
@@ -1029,6 +1061,7 @@ mod tests {
                     | Pane::DataTable
                     | Pane::Material
                     | Pane::Tags
+                    | Pane::FloorPlan
                     | Pane::Layers
                     | Pane::Levels
                     | Pane::Sequencer

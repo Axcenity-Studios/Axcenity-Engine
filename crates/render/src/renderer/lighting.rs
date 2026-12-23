@@ -171,6 +171,7 @@ pub(super) fn frame_uniform(
     let [rain, snowfall, ..] = precipitation_uniform(&list.weather);
     let (weather_boxes, weather_box_count) = weather_boxes_uniform(list, camera.position);
     let (water_ripples, water_ripple_count) = water_ripples_uniform(list, camera.position);
+    let (section, section_planes) = section_uniform(list);
 
     FrameUniform {
         view_proj: view_proj.to_cols_array_2d(),
@@ -256,7 +257,27 @@ pub(super) fn frame_uniform(
         wind_shelter: [0.0; 4],
         water_ripple_count: [water_ripple_count as f32, 0.0, 0.0, 0.0],
         water_ripples,
+        section,
+        section_planes,
     }
+}
+
+/// `DrawList::section` as `Frame::section` and `Frame::section_planes`
+/// hold it ([`crate::Section::cuts`]): a plane that isn't one is left out,
+/// so a broken one doesn't hide everything.
+pub(super) fn section_uniform(
+    list: &DrawList,
+) -> ([f32; 4], [[f32; 4]; crate::MAX_SECTION_PLANES]) {
+    let mut planes = [[0.0; 4]; crate::MAX_SECTION_PLANES];
+    let mut count = 0;
+    for (slot, plane) in planes
+        .iter_mut()
+        .zip(list.section.iter().flat_map(|section| section.cuts()))
+    {
+        *slot = plane.normal.extend(plane.offset).to_array();
+        count += 1;
+    }
+    ([count as f32, 0.0, 0.0, 0.0], planes)
 }
 
 /// The rings on water as `Frame::water_ripples` holds them, and how many:
@@ -2541,6 +2562,52 @@ fn clear_coat_uniform(material: &Material) -> [f32; 4] {
     ]
 }
 
+/// [`MapsUniform::aging`] and [`MapsUniform::aging_place`] for
+/// `material`'s Weathering (aging.wgsl's `aged`): all 0 for none, and on
+/// what isn't lit by the standard shading as a solid surface (a leaf,
+/// water, terrain, toon, skin, hair or cloth).
+fn aging_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
+    let Some(aging) = material.aging.filter(|aging| !aging.is_none()) else {
+        return ([0.0; 4], [0.0; 4]);
+    };
+    if material.water.is_some()
+        || material.terrain.is_some()
+        || material.translucency > 0.0
+        || !matches!(material.shading, Shading::Standard)
+    {
+        return ([0.0; 4], [0.0; 4]);
+    }
+    let share = |value: f32| {
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    let ground = aging.ground.filter(|y| y.is_finite()).unwrap_or(-1.0e9);
+    // Seeds 0, 1, 2… spread over 0 to 1 (the golden ratio's steps).
+    let seed = if aging.seed.is_finite() {
+        (aging.seed * 0.618_034).rem_euclid(1.0)
+    } else {
+        0.0
+    };
+    (
+        [
+            share(aging.moss),
+            share(aging.damp),
+            share(aging.rust),
+            share(aging.peel),
+        ],
+        [
+            // Never exactly 0, so the fast path above sees the aging.
+            share(aging.grime).max(1.0e-6),
+            ground,
+            aging.damp_height.clamp(0.0, 50.0),
+            f32::from(aging.wood_under) + seed.min(0.999),
+        ],
+    )
+}
+
 /// [`MapsUniform::shading`] and [`MapsUniform::toon`] for `material`.
 /// Water draws its own way, as standard.
 fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
@@ -2685,11 +2752,14 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         toon = layer_toon;
         skin_specular = specular;
     }
+    let (aging, aging_place) = aging_uniform(&item.material);
     if textures.iter().all(Option::is_none)
         && params == [[0.0; 4]; SURFACE_PARAMETERS]
         && shading == [SHADING_STANDARD, 0.0, 0.0, 0.0]
         && toon == [0.0; 4]
         && outline[3] == 0.0
+        && aging == [0.0; 4]
+        && aging_place[0] == 0.0
     {
         return MaterialKey::default();
     }
@@ -2700,6 +2770,26 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if height.is_some() {
         toon[1] = item.material.maps.parallax_depth;
     }
+    // How its maps hide their repeats (shader.wgsl's `varied`): patches in
+    // the toon values' place too, the shuffle after the UV offset.
+    // Not under a cut-out's: the depth prepass and shadows test its cut
+    // where its maps are, unshuffled.
+    let standard = shading[0] == SHADING_STANDARD
+        && item.material.water.is_none()
+        && item.material.surface_shader.is_none();
+    let mut variety = if standard {
+        item.material.variety
+    } else {
+        crate::Variety::default()
+    };
+    if item.material.alpha_cutoff > 0.0 {
+        variety.shuffle = 0.0;
+    }
+    toon[2] = if standard {
+        variety.patches.clamp(0.0, 1.0)
+    } else {
+        toon[2]
+    };
     let detail = detail_map(&item.material).map_or(skin_specular, |detail| {
         [detail.tiling, detail.strength.min(2.0)]
     });
@@ -2757,12 +2847,14 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
             // How much of a skin's second colour map shows (skin.wgsl's
             // place for it: the occlusion map's).
             skin_second_colour(&item.material).map_or(0.0, |(_, amount)| amount),
-            0.0,
+            variety.shuffle.clamp(0.0, 1.0),
         ],
         shading,
         toon,
         outline,
         params,
+        aging,
+        aging_place,
     };
     MaterialKey {
         textures,
@@ -2790,6 +2882,8 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             toon: [0.0; 4],
             outline: [0.0; 4],
             params: [[0.0; 4]; SURFACE_PARAMETERS],
+            aging: [0.0; 4],
+            aging_place: [0.0; 4],
         };
     }
     bytemuck::cast(key.maps)

@@ -70,6 +70,10 @@ pub enum Insertable {
     Season,
     /// The climate (seasons, temperature, storms), always in Lighting.
     Climate,
+    /// Moss, damp, rust, peeling paint and grime on what it's in: the
+    /// selected Model, Folder, FloorPlan or part, or the whole world from
+    /// Lighting.
+    Weathering,
     /// Screen-space outlines, always in Lighting.
     OutlineEffect,
     /// Color grading of the finished picture, in Lighting or the selected
@@ -104,6 +108,9 @@ pub enum Insertable {
     /// A box that lays a picture on what's inside it, at the camera's
     /// focus point, lying on the ground (Phase 75).
     ProjectedDecal,
+    /// Paint on the selected part: a SurfacePaint and its first PaintLayer,
+    /// blended over the part's own look where it's painted.
+    SurfacePaint,
     Animator,
     Animation,
     /// Plays a cutscene sequence (Phase 51), in the Workspace.
@@ -127,6 +134,9 @@ pub enum Insertable {
     /// An empty FloorPlan where the view looks, to draw walls on (world
     /// building).
     FloorPlan,
+    /// A Sketch on the face or ground clicked next, to draw shapes on and
+    /// extrude into a solid (sketch modeling).
+    Sketch,
     /// Inverse kinematics during the game for the selected skinned MeshPart.
     IKControl,
     /// The face of the selected MeshPart: its facial controls.
@@ -159,6 +169,9 @@ pub enum Insertable {
     ProximityPrompt,
     /// Makes the selected part clickable.
     ClickDetector,
+    /// Makes the selected part or Model open and close: a door, drawer,
+    /// lid or hatch.
+    Mechanism,
     /// Something a character carries: a Tool with a Handle part and its
     /// Grip (see [`tool`]).
     Tool,
@@ -191,6 +204,8 @@ pub enum Insertable {
     Camera,
     /// A point and direction on the selected part, at its middle.
     Attachment,
+    /// A GearConstraint, between the two joints selected if there are two.
+    Gear,
     /// An IntValue, StringValue or other Value object.
     Value(ClassName),
 }
@@ -254,12 +269,13 @@ impl Insertable {
     /// Ribbon ▸ Lighting ▸ Reflections.
     pub const PROBES: [Insertable; 2] = [Insertable::ReflectionProbe, Insertable::LightProbeVolume];
     /// Ribbon ▸ Lighting ▸ Sky.
-    pub const SKY: [Insertable; 7] = [
+    pub const SKY: [Insertable; 8] = [
         Insertable::Atmosphere,
         Insertable::Clouds,
         Insertable::Weather,
         Insertable::Season,
         Insertable::Climate,
+        Insertable::Weathering,
         Insertable::OutlineEffect,
         Insertable::ColorCorrectionEffect,
     ];
@@ -300,10 +316,11 @@ impl Insertable {
     ];
     /// Effects: particles from the part they are inside, a picture on
     /// one of its faces, and one laid on whatever is in a box.
-    pub const EFFECTS: [Insertable; 3] = [
+    pub const EFFECTS: [Insertable; 4] = [
         Insertable::ParticleEmitter,
         Insertable::Decal,
         Insertable::ProjectedDecal,
+        Insertable::SurfacePaint,
     ];
     /// Animators (skeletal) and Animations (property clips).
     /// Ragdolls go in a skinned MeshPart too.
@@ -336,10 +353,13 @@ impl Insertable {
     ];
     /// Seats, which a character that touches them sits on.
     pub const SEATS: [Insertable; 1] = [Insertable::Seat];
-    /// What the player uses things with: a prompt to hold a key at, and a
-    /// part to click.
-    pub const INTERACTION: [Insertable; 2] =
-        [Insertable::ProximityPrompt, Insertable::ClickDetector];
+    /// What the player uses things with: a prompt to hold a key at, a
+    /// part to click, and a door or drawer that opens.
+    pub const INTERACTION: [Insertable; 3] = [
+        Insertable::ProximityPrompt,
+        Insertable::ClickDetector,
+        Insertable::Mechanism,
+    ];
     /// A ready character, and the Humanoid that fronts one's pieces.
     pub const HUMANOIDS: [Insertable; 2] = [Insertable::Character, Insertable::Humanoid];
     /// Where players' characters spawn, and the teams they're on.
@@ -361,7 +381,7 @@ impl Insertable {
     /// Splines, the mover that carries a part along one (Phase 73), what
     /// bends models along one or scatters them (Phase 74), roads (PW4) and
     /// buildings (PW6, and floor plans).
-    pub const SPLINES: [Insertable; 7] = [
+    pub const SPLINES: [Insertable; 8] = [
         Insertable::Spline,
         Insertable::SplineFollower,
         Insertable::SplineMesh,
@@ -369,11 +389,12 @@ impl Insertable {
         Insertable::TerrainPath,
         Insertable::BuildingGenerator,
         Insertable::FloorPlan,
+        Insertable::Sketch,
     ];
     /// Camera viewpoints, placed where the editor's camera is.
     pub const CAMERAS: [Insertable; 1] = [Insertable::Camera];
     /// Points on parts, for constraints and effects.
-    pub const CONSTRAINTS: [Insertable; 1] = [Insertable::Attachment];
+    pub const CONSTRAINTS: [Insertable; 2] = [Insertable::Attachment, Insertable::Gear];
     /// What scripts ask and tell each other with, after the RemoteEvent.
     pub const MESSENGERS: [Insertable; 3] = [
         Insertable::Messenger(ClassName::RemoteFunction),
@@ -441,12 +462,14 @@ impl Insertable {
             Insertable::ReflectionProbe => "Reflection Probe",
             Insertable::Decal => "Decal",
             Insertable::ProjectedDecal => "Projected Decal",
+            Insertable::SurfacePaint => "Surface Paint",
             Insertable::LightProbeVolume => "Light Probes",
             Insertable::Atmosphere => "Atmosphere",
             Insertable::Clouds => "Clouds",
             Insertable::Weather => "Weather",
             Insertable::Season => "Season",
             Insertable::Climate => "Climate",
+            Insertable::Weathering => "Weathering",
             Insertable::OutlineEffect => "Outlines",
             Insertable::ColorCorrectionEffect => "Color Correction",
             Insertable::LensEffect(ClassName::DepthOfFieldEffect) => "Depth of Field",
@@ -481,6 +504,7 @@ impl Insertable {
             Insertable::TerrainPath => "Terrain Path",
             Insertable::BuildingGenerator => "Building",
             Insertable::FloorPlan => "Floor Plan",
+            Insertable::Sketch => "Sketch",
             Insertable::ThirdPersonController => "Third Person",
             Insertable::FirstPersonController => "First Person",
             Insertable::NavigationAgent => "Agent",
@@ -492,6 +516,7 @@ impl Insertable {
             Insertable::Seat => "Seat",
             Insertable::ProximityPrompt => "Prompt",
             Insertable::ClickDetector => "Click Detector",
+            Insertable::Mechanism => "Mechanism",
             Insertable::Tool => "Tool",
             Insertable::Inventory => "Inventory",
             Insertable::ItemContainer => "ItemContainer",
@@ -505,6 +530,7 @@ impl Insertable {
             Insertable::VehicleWheel => "Wheel",
             Insertable::Camera => "Camera",
             Insertable::Attachment => "Attachment",
+            Insertable::Gear => "Gear",
             Insertable::Value(class) => class.as_str(),
         }
     }
@@ -548,6 +574,7 @@ impl Insertable {
             Insertable::Weather => ClassName::Weather,
             Insertable::Season => ClassName::Season,
             Insertable::Climate => ClassName::Climate,
+            Insertable::Weathering => ClassName::Weathering,
             Insertable::OutlineEffect => ClassName::OutlineEffect,
             Insertable::ColorCorrectionEffect => ClassName::ColorCorrectionEffect,
             Insertable::LensEffect(class) => class,
@@ -562,6 +589,7 @@ impl Insertable {
             Insertable::ParticleEmitter => ClassName::ParticleEmitter,
             Insertable::Decal => ClassName::Decal,
             Insertable::ProjectedDecal => ClassName::ProjectedDecal,
+            Insertable::SurfacePaint => ClassName::SurfacePaint,
             Insertable::Animator => ClassName::Animator,
             Insertable::Ragdoll => ClassName::Ragdoll,
             Insertable::IKControl => ClassName::IKControl,
@@ -576,6 +604,7 @@ impl Insertable {
             Insertable::TerrainPath => ClassName::TerrainPath,
             Insertable::BuildingGenerator => ClassName::BuildingGenerator,
             Insertable::FloorPlan => ClassName::FloorPlan,
+            Insertable::Sketch => ClassName::Sketch,
             Insertable::ThirdPersonController => ClassName::ThirdPersonController,
             Insertable::FirstPersonController => ClassName::FirstPersonController,
             Insertable::NavigationAgent => ClassName::NavigationAgent,
@@ -587,6 +616,7 @@ impl Insertable {
             Insertable::Seat => ClassName::Seat,
             Insertable::ProximityPrompt => ClassName::ProximityPrompt,
             Insertable::ClickDetector => ClassName::ClickDetector,
+            Insertable::Mechanism => ClassName::Mechanism,
             Insertable::Tool => ClassName::Tool,
             Insertable::Inventory => ClassName::Inventory,
             Insertable::ItemContainer => ClassName::ItemContainer,
@@ -600,6 +630,7 @@ impl Insertable {
             Insertable::VehicleWheel => ClassName::VehicleWheel,
             Insertable::Camera => ClassName::Camera,
             Insertable::Attachment => ClassName::Attachment,
+            Insertable::Gear => ClassName::GearConstraint,
             Insertable::Value(class) => class,
         }
     }
@@ -1108,6 +1139,20 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
     {
         return volume;
     }
+    // A Weathering ages what it's in: the selected group or part, or else
+    // the whole world from Lighting.
+    if what == Insertable::Weathering {
+        return near
+            .filter(|&id| {
+                world.get(id).is_some_and(|instance| {
+                    matches!(
+                        instance.class(),
+                        ClassName::Model | ClassName::Folder | ClassName::FloorPlan
+                    ) || instance.class().is_base_part()
+                }) && is_saved(world, id)
+            })
+            .unwrap_or(world.lighting());
+    }
     if matches!(
         what,
         Insertable::Atmosphere
@@ -1165,10 +1210,12 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
                     | Insertable::VehicleWheel
                     | Insertable::ClickDetector
                     | Insertable::Decal
+                    | Insertable::SurfacePaint
             ) && is_part
                 && is_saved(world, id))
-            // A SplineFollower moves the part or Model it's in.
-            || (what == Insertable::SplineFollower
+            // A SplineFollower or Mechanism moves the part or Model it's
+            // in.
+            || (matches!(what, Insertable::SplineFollower | Insertable::Mechanism)
                 && (is_part || is_group)
                 && is_saved(world, id))
             // A SplineMesh, SplineScatter, TerrainPath or building follows
@@ -1587,6 +1634,9 @@ mod tests {
         assert_eq!(insert_parent(&world, Some(door), detector), door);
         assert_eq!(insert_parent(&world, Some(handle), detector), workspace);
         assert_eq!(insert_parent(&world, Some(sound), prompt), workspace);
+        let mechanism = Insertable::Mechanism;
+        assert_eq!(insert_parent(&world, Some(door), mechanism), door);
+        assert_eq!(insert_parent(&world, Some(handle), mechanism), workspace);
     }
 
     #[test]

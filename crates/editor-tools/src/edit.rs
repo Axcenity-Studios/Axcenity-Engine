@@ -2,7 +2,7 @@
 //! Designer's inspector) hand the app: an [`Edit`] the user made, on a
 //! [`Field`] of an Instance. The panels never change the world themselves.
 
-use axcenity_core::Value;
+use axcenity_core::{InstanceId, Value};
 pub use axcenity_editor_kit::number_math::Change;
 
 /// Something about an Instance that can be changed: its name or one property.
@@ -62,9 +62,6 @@ pub enum Edit {
     /// Asks whether to use the sky image at this project path (dragged onto
     /// the row from the Assets panel).
     AskSkyImage(String),
-    /// Puts the engine's default sky into the project (if it isn't there)
-    /// and asks whether to use it, with the sun moved to match.
-    UseDefaultSky,
     /// Lets the sky follow the time of day: clears Lighting's `SkyImage`
     /// and adds an Atmosphere to Lighting if it has none, for sunrises and
     /// sunsets as `ClockTime` changes.
@@ -78,11 +75,32 @@ pub enum Edit {
     /// Makes the selected Ragdoll's bodies and joints from its MeshPart's
     /// skeleton, replacing what was in it.
     BuildRagdoll,
+    /// Shows the selected Mechanism open (true) or closed in the editor:
+    /// its parts move there, and it starts that way in Play.
+    MechanismOpen(bool),
+    /// Gives the selected Mechanism a Pivot at a place on its part, by the
+    /// place's name (`gameplay::mechanism::PivotPlace::name`), such as
+    /// "LeftEdge" or "Front".
+    MechanismPivot(&'static str),
+    /// Places one Mechanism inside the selection this far open (0 to 1),
+    /// from the assembly inspector's slider. A drag is one undo step.
+    MechanismOpenness(InstanceId, f64),
+    /// Locks or unlocks one Mechanism inside the selection, from the
+    /// assembly inspector.
+    MechanismLocked(InstanceId, bool),
+    /// Opens (or closes) every Mechanism inside the selection.
+    MechanismsAll(bool),
+    /// Selects this Instance instead, such as a Mechanism named in the
+    /// assembly inspector.
+    Select(InstanceId),
     /// Cuts the selected Fracture's part into its pieces and saves them.
     GenerateFracture,
     /// Turns what the selected SplineMesh or SplineScatter made into
     /// ordinary Instances (Phase 74).
     BakeSpline,
+    /// Bakes the selected floor plan's whole building, then merges each
+    /// level's parts into one MeshPart (Bake as Meshes).
+    BakeAsMeshes,
     /// Flattens the Terrain under the selected Spline (or the one the
     /// selection is in), road-wide (Phase 74).
     FlattenTerrainAlong,

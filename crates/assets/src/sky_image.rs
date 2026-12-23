@@ -228,14 +228,37 @@ mod tests {
         bytes
     }
 
+    /// A `width` × `height` Radiance sky of even light 1 with a small sun,
+    /// 5,000 times brighter, painted toward `sun` (unit length), placed as
+    /// `sun_direction` reads a picture (`phi` round from -Z, `theta` down
+    /// from straight up).
+    fn hdr_sky_with_sun(width: u32, height: u32, sun: [f32; 3]) -> Vec<u8> {
+        let mut pixels = vec![image::Rgb([1.0f32; 3]); (width * height) as usize];
+        let u = sun[0].atan2(-sun[2]) / std::f32::consts::TAU + 0.5;
+        let v = sun[1].clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
+        let (x, y) = ((u * width as f32) as i64, (v * height as f32) as i64);
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let px = (x + dx).rem_euclid(i64::from(width));
+                let py = (y + dy).clamp(0, i64::from(height) - 1);
+                pixels[(py * i64::from(width) + px) as usize] = image::Rgb([5000.0; 3]);
+            }
+        }
+        let mut bytes = Vec::new();
+        image::codecs::hdr::HdrEncoder::new(&mut bytes)
+            .encode(&pixels, width as usize, height as usize)
+            .unwrap();
+        bytes
+    }
+
     #[test]
-    fn the_default_skys_sun_is_found_where_its_time_of_day_puts_it() {
-        let bytes = include_bytes!("../../../assets/sky/partly-cloudy-sky.hdr");
-        let sky = decode_sky_image(bytes, "partly-cloudy-sky.hdr").unwrap();
-        let found = sky.sun_direction().expect("a clear sun");
-        // Where `project`'s DEFAULT_SKY_CLOCK_TIME (10.52) and
-        // DEFAULT_SKY_LATITUDE (-36.77) put the sun (scene::sun_direction).
+    fn a_skys_sun_is_found_where_it_was_painted() {
+        // Where ClockTime 10.52 at GeographicLatitude -36.77 puts the sun
+        // (scene::sun_direction): mid-morning, south of the equator.
         let expected = [0.3778f32, 0.7416, -0.5543];
+        let bytes = hdr_sky_with_sun(512, 256, expected);
+        let sky = decode_sky_image(&bytes, "sunny.hdr").unwrap();
+        let found = sky.sun_direction().expect("a clear sun");
         let cos = found.iter().zip(expected).map(|(a, b)| a * b).sum::<f32>();
         assert!(cos > 2f32.to_radians().cos(), "{found:?}");
     }

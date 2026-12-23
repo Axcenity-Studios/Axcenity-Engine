@@ -326,8 +326,10 @@ impl VirtualGeometry {
         let on = available(device);
         Self {
             on,
-            culling: (on && super::cluster_culling::available(device))
-                .then(|| ClusterCulling::new(device)),
+            culling: (on
+                && super::cluster_culling::available(device)
+                && super::cluster_culling::chosen())
+            .then(|| ClusterCulling::new(device)),
             ..Self::default()
         }
     }

@@ -81,6 +81,11 @@ pub mod paint;
 #[cfg(test)]
 mod paint_tests;
 mod primitives;
+pub mod profile;
+#[cfg(test)]
+mod profile_finish_tests;
+#[cfg(test)]
+mod profile_tests;
 mod reference;
 mod remesh;
 pub mod rig;
@@ -109,7 +114,7 @@ pub use fracture::{
     voronoi_pieces,
 };
 pub use fracture_graph::{SUPPORT_REACH, fracture_graph};
-pub use generate::{Settings, generate, generate_for, signature, weak_spots};
+pub use generate::{Settings, generate, generate_for, pieces_of_part, signature, weak_spots};
 pub use glb::{
     EmbeddedImage, EmbeddedMaps, GlbMaterial, MaterialMaps, write_glb, write_objects_glb,
 };
@@ -135,10 +140,11 @@ pub use reference::{Reference, SurfacePoint};
 pub use rig::{ArmBone, Armature, Skin};
 pub use sculpt::{MeshFilter, Sculpt, subdivide, voxel_remesh};
 pub use select::{SelectMode, Selection, edge_loop, face_loop};
+pub use shapes::BLOCK_FACES;
 pub use sidecar::sidecar_path;
 pub use solid::{
-    Combined, Solid, combine, combine_parts, combine_parts_with, save_pieces, save_union, solid_of,
-    solid_of_with,
+    Combined, Solid, combine, combine_parts, combine_parts_with, save_model, save_pieces,
+    save_union, solid_of, solid_of_with,
 };
 pub use surface::{SurfacePreset, SurfaceProperties};
 pub use uv::{

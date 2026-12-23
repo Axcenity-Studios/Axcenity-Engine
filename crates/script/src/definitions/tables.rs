@@ -3762,6 +3762,87 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Mechanism,
+        Function {
+            name: "Open",
+            doc: "Scripts only: opens it, unless it's locked or needs power it hasn't got. Returns whether it's opening (true if it already was).",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Mechanism,
+        Function {
+            name: "Close",
+            doc: "Scripts only: closes it, unless it needs power it hasn't got (a locked one can still be closed by a script). Returns whether it's closing.",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Mechanism,
+        Function {
+            name: "Toggle",
+            doc: "Scripts only: opens it if it's closed and closes it if it's open, as a player's prompt does but with no Denied. Returns whether it moved.",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Mechanism,
+        Function {
+            name: "Lock",
+            doc: "Scripts only: turns IsLocked on, so it stays as it is. Fires StateChanged with \"Locked\".",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Mechanism,
+        Function {
+            name: "Unlock",
+            doc: "Scripts only: turns IsLocked off. Fires StateChanged with \"Unlocked\".",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::PlanOpening,
+        Function {
+            name: "Close",
+            doc: "Scripts only: closes the door, even a locked one. Returns true.",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::PlanOpening,
+        Function {
+            name: "Toggle",
+            doc: "Scripts only: opens the door if it's shut and shuts it if it's open; a locked door stays shut. Returns whether it moved. (To open it, set IsOpen or call Toggle: its Open property is how far it stands ajar.)",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::PlanOpening,
+        Function {
+            name: "Lock",
+            doc: "Scripts only: turns IsLocked on, so players can't open it. Fires StateChanged with \"Locked\".",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::PlanOpening,
+        Function {
+            name: "Unlock",
+            doc: "Scripts only: turns IsLocked off. Fires StateChanged with \"Unlocked\".",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
         ClassName::Ability,
         Function {
             name: "CanActivate",
@@ -4946,6 +5027,180 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         Function {
             name: "ToPlan",
             doc: "Where `position` in the world is on the plan (X across, Y deep), whatever its height.",
+            params: &[("position", "Vector3")],
+            returns: "Vector2",
+        },
+    ),
+    (
+        ClassName::SurfacePaint,
+        Function {
+            name: "PaintAt",
+            doc: "Paints `layer` (one of its PaintLayers, or its number: 1 for the first, 0 for the part's own look back) round `position` in the world, `radius` units across from its middle, with `strength` 0 to 1 (1 if left out) and a soft edge. Paint goes round the part's edges but never through to its back. Returns whether anything changed; it's saved in Data.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("layer", "PaintLayer | number"),
+                ("strength", "number?"),
+            ],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::SurfacePaint,
+        Function {
+            name: "Fill",
+            doc: "Covers the whole part with `layer` (a PaintLayer or its number), by `amount` 0 to 1 (1 if left out). Returns whether anything changed.",
+            params: &[("layer", "PaintLayer | number"), ("amount", "number?")],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::SurfacePaint,
+        Function {
+            name: "Clear",
+            doc: "Takes `layer` (a PaintLayer or its number) off everywhere, or all the paint if left out, so the part's own look shows. Returns whether anything changed.",
+            params: &[("layer", "(PaintLayer | number)?")],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::SurfacePaint,
+        Function {
+            name: "GetPaintAt",
+            doc: "How much of `layer` (a PaintLayer or its number; 0 for the part's own look) covers the part at `position` in the world, 0 to 1, on its side nearest that point.",
+            params: &[("position", "Vector3"), ("layer", "PaintLayer | number")],
+            returns: "number",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddRectangle",
+            doc: "Draws a rectangle `size` across (width, depth) round `center` on the sketch, its corners rounded by `cornerRadius` (0 if left out), and returns its SketchProfile. A shape inside another is a hole.",
+            params: &[
+                ("center", "Vector2"),
+                ("size", "Vector2"),
+                ("cornerRadius", "number?"),
+            ],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddCircle",
+            doc: "Draws a circle of `radius` round `center` on the sketch and returns its SketchProfile.",
+            params: &[("center", "Vector2"), ("radius", "number")],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddPolygon",
+            doc: "Draws a regular polygon of `sides` (3 to 64), its corners `radius` from `center`, and returns its SketchProfile.",
+            params: &[
+                ("center", "Vector2"),
+                ("radius", "number"),
+                ("sides", "number"),
+            ],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddSlot",
+            doc: "Draws a slot (a rectangle with round ends) `length` end to end and `width` across, along the sketch's X through `center` (set the profile's Rotation to turn it), and returns its SketchProfile.",
+            params: &[
+                ("center", "Vector2"),
+                ("length", "number"),
+                ("width", "number"),
+            ],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddPath",
+            doc: "Draws a closed path through `corners` (at least three), straight from one to the next and back to the first, and returns its SketchProfile with a SketchPoint for each corner. Set a point's TangentMode to Auto or Free to curve it.",
+            params: &[("corners", "{Vector2}")],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Extrude",
+            doc: "Adds an Extrude that pushes every closed shape of the sketch `distance` units off its plane (below it when negative), and returns it. Set its Direction, Taper, Material and Color as for any Extrude.",
+            params: &[("distance", "number")],
+            returns: "Extrude",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddHole",
+            doc: "Adds a SketchHole at `position` on the sketch, `diameter` wide, drilled `depth` units down into the sketch solids under its plane, and returns it. Set its HoleType to Counterbore or Countersink for a wider head.",
+            params: &[
+                ("position", "Vector2"),
+                ("diameter", "number"),
+                ("depth", "number"),
+            ],
+            returns: "SketchHole",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddMoulding",
+            doc: "Draws one of the built-in moulding profiles as a Path SketchProfile, its points editable, `offset` from the sketch's origin (none if left out), and returns it: HandrailRound, HandrailOgee, Baseboard, Crown, Cornice, Fascia, Gutter, StringCourse or Plinth. Each is drawn as a Sweep carries it: X out from the wall or post it runs along, Y up from the path.",
+            params: &[("name", "string"), ("offset", "Vector2?")],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Sweep",
+            doc: "Adds a Sweep that carries every outermost shape of the sketch along `path` (a Spline), and returns it. The sketch's X is the path's right and its Y is up. Set its Joins, Flip, Material and Color as for any Sweep.",
+            params: &[("path", "Spline")],
+            returns: "Sweep",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Revolve",
+            doc: "Adds a Revolve that turns the sketch's shapes `angle` degrees (360 if left out) round its `axis`, \"X\" or \"Y\" (\"Y\" if left out), through its origin, and returns it.",
+            params: &[("axis", "string?"), ("angle", "number?")],
+            returns: "Revolve",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Loft",
+            doc: "Adds a Loft that makes a solid from this sketch's biggest shape to `to`'s (another Sketch), and returns it.",
+            params: &[("to", "Sketch")],
+            returns: "Loft",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "ToWorld",
+            doc: "Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).",
+            params: &[("point", "Vector2"), ("up", "number?")],
+            returns: "Vector3",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "ToPlane",
+            doc: "Where `position` in the world is on the sketch, however far off its plane.",
             params: &[("position", "Vector3")],
             returns: "Vector2",
         },

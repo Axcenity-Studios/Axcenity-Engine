@@ -42,13 +42,15 @@ use stats::{BotSample, Summary};
 
 const USAGE: &str = "usage: axcenity-bots <project-folder> --join <address:port> [--count <n>] [--seconds <s>] \
                      [--threads <n>] [--stagger <ms>] [--password <text>] [--no-scripts] [--idle] [--roam <units>] \
-                     [--report <s>] [--report-file <path>] [--user-id <first>] [--churn <s>] [--flood tokenless|silent|junk|spam|deep] [--cheat speed|noclip|fly|seat|teleport|forge|rejoin] [--relay <address:port>] [--no-punch] [--key-folder <folder>]\n\
+                     [--report <s>] [--report-file <path>] [--user-id <first>] [--churn <s>] [--flood tokenless|silent|junk|spam|deep] [--cheat speed|noclip|fly|seat|teleport|forge|rejoin] [--relay <address:port>] [--no-punch] [--key-folder <folder>] [--fps <n>] [--click <s>]\n\
                      --join takes an address, a join link, or a join code with --relay; --no-punch always goes through the relay; \
-                     --key-folder keeps the bots' player key there, so another run proves the same UserIds\n\
+                     --key-folder keeps the bots' player key there, so another run proves the same UserIds; \
+                     --fps runs each bot's frames that many times a second (60), as a faster screen does; \
+                     --click presses the left mouse button every <s> seconds, swinging a Tool in hand\n\
                      example: cargo run -p axcenity-server --bin axcenity-bots -- crates/samples/projects/character --join 127.0.0.1:47800 --count 16";
 
-/// Each frame is this long.
-const FRAME: Duration = Duration::from_micros(16_667);
+/// Frames a second, unless `--fps` says.
+const FPS: f64 = 60.0;
 
 #[derive(Debug, PartialEq)]
 struct Arguments {
@@ -75,6 +77,10 @@ struct Arguments {
     punch: bool,
     /// Where the bots keep their player key (`--key-folder`).
     key_folder: Option<PathBuf>,
+    /// Each bot's frames a second (`--fps`), as a player's screen draws.
+    fps: f64,
+    /// Press the left mouse button this often, in seconds (`--click`).
+    click: Option<f64>,
 }
 
 impl Default for Arguments {
@@ -99,6 +105,8 @@ impl Default for Arguments {
             relay: None,
             punch: true,
             key_folder: None,
+            fps: FPS,
+            click: None,
         }
     }
 }
@@ -180,6 +188,20 @@ impl Arguments {
                         "the folder the bots' player key is kept in",
                     )?));
                 }
+                "--fps" => {
+                    let fps: f64 = number(&value("--fps", "a number")?, "--fps", "a number")?;
+                    if !(1.0..=1000.0).contains(&fps) {
+                        bail!("--fps takes 1 to 1000\n\n{USAGE}");
+                    }
+                    parsed.fps = fps;
+                }
+                "--click" => {
+                    let seconds: f64 = number(&value("--click", "seconds")?, "--click", "seconds")?;
+                    if !(seconds >= 0.05 && seconds.is_finite()) {
+                        bail!("--click takes at least 0.05 seconds\n\n{USAGE}");
+                    }
+                    parsed.click = Some(seconds);
+                }
                 "--cheat" => {
                     parsed.cheat = Some(Cheat::parse(&value("--cheat", "a kind")?)?);
                 }
@@ -255,6 +277,7 @@ fn main() -> Result<()> {
         punch: arguments.punch,
         key_folder: arguments.key_folder.clone(),
         content,
+        click_every: arguments.click,
     };
     // A flood's connections only need the game's name and version.
     let flood = match arguments.flood {
@@ -276,6 +299,7 @@ fn main() -> Result<()> {
         None => None,
     };
     let plan = Plan {
+        frame: Duration::from_secs_f64(1.0 / arguments.fps),
         stagger: arguments.stagger,
         report: Duration::from_secs_f64(arguments.report),
         churn: arguments.churn.map(Duration::from_secs_f64),
@@ -408,6 +432,8 @@ fn main() -> Result<()> {
 /// How each thread runs its share.
 #[derive(Clone)]
 struct Plan {
+    /// Each frame is this long (`--fps`).
+    frame: Duration,
     /// Between one bot's start and the next's.
     stagger: Duration,
     /// How often each bot's sample goes out.
@@ -569,7 +595,7 @@ fn run_thread(
         {
             break;
         }
-        if let Some(rest) = FRAME.checked_sub(frame_started.elapsed()) {
+        if let Some(rest) = plan.frame.checked_sub(frame_started.elapsed()) {
             std::thread::sleep(rest);
         }
     }
@@ -579,7 +605,7 @@ fn run_thread(
     }
     // Let the leaving packets go out.
     for slot in &mut slots {
-        slot.device.frame(FRAME.as_secs_f64());
+        slot.device.frame(plan.frame.as_secs_f64());
     }
 }
 
@@ -633,6 +659,16 @@ mod tests {
         assert!(parse(&["castle", "--cheat", "aimbot"]).is_err());
         let err = parse(&["castle", "--churn", "0.5"]).unwrap_err();
         assert!(err.to_string().contains("at least 1 second"), "{err}");
+    }
+
+    #[test]
+    fn fps_and_click_take_numbers_in_range() {
+        let parsed = parse(&["arena", "--fps", "240", "--click", "0.5"]).unwrap();
+        assert_eq!((parsed.fps, parsed.click), (240.0, Some(0.5)));
+        assert_eq!(parse(&["arena"]).unwrap().fps, 60.0);
+        assert!(parse(&["arena", "--fps", "0"]).is_err());
+        assert!(parse(&["arena", "--click", "0"]).is_err());
+        assert!(parse(&["arena", "--click", "soon"]).is_err());
     }
 
     #[test]

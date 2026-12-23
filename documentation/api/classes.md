@@ -75,6 +75,7 @@ Instance classes: everything that can be in the tree.
 | [Season](classes/Season.md) | Inside Lighting: the time of year. |
 | [Climate](classes/Climate.md) | Inside Lighting: the climate. |
 | [ClimateSeason](classes/ClimateSeason.md) | Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. |
+| [Weathering](classes/Weathering.md) | Ages what it's in: moss and damp near the ground and on what faces up, rust on metal, peeling paint and grime streaked down walls. |
 | [OutlineEffect](classes/OutlineEffect.md) | Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. |
 | [ColorCorrectionEffect](classes/ColorCorrectionEffect.md) | Inside Lighting: changes the colors of the finished picture, after tone mapping. |
 | [DepthOfFieldEffect](classes/DepthOfFieldEffect.md) | Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius units away, blurring toward the camera by NearIntensity and away from it by FarIntensity. |
@@ -105,6 +106,8 @@ Instance classes: everything that can be in the tree.
 | [ProjectedDecal](classes/ProjectedDecal.md) | A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. |
 | [Terrain](classes/Terrain.md) | A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. |
 | [TerrainLayer](classes/TerrainLayer.md) | Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope. |
+| [SurfacePaint](classes/SurfacePaint.md) | Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. |
+| [PaintLayer](classes/PaintLayer.md) | Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). |
 | [ThirdPersonController](classes/ThirdPersonController.md) | Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. |
 | [FirstPersonController](classes/FirstPersonController.md) | Moves the character model it is parented to just like a ThirdPersonController, with the camera at the character's eyes during Play, looking where the player looks. |
 | [NavigationAgent](classes/NavigationAgent.md) | Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. |
@@ -119,6 +122,7 @@ Instance classes: everything that can be in the tree.
 | [Health](classes/Health.md) | How much a Model can take: Health out of MaxHealth, put in any Model. |
 | [InteractPrompt](classes/InteractPrompt.md) | A prompt to do something, under a part or an Attachment. |
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
+| [Mechanism](classes/Mechanism.md) | Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
 | [Inventory](classes/Inventory.md) | The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. |
 | [ItemContainer](classes/ItemContainer.md) | Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. |
@@ -139,6 +143,7 @@ Instance classes: everything that can be in the tree.
 | [SpringConstraint](classes/SpringConstraint.md) | Pulls or pushes its attachments toward FreeLength apart with Stiffness, slowed by Damping, never shorter than MinLength or longer than MaxLength. |
 | [RopeConstraint](classes/RopeConstraint.md) | Keeps its attachments at most Length apart; closer, it's slack. |
 | [RodConstraint](classes/RodConstraint.md) | Keeps its attachments exactly Length apart, letting them turn freely. |
+| [GearConstraint](classes/GearConstraint.md) | Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). |
 | [LinearVelocity](classes/LinearVelocity.md) | Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. |
 | [AngularVelocity](classes/AngularVelocity.md) | Keeps Attachment0's part spinning at AngularVelocity (radians a second), turning it with at most MaxTorque. |
 | [VectorForce](classes/VectorForce.md) | Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. |
@@ -166,3 +171,13 @@ Instance classes: everything that can be in the tree.
 | [PlanRoom](classes/PlanRoom.md) | Inside a FloorPlan: a room, the smallest space the walls close round Point. |
 | [PlanStair](classes/PlanStair.md) | Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. |
 | [PlanRoof](classes/PlanRoof.md) | Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. |
+| [PlanRailing](classes/PlanRailing.md) | Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). |
+| [PlanRamp](classes/PlanRamp.md) | Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. |
+| [Sketch](classes/Sketch.md) | A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. |
+| [SketchProfile](classes/SketchProfile.md) | Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. |
+| [SketchPoint](classes/SketchPoint.md) | Inside a Path SketchProfile: one corner of the path, in order. |
+| [Extrude](classes/Extrude.md) | Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. |
+| [SketchHole](classes/SketchHole.md) | Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. |
+| [Sweep](classes/Sweep.md) | Inside a Sketch: a solid made by carrying the sketch's shapes along the Spline in Path, as a handrail, moulding, gutter or trim, its corners mitred or rounded. |
+| [Revolve](classes/Revolve.md) | Inside a Sketch: a solid made by turning the sketch's outermost shapes Angle degrees round its X or Y axis (through its origin): a column, a baluster, a vase. |
+| [Loft](classes/Loft.md) | Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. |

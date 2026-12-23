@@ -15,6 +15,10 @@ use axcenity_procedural::floor_plan::{
 };
 use axcenity_render::glam::Vec2;
 
+/// Units a new floor plan's floors stand above the ground it's put on: a
+/// floor level with the ground would flicker with it.
+pub(crate) const GROUND_LIFT: f32 = 0.25;
+
 impl EditorApp {
     /// The FloorPlan the selection edits, outside Play.
     pub(super) fn floor_plan_editing(&self) -> Option<InstanceId> {
@@ -24,13 +28,88 @@ impl EditorApp {
         crate::viewport::floor_plan::editing(&self.world, self.selected)
     }
 
-    /// Insert > Floor Plan: an empty plan on what the view looks at,
-    /// selected, with the Wall tool picked so the first click starts a wall.
+    /// The ribbon's Architecture group: Floor Plan, the plan tools and
+    /// Roof, so building doesn't need the Insert menu. A tool picked with
+    /// no plan being edited inserts one first.
+    pub(in crate::app) fn architecture_ribbon(
+        &mut self,
+        ui: &mut egui::Ui,
+        hue: crate::theme::Hue,
+    ) {
+        use crate::ribbon::{self, RibbonButton};
+        let can = self.project.is_some() && !self.playing();
+        let why = if self.playing() {
+            "Press Stop to edit."
+        } else {
+            "Open a project first."
+        };
+        let editing = self.floor_plan_editing();
+        ribbon::group_tinted(ui, "Architecture", Some(hue), |ui| {
+            let plan =
+                RibbonButton::new(icons::BLUEPRINT, "Floor Plan").selected(editing.is_some());
+            if ui
+                .add_enabled(can, plan)
+                .tip("Insert a floor plan where the view looks, and draw its walls, rooms, doors, windows, stairs, railings and roofs. Select a plan or anything in it to edit it.")
+                .on_disabled_hover_text(why)
+                .clicked()
+            {
+                self.insert_floor_plan();
+            }
+            for tool in [
+                PlanTool::Wall,
+                PlanTool::Room,
+                PlanTool::Door,
+                PlanTool::Window,
+                PlanTool::Stairs,
+                PlanTool::Ramp,
+                PlanTool::Railing,
+            ] {
+                let button = RibbonButton::new(tool.icon(), tool.label())
+                    .selected(editing.is_some() && self.viewport.plan.tool == tool);
+                if ui
+                    .add_enabled(can, button)
+                    .tip(format!(
+                        "{} With no floor plan selected, a new one is inserted first.",
+                        tool.hint()
+                    ))
+                    .on_disabled_hover_text(why)
+                    .clicked()
+                {
+                    self.pick_plan_tool(tool);
+                }
+            }
+            let roof = RibbonButton::new(icons::HOUSE_LINE, "Roof");
+            if ui
+                .add_enabled(can && editing.is_some(), roof)
+                .tip("Add a gable roof over the floor plan's walls. Change its shape and pitch in the Floor Plan panel.")
+                .on_disabled_hover_text(if can { "Select a floor plan, or anything in one, first." } else { why })
+                .clicked()
+                && let Some(plan) = editing
+            {
+                self.add_plan_roof(plan);
+            }
+        });
+    }
+
+    /// Picks a Floor Plan tool from the ribbon, inserting a plan first if
+    /// none is being edited.
+    pub(super) fn pick_plan_tool(&mut self, tool: PlanTool) {
+        if self.floor_plan_editing().is_none() {
+            self.insert_floor_plan();
+        }
+        self.viewport.plan.stop();
+        self.viewport.plan.tool = tool;
+    }
+
+    /// Insert > Floor Plan: an empty plan on what the view looks at, its
+    /// floors lifted a step off the ground ([`GROUND_LIFT`]) so the ground
+    /// doesn't flicker through them, selected, with the Wall tool picked so
+    /// the first click starts a wall.
     pub(super) fn insert_floor_plan(&mut self) {
         let spot = self.viewport.spawn_spot(&self.world);
         let at = Vector3::new(
             tidy(self.snap.units(spot.point.x)),
-            tidy(spot.point.y),
+            tidy(spot.point.y + GROUND_LIFT),
             tidy(self.snap.units(spot.point.z)),
         );
         self.insert_named(
@@ -80,6 +159,83 @@ impl EditorApp {
                 offset,
             } => self.add_plan_opening(plan, wall, kind, offset),
             PlanAction::AddStair { plan, start, end } => self.add_plan_stair(plan, start, end),
+            PlanAction::AddRamp { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Ramp");
+                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                let ramp = self.new_plan_item(
+                    ClassName::PlanRamp,
+                    &name,
+                    vec![("Start", point(start)), ("End", point(end))],
+                );
+                self.place_in_plan(plan, vec![ramp], format!("Add {name}"));
+                self.select_from_viewport(Some(ramp));
+            }
+            PlanAction::AddRailing { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Railing");
+                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                let railing = self.new_plan_item(
+                    ClassName::PlanRailing,
+                    &name,
+                    vec![("Start", point(start)), ("End", point(end))],
+                );
+                self.place_in_plan(plan, vec![railing], format!("Add {name}"));
+                self.select_from_viewport(Some(railing));
+            }
+            PlanAction::SetStairPoints(moves) => {
+                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
+                for ((stair, start), at) in moves {
+                    let name = if start { "Start" } else { "End" };
+                    let value = Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                    match edits.iter_mut().find(|(id, _)| *id == stair) {
+                        Some((_, list)) => list.push(Edit::Property(name, value)),
+                        None => edits.push((stair, vec![Edit::Property(name, value)])),
+                    }
+                }
+                let all = |class| {
+                    edits
+                        .iter()
+                        .all(|(id, _)| self.world.get(*id).map(|i| i.class()) == Some(class))
+                };
+                let label = if all(ClassName::PlanRailing) {
+                    "Move Railing Point"
+                } else if all(ClassName::PlanRamp) {
+                    "Move Ramp Point"
+                } else {
+                    "Move Stairs Point"
+                };
+                self.change_many(Field::Property("Start"), label.to_owned(), edits);
+                self.generate_frame();
+            }
+            PlanAction::SetStairRise { stair, rise } => {
+                let name = self.world.get(stair).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    stair,
+                    Field::Property("Rise"),
+                    format!("Set Rise of {name}"),
+                    vec![Edit::Property("Rise", Value::Number(f64::from(tidy(rise))))],
+                );
+                self.generate_frame();
+            }
+            PlanAction::SetNumbers { label, values } => {
+                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
+                for (id, name, value) in values {
+                    let edit = Edit::Property(name, Value::Number(f64::from(tidy(value))));
+                    match edits.iter_mut().find(|(each, _)| *each == id) {
+                        Some((_, list)) => list.push(edit),
+                        None => edits.push((id, vec![edit])),
+                    }
+                }
+                let first =
+                    edits
+                        .first()
+                        .and_then(|(_, list)| list.first())
+                        .map_or("Height", |edit| match edit {
+                            Edit::Property(name, _) => name,
+                            _ => "Height",
+                        });
+                self.change_many(Field::Property(first), label.to_owned(), edits);
+                self.generate_frame();
+            }
             PlanAction::MoveOpening { opening, offset } => {
                 let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
                 self.change(
@@ -90,6 +246,28 @@ impl EditorApp {
                         "Offset",
                         Value::Number(f64::from(tidy(offset))),
                     )],
+                );
+                self.generate_frame();
+            }
+            PlanAction::ResizeOpening {
+                opening,
+                offset,
+                width,
+                sill,
+                height,
+            } => {
+                let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
+                let number = |value: f32| Value::Number(f64::from(tidy(value)));
+                self.change(
+                    opening,
+                    Field::Property("Width"),
+                    format!("Resize {name}"),
+                    vec![
+                        Edit::Property("Offset", number(offset)),
+                        Edit::Property("Width", number(width)),
+                        Edit::Property("Sill", number(sill)),
+                        Edit::Property("Height", number(height)),
+                    ],
                 );
                 self.generate_frame();
             }
@@ -274,6 +452,13 @@ impl EditorApp {
                         },
                     ),
                 ),
+                (
+                    "Railing",
+                    enum_value(
+                        "PlanStairRailing",
+                        if input.stair_railings { "Both" } else { "None" },
+                    ),
+                ),
             ],
         );
         self.place_in_plan(plan, vec![stair], format!("Add {name}"));
@@ -289,6 +474,62 @@ impl EditorApp {
         let name = tree::unique_name(&self.world, plan, "Roof");
         let roof = self.new_plan_item(ClassName::PlanRoof, &name, Vec::new());
         self.place_in_plan(plan, vec![roof], format!("Add {name}"));
+        self.select_from_viewport(Some(roof));
+    }
+
+    /// A new roof of their own over `rooms` (a wing's): a PlanRoof in
+    /// `plan` that each room's `Roof` names, so the main roof leaves them
+    /// out and this one stands on their walls, as one step. Selects it.
+    pub(super) fn give_rooms_a_roof(
+        &mut self,
+        plan: InstanceId,
+        rooms: &[axcenity_procedural::floor_plan::Room],
+    ) {
+        if self.playing() || rooms.is_empty() {
+            return;
+        }
+        let name = tree::unique_name(&self.world, plan, "Roof");
+        let roof = self.new_plan_item(ClassName::PlanRoof, &name, Vec::new());
+        let index = self.world.get(plan).map_or(0, |p| p.children().len());
+        let place = Place {
+            parent: plan,
+            index,
+        };
+        if history::put(&mut self.world, roof, Some(place)).is_err() {
+            let _ = self.world.destroy(roof);
+            return;
+        }
+        let moves = vec![Move {
+            id: roof,
+            before: None,
+            after: Some(place),
+        }];
+        let mut properties = Vec::new();
+        for room in rooms {
+            let before = history::snapshot(&self.world, room.id);
+            let _ = self
+                .world
+                .set_property(room.id, "Roof", Value::Instance(Some(roof)));
+            properties.extend(super::texture_set::property_changes(
+                room.id,
+                before,
+                history::snapshot(&self.world, room.id),
+            ));
+        }
+        let who = match rooms {
+            [room] => self
+                .world
+                .get(room.id)
+                .map_or(String::new(), |i| i.name().to_owned()),
+            _ => format!("{} Rooms", rooms.len()),
+        };
+        self.history.record_tree_and_properties(
+            &mut self.world,
+            format!("Add {name} Over {who}"),
+            moves,
+            properties,
+        );
+        self.generate_frame();
         self.select_from_viewport(Some(roof));
     }
 
@@ -482,7 +723,24 @@ impl EditorApp {
                 }
             }
         }
+        // So do the pieces of what can break (a breakable plan's glass,
+        // doors and railings), cut in memory.
+        let pieces = super::bake_breakable::pieces_in_memory(&self.world, plan);
         let before = self.world.clone();
+        if !pieces.is_empty() {
+            let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+                self.output
+                    .warning("Open or save a project first: the breakable pieces are saved in it.");
+                return;
+            };
+            if let Err(problem) =
+                super::bake_breakable::save_pieces(&mut self.world, &self.assets, &folder, &pieces)
+            {
+                self.output.warning(problem);
+                return;
+            }
+        }
+        super::bake_breakable::own_groups(&mut self.world, plan);
         if let Some(file) = &trims_file {
             for (i, (id, _)) in trims.iter().enumerate() {
                 let mesh = Value::String(format!("{file}#Piece{}", i + 1));
@@ -540,13 +798,48 @@ impl EditorApp {
         model
     }
 
-    /// The Floor Plan panel: the tools, the grid and a view from above, at
-    /// the top of the viewport while a plan is edited.
+    /// The Floor Plan panel: the tools, the grid and a view from above,
+    /// over the viewport while a plan is edited, unless it's docked as a
+    /// tab ([`Pane::FloorPlan`]). Drag it by its title to move it.
     pub(super) fn floor_plan_panel(&mut self, ctx: &egui::Context, viewport: egui::Rect) {
+        if self.layout.is_open(Pane::FloorPlan) {
+            return;
+        }
         let Some(plan) = self.floor_plan_editing() else {
             return;
         };
         let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
+        egui::Area::new(egui::Id::new("floor plan panel"))
+            .pivot(egui::Align2::CENTER_TOP)
+            .default_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
+            .constrain_to(below_bar)
+            .movable(true)
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style())
+                    .corner_radius(0)
+                    .inner_margin(egui::Margin::same(8))
+                    .show(ui, |ui| self.floor_plan_controls(ui, plan, false));
+            });
+    }
+
+    /// The Floor Plan tab: the panel's tools for the plan being edited.
+    pub(super) fn floor_plan_pane(&mut self, ui: &mut egui::Ui) {
+        match self.floor_plan_editing() {
+            Some(plan) => {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    self.floor_plan_controls(ui, plan, true);
+                });
+            }
+            None => {
+                ui.label("Select a floor plan, or anything in one, to draw on it here.");
+            }
+        }
+    }
+
+    /// The Floor Plan panel's rows for `plan`, in the panel over the
+    /// viewport or in its tab (`docked`).
+    fn floor_plan_controls(&mut self, ui: &mut egui::Ui, plan: InstanceId, docked: bool) {
         // The selected openings, which the presets and Flip change.
         let chosen: Vec<Opening> = Plan::of(&self.world, plan)
             .map(|read| {
@@ -573,201 +866,209 @@ impl EditorApp {
         let mut finish = None;
         let mut roof_click = false;
         let mut roof_shape = None;
+        let mut own_roof = false;
         let mut change = None;
         let input = &mut self.viewport.plan;
         let mut top_view = false;
         let mut level_above = false;
-        egui::Area::new(egui::Id::new("floor plan panel"))
-            .pivot(egui::Align2::CENTER_TOP)
-            .fixed_pos(egui::pos2(below_bar.center().x, below_bar.min.y + 10.0))
-            .constrain_to(below_bar)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .corner_radius(0)
-                    .inner_margin(egui::Margin::same(8))
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(theme::with_icon(icons::BLUEPRINT, "Floor Plan"));
-                            ui.separator();
-                            for tool in PlanTool::ALL {
-                                let icon = match tool {
-                                    PlanTool::Select => icons::CURSOR,
-                                    PlanTool::Wall => icons::LINE_SEGMENTS,
-                                    PlanTool::Room => icons::SQUARE,
-                                    PlanTool::Door => icons::DOOR,
-                                    PlanTool::Window => icons::FRAME_CORNERS,
-                                    PlanTool::Opening => icons::DOOR_OPEN,
-                                    PlanTool::Stairs => icons::LADDER,
-                                };
-                                if ui
-                                    .selectable_label(
-                                        input.tool == tool,
-                                        theme::with_icon(icon, tool.label()),
-                                    )
-                                    .tip(tool.hint())
-                                    .clicked()
-                                {
-                                    input.stop();
-                                    input.tool = tool;
-                                }
-                            }
-                            ui.separator();
-                            ui.label("Grid");
-                            ui.add(
-                                egui::DragValue::new(&mut input.grid)
-                                    .range(0.0..=64.0)
-                                    .speed(0.05)
-                                    .max_decimals(2),
-                            )
-                            .tip("Units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
-                            if ui
-                                .button(theme::with_icon(icons::ARROW_LINE_DOWN, "Top"))
-                                .tip("Look straight down at the plan.")
-                                .clicked()
-                            {
-                                top_view = true;
-                            }
-                            if ui
-                                .button(theme::with_icon(icons::STACK, "Add Level Above"))
-                                .tip("A new floor plan on top of this one, with the same walls, rooms and windows to change. Stairs here cut a stairwell in its floors.")
-                                .clicked()
-                            {
-                                level_above = true;
-                            }
-                            let (label, tip) = if roof.is_some() {
-                                ("Roof", "Select this plan's roof, to change its shape.")
-                            } else {
-                                ("Add Roof", "A roof over the outside of this plan's walls, whatever their shape. Pick flat, shed, gable or hip once it's selected.")
-                            };
-                            if ui
-                                .button(theme::with_icon(icons::HOUSE_LINE, label))
-                                .tip(tip)
-                                .clicked()
-                            {
-                                roof_click = true;
-                            }
-                        });
-                        if input.tool == PlanTool::Stairs {
-                            ui.horizontal_wrapped(|ui| {
-                                for shape in StairShape::ALL {
-                                    let label = match shape {
-                                        StairShape::Straight => "Straight",
-                                        StairShape::L => "L (quarter turn)",
-                                        StairShape::U => "U (half turn)",
-                                        StairShape::Spiral => "Spiral",
-                                    };
-                                    if ui
-                                        .selectable_label(input.stair_shape == shape, label)
-                                        .clicked()
-                                    {
-                                        input.stair_shape = shape;
-                                    }
-                                }
-                                ui.separator();
-                                for (left, label) in [(true, "Turn Left"), (false, "Turn Right")] {
-                                    if ui
-                                        .selectable_label(input.stair_turn_left == left, label)
-                                        .tip("Which way L and U stairs turn, and a spiral winds, going up.")
-                                        .clicked()
-                                    {
-                                        input.stair_turn_left = left;
-                                    }
-                                }
-                            });
-                        } else if let Some(kind) = input.tool.opening() {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("Make");
-                                for (index, preset) in Preset::of_kind(kind) {
-                                    let on = std::ptr::eq(input.preset(kind), preset);
-                                    if ui.selectable_label(on, preset.name).clicked() {
-                                        input.pick_preset(kind, index);
-                                    }
-                                }
-                            });
-                        } else if input.tool == PlanTool::Select
-                            && roof_selected
-                            && let Some(roof) = &roof
-                        {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("Roof");
-                                for shape in RoofShape::ALL {
-                                    let tip = match shape {
-                                        RoofShape::Flat => "One slab over the walls.",
-                                        RoofShape::Shed => "One slope, rising from the longest wall.",
-                                        RoofShape::Gable => "Slopes meeting at a ridge, with the short ends walled up.",
-                                        RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
-                                    };
-                                    if ui
-                                        .selectable_label(roof.shape == shape, shape.name())
-                                        .tip(tip)
-                                        .clicked()
-                                    {
-                                        roof_shape = Some(shape);
-                                    }
-                                }
-                            });
-                        } else if input.tool == PlanTool::Select && !rooms.is_empty() {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("Room");
-                                let all = |on: fn(&axcenity_procedural::floor_plan::Room) -> bool| {
-                                    rooms.iter().all(on)
-                                };
-                                for (key, label, tip, on) in [
-                                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own colour.", all(|r| r.paint.is_some())),
-                                    ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
-                                    ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
-                                    ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),
-                                ] {
-                                    if ui.selectable_label(on, label).tip(tip).clicked() {
-                                        finish = Some((key, !on));
-                                    }
-                                }
-                            });
-                        } else if input.tool == PlanTool::Select
-                            && let Some(first) = chosen.first()
-                        {
-                            ui.horizontal_wrapped(|ui| {
-                                for (index, preset) in Preset::of_kind(first.kind) {
-                                    let on = chosen
-                                        .iter()
-                                        .filter(|o| o.kind == first.kind)
-                                        .all(|o| preset.matches(o));
-                                    if ui
-                                        .selectable_label(on, preset.name)
-                                        .tip("Build the selected openings this way.")
-                                        .clicked()
-                                    {
-                                        change = Some(OpeningChange::Preset(index));
-                                    }
-                                }
-                                ui.separator();
-                                if ui
-                                    .button(theme::with_icon(icons::ARROWS_DOWN_UP, "Flip"))
-                                    .tip("Swap inside and outside: which way a door opens, which side a window's ledge is on.")
-                                    .clicked()
-                                {
-                                    change = Some(OpeningChange::Flip);
-                                }
-                                if first.kind == OpeningKind::Door
-                                    && ui
-                                        .button(theme::with_icon(icons::ARROWS_LEFT_RIGHT, "Swap Hinge"))
-                                        .tip("Hang a single door leaf on its other side.")
-                                        .clicked()
-                                {
-                                    change = Some(OpeningChange::SwapHinge);
-                                }
-                            });
-                        }
-                        ui.label(
-                            egui::RichText::new(input.tool.hint())
-                                .small()
-                                .color(theme::palette(ui.ctx()).text_weak),
-                        );
-                    });
+        let mut dock = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(theme::with_icon(icons::BLUEPRINT, "Floor Plan"));
+            // Over the view it can be docked; as a tab it closes from its
+            // tab, which puts it back over the view.
+            if !docked
+                && ui
+                    .small_button(icons::SIDEBAR_SIMPLE)
+                    .tip("Dock these tools as a tab beside Properties, to move like any panel. Drag this panel by its edge to move it over the view.")
+                    .clicked()
+            {
+                dock = true;
+            }
+            ui.separator();
+            for tool in PlanTool::ALL {
+                let icon = tool.icon();
+                if ui
+                    .selectable_label(
+                        input.tool == tool,
+                        theme::with_icon(icon, tool.label()),
+                    )
+                    .tip(tool.hint())
+                    .clicked()
+                {
+                    input.stop();
+                    input.tool = tool;
+                }
+            }
+            ui.separator();
+            ui.label("Grid");
+            ui.add(
+                egui::DragValue::new(&mut input.grid)
+                    .range(0.0..=64.0)
+                    .speed(0.05)
+                    .max_decimals(2),
+            )
+            .tip("Units corners snap to; 0 for none. Shift while drawing snaps only to corners.");
+            if ui
+                .button(theme::with_icon(icons::ARROW_LINE_DOWN, "Top"))
+                .tip("Look straight down at the plan.")
+                .clicked()
+            {
+                top_view = true;
+            }
+            if ui
+                .button(theme::with_icon(icons::STACK, "Add Level Above"))
+                .tip("A new floor plan on top of this one, with the same walls, rooms and windows to change. Stairs here cut a stairwell in its floors.")
+                .clicked()
+            {
+                level_above = true;
+            }
+            let (label, tip) = if roof.is_some() {
+                ("Roof", "Select this plan's roof, to change its shape.")
+            } else {
+                ("Add Roof", "A roof over the outside of this plan's walls, whatever their shape. Pick flat, shed, gable or hip once it's selected.")
+            };
+            if ui
+                .button(theme::with_icon(icons::HOUSE_LINE, label))
+                .tip(tip)
+                .clicked()
+            {
+                roof_click = true;
+            }
+        });
+        if input.tool == PlanTool::Stairs {
+            ui.horizontal_wrapped(|ui| {
+                for shape in StairShape::ALL {
+                    let label = match shape {
+                        StairShape::Straight => "Straight",
+                        StairShape::L => "L (quarter turn)",
+                        StairShape::U => "U (half turn)",
+                        StairShape::Spiral => "Spiral",
+                    };
+                    if ui
+                        .selectable_label(input.stair_shape == shape, label)
+                        .clicked()
+                    {
+                        input.stair_shape = shape;
+                    }
+                }
+                ui.separator();
+                for (left, label) in [(true, "Turn Left"), (false, "Turn Right")] {
+                    if ui
+                        .selectable_label(input.stair_turn_left == left, label)
+                        .tip("Which way L and U stairs turn, and a spiral winds, going up.")
+                        .clicked()
+                    {
+                        input.stair_turn_left = left;
+                    }
+                }
+                ui.separator();
+                ui.checkbox(&mut input.stair_railings, "Railings")
+                    .tip("New stairs get a railing on both sides: a handrail, balusters and posts. Change a PlanStair's Railing in Properties.");
             });
+        } else if let Some(kind) = input.tool.opening() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Make");
+                for (index, preset) in Preset::of_kind(kind) {
+                    let on = std::ptr::eq(input.preset(kind), preset);
+                    if ui.selectable_label(on, preset.name).clicked() {
+                        input.pick_preset(kind, index);
+                    }
+                }
+            });
+        } else if input.tool == PlanTool::Select
+            && roof_selected
+            && let Some(roof) = &roof
+        {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Roof");
+                for shape in RoofShape::ALL {
+                    let tip = match shape {
+                        RoofShape::Flat => "One slab over the walls.",
+                        RoofShape::Shed => "One slope, rising from the longest wall.",
+                        RoofShape::Gable => {
+                            "Slopes meeting at a ridge, with the short ends walled up."
+                        }
+                        RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
+                    };
+                    if ui
+                        .selectable_label(roof.shape == shape, shape.name())
+                        .tip(tip)
+                        .clicked()
+                    {
+                        roof_shape = Some(shape);
+                    }
+                }
+            });
+        } else if input.tool == PlanTool::Select && !rooms.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Room");
+                let all = |on: fn(&axcenity_procedural::floor_plan::Room) -> bool| {
+                    rooms.iter().all(on)
+                };
+                for (key, label, tip, on) in [
+                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own colour.", all(|r| r.paint.is_some())),
+                    ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
+                    ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
+                    ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),
+                ] {
+                    if ui.selectable_label(on, label).tip(tip).clicked() {
+                        finish = Some((key, !on));
+                    }
+                }
+                ui.separator();
+                if ui
+                    .button(theme::with_icon(icons::HOUSE_LINE, "Own Roof"))
+                    .tip("A roof of their own over the selected rooms, such as a lower wing's: it stands on their walls (lower those walls' Height for a lower roof), and the main roof leaves them out.")
+                    .clicked()
+                {
+                    own_roof = true;
+                }
+            });
+        } else if input.tool == PlanTool::Select
+            && let Some(first) = chosen.first()
+        {
+            ui.horizontal_wrapped(|ui| {
+                for (index, preset) in Preset::of_kind(first.kind) {
+                    let on = chosen
+                        .iter()
+                        .filter(|o| o.kind == first.kind)
+                        .all(|o| preset.matches(o));
+                    if ui
+                        .selectable_label(on, preset.name)
+                        .tip("Build the selected openings this way.")
+                        .clicked()
+                    {
+                        change = Some(OpeningChange::Preset(index));
+                    }
+                }
+                ui.separator();
+                if ui
+                    .button(theme::with_icon(icons::ARROWS_DOWN_UP, "Flip"))
+                    .tip("Swap inside and outside: which way a door opens, which side a window's ledge is on.")
+                    .clicked()
+                {
+                    change = Some(OpeningChange::Flip);
+                }
+                if first.kind == OpeningKind::Door
+                    && ui
+                        .button(theme::with_icon(icons::ARROWS_LEFT_RIGHT, "Swap Hinge"))
+                        .tip("Hang a single door leaf on its other side.")
+                        .clicked()
+                {
+                    change = Some(OpeningChange::SwapHinge);
+                }
+            });
+        }
+        ui.label(
+            egui::RichText::new(input.tool.hint())
+                .small()
+                .color(theme::palette(ui.ctx()).text_weak),
+        );
         if top_view {
             self.look_down_at_plan(plan);
+        }
+        if dock {
+            self.layout.open(Pane::FloorPlan);
         }
         if let Some(change) = change {
             self.change_openings(&chosen, change);
@@ -789,6 +1090,9 @@ impl EditorApp {
         }
         if let Some((key, on)) = finish {
             self.switch_rooms(&rooms, key, on);
+        }
+        if own_roof {
+            self.give_rooms_a_roof(plan, &rooms);
         }
         if let (Some(shape), Some(roof)) = (roof_shape, &roof) {
             self.change_roof_shape(roof.id, shape);

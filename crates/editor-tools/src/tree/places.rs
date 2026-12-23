@@ -99,6 +99,7 @@ const WORLD: &[Insertable] = &[
     Insertable::Tree,
     Insertable::Checkpoint,
     Insertable::Camera,
+    Insertable::Gear,
     Insertable::ScreenGui,
 ];
 
@@ -111,6 +112,7 @@ const WORKSPACE_ONLY: &[Insertable] = &[
     Insertable::Spline,
     Insertable::BuildingGenerator,
     Insertable::FloorPlan,
+    Insertable::Sketch,
     // A new character's controller or agent: each makes its own Model.
     Insertable::ThirdPersonController,
     Insertable::FirstPersonController,
@@ -134,6 +136,7 @@ const MODEL: &[Insertable] = &[
     Insertable::Animation,
     Insertable::ParticleEmitter,
     Insertable::SplineFollower,
+    Insertable::Mechanism,
 ];
 
 /// What goes on a part: points, lights, effects, sounds, animation and
@@ -142,12 +145,14 @@ const PART: &[Insertable] = &[
     Insertable::Attachment,
     Insertable::ParticleEmitter,
     Insertable::Decal,
+    Insertable::SurfacePaint,
     Insertable::Fracture,
     Insertable::Sound,
     Insertable::Animator,
     Insertable::Animation,
     Insertable::ProximityPrompt,
     Insertable::ClickDetector,
+    Insertable::Mechanism,
     Insertable::VehicleWheel,
     Insertable::SplineFollower,
     Insertable::BillboardGui,
@@ -227,6 +232,9 @@ const SERVER_STORAGE: &[Insertable] = &[
     Insertable::Folder,
 ];
 
+/// What ages what it's in (a Weathering): groups and parts take one.
+const AGING: &[Insertable] = &[Insertable::Weathering];
+
 const VALUES: &[Insertable] = &Insertable::VALUES;
 const SOUND_EFFECTS: &[Insertable] = &Insertable::SOUND_EFFECTS;
 
@@ -243,22 +251,22 @@ pub const FITS: &[Fits] = &[
     },
     Fits {
         place: Place::Folder,
-        objects: &[WORLD, LIGHTS, PROBES, VALUES],
+        objects: &[WORLD, LIGHTS, PROBES, AGING, VALUES],
         scripts: OBJECT_SCRIPTS,
     },
     Fits {
         place: Place::Model,
-        objects: &[WORLD, MODEL, LIGHTS, PROBES, VALUES],
+        objects: &[WORLD, MODEL, LIGHTS, PROBES, AGING, VALUES],
         scripts: OBJECT_SCRIPTS,
     },
     Fits {
         place: Place::Part,
-        objects: &[PART, LIGHTS, PROBES, VALUES],
+        objects: &[PART, LIGHTS, PROBES, AGING, VALUES],
         scripts: OBJECT_SCRIPTS,
     },
     Fits {
         place: Place::MeshPart,
-        objects: &[PART, MESH_PART, LIGHTS, PROBES, VALUES],
+        objects: &[PART, MESH_PART, LIGHTS, PROBES, AGING, VALUES],
         scripts: OBJECT_SCRIPTS,
     },
     Fits {

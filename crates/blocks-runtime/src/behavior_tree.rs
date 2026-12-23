@@ -58,147 +58,171 @@ const POINT: &[FieldSpec] = &[number("X", "0"), number("Y", "0"), number("Z", "0
 pub const BEHAVIOR_NODES: &[NodeSpec] = &[
     NodeSpec {
         kind: "root",
-        title: "Root",
-        category: "Root",
-        help: "Where the tree starts. Every frame of Play, it runs what's wired to it.",
+        title: tr_key("Root"),
+        category: tr_key("Root"),
+        help: tr_key("Where the tree starts. Every frame of Play, it runs what's wired to it."),
         fields: &[],
         inputs: &[],
         outputs: &[PinSpec::exec("")],
     },
     NodeSpec {
         kind: "selector",
-        title: "Selector",
-        category: "Composites",
-        help: "Tries 1, 2, 3 and 4 in turn, from 1 every frame, and stops at the first that \
+        title: tr_key("Selector"),
+        category: tr_key("Composites"),
+        help: tr_key(
+            "Tries 1, 2, 3 and 4 in turn, from 1 every frame, and stops at the first that \
                succeeds or is still running. Fails when they all fail. So an earlier branch \
                that starts to succeed (Sees Player?) takes over from a later one.",
+        ),
         fields: &[],
         inputs: &[IN],
         outputs: CHILDREN,
     },
     NodeSpec {
         kind: "sequence",
-        title: "Sequence",
-        category: "Composites",
-        help: "Runs 1, 2, 3 and 4 in turn, each once the one before succeeds, and succeeds \
+        title: tr_key("Sequence"),
+        category: tr_key("Composites"),
+        help: tr_key(
+            "Runs 1, 2, 3 and 4 in turn, each once the one before succeeds, and succeeds \
                when they all have. Fails at the first that fails. Its conditions (the ? \
                nodes) are checked again every frame, so one turning false stops it.",
+        ),
         fields: &[],
         inputs: &[IN],
         outputs: CHILDREN,
     },
     NodeSpec {
         kind: "sees_player",
-        title: "Sees Player?",
-        category: "Conditions",
-        help: "Succeeds while the agent sees the player character (its SeesPlayer), and fails \
+        title: tr_key("Sees Player?"),
+        category: tr_key("Conditions"),
+        help: tr_key(
+            "Succeeds while the agent sees the player character (its SeesPlayer), and fails \
                otherwise.",
+        ),
         fields: &[],
         inputs: &[IN],
         outputs: &[],
     },
     NodeSpec {
         kind: "hears_player",
-        title: "Hears Player?",
-        category: "Conditions",
-        help: "Succeeds while the agent hears a Sound playing in the player character (its \
+        title: tr_key("Hears Player?"),
+        category: tr_key("Conditions"),
+        help: tr_key(
+            "Succeeds while the agent hears a Sound playing in the player character (its \
                HearsPlayer), and fails otherwise.",
+        ),
         fields: &[],
         inputs: &[IN],
         outputs: &[],
     },
     NodeSpec {
         kind: "chase_player",
-        title: "Chase Player",
-        category: "Actions",
-        help: "Walks to the player character, following them as they move. Succeeds once it's \
+        title: tr_key("Chase Player"),
+        category: tr_key("Actions"),
+        help: tr_key(
+            "Walks to the player character, following them as they move. Succeeds once it's \
                beside them; fails when there's no player character or no way to them.",
+        ),
         fields: &[],
         inputs: &[IN],
         outputs: &[],
     },
     NodeSpec {
         kind: "move_to",
-        title: "Move To",
-        category: "Actions",
-        help: "Sets the agent's Destination to this point and walks there. Succeeds when it \
+        title: tr_key("Move To"),
+        category: tr_key("Actions"),
+        help: tr_key(
+            "Sets the agent's Destination to this point and walks there. Succeeds when it \
                arrives; fails when it can't reach it or is blocked.",
+        ),
         fields: POINT,
         inputs: &[IN],
         outputs: &[],
     },
     NodeSpec {
         kind: "set_destination",
-        title: "Set Destination",
-        category: "Actions",
-        help: "Sets the agent's Destination to this point and succeeds at once, without \
+        title: tr_key("Set Destination"),
+        category: tr_key("Actions"),
+        help: tr_key(
+            "Sets the agent's Destination to this point and succeeds at once, without \
                waiting for it to get there.",
+        ),
         fields: POINT,
         inputs: &[IN],
         outputs: &[],
     },
     NodeSpec {
         kind: "wait",
-        title: "Wait",
-        category: "Actions",
-        help: "Keeps running for this many seconds, then succeeds.",
-        fields: &[number("Seconds", "1")],
+        title: tr_key("Wait"),
+        category: tr_key("Actions"),
+        help: tr_key("Keeps running for this many seconds, then succeeds."),
+        fields: &[number(tr_key("Seconds"), "1")],
         inputs: &[IN],
         outputs: &[],
     },
     NodeSpec {
         kind: "inverter",
-        title: "Inverter",
-        category: "Decorators",
-        help: "Runs the step wired to it and turns its answer round: success becomes failure \
+        title: tr_key("Inverter"),
+        category: tr_key("Decorators"),
+        help: tr_key(
+            "Runs the step wired to it and turns its answer round: success becomes failure \
                and failure success. Running stays running. Over a ? node it asks the \
                opposite (Inverter, Sees Player? is \"doesn't see the player\").",
+        ),
         fields: &[],
         inputs: &[IN],
         outputs: &[CHILD],
     },
     NodeSpec {
         kind: "cooldown",
-        title: "Cooldown",
-        category: "Decorators",
-        help: "Runs the step wired to it, then fails for this many seconds after that step \
+        title: tr_key("Cooldown"),
+        category: tr_key("Decorators"),
+        help: tr_key(
+            "Runs the step wired to it, then fails for this many seconds after that step \
                finishes, without running it. Use it so an action (a shout, an attack) can't \
                happen every frame.",
-        fields: &[number("Seconds", "2")],
+        ),
+        fields: &[number(tr_key("Seconds"), "2")],
         inputs: &[IN],
         outputs: &[CHILD],
     },
     NodeSpec {
         kind: "repeat",
-        title: "Repeat",
-        category: "Decorators",
-        help: "Runs the step wired to it again each time it succeeds, Count times in all, \
+        title: tr_key("Repeat"),
+        category: tr_key("Decorators"),
+        help: tr_key(
+            "Runs the step wired to it again each time it succeeds, Count times in all, \
                then succeeds. Fails as soon as it fails. A Count of 0 repeats for as long as \
                it keeps succeeding.",
-        fields: &[number("Count", "3")],
+        ),
+        fields: &[number(tr_key("Count"), "3")],
         inputs: &[IN],
         outputs: &[CHILD],
     },
     NodeSpec {
         kind: "attribute_is",
-        title: "Attribute Is?",
-        category: "Conditions",
-        help: "Succeeds while the NavigationAgent has the attribute Name set to Value, and \
+        title: tr_key("Attribute Is?"),
+        category: tr_key("Conditions"),
+        help: tr_key(
+            "Succeeds while the NavigationAgent has the attribute Name set to Value, and \
                fails otherwise. Value is compared as written: true, false, a number or text. \
                Scripts set attributes with SetAttribute, so this is how a script steers the \
                tree.",
-        fields: &[number("Name", ""), number("Value", "true")],
+        ),
+        fields: &[number(tr_key("Name"), ""), number(tr_key("Value"), "true")],
         inputs: &[IN],
         outputs: &[],
     },
     NodeSpec {
         kind: "set_attribute",
-        title: "Set Attribute",
-        category: "Actions",
-        help: "Sets the attribute Name on the NavigationAgent to Value (true, false, a number \
+        title: tr_key("Set Attribute"),
+        category: tr_key("Actions"),
+        help: tr_key(
+            "Sets the attribute Name on the NavigationAgent to Value (true, false, a number \
                or text) and succeeds at once. Scripts see it with GetAttribute and \
                GetAttributeChangedSignal.",
-        fields: &[number("Name", ""), number("Value", "true")],
+        ),
+        fields: &[number(tr_key("Name"), ""), number(tr_key("Value"), "true")],
         inputs: &[IN],
         outputs: &[],
     },

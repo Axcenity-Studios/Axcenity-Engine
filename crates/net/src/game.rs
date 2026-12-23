@@ -1135,6 +1135,12 @@ impl Network {
         self.disconnect(world, scripts);
         if own_player {
             self.use_steam_name(world, scripts);
+            // The host shows the name it plays under, as the players who
+            // join show theirs (a game menu may have just renamed it).
+            if let Some(player) = scripts.local_player() {
+                let name = self.local_name(world, scripts);
+                let _ = world.set_property(player, "DisplayName", Value::String(name));
+            }
         }
         let max_players = max_players(world);
         if let Some(steam) = self.steam.clone()
@@ -1867,6 +1873,7 @@ impl Network {
             self.joined_to = None;
             self.remove_players(world, scripts);
             self.log.push(format!("warning: {reason}"));
+            say_disconnected(scripts, &reason);
             scripts.fire_connection_failed(world, &reason);
             return;
         }
@@ -1925,6 +1932,7 @@ impl Network {
                     Some(reason) => host.shut_down_saying(reason),
                     None => host.shut_down(),
                 }
+                scripts.share_server_effects(false);
                 self.log.push("Stopped hosting.".to_owned());
             }
             Session::Joined(mut join) => {
@@ -2005,7 +2013,7 @@ impl Network {
                 .find(|&(_, &id)| id == player)
                 .map(|(&from, _)| from);
             if let Some(from) = from {
-                self.flag(world, scripts, from, axcenity_script::BACKLOG_REASON);
+                self.flag(world, scripts, from, axcenity_script::BACKLOG_REASON, None);
             }
         }
         let events = match &mut self.session {
@@ -2332,6 +2340,20 @@ impl Network {
                 for (peer, containers) in sends {
                     host.send_to(peer, &Message::Items { containers });
                 }
+                // What server Scripts played and emitted, after the
+                // Instances they're in (P1.4).
+                scripts.share_server_effects(!self.players.is_empty());
+                let effects = scripts.take_server_effects();
+                if !effects.is_empty() {
+                    for &peer in self.players.keys() {
+                        let (sounds, emits) = crate::effects::for_player(&effects, |id| {
+                            streams.snapshot_has(peer, id)
+                        });
+                        if !sounds.is_empty() || !emits.is_empty() {
+                            host.send_to(peer, &Message::Effects { sounds, emits });
+                        }
+                    }
+                }
                 // Then each player's share of the parts that moved.
                 self.motion_states.clear();
                 for (&peer, sender) in &mut self.motion {
@@ -2412,10 +2434,15 @@ impl Network {
                         }
                     }
                     let seat = own_seat(world, scripts);
-                    let pushes: Vec<(u64, [f32; 2])> = std::mem::take(&mut self.pushed)
-                        .into_iter()
-                        .take(crate::ownership::MOST_PUSHES)
-                        .collect();
+                    // Pushes add up between packets (`OwnedSender::due`).
+                    let pushes: Vec<(u64, [f32; 2])> = if self.owned_sender.due(self.seconds) {
+                        std::mem::take(&mut self.pushed)
+                            .into_iter()
+                            .take(crate::ownership::MOST_PUSHES)
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
                     if let Some(owned) = self.owned_sender.frame(
                         world,
                         &mine,
@@ -2658,6 +2685,11 @@ impl Network {
                     }
                 }
             }
+            SessionEvent::Effects { sounds, emits } => {
+                if !self.is_hosting() && scripts.is_client_only() {
+                    scripts.play_server_effects(world, crate::effects::received(&sounds, &emits));
+                }
+            }
             SessionEvent::Update(update) => {
                 if !self.is_hosting() && scripts.is_client_only() {
                     self.hear_clock(update.time);
@@ -2779,7 +2811,11 @@ impl Network {
                     self.smoother.receive(world, &motion);
                 }
             }
-            SessionEvent::Flagged { from, reason } => self.flag(world, scripts, from, reason),
+            SessionEvent::Flagged {
+                from,
+                reason,
+                observed,
+            } => self.flag(world, scripts, from, reason, observed),
             SessionEvent::Chat { from, text } => {
                 let Some(&player) = self.players.get(&from) else {
                     return;
@@ -2908,10 +2944,19 @@ impl Network {
                 self.joined_to = None;
                 self.remove_players(world, scripts);
                 self.log.push(format!("warning: {reason}"));
+                say_disconnected(scripts, &reason);
                 scripts.fire_connection_failed(world, &reason);
             }
         }
     }
+}
+
+/// Tells the player on this device why their game ended (a kick, a ban,
+/// the server stopping, a lost connection; readiness P1.5): a system
+/// line in the chat window, which stays on screen. A game's own
+/// `NetworkService.ConnectionFailed` handler can show more.
+fn say_disconnected(scripts: &mut ScriptRuntime, reason: &str) {
+    scripts.receive_chat(None, format!("Disconnected: {reason}"));
 }
 
 impl Network {
@@ -3378,14 +3423,11 @@ impl Network {
         scripts: &mut ScriptRuntime,
         from: u32,
         reason: &'static str,
+        observed: Option<axcenity_shield::Observation>,
     ) {
-        self.flag_with(
-            world,
-            scripts,
-            from,
-            crate::shield_rules::finding(reason),
-            reason,
-        );
+        let mut finding = crate::shield_rules::finding(reason);
+        finding.observed = observed;
+        self.flag_with(world, scripts, from, finding, reason);
     }
 
     /// A refused move flagged the player: its evidence says what was seen
@@ -3426,8 +3468,21 @@ impl Network {
             return;
         };
         let name = who.name.clone();
+        let measured = finding
+            .observed
+            .as_ref()
+            .map(|seen| {
+                format!(
+                    " (measured {} {} {}, {} allowed)",
+                    seen.quantity,
+                    two_places(seen.observed),
+                    seen.unit,
+                    two_places(seen.expected)
+                )
+            })
+            .unwrap_or_default();
         self.log.push(format!(
-            "warning: {name} was flagged: their device {reason}"
+            "warning: {name} was flagged: their device {reason}{measured}"
         ));
         let rule = finding.rule.name.clone();
         let action = self.shield.report(self.moment(), &who, finding);
@@ -3628,6 +3683,12 @@ impl Network {
         }
         scripts.receive_chat(player, text);
     }
+}
+
+/// `n` to two decimals at most, for a log line: 241, 12.35.
+fn two_places(n: f64) -> String {
+    let text = format!("{n:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 /// The seat this device's character sits in.

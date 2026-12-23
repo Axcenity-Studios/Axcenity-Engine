@@ -82,6 +82,7 @@ pub fn build_draw_list_posed(
     } else {
         1.0
     };
+    let aging = terrain.aging.refresh(world);
     let frame = InstanceFrame {
         world,
         assets,
@@ -89,6 +90,7 @@ pub fn build_draw_list_posed(
         glow,
         blends: &terrain.blends,
         unseen: &terrain.unseen,
+        aging,
     };
     let mut items = Vec::new();
     let mut chunks = Vec::new();
@@ -190,6 +192,7 @@ pub fn build_draw_list_posed(
         light_probe_volumes,
         time: 0.0,
         grid: None,
+        section: None,
     }
 }
 
@@ -207,6 +210,8 @@ pub(crate) struct InstanceFrame<'a> {
     /// What the host leaves out of this frame
     /// ([`TerrainCache::set_unseen`]).
     pub(crate) unseen: &'a rustc_hash::FxHashSet<InstanceId>,
+    /// What the world's Weatherings do to the parts they age.
+    pub(crate) aging: &'a crate::aging::AgingScopes,
 }
 
 /// What a frame's Instances add to the draw list besides draw items.
@@ -238,6 +243,7 @@ pub(crate) fn add_instance(
         glow,
         blends,
         unseen: _,
+        aging,
     } = *frame;
     let first_item = items.len();
     match instance.class() {
@@ -298,6 +304,14 @@ pub(crate) fn add_instance(
                 }
             }
         }
+    }
+    // A part with a SurfacePaint is drawn with its layers over its look.
+    if items.len() > first_item && instance.class().is_base_part() {
+        crate::surface_paint::paint_part(world, assets, id, instance, &mut items[first_item..]);
+    }
+    // What a Weathering ages gets its moss, rust and grime.
+    if items.len() > first_item && aging.any() {
+        aging.apply(world, id, instance, &mut items[first_item..]);
     }
     // A character's parts are marked, so projected decals that ignore
     // characters leave them bare.
@@ -616,6 +630,7 @@ fn part_draw_item(
     } else {
         0.0
     };
+    materials::slide_by_property(&mut material, instance, uv_tile);
     // Water is the top of the part's box, cut fine enough to make waves.
     let shape = if material.water.is_some() {
         Shape::Mesh(axcenity_render::water_surface())
@@ -754,7 +769,18 @@ fn mesh_part_draw_items(
         let mut material = match (appearance, &variant) {
             (Some(appearance), _) => surface_material(&primitive.material, appearance, assets),
             (None, Some(standard)) => material::variant_material(standard, assets),
-            (None, None) => piece.material.clone(),
+            (None, None) => {
+                let mut material = piece.material.clone();
+                // A made-up model's material may name a built-in look (a
+                // Sketch's Extrude): its maps, as a Part of it has.
+                if let Some(surface) =
+                    axcenity_core::Material::of_model_material(&primitive.material.name)
+                        .and_then(crate::surfaces::of)
+                {
+                    surface.apply(&mut material);
+                }
+                material
+            }
         };
         if let Some(color) = whole_color {
             material.base_color = color;

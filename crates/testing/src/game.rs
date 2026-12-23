@@ -11,13 +11,18 @@ use axcenity_core::bench::Laps;
 use axcenity_core::input::{Input, InputEvent, InputKind, InputMap, InputState};
 use axcenity_core::{ClassName, InstanceId, KeyCode, UserInputType, Value, World};
 use axcenity_project::ScriptFile;
-use axcenity_script::{CameraState, OutputKind, OutputLine, TestReport, TestRequest};
+use axcenity_script::{
+    CameraState, NetworkRequest, OutputKind, OutputLine, TestReport, TestRequest,
+};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
 
 /// Each frame is this long, so a run is the same on every computer.
 pub const FRAME_SECONDS: f64 = 1.0 / 60.0;
 /// The view's size LocalScripts see (`Camera.ViewportSize`).
 const VIEW_SIZE: (f32, f32) = (1280.0, 720.0);
+/// Why `NetworkService:Host` and `Join` fail in a game test.
+const TESTS_ARE_OFFLINE: &str = "Game tests don't host or join games: test that with \
+    two copies of the built game or axcenity-bots";
 
 /// One level of a game, as a test sees it.
 pub struct TestGame {
@@ -141,6 +146,7 @@ impl TestGame {
         for request in self.sim.scripts.take_test_requests() {
             self.apply(request);
         }
+        self.answer_network();
         self.seconds += seconds;
 
         // Each step's place and what it does: `axcenity_sim`. Taken out for
@@ -163,6 +169,24 @@ impl TestGame {
             }
         }
         profiling::finish_frame!();
+    }
+
+    /// A test runs offline, as Play does: LAN searches find nothing,
+    /// hosting and joining fail with a reason, and the rest does nothing.
+    fn answer_network(&mut self) {
+        let sim = &mut self.sim;
+        for request in sim.scripts.take_network_requests() {
+            match request {
+                NetworkRequest::FindLanGames => sim.scripts.finish_lan_search(&mut sim.world, &[]),
+                NetworkRequest::StreamAround { request, .. } => {
+                    sim.scripts.finish_stream_around(&mut sim.world, request)
+                }
+                NetworkRequest::Host { .. } | NetworkRequest::Join { .. } => sim
+                    .scripts
+                    .fire_connection_failed(&mut sim.world, TESTS_ARE_OFFLINE),
+                NetworkRequest::Disconnect | NetworkRequest::InviteFriends => {}
+            }
+        }
     }
 
     /// What the spec told the host since the last call.

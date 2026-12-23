@@ -1,0 +1,225 @@
+"""Gives the eyes a wet look.
+
+MakeHuman's eye is a ball with the iris painted on it and, round it, a
+second, slightly larger shell for the cornea, mapped onto a see-through
+disc of the eye texture. The build drew the whole eye as one cut-out
+material at roughness 0.6: the shell was cut away, and the eye was too
+rough to catch a highlight (Paul, 2026-12-22, after comparing
+Humanoit's eyes: a clear cornea, an iris with depth, a wet look).
+
+This step, in plain Python:
+
+- **The ball is the wet surface.** `Eyes` was a cut-out only for the
+  shell's sake; it is opaque now, at roughness 0.08 (the tear film over
+  the iris and the white; of 0.075 to 0.3 in the engine, the smoothest
+  looked wettest), so the whole eye reflects the sky and the
+  lamps alike and catches the sun's glint.
+- **The shell is left out.** Versions 1 and 2 drew it as a clear
+  `Cornea` over the iris (at opacity 0, which the renderer doesn't draw
+  at all, then at 0.01). Drawn, it was a grey film with hard edges at the
+  limbus, where it ended and the rougher white began, and a bright rim
+  along its edge seen from the side: a cornea reflects about 4 % of the
+  sky straight on, more toward its edge, and nothing round it reflected
+  the same (in-engine captures, 2026-12-23). The shell's triangles are
+  dropped, so the file has no `Cornea`.
+- **The iris keeps its depth.** MakeHuman's ball carries its iris as a
+  disc set back about 1 mm from the front of the white, so it already
+  shifts against the eye's reflections as the view turns.
+
+It rewrites `HumanParts.glb` in place and marks it (`extras.axcenity_eyes`
+on the armature), so a second run changes nothing (a file of version 1
+or 2 loses its cornea primitive), and takes `Cornea` out of the
+materials `Human.build.json` records (run `manifests.py` after it):
+
+    python eyes.py            (no Blender needed)
+    python eyes.py --check    (fails while the base still has the old eyes)
+
+Run it after `skin_detail.py` and before `default_model.py`, which takes
+the eyes from `HumanParts.glb`.
+"""
+
+import argparse
+import io
+import json
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from glb import Glb  # noqa: E402
+from refine import Writer, armature, read  # noqa: E402
+
+PARTS = "HumanParts.glb"
+DATA = "Human.build.json"
+MARK = "axcenity_eyes"
+#: 1 and 2 drew the shell as a clear cornea; 3 leaves it out.
+VERSION = 3
+#: The ball's material: opaque, and wet.
+BALL_ROUGHNESS = 0.08
+#: The material versions 1 and 2 gave the shell.
+CORNEA = "Cornea"
+#: A texel of the iris: far from the white's grey (saturated) or dark.
+IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
+
+
+def marked(model):
+    return (armature(model).get("extras") or {}).get(MARK, 0)
+
+
+def eye_texture(model, material):
+    """The eye material's colour map, as floats 0 to 1 (RGBA)."""
+    texture = model.json["materials"][material]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+    image = model.json["images"][model.json["textures"][texture]["source"]]
+    data = model.view(image["bufferView"])
+    return np.asarray(Image.open(io.BytesIO(data)).convert("RGBA"), dtype=np.float32) / 255.0
+
+
+def texel(image, uvs):
+    """The texels at texture coordinates `uvs` (nearest)."""
+    height, width = image.shape[:2]
+    x = np.clip((uvs[:, 0] * width).astype(int), 0, width - 1)
+    y = np.clip((uvs[:, 1] * height).astype(int), 0, height - 1)
+    return image[y, x]
+
+
+def sphere(points):
+    """The sphere nearest `points`: its middle and radius (least squares)."""
+    a = np.c_[2.0 * points, np.ones(len(points))]
+    b = (points ** 2).sum(axis=1)
+    x = np.linalg.lstsq(a, b, rcond=None)[0]
+    middle = x[:3]
+    return middle, float(np.sqrt(x[3] + middle @ middle))
+
+
+def iris_of(image, uvs):
+    """The painted iris of the eye whose ball has texture coordinates
+    `uvs`: its middle and radius in texture space, from the iris texels
+    inside the ball's island."""
+    height, width = image.shape[:2]
+    low, high = uvs.min(axis=0), uvs.max(axis=0)
+    x0, x1 = int(low[0] * width), int(np.ceil(high[0] * width))
+    y0, y1 = int(low[1] * height), int(np.ceil(high[1] * height))
+    rgb = image[y0:y1, x0:x1, :3]
+    brightest, darkest = rgb.max(axis=2), rgb.min(axis=2)
+    saturation = (brightest - darkest) / np.maximum(brightest, 1e-3)
+    iris = (saturation > IRIS_SATURATION) | (brightest < IRIS_DARK)
+    ys, xs = np.nonzero(iris)
+    if len(xs) == 0:
+        raise ValueError("no painted iris found on an eye")
+    middle = np.array([(xs.mean() + x0 + 0.5) / width, (ys.mean() + y0 + 0.5) / height])
+    radius = float(np.sqrt(len(xs) / np.pi)) / width
+    return middle, radius
+
+
+def change_eyes(model, report):
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == "Eyes")
+    if len(mesh["primitives"]) != 1:
+        raise ValueError("the Eyes mesh should have one primitive before this step")
+    primitive = mesh["primitives"][0]
+    attributes = primitive["attributes"]
+    position = read(model, attributes["POSITION"]).astype(np.float64)
+    uv = read(model, attributes["TEXCOORD_0"]).astype(np.float64)
+    triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
+    image = eye_texture(model, primitive["material"])
+
+    # The cornea is the shell mapped onto the see-through disc.
+    cornea = texel(image, uv)[:, 3] < 0.5
+    in_cornea = cornea[triangles]
+    if (in_cornea.any(axis=1) & ~in_cornea.all(axis=1)).any():
+        raise ValueError("a triangle joins the ball and the cornea")
+    shell = in_cornea.all(axis=1)
+
+    # MakeHuman's ball already has its iris as a disc set back from the
+    # white, and the shell's dome stands in front of it: measured here.
+    sides = []
+    for side in (1.0, -1.0):
+        ball = (np.sign(position[:, 0]) == side) & ~cornea
+        middle, radius = sphere(position[ball])
+        iris_uv, iris_radius = iris_of(image, uv[ball])
+        iris = ball & (np.linalg.norm(uv - iris_uv, axis=1) < 0.5 * iris_radius)
+        axis = position[iris].mean(axis=0) - middle
+        axis /= np.linalg.norm(axis)
+        along = (position - middle) @ axis
+        front = float(along[(np.sign(position[:, 0]) == side) & cornea].max())
+        sides.append({"ball_radius_mm": round(radius * 1000, 2),
+                      "white_front_mm": round((float(along[ball].max()) - float(along[iris].mean())) * 1000, 2),
+                      "cornea_front_to_iris_mm": round((front - float(along[iris].mean())) * 1000, 2)})
+
+    writer = Writer(model)
+    index_kind = np.uint16 if len(position) < 65536 else np.uint32
+    primitive["indices"] = writer.dense(triangles[~shell].reshape(-1, 1), index_kind, target=34963)
+    writer.done()
+
+    ball = model.json["materials"][primitive["material"]]
+    ball.pop("alphaMode", None)
+    ball.pop("alphaCutoff", None)
+    ball.setdefault("pbrMetallicRoughness", {})["roughnessFactor"] = BALL_ROUGHNESS
+
+    report.update({"eyes": sides, "ball_triangles": int((~shell).sum()),
+                   "shell_triangles_left_out": int(shell.sum())})
+
+
+def drop_cornea(model, report):
+    """Versions 1 and 2 to 3: the shell's primitive and its material left
+    out (`Glb.write` drops what nothing refers to), the ball as wet as
+    `change_eyes` makes it."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == "Eyes")
+    names = [model.json["materials"][p["material"]]["name"] for p in mesh["primitives"]]
+    if sorted(names) != sorted(["Eyes", CORNEA]):
+        raise ValueError(f"a file of version 1 or 2 should have the eyes and a cornea, not {names}")
+    mesh["primitives"] = [p for p, name in zip(mesh["primitives"], names) if name != CORNEA]
+    ball = model.json["materials"][mesh["primitives"][0]["material"]]
+    ball.setdefault("pbrMetallicRoughness", {})["roughnessFactor"] = BALL_ROUGHNESS
+    report["cornea"] = "left out"
+
+
+def change(path, check=False):
+    model = Glb(path)
+    done = marked(model)
+    if done >= VERSION:
+        return None
+    if check:
+        return {"todo": True}
+    report = {}
+    if done in (1, 2):
+        drop_cornea(model, report)
+    elif done:
+        raise ValueError(f"{path} carries an unknown version of this change: build it again first")
+    else:
+        change_eyes(model, report)
+    armature(model).setdefault("extras", {})[MARK] = VERSION
+    report["bytes"] = model.write(path)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--folder", default=HERE)
+    parser.add_argument("--check", action="store_true", help="say whether it is still to do and change nothing")
+    args = parser.parse_args()
+    path = os.path.join(args.folder, PARTS)
+    report = change(path, check=args.check)
+    if report is None:
+        print(f"eyes: {PARTS} already has its wet eyes")
+        return
+    if args.check:
+        print(f"eyes: {PARTS} still has the cut-out eyes or a drawn cornea")
+        sys.exit(1)
+    print("eyes:", json.dumps(report))
+    # The base's manifest lists every material of the parts file.
+    data_path = os.path.join(args.folder, DATA)
+    with open(data_path) as file:
+        data = json.load(file)
+    if CORNEA in data["materials"]:
+        data["materials"].remove(CORNEA)
+        with open(data_path, "w") as file:
+            json.dump(data, file, indent=1)
+        print(f"eyes: {DATA} no longer lists {CORNEA}: run manifests.py")
+
+
+if __name__ == "__main__":
+    main()

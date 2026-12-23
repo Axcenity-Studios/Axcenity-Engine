@@ -25,6 +25,9 @@ use project::{BuildProfile, BuildReport};
 mod icons;
 pub mod job;
 pub mod player;
+pub mod server;
+
+pub use player::Program;
 
 /// The command-line flag that builds a game and exits.
 pub const BUILD_FLAG: &str = "--build-game";
@@ -68,10 +71,22 @@ impl ExportTarget {
             .find(|target| target.directory() == name)
     }
 
-    fn executable(self) -> &'static str {
-        match self {
-            Self::Windows => "axcenity-player.exe",
-            Self::MacOS | Self::Linux => "axcenity-player",
+    /// `program`'s file name on this system.
+    pub(crate) fn program_file(self, program: Program) -> &'static str {
+        match (program, self) {
+            (Program::Player, Self::Windows) => "axcenity-player.exe",
+            (Program::Player, _) => "axcenity-player",
+            (Program::Server, Self::Windows) => "axcenity-server.exe",
+            (Program::Server, _) => "axcenity-server",
+        }
+    }
+
+    /// The folder beside the editor other systems' copies of `program`
+    /// ship in: `players` or `servers`.
+    fn shipped_folder(program: Program) -> &'static str {
+        match program {
+            Program::Player => "players",
+            Program::Server => "servers",
         }
     }
 
@@ -105,24 +120,41 @@ impl ExportTarget {
 
     /// The player for this OS that ships with the editor at `editor`: the
     /// editor's own OS's beside it, the others in `players/<os>/`.
+    #[cfg(test)]
     pub fn player_beside(self, editor: &Path) -> PathBuf {
+        self.program_beside(Program::Player, editor)
+    }
+
+    /// [`player_beside`](Self::player_beside) for any program: the
+    /// dedicated server ships beside the editor too, and other systems'
+    /// in `servers/<os>/`.
+    pub fn program_beside(self, program: Program, editor: &Path) -> PathBuf {
         let folder = editor.parent().unwrap_or_else(|| Path::new("."));
         if self == Self::current() {
-            folder.join(self.executable())
+            folder.join(self.program_file(program))
         } else {
             folder
-                .join("players")
+                .join(Self::shipped_folder(program))
                 .join(self.directory())
-                .join(self.executable())
+                .join(self.program_file(program))
         }
     }
 
     /// Where [`player_beside`](Self::player_beside) looks, in words.
     fn player_place(self) -> String {
+        self.program_place(Program::Player)
+    }
+
+    /// Where [`program_beside`](Self::program_beside) looks, in words.
+    fn program_place(self, program: Program) -> String {
         if self == Self::current() {
             tr("beside the editor").to_owned()
         } else {
-            format!("in `players/{}` beside the editor", self.directory())
+            format!(
+                "in `{}/{}` beside the editor",
+                Self::shipped_folder(program),
+                self.directory()
+            )
         }
     }
 }
@@ -861,6 +893,9 @@ pub fn write_game(
 pub const DATA_FOLDER: &str = "data";
 /// The folder beside the systems' folders that holds the build reports.
 pub const REPORTS_FOLDER: &str = "Build reports";
+/// The folder beside the systems' folders that holds the dedicated
+/// servers, one folder per system.
+pub const SERVER_FOLDER: &str = "Server";
 
 /// Where one system's build of a game goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -887,6 +922,22 @@ impl Layout {
         }
     }
 
+    /// Where the dedicated server for `target` goes:
+    /// `<destination>/<Game>/Server/<OS>`, its report in
+    /// `<Game>/Build reports/<OS> server`.
+    pub fn server(destination: &Path, name: &str, target: ExportTarget) -> Layout {
+        let program_name = file_name_for(name);
+        let game = destination.join(&program_name);
+        Layout {
+            folder: game.join(SERVER_FOLDER).join(target.label()),
+            reports: game
+                .join(REPORTS_FOLDER)
+                .join(format!("{} server", target.label())),
+            game,
+            program_name,
+        }
+    }
+
     /// Empties an earlier build of this system, so files it had and this
     /// one doesn't don't linger. A folder at that place with anything else
     /// in it is never touched: the build stops and says so.
@@ -899,6 +950,11 @@ impl Layout {
         }
         let program = &self.program_name;
         let earlier = self.folder.join(DATA_FOLDER).join("game.axgame").is_file()
+            || self
+                .folder
+                .join(server::GAME_FOLDER)
+                .join("game.axgame")
+                .is_file()
             || fs::read_dir(&self.folder).is_ok_and(|entries| {
                 entries.flatten().any(|entry| {
                     entry
@@ -976,8 +1032,9 @@ fn mark_executable(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Zips `files` (relative to `root`) into the folder `folder` in the zip,
-/// marking the ones that run as executable for macOS and Linux.
+/// Zips `files` (relative to `root`) into the folder `folder` in the zip
+/// (at its top when `folder` is empty), marking the ones that run as
+/// executable for macOS and Linux.
 fn write_archive(
     root: &Path,
     files: &[(PathBuf, bool)],
@@ -995,7 +1052,9 @@ fn write_archive(
             .unix_permissions(if *runs { 0o755 } else { 0o644 })
             .large_file(size >= u64::from(u32::MAX));
         // Zip paths always use `/`.
-        let name = std::iter::once(folder.into())
+        let name = (!folder.is_empty())
+            .then(|| folder.into())
+            .into_iter()
             .chain(
                 relative
                     .components()
@@ -1011,19 +1070,22 @@ fn write_archive(
 }
 
 /// `axcenity-editor --build-game <project> <folder> [--target os[,os...]|all]
-/// [--profile name]`, with the arguments after the flag. Prints what it
-/// did; returns whether every system built. The profile's target is used
-/// unless `--target` names some.
+/// [--server os[,os...]|all] [--profile name]`, with the arguments after the
+/// flag. Prints what it did; returns whether every system built. The
+/// profile's target is used unless `--target` names some; `--server` also
+/// builds the game's dedicated server for those systems (P2.1).
 pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool {
     let usage = format!(
         "usage: axcenity-editor {BUILD_FLAG} <project folder> <output folder> \
-         [--target windows|macos|linux[,...]|all] [--profile <name>]"
+         [--target windows|macos|linux[,...]|all] [--server windows|macos|linux[,...]|all] \
+         [--profile <name>]"
     );
     let (Some(folder), Some(destination)) = (args.next(), args.next()) else {
         eprintln!("{usage}");
         return false;
     };
     let (mut targets, mut profile_name) = (Vec::new(), project::RELEASE_PROFILE.to_owned());
+    let mut servers = Vec::new();
     while let Some(flag) = args.next() {
         let Some(value) = args.next() else {
             eprintln!("{usage}");
@@ -1035,6 +1097,13 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
                 Some(named) => targets = named,
                 None => {
                     eprintln!("unknown target {value}\n{usage}");
+                    return false;
+                }
+            },
+            Some("--server") => match parse_targets(&value) {
+                Some(named) => servers = named,
+                None => {
+                    eprintln!("unknown server system {value}\n{usage}");
                     return false;
                 }
             },
@@ -1082,6 +1151,7 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
         folder: PathBuf::from(folder),
         destination: PathBuf::from(destination),
         targets,
+        servers,
         profile_name: profile_name.clone(),
         settings,
         world: None,
@@ -1129,19 +1199,33 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
                     }
                     first = false;
                 }
-                println!(
-                    "built the game for {} at {}",
-                    target.directory(),
-                    built.run.display()
-                );
+                match outcome.program {
+                    Program::Player => println!(
+                        "built the game for {} at {}",
+                        target.directory(),
+                        built.run.display()
+                    ),
+                    Program::Server => println!(
+                        "built the dedicated server for {} at {}",
+                        target.directory(),
+                        built.run.display()
+                    ),
+                }
                 if let Some(archive) = &built.archive {
                     println!("zipped, executable mark kept, at {}", archive.display());
+                }
+                if outcome.program == Program::Server {
+                    for note in &built.notes {
+                        println!("{note}");
+                    }
                 }
                 if let Some(reason) = &built.unsigned {
                     println!("the app isn't signed (codesign: {reason})");
                 }
-                for note in &built.notes {
-                    println!("{note} The build uses Axcenity's in its place.");
+                if outcome.program == Program::Player {
+                    for note in &built.notes {
+                        println!("{note} The build uses Axcenity's in its place.");
+                    }
                 }
                 if let Some(note) = &built.steam_note {
                     println!("{note}");
@@ -1156,7 +1240,14 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
                 );
             }
             Err(err) => {
-                eprintln!("could not build the game for {}: {err}", target.directory());
+                let what = match outcome.program {
+                    Program::Player => "game",
+                    Program::Server => "dedicated server",
+                };
+                eprintln!(
+                    "could not build the {what} for {}: {err}",
+                    target.directory()
+                );
                 all_built = false;
             }
         }
@@ -1463,6 +1554,74 @@ mod tests {
             .sum::<f64>()
             / original.rgba().len() as f64;
         assert!(mean < 3.0, "decoded pixels are close to the source: {mean}");
+    }
+
+    /// P2.3: a model's embedded images ship once, as their cooked copies:
+    /// the game's `.glb` names them by hash, and it loads with them. Its
+    /// cooked whole model, written when the editor loaded it, stays
+    /// current for the smaller file.
+    #[test]
+    fn a_build_ships_a_models_embedded_images_only_as_cooked_copies() {
+        let scratch = Scratch::new("model-images");
+        let project = scratch.root.join("project");
+        let model = "assets/models/Shoes01.glb";
+        fs::create_dir_all(project.join("assets/models")).unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/characters/human/wardrobe/shoes01/Shoes01.glb");
+        fs::copy(&source, project.join(model)).unwrap();
+        let load = |folder: &Path| {
+            let assets = axcenity_assets::Assets::new(folder);
+            let loaded = assets.model_blocking(model).expect("loads");
+            let errors = assets.take_errors();
+            assert!(errors.is_empty(), "{errors:?}");
+            loaded
+        };
+        // As the editor does: a model is cooked once it's loaded, when its
+        // images have been (by this first build).
+        scratch.build(ExportTarget::Linux, false);
+        let whole = load(&project);
+        let cooked = axcenity_assets::cooked_models(&project, model);
+        assert_eq!(cooked.len(), 1, "{cooked:?}");
+        scratch.build(ExportTarget::Linux, false);
+
+        let game = fs::read(scratch.out(ExportTarget::Linux, "data/game.axgame")).unwrap();
+        let unpacked = scratch.root.join("unpacked");
+        project::unpack_game(&game, &unpacked).unwrap();
+        let shipped = fs::read(unpacked.join(model)).unwrap();
+        let original = fs::read(&source).unwrap();
+        assert!(
+            shipped.len() + 300_000 < original.len(),
+            "{} of {} bytes",
+            shipped.len(),
+            original.len()
+        );
+        let text = String::from_utf8_lossy(&shipped);
+        assert_eq!(
+            text.matches(axcenity_assets::COOKED_IMAGE_SCHEME).count(),
+            2
+        );
+
+        assert_eq!(axcenity_assets::cooked_models(&unpacked, model), cooked);
+        let built = load(&unpacked);
+        assert_eq!(built.primitives.len(), whole.primitives.len());
+        for (a, b) in built.primitives.iter().zip(&whole.primitives) {
+            let (a, b) = (&a.material, &b.material);
+            for (built, whole) in [
+                (&a.base_color_texture, &b.base_color_texture),
+                (&a.normal_texture, &b.normal_texture),
+            ] {
+                assert_eq!(built.is_some(), whole.is_some());
+                if let (Some(built), Some(whole)) = (built, whole) {
+                    assert!(built.cooked().is_some(), "from the cooked copy");
+                    assert_eq!((built.width, built.height), (whole.width, whole.height));
+                    // Pixels come from the cooked copy when something asks.
+                    assert_eq!(
+                        built.rgba().len(),
+                        (built.width * built.height * 4) as usize
+                    );
+                }
+            }
+        }
     }
 
     /// R13: a profile's settings reach the game, the report names what went
@@ -1975,6 +2134,7 @@ mod tests {
                 folder: project.clone(),
                 destination: scratch.root.join("job"),
                 targets: vec![ExportTarget::current(), other],
+                servers: Vec::new(),
                 profile_name: project::RELEASE_PROFILE.to_owned(),
                 settings: release.clone(),
                 world: None,
@@ -1989,6 +2149,145 @@ mod tests {
         let err = finished.outcomes[1].result.as_ref().err().unwrap();
         assert!(err.contains("missing"), "{err}");
         assert!(!finished.stopped());
+    }
+
+    /// P2.1: a build can make the game's dedicated server beside its
+    /// players: the same game in `game/`, the installed editor's server, a
+    /// start script, the hosting samples and a zip whose files unzip at the
+    /// top of a panel server; a system without a server fails alone.
+    #[test]
+    fn a_build_makes_the_games_dedicated_server_beside_its_players() {
+        let scratch = Scratch::new("server");
+        let project = scratch.root.join("project");
+        let editor = scratch.root.join("installed/axcenity-editor");
+        fs::create_dir_all(editor.parent().unwrap()).unwrap();
+        let here = ExportTarget::current();
+        fs::copy(scratch.root.join("player"), here.player_beside(&editor)).unwrap();
+        // Linux's server, the hosts' usual system, ships with every editor.
+        let linux_server = ExportTarget::Linux.program_beside(Program::Server, &editor);
+        fs::create_dir_all(linux_server.parent().unwrap()).unwrap();
+        fs::write(&linux_server, b"\0GLIBC_2.17\0GLIBC_2.35\0pretend server").unwrap();
+        let missing = ExportTarget::ALL
+            .into_iter()
+            .find(|&target| target != here && target != ExportTarget::Linux)
+            .unwrap();
+        let release = BuildProfile::default();
+        let finished = job::run(
+            job::Request {
+                folder: project.clone(),
+                destination: scratch.root.join("out"),
+                targets: vec![here],
+                servers: vec![ExportTarget::Linux, missing],
+                profile_name: project::RELEASE_PROFILE.to_owned(),
+                settings: release,
+                world: None,
+                steam_sdk: None,
+                editor,
+            },
+            &AtomicBool::new(false),
+            &mut |_| {},
+        );
+        let programs: Vec<Program> = finished.outcomes.iter().map(|o| o.program).collect();
+        assert_eq!(
+            programs,
+            [Program::Player, Program::Server, Program::Server]
+        );
+        assert!(finished.outcomes[0].result.is_ok());
+        let built = finished.outcomes[1].result.as_ref().unwrap();
+        let err = finished.outcomes[2].result.as_ref().err().unwrap();
+        assert!(err.contains("servers/"), "{err}");
+
+        let server = scratch.root.join("out/Hello Part/Server/Linux");
+        assert_eq!(built.folder, server);
+        assert_eq!(built.run, server.join("start.sh"));
+        let game = fs::read(server.join("game/game.axgame")).unwrap();
+        let players = fs::read(scratch.out(here, "data/game.axgame")).unwrap();
+        assert_eq!(game, players, "the server serves the players' game");
+        assert!(
+            fs::read(server.join("axcenity-server"))
+                .unwrap()
+                .ends_with(b"pretend server")
+        );
+        let start = fs::read_to_string(server.join("start.sh")).unwrap();
+        assert!(start.contains("./axcenity-server game --port"), "{start}");
+        for file in [
+            "README.txt",
+            "LICENSE",
+            "NOTICE",
+            "THIRD_PARTY_LICENSES.txt",
+            "hosting/axcenity-server.service",
+            "hosting/Dockerfile",
+            "hosting/egg-axcenity-server.json",
+        ] {
+            assert!(server.join(file).is_file(), "{file}");
+        }
+        let readme = fs::read_to_string(server.join("README.txt")).unwrap();
+        assert!(readme.contains("glibc 2.35"), "{readme}");
+        assert!(built.notes.is_empty(), "{:?}", built.notes);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for program in ["axcenity-server", "start.sh"] {
+                let mode = fs::metadata(server.join(program))
+                    .unwrap()
+                    .permissions()
+                    .mode();
+                assert_eq!(mode & 0o111, 0o111, "{program}");
+            }
+        }
+        assert!(
+            scratch
+                .root
+                .join("out/Hello Part/Build reports/Linux server/build-report.txt")
+                .is_file()
+        );
+
+        // The zip holds the folder's files at its top, the programs marked.
+        let archive = built.archive.as_ref().unwrap();
+        assert_eq!(
+            archive,
+            &scratch
+                .root
+                .join("out/Hello Part/Hello Part-linux-server.zip")
+        );
+        let mut zip = zip::ZipArchive::new(fs::File::open(archive).unwrap()).unwrap();
+        let mut zipped = zip.by_name("game/game.axgame").unwrap();
+        let mut bytes = Vec::new();
+        zipped.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, game);
+        drop(zipped);
+        let program = zip.by_name("axcenity-server").unwrap();
+        assert_eq!(program.unix_mode().unwrap() & 0o111, 0o111);
+        drop(program);
+        assert!(zip.by_name("hosting/egg-axcenity-server.json").is_ok());
+
+        // A server needing a newer C library than the egg's image is said.
+        let newer = scratch.root.join("newer-server");
+        fs::write(&newer, b"\0GLIBC_2.41\0").unwrap();
+        let release = BuildProfile::default();
+        let profile = Profile {
+            name: project::RELEASE_PROFILE,
+            settings: &release,
+            world: None,
+            steam_sdk: None,
+        };
+        let prepared =
+            prepare_game(&project, &profile, &AtomicBool::new(false), &mut |_| {}).unwrap();
+        let rebuilt = server::write_server(
+            &project,
+            &scratch.root.join("out"),
+            ExportTarget::Linux,
+            &newer,
+            &profile,
+            &prepared,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert!(
+            rebuilt.notes.iter().any(|note| note.contains("glibc 2.41")),
+            "{:?}",
+            rebuilt.notes
+        );
     }
 
     #[test]
@@ -2030,7 +2329,7 @@ mod tests {
             other.player_beside(Path::new("/opt/axcenity/axcenity-editor")),
             Path::new("/opt/axcenity/players")
                 .join(other.directory())
-                .join(other.executable())
+                .join(other.program_file(Program::Player))
         );
     }
 }

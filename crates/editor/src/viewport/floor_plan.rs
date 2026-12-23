@@ -21,12 +21,16 @@
 
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, StairShape, inside_side, plan_of, well,
+    JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, Stair, StairShape, plan_of, swings,
+    well,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
 
 use crate::screen::Screen;
+
+mod arrows;
+pub use arrows::Target;
 
 /// How near the mouse must be to a corner to snap to it, in points.
 pub const CORNER_POINTS: f32 = 10.0;
@@ -44,6 +48,7 @@ const CORNER_COLOR: egui::Color32 = egui::Color32::WHITE;
 const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
 const STAIR_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 170, 255);
+const RAILING_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 200, 140);
 const PART_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 120, 200);
 const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
@@ -58,10 +63,12 @@ pub enum PlanTool {
     Window,
     Opening,
     Stairs,
+    Ramp,
+    Railing,
 }
 
 impl PlanTool {
-    pub const ALL: [PlanTool; 7] = [
+    pub const ALL: [PlanTool; 9] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -69,6 +76,8 @@ impl PlanTool {
         PlanTool::Window,
         PlanTool::Opening,
         PlanTool::Stairs,
+        PlanTool::Ramp,
+        PlanTool::Railing,
     ];
 
     pub fn label(self) -> &'static str {
@@ -80,6 +89,8 @@ impl PlanTool {
             PlanTool::Window => "Window",
             PlanTool::Opening => "Opening",
             PlanTool::Stairs => "Stairs",
+            PlanTool::Ramp => "Ramp",
+            PlanTool::Railing => "Railing",
         }
     }
 
@@ -87,7 +98,7 @@ impl PlanTool {
     pub fn hint(self) -> &'static str {
         match self {
             PlanTool::Select => {
-                "Drag a corner, a wall's line or an opening to move it. Click a wall, frame or floor to edit it in Properties."
+                "Drag a corner, a wall's line or an opening to move it, or the end of a flight of stairs (a selected flight's top square sets how high it climbs). Click a wall, frame or floor to edit it in Properties."
             }
             PlanTool::Wall => {
                 "Click to place corners. Click a corner or wall to join it, or press Enter, Escape or double-click to stop. Shift: free angles."
@@ -97,8 +108,30 @@ impl PlanTool {
             PlanTool::Window => "Click a wall to put a window in it.",
             PlanTool::Opening => "Click a wall to cut a plain opening in it.",
             PlanTool::Stairs => {
-                "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above."
+                "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
             }
+            PlanTool::Ramp => {
+                "Drag from the foot of a ramp to its top. It climbs no steeper than 1 in 12, with a flat rest landing every 2.2 up; set Rise and Slope in Properties."
+            }
+            PlanTool::Railing => {
+                "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Shift: free angles."
+            }
+        }
+    }
+
+    /// Its icon, in the Floor Plan panel and on the ribbon.
+    pub fn icon(self) -> &'static str {
+        use crate::theme::icons;
+        match self {
+            PlanTool::Select => icons::CURSOR,
+            PlanTool::Wall => icons::LINE_SEGMENTS,
+            PlanTool::Room => icons::SQUARE,
+            PlanTool::Door => icons::DOOR,
+            PlanTool::Window => icons::FRAME_CORNERS,
+            PlanTool::Opening => icons::DOOR_OPEN,
+            PlanTool::Stairs => icons::LADDER,
+            PlanTool::Ramp => icons::TREND_UP,
+            PlanTool::Railing => icons::COLUMNS,
         }
     }
 
@@ -139,12 +172,46 @@ pub enum PlanAction {
     },
     /// Slide an opening along its wall (a drag: one step).
     MoveOpening { opening: InstanceId, offset: f32 },
+    /// Resize an opening by one of its edges (a drag: one step): its new
+    /// middle along its wall, width, sill and height.
+    ResizeOpening {
+        opening: InstanceId,
+        offset: f32,
+        width: f32,
+        sill: f32,
+        height: f32,
+    },
     /// New stairs from `start` (the foot) to `end` (the end of their first
     /// flight), shaped as the Stairs tool says.
     AddStair {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
+    },
+    /// A ramp from `start` (its foot) up to `end` (a drag with the Ramp
+    /// tool).
+    AddRamp {
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+    },
+    /// Move ends of stairs (a drag: one step): each stair, whether it's
+    /// its Start (else its End), and where it goes.
+    SetStairPoints(Vec<((InstanceId, bool), Vec2)>),
+    /// A railing from `start` to `end` on the plan, as one step.
+    AddRailing {
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+    },
+    /// How high a flight of stairs climbs, its own `Rise` (a drag of its
+    /// top: one step).
+    SetStairRise { stair: InstanceId, rise: f32 },
+    /// Set these numbers (a drag of a Move arrow up or down: one step,
+    /// called `label`).
+    SetNumbers {
+        label: &'static str,
+        values: Vec<(InstanceId, &'static str, f32)>,
     },
 }
 
@@ -182,9 +249,36 @@ enum Drag {
     Opening {
         opening: InstanceId,
     },
+    /// One edge of a selected opening, to resize it by.
+    Edge {
+        opening: InstanceId,
+        edge: Edge,
+    },
+    /// Where flights of stairs meet (or one ends): each stair and whether
+    /// it's its Start.
+    StairPoint {
+        ends: Vec<(InstanceId, bool)>,
+    },
+    /// A selected straight flight's top, to set how high it climbs.
+    StairTop {
+        stair: InstanceId,
+    },
     /// Pressed on nothing of the plan's: the rest of the viewport has it.
     Elsewhere,
 }
+
+/// An edge of an opening's hole, seen from outside: the ends along the
+/// wall, its top and its sill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Start,
+    End,
+    Top,
+    Sill,
+}
+
+/// The smallest an opening is resized to, across and up.
+const SMALLEST_OPENING: f32 = 0.5;
 
 /// The Floor Plan tools' state, kept while the editor runs.
 #[derive(Clone, Debug, PartialEq)]
@@ -210,10 +304,24 @@ pub struct PlanInput {
     /// The shape of stairs the Stairs tool makes, and which way they turn.
     pub stair_shape: StairShape,
     pub stair_turn_left: bool,
+    /// The stairs the Stairs tool makes have railings on both sides.
+    pub stair_railings: bool,
     /// The outlines of the parts round the plan seen from above, on the
     /// plan, for corners to snap to (edge snapping), worked out each frame
     /// the mouse is over the view.
     part_lines: Vec<[Vec2; 2]>,
+    /// The corner or stairs or railing end clicked with Select, whose Move
+    /// arrows show.
+    pub point: Option<Target>,
+    /// The Move arrows showing (see [`arrows`]), the one under the mouse,
+    /// and the one being dragged.
+    arrows: Vec<crate::gizmo::Shape>,
+    arrow_hot: Option<crate::gizmo::Handle>,
+    arrow_drag: Option<arrows::ArrowDrag>,
+    /// The Move tool's step the up arrow rounds to, if snapping is on.
+    pub move_step: Option<f32>,
+    /// The mouse moved while the button was down on the plan.
+    drag_moved: bool,
 }
 
 impl Default for PlanInput {
@@ -232,7 +340,14 @@ impl Default for PlanInput {
                 .map(|kind| Preset::of_kind(kind).next().map_or(0, |(i, _)| i)),
             stair_shape: StairShape::Straight,
             stair_turn_left: true,
+            stair_railings: true,
             part_lines: Vec::new(),
+            point: None,
+            arrows: Vec::new(),
+            arrow_hot: None,
+            arrow_drag: None,
+            move_step: Some(1.0),
+            drag_moved: false,
         }
     }
 }
@@ -356,6 +471,9 @@ impl PlanInput {
         self.chain = None;
         self.room_from = None;
         self.drag = None;
+        self.arrow_drag = None;
+        self.arrows.clear();
+        self.arrow_hot = None;
     }
 
     /// Whether a drag was let go since the last call.
@@ -384,6 +502,24 @@ impl PlanInput {
             .filter_map(|(_, at)| {
                 let on_screen = screen.point(plan.to_world(at, height))?;
                 let away = on_screen.distance(pointer);
+                (away <= CORNER_POINTS).then_some((away, at))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, at)| at)
+    }
+
+    /// The end of a flight of stairs under `pointer`, leaving out `skip`.
+    fn stair_point_under(
+        &self,
+        screen: &Screen,
+        plan: &Plan,
+        pointer: egui::Pos2,
+        skip: &[(InstanceId, bool)],
+    ) -> Option<Vec2> {
+        points_of(plan)
+            .filter(|(end, _)| !skip.contains(end))
+            .filter_map(|(_, at)| {
+                let away = screen.point(plan.to_world(at, 0.0))?.distance(pointer);
                 (away <= CORNER_POINTS).then_some((away, at))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -572,6 +708,7 @@ impl PlanInput {
         screen: &Screen,
         world: &World,
         editing: Option<InstanceId>,
+        selection: &[InstanceId],
     ) -> (Option<PlanAction>, bool) {
         self.hover = None;
         self.hover_opening = None;
@@ -629,9 +766,14 @@ impl PlanInput {
             return (None, false);
         }
         match self.tool {
-            PlanTool::Select => {
-                self.select_input(screen, &plan, over, pressed, down, moved, modifiers)
-            }
+            PlanTool::Select => self.select_input(
+                screen,
+                &plan,
+                selection,
+                over,
+                (pressed, down, moved),
+                modifiers,
+            ),
             PlanTool::Wall => {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover =
@@ -697,8 +839,55 @@ impl PlanInput {
             }
             PlanTool::Stairs => {
                 let from = self.room_from;
-                self.hover =
-                    over.and_then(|p| self.snap(screen, &plan, p, from, &[], modifiers.shift));
+                self.hover = over.and_then(|p| {
+                    self.stair_point_under(screen, &plan, p, &[])
+                        .map(|at| Snapped {
+                            at,
+                            kind: SnapKind::Corner,
+                        })
+                        .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
+                });
+                if response.double_clicked() {
+                    self.stop();
+                    return (None, true);
+                }
+                if pressed && over.is_some() {
+                    self.room_from = self.hover.map(|h| h.at);
+                    return (None, true);
+                }
+                let Some(from) = from else {
+                    return (None, over.is_some());
+                };
+                if down {
+                    return (None, true);
+                }
+                self.room_from = None;
+                let to = self.hover.map_or(from, |h| h.at);
+                // One drag, one flight. Another starts where a drag from
+                // a flight's top begins (it snaps there): Paul found
+                // clicking on until Escape placed flights endlessly.
+                if from.distance(to) < 1.0 {
+                    return (None, true);
+                }
+                (
+                    Some(PlanAction::AddStair {
+                        plan: plan_id,
+                        start: from,
+                        end: to,
+                    }),
+                    true,
+                )
+            }
+            PlanTool::Ramp => {
+                let from = self.room_from;
+                self.hover = over.and_then(|p| {
+                    self.stair_point_under(screen, &plan, p, &[])
+                        .map(|at| Snapped {
+                            at,
+                            kind: SnapKind::Corner,
+                        })
+                        .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
+                });
                 if pressed && over.is_some() {
                     self.room_from = self.hover.map(|h| h.at);
                     return (None, true);
@@ -715,13 +904,46 @@ impl PlanInput {
                     return (None, true);
                 }
                 (
-                    Some(PlanAction::AddStair {
+                    Some(PlanAction::AddRamp {
                         plan: plan_id,
                         start: from,
                         end: to,
                     }),
                     true,
                 )
+            }
+            PlanTool::Railing => {
+                let from = self.chain.map(|(_, at)| at);
+                self.hover = over.and_then(|p| {
+                    self.stair_point_under(screen, &plan, p, &[])
+                        .map(|at| Snapped {
+                            at,
+                            kind: SnapKind::Corner,
+                        })
+                        .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
+                });
+                if response.double_clicked() {
+                    self.stop();
+                    return (None, true);
+                }
+                if !clicked {
+                    return (None, over.is_some() || was_pressed);
+                }
+                let Some(hover) = self.hover else {
+                    return (None, true);
+                };
+                self.chain = Some((plan_id, hover.at));
+                match from {
+                    Some(from) if from.distance(hover.at) >= 0.1 => (
+                        Some(PlanAction::AddRailing {
+                            plan: plan_id,
+                            start: from,
+                            end: hover.at,
+                        }),
+                        true,
+                    ),
+                    _ => (None, true),
+                }
             }
             PlanTool::Door | PlanTool::Window | PlanTool::Opening => {
                 let kind = self.tool.opening().unwrap_or(OpeningKind::Window);
@@ -745,21 +967,87 @@ impl PlanInput {
         }
     }
 
-    #[allow(clippy::too_many_arguments)] // The pointer's state, read once.
     fn select_input(
         &mut self,
         screen: &Screen,
         plan: &Plan,
+        selection: &[InstanceId],
         over: Option<egui::Pos2>,
-        pressed: bool,
-        down: bool,
-        moved: bool,
+        (pressed, down, moved): (bool, bool, bool),
         modifiers: egui::Modifiers,
     ) -> (Option<PlanAction>, bool) {
+        // The Move arrows: of the clicked point, else of what's selected.
+        let target = self
+            .point
+            .filter(|&t| arrows::arrows_at(plan, t).is_some())
+            .or_else(|| {
+                selection
+                    .first()
+                    .map(|&id| Target::Item(id))
+                    .filter(|&t| arrows::arrows_at(plan, t).is_some())
+            });
+        if self.point.is_some() && target != self.point {
+            self.point = None;
+        }
+        if let Some(drag) = &self.arrow_drag {
+            if !down {
+                self.arrow_drag = None;
+                self.released = true;
+                return (None, true);
+            }
+            let Some(pointer) = over else {
+                return (None, true);
+            };
+            let free = modifiers.shift;
+            let grid = if free { 0.0 } else { self.grid };
+            let step = if free {
+                0.0
+            } else {
+                self.move_step.unwrap_or(0.0)
+            };
+            let Some((action, now)) = drag.moved(screen.ray(pointer), (grid, step)) else {
+                return (None, true);
+            };
+            if matches!(now, Target::Corner(_) | Target::End(_)) {
+                self.point = Some(now);
+            }
+            if let Some(target) = target {
+                self.arrows = arrows::shapes(plan, target, screen);
+            }
+            return (Some(action), true);
+        }
+        self.arrows = match target {
+            Some(target) if self.drag.is_none() => arrows::shapes(plan, target, screen),
+            _ => Vec::new(),
+        };
+        self.arrow_hot = over.and_then(|pointer| arrows::hovered(&self.arrows, pointer));
         if pressed && let Some(pointer) = over {
-            self.drag = Some(self.grab(screen, plan, pointer));
+            // A corner, an end or an opening's edge under the mouse comes
+            // before the arrows, so they still drag freely.
+            let grabbed = self.grab(screen, plan, selection, pointer);
+            let handle = matches!(
+                grabbed,
+                Drag::Corner { .. }
+                    | Drag::Edge { .. }
+                    | Drag::StairPoint { .. }
+                    | Drag::StairTop { .. }
+            );
+            if !handle && let (Some(target), Some(arrow)) = (target, self.arrow_hot) {
+                self.arrow_drag =
+                    arrows::ArrowDrag::start(plan, target, arrow, screen.ray(pointer));
+                if self.arrow_drag.is_some() {
+                    return (None, true);
+                }
+            }
+            self.drag_moved = false;
+            self.drag = Some(grabbed);
             return match &self.drag {
                 Some(Drag::Opening { opening }) => (Some(PlanAction::Pick(*opening)), true),
+                Some(Drag::Edge { .. }) | Some(Drag::StairTop { .. }) => (None, true),
+                Some(Drag::StairPoint { ends }) => (
+                    ends.first().map(|(stair, _)| PlanAction::Pick(*stair)),
+                    true,
+                ),
                 Some(Drag::Wall { first, .. }) => {
                     (first.first().map(|(wall, _)| PlanAction::Pick(*wall)), true)
                 }
@@ -773,11 +1061,20 @@ impl PlanInput {
         if !down {
             self.drag = None;
             self.released = drag != Drag::Elsewhere;
+            // A click on a corner or an end picks it, for its arrows; on
+            // anything else lets go of it.
+            self.point = match &drag {
+                _ if self.drag_moved => None,
+                Drag::Corner { ends } => corner_of(plan, ends).map(Target::Corner),
+                Drag::StairPoint { ends } => point_of(plan, ends).map(Target::End),
+                _ => None,
+            };
             return (None, self.released);
         }
         let Some(pointer) = over.filter(|_| moved) else {
             return (None, drag != Drag::Elsewhere);
         };
+        self.drag_moved = true;
         match drag {
             Drag::Elsewhere => (None, false),
             Drag::Corner { ends } => {
@@ -826,15 +1123,84 @@ impl PlanInput {
                 let offset = round_to(along, self.grid / 2.0).clamp(half, wall.length() - half);
                 (Some(PlanAction::MoveOpening { opening, offset }), true)
             }
+            Drag::Edge { opening, edge } => {
+                let step = if modifiers.shift {
+                    0.0
+                } else {
+                    self.grid / 2.0
+                };
+                let action = resized(plan, opening, edge, screen.ray(pointer), step);
+                (action, true)
+            }
+            Drag::StairPoint { ends } => {
+                let skip: Vec<WallEnd> = Vec::new();
+                self.hover = self
+                    .stair_point_under(screen, plan, pointer, &ends)
+                    .map(|at| Snapped {
+                        at,
+                        kind: SnapKind::Corner,
+                    })
+                    .or_else(|| self.snap(screen, plan, pointer, None, &skip, modifiers.shift));
+                let Some(to) = self.hover.map(|h| h.at) else {
+                    return (None, true);
+                };
+                let moves = ends.iter().map(|&end| (end, to)).collect();
+                (Some(PlanAction::SetStairPoints(moves)), true)
+            }
+            Drag::StairTop { stair } => {
+                let step = if modifiers.shift { 0.0 } else { 0.25 };
+                (risen(plan, stair, screen.ray(pointer), step), true)
+            }
         }
     }
 
-    /// What a press at `pointer` takes hold of: a corner, an opening's
-    /// marker, a wall's line, or nothing of the plan's.
-    fn grab(&self, screen: &Screen, plan: &Plan, pointer: egui::Pos2) -> Drag {
+    /// What a press at `pointer` takes hold of: an edge of a selected
+    /// opening, a corner, an opening's marker, a wall's line, or nothing of
+    /// the plan's.
+    fn grab(
+        &self,
+        screen: &Screen,
+        plan: &Plan,
+        selection: &[InstanceId],
+        pointer: egui::Pos2,
+    ) -> Drag {
+        let edge = plan
+            .openings
+            .iter()
+            .filter(|opening| selection.contains(&opening.id))
+            .flat_map(|opening| {
+                edge_handles(plan, opening)
+                    .into_iter()
+                    .map(move |(edge, at)| (opening.id, edge, at))
+            })
+            .filter_map(|(opening, edge, at)| {
+                let away = screen.point(at)?.distance(pointer);
+                (away <= CORNER_POINTS).then_some((away, opening, edge))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, opening, edge)) = edge {
+            return Drag::Edge { opening, edge };
+        }
+        let top = plan
+            .stairs
+            .iter()
+            .filter(|stair| selection.contains(&stair.id))
+            .filter_map(|stair| {
+                let away = screen.point(stair_top(plan, stair)?)?.distance(pointer);
+                (away <= CORNER_POINTS).then_some((away, stair.id))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, stair)) = top {
+            return Drag::StairTop { stair };
+        }
         if let Some(at) = self.corner_under(screen, plan, pointer, &[]) {
             return Drag::Corner {
                 ends: ends_at(plan, at),
+            };
+        }
+        if let Some(at) = self.stair_point_under(screen, plan, pointer, &[]) {
+            return Drag::StairPoint {
+                ends: stair_ends_at(plan, at),
             };
         }
         let opening = plan
@@ -865,6 +1231,162 @@ impl PlanInput {
     }
 }
 
+/// The handles a selected opening is resized by, in the world: the middle
+/// of each edge of its hole on its wall's line (a door has no sill handle:
+/// it stands on the floor).
+fn edge_handles(plan: &Plan, opening: &Opening) -> Vec<(Edge, Vec3)> {
+    let (Some(hole), Some(wall)) = (
+        plan.hole(opening),
+        plan.walls.iter().find(|w| Some(w.id) == opening.wall),
+    ) else {
+        return Vec::new();
+    };
+    let along = |at: f32| wall.start + wall.direction() * at;
+    let (middle, up) = ((hole.from + hole.to) / 2.0, (hole.sill + hole.top) / 2.0);
+    let mut handles = vec![
+        (Edge::Start, plan.to_world(along(hole.from), up)),
+        (Edge::End, plan.to_world(along(hole.to), up)),
+        (Edge::Top, plan.to_world(along(middle), hole.top)),
+    ];
+    if opening.kind != OpeningKind::Door {
+        handles.push((Edge::Sill, plan.to_world(along(middle), hole.sill)));
+    }
+    handles
+}
+
+/// The ends of `plan`'s stairs and railings: each one, whether it's its
+/// Start, and where it is.
+fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + '_ {
+    let stairs = plan.stairs.iter().flat_map(|stair| {
+        [
+            ((stair.id, true), stair.start),
+            ((stair.id, false), stair.end),
+        ]
+    });
+    let railings = plan
+        .railings
+        .iter()
+        .flat_map(|rail| [((rail.id, true), rail.start), ((rail.id, false), rail.end)]);
+    let ramps = plan
+        .ramps
+        .iter()
+        .flat_map(|ramp| [((ramp.id, true), ramp.start), ((ramp.id, false), ramp.end)]);
+    stairs.chain(railings).chain(ramps)
+}
+
+/// Where the wall ends `ends` are.
+fn corner_of(plan: &Plan, ends: &[WallEnd]) -> Option<Vec2> {
+    let &(id, start) = ends.first()?;
+    let wall = plan.walls.iter().find(|w| w.id == id)?;
+    Some(if start { wall.start } else { wall.end })
+}
+
+/// Where the stairs and railing ends `ends` are.
+fn point_of(plan: &Plan, ends: &[(InstanceId, bool)]) -> Option<Vec2> {
+    let &(id, start) = ends.first()?;
+    points_of(plan)
+        .find(|&(end, _)| end == (id, start))
+        .map(|(_, at)| at)
+}
+
+/// The ends of stairs and railings at `at`: each one and whether it's
+/// its Start.
+fn stair_ends_at(plan: &Plan, at: Vec2) -> Vec<(InstanceId, bool)> {
+    points_of(plan)
+        .filter(|(_, p)| p.distance(at) <= JOIN)
+        .map(|(end, _)| end)
+        .collect()
+}
+
+/// The handle a selected straight flight's climb is set by, in the
+/// world: the top of its last riser, in the middle.
+fn stair_top(plan: &Plan, stair: &Stair) -> Option<Vec3> {
+    if stair.shape != StairShape::Straight {
+        return None;
+    }
+    let run = stair.end - stair.start;
+    let d = run.try_normalize()?;
+    let at = stair.end - d * stair.flight.trim.1;
+    Some(plan.to_world(at, stair.flight.top()))
+}
+
+/// A straight flight's own Rise with its top dragged to where `ray`
+/// meets the upright plane along it, rounded to `step` (0: not).
+fn risen(plan: &Plan, id: InstanceId, ray: axcenity_scene::Ray, step: f32) -> Option<PlanAction> {
+    let stair = plan.stairs.iter().find(|s| s.id == id)?;
+    let d = (stair.end - stair.start).try_normalize()?;
+    let origin = plan.to_world(stair.start, 0.0);
+    let along = plan.to_world(stair.start + d, 0.0) - origin;
+    let up = plan.to_world(stair.start, 1.0) - origin;
+    let normal = along.cross(up);
+    let facing = ray.direction.dot(normal);
+    if facing.abs() < 1e-4 {
+        return None;
+    }
+    let hit = ray.origin + ray.direction * ((origin - ray.origin).dot(normal) / facing);
+    let height = (hit - origin).dot(up) / up.length_squared();
+    let height = if step > 0.0 {
+        round_to(height, step)
+    } else {
+        height
+    };
+    Some(PlanAction::SetStairRise {
+        stair: id,
+        rise: (height - stair.flight.base).clamp(0.25, 1000.0),
+    })
+}
+
+/// `opening` with its `edge` moved to where `ray` meets its wall's
+/// upright middle plane, rounded to `step` (0 for none), the other edges
+/// staying put; kept inside the wall and no smaller than
+/// [`SMALLEST_OPENING`].
+fn resized(
+    plan: &Plan,
+    opening: InstanceId,
+    edge: Edge,
+    ray: axcenity_scene::Ray,
+    step: f32,
+) -> Option<PlanAction> {
+    let item = plan.openings.iter().find(|o| o.id == opening)?;
+    let hole = plan.hole(item)?;
+    let wall = plan.walls.iter().find(|w| Some(w.id) == item.wall)?;
+    // The wall's plane in the world: along it, and up.
+    let origin = plan.to_world(wall.start, 0.0);
+    let along = plan.to_world(wall.start + wall.direction(), 0.0) - origin;
+    let up = plan.to_world(wall.start, 1.0) - origin;
+    let normal = along.cross(up);
+    let facing = ray.direction.dot(normal);
+    if facing.abs() < 1e-4 {
+        return None;
+    }
+    let hit = ray.origin + ray.direction * ((origin - ray.origin).dot(normal) / facing);
+    let round = |value: f32| {
+        if step > 0.0 {
+            round_to(value, step)
+        } else {
+            value
+        }
+    };
+    let (x, y) = (
+        round((hit - origin).dot(along)),
+        round((hit - origin).dot(up)),
+    );
+    let (mut from, mut to, mut sill, mut top) = (hole.from, hole.to, hole.sill, hole.top);
+    match edge {
+        Edge::Start => from = x.clamp(0.0, to - SMALLEST_OPENING),
+        Edge::End => to = x.clamp(from + SMALLEST_OPENING, wall.length()),
+        Edge::Top => top = y.clamp(sill + SMALLEST_OPENING, wall.height),
+        Edge::Sill => sill = y.clamp(0.0, top - SMALLEST_OPENING),
+    }
+    Some(PlanAction::ResizeOpening {
+        opening,
+        offset: (from + to) / 2.0,
+        width: to - from,
+        sill,
+        height: top - sill,
+    })
+}
+
 /// Where an opening's handle is drawn: the middle of its hole, on its
 /// wall's line, in the world.
 fn opening_marker(plan: &Plan, opening: InstanceId) -> Option<Vec3> {
@@ -886,7 +1408,7 @@ pub fn editing(world: &World, selected: Option<InstanceId>) -> Option<InstanceId
 }
 
 fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
-    let font = egui::FontId::proportional(13.0);
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text, font, egui::Color32::WHITE);
     let rect = egui::Rect::from_center_size(
         at - egui::vec2(0.0, 14.0),
@@ -948,41 +1470,9 @@ fn slot(kind: OpeningKind) -> usize {
     }
 }
 
-/// Each leaf of the door `opening` as drawn on the plan: its hinge (on the
-/// inside face of the wall), the way it reaches when shut, how far, and
-/// the way it opens.
-pub fn swings(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<(Vec2, Vec2, f32, Vec2)> {
-    let (Some(hole), Some(wall)) = (
-        plan.hole(opening),
-        plan.walls.iter().find(|w| Some(w.id) == opening.wall),
-    ) else {
-        return Vec::new();
-    };
-    let leaves = opening.leaves.min(2);
-    if leaves == 0 {
-        return Vec::new();
-    }
-    let d = wall.direction();
-    let side = inside_side(plan, layout, opening);
-    let n = d.perp() * side;
-    let width = hole.to - hole.from;
-    let reach = width / f32::from(leaves);
-    let face = wall.start + d * (hole.from + hole.to) / 2.0 + n * (wall.thickness / 2.0);
-    // Seen from outside, looking in, its left is this way.
-    let left = d * side;
-    let mut out = Vec::new();
-    if leaves == 2 || !opening.hinge_right {
-        out.push((face + left * width / 2.0, -left, reach, n));
-    }
-    if leaves == 2 || opening.hinge_right {
-        out.push((face - left * width / 2.0, left, reach, n));
-    }
-    out
-}
-
+/// A length in units, in the unit lengths are shown in (Settings > Units).
 fn length_text(length: f32) -> String {
-    let text = format!("{length:.2}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    axcenity_editor_kit::lengths::text(f64::from(length))
 }
 
 /// Draws the FloorPlan `editing`: its walls' lines, corners and openings,
@@ -1045,6 +1535,44 @@ pub fn paint(
             painter.circle_filled(at, 4.0, color);
             painter.circle_stroke(at, 4.0, egui::Stroke::new(1.0, egui::Color32::BLACK));
         }
+        // A selected opening: its hole outlined on its wall, a handle on
+        // each edge to resize it by, and its size.
+        if input.tool == PlanTool::Select && selection.contains(&opening.id) {
+            let corner = |at: f32, up: f32| screen.point(plan.to_world(wall.start + d * at, up));
+            let corners = [
+                corner(hole.from, hole.sill),
+                corner(hole.to, hole.sill),
+                corner(hole.to, hole.top),
+                corner(hole.from, hole.top),
+            ];
+            if let [Some(a), Some(b), Some(c), Some(e)] = corners {
+                let stroke = egui::Stroke::new(1.5, SELECTED_COLOR);
+                for [p, q] in [[a, b], [b, c], [c, e], [e, a]] {
+                    painter.line_segment([p, q], stroke);
+                }
+                label(
+                    painter,
+                    c.lerp(e, 0.5),
+                    format!(
+                        "{} × {}",
+                        length_text(hole.to - hole.from),
+                        length_text(hole.top - hole.sill)
+                    ),
+                );
+            }
+            for (_, at) in edge_handles(&plan, opening) {
+                if let Some(at) = screen.point(at) {
+                    let square = egui::Rect::from_center_size(at, egui::vec2(9.0, 9.0));
+                    painter.rect_filled(square, 1.0, egui::Color32::WHITE);
+                    painter.rect_stroke(
+                        square,
+                        1.0,
+                        egui::Stroke::new(1.5, SELECTED_COLOR),
+                        egui::StrokeKind::Middle,
+                    );
+                }
+            }
+        }
     }
     // The level below, faintly, to draw this one over.
     if let Some(below) = editing
@@ -1058,6 +1586,56 @@ pub fn paint(
             }
         }
     }
+    // Ramps: their outline, an arrow up them, a line across at each rest
+    // landing's ends and, selected, how high and how steeply they climb.
+    for ramp in &plan.ramps {
+        let color = if selection.contains(&ramp.id) {
+            SELECTED_COLOR
+        } else {
+            STAIR_COLOR
+        };
+        outline_on(
+            painter,
+            &line,
+            &ramp.outline(),
+            egui::Stroke::new(1.5, color),
+        );
+        arrow(painter, &line, ramp.start, ramp.end, color);
+        let d = (ramp.end - ramp.start).normalize_or_zero();
+        let side = d.perp() * ramp.width / 2.0;
+        let stretches = ramp.stretches();
+        for stretch in stretches.iter().filter(|s| s.high == s.low) {
+            for at in [stretch.from, stretch.to] {
+                let middle = ramp.start + d * at;
+                if let Some(segment) = line(middle - side, middle + side) {
+                    painter.line_segment(segment, egui::Stroke::new(1.0, color));
+                }
+            }
+        }
+        if matches!(input.tool, PlanTool::Select | PlanTool::Ramp) {
+            for at in [ramp.start, ramp.end] {
+                if let Some(at) = screen.point(plan.to_world(at, lift)) {
+                    painter.circle_filled(at, 3.5, color);
+                }
+            }
+        }
+        if selection.contains(&ramp.id)
+            && let Some(at) = screen.point(plan.to_world((ramp.start + ramp.end) / 2.0, lift))
+        {
+            let climb = ramp.climb();
+            let sloped: f32 = stretches
+                .iter()
+                .filter(|s| s.high > s.low)
+                .map(|s| s.to - s.from)
+                .sum();
+            let text = if climb > 0.0 {
+                format!("up {} · 1 in {:.0}", length_text(climb), sloped / climb)
+            } else {
+                "flat".to_owned()
+            };
+            label(painter, at, text);
+        }
+    }
     // Stairs: their outline, and an arrow up their first flight.
     for stair in &plan.stairs {
         let color = if selection.contains(&stair.id) {
@@ -1065,10 +1643,79 @@ pub fn paint(
         } else {
             STAIR_COLOR
         };
-        if let Some(outline) = stair.well() {
+        for outline in stair.outlines() {
             outline_on(painter, &line, &outline, egui::Stroke::new(1.5, color));
         }
         arrow(painter, &line, stair.start, stair.end, color);
+        if input.tool != PlanTool::Select && input.tool != PlanTool::Stairs {
+            continue;
+        }
+        for at in [stair.start, stair.end] {
+            if let Some(at) = screen.point(plan.to_world(at, lift)) {
+                painter.circle_filled(at, 3.5, color);
+            }
+        }
+        // A selected straight flight: how high it climbs, in how many
+        // steps and how steeply, and a handle on its top to set that.
+        if !selection.contains(&stair.id) || stair.shape != StairShape::Straight {
+            continue;
+        }
+        let f = &stair.flight;
+        let run = (stair.start.distance(stair.end) - f.trim.0 - f.trim.1).max(0.0);
+        let climb = f.top() - f.base;
+        if let (Some(top), Some(foot)) = (
+            stair_top(&plan, stair).and_then(|at| screen.point(at)),
+            stair_top(&plan, stair).and_then(|at| screen.point(at - Vec3::Y * climb)),
+        ) {
+            painter.line_segment([foot, top], egui::Stroke::new(1.5, SELECTED_COLOR));
+            let square = egui::Rect::from_center_size(top, egui::vec2(9.0, 9.0));
+            painter.rect_filled(square, 1.0, egui::Color32::WHITE);
+            painter.rect_stroke(
+                square,
+                1.0,
+                egui::Stroke::new(1.5, SELECTED_COLOR),
+                egui::StrokeKind::Middle,
+            );
+        }
+        if let Some(segment) = line(stair.start, stair.end) {
+            let grade = climb.atan2(run.max(1e-3)).to_degrees();
+            label(
+                painter,
+                segment[0].lerp(segment[1], 0.5),
+                if f.risers == 0 {
+                    // Nothing left to climb: its run reached the floor
+                    // above before it.
+                    "level: no steps".to_owned()
+                } else {
+                    format!(
+                        "up {} · {} steps · {grade:.0}°",
+                        length_text(climb),
+                        f.risers
+                    )
+                },
+            );
+        }
+    }
+    // Railings: a line, with their posts.
+    for railing in &plan.railings {
+        let (color, width) = if selection.contains(&railing.id) {
+            (SELECTED_COLOR, 3.0)
+        } else {
+            (RAILING_COLOR, 2.0)
+        };
+        if let Some(segment) = line(railing.start, railing.end) {
+            painter.line_segment(segment, egui::Stroke::new(width, color));
+            for at in segment {
+                painter.circle_filled(at, 3.5, color);
+            }
+            if selection.contains(&railing.id) {
+                label(
+                    painter,
+                    segment[0].lerp(segment[1], 0.5),
+                    length_text(railing.start.distance(railing.end)),
+                );
+            }
+        }
     }
     // Doors: each leaf's swing, as on a drawn plan.
     let layout = Layout::of(&plan);
@@ -1076,7 +1723,8 @@ pub fn paint(
         if opening.kind != OpeningKind::Door || opening.model.is_some() {
             continue;
         }
-        for (hinge, towards, reach, n) in swings(&plan, &layout, opening) {
+        for swing in swings(&plan, &layout, opening) {
+            let (hinge, towards, reach, n) = (swing.hinge, swing.shut, swing.width, swing.n);
             let points: Vec<egui::Pos2> = (0..=12)
                 .filter_map(|step| {
                     let angle = std::f32::consts::FRAC_PI_2 * step as f32 / 12.0;
@@ -1115,9 +1763,17 @@ pub fn paint(
             painter.circle_stroke(at, radius, egui::Stroke::new(1.5, LINE_COLOR));
         }
     }
+    // The clicked point, ringed, and the Move arrows.
+    if let Some(Target::Corner(point) | Target::End(point)) = input.point
+        && let Some(at) = screen.point(plan.to_world(point, lift))
+    {
+        painter.circle_stroke(at, radius + 3.0, egui::Stroke::new(2.0, SELECTED_COLOR));
+    }
+    let held = input.arrow_drag.as_ref().map(|drag| drag.handle());
+    crate::gizmo::paint(painter, &input.arrows, held.or(input.arrow_hot));
     // What the tool would do.
     if let Some(hover) = input.hover {
-        if let (Some((_, from)), PlanTool::Wall) = (input.chain, input.tool)
+        if let (Some((_, from)), PlanTool::Wall | PlanTool::Railing) = (input.chain, input.tool)
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
@@ -1144,14 +1800,26 @@ pub fn paint(
                 );
             }
         }
-        if let (Some(from), PlanTool::Stairs) = (input.room_from, input.tool)
-            && let Some(outline) = well(
-                input.stair_shape,
-                input.stair_turn_left,
-                (from, hover.at),
-                4.0,
-            )
-        {
+        if let (Some(from), PlanTool::Ramp) = (input.room_from, input.tool) {
+            let side = (hover.at - from).normalize_or_zero().perp() * 2.0;
+            let outline = [from - side, hover.at - side, hover.at + side, from + side];
+            outline_on(
+                painter,
+                &line,
+                &outline,
+                egui::Stroke::new(2.5, GHOST_COLOR),
+            );
+            arrow(painter, &line, from, hover.at, GHOST_COLOR);
+        }
+        if let (Some(from), PlanTool::Stairs) = (
+            input.room_from.or(input.chain.map(|(_, at)| at)),
+            input.tool,
+        ) && let Some(outline) = well(
+            input.stair_shape,
+            input.stair_turn_left,
+            (from, hover.at),
+            4.0,
+        ) {
             outline_on(
                 painter,
                 &line,
@@ -1234,6 +1902,18 @@ mod tests {
         plan: InstanceId,
         events: Vec<egui::Event>,
     ) -> (Option<PlanAction>, bool) {
+        frame_on(ctx, (&screen(), &[]), input, world, plan, events)
+    }
+
+    /// A frame seen on `screen` with `selection` selected.
+    fn frame_on(
+        ctx: &egui::Context,
+        (screen, selection): (&Screen, &[InstanceId]),
+        input: &mut PlanInput,
+        world: &World,
+        plan: InstanceId,
+        events: Vec<egui::Event>,
+    ) -> (Option<PlanAction>, bool) {
         let raw = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE)),
             events,
@@ -1245,7 +1925,7 @@ mod tests {
                 .frame(egui::Frame::NONE)
                 .show(ui, |ui| {
                     let response = ui.allocate_rect(ui.max_rect(), egui::Sense::click_and_drag());
-                    out = input.input(ui, &response, &screen(), world, Some(plan));
+                    out = input.input(ui, &response, screen, world, Some(plan), selection);
                 });
         });
         output.textures_delta.clear();
@@ -1288,7 +1968,7 @@ mod tests {
         (egui::Context::default(), world, plan)
     }
 
-    fn add_wall(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) {
+    fn add_wall(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {
         let wall = world.create(ClassName::PlanWall).unwrap();
         world
             .set_property(wall, "Start", Value::Vector2(Vector2::new(a.x, a.y)))
@@ -1297,6 +1977,7 @@ mod tests {
             .set_property(wall, "End", Value::Vector2(Vector2::new(b.x, b.y)))
             .unwrap();
         world.set_parent(wall, Some(plan)).unwrap();
+        wall
     }
 
     #[test]
@@ -1427,6 +2108,401 @@ mod tests {
     }
 
     #[test]
+    fn dragging_with_the_ramp_tool_adds_a_ramp_from_its_foot_to_its_top() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Ramp,
+            ..PlanInput::default()
+        };
+        let (from, to) = (spot((0.0, -12.0)), spot((0.0, 12.0)));
+        let mut actions = Vec::new();
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![button(to, false)],
+        ] {
+            actions.extend(frame(&ctx, &mut input, &world, plan, events).0);
+        }
+        let [PlanAction::AddRamp { start, end, .. }] = actions.as_slice() else {
+            panic!("{actions:?}");
+        };
+        assert!(start.distance(Vec2::new(0.0, -12.0)) < 1e-3, "{start}");
+        assert!(end.distance(Vec2::new(0.0, 12.0)) < 1e-3, "{end}");
+    }
+
+    fn add_stair(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {
+        let stair = world.create(ClassName::PlanStair).unwrap();
+        for (name, at) in [("Start", a), ("End", b)] {
+            world
+                .set_property(stair, name, Value::Vector2(Vector2::new(at.x, at.y)))
+                .unwrap();
+        }
+        world.set_parent(stair, Some(plan)).unwrap();
+        stair
+    }
+
+    /// A drag from `from` to `to` seen on `screen` with `selection`
+    /// selected: the last action it made.
+    fn drag_on(
+        ctx: &egui::Context,
+        (screen, selection): (&Screen, &[InstanceId]),
+        input: &mut PlanInput,
+        world: &World,
+        plan: InstanceId,
+        (from, to): (egui::Pos2, egui::Pos2),
+    ) -> Option<PlanAction> {
+        let mut last = None;
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![button(to, false)],
+        ] {
+            let (action, _) = frame_on(ctx, (screen, selection), input, world, plan, events);
+            last = action.or(last);
+        }
+        last
+    }
+
+    #[test]
+    fn one_drag_with_the_stairs_tool_adds_one_flight_and_another_starts_from_its_top() {
+        let (ctx, mut world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Stairs,
+            ..PlanInput::default()
+        };
+        let first = drag_on(
+            &ctx,
+            (&screen(), &[]),
+            &mut input,
+            &world,
+            plan,
+            (spot((2.0, -6.0)), spot((2.0, 0.0))),
+        );
+        assert!(
+            matches!(first, Some(PlanAction::AddStair { .. })),
+            "{first:?}"
+        );
+        // A click after it adds nothing: the flight is done.
+        assert!(click(&ctx, &mut input, &world, plan, (8.0, 0.0)).is_empty());
+        // A drag from near its top starts there, so the flights join.
+        add_stair(&mut world, plan, Vec2::new(2.0, -6.0), Vec2::new(2.0, 0.0));
+        let next = drag_on(
+            &ctx,
+            (&screen(), &[]),
+            &mut input,
+            &world,
+            plan,
+            (spot((2.1, 0.1)), spot((8.0, 0.0))),
+        );
+        let Some(PlanAction::AddStair { start, end, .. }) = next else {
+            panic!("{next:?}");
+        };
+        assert!(start.distance(Vec2::new(2.0, 0.0)) < 1e-3, "{start}");
+        assert!(end.distance(Vec2::new(8.0, 0.0)) < 1e-3, "{end}");
+    }
+
+    #[test]
+    fn the_railing_tool_adds_a_railing_from_each_post_to_the_next_click() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Railing,
+            ..PlanInput::default()
+        };
+        assert!(click(&ctx, &mut input, &world, plan, (0.0, 0.0)).is_empty());
+        let mut made = click(&ctx, &mut input, &world, plan, (6.0, 0.0));
+        made.extend(click(&ctx, &mut input, &world, plan, (6.0, 4.0)));
+        let wanted = [((0.0, 0.0), (6.0, 0.0)), ((6.0, 0.0), (6.0, 4.0))];
+        assert_eq!(made.len(), 2, "{made:?}");
+        for (action, (a, b)) in made.iter().zip(wanted) {
+            let PlanAction::AddRailing { start, end, .. } = action else {
+                panic!("{action:?}");
+            };
+            assert!(start.distance(Vec2::new(a.0, a.1)) < 1e-3, "{start}");
+            assert!(end.distance(Vec2::new(b.0, b.1)) < 1e-3, "{end}");
+        }
+    }
+
+    #[test]
+    fn dragging_where_two_flights_meet_moves_both() {
+        let (ctx, mut world, plan) = setup();
+        let low = add_stair(&mut world, plan, Vec2::new(0.0, -6.0), Vec2::ZERO);
+        let high = add_stair(&mut world, plan, Vec2::ZERO, Vec2::new(6.0, 0.0));
+        let mut input = PlanInput::default();
+        let made = drag_on(
+            &ctx,
+            (&screen(), &[]),
+            &mut input,
+            &world,
+            plan,
+            (spot((0.0, 0.0)), spot((2.0, 2.0))),
+        );
+        let Some(PlanAction::SetStairPoints(moves)) = made else {
+            panic!("{made:?}");
+        };
+        assert_eq!(moves.len(), 2, "{moves:?}");
+        for (end, to) in moves {
+            assert!([(low, false), (high, true)].contains(&end), "{end:?}");
+            assert!(to.distance(Vec2::new(2.0, 2.0)) < 1e-3, "{to}");
+        }
+    }
+
+    #[test]
+    fn a_selected_flights_top_drags_to_set_how_high_it_climbs() {
+        let (ctx, mut world, plan) = setup();
+        let stair = add_stair(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
+        // Seen from beside it: up to the floor above, 11 up.
+        let screen = Screen::new(
+            Camera {
+                position: Vec3::new(5.0, 6.0, -30.0),
+                look_at: Vec3::new(5.0, 6.0, 0.0),
+                fov_y_degrees: 60.0,
+            },
+            egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE),
+        );
+        let side = |x: f32, y: f32| screen.point(Vec3::new(x, y, 0.0)).unwrap();
+        let mut input = PlanInput::default();
+        let made = drag_on(
+            &ctx,
+            (&screen, &[stair]),
+            &mut input,
+            &world,
+            plan,
+            (side(10.0, 11.0), side(10.0, 6.1)),
+        );
+        assert_eq!(made, Some(PlanAction::SetStairRise { stair, rise: 6.0 }));
+        // Not selected, it has no handle there.
+        let mut input = PlanInput::default();
+        let made = drag_on(
+            &ctx,
+            (&screen, &[]),
+            &mut input,
+            &world,
+            plan,
+            (side(10.0, 11.0), side(10.0, 6.1)),
+        );
+        assert!(
+            !matches!(made, Some(PlanAction::SetStairRise { .. })),
+            "{made:?}"
+        );
+    }
+
+    #[test]
+    fn a_selected_windows_edges_drag_to_resize_it() {
+        let (ctx, mut world, plan) = setup();
+        add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
+        let wall = world.get(plan).unwrap().children()[0];
+        let window = world.create(ClassName::PlanOpening).unwrap();
+        world
+            .set_property(window, "Wall", Value::Instance(Some(wall)))
+            .unwrap();
+        for (name, value) in [
+            ("Offset", 5.0),
+            ("Width", 2.0),
+            ("Height", 2.0),
+            ("Sill", 1.0),
+        ] {
+            world
+                .set_property(window, name, Value::Number(value))
+                .unwrap();
+        }
+        world.set_parent(window, Some(plan)).unwrap();
+        // Seen from in front of the wall.
+        let screen = Screen::new(
+            Camera {
+                position: Vec3::new(5.0, 2.0, -20.0),
+                look_at: Vec3::new(5.0, 2.0, 0.0),
+                fov_y_degrees: 60.0,
+            },
+            egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE),
+        );
+        let on_wall = |x: f32, y: f32| screen.point(Vec3::new(x, y, 0.0)).unwrap();
+        let drag = |input: &mut PlanInput, from: egui::Pos2, to: egui::Pos2| {
+            let selected = [window];
+            let mut last = None;
+            for events in [
+                vec![egui::Event::PointerMoved(from)],
+                vec![button(from, true)],
+                vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+                vec![egui::Event::PointerMoved(to)],
+                vec![button(to, false)],
+            ] {
+                let (action, _) = frame_on(&ctx, (&screen, &selected), input, &world, plan, events);
+                last = action.or(last);
+            }
+            last
+        };
+        let mut input = PlanInput::default();
+        // Its right end, out to 7.5: wider, its left end where it was.
+        let made = drag(&mut input, on_wall(6.0, 2.0), on_wall(7.6, 2.1));
+        assert_eq!(
+            made,
+            Some(PlanAction::ResizeOpening {
+                opening: window,
+                offset: 5.75,
+                width: 3.5,
+                sill: 1.0,
+                height: 2.0,
+            })
+        );
+        // Its top, up to 3.5: taller, on the same sill.
+        let made = drag(&mut input, on_wall(5.0, 3.0), on_wall(5.1, 3.6));
+        assert_eq!(
+            made,
+            Some(PlanAction::ResizeOpening {
+                opening: window,
+                offset: 5.0,
+                width: 2.0,
+                sill: 1.0,
+                height: 2.5,
+            })
+        );
+        // Not selected, it has no handles: a press on its edge doesn't
+        // resize it.
+        let mut input = PlanInput::default();
+        let p = on_wall(6.0, 2.0);
+        for events in [vec![egui::Event::PointerMoved(p)], vec![button(p, true)]] {
+            let (action, _) = frame_on(&ctx, (&screen, &[]), &mut input, &world, plan, events);
+            assert!(!matches!(action, Some(PlanAction::ResizeOpening { .. })));
+        }
+    }
+
+    /// Seen at a slant from the plan's -Z side, so every Move arrow
+    /// shows.
+    fn slanted() -> Screen {
+        Screen::new(
+            Camera {
+                position: Vec3::new(5.0, 25.0, -30.0),
+                look_at: Vec3::new(5.0, 4.0, 0.0),
+                fov_y_degrees: 60.0,
+            },
+            egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE),
+        )
+    }
+
+    /// The tip of the showing Move arrow along `axis`.
+    fn tip(input: &PlanInput, axis: crate::gizmo::Axis) -> Option<egui::Pos2> {
+        let shape = input
+            .arrows
+            .iter()
+            .find(|s| s.handle == crate::gizmo::Handle::Move(axis))?;
+        let line = shape.lines().first()?;
+        Some(line[0].lerp(line[1], 0.8))
+    }
+
+    #[test]
+    fn a_clicked_corners_up_arrow_slopes_the_walls_tops_up_to_it() {
+        let (ctx, mut world, plan) = setup();
+        let first = add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
+        let second = add_wall(
+            &mut world,
+            plan,
+            Vec2::new(10.0, 0.0),
+            Vec2::new(10.0, 10.0),
+        );
+        let screen = slanted();
+        let at = |p: Vec3| screen.point(p).unwrap();
+        let mut input = PlanInput::default();
+        assert!(input.arrows.is_empty());
+        // A click on the corner, not a drag: picked, with its arrows.
+        let corner = at(Vec3::new(10.0, 0.0, 0.0));
+        for events in [
+            vec![egui::Event::PointerMoved(corner)],
+            vec![button(corner, true)],
+            vec![button(corner, false)],
+            vec![],
+        ] {
+            frame_on(&ctx, (&screen, &[]), &mut input, &world, plan, events);
+        }
+        assert_eq!(input.point, Some(Target::Corner(Vec2::new(10.0, 0.0))));
+        assert_eq!(input.arrows.len(), 3);
+        // The up arrow, dragged 2 up (walls are 12 high): the first wall's
+        // End is 2 higher than its Start, the second's Start 2 higher.
+        let from = tip(&input, crate::gizmo::Axis::Y).unwrap();
+        let up = at(Vec3::new(10.0, 14.2, 0.0)) - at(Vec3::new(10.0, 12.0, 0.0));
+        let made = drag_on(
+            &ctx,
+            (&screen, &[]),
+            &mut input,
+            &world,
+            plan,
+            (from, from + up),
+        );
+        let Some(PlanAction::SetNumbers { values, .. }) = made else {
+            panic!("{made:?}");
+        };
+        let height = Plan::of(&world, plan).unwrap().walls[1].height;
+        assert_eq!(
+            values,
+            vec![
+                (first, "Rise", 2.0),
+                (second, "Height", height + 2.0),
+                (second, "Rise", -2.0),
+            ]
+        );
+        // Still picked after the drag.
+        assert_eq!(input.point, Some(Target::Corner(Vec2::new(10.0, 0.0))));
+    }
+
+    #[test]
+    fn a_selected_windows_arrows_slide_it_along_its_wall_and_raise_its_sill() {
+        let (ctx, mut world, plan) = setup();
+        let wall = add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
+        let window = world.create(ClassName::PlanOpening).unwrap();
+        world
+            .set_property(window, "Wall", Value::Instance(Some(wall)))
+            .unwrap();
+        for (name, value) in [("Offset", 5.0), ("Width", 3.0), ("Sill", 3.0)] {
+            world
+                .set_property(window, name, Value::Number(value))
+                .unwrap();
+        }
+        world.set_parent(window, Some(plan)).unwrap();
+        let screen = slanted();
+        let at = |p: Vec3| screen.point(p).unwrap();
+        let mut input = PlanInput::default();
+        frame_on(&ctx, (&screen, &[window]), &mut input, &world, plan, vec![]);
+        // Along the wall and up; none across it.
+        assert_eq!(input.arrows.len(), 2, "{:?}", input.arrows);
+        assert!(tip(&input, crate::gizmo::Axis::Z).is_none());
+        let from = tip(&input, crate::gizmo::Axis::Y).unwrap();
+        let up = at(Vec3::new(5.0, 7.0, 0.0)) - at(Vec3::new(5.0, 5.0, 0.0));
+        let made = drag_on(
+            &ctx,
+            (&screen, &[window]),
+            &mut input,
+            &world,
+            plan,
+            (from, from + up),
+        );
+        let Some(PlanAction::SetNumbers { values, .. }) = made else {
+            panic!("{made:?}");
+        };
+        // In whole Move steps.
+        assert_eq!(values, vec![(window, "Sill", 5.0)]);
+        let from = tip(&input, crate::gizmo::Axis::X).unwrap();
+        let along = at(Vec3::new(7.0, 5.0, 0.0)) - at(Vec3::new(5.0, 5.0, 0.0));
+        let made = drag_on(
+            &ctx,
+            (&screen, &[window]),
+            &mut input,
+            &world,
+            plan,
+            (from, from + along),
+        );
+        assert_eq!(
+            made,
+            Some(PlanAction::MoveOpening {
+                opening: window,
+                offset: 7.0
+            })
+        );
+    }
+
+    #[test]
     fn dragging_a_corner_moves_both_wall_ends_there() {
         let (ctx, mut world, plan) = setup();
         add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
@@ -1503,12 +2579,16 @@ mod tests {
         let layout = Layout::of(&read);
         let swings = swings(&read, &layout, &read.openings[0]);
         assert_eq!(swings.len(), 1);
-        let (hinge, towards, reach, n) = swings[0];
+        let swing = swings[0];
         // Hung on the left seen from outside (+x looking in), opening
-        // into the house (+y on the plan).
-        assert!((hinge - Vec2::new(12.0, 0.5)).length() < 1e-3, "{hinge}");
-        assert!((towards - Vec2::NEG_X).length() < 1e-3, "{towards}");
-        assert!((n - Vec2::Y).length() < 1e-3, "{n}");
-        assert!((reach - 4.0).abs() < 1e-3);
+        // into the house (+y on the plan): the leaf as made, inside its
+        // jambs.
+        assert!(
+            (swing.hinge - Vec2::new(11.85, 0.5)).length() < 1e-3,
+            "{swing:?}"
+        );
+        assert!((swing.shut - Vec2::NEG_X).length() < 1e-3, "{swing:?}");
+        assert!((swing.n - Vec2::Y).length() < 1e-3, "{swing:?}");
+        assert!((swing.width - 3.7).abs() < 1e-3, "{swing:?}");
     }
 }

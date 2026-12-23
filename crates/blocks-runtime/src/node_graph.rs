@@ -163,6 +163,16 @@ pub struct FieldSpec {
     pub default: &'static str,
 }
 
+/// Marks text the editor shows in the interface's language: node titles,
+/// categories, help, fields, pins and choices. It returns `text` unchanged,
+/// like `axcenity_locale::tr_key`, so specs and saved graphs keep English
+/// names; `scripts/i18n/strings.py` collects the marked text for the
+/// catalogs. This crate has its own so the player and server, which run
+/// graphs but never show them, don't depend on the locale crate.
+pub const fn tr_key(text: &'static str) -> &'static str {
+    text
+}
+
 /// A kind of node, as a library describes it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NodeSpec {

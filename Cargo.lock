@@ -885,6 +885,7 @@ dependencies = [
  "axcenity-render",
  "axcenity-workspace-hack",
  "eframe",
+ "image",
 ]
 
 [[package]]
@@ -952,6 +953,7 @@ dependencies = [
  "axcenity-blocks",
  "axcenity-editor-kit",
  "axcenity-editor-tools",
+ "axcenity-locale",
  "axcenity-workspace-hack",
  "eframe",
  "serde_json",
@@ -1034,6 +1036,7 @@ dependencies = [
  "axcenity-core",
  "axcenity-nav",
  "axcenity-physics",
+ "axcenity-procedural",
  "axcenity-save",
  "axcenity-script",
  "axcenity-workspace-hack",
@@ -1239,6 +1242,7 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
+ "axcenity-mesh-edit",
  "axcenity-terrain",
  "axcenity-workspace-hack",
  "glam 0.34.3",
@@ -1362,6 +1366,7 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
+ "axcenity-procedural",
  "axcenity-render",
  "axcenity-terrain",
  "axcenity-ui",
@@ -1452,6 +1457,7 @@ dependencies = [
  "axcenity-gameplay",
  "axcenity-nav",
  "axcenity-physics",
+ "axcenity-procedural",
  "axcenity-script",
  "axcenity-terrain",
  "axcenity-workspace-hack",

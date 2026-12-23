@@ -237,6 +237,7 @@ fn skin_surface(
     solid: bool,
     footprint: SkinFootprint,
 ) -> vec3<f32> {
+    // PHONE INSTEAD: return vec3<f32>(0.0);
     let weather = weathered(in.world_position, geometric, shaded.normal, shaded.base_color, 0.0, roughness);
     let n = weather.normal;
     let base_color = weather.base_color;
@@ -296,6 +297,7 @@ fn skin_surface(
         + traced_reflected(world_position, reflection, average, environment, pixel, solid, around)
             * reflectance);
     return lit + ambient;
+    // PHONE END
 }
 
 // -- Pores and fine lines ----------------------------------------------------

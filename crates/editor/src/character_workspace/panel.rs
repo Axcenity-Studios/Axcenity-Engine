@@ -9,6 +9,7 @@
 mod browser;
 mod expressions;
 mod materials;
+mod measures;
 mod parameters;
 mod row;
 #[cfg(test)]
@@ -331,6 +332,9 @@ pub(super) fn show(
                             PresetKind::Face
                         };
                         asked.extend(preset_chips(ui, workspace, library, kind, None));
+                        if category == Category::Body {
+                            asked.extend(measures::section(ui, workspace));
+                        }
                     } else if let (Some(feature), false) = (&selection.feature, searching) {
                         // The picked feature's own shapes (a nose, a face
                         // shape): the rest of the face is left alone.

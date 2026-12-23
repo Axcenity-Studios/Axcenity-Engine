@@ -133,7 +133,8 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
         instance.property("Wall"),
         Some(&Value::Instance(Some(walls[0])))
     );
-    // Its frame (two sides and a head) and the first preset's leaf.
+    // Its frame (two sides and a head) and the first preset's panelled
+    // leaf: two stiles, three rails and a stile between its panels.
     let named = |name: &str| {
         instance
             .children()
@@ -141,7 +142,7 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
             .filter(|&&id| app.world.get(id).unwrap().name() == name)
             .count()
     };
-    assert_eq!((named("Frame"), named("Leaf")), (3, 1));
+    assert_eq!((named("Frame"), named("Leaf")), (3, 7));
     assert_eq!(app.floor_plan_editing(), Some(plan));
     // A part a wall made edits the plan too.
     let part = app.world.get(walls[1]).unwrap().children()[0];
@@ -280,6 +281,8 @@ fn stairs_are_drawn_as_the_stairs_tool_says_in_one_step() {
     };
     assert_eq!(item(instance.property("Shape").unwrap()), "U");
     assert_eq!(item(instance.property("Turn").unwrap()), "Right");
+    // With railings, as the panel has it by default.
+    assert_eq!(item(instance.property("Railing").unwrap()), "Both");
     // Its steps, a landing, and a floor plan still edited.
     assert!(instance.children().len() > 10);
     assert_eq!(app.floor_plan_editing(), Some(plan));
@@ -480,4 +483,234 @@ fn baking_saves_the_models_trim_sheet_trims_are_drawn_with() {
         assert!(folder.join(file).exists(), "{file}");
     }
     let _ = std::fs::remove_dir_all(&parent);
+}
+
+#[test]
+fn a_material_dropped_on_a_floor_or_wall_goes_to_the_plan_and_stays_after_remaking() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    app.history.seal();
+    square(&mut app, plan);
+    let room = children_of(&app, plan, ClassName::PlanRoom)[0];
+    let wall = children_of(&app, plan, ClassName::PlanWall)[0];
+    let floor = app.world.get(room).unwrap().children()[0];
+    let piece = app.world.get(wall).unwrap().children()[0];
+    let oak = "assets/materials/Oak.material.json";
+    let brick = "assets/materials/Brick.material.json";
+    app.use_material(oak, "Oak", vec![floor]);
+    assert_eq!(app.history.undo_label(), Some("Material Oak"));
+    app.use_material(brick, "Brick", vec![piece]);
+    let text = |app: &EditorApp, id: InstanceId, name: &str| {
+        app.world
+            .get(id)
+            .unwrap()
+            .property(name)
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(text(&app, room, "FloorMaterialVariant"), oak);
+    assert_eq!(text(&app, plan, "WallMaterialVariant"), brick);
+    // The parts the plan makes again draw them.
+    app.generate_frame();
+    let floor = app.world.get(room).unwrap().children()[0];
+    assert_eq!(text(&app, floor, "MaterialVariant"), oak);
+    let piece = app.world.get(wall).unwrap().children()[0];
+    assert_eq!(text(&app, piece, "MaterialVariant"), brick);
+    app.undo();
+    assert_eq!(text(&app, plan, "WallMaterialVariant"), "");
+}
+
+#[test]
+fn a_room_gets_a_roof_of_its_own_in_one_step() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    app.history.seal();
+    square(&mut app, plan);
+    app.plan_action(PlanAction::AddWalls {
+        plan,
+        corners: vec![Vec2::new(10.0, 0.0), Vec2::new(10.0, 20.0)],
+        closed: false,
+    });
+    app.history.seal();
+    let rooms = children_of(&app, plan, ClassName::PlanRoom);
+    assert_eq!(rooms.len(), 2);
+    let read = Plan::of(&app.world, plan).unwrap();
+    let wing = read
+        .rooms
+        .iter()
+        .find(|r| r.id == rooms[1])
+        .unwrap()
+        .clone();
+    app.give_rooms_a_roof(plan, &[wing]);
+    app.history.seal();
+    let roofs = children_of(&app, plan, ClassName::PlanRoof);
+    assert_eq!(roofs.len(), 1);
+    assert_eq!(
+        app.world.get(rooms[1]).unwrap().property("Roof"),
+        Some(&Value::Instance(Some(roofs[0])))
+    );
+    assert_eq!(app.selected, Some(roofs[0]));
+    assert!(
+        app.history
+            .undo_label()
+            .unwrap()
+            .starts_with("Add Roof Over")
+    );
+    // It made a roof over that room alone.
+    assert!(!app.world.get(roofs[0]).unwrap().children().is_empty());
+    app.undo();
+    assert!(children_of(&app, plan, ClassName::PlanRoof).is_empty());
+    assert_eq!(
+        app.world.get(rooms[1]).unwrap().property("Roof"),
+        Some(&Value::Instance(None))
+    );
+}
+
+#[test]
+fn flights_drawn_on_from_each_other_get_a_landing_and_their_points_and_height_move_in_one_step() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    for (start, end) in [((0.0, 0.0), (0.0, 8.0)), ((0.0, 8.0), (8.0, 8.0))] {
+        app.plan_action(PlanAction::AddStair {
+            plan,
+            start: Vec2::new(start.0, start.1),
+            end: Vec2::new(end.0, end.1),
+        });
+        app.history.seal();
+    }
+    let flights = children_of(&app, plan, ClassName::PlanStair);
+    let landings = |app: &EditorApp| {
+        app.world
+            .get(flights[0])
+            .unwrap()
+            .children()
+            .iter()
+            .filter(|&&id| app.world.get(id).unwrap().name() == "Landing")
+            .count()
+    };
+    assert!(landings(&app) > 0);
+    // Where they meet moves for both, one step.
+    for x in [1.0, 2.0] {
+        app.plan_action(PlanAction::SetStairPoints(vec![
+            ((flights[0], false), Vec2::new(x, 8.0)),
+            ((flights[1], true), Vec2::new(x, 8.0)),
+        ]));
+    }
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Stairs Point"));
+    let at = Some(Value::Vector2(axcenity_core::Vector2::new(2.0, 8.0)));
+    assert_eq!(end(&app, flights[0], "End"), at);
+    assert_eq!(end(&app, flights[1], "Start"), at);
+    assert!(landings(&app) > 0);
+    // The first flight's top, dragged down: its own Rise.
+    app.plan_action(PlanAction::SetStairRise {
+        stair: flights[0],
+        rise: 4.0,
+    });
+    app.history.seal();
+    assert_eq!(end(&app, flights[0], "Rise"), Some(Value::Number(4.0)));
+    let read = Plan::of(&app.world, plan).unwrap();
+    assert!((read.stairs[1].flight.base - 4.0).abs() < 1e-3);
+    app.undo();
+    assert_eq!(end(&app, flights[0], "Rise"), Some(Value::Number(0.0)));
+}
+
+#[test]
+fn the_railing_tool_clicks_posts_in_place_and_railings_move_by_their_points() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    for (start, end) in [((0.0, 0.0), (6.0, 0.0)), ((6.0, 0.0), (6.0, 4.0))] {
+        app.plan_action(PlanAction::AddRailing {
+            plan,
+            start: Vec2::new(start.0, start.1),
+            end: Vec2::new(end.0, end.1),
+        });
+        app.history.seal();
+    }
+    assert_eq!(app.history.undo_label(), Some("Add Railing2"));
+    let railings = children_of(&app, plan, ClassName::PlanRailing);
+    assert_eq!(railings.len(), 2);
+    let parts = |app: &EditorApp, id: InstanceId| app.world.get(id).unwrap().children().len();
+    assert!(parts(&app, railings[0]) > 5);
+    // The corner moves for both.
+    app.plan_action(PlanAction::SetStairPoints(vec![
+        ((railings[0], false), Vec2::new(8.0, 0.0)),
+        ((railings[1], true), Vec2::new(8.0, 0.0)),
+    ]));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Railing Point"));
+    let at = Some(Value::Vector2(axcenity_core::Vector2::new(8.0, 0.0)));
+    assert_eq!(end(&app, railings[1], "Start"), at);
+    app.undo();
+    app.undo();
+    assert!(app.world.get(railings[1]).unwrap().parent().is_none());
+}
+
+#[test]
+fn the_ribbons_architecture_tools_insert_a_plan_when_none_is_edited() {
+    use super::command_palette::Command;
+    let mut app = EditorApp::new(None);
+    let ctx = crate::theme::test_context();
+    assert_eq!(app.floor_plan_editing(), None);
+    // Stairs with nothing selected: a new plan, edited with Stairs.
+    app.run_command(&ctx, Command::PlanTool(PlanTool::Stairs));
+    let plan = app.floor_plan_editing().expect("a plan was inserted");
+    assert_eq!(app.world.get(plan).unwrap().class(), ClassName::FloorPlan);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Stairs);
+    // Another tool keeps that plan.
+    app.run_command(&ctx, Command::PlanTool(PlanTool::Railing));
+    assert_eq!(app.floor_plan_editing(), Some(plan));
+    assert_eq!(app.viewport.plan.tool, PlanTool::Railing);
+    // Roof adds one over it.
+    app.run_command(&ctx, Command::AddPlanRoof);
+    assert_eq!(children_of(&app, plan, ClassName::PlanRoof).len(), 1);
+    // Every one of them is in the palette, under the ribbon's group.
+    let commands = app.palette_commands(&ctx);
+    for name in ["Wall", "Room", "Door", "Stairs", "Railing", "Roof"] {
+        assert!(
+            commands
+                .iter()
+                .any(|c| c.entry.title == name && c.entry.detail.contains("Architecture")),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_floor_plan_panel_docks_as_a_tab_and_leaves_the_view() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    let ctx = egui::Context::default();
+    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+    let panel = egui::Id::new("floor plan panel");
+    let shown = |app: &mut EditorApp| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx();
+            app.floor_plan_panel(ctx, viewport);
+        });
+        out.textures_delta.clear();
+        ctx.memory(|memory| memory.area_rect(panel)).is_some()
+    };
+    assert!(shown(&mut app), "over the view while the plan is edited");
+    assert!(!app.layout.is_open(Pane::FloorPlan));
+    app.layout.open(Pane::FloorPlan);
+    let ctx2 = egui::Context::default();
+    let mut out = ctx2.run_ui(egui::RawInput::default(), |ui| {
+        let ctx = ui.ctx();
+        app.floor_plan_panel(ctx, viewport);
+    });
+    out.textures_delta.clear();
+    assert!(
+        ctx2.memory(|memory| memory.area_rect(panel)).is_none(),
+        "docked, it isn't over the view"
+    );
+    // The tab draws the same tools for the plan.
+    let mut out = ctx2.run_ui(egui::RawInput::default(), |ui| {
+        let ctx = ui.ctx();
+        let _ = ctx;
+        app.floor_plan_pane(ui);
+    });
+    out.textures_delta.clear();
+    assert_eq!(app.floor_plan_editing(), Some(plan));
 }

@@ -15,7 +15,7 @@
 
 use crate::layout::Preset;
 use crate::shortcuts;
-use axcenity_locale::tr;
+use axcenity_locale::{tr, tr_args, tr_key};
 
 use super::chrome::HISTORY_ROWS;
 use super::command_palette::{Command, LoadingChoice, Overlay};
@@ -122,7 +122,7 @@ struct Items(Vec<MenuNode>);
 impl Items {
     fn item(&mut self, label: impl Into<String>, action: MenuAction, enabled: bool) -> &mut Self {
         self.0.push(MenuNode::Item(MenuItem {
-            label: label.into(),
+            label: tr(&label.into()).to_owned(),
             action,
             enabled,
             checked: None,
@@ -162,7 +162,7 @@ impl Items {
 
     fn submenu(&mut self, label: impl Into<String>, items: Items) -> &mut Self {
         self.0.push(MenuNode::Submenu {
-            label: label.into(),
+            label: tr(&label.into()).to_owned(),
             items: items.0,
         });
         self
@@ -204,10 +204,14 @@ impl EditorApp {
         let when = |on: bool| on && ready;
 
         let mut app = Items::default();
-        app.command("About Axcenity", Command::About, true)
-            .command("Check for Updates…", Command::CheckForUpdates, ready)
+        app.command(tr_key("About Axcenity"), Command::About, true)
+            .command(
+                tr_key("Check for Updates…"),
+                Command::CheckForUpdates,
+                ready,
+            )
             .separator()
-            .command("Settings…", Command::Settings, ready)
+            .command(tr_key("Settings…"), Command::Settings, ready)
             .keys(shortcuts::Action::Settings)
             .separator()
             .system(SystemItem::Services)
@@ -217,48 +221,84 @@ impl EditorApp {
             .system(SystemItem::ShowAll)
             .separator()
             // Asks about unsaved changes, like the window's close button.
-            .command(format!("Quit {APP_NAME}"), Command::Quit, true);
+            .command(
+                tr_args("Quit {app}", &[("app", &APP_NAME)]),
+                Command::Quit,
+                true,
+            );
 
         let mut file = Items::default();
-        file.command("New Project…", Command::NewProject, ready)
-            .command("Open Project…", Command::OpenProject, ready)
+        file.command(tr_key("New Project…"), Command::NewProject, ready)
+            .command(tr_key("Open Project…"), Command::OpenProject, ready)
             .separator()
-            .command("Save", Command::Save, when(project))
+            .command(tr_key("Save"), Command::Save, when(project))
             .keys(shortcuts::Action::Save)
-            .command("Version History…", Command::VersionHistory, when(editing))
-            .command("Save Checkpoint…", Command::SaveCheckpoint, when(editing))
-            .command("Back Up Project", Command::BackUpProject, when(editing))
-            .command("Save as Template…", Command::SaveAsTemplate, when(editing))
+            .command(
+                tr_key("Version History…"),
+                Command::VersionHistory,
+                when(editing),
+            )
+            .command(
+                tr_key("Save Checkpoint…"),
+                Command::SaveCheckpoint,
+                when(editing),
+            )
+            .command(
+                tr_key("Back Up Project"),
+                Command::BackUpProject,
+                when(editing),
+            )
+            .command(
+                tr_key("Save as Template…"),
+                Command::SaveAsTemplate,
+                when(editing),
+            )
             .separator()
-            .command("Input…", Command::Input, when(project))
-            .command("Close Project", Command::CloseProject, when(editing))
+            .command(tr_key("Input…"), Command::Input, when(project))
+            .command(
+                tr_key("Close Project"),
+                Command::CloseProject,
+                when(editing),
+            )
             .separator()
-            .command("Import…", Command::Import, when(editing))
+            .command(tr_key("Import…"), Command::Import, when(editing))
             .separator();
         let solo = self.team.is_none();
         file.command(
-            "Start Collaborate Session…",
+            tr_key("Start Collaborate Session…"),
             Command::ShareTeamCreate,
             when(editing && solo),
         )
         .command(
-            "Join Collaborate Session…",
+            tr_key("Join Collaborate Session…"),
             Command::JoinTeamCreate,
             when(editing && solo),
         )
-        .command("Set Up Collaborate…", Command::SetUpCollaborate, ready)
-        .command("Axcenity Account…", Command::AxcenityAccount, ready)
+        .command(
+            tr_key("Set Up Collaborate…"),
+            Command::SetUpCollaborate,
+            ready,
+        )
+        .command(tr_key("Axcenity Account…"), Command::AxcenityAccount, ready)
         .separator()
         .submenu(
-            "Build Game",
+            tr_key("Build Game"),
             self.build_game_items(when(editing), screen_guis),
         )
         .separator()
-        .command("Open Stylesheet…", Command::OpenStylesheet, when(editing))
-        .command("New Stylesheet", Command::NewStylesheet, when(editing))
-        .command("Check Assets", Command::CheckAssets, when(project))
         .command(
-            "Set Up VS Code Autocomplete",
+            tr_key("Open Stylesheet…"),
+            Command::OpenStylesheet,
+            when(editing),
+        )
+        .command(
+            tr_key("New Stylesheet"),
+            Command::NewStylesheet,
+            when(editing),
+        )
+        .command(tr_key("Check Assets"), Command::CheckAssets, when(project))
+        .command(
+            tr_key("Set Up VS Code Autocomplete"),
             Command::SetUpAutocomplete,
             when(project),
         );
@@ -266,22 +306,32 @@ impl EditorApp {
         let mut edit = Items::default();
         // Nothing can be edited mid-drag, or while the game plays.
         let busy = self.viewport.is_dragging() || playing;
-        // "Undo Move Pad", so it's clear what will be undone.
-        let undo = self.history.undo_label();
-        let redo = self.history.redo_label();
+        // "Undo Move Pad", so it's clear what will be undone: a step of the
+        // tab in use (`undo_target.rs`).
+        let steps = self.undo_steps();
+        let undo_busy = self.undo_busy();
+        let undo = steps.undo.first();
+        let redo = steps.redo.first();
         edit.command(
-            undo.map_or("Undo".to_owned(), |label| format!("Undo {label}")),
+            undo.map_or(tr("Undo").to_owned(), |label| {
+                tr_args("Undo {label}", &[("label", &label)])
+            }),
             Command::Undo,
-            when(undo.is_some() && !busy),
+            when(undo.is_some() && !undo_busy),
         )
         .keys(shortcuts::Action::Undo)
         .command(
-            redo.map_or("Redo".to_owned(), |label| format!("Redo {label}")),
+            redo.map_or(tr("Redo").to_owned(), |label| {
+                tr_args("Redo {label}", &[("label", &label)])
+            }),
             Command::Redo,
-            when(redo.is_some() && !busy),
+            when(redo.is_some() && !undo_busy),
         )
         .keys(shortcuts::Action::Redo)
-        .submenu("Undo History", self.undo_history_items(when(!busy)))
+        .submenu(
+            tr_key("Undo History"),
+            Self::undo_history_items(&steps, when(!undo_busy)),
+        )
         .separator();
         // These act on the selection, the same as its right-click menu in the Explorer.
         let selected = self.selected;
@@ -293,23 +343,27 @@ impl EditorApp {
             selected.is_some_and(|id| tree::check_editable(&self.world, id).is_ok()) && !busy;
         let deletable =
             selected.is_some_and(|id| tree::check_delete(&self.world, id).is_ok()) && !busy;
-        edit.command("Rename", Command::Rename, when(renamable))
+        edit.command(tr_key("Rename"), Command::Rename, when(renamable))
             .keys(shortcuts::Action::Rename)
-            .command("Duplicate", Command::Duplicate, when(editable))
+            .command(tr_key("Duplicate"), Command::Duplicate, when(editable))
             .keys(shortcuts::Action::Duplicate)
-            .command("Delete", Command::Delete, when(deletable))
+            .command(tr_key("Delete"), Command::Delete, when(deletable))
             .keys(shortcuts::Action::Delete)
             .separator()
-            .command("Search Everything…", Command::Search, ready)
+            .command(tr_key("Search Everything…"), Command::Search, ready)
             .keys(shortcuts::Action::Search)
-            .command("Command Palette", Command::Palette, ready)
+            .command(tr_key("Command Palette"), Command::Palette, ready)
             .keys(shortcuts::Action::Palette)
-            .command("Quick Open…", Command::QuickOpen, when(project))
+            .command(tr_key("Quick Open…"), Command::QuickOpen, when(project))
             .keys(shortcuts::Action::QuickOpen)
-            .command("Find in Scripts…", Command::FindInScripts, when(project))
+            .command(
+                tr_key("Find in Scripts…"),
+                Command::FindInScripts,
+                when(project),
+            )
             .keys(shortcuts::Action::FindInScripts)
             .command(
-                "Update Scripts…",
+                tr_key("Update Scripts…"),
                 Command::UpdateScripts,
                 when(project && !busy),
             );
@@ -329,10 +383,10 @@ impl EditorApp {
             view.submenu(group.label, sub);
         }
         view.separator()
-            .command("Reset Layout", Command::ResetLayout, ready)
-            .submenu("Layout", self.layout_items(ready))
+            .command(tr_key("Reset Layout"), Command::ResetLayout, ready)
+            .submenu(tr_key("Layout"), self.layout_items(ready))
             .separator()
-            .command("New Ribbon Tab…", Command::NewRibbonTab, ready)
+            .command(tr_key("New Ribbon Tab…"), Command::NewRibbonTab, ready)
             .separator()
             .system(SystemItem::FullScreen);
 
@@ -347,6 +401,7 @@ impl EditorApp {
             ("Viewport Bar", Command::ViewportBar, self.viewport_bar),
             ("Ray Tracing Badge", Command::RayBadge, self.ray_badge),
             ("Light Cones", Command::LightCones, self.light_cones),
+            ("Game UI", Command::GameUi, self.game_ui),
             ("Movement Guide", Command::MovementGuide, self.move_guide),
             (
                 "Stream While Editing",
@@ -366,7 +421,9 @@ impl EditorApp {
                 self.view_mode == mode,
             );
         }
-        viewport.submenu("View Mode", modes).heading(tr("Overlays"));
+        viewport
+            .submenu(tr_key("View Mode"), modes)
+            .heading(tr("Overlays"));
         for overlay in Overlay::ALL {
             let on = *overlay.flag(&mut self.overlays);
             viewport.check(
@@ -376,18 +433,30 @@ impl EditorApp {
                 on,
             );
         }
-        viewport
-            .separator()
-            .command("Viewport Settings…", Command::ViewportSettings, scene);
+        viewport.separator().command(
+            tr_key("Viewport Settings…"),
+            Command::ViewportSettings,
+            scene,
+        );
 
         let mut debug = Items::default();
-        debug.command("Graphics Benchmark…", Command::GraphicsBenchmark, ready);
-        debug.command("Animator Inspector…", Command::AnimatorInspector, scene);
+        debug.command(
+            tr_key("Graphics Benchmark…"),
+            Command::GraphicsBenchmark,
+            ready,
+        );
+        debug.command(
+            tr_key("Animator Inspector…"),
+            Command::AnimatorInspector,
+            scene,
+        );
         // Only in debug builds (`cargo run`), never in a release.
         if cfg!(debug_assertions) {
-            debug
-                .separator()
-                .command("Panic during Play", Command::PanicDuringPlay, when(playing));
+            debug.separator().command(
+                tr_key("Panic during Play"),
+                Command::PanicDuringPlay,
+                when(playing),
+            );
         }
 
         let mut window = Items::default();
@@ -399,12 +468,16 @@ impl EditorApp {
 
         let mut help = Items::default();
         help.check(
-            "Learn",
+            tr_key("Learn"),
             MenuAction::Command(Command::Learn),
             when(project),
             self.learn_open,
         )
-        .item("Version Explorer", MenuAction::VersionExplorer, ready);
+        .item(
+            tr_key("Version Explorer"),
+            MenuAction::VersionExplorer,
+            ready,
+        );
 
         vec![
             top(APP_NAME, MenuRole::App, app),
@@ -423,7 +496,7 @@ impl EditorApp {
     fn build_game_items(&self, enabled: bool, screen_guis: Vec<String>) -> Items {
         let mut items = Items::default();
         items
-            .command("For this OS", Command::BuildGame(None), enabled)
+            .command(tr_key("For this OS"), Command::BuildGame(None), enabled)
             .separator();
         for (target, label) in [
             (files::ExportTarget::Windows, "For Windows"),
@@ -471,7 +544,10 @@ impl EditorApp {
         if let LoadingChoice::Gui(name) = &current
             && !choices.iter().any(|(choice, _)| choice == &current)
         {
-            choices.push((current.clone(), format!("{name} (missing)")));
+            choices.push((
+                current.clone(),
+                tr_args("{name} (missing)", &[("name", &name)]),
+            ));
         }
         items.heading(tr("Loading Screen"));
         for (choice, label) in choices {
@@ -505,24 +581,24 @@ impl EditorApp {
                     true,
                 );
             }
-            items.submenu("Show for at Least", seconds);
+            items.submenu(tr_key("Show for at Least"), seconds);
         }
         if current != LoadingChoice::Nothing {
             items.check(
-                "Wait for a script",
+                tr_key("Wait for a script"),
                 MenuAction::Command(Command::WaitForScript),
                 ready,
                 loading.wait_for_script,
             );
         }
         items.separator().check(
-            "Game Console (F9)",
+            tr_key("Game Console (F9)"),
             MenuAction::Command(Command::DeveloperConsole),
             ready,
             project.developer_console,
         );
         items.check(
-            "Ray Traced Look by Default",
+            tr_key("Ray Traced Look by Default"),
             MenuAction::Command(Command::RayTracedByDefault),
             ready,
             project.ray_traced_by_default,
@@ -541,17 +617,16 @@ impl EditorApp {
 
     /// Edit > Undo History: the steps that can be redone (the furthest at
     /// the top), then those that can be undone, newest first.
-    fn undo_history_items(&self, enabled: bool) -> Items {
+    fn undo_history_items(steps: &super::undo_target::UndoSteps, enabled: bool) -> Items {
         let mut items = Items::default();
-        let undo = self.history.undo_labels();
-        let redo = self.history.redo_labels();
+        let (undo, redo) = (&steps.undo, &steps.redo);
         if undo.is_empty() && redo.is_empty() {
             items.heading(tr("Nothing to undo yet."));
             return items;
         }
         for (index, label) in redo.iter().enumerate().take(HISTORY_ROWS).rev() {
             items.item(
-                format!("Redo {label}"),
+                tr_args("Redo {label}", &[("label", &label)]),
                 MenuAction::HistoryJump(index as isize + 1),
                 enabled,
             );
@@ -561,13 +636,16 @@ impl EditorApp {
         }
         for (index, label) in undo.iter().enumerate().take(HISTORY_ROWS) {
             items.item(
-                *label,
+                label.as_str(),
                 MenuAction::HistoryJump(-(index as isize + 1)),
                 enabled,
             );
         }
         if undo.len() > HISTORY_ROWS {
-            items.heading(format!("and {} older", undo.len() - HISTORY_ROWS));
+            items.heading(tr_args(
+                "and {count} older",
+                &[("count", &(undo.len() - HISTORY_ROWS))],
+            ));
         }
         items
     }
@@ -591,11 +669,11 @@ impl EditorApp {
                     enabled,
                 );
             }
-            items.submenu("Delete Saved Layout", delete);
+            items.submenu(tr_key("Delete Saved Layout"), delete);
         }
         items
             .separator()
-            .command("Save Current Layout…", Command::SaveLayout, enabled);
+            .command(tr_key("Save Current Layout…"), Command::SaveLayout, enabled);
         items
     }
 

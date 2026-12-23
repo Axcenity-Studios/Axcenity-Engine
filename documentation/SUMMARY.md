@@ -23,6 +23,7 @@
 * [Lighting and rendering](learn/lighting-and-rendering.md)
 * [Ray tracing: the best look, simply](learn/ray-tracing.md)
 * [Terrain tools](learn/terrain.md)
+* [Old and breakable buildings](learn/weathering-and-breakage.md)
 
 ## Learn: Bringing it to life
 
@@ -43,6 +44,7 @@
 * [Debugging and performance](learn/debugging-and-performance.md)
 * [Publishing your game](learn/publishing.md)
 * [Multiplayer: host on a player's computer](learn/multiplayer.md)
+* [Make a multiplayer game, start to finish](learn/make-a-multiplayer-game.md)
 
 ## Architecture
 
@@ -149,6 +151,7 @@
     * [Season](api/classes/Season.md)
     * [Climate](api/classes/Climate.md)
     * [ClimateSeason](api/classes/ClimateSeason.md)
+    * [Weathering](api/classes/Weathering.md)
     * [OutlineEffect](api/classes/OutlineEffect.md)
     * [ColorCorrectionEffect](api/classes/ColorCorrectionEffect.md)
     * [DepthOfFieldEffect](api/classes/DepthOfFieldEffect.md)
@@ -179,6 +182,8 @@
     * [ProjectedDecal](api/classes/ProjectedDecal.md)
     * [Terrain](api/classes/Terrain.md)
     * [TerrainLayer](api/classes/TerrainLayer.md)
+    * [SurfacePaint](api/classes/SurfacePaint.md)
+    * [PaintLayer](api/classes/PaintLayer.md)
     * [ThirdPersonController](api/classes/ThirdPersonController.md)
     * [FirstPersonController](api/classes/FirstPersonController.md)
     * [NavigationAgent](api/classes/NavigationAgent.md)
@@ -193,6 +198,7 @@
     * [Health](api/classes/Health.md)
     * [InteractPrompt](api/classes/InteractPrompt.md)
     * [Clickable](api/classes/Clickable.md)
+    * [Mechanism](api/classes/Mechanism.md)
     * [Tool](api/classes/Tool.md)
     * [Inventory](api/classes/Inventory.md)
     * [ItemContainer](api/classes/ItemContainer.md)
@@ -213,6 +219,7 @@
     * [SpringConstraint](api/classes/SpringConstraint.md)
     * [RopeConstraint](api/classes/RopeConstraint.md)
     * [RodConstraint](api/classes/RodConstraint.md)
+    * [GearConstraint](api/classes/GearConstraint.md)
     * [LinearVelocity](api/classes/LinearVelocity.md)
     * [AngularVelocity](api/classes/AngularVelocity.md)
     * [VectorForce](api/classes/VectorForce.md)
@@ -240,6 +247,16 @@
     * [PlanRoom](api/classes/PlanRoom.md)
     * [PlanStair](api/classes/PlanStair.md)
     * [PlanRoof](api/classes/PlanRoof.md)
+    * [PlanRailing](api/classes/PlanRailing.md)
+    * [PlanRamp](api/classes/PlanRamp.md)
+    * [Sketch](api/classes/Sketch.md)
+    * [SketchProfile](api/classes/SketchProfile.md)
+    * [SketchPoint](api/classes/SketchPoint.md)
+    * [Extrude](api/classes/Extrude.md)
+    * [SketchHole](api/classes/SketchHole.md)
+    * [Sweep](api/classes/Sweep.md)
+    * [Revolve](api/classes/Revolve.md)
+    * [Loft](api/classes/Loft.md)
   * [Data types](api/types.md)
     * [Vector3](api/types/Vector3.md)
     * [Vector2](api/types/Vector2.md)

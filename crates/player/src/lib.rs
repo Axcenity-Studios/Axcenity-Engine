@@ -587,6 +587,7 @@ pub fn run(launch: Launch) -> Result<()> {
         &mut audio,
         listener_of(&camera),
         Vec::new(),
+        (&[], &axcenity_sim::PlanRooms::default()),
     );
     // Models load the first time a MeshPart needs one; physics and drawing
     // share them.
@@ -881,9 +882,14 @@ fn apply_audio(
     audio: &mut GameAudio,
     listener: axcenity_audio::Listener,
     extra: Vec<SoundAction>,
+    (portals, rooms): (&[axcenity_sim::Portal], &axcenity_sim::PlanRooms),
 ) {
     let mut actions = scripts.take_sound_actions();
     actions.extend(extra);
+    // Steps and shots in another room ring like it, and behind walls and
+    // floors are muffled too.
+    rooms.ring_one_shots(listener.position(), &mut actions);
+    axcenity_sim::hear_one_shots(world, assets, listener.position(), portals, &mut actions);
     let update = audio.update(actions, world, assets, listener);
     for err in update.errors {
         log::error!("audio: {err}");
@@ -926,8 +932,8 @@ fn prompt_views(shown: &[axcenity_script::ShownPrompt]) -> Vec<axcenity_ui::Prom
 
 /// True while the player character has a Tool in hand, so the wheel goes
 /// through the hotbar instead of zooming (Phase 45).
-fn tool_in_hand(world: &World) -> bool {
-    axcenity_gameplay::player_inventory(world)
+fn tool_in_hand(scripts: &ScriptRuntime, world: &World) -> bool {
+    axcenity_gameplay::own_inventory(scripts, world)
         .and_then(|inventory| axcenity_core::tool::equipped(world, inventory))
         .is_some()
 }
@@ -1882,7 +1888,7 @@ impl App {
             && self.chat_typing.is_none();
         self.input.touch.set_context(axcenity_ui::TouchContext {
             shown,
-            tool: tool_in_hand(&self.sim.world),
+            tool: tool_in_hand(&self.sim.scripts, &self.sim.world),
             prompt: !scripts.shown_prompts().is_empty(),
         });
         self.sim
@@ -2370,6 +2376,17 @@ impl App {
                     u64::from(stats.ray_tracing.alpha_layers),
                 ),
                 ("command buffers", u64::from(stats.command_buffers)),
+                ("triangles", stats.triangles),
+                // Virtual geometry (docs/rendering/virtual-geometry.md).
+                ("cluster items", u64::from(stats.cluster_items)),
+                ("clusters drawn", u64::from(stats.clusters_drawn)),
+                ("cluster draws", u64::from(stats.cluster_draws)),
+                (
+                    "shadow clusters drawn",
+                    u64::from(stats.shadow_clusters_drawn),
+                ),
+                ("cluster page items", u64::from(stats.cluster_page_items)),
+                ("mesh MB", stats.mesh_bytes >> 20),
             ]);
             let (width, height) = renderer.size();
             bench.note_size(width, height);
@@ -2542,6 +2559,8 @@ mod material_graph_tests;
 #[cfg(test)]
 mod accessibility_tests;
 
+#[cfg(test)]
+mod abandoned_house_tests;
 #[cfg(test)]
 mod aquatic_tests;
 #[cfg(test)]

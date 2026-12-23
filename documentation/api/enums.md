@@ -214,7 +214,7 @@ Items: `First`, `Input`, `Camera`, `Character`, `Last`
 
 The choices of `Enum.ActuatorType`.
 
-Items: `None`, `Motor`, `Servo`
+Items: `None`, `Motor`, `Servo`, `Spring`
 
 ## Enum.ActuatorRelativeTo
 
@@ -317,6 +317,90 @@ Items: `Auto`, `Linear`, `Free`
 The choices of `Enum.SplineFollowMode`.
 
 Items: `Loop`, `PingPong`, `Once`
+
+## Enum.SketchShape
+
+The choices of `Enum.SketchShape`.
+
+Items: `Rectangle`, `Circle`, `Polygon`, `Slot`, `Path`
+
+## Enum.ExtrudeDirection
+
+The choices of `Enum.ExtrudeDirection`.
+
+Items: `OneSide`, `Symmetric`
+
+## Enum.ExtrudeOperation
+
+The choices of `Enum.ExtrudeOperation`.
+
+Items: `NewBody`, `Cut`
+
+## Enum.SketchHoleType
+
+The choices of `Enum.SketchHoleType`.
+
+Items: `Simple`, `Counterbore`, `Countersink`
+
+## Enum.SweepJoins
+
+The choices of `Enum.SweepJoins`.
+
+Items: `Mitre`, `Round`
+
+## Enum.MechanismMotion
+
+The choices of `Enum.MechanismMotion`.
+
+Items: `Hinge`, `Slide`
+
+## Enum.GearDirection
+
+The choices of `Enum.GearDirection`.
+
+Items: `Opposite`, `Same`
+
+## Enum.RevolveAxis
+
+The choices of `Enum.RevolveAxis`.
+
+Items: `X`, `Y`
+
+## Enum.SunMode
+
+The choices of `Enum.SunMode`.
+
+Items: `Simple`, `Geographic`
+
+## Enum.ExtrudeEdges
+
+The choices of `Enum.ExtrudeEdges`.
+
+Items: `Sharp`, `Fillet`, `Chamfer`
+
+## Enum.ExtrudeEdgeEnds
+
+The choices of `Enum.ExtrudeEdgeEnds`.
+
+Items: `Both`, `Top`, `Bottom`
+
+## Enum.ShellOpen
+
+The choices of `Enum.ShellOpen`.
+
+Items: `Top`, `Bottom`, `Both`
+
+## Enum.SketchPattern
+
+The choices of `Enum.SketchPattern`.
+
+Items: `None`, `Row`, `Grid`, `Circle`
+
+## Enum.SketchLock
+
+The choices of `Enum.SketchLock`.
+
+Items: `None`, `Horizontal`, `Vertical`
 
 ## Enum.BuildingRoofStyle
 

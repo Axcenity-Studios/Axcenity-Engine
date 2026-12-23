@@ -6,7 +6,7 @@
 //! Changes apply at once and are saved between runs with the other settings.
 
 use super::*;
-use axcenity_locale::{tr, tr_key};
+use axcenity_locale::{tr, tr_args, tr_key};
 
 use crate::shortcuts;
 use crate::theme::{
@@ -297,7 +297,7 @@ impl EditorApp {
         page_title(
             ui,
             SettingsPage::Layout.label(),
-            "Where the panels go, and the ribbon's tabs.",
+            tr("Where the panels go, and the ribbon's tabs."),
         );
         let palette = theme::palette(ui.ctx());
         // The presets and saved layouts of View › Layout (design system V17).
@@ -519,8 +519,8 @@ impl EditorApp {
     fn viewport_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "Viewport",
-            "What the Scene view draws while you edit. Yours, for every project.",
+            tr("Viewport"),
+            tr("What the Scene view draws while you edit. Yours, for every project."),
         );
         section(ui, tr_key("Guides"));
         let row = ui
@@ -532,6 +532,16 @@ impl EditorApp {
                 "Off, only the selected light (or the part it's in) shows where it shines.",
             ));
         found(ui, &row, "Show every light's cone");
+        let row = ui
+            .checkbox(
+                &mut self.game_ui,
+                theme::with_icon(icons::BROWSER, tr("Show the game's UI while editing")),
+            )
+            .tip(tr(
+                "Off, the game's HUD and menus show only in Play, or while one of their elements \
+                 is selected, so they aren't over the scene you're building.",
+            ));
+        found(ui, &row, "Show the game's UI while editing");
         let row = ui
             .checkbox(
                 &mut self.grid,
@@ -591,6 +601,29 @@ impl EditorApp {
             )
             .tip(MOVE_GUIDE_HINT);
         found(ui, &row, "Show the movement guide");
+        ui.add_space(space::L);
+        section(ui, tr_key("Units"));
+        let row = ui
+            .horizontal(|ui| {
+                use axcenity_core::units::LengthUnit;
+                ui.label(theme::with_icon(icons::RULER, tr("Show lengths in")));
+                let mut shown = axcenity_editor_kit::lengths::shown();
+                egui::ComboBox::from_id_salt("shown lengths")
+                    .selected_text(length_unit_label(shown))
+                    .show_ui(ui, |ui| {
+                        for unit in LengthUnit::ALL {
+                            ui.selectable_value(&mut shown, unit, length_unit_label(unit));
+                        }
+                    });
+                axcenity_editor_kit::lengths::set(shown);
+            })
+            .response
+            .tip(tr(
+                "The unit the movement guide, the grid and floor plan and sketch sizes show \
+                 lengths in. Lengths are still stored in units (1 unit = 0.35 m), and any \
+                 number box takes a unit after a length: 2m, 30 cm, 5' 6 1/2\".",
+            ));
+        found(ui, &row, "Show lengths in");
         ui.add_space(space::L);
         section(ui, tr_key("Overlays"));
         let row = ui
@@ -709,6 +742,15 @@ impl EditorApp {
         found(ui, &row, "Show skeletons");
         let row = ui
             .checkbox(
+                &mut self.overlays.clearances,
+                theme::with_icon(icons::RULER, tr("Show clearances")),
+            )
+            .tip(tr(
+                "Floor plans' door swings and opening widths, and their stairs' risers, treads and headroom, against common building limits.",
+            ));
+        found(ui, &row, "Show clearances");
+        let row = ui
+            .checkbox(
                 &mut self.overlays.culling,
                 theme::with_icon(icons::FRAME_CORNERS, tr("Show culling")),
             )
@@ -722,8 +764,8 @@ impl EditorApp {
     fn saving_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "Saving",
-            "How your unsaved work is kept safe. Yours, for every project.",
+            tr("Saving"),
+            tr("How your unsaved work is kept safe. Yours, for every project."),
         );
         section(ui, tr_key("AutoRecover"));
         let row = ui
@@ -752,6 +794,33 @@ impl EditorApp {
                  removes the copy.",
             ));
         found(ui, &row, "Keep a copy of unsaved work");
+        let row = ui
+            .horizontal(|ui| {
+                ui.label(theme::with_icon(
+                    icons::ARROW_COUNTER_CLOCKWISE,
+                    tr("Undo memory"),
+                ));
+                let label = |mb: u32| match mb {
+                    mb if mb >= 1024 => format!("{} GB", mb / 1024),
+                    mb => format!("{mb} MB"),
+                };
+                egui::ComboBox::from_id_salt("undo memory")
+                    .selected_text(label(self.undo_memory_mb))
+                    .show_ui(ui, |ui| {
+                        for mb in super::undo_budget::UNDO_MB_CHOICES {
+                            ui.selectable_value(&mut self.undo_memory_mb, mb, label(mb));
+                        }
+                    });
+                let used = self.undo_bytes().div_ceil(1024 * 1024);
+                ui.weak(tr_args("{used} MB used now", &[("used", &used)]));
+            })
+            .response
+            .tip(tr(
+                "The most memory undo keeps for the world and the Model Studio. Past it, \
+                 the oldest steps can no longer be undone, so a long session doesn't run \
+                 out of memory.",
+            ));
+        found(ui, &row, "Undo memory");
         ui.add_space(space::S);
         ui.label(
             egui::RichText::new(tr(
@@ -767,8 +836,8 @@ impl EditorApp {
     fn tools_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "External tools",
-            "Programs the editor opens your files in. Yours, for every project.",
+            tr("External tools"),
+            tr("Programs the editor opens your files in. Yours, for every project."),
         );
         section(ui, tr_key("Blender"));
         let blender = crate::blender::find_blender(&self.blender_path);
@@ -890,9 +959,11 @@ impl EditorApp {
     fn project_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "This project",
-            "Saved in the project's folder and shared with everyone who opens it. Everything \
-             on the other pages is yours, saved on this computer for every project.",
+            tr("This project"),
+            tr(
+                "Saved in the project's folder and shared with everyone who opens it. Everything \
+                on the other pages is yours, saved on this computer for every project.",
+            ),
         );
         let Some(project) = &self.project else {
             ui.weak(tr("Open a project to change its settings."));
@@ -1004,8 +1075,8 @@ impl EditorApp {
     fn shortcuts_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "Shortcuts",
-            "Search every key the editor knows, or click any shortcut to rebind it.",
+            tr("Shortcuts"),
+            tr("Search every key the editor knows, or click any shortcut to rebind it."),
         );
         let palette = theme::palette(ui.ctx());
 
@@ -1359,3 +1430,17 @@ fn keycap(ui: &mut egui::Ui, keys: &str) {
 
 #[cfg(test)]
 mod tests;
+
+/// A length unit's name in the interface language (Settings > Units).
+fn length_unit_label(unit: axcenity_core::units::LengthUnit) -> &'static str {
+    use axcenity_core::units::LengthUnit;
+    match unit {
+        LengthUnit::Units => tr("Units"),
+        LengthUnit::Millimetres => tr("Millimetres"),
+        LengthUnit::Centimetres => tr("Centimetres"),
+        LengthUnit::Metres => tr("Metres"),
+        LengthUnit::Inches => tr("Inches"),
+        LengthUnit::Feet => tr("Feet"),
+        LengthUnit::FeetAndInches => tr("Feet and inches"),
+    }
+}

@@ -54,6 +54,14 @@ FloorPlan.WallMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "W
 
 What its walls are made of.
 
+#### WallMaterialVariant
+
+```luau
+FloorPlan.WallMaterialVariant: string
+```
+
+A material file (a `.material.json`, as a part's MaterialVariant) its walls are drawn with instead of WallMaterial, tinted by WallColor. Empty for none. Dropping a material on a wall in the editor sets it.
+
 #### WallColor
 
 ```luau
@@ -93,6 +101,14 @@ FloorPlan.CanCollide: boolean
 ```
 
 If true (the default), its walls, frames and floors are solid.
+
+#### Breakable
+
+```luau
+FloorPlan.Breakable: boolean
+```
+
+If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
 
 ### Functions
 

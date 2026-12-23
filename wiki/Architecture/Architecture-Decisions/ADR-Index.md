@@ -79,6 +79,8 @@ Decisions with long-term consequences, so later work doesn't silently reverse th
 | [ADR-0063](ADR-0063-Server-Scripts-HTTP-Goes-Only-To-Allowlisted-Public-Hosts.md) | Server Scripts' HTTP (`HttpService:Request`) goes only to hosts the game's allowlist names and, after DNS, only to public addresses unless a private IP is listed; caps, no redirects, no proxy; only the dedicated server makes requests; each is Shield evidence | Accepted | 2026-12-06 |
 | [ADR-0064](ADR-0064-Editor-Translations-Keyed-By-English-With-System-CJK-Fonts.md) | The editor's text goes through `tr()` and catalogs keyed by the English (`locale` crate); Chinese, Japanese and Korean use a font already on the computer, else English | Accepted | 2026-12-22 |
 | [ADR-0065](ADR-0065-Editor-Signs-In-To-Axcenity-By-Device-Code-And-Syncs-Cloud-Projects-By-Hand.md) | The editor signs in to axcenity.com by a device code approved in the browser (token in Git's credential store) and syncs projects with private cloud projects by hand: three-way against the last sync, conflicts kept both ways, each file stored once on the Hub | Accepted | 2026-12-22 |
+| [ADR-0066](ADR-0066-One-World-Unit-Of-0.35-m-With-Lengths-Shown-In-Any-Unit.md) | One world unit of 0.35 m (`core::units::UNITS_PER_METRE`), stored everywhere; lengths shown in a chosen unit and typed with a unit; imports offer Real size | Accepted | 2026-12-23 |
+| [ADR-0067](ADR-0067-Section-Views-Cut-In-The-Pixel-Shader-And-Fill-Back-Faces.md) | Section views (`DrawList::section`, up to six planes) cut by `discard` in the pixel shaders; solid one-sided items draw from both sides with back faces filled flat (`fs_capped`); only the editor sets one | Accepted | 2026-12-23 |
 
 ## Superseded and changed decisions found in the plans
 

@@ -25,6 +25,7 @@
 
 mod content;
 mod discovery;
+mod effects;
 mod face_sync;
 mod game;
 mod handshake;
@@ -133,6 +134,10 @@ mod data_layer_tests;
 #[cfg(test)]
 mod decode_fuzz_tests;
 #[cfg(test)]
+mod door_sync_tests;
+#[cfg(test)]
+mod effects_tests;
+#[cfg(test)]
 mod emulate_tests;
 #[cfg(test)]
 mod face_sync_tests;
@@ -140,6 +145,8 @@ mod face_sync_tests;
 mod feel_tests;
 #[cfg(test)]
 mod fracture_tests;
+#[cfg(test)]
+mod frame_rate_tests;
 #[cfg(test)]
 mod item_sync_tests;
 #[cfg(test)]

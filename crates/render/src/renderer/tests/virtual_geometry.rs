@@ -343,10 +343,13 @@ fn clusters_behind_a_wall_are_culled_and_drawn_the_frame_it_moves_away() {
     };
     let grid = Arc::new(Grid::new());
     let mut renderer = renderer((&device, &queue), 64, crate::AmbientOcclusion::High);
-    if renderer.scene.virtual_geometry.culling.is_none() {
+    if !super::super::cluster_culling::available(&device) {
         eprintln!("skipped: no GPU here culls clusters");
         return;
     }
+    // Off by default (`AXCENITY_CLUSTER_CULLING` turns it on).
+    renderer.scene.virtual_geometry.culling =
+        Some(super::super::cluster_culling::ClusterCulling::new(&device));
     // A black wall between the camera and the white grid, then moved off
     // to the side.
     let with_wall = |x: f32| {

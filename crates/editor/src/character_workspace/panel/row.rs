@@ -205,6 +205,12 @@ pub(super) fn sides_menu(
     picked
 }
 
+/// A small toggle in a row's mark column (the Measurements' height pin):
+/// `icon`, lit while `lit`.
+pub(super) fn pin(ui: &mut egui::Ui, icon: &str, tip: &str, lit: bool) -> egui::Response {
+    mark(ui, icon, tip, lit)
+}
+
 /// A lock's small toggle: lit while locked. Returns the new state when
 /// clicked.
 pub(super) fn lock_toggle(ui: &mut egui::Ui, locked: bool) -> Option<bool> {

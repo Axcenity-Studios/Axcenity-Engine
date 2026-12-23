@@ -16,6 +16,8 @@
 //!   player's keys and ProximityPrompts.
 //! - `path_service`: `PathService`, paths on the game's navigation mesh
 //!   for scripts, and their `Blocked` checks after each rebuild.
+//! - `mechanism`: Mechanisms (doors, drawers, lids, valves), which the
+//!   server opens and closes, their prompts, locks, keys and power.
 
 use axcenity_script::ScriptRuntime;
 
@@ -27,6 +29,7 @@ mod debris;
 pub mod description;
 mod description_system;
 pub mod dialogue;
+pub mod doors;
 pub mod equipment;
 pub mod faction;
 pub mod firearm;
@@ -40,6 +43,7 @@ mod item_keeping;
 pub mod item_requests;
 mod item_service;
 pub mod items;
+pub mod mechanism;
 mod path_service;
 pub mod quest;
 mod starting_items;
@@ -66,7 +70,11 @@ mod humanoid_tests;
 #[cfg(test)]
 mod items_bench;
 #[cfg(test)]
+mod mechanism_tests;
+#[cfg(test)]
 mod path_tests;
+#[cfg(test)]
+mod stair_walk_tests;
 #[cfg(test)]
 mod system_tests;
 #[cfg(test)]
@@ -79,14 +87,16 @@ pub use character_system::{
 };
 pub use debris::Debris;
 pub use description_system::DescriptionSystem;
+pub use doors::DoorSystem;
 pub use faction::FactionService;
 pub use firearm_service::{FirearmService, shot_layer_weights};
 pub use gameplay_service::GameplayService;
 pub use item_grid::GridDrop;
 pub use item_service::{ItemService, item_dropped};
+pub use mechanism::MechanismSystem;
 pub use path_service::PathService;
 pub use story::{Story, dialogue_active, dialogue_view, quest_tracker};
-pub use tool_system::{ToolSystem, place_tools, player_inventory, step_tools};
+pub use tool_system::{ToolSystem, own_inventory, place_tools, player_inventory, step_tools};
 
 /// Adds every game system to `runtime`, in their step order. Call it before
 /// any script starts.
@@ -104,6 +114,8 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(FactionService);
     runtime.add_system(ItemService::default());
     runtime.add_system(FirearmService::default());
+    runtime.add_system(DoorSystem::default());
+    runtime.add_system(MechanismSystem::default());
 }
 
 /// A [`ScriptRuntime`] with every game system, for hosts and tests.

@@ -288,6 +288,56 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How hard the strongest storm gets at its peak, from 0 to 1 (0.7 by default).",
     ),
     (
+        ClassName::Weathering,
+        "Enabled",
+        "Ages what it's in (true by default). When false, nothing it covers is aged, even by a Weathering further out or in Lighting.",
+    ),
+    (
+        ClassName::Weathering,
+        "Age",
+        "How old and neglected it looks, from 0 (new) to 1 (long abandoned); 0.5 by default. Grime comes first, then damp, rust, moss and peeling paint.",
+    ),
+    (
+        ClassName::Weathering,
+        "Moss",
+        "How much moss and lichen grows on tops, feet and damp, shaded spots, from 0 to 1 (0.6 by default). Stone and plaster take the most, metal hardly any.",
+    ),
+    (
+        ClassName::Weathering,
+        "Damp",
+        "How much damp darkens walls rising from the ground, from 0 to 1 (0.6 by default).",
+    ),
+    (
+        ClassName::Weathering,
+        "Rust",
+        "How much metal parts rust, from 0 to 1 (0.6 by default), with runs streaking down below the patches.",
+    ),
+    (
+        ClassName::Weathering,
+        "PeelingPaint",
+        "How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.",
+    ),
+    (
+        ClassName::Weathering,
+        "Grime",
+        "How much dirt streaks down from tops, settles in corners and splashes up from the ground, from 0 to 1 (0.6 by default).",
+    ),
+    (
+        ClassName::Weathering,
+        "DampHeight",
+        "How high damp rises from the ground, in units (3 by default, up to 50). The ground is the bottom of what it's in; from Lighting, each part's own foot.",
+    ),
+    (
+        ClassName::Weathering,
+        "FollowsClimate",
+        "If true (the default), a Climate grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one.",
+    ),
+    (
+        ClassName::Weathering,
+        "Seed",
+        "Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).",
+    ),
+    (
         ClassName::Season,
         "Season",
         "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",
@@ -1970,6 +2020,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "SunMode",
+        "How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.",
+    ),
+    (
+        ClassName::Lighting,
+        "GeographicLongitude",
+        "How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "Date",
+        "The day the sun is worked out for, as \"YYYY-MM-DD\" (such as \"2026-06-21\"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.",
+    ),
+    (
+        ClassName::Lighting,
+        "TimeZone",
+        "How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "NorthOffset",
+        "Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
         "PostProcessingEnabled",
         "If false, the scene is drawn with no tone mapping or bloom.",
     ),
@@ -2543,6 +2618,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Weather,
+        "Icicles",
+        "How long the icicles hanging from the eaves of roofs are, from 0 (none, the default) to 1 (up to about 1.4 units). They hang wherever a roof's edge stands well over the ground beside it near the camera. A Climate grows them while roof snow melts in sunny frost and melts them in a thaw, when they drip.",
+    ),
+    (
+        ClassName::Weather,
         "Lightning",
         "How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.",
     ),
@@ -2996,6 +3076,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Part,
         "TextureRotation",
         "Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.",
+    ),
+    (
+        ClassName::Part,
+        "TextureOffset",
+        "Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.",
     ),
     (
         ClassName::GroupedParts,
@@ -3511,6 +3596,126 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainLayer,
         "HeightBlend",
         "0 to 1: how sharply layers meet where they have height maps.",
+    ),
+    (
+        ClassName::SurfacePaint,
+        "Enabled",
+        "Whether its paint is drawn. False shows the part's own look again without losing the paint.",
+    ),
+    (
+        ClassName::SurfacePaint,
+        "Detail",
+        "How fine the paint is: texels per unit (16 by default, 2 to 64). Changing it keeps what's painted, coarser or finer.",
+    ),
+    (
+        ClassName::SurfacePaint,
+        "Data",
+        "The paint itself, saved as text: how much of each PaintLayer covers each spot of the part. Paint it with the Paint Surfaces brush or PaintAt rather than by hand.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Material",
+        "The built-in material it paints with (Brick, Plaster, Slate...), unless MaterialVariant or ColorMap is set.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "MaterialVariant",
+        "A material file in the project, such as \"assets/materials/moss.material.json\", painted in place of Material. Empty for none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Color",
+        "Tints the layer's textures, or is its color without them.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "ColorMap",
+        "The layer's own color texture, relative to the project folder, used in place of Material. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "NormalMap",
+        "The layer's normal map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "RoughnessMap",
+        "The layer's roughness map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "MetalnessMap",
+        "The layer's metalness map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "AmbientOcclusionMap",
+        "The layer's ambient occlusion map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "HeightMap",
+        "The layer's height map: light is high. Where layers meet, the higher one shows through first.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Metalness",
+        "0 to 1: how metallic the layer is, without a metalness map.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Roughness",
+        "0 to 1: how rough the layer is, without a roughness map.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "NormalStrength",
+        "Scales the normal map's bumps.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "NormalMapDirectX",
+        "True for a DirectX-style normal map, whose green points down.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "RoughnessChannel",
+        "Which channel of RoughnessMap holds the roughness.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "InvertRoughness",
+        "Reads RoughnessMap as smoothness (1 minus the value).",
+    ),
+    (
+        ClassName::PaintLayer,
+        "MetalnessChannel",
+        "Which channel of MetalnessMap holds the metalness.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "AmbientOcclusionChannel",
+        "Which channel of AmbientOcclusionMap holds the occlusion.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "TileSize",
+        "Units one copy of the textures covers (8 by default, as a part's brick).",
+    ),
+    (
+        ClassName::PaintLayer,
+        "TextureRotation",
+        "Turns the textures on the part, in degrees.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "AntiTiling",
+        "0 to 1: mixes in a larger, turned copy of the textures so repeats show less.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "HeightBlend",
+        "0 to 1: how sharply it meets the layers under it where they have height maps.",
     ),
     (
         ClassName::TerrainLayer,
@@ -4107,6 +4312,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "WallMaterial",
         "What its walls are made of.",
     ),
+    (
+        ClassName::FloorPlan,
+        "WallMaterialVariant",
+        "A material file (a `.material.json`, as a part's MaterialVariant) its walls are drawn with instead of WallMaterial, tinted by WallColor. Empty for none. Dropping a material on a wall in the editor sets it.",
+    ),
     (ClassName::FloorPlan, "WallColor", "Its walls' color."),
     (
         ClassName::FloorPlan,
@@ -4129,6 +4339,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), its walls, frames and floors are solid.",
     ),
     (
+        ClassName::FloorPlan,
+        "Breakable",
+        "If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.",
+    ),
+    (
         ClassName::PlanWall,
         "Start",
         "One end of the wall on its FloorPlan, in units: X across, Y deep. Walls whose ends are at the same place share a corner.",
@@ -4147,6 +4362,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanWall,
         "Thickness",
         "How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.",
+    ),
+    (
+        ClassName::PlanWall,
+        "Rise",
+        "How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.",
     ),
     (
         ClassName::PlanOpening,
@@ -4206,7 +4426,37 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Open",
-        "Degrees a door's leaves stand open, swung into the room, from 0 (shut) to 120.",
+        "Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Operation",
+        "How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "IsOpen",
+        "Whether a door is open. In Play it moves there over about a second on every device; set it from a server Script to open or close the door for everyone. Players' prompts toggle it unless it IsLocked.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "SwingAngle",
+        "Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "IsLocked",
+        "A locked door's prompt says Locked and doesn't open or close it (a player trying fires Denied). Scripts can still set IsOpen.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "KeyItem",
+        "The name of the item (or Tool) that unlocks a locked door: its prompt then says Unlock, and a player holding one unlocks and opens the door with it. \"\" for none.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Interactive",
+        "Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.",
     ),
     (
         ClassName::PlanOpening,
@@ -4245,8 +4495,13 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "Base",
+        "How high on the plan its foot stands, in units: 0 (the default) is the floor. Stairs climbing to the floor above climb that much less. Straight stairs carrying on from another start at its top.",
+    ),
+    (
+        ClassName::PlanStair,
         "Rise",
-        "How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness.",
+        "How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness. Straight stairs whose Start is another's End carry on from it with a landing between; the flights with Rise 0 share what's left of the climb by their length.",
     ),
     (
         ClassName::PlanStair,
@@ -4255,8 +4510,143 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "Railing",
+        "Which sides have a railing, seen walking up: None (the default), Left, Right or Both (`PlanStairRailing`). A handrail RailingHeight above the steps' front edges, two balusters a step, posts at the ends and round a landing's open edges; a spiral's is round its outside.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RailingHeight",
+        "Units its handrail is above the steps' front edges and over a landing (3).",
+    ),
+    (
+        ClassName::PlanStair,
+        "Solid",
+        "Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.",
+    ),
+    (
+        ClassName::PlanStair,
+        "Nosing",
+        "How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.",
+    ),
+    (
+        ClassName::PlanStair,
+        "OpenRisers",
+        "Open stairs (Solid off) have nothing between their treads (the default); off, a riser board closes each step.",
+    ),
+    (
+        ClassName::PlanStair,
+        "LandingDepth",
+        "How deep the landing at its top is along the way up, in units, where another flight carries on from it. 0 (the default) is as deep as the wider flight is wide.",
+    ),
+    (
+        ClassName::PlanStair,
+        "WellRailing",
+        "If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SmoothCollision",
+        "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Start",
+        "The middle of its foot, on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "End",
+        "The middle of its top, on the plan.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Width",
+        "How wide it is, in units (4).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Base",
+        "How high on the plan its foot stands, in units: 0 is the floor.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Rise",
+        "How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Slope",
+        "The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "MostRise",
+        "The most it climbs before a flat rest landing, in units (2.2).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "LandingLength",
+        "How long each rest landing is, in units (4.4).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Railing",
+        "Which sides have a railing, seen going up: None, Left, Right or Both (the default).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "RailingHeight",
+        "How high its handrail is above the ramp, in units (2.6).",
+    ),
+    (ClassName::PlanRamp, "Material", "What it's made of."),
+    (
+        ClassName::PlanRamp,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (ClassName::PlanRamp, "Color", "Its colour."),
+    (ClassName::PlanRailing, "Start", "One end, on the plan."),
+    (ClassName::PlanRailing, "End", "The other end, on the plan."),
+    (
+        ClassName::PlanRailing,
+        "Base",
+        "How high on the plan it stands, in units: 0 is the floor.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Rise",
+        "How much higher its End stands than its Start, in units: a sloping railing, its balusters upright. 0 (the default) is level.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Height",
+        "Units its handrail is above what it stands on (3).",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Spacing",
+        "The most units between balusters (0.5).",
+    ),
+    (ClassName::PlanRailing, "Material", "What it's made of."),
+    (
+        ClassName::PlanRailing,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Color",
+        "The colour of its posts, balusters and handrail.",
+    ),
+    (
+        ClassName::PlanStair,
         "Material",
         "What its steps are made of.",
+    ),
+    (
+        ClassName::PlanStair,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
     ),
     (ClassName::PlanStair, "Color", "The colour of its steps."),
     (
@@ -4284,7 +4674,496 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Material",
         "What it's covered with; walled-up gable ends are the walls' material.",
     ),
+    (
+        ClassName::PlanRoof,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Base",
+        "The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.",
+    ),
     (ClassName::PlanRoof, "Color", "Its colour."),
+    (
+        ClassName::Sketch,
+        "Position",
+        "Where its plane's origin is, in world units.",
+    ),
+    (
+        ClassName::Sketch,
+        "Orientation",
+        "How its plane is turned, in degrees round X, Y and Z: at (0, 0, 0) it lies flat, its X along the world's X and its Y along the world's Z (as a FloorPlan's), and Extrudes rise up the world's Y.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Shape",
+        "Rectangle, Circle, Polygon, Slot or Path (`SketchShape`). A Path's corners are the SketchPoints inside it, in order, closed back to the first.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Center",
+        "The middle of a Rectangle, Circle, Polygon or Slot, in the sketch's units.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Size",
+        "A Rectangle's width and depth, or a Slot's length (end to end) and width.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Radius",
+        "A Circle's radius, or how far a Polygon's corners are from its middle.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Sides",
+        "How many sides a Polygon has (3 to 64).",
+    ),
+    (
+        ClassName::SketchProfile,
+        "CornerRadius",
+        "How round a Rectangle's corners are, in units (0 for sharp).",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Rotation",
+        "How far a Rectangle, Polygon or Slot is turned on the sketch, in degrees.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Position",
+        "Where the corner is, in the sketch's units.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "TangentMode",
+        "Linear (a sharp corner, straight lines to its neighbours), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).",
+    ),
+    (
+        ClassName::SketchPoint,
+        "InTangent",
+        "With TangentMode Free: the handle the curve arrives along, from Position.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "OutTangent",
+        "With TangentMode Free: the handle the curve leaves along, from Position.",
+    ),
+    (
+        ClassName::Extrude,
+        "Distance",
+        "How far the solid rises off the sketch, in units; below it when negative.",
+    ),
+    (
+        ClassName::Extrude,
+        "Direction",
+        "OneSide (from StartOffset up Distance) or Symmetric (half Distance to each side of the sketch) (`ExtrudeDirection`).",
+    ),
+    (
+        ClassName::Extrude,
+        "StartOffset",
+        "How far off the sketch a OneSide solid starts.",
+    ),
+    (
+        ClassName::Extrude,
+        "Taper",
+        "Degrees its sides lean in as it rises (out when negative), like a draft angle.",
+    ),
+    (ClassName::Extrude, "Material", "What the solid is made of."),
+    (ClassName::Extrude, "Color", "The solid's colour."),
+    (
+        ClassName::Extrude,
+        "MaterialVariant",
+        "A custom material for the solid, by name, in place of Material's own look.",
+    ),
+    (
+        ClassName::Extrude,
+        "TileSize",
+        "How many units one repeat of its material's texture covers.",
+    ),
+    (
+        ClassName::Extrude,
+        "CanCollide",
+        "Whether things bump into the solid (through its holes too).",
+    ),
+    (
+        ClassName::Extrude,
+        "CastShadow",
+        "Whether the solid casts a shadow.",
+    ),
+    (
+        ClassName::Extrude,
+        "Operation",
+        "NewBody makes a solid of the shapes; Cut cuts them out of every sketch solid they reach (and of parts, with the editor's Cut Parts) (`ExtrudeOperation`).",
+    ),
+    (
+        ClassName::SketchHole,
+        "Position",
+        "Where the hole is on its sketch's plane.",
+    ),
+    (ClassName::SketchHole, "Diameter", "How wide the hole is."),
+    (
+        ClassName::SketchHole,
+        "Depth",
+        "How far down it goes from the sketch, into the solids under its plane.",
+    ),
+    (
+        ClassName::SketchHole,
+        "HoleType",
+        "Simple, Counterbore (a wider, flat-bottomed head) or Countersink (a cone-shaped head) (`SketchHoleType`).",
+    ),
+    (
+        ClassName::SketchHole,
+        "HeadDiameter",
+        "How wide a Counterbore's or Countersink's head is at the face.",
+    ),
+    (
+        ClassName::SketchHole,
+        "HeadDepth",
+        "How deep a Counterbore's head goes.",
+    ),
+    (
+        ClassName::Sweep,
+        "Path",
+        "The Spline it follows. A Closed spline makes a ring with no ends.",
+    ),
+    (
+        ClassName::Sweep,
+        "Joins",
+        "Mitre (sharp corners) or Round (corners bent round JoinRadius) (`SweepJoins`).",
+    ),
+    (
+        ClassName::Sweep,
+        "JoinRadius",
+        "With Joins Round: how far round each corner bends, in units (less where the stretches are too short).",
+    ),
+    (
+        ClassName::Sweep,
+        "Flip",
+        "Puts the shapes on the path's left instead of its right.",
+    ),
+    (ClassName::Sweep, "Material", "What the solid is made of."),
+    (ClassName::Sweep, "Color", "The solid's colour."),
+    (
+        ClassName::Sweep,
+        "MaterialVariant",
+        "A custom material for the solid, by name, in place of Material's own look.",
+    ),
+    (
+        ClassName::Sweep,
+        "TileSize",
+        "How many units one repeat of its material's texture covers.",
+    ),
+    (
+        ClassName::Sweep,
+        "CanCollide",
+        "Whether things bump into the solid.",
+    ),
+    (
+        ClassName::Sweep,
+        "CastShadow",
+        "Whether the solid casts a shadow.",
+    ),
+    (
+        ClassName::Revolve,
+        "Axis",
+        "X or Y: the sketch's axis, through its origin, that it turns round (`RevolveAxis`).",
+    ),
+    (
+        ClassName::Revolve,
+        "Angle",
+        "Degrees it turns: 360 all the way round; less leaves flat ends (negative turns the other way).",
+    ),
+    (ClassName::Revolve, "Material", "What the solid is made of."),
+    (ClassName::Revolve, "Color", "The solid's colour."),
+    (
+        ClassName::Revolve,
+        "MaterialVariant",
+        "A custom material for the solid, by name, in place of Material's own look.",
+    ),
+    (
+        ClassName::Revolve,
+        "TileSize",
+        "How many units one repeat of its material's texture covers.",
+    ),
+    (
+        ClassName::Revolve,
+        "CanCollide",
+        "Whether things bump into the solid.",
+    ),
+    (
+        ClassName::Revolve,
+        "CastShadow",
+        "Whether the solid casts a shadow.",
+    ),
+    (
+        ClassName::Loft,
+        "To",
+        "The Sketch whose biggest shape the solid goes to, from its own sketch's biggest shape.",
+    ),
+    (ClassName::Loft, "Material", "What the solid is made of."),
+    (ClassName::Loft, "Color", "The solid's colour."),
+    (
+        ClassName::Loft,
+        "MaterialVariant",
+        "A custom material for the solid, by name, in place of Material's own look.",
+    ),
+    (
+        ClassName::Loft,
+        "TileSize",
+        "How many units one repeat of its material's texture covers.",
+    ),
+    (
+        ClassName::Loft,
+        "CanCollide",
+        "Whether things bump into the solid.",
+    ),
+    (
+        ClassName::Loft,
+        "CastShadow",
+        "Whether the solid casts a shadow.",
+    ),
+    (
+        ClassName::Extrude,
+        "Edges",
+        "Sharp, Fillet (rounded) or Chamfer (cut off flat): how the edges round its caps are finished (`ExtrudeEdges`). An open end of a hollow one stays sharp.",
+    ),
+    (
+        ClassName::Extrude,
+        "EdgeSize",
+        "How far in a Fillet or Chamfer reaches, in units.",
+    ),
+    (
+        ClassName::Extrude,
+        "EdgesOn",
+        "Both, Top or Bottom: which caps' edges Edges finishes (`ExtrudeEdgeEnds`).",
+    ),
+    (
+        ClassName::Extrude,
+        "ShellThickness",
+        "Hollows the solid out to walls this thick, in units (a shell); 0 leaves it solid.",
+    ),
+    (
+        ClassName::Extrude,
+        "ShellOpen",
+        "Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).",
+    ),
+    (
+        ClassName::Extrude,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::Sweep,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::Revolve,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::Loft,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::Loft,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::Loft,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::Loft,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::Loft,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::Loft,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Lock",
+        "None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Length",
+        "Keeps the stretch from this point to the next this many units long; 0 for any length.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Fixed",
+        "Never moves this point to keep the path's constraints: the others move instead.",
+    ),
+    (
+        ClassName::Sketch,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Extrude,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Sweep,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Revolve,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Loft,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "CornerRadius",
+        "Rounds the corner at the point by an arc of this radius, in units (a sketch fillet); 0 keeps it sharp.",
+    ),
+    (
+        ClassName::SketchHole,
+        "CountersinkAngle",
+        "A Countersink's cone, in degrees across (90 is common for screws).",
+    ),
     (
         ClassName::PlanOpening,
         "Model",
@@ -4304,6 +5183,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoom,
         "FloorMaterial",
         "What its floor is made of.",
+    ),
+    (
+        ClassName::PlanRoom,
+        "FloorMaterialVariant",
+        "A material file its floor is drawn with instead of FloorMaterial, tinted by FloorColor. Empty for none. Dropping a material on the floor in the editor sets it.",
+    ),
+    (
+        ClassName::PlanRoom,
+        "Roof",
+        "The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.",
     ),
     (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
     (
@@ -5313,6 +6202,71 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The cursor over the part, as a CSS cursor name such as \"pointer\", \"crosshair\" or \"grab\". Empty is the pointing hand.",
     ),
     (
+        ClassName::Mechanism,
+        "Motion",
+        "Hinge turns the parts around the Pivot's X axis, as a door, lid or valve does; Slide moves them along it, as a drawer or a sliding hatch does.",
+    ),
+    (
+        ClassName::Mechanism,
+        "Pivot",
+        "The Attachment it turns around or slides along: on the frame it hangs in, or on its own moving part, such as one at a door's hinge edge with its X axis pointing up. nil: a Hinge turns like a door around the left edge (-X side) of its part (a Model's PrimaryPart), upright, and a Slide moves toward the front (LookVector).",
+    ),
+    (
+        ClassName::Mechanism,
+        "OpenAmount",
+        "How far it goes when open: degrees for a Hinge (negative turns the other way), units for a Slide (negative slides back).",
+    ),
+    (
+        ClassName::Mechanism,
+        "OpenTime",
+        "Seconds to go all the way open or closed. It eases in and out; 0 jumps there.",
+    ),
+    (
+        ClassName::Mechanism,
+        "IsOpen",
+        "Whether it's open or opening. Setting it opens or closes it, as Open and Close do but without checking IsLocked. With it on when the game starts, a closed one swings open.",
+    ),
+    (
+        ClassName::Mechanism,
+        "IsLocked",
+        "On, it stays as it is: its prompt says Locked, Open and Toggle return false, and players who try get Denied. A player holding its KeyItem unlocks it with the prompt.",
+    ),
+    (
+        ClassName::Mechanism,
+        "NeedsPower",
+        "On, it only moves while IsPowered is on too, such as a shutter on a switch or a lift gate; players who try without power get Denied with \"NoPower\".",
+    ),
+    (
+        ClassName::Mechanism,
+        "IsPowered",
+        "Whether its power is on, for one that NeedsPower. Turning it off stops it where it is; on again, it carries on.",
+    ),
+    (
+        ClassName::Mechanism,
+        "AutoCloseDelay",
+        "Seconds after it's fully open before it closes itself, such as a self-closing door. 0 stays open.",
+    ),
+    (
+        ClassName::Mechanism,
+        "Interactive",
+        "On, players open and close it with its Prompt during Play. Off, only scripts move it.",
+    ),
+    (
+        ClassName::Mechanism,
+        "Prompt",
+        "The InteractPrompt players use it with. nil: one is made in its part (its Model's PrimaryPart, or first part) when the game starts, saying Open, Close, Locked or Unlock.",
+    ),
+    (
+        ClassName::Mechanism,
+        "KeyItem",
+        "An item name, such as \"Cellar Key\". While it's locked, a player who holds one (in one of their item containers, or as a Tool of that name) unlocks and opens it with the prompt. Empty: no key unlocks it.",
+    ),
+    (
+        ClassName::Mechanism,
+        "Openness",
+        "Read-only: how far open it is now, from 0 (closed) to 1 (OpenAmount). The server moves it over OpenTime. Its parts are placed at this much open: 0, closed, unless the editor left it open.",
+    ),
+    (
         ClassName::Tool,
         "Handle",
         "The part held in the hand and touched to pick the Tool up. nil uses its child part named \"Handle\".",
@@ -6010,7 +6964,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::HingeConstraint,
         "ActuatorType",
-        "What turns it: `Enum.ActuatorType.None` (free), `Motor` (spins at AngularVelocity) or `Servo` (turns to TargetAngle and holds it).",
+        "What turns it: `Enum.ActuatorType.None` (free, with AngularFriction), `Motor` (spins at AngularVelocity), `Servo` (turns to TargetAngle and holds it) or `Spring` (pulled back toward TargetAngle with AngularStiffness and AngularDamping, like a self-closing door).",
     ),
     (
         ClassName::HingeConstraint,
@@ -6025,7 +6979,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::HingeConstraint,
         "TargetAngle",
-        "With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees.",
+        "With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees. With a Spring, the angle it rests at.",
     ),
     (
         ClassName::HingeConstraint,
@@ -6036,6 +6990,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::HingeConstraint,
         "ServoMaxTorque",
         "With a Servo actuator, the most torque it turns and holds with. Too little, and a heavy load drags it.",
+    ),
+    (
+        ClassName::HingeConstraint,
+        "AngularStiffness",
+        "With a Spring actuator, how hard it pulls back toward TargetAngle: torque for each radian away. Heavier parts need more.",
+    ),
+    (
+        ClassName::HingeConstraint,
+        "AngularDamping",
+        "With a Spring actuator, how much it slows the swing. Raise it if the part bounces back and forth; too much, and it creeps back slowly.",
+    ),
+    (
+        ClassName::HingeConstraint,
+        "AngularFriction",
+        "With no actuator, the torque it takes to turn it at all. It stays where it is left (a stiff lid, a heavy valve wheel) until pushed harder than this. 0 turns freely.",
     ),
     (
         ClassName::BallSocketConstraint,
@@ -6130,7 +7099,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PrismaticConstraint,
         "ActuatorType",
-        "What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).",
+        "What slides it: `Enum.ActuatorType.None` (free, with Friction), `Motor` (slides at Velocity), `Servo` (slides to TargetPosition and holds it) or `Spring` (pulled back toward TargetPosition with Stiffness and Damping, like a sprung plunger).",
     ),
     (
         ClassName::PrismaticConstraint,
@@ -6145,7 +7114,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PrismaticConstraint,
         "TargetPosition",
-        "With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.",
+        "With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units. With a Spring, where it rests.",
     ),
     (
         ClassName::PrismaticConstraint,
@@ -6156,6 +7125,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PrismaticConstraint,
         "ServoMaxForce",
         "With a Servo ActuatorType, the most force it slides and holds with.",
+    ),
+    (
+        ClassName::PrismaticConstraint,
+        "Stiffness",
+        "With a Spring ActuatorType, how hard it pulls back toward TargetPosition: force for each unit away. Heavier parts need more.",
+    ),
+    (
+        ClassName::PrismaticConstraint,
+        "Damping",
+        "With a Spring ActuatorType, how much it slows the slide. Raise it if the part bounces back and forth; too much, and it creeps back slowly.",
+    ),
+    (
+        ClassName::PrismaticConstraint,
+        "Friction",
+        "With no ActuatorType, the force it takes to slide it at all. It stays where it is left (a stiff drawer runner) until pushed harder than this. 0 slides freely.",
     ),
     (
         ClassName::CylindricalConstraint,
@@ -6200,7 +7184,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::CylindricalConstraint,
         "ActuatorType",
-        "What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).",
+        "What slides it: `Enum.ActuatorType.None` (free, with Friction), `Motor` (slides at Velocity), `Servo` (slides to TargetPosition and holds it) or `Spring` (pulled back toward TargetPosition with Stiffness and Damping, like a sprung plunger).",
     ),
     (
         ClassName::CylindricalConstraint,
@@ -6215,7 +7199,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::CylindricalConstraint,
         "TargetPosition",
-        "With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.",
+        "With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units. With a Spring, where it rests.",
     ),
     (
         ClassName::CylindricalConstraint,
@@ -6226,6 +7210,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::CylindricalConstraint,
         "ServoMaxForce",
         "With a Servo ActuatorType, the most force it slides and holds with.",
+    ),
+    (
+        ClassName::CylindricalConstraint,
+        "Stiffness",
+        "With a Spring ActuatorType, how hard it pulls back toward TargetPosition: force for each unit away. Heavier parts need more.",
+    ),
+    (
+        ClassName::CylindricalConstraint,
+        "Damping",
+        "With a Spring ActuatorType, how much it slows the slide. Raise it if the part bounces back and forth; too much, and it creeps back slowly.",
+    ),
+    (
+        ClassName::CylindricalConstraint,
+        "Friction",
+        "With no ActuatorType, the force it takes to slide it at all. It stays where it is left (a stiff drawer runner) until pushed harder than this. 0 slides freely.",
     ),
     (
         ClassName::CylindricalConstraint,
@@ -6245,7 +7244,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::CylindricalConstraint,
         "AngularActuatorType",
-        "What turns it around the axis: `Enum.ActuatorType.None` (free), `Motor` (spins at AngularVelocity) or `Servo` (turns to TargetAngle).",
+        "What turns it around the axis: `Enum.ActuatorType.None` (free, with AngularFriction), `Motor` (spins at AngularVelocity), `Servo` (turns to TargetAngle) or `Spring` (pulled back toward TargetAngle with AngularStiffness and AngularDamping).",
     ),
     (
         ClassName::CylindricalConstraint,
@@ -6260,7 +7259,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::CylindricalConstraint,
         "TargetAngle",
-        "With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees.",
+        "With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees. With a Spring, the angle it rests at.",
     ),
     (
         ClassName::CylindricalConstraint,
@@ -6271,6 +7270,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::CylindricalConstraint,
         "ServoMaxTorque",
         "With a Servo actuator, the most torque it turns and holds with. Too little, and a heavy load drags it.",
+    ),
+    (
+        ClassName::CylindricalConstraint,
+        "AngularStiffness",
+        "With a Spring actuator, how hard it pulls back toward TargetAngle: torque for each radian away. Heavier parts need more.",
+    ),
+    (
+        ClassName::CylindricalConstraint,
+        "AngularDamping",
+        "With a Spring actuator, how much it slows the swing. Raise it if the part bounces back and forth; too much, and it creeps back slowly.",
+    ),
+    (
+        ClassName::CylindricalConstraint,
+        "AngularFriction",
+        "With no actuator, the torque it takes to turn it at all. It stays where it is left (a stiff lid, a heavy valve wheel) until pushed harder than this. 0 turns freely.",
     ),
     (
         ClassName::SpringConstraint,
@@ -6978,6 +7992,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), an item dropped on it asks the server to move it there: RequestMove from another grid, RequestSwap within one, RequestEquip onto equipment and RequestUnequip off it. Off, only ItemDropped fires, for the game to handle.",
     ),
     (
+        ClassName::GearConstraint,
+        "Joint0",
+        "The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Joint1",
+        "The joint that follows Joint0, moving Ratio times as far. Either can drive the other.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Ratio",
+        "How far Joint1 moves for each of Joint0's: turns for each turn between two turning joints (the first gear's teeth over the second's), units for each turn between a turning joint and a sliding one (a rack and pinion), or units for each unit between two slides.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Direction",
+        "`Enum.GearDirection.Opposite` (like two gears that mesh: one turns left, the other right) or `Same` (like a belt or chain). If it runs the wrong way, swap it.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Enabled",
+        "Off, the joints move on their own again.",
+    ),
+    (
         ClassName::LinearVelocity,
         "Attachment0",
         "The Attachment it pushes or turns, on the part it moves (with everything welded to it).",
@@ -7490,6 +8529,46 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "Fires with the Player when the mouse stops pointing at the part, or goes out of reach.",
     ),
     (
+        ClassName::Mechanism,
+        "Opened",
+        "Fires as IsOpen turns on (it starts opening), on the server and on every player's device.",
+    ),
+    (
+        ClassName::Mechanism,
+        "Closed",
+        "Fires as IsOpen turns off (it starts closing), on the server and on every player's device.",
+    ),
+    (
+        ClassName::Mechanism,
+        "StateChanged",
+        "Fires with what it became: \"Open\", \"Closed\", \"Locked\" or \"Unlocked\", on the server and on every player's device.",
+    ),
+    (
+        ClassName::Mechanism,
+        "Denied",
+        "Fires on the server with the Player and why (\"Locked\" or \"NoPower\") when a player tries to open or close it and can't, such as to play a rattle.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Opened",
+        "Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Closed",
+        "Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "StateChanged",
+        "Fires with what the door became: \"Open\", \"Closed\", \"Locked\" or \"Unlocked\", on the server and on every player's device.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Denied",
+        "Fires on the server with the Player and \"Locked\" when a player tries to open a locked door, such as to play a rattle.",
+    ),
+    (
         ClassName::Tool,
         "Equipped",
         "Fires when it goes into the hand: Equip, the hotbar, or a save slot loading with it in hand.",
@@ -7712,7 +8791,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanOpening => {
-            "Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved. A door opens in Play while IsOpen (players use its prompt unless it's IsLocked); scripts set IsOpen or call Toggle, Close, Lock and Unlock, and hear Opened, Closed, StateChanged and Denied, as on a Mechanism."
         }
         ClassName::PlanRoom => {
             "Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on, and can paint the walls' faces round it (PaintWalls) and trim them with a Baseboard and a Crown. Its parts are made again on every device whenever the plan changes and are never saved."
@@ -7720,8 +8799,38 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::PlanStair => {
             "Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. Straight stairs run from Start to End; L and U stairs climb half way along Start to End to a landing and turn (a quarter or half turn, Turn Left or Right seen walking up) for their second flight; a Spiral winds once round a post at Start, its treads reaching out to End. A FloorPlan inside this one is the level above: its floors (and this plan's ceilings) leave a stairwell over the stairs. Its steps are made again on every device whenever the plan changes and are never saved."
         }
+        ClassName::PlanRailing => {
+            "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanRamp => {
+            "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::Sketch => {
+            "A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files."
+        }
+        ClassName::SketchProfile => {
+            "Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. Shapes inside others are holes."
+        }
+        ClassName::SketchPoint => {
+            "Inside a Path SketchProfile: one corner of the path, in order. Linear points are sharp; Auto and Free points curve (Free through its own Bezier handles)."
+        }
+        ClassName::Extrude => {
+            "Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open. With Operation Cut it makes no solid: its shapes are cut out of every sketch solid they reach instead."
+        }
+        ClassName::Sweep => {
+            "Inside a Sketch: a solid made by carrying the sketch's shapes along the Spline in Path, as a handrail, moulding, gutter or trim, its corners mitred or rounded. The shapes are drawn across the path: the sketch's X is the path's right and its Y is up, with the origin on the path, wherever the sketch itself stands. Every outermost shape is swept (shapes inside others are left out). It's a MeshPart named Body, made again on every device whenever the sketch or the spline changes and never saved. Add one with Sketch:Sweep; Sketch:AddMoulding draws a built-in profile to sweep."
+        }
+        ClassName::Revolve => {
+            "Inside a Sketch: a solid made by turning the sketch's outermost shapes Angle degrees round its X or Y axis (through its origin): a column, a baluster, a vase. A shape must keep to one side of the axis. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved. Add one with Sketch:Revolve."
+        }
+        ClassName::Loft => {
+            "Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. Each shape is resampled to the same number of points and lined up with the other. It's a MeshPart named Body, made again on every device whenever either sketch changes and never saved. Add one with Sketch:Loft."
+        }
+        ClassName::SketchHole => {
+            "Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. Add one with Sketch:AddHole or the editor's Hole tool."
         }
         ClassName::DataLayer => {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
@@ -7810,6 +8919,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::ProximityPrompt => {
             "A prompt to do something, under a part or an Attachment. When the player character is within MaxActivationDistance (and, with RequiresLineOfSight, nothing solid is between them), the nearest prompt for its Action shows ActionText · ObjectText over it with the bound key or controller button, and holding that action for HoldDuration seconds fires Triggered. Styled in CSS as `InteractPrompt`, with `::key` and `::ring`."
+        }
+        ClassName::Mechanism => {
+            "Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored."
         }
         ClassName::ClickDetector => {
             "Makes the part it's in clickable. Pointing at the part from within MaxActivationDistance fires MouseHoverEnter and shows CursorIcon; a left click fires MouseClick and a right click RightMouseClick. Clicks the game UI takes don't count."
@@ -7950,6 +9062,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::ClimateSeason => {
             "Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values."
         }
+        ClassName::Weathering => {
+            "Ages what it's in: moss and damp near the ground and on what faces up, rust on metal, peeling paint and grime streaked down walls. Put it in a Model, Folder, FloorPlan or part for that alone, or in Lighting for the whole world; the nearest one wins."
+        }
         ClassName::ColorCorrectionEffect => {
             "Inside Lighting: changes the colors of the finished picture, after tone mapping. Brightness, Contrast, Saturation and TintColor come first, then the LookupTable, Posterize and the Palette. Several in Lighting add up (their tints multiply). Inside a GraphicsVolume, those in the volume replace Lighting's while the camera is there."
         }
@@ -8028,6 +9143,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::TerrainLayer => {
             "Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope."
         }
+        ClassName::SurfacePaint => {
+            "Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it."
+        }
+        ClassName::PaintLayer => {
+            "Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on."
+        }
         ClassName::ThirdPersonController => {
             "Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. Movement is \"Walk\", \"Run\", \"Crouch\" or a custom mode that scripts move. It is not a physics body: tuning its speeds and limits does not change how other parts fall."
         }
@@ -8071,13 +9192,13 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Holds `Part0` and `Part1` together where they were when it was made (or enabled). Parts welded together move as one body, an assembly: they fall and tumble together, and an anchored part anchors the whole assembly. `part:GetConnectedParts()` and `part:GetRootPart()` follow welds. Setting a welded part's Position or Transform moves that part alone, and the weld holds it where it lands."
         }
         ClassName::HingeConstraint => {
-            "Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it. `CurrentAngle` (read-only) is how far it's turned, in degrees."
+            "Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it, Spring pulls it back toward TargetAngle (a self-closing door); with no actuator, AngularFriction keeps it where it's left. `CurrentAngle` (read-only) is how far it's turned, in degrees."
         }
         ClassName::BallSocketConstraint => {
             "Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's; TwistLimitsEnabled limits twisting around it."
         }
         ClassName::PrismaticConstraint => {
-            "Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition. `CurrentPosition` (read-only) is how far along it is, in units."
+            "Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition, Spring pulls it back toward TargetPosition; with no actuator, Friction keeps it where it's left. `CurrentPosition` (read-only) is how far along it is, in units. Visible draws a piston: a rod in a barrel as long as its travel."
         }
         ClassName::CylindricalConstraint => {
             "Lets Attachment1's part slide along and turn around Attachment0's X axis, like a drill or a screw. It has a prismatic constraint's limits and actuator for sliding and a hinge's (AngularLimitsEnabled, AngularActuatorType) for turning. `CurrentPosition` and `CurrentAngle` are read-only."
@@ -8090,6 +9211,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."
+        }
+        ClassName::GearConstraint => {
+            "Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated."
         }
         ClassName::LinearVelocity => {
             "Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. It holds the part up against gravity too, so a zero VectorVelocity holds it still in the air."

@@ -255,3 +255,737 @@ fn moving_the_stairs_moves_the_stairwell_above() {
         volume(&floor)
     );
 }
+
+#[test]
+fn flights_through_points_share_the_climb_with_landings_between() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    // Up 8, a quarter turn, across 8, a quarter turn back, up 8.
+    let points = [(0.0, 0.0), (0.0, 8.0), (8.0, 8.0), (8.0, 16.0)];
+    let flights: Vec<InstanceId> = points
+        .windows(2)
+        .map(|pair| {
+            stair(
+                &mut world,
+                plan,
+                &[
+                    ("Start", point(pair[0].0, pair[0].1)),
+                    ("End", point(pair[1].0, pair[1].1)),
+                ],
+            )
+        })
+        .collect();
+    make(&mut world);
+    let made = parts(&world, &flights);
+    // 11 up in 15 risers all 11/15 tall, shared by the flights' runs (6,
+    // 4 and 6 once the landings take their ends): 6, 4 and 5 risers, the
+    // last of each up onto a landing or the floor above.
+    let riser = 11.0 / 15.0;
+    let steps = named(&made, "Step");
+    assert_eq!(steps.len(), 5 + 3 + 4);
+    let mut expected: Vec<f32> = (1..=5)
+        .chain(7..=9)
+        .chain(11..=14)
+        .map(|k| k as f32 * riser)
+        .collect();
+    expected.sort_by(f32::total_cmp);
+    for (top, want) in tops(&steps).into_iter().zip(expected) {
+        assert!((top - want).abs() < 1e-3, "{top} {want}");
+    }
+    // A square landing 4 x 4 at each turn, filling the corner, as high as
+    // the next flight's foot.
+    let landings = named(&made, "Landing");
+    let mut heights: Vec<f32> = landings
+        .iter()
+        .map(|(_, c, s, _)| c.y + s.y / 2.0)
+        .collect();
+    heights.sort_by(f32::total_cmp);
+    heights.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
+    assert_eq!(heights.len(), 2, "{heights:?}");
+    assert!((heights[0] - 6.0 * riser).abs() < 1e-3);
+    assert!((heights[1] - 10.0 * riser).abs() < 1e-3);
+    assert!(
+        (volume(&landings) - 16.0 * (6.0 + 10.0) * riser).abs() < 0.05,
+        "{}",
+        volume(&landings)
+    );
+    // Nothing of a flight under the landing at its top.
+    for (_, center, ..) in &steps {
+        let at = glam::Vec2::new(center.x, center.z);
+        for corner in [glam::Vec2::new(0.0, 8.0), glam::Vec2::new(8.0, 8.0)] {
+            assert!((at - corner).abs().max_element() >= 2.0 - 1e-3, "{center}");
+        }
+    }
+}
+
+#[test]
+fn a_flight_with_its_own_rise_keeps_it_and_the_rest_share_what_is_left() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let low = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 8.0)),
+            ("Rise", Value::Number(3.0)),
+        ],
+    );
+    let high = stair(
+        &mut world,
+        plan,
+        &[("Start", point(0.0, 8.0)), ("End", point(0.0, 20.0))],
+    );
+    make(&mut world);
+    // 3 in 4 risers of 0.75, then the other 8 in 11 of 8/11.
+    let low_steps = tops(&named(&parts(&world, &[low]), "Step"));
+    assert_eq!(low_steps.len(), 3);
+    assert!((low_steps[2] - 2.25).abs() < 1e-3, "{low_steps:?}");
+    let high_steps = tops(&named(&parts(&world, &[high]), "Step"));
+    assert_eq!(high_steps.len(), 10);
+    assert!(
+        (high_steps[0] - (3.0 + 8.0 / 11.0)).abs() < 1e-3,
+        "{high_steps:?}"
+    );
+    // The landing between is at the low flight's top, straight on, as
+    // deep as the stairs are wide.
+    let landing = named(&parts(&world, &[low]), "Landing");
+    assert!(
+        (volume(&landing) - 16.0 * 3.0).abs() < 0.01,
+        "{}",
+        volume(&landing)
+    );
+    // The floor above needs no hole over the low flight and its landing,
+    // 8 under it: more headroom than anyone needs.
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let wells = |id: InstanceId| read.stairs.iter().find(|s| s.id == id).unwrap().wells();
+    assert!(wells(low).is_empty());
+    assert_eq!(wells(high).len(), 1);
+}
+
+#[test]
+fn a_loop_of_flights_is_still_stairs() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let corners = [
+        (0.0, 0.0),
+        (0.0, 10.0),
+        (10.0, 10.0),
+        (10.0, 0.0),
+        (0.0, 0.0),
+    ];
+    let flights: Vec<InstanceId> = corners
+        .windows(2)
+        .map(|pair| {
+            stair(
+                &mut world,
+                plan,
+                &[
+                    ("Start", point(pair[0].0, pair[0].1)),
+                    ("End", point(pair[1].0, pair[1].1)),
+                ],
+            )
+        })
+        .collect();
+    make(&mut world);
+    let steps = tops(&named(&parts(&world, &flights), "Step"));
+    assert!(!steps.is_empty());
+    assert!(*steps.last().unwrap() < 11.0);
+}
+
+fn railing(name: &str) -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: "PlanStairRailing".to_owned(),
+        item: name.to_owned(),
+    })
+}
+
+#[test]
+fn straight_stairs_railings_follow_the_steps_on_the_sides_asked() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let id = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 12.0)),
+            ("Railing", railing("Both")),
+        ],
+    );
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    // The steps are as they were.
+    assert_eq!(named(&made, "Step").len(), 14);
+    // A handrail up each side, 3 above the steps' front edges: from a
+    // riser up at the foot to the floor above at the top.
+    let rails = named(&made, "Handrail");
+    assert_eq!(rails.len(), 2);
+    let riser = 11.0 / 15.0;
+    for (_, center, size, _) in &rails {
+        assert!(
+            (center.y - ((riser + 3.0) + (11.0 + 3.0)) / 2.0).abs() < 1e-3,
+            "{center}"
+        );
+        assert!(
+            (size.x - (12.0f32.powi(2) + (11.0 - riser).powi(2)).sqrt()).abs() < 1e-3,
+            "{size}"
+        );
+        assert!((center.x.abs() - 1.8).abs() < 1e-3, "{center}");
+    }
+    // Two balusters on each of the 14 steps, each side; a post at each
+    // end of each side.
+    assert_eq!(named(&made, "Baluster").len(), 2 * 14 * 2);
+    assert_eq!(named(&made, "Post").len(), 4);
+    // Just the left: going up +Z with Y down on the plan, that's +X.
+    set(&mut world, id, &[("Railing", railing("Left"))]);
+    make(&mut world);
+    let rails = named(&parts(&world, &[id]), "Handrail");
+    assert_eq!(rails.len(), 1);
+    assert!(rails[0].1.x > 0.0, "{}", rails[0].1);
+    // None by default.
+    set(&mut world, id, &[("Railing", railing("None"))]);
+    make(&mut world);
+    assert!(named(&parts(&world, &[id]), "Handrail").is_empty());
+}
+
+#[test]
+fn a_turning_landing_is_railed_round_its_outside() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let both = [("Railing", railing("Both"))];
+    let first = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 8.0)),
+            both[0].clone(),
+        ],
+    );
+    let second = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 8.0)),
+            ("End", point(8.0, 8.0)),
+            both[0].clone(),
+        ],
+    );
+    make(&mut world);
+    // Turning towards +X is a left turn: the landing's two open edges are
+    // on the right, its outside.
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let edges = &read.stairs[0].flight.landing_edges;
+    assert_eq!(edges.len(), 2, "{edges:?}");
+    assert!(edges.iter().all(|(_, _, left)| !left), "{edges:?}");
+    // A rail up each side of each flight, and one along each open edge at
+    // the landing's top.
+    let made = parts(&world, &[first]);
+    let top = named(&made, "Landing")
+        .iter()
+        .map(|(_, c, s, _)| c.y + s.y / 2.0)
+        .fold(0.0, f32::max);
+    let rails = named(&made, "Handrail");
+    assert_eq!(rails.len(), 4, "{rails:?}");
+    let level: Vec<_> = rails
+        .iter()
+        .filter(|(_, c, ..)| (c.y - (top + 3.0)).abs() < 1e-3)
+        .collect();
+    assert_eq!(level.len(), 2);
+    assert_eq!(named(&parts(&world, &[second]), "Handrail").len(), 2);
+}
+
+#[test]
+fn l_u_and_spiral_stairs_get_railings_too() {
+    for (name, rails) in [("L", 6), ("U", 7)] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let id = stair(
+            &mut world,
+            plan,
+            &[
+                ("Start", point(0.0, 0.0)),
+                ("End", point(0.0, 6.0)),
+                ("Shape", shape(name)),
+                ("Railing", railing("Both")),
+            ],
+        );
+        make(&mut world);
+        assert_eq!(
+            named(&parts(&world, &[id]), "Handrail").len(),
+            rails,
+            "{name}"
+        );
+    }
+    // A spiral winding left has its post on the left going up: its
+    // railing is round the outside, on the right.
+    for (side, has) in [("Right", true), ("Left", false)] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let id = stair(
+            &mut world,
+            plan,
+            &[
+                ("Start", point(0.0, 0.0)),
+                ("End", point(3.0, 0.0)),
+                ("Shape", shape("Spiral")),
+                ("Railing", railing(side)),
+            ],
+        );
+        make(&mut world);
+        let made = parts(&world, &[id]);
+        assert_eq!(!named(&made, "Handrail").is_empty(), has, "{side}");
+        if has {
+            assert_eq!(named(&made, "Baluster").len(), named(&made, "Step").len());
+        }
+    }
+}
+
+#[test]
+fn a_railing_of_its_own_stands_on_the_floor_and_shares_posts_where_railings_meet() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let railing = |world: &mut World, a: (f32, f32), b: (f32, f32)| {
+        let id = world.create(ClassName::PlanRailing).unwrap();
+        world.set_parent(id, Some(plan)).unwrap();
+        set(
+            world,
+            id,
+            &[("Start", point(a.0, a.1)), ("End", point(b.0, b.1))],
+        );
+        id
+    };
+    let first = railing(&mut world, (0.0, 0.0), (10.0, 0.0));
+    let second = railing(&mut world, (10.0, 0.0), (10.0, 6.0));
+    make(&mut world);
+    let made = parts(&world, &[first]);
+    // A level handrail 3 up, 10 long; balusters at most 0.5 apart.
+    let rails = named(&made, "Handrail");
+    assert_eq!(rails.len(), 1);
+    assert!((rails[0].1.y - 3.0).abs() < 1e-3, "{}", rails[0].1);
+    assert!((rails[0].2.x - 10.0).abs() < 1e-3, "{}", rails[0].2);
+    assert_eq!(named(&made, "Baluster").len(), 19);
+    // Its own post at its Start; the corner's post is the second's.
+    assert_eq!(named(&made, "Post").len(), 1);
+    assert_eq!(named(&parts(&world, &[second]), "Post").len(), 2);
+    // Up on a balcony, 4 up.
+    set(&mut world, first, &[("Base", Value::Number(4.0))]);
+    make(&mut world);
+    let rails = named(&parts(&world, &[first]), "Handrail");
+    assert!((rails[0].1.y - 7.0).abs() < 1e-3, "{}", rails[0].1);
+}
+
+/// Every handrail end in `blocks` is at a post (within half a post,
+/// seen from above, and no higher than its top), except those in `free`.
+fn rails_end_at_posts(blocks: &[crate::building::Block]) -> Vec<Vec3> {
+    let posts: Vec<&crate::building::Block> = blocks.iter().filter(|b| b.name == "Post").collect();
+    let mut loose = Vec::new();
+    for rail in blocks.iter().filter(|b| b.name == "Handrail") {
+        let half = rail.rotation * Vec3::X * rail.size.x / 2.0;
+        for end in [rail.center - half, rail.center + half] {
+            let held = posts.iter().any(|post| {
+                let flat = glam::Vec2::new(end.x - post.center.x, end.z - post.center.z);
+                flat.abs().max_element() <= post.size.x / 2.0 + 0.05
+                    && end.y <= post.center.y + post.size.y / 2.0 + 0.05
+            });
+            if !held {
+                loose.push(end);
+            }
+        }
+    }
+    loose
+}
+
+#[test]
+fn railings_meet_at_posts_round_landings() {
+    let both = ("Railing", railing("Both"));
+    // A run turning a quarter at a landing, and an L and a U.
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 8.0)),
+            both.clone(),
+        ],
+    );
+    stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 8.0)),
+            ("End", point(8.0, 8.0)),
+            both.clone(),
+        ],
+    );
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let blocks: Vec<_> = read
+        .stairs
+        .iter()
+        .flat_map(crate::floor_plan::stair_blocks)
+        .collect();
+    // The second flight's foot is the first's landing: its posts are the
+    // first's, so look at both together.
+    let loose = rails_end_at_posts(&blocks);
+    assert!(loose.is_empty(), "{loose:?}");
+    for name in ["L", "U"] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        stair(
+            &mut world,
+            plan,
+            &[
+                ("Start", point(0.0, 0.0)),
+                ("End", point(0.0, 6.0)),
+                ("Shape", shape(name)),
+                both.clone(),
+            ],
+        );
+        let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+        let loose = rails_end_at_posts(&crate::floor_plan::stair_blocks(&read.stairs[0]));
+        assert!(loose.is_empty(), "{name}: {loose:?}");
+    }
+}
+
+#[test]
+fn open_stairs_are_treads_on_stringers_with_landings_on_posts() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let open = ("Solid", Value::Bool(false));
+    let first = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 8.0)),
+            open.clone(),
+        ],
+    );
+    stair(
+        &mut world,
+        plan,
+        &[("Start", point(0.0, 8.0)), ("End", point(8.0, 8.0)), open],
+    );
+    make(&mut world);
+    let made = parts(&world, &[first]);
+    // Each step just a tread, nothing under it to the floor.
+    let steps = named(&made, "Step");
+    assert!(!steps.is_empty());
+    for (_, _, size, _) in &steps {
+        assert!((size.y - 0.3).abs() < 1e-3, "{size}");
+    }
+    // A stringer each side under them, and the landing a slab on four
+    // posts.
+    assert_eq!(named(&made, "Stringer").len(), 2);
+    let landing = named(&made, "Landing");
+    assert!(
+        landing.iter().all(|(_, _, s, _)| s.y <= 0.5 + 1e-3),
+        "{landing:?}"
+    );
+    assert_eq!(named(&made, "Support").len(), 4);
+}
+
+#[test]
+fn a_railing_sloping_up_to_its_end_keeps_its_balusters_upright_under_the_rail() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let id = world.create(ClassName::PlanRailing).unwrap();
+    world.set_parent(id, Some(plan)).unwrap();
+    set(
+        &mut world,
+        id,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(10.0, 0.0)),
+            ("Rise", Value::Number(5.0)),
+        ],
+    );
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    // Its rail's middle is half way up, 3 over the slope there.
+    let rail = &named(&made, "Handrail")[0];
+    assert!((rail.1.y - (2.5 + 3.0)).abs() < 1e-3, "{}", rail.1);
+    // Each baluster stands on the slope under it and reaches the rail.
+    for (_, at, size, _) in named(&made, "Baluster") {
+        let floor = at.x / 10.0 * 5.0;
+        assert!((at.y - size.y / 2.0 - floor).abs() < 1e-3, "{at} {size}");
+        assert!((size.y - 3.0).abs() < 1e-3);
+    }
+    // Its End's post stands 5 up.
+    let posts = named(&made, "Post");
+    let end = posts.iter().find(|(_, at, ..)| at.x > 5.0).unwrap();
+    assert!((end.1.y - end.2.y / 2.0 - 5.0).abs() < 1e-3, "{:?}", end);
+}
+
+#[test]
+fn stairs_on_a_base_start_up_there_and_climb_the_rest_to_the_floor_above() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let id = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 8.0)),
+            ("Base", Value::Number(3.0)),
+        ],
+    );
+    make(&mut world);
+    let steps = tops(&named(&parts(&world, &[id]), "Step"));
+    // From 3 up to the floor above at 11: 8 in risers of at most 0.75 is
+    // 11 risers, the last onto the floor.
+    let riser = 8.0 / 11.0;
+    assert_eq!(steps.len(), 10);
+    assert!((steps[0] - (3.0 + riser)).abs() < 1e-3, "{steps:?}");
+    assert!((steps[9] - (11.0 - riser)).abs() < 1e-3, "{steps:?}");
+    // A spiral stands on its base too.
+    set(&mut world, id, &[("Shape", shape("Spiral"))]);
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    let post = &named(&made, "Post")[0];
+    assert!((post.1.y - post.2.y / 2.0 - 3.0).abs() < 1e-3, "{:?}", post);
+}
+
+#[test]
+fn each_step_has_a_nosing_over_the_riser_below_and_open_stairs_can_close_their_risers() {
+    let made = |properties: &[(&'static str, Value)]| {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let mut all = vec![("Start", point(0.0, 0.0)), ("End", point(0.0, 12.0))];
+        all.extend_from_slice(properties);
+        let id = stair(&mut world, plan, &all);
+        make(&mut world);
+        parts(&world, &[id])
+    };
+    // Solid: a lip 0.1 out from each of the 14 steps' fronts, flush with
+    // its top.
+    let solid = made(&[]);
+    let (steps, nosings) = (named(&solid, "Step"), named(&solid, "Nosing"));
+    assert_eq!(nosings.len(), 14);
+    for (a, b) in tops(&nosings).into_iter().zip(tops(&steps)) {
+        assert!((a - b).abs() < 1e-4, "{a} {b}");
+    }
+    for (_, center, size, _) in &nosings {
+        assert!(
+            (size.x - 0.1).abs() < 1e-3 && (size.y - 0.15).abs() < 1e-3,
+            "{size}"
+        );
+        // In front of a riser: 12 / 14 apart from just behind the foot.
+        let front = center.z + 0.05;
+        let k = front / (12.0 / 14.0);
+        assert!((k - k.round()).abs() < 1e-3, "{front}");
+    }
+    assert!(named(&made(&[("Nosing", Value::Number(0.0))]), "Nosing").is_empty());
+    // Open: the treads themselves reach out, and nothing is between them
+    // unless OpenRisers is off.
+    let open = made(&[("Solid", Value::Bool(false))]);
+    assert!(named(&open, "Nosing").is_empty() && named(&open, "Riser").is_empty());
+    let run: f32 = named(&open, "Step").iter().map(|(_, _, s, _)| s.x).sum();
+    assert!((run - (12.0 + 14.0 * 0.1)).abs() < 1e-3, "{run}");
+    let closed = made(&[
+        ("Solid", Value::Bool(false)),
+        ("OpenRisers", Value::Bool(false)),
+    ]);
+    let risers = named(&closed, "Riser");
+    assert_eq!(risers.len(), 14);
+    // Each from the tread below (or the floor) up under the next.
+    let riser = 11.0 / 15.0;
+    let mut bottoms: Vec<f32> = risers.iter().map(|(_, c, s, _)| c.y - s.y / 2.0).collect();
+    bottoms.sort_by(f32::total_cmp);
+    for (k, bottom) in bottoms.into_iter().enumerate() {
+        assert!((bottom - k as f32 * riser).abs() < 1e-3, "{k}: {bottom}");
+    }
+}
+
+#[test]
+fn a_flights_landing_depth_sets_how_deep_the_landing_at_its_top_is() {
+    let landing = |depth: f64| {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let first = stair(
+            &mut world,
+            plan,
+            &[
+                ("Start", point(0.0, 0.0)),
+                ("End", point(0.0, 12.0)),
+                ("LandingDepth", Value::Number(depth)),
+            ],
+        );
+        let second = stair(
+            &mut world,
+            plan,
+            &[("Start", point(0.0, 12.0)), ("End", point(0.0, 24.0))],
+        );
+        make(&mut world);
+        let landings = named(&parts(&world, &[first, second]), "Landing");
+        let top = landings
+            .iter()
+            .map(|(_, c, s, _)| c.y + s.y / 2.0)
+            .fold(0.0, f32::max);
+        // Solid down to the floor, 4 wide: its depth.
+        volume(&landings) / top / 4.0
+    };
+    assert!((landing(0.0) - 4.0).abs() < 0.01, "{}", landing(0.0));
+    assert!((landing(6.0) - 6.0).abs() < 0.01, "{}", landing(6.0));
+}
+
+#[test]
+fn the_level_above_rails_round_the_stairwell_but_where_the_stairs_come_up() {
+    let (mut world, _, above, id, _) = two_levels();
+    let made = parts(&world, &[above]);
+    // The well is 2 to 6 across and 4 to 16 up the stairs, which come up
+    // at 16: rails along its sides and its foot end, on the floor above.
+    let rails = named(&made, "Handrail");
+    assert_eq!(rails.len(), 3, "{rails:?}");
+    for (_, center, size, _) in &rails {
+        let long = size.x.max(size.z);
+        let along_x = (center.z - 4.0).abs() < 0.5;
+        if along_x {
+            assert!(
+                (center.x - 4.0).abs() < 0.3 && (long - 4.0).abs() < 0.5,
+                "{center} {size}"
+            );
+        } else {
+            assert!(
+                (center.x - 2.0).abs() < 0.5 || (center.x - 6.0).abs() < 0.5,
+                "{center}"
+            );
+            assert!(
+                (center.z - 10.0).abs() < 0.3 && (long - 12.0).abs() < 0.5,
+                "{center} {size}"
+            );
+        }
+        // On the upper floor, at 11: its rail 3 above.
+        assert!((center.y - 14.0).abs() < 0.5, "{center}");
+    }
+    assert_eq!(named(&made, "Post").len(), 4);
+    // Off: none.
+    world
+        .set_property(id, "WellRailing", Value::Bool(false))
+        .unwrap();
+    make(&mut world);
+    assert!(named(&parts(&world, &[above]), "Handrail").is_empty());
+}
+
+#[test]
+fn smooth_stairs_are_walked_on_by_an_unseen_ramp_and_their_steps_dont_collide() {
+    let collides = |world: &World, id: InstanceId, name: &str| -> Vec<bool> {
+        world
+            .get(id)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&c| world.get(c).unwrap())
+            .filter(|part| part.name() == name)
+            .map(|part| part.property("CanCollide") == Some(&Value::Bool(true)))
+            .collect()
+    };
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let id = stair(
+        &mut world,
+        plan,
+        &[("Start", point(0.0, 0.0)), ("End", point(0.0, 12.0))],
+    );
+    make(&mut world);
+    let ramps = named(&parts(&world, &[id]), "Ramp");
+    assert_eq!(ramps.len(), 1);
+    assert_eq!(collides(&world, id, "Ramp"), vec![true]);
+    assert!(collides(&world, id, "Step").iter().all(|c| !c));
+    let ramp = world
+        .get(id)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&c| world.get(c).unwrap().name() == "Ramp")
+        .unwrap();
+    assert_eq!(
+        world.get(ramp).unwrap().property("Transparency"),
+        Some(&Value::Number(1.0))
+    );
+    // Off: no ramp, and the steps collide.
+    world
+        .set_property(id, "SmoothCollision", Value::Bool(false))
+        .unwrap();
+    make(&mut world);
+    assert!(named(&parts(&world, &[id]), "Ramp").is_empty());
+    assert!(collides(&world, id, "Step").iter().all(|c| *c));
+    // Steeper than 44°: steps, one by one.
+    world
+        .set_property(id, "SmoothCollision", Value::Bool(true))
+        .unwrap();
+    world.set_property(id, "End", point(0.0, 8.0)).unwrap();
+    make(&mut world);
+    assert!(named(&parts(&world, &[id]), "Ramp").is_empty());
+}
+
+fn ramp(world: &mut World, plan: InstanceId, properties: &[(&'static str, Value)]) -> InstanceId {
+    let id = world.create(ClassName::PlanRamp).unwrap();
+    world.set_parent(id, Some(plan)).unwrap();
+    set(world, id, properties);
+    id
+}
+
+/// Each sloped stretch's (units along, units up), and each landing's top.
+fn ramp_parts(made: &[(String, Vec3, Vec3, bool)]) -> (Vec<(f32, f32)>, Vec<f32>) {
+    let slopes = made
+        .iter()
+        .filter(|(n, _, _, wedge)| n == "Ramp" && *wedge)
+        .map(|(_, _, s, _)| (s.z, s.y))
+        .collect();
+    let landings = tops(&named(made, "Landing"));
+    (slopes, landings)
+}
+
+#[test]
+fn a_ramp_climbs_no_steeper_than_its_slope_with_rest_landings_and_railings() {
+    let made = |end: f32, rise: f64| {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let id = ramp(
+            &mut world,
+            plan,
+            &[("End", point(0.0, end)), ("Rise", Value::Number(rise))],
+        );
+        make(&mut world);
+        parts(&world, &[id])
+    };
+    // Up 2 along 30: one stretch, gentler than 1 in 12, railed both
+    // sides.
+    let porch = made(30.0, 2.0);
+    let (slopes, landings) = ramp_parts(&porch);
+    assert_eq!(slopes.len(), 1);
+    assert!((slopes[0].0 - 30.0).abs() < 1e-3 && (slopes[0].1 - 2.0).abs() < 1e-3);
+    assert!(landings.is_empty());
+    assert_eq!(named(&porch, "Handrail").len(), 2);
+    // Up 5 along 80: three stretches of 5/3, a 4.4 landing between each.
+    let long = made(80.0, 5.0);
+    let (slopes, landings) = ramp_parts(&long);
+    assert_eq!(slopes.len(), 3, "{slopes:?}");
+    for &(along, up) in &slopes {
+        assert!(
+            (up - 5.0 / 3.0).abs() < 1e-3 && along >= up * 12.0,
+            "{along} {up}"
+        );
+    }
+    assert_eq!(landings.len(), 2);
+    assert!((landings[0] - 5.0 / 3.0).abs() < 1e-3 && (landings[1] - 10.0 / 3.0).abs() < 1e-3);
+    let landing_lengths: Vec<f32> = named(&long, "Landing")
+        .iter()
+        .map(|(_, _, s, _)| s.x)
+        .collect();
+    assert!(
+        landing_lengths.iter().all(|l| (l - 4.4).abs() < 1e-3),
+        "{landing_lengths:?}"
+    );
+    // Up 5 along only 30: it climbs what fits at 1 in 12 (2.2, one
+    // stretch), never steeper.
+    let (slopes, _) = ramp_parts(&made(30.0, 5.0));
+    assert_eq!(slopes.len(), 1);
+    assert!((slopes[0].1 - 2.2).abs() < 1e-3, "{slopes:?}");
+    assert!(slopes[0].0 >= slopes[0].1 * 12.0);
+}

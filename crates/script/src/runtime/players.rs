@@ -159,6 +159,12 @@ impl ScriptRuntime {
         self.dedicated = true;
     }
 
+    /// True on a dedicated server, where no player plays
+    /// ([`set_dedicated`](Self::set_dedicated)).
+    pub fn is_dedicated(&self) -> bool {
+        self.dedicated
+    }
+
     /// True once [`become_client`](Self::become_client) made this device
     /// follow a server elsewhere.
     pub fn is_client_only(&self) -> bool {
@@ -203,6 +209,11 @@ impl ScriptRuntime {
         self.player_events.clear();
         self.players.started = true;
         self.client_only = true;
+        for side in [Side::Server, Side::Client] {
+            self.context(side)
+                .lua
+                .set_app_data(crate::system::Following);
+        }
         *world = replica;
         world.record_changes();
         for side in [Side::Server, Side::Client] {

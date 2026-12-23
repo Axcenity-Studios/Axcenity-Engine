@@ -14,6 +14,7 @@ pub mod ability;
 mod animation;
 mod arena;
 pub mod breakable;
+pub mod formula;
 /// Frame-stage timing, in a std-only crate of its own so the renderer can
 /// use it without linking `core` (EA01-5); this path still works.
 pub use axcenity_bench as bench;
@@ -42,14 +43,17 @@ pub mod spline;
 pub mod streaming;
 mod strings;
 pub mod sun;
+pub mod surface_paint;
 mod terrain;
 pub mod tool;
 pub mod touch;
 mod ui_settings;
+pub mod units;
 mod value;
 pub mod vehicle_preset;
 pub mod water;
 pub mod weather;
+pub mod weathering;
 mod world;
 
 pub use animation::{

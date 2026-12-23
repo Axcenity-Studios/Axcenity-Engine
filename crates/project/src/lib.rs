@@ -39,17 +39,18 @@ pub mod branding;
 mod build_profiles;
 mod built_in_menu;
 mod character_library;
+mod character_trim;
 mod collaborate_file;
 mod compat;
 mod content_hash;
 mod default_humanoid;
-mod default_sky;
 mod duplicates;
 mod game_character;
 mod levels;
 pub mod memory_budget;
 mod migrate;
 mod migrate_animation;
+mod migrate_colors;
 mod migrate_physics;
 mod migrate_shapes;
 mod object_scripts;
@@ -92,9 +93,6 @@ pub use default_humanoid::{
     DEFAULT_HUMANOID_MODEL_PATH, DEFAULT_HUMANOID_STATE_MACHINE_PATH, HUMANOID_SOCKETS,
     ROOT_PART_SIZE, STUDS_PER_METRE, add_default_humanoid, default_character,
     default_humanoid_animation_files, refresh_default_humanoid,
-};
-pub use default_sky::{
-    DEFAULT_SKY, DEFAULT_SKY_CLOCK_TIME, DEFAULT_SKY_LATITUDE, DEFAULT_SKY_PATH, add_default_sky,
 };
 pub use game_character::{
     DEFAULT_GAME_BASE, DEFAULT_GAME_OUTFIT, KEPT_DESCRIPTION, add_default_game_character,
@@ -240,8 +238,10 @@ pub const CLIENT_BLOCK_SCRIPT_SUFFIX: &str = ".client.blocks.json";
 /// physical properties, which keep older Metal parts' physics; format 5
 /// (release system Phase 7) the engine that created and last saved the
 /// project ([`EngineRecord`]); format 6 (unified Phase 92) rewrites the
-/// file shapes from before format 3 that the readers no longer take.
-pub const FORMAT_VERSION: u32 = 6;
+/// file shapes from before format 3 that the readers no longer take;
+/// format 7 grey material patterns, which keep a part's colour (older
+/// patterned parts get the colour they showed).
+pub const FORMAT_VERSION: u32 = 7;
 
 /// Which Axcenity versions made and last saved a project (`engine` in the
 /// manifest, format 5). Only for telling people what a project needs; the

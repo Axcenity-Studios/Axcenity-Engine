@@ -40,6 +40,36 @@ pub(super) fn take_material(world: &mut World, id: InstanceId, path: &str) -> bo
     true
 }
 
+/// Where a material dropped on `id` goes when `id` is a floor plan's (the
+/// plan, one of its items, or a part one made, which is made again from
+/// the plan): the Instance to set, its material file property and its
+/// colour property. A floor takes it as its room's floor, a wall's piece
+/// or the plan as the plan's walls, stairs and a roof as their own. `None`
+/// for anything else, such as a door's frame.
+pub(super) fn plan_material(
+    world: &World,
+    id: InstanceId,
+) -> Option<(InstanceId, &'static str, &'static str)> {
+    let instance = world.get(id)?;
+    let item = axcenity_core::spline::generator_of(world, id).unwrap_or(id);
+    let made = item != id;
+    match world.get(item)?.class() {
+        ClassName::PlanRoom if !made || instance.name() == "Floor" => {
+            Some((item, "FloorMaterialVariant", "FloorColor"))
+        }
+        ClassName::PlanWall => {
+            let plan = world.get(item)?.parent()?;
+            Some((plan, "WallMaterialVariant", "WallColor"))
+        }
+        ClassName::FloorPlan => Some((item, "WallMaterialVariant", "WallColor")),
+        ClassName::PlanStair
+        | ClassName::PlanRoof
+        | ClassName::PlanRailing
+        | ClassName::PlanRamp => Some((item, "MaterialVariant", "Color")),
+        _ => None,
+    }
+}
+
 impl EditorApp {
     /// Draws `hit` in the material file `entry`. With no hit (a
     /// double-click), the selected parts instead.
@@ -55,9 +85,31 @@ impl EditorApp {
     /// `path` (called `name`), as one undo step.
     pub(super) fn use_material(&mut self, path: &str, name: &str, targets: Vec<InstanceId>) {
         let mut properties = Vec::new();
+        let mut done = Vec::new();
         for id in targets {
+            // A floor plan's floor, walls, stairs or roof: the plan keeps it.
+            let plan = plan_material(&self.world, id);
+            let id = plan.map_or(id, |(item, ..)| item);
+            if done.contains(&id) {
+                continue;
+            }
+            done.push(id);
             let before = history::snapshot(&self.world, id);
-            if !take_material(&mut self.world, id, path) {
+            let taken = match plan {
+                Some((item, variant, color)) => {
+                    let _ = self
+                        .world
+                        .set_property(item, variant, Value::String(path.to_owned()));
+                    let _ = self.world.set_property(
+                        item,
+                        color,
+                        Value::Color3(Color3::new(1.0, 1.0, 1.0)),
+                    );
+                    true
+                }
+                None => take_material(&mut self.world, id, path),
+            };
+            if !taken {
                 continue;
             }
             properties.extend(property_changes(

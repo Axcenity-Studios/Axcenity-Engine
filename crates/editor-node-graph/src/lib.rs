@@ -32,6 +32,7 @@ mod menu;
 mod tests;
 mod variables;
 
+use axcenity_locale::{tr, tr_ctx};
 use std::collections::{BTreeMap, BTreeSet};
 
 use axcenity_blocks::node_graph::{
@@ -55,18 +56,43 @@ use draw::{NodeDraw, draw_node, scale_style};
 use menu::NodeMenu;
 pub use variables::variables_panel;
 
+/// A node's title, field, pin or choice in the interface's language. A few
+/// node words translate differently from the same word elsewhere (the math
+/// node "Add" isn't the "Add" button), so the catalog keeps those under
+/// `[node]`; any other word is looked up as itself.
+pub fn node_tr(text: &str) -> &str {
+    match text {
+        "Add" => tr_ctx("node", "Add"),
+        "Blend" => tr_ctx("node", "Blend"),
+        "On" => tr_ctx("node", "On"),
+        "Root" => tr_ctx("node", "Root"),
+        "Scale" => tr_ctx("node", "Scale"),
+        "Screen" => tr_ctx("node", "Screen"),
+        "Split" => tr_ctx("node", "Split"),
+        _ => tr(text),
+    }
+}
+
 /// Shows the catalogue's words about a block, reporter or node as the kit's
 /// tooltip card (cohesion pass CW4.2), with `how` to use it here: the one
 /// card every visual scripting view shows.
 pub fn node_card(ui: &mut egui::Ui, info: &axcenity_blocks::catalogue::NodeInfo, how: &str) {
+    // The catalogue's words are keyed by their English text, so each piece
+    // is looked up as it's shown; a piece with no translation stays English.
+    let inputs: Vec<(String, String)> = info
+        .inputs
+        .iter()
+        .map(|(name, what)| (node_tr(name).to_owned(), tr(what).to_owned()))
+        .collect();
+    let output = info.output.as_deref().map(|text| tr(text).to_owned());
     axcenity_editor_kit::widgets::info_card(
         ui,
         &axcenity_editor_kit::widgets::InfoCard {
-            title: info.title,
-            description: info.description,
-            example: info.example,
-            inputs: &info.inputs,
-            output: info.output.as_deref(),
+            title: node_tr(info.title),
+            description: tr(info.description),
+            example: tr(info.example),
+            inputs: &inputs,
+            output: output.as_deref(),
             how,
         },
     );
@@ -279,14 +305,14 @@ pub fn node_shape(
     graph: &NodeGraph,
     errors: &[String],
 ) -> NodeShape {
-    let mut width = MIN_WIDTH.max(text_width(ctx, spec.title, 13.0) + 40.0);
+    let mut width = MIN_WIDTH.max(text_width(ctx, node_tr(spec.title), 13.0) + 40.0);
     let field_widths: Vec<f32> = spec
         .fields
         .iter()
         .map(|field| field_width(ctx, field, node.value(field.name)))
         .collect();
     for (field, control) in spec.fields.iter().zip(&field_widths) {
-        width = width.max(text_width(ctx, field.name, 12.0) + control + 28.0);
+        width = width.max(text_width(ctx, node_tr(field.name), 12.0) + control + 28.0);
     }
     let rows = spec.inputs.len().max(spec.outputs.len());
     let mut pin_rows = Vec::with_capacity(rows);
@@ -295,7 +321,7 @@ pub fn node_shape(
         let output = spec.outputs.get(row).copied();
         let mut row_width = 2.0 * PIN_SPACE + 24.0;
         if let Some(input) = input {
-            row_width += text_width(ctx, input.name, 12.0);
+            row_width += text_width(ctx, node_tr(input.name), 12.0);
             let wired = graph
                 .wires_into(&PinRef::new(node.id, input.name))
                 .next()
@@ -305,7 +331,7 @@ pub fn node_shape(
             }
         }
         if let Some(output) = output {
-            row_width += text_width(ctx, output.name, 12.0);
+            row_width += text_width(ctx, node_tr(output.name), 12.0);
         }
         width = width.max(row_width);
         pin_rows.push((input, output));
@@ -517,15 +543,15 @@ impl GraphView {
         let mut add = false;
         bar.add_enabled_ui(context.editable, |ui| {
             if ui
-                .button(theme::with_icon(icons::PLUS, "Add node"))
-                .on_hover_text("Or right-click the graph, or drop a wire on it")
+                .button(theme::with_icon(icons::PLUS, tr("Add node")))
+                .on_hover_text(tr("Or right-click the graph, or drop a wire on it"))
                 .clicked()
             {
                 add = true;
             }
             if ui
-                .button(theme::with_icon(icons::CHAT_TEXT, "Comment"))
-                .on_hover_text("Puts a box with a title behind the selected nodes")
+                .button(theme::with_icon(icons::CHAT_TEXT, tr("Comment")))
+                .on_hover_text(tr("Puts a box with a title behind the selected nodes"))
                 .clicked()
             {
                 self.comment_selection(graph);
@@ -623,7 +649,7 @@ impl GraphView {
             canvas::empty_hint(
                 &canvas,
                 rect,
-                "Right-click to add a node, such as \"Button Activated\".",
+                tr("Right-click to add a node, such as \"Button Activated\"."),
             );
         }
 

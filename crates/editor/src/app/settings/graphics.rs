@@ -5,7 +5,7 @@
 use super::*;
 use crate::responsive;
 use crate::widgets::Tip;
-use axcenity_locale::{tr, tr_key};
+use axcenity_locale::{tr, tr_args, tr_key};
 
 /// What a setting costs a frame, as its tag beside the control says.
 /// Measured on an RX 9070 XT (the hover note says where); the tags inform
@@ -134,10 +134,12 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Upscaling"),
             Cost::Low,
-            "Below 100% render scale, takes the scene to the window's size. FSR 1 took 0.13 ms \
+            tr_key(
+                "Below 100% render scale, takes the scene to the window's size. FSR 1 took 0.13 ms \
              at 1080p and 0.2 to 0.25 ms at 1440p and 4K. Temporal draws TAA at the window's \
              size: sharper, and it smooths edges itself, so it turns TAA on. Automatic is \
              Temporal with TAA and FSR 1 otherwise.",
+            ),
             |ui| {
                 choice(
                     ui,
@@ -153,17 +155,21 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Upscaling mode"),
             Cost::High,
-            "Sets the render scale: Quality draws 44% of the pixels, Balanced 35%, \
+            tr_key(
+                "Sets the render scale: Quality draws 44% of the pixels, Balanced 35%, \
              Performance 25% and Ultra Performance 11%. Desert Homestead's GPU frame was 3.75 \
              ms plus 1.09 ms for each million pixels drawn.",
+            ),
             |ui| upscaling_mode(ui, settings),
         );
         row(
             ui,
             tr_key("Render scale"),
             Cost::High,
-            "The pixels drawn grow with the square of the scale. Desert Homestead's GPU frame \
+            tr_key(
+                "The pixels drawn grow with the square of the scale. Desert Homestead's GPU frame \
              was 3.75 ms plus 1.09 ms for each million pixels (2560 × 1405 is 3.6 million).",
+            ),
             |ui| {
                 custom_value(
                     ui,
@@ -171,7 +177,10 @@ pub(super) fn graphics_page(
                     preset.render_scale(),
                     tr("Off, the preset's scale is used."),
                     (
-                        format!("Preset ({}%)", (preset.render_scale() * 100.0).round()),
+                        tr_args(
+                            "Preset ({value}%)",
+                            &[("value", &(preset.render_scale() * 100.0).round())],
+                        ),
                         None,
                     ),
                     |ui, scale| {
@@ -196,15 +205,23 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Upscale sharpness"),
             Cost::None,
-            "How much the upscale's contrast-adaptive sharpen (FSR's RCAS) sharpens, part of \
+            tr_key(
+                "How much the upscale's contrast-adaptive sharpen (FSR's RCAS) sharpens, part of \
              the upscale pass: nothing measurable. 0.9 is FSR's default.",
+            ),
             |ui| {
                 custom_value(
                     ui,
                     &mut settings.upscale_sharpness,
                     preset.upscale_sharpness(),
                     tr("Off, FSR's default sharpness is used."),
-                    (format!("Preset ({:.2})", preset.upscale_sharpness()), None),
+                    (
+                        tr_args(
+                            "Preset ({value})",
+                            &[("value", &format!("{:.2}", preset.upscale_sharpness()))],
+                        ),
+                        None,
+                    ),
                     |ui, sharpness| {
                         ui.add(
                             egui::Slider::new(sharpness, UPSCALE_SHARPNESS_RANGE).fixed_decimals(2),
@@ -218,9 +235,11 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Dynamic resolution"),
             Cost::None,
-            "Holds a frame rate by moving the render scale between a lowest and highest \
+            tr_key(
+                "Holds a frame rate by moving the render scale between a lowest and highest \
              while the GPU is what holds frames back; a frame the CPU holds back keeps its \
              scale. The UI stays sharp. In the player; needs a GPU that can time its frames.",
+            ),
             |ui| {
                 custom_value(
                     ui,
@@ -269,8 +288,10 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Anti-aliasing"),
             Cost::Medium,
-            "MSAA 4× cost 0.7 to 1.5 ms at 2560 × 1440 (Dry Patch); FXAA and TAA are one \
+            tr_key(
+                "MSAA 4× cost 0.7 to 1.5 ms at 2560 × 1440 (Dry Patch); FXAA and TAA are one \
              cheap pass. TAA suits ray tracing, which it smooths over frames.",
+            ),
             |ui| {
                 choice(
                     ui,
@@ -291,8 +312,10 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Shadow quality"),
             Cost::High,
-            "The largest raster pass. At 2560 × 1440 (Dry Patch) no shadows at all saved 4.4 \
+            tr_key(
+                "The largest raster pass. At 2560 × 1440 (Dry Patch) no shadows at all saved 4.4 \
              to 5.0 ms, and High's maps instead of Ultra's saved 2.6 to 2.9 ms.",
+            ),
             |ui| {
                 choice(
                     ui,
@@ -308,7 +331,7 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Ambient occlusion"),
             Cost::Low,
-            "Screen-space ambient occlusion took 0.1 to 0.2 ms at 2560 × 1440 (Dry Patch).",
+            tr_key("Screen-space ambient occlusion took 0.1 to 0.2 ms at 2560 × 1440 (Dry Patch)."),
             |ui| {
                 choice(
                     ui,
@@ -324,24 +347,30 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Global illumination"),
             Cost::Low,
-            "Baked probes cost nothing a frame. Ray traced GI added 0 to 2 fps on top of \
+            tr_key(
+                "Baked probes cost nothing a frame. Ray traced GI added 0 to 2 fps on top of \
              traced shadows and ambient occlusion in Desert Homestead; not measured in other \
              worlds, nor traced in software.",
+            ),
             |ui| {
                 let realtime = settings.realtime_gi();
                 let label = |gi: RayTracedGlobalIllumination| match gi {
-                    RayTracedGlobalIllumination::Off if realtime => "Real-time probes".to_owned(),
-                    RayTracedGlobalIllumination::Off => "Baked probes".to_owned(),
-                    gi => format!("Ray traced {}", gi.label()),
+                    RayTracedGlobalIllumination::Off if realtime => {
+                        tr("Real-time probes").to_owned()
+                    }
+                    RayTracedGlobalIllumination::Off => tr("Baked probes").to_owned(),
+                    gi => tr_args("Ray traced {quality}", &[("quality", &tr(gi.label()))]),
                 };
                 // Without ray queries its rays are traced in software (RL3).
                 let how = if capabilities.ray_queries {
-                    "Traced with hardware ray tracing."
+                    tr("Traced with hardware ray tracing.")
                 } else if capabilities.compute_shaders {
-                    "This GPU traces it in software (compute shaders), without hardware ray \
-                     tracing."
+                    tr(
+                        "This GPU traces it in software (compute shaders), without hardware ray \
+                     tracing.",
+                    )
                 } else {
-                    "Ray traced GI needs compute shaders, which this GPU lacks."
+                    tr("Ray traced GI needs compute shaders, which this GPU lacks.")
                 };
                 ui.add_enabled_ui(
                     capabilities.ray_queries || capabilities.compute_shaders,
@@ -354,10 +383,11 @@ pub(super) fn graphics_page(
                             &RayTracedGlobalIllumination::ALL,
                             label,
                         )
-                        .tip(format!(
+                        .tip(tr_args(
                             "Bounced light from light probes around the camera and in \
                              LightProbeVolumes. Baked keeps each volume's bake; ray traced \
-                             traces them again as the light changes. {how}"
+                             traces them again as the light changes. {how}",
+                            &[("how", &how)],
                         ));
                     },
                 );
@@ -367,8 +397,10 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Screen-space GI"),
             Cost::Low,
-            "Gathered in the ambient occlusion pass from last frame's picture; its cost is \
+            tr_key(
+                "Gathered in the ambient occlusion pass from last frame's picture; its cost is \
              not measured yet.",
+            ),
             |ui| {
                 let gathered = effective.ambient_occlusion != AmbientOcclusion::Off;
                 ui.add_enabled_ui(gathered, |ui| {
@@ -399,8 +431,10 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Sky and probe reflections"),
             Cost::None,
-            "No frame time measured: the maps are made again only when the sky or a probe \
+            tr_key(
+                "No frame time measured: the maps are made again only when the sky or a probe \
              changes. Higher qualities take more video memory (Ultra's are 256² a face).",
+            ),
             |ui| {
                 choice(
                     ui,
@@ -420,7 +454,7 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Screen-space reflections"),
             Cost::Medium,
-            "About 1 ms at 2560 × 1440 in Overgrown Street.",
+            tr_key("About 1 ms at 2560 × 1440 in Overgrown Street."),
             |ui| {
                 let replaced = effective.ray_traced_reflections != RayTracedReflections::Off;
                 ui.add_enabled_ui(!replaced, |ui| {
@@ -443,8 +477,10 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Camera reflection probe"),
             Cost::Low,
-            "One 128-pixel face of a cube a frame: about 0.45 ms at 2560 × 1373 (Desert Homestead, \
+            tr_key(
+                "One 128-pixel face of a cube a frame: about 0.45 ms at 2560 × 1373 (Desert Homestead, \
              RX 9070 XT), 0.5 to 0.7 ms in a dense forest.",
+            ),
             |ui| {
                 let maps = effective.reflection_quality != ReflectionQuality::Low;
                 ui.add_enabled_ui(maps, |ui| {
@@ -470,8 +506,10 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Reflections in wet weather"),
             Cost::Medium,
-            "While it's wet, screen-space reflections and the camera's probe: about 1 ms at 1440p \
+            tr_key(
+                "While it's wet, screen-space reflections and the camera's probe: about 1 ms at 1440p \
              in Overgrown Street's rain, which held 60 fps at Medium (RX 9070 XT).",
+            ),
             |ui| {
                 choice(
                     ui,
@@ -497,7 +535,7 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Clouds"),
             Cost::Low,
-            "0.14 to 0.30 ms at 1920 × 1080 on Ultra, traced at half size first.",
+            tr_key("0.14 to 0.30 ms at 1920 × 1080 on Ultra, traced at half size first."),
             |ui| {
                 choice(
                     ui,
@@ -516,7 +554,9 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Grass detail"),
             Cost::Medium,
-            "A meadow filling a 2560 × 1373 view: 2.6 ms at Ultra, 1.9 ms at High (RX 9070 XT).",
+            tr_key(
+                "A meadow filling a 2560 × 1373 view: 2.6 ms at Ultra, 1.9 ms at High (RX 9070 XT).",
+            ),
             |ui| {
                 choice(
                     ui,
@@ -536,7 +576,7 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Volumetric fog"),
             Cost::Low,
-            "0.38 ms in Desert Homestead at 1920 × 1080.",
+            tr_key("0.38 ms in Desert Homestead at 1920 × 1080."),
             |ui| {
                 choice(
                     ui,
@@ -568,7 +608,7 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Bloom and tone mapping"),
             Cost::Low,
-            "Post-processing took 0.1 ms at 2560 × 1440 (Dry Patch).",
+            tr_key("Post-processing took 0.1 ms at 2560 × 1440 (Dry Patch)."),
             |ui| {
                 choice(
                     ui,
@@ -587,8 +627,10 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Depth of field"),
             Cost::Low,
-            "A blur pass over the screen while a DepthOfFieldEffect is on; not measured on its \
+            tr_key(
+                "A blur pass over the screen while a DepthOfFieldEffect is on; not measured on its \
              own.",
+            ),
             |ui| {
                 choice(
                     ui,
@@ -604,8 +646,10 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Motion blur"),
             Cost::Low,
-            "A blur pass over the screen while a MotionBlurEffect is on; not measured on its \
+            tr_key(
+                "A blur pass over the screen while a MotionBlurEffect is on; not measured on its \
              own.",
+            ),
             |ui| {
                 choice(
                     ui,
@@ -621,8 +665,10 @@ pub(super) fn graphics_page(
             ui,
             tr_key("Lens effects"),
             Cost::None,
-            "Vignette, film grain, chromatic aberration, sharpen and sun rays are drawn in the \
+            tr_key(
+                "Vignette, film grain, chromatic aberration, sharpen and sun rays are drawn in the \
              post-processing pass: nothing measurable.",
+            ),
             |ui| lens_effects(ui, settings, &preset),
         );
     });
@@ -665,7 +711,10 @@ fn cost_tag(ui: &mut egui::Ui, name: &str, cost: Cost, note: &str) {
         &theme::with_icon(icons::GAUGE, cost.label()),
         cost.color(&palette),
     )
-    .tip(format!("{}. RX 9070 XT: {note}", cost.meaning()));
+    .tip(tr_args(
+        "{meaning}. RX 9070 XT: {note}",
+        &[("meaning", &cost.meaning()), ("note", &tr(note))],
+    ));
 }
 
 /// Where the tests read which rows the page drew, and which had a tag.
@@ -774,7 +823,7 @@ fn choice<T: Copy + PartialEq>(
 ) -> egui::Response {
     let text = |choice: Option<T>| match choice {
         Some(choice) => label(choice),
-        None => format!("Preset ({})", label(preset)),
+        None => tr_args("Preset ({value})", &[("value", &label(preset))]),
     };
     egui::ComboBox::from_id_salt(id)
         .selected_text(text(*value))
@@ -838,15 +887,15 @@ fn lens_effects(ui: &mut egui::Ui, settings: &mut GraphicsSettings, preset: &Gra
     let text = |choice: Option<bool>| match choice {
         Some(on) => on_off(on),
         None if presets.iter().all(|on| *on == presets[0]) => {
-            format!("Preset ({})", on_off(presets[0]))
+            tr_args("Preset ({value})", &[("value", &on_off(presets[0]))])
         }
-        None => "Preset (mixed)".to_owned(),
+        None => tr("Preset (mixed)").to_owned(),
     };
     egui::ComboBox::from_id_salt("lens effects")
         .selected_text(if same {
             text(first)
         } else {
-            "Mixed".to_owned()
+            tr("Mixed").to_owned()
         })
         .show_ui(ui, |ui| {
             for choice in [None, Some(true), Some(false)] {
@@ -903,15 +952,23 @@ fn advanced_rows(
         ui,
         tr_key("Shadow distance"),
         Cost::Low,
-        "Shorter isn't cheaper: halving it made Dry Patch's shadows 0.4 to 1.4 ms slower, \
+        tr_key(
+            "Shorter isn't cheaper: halving it made Dry Patch's shadows 0.4 to 1.4 ms slower, \
          since the same casters land in denser cascades.",
+        ),
         |ui| {
             custom_value(
                 ui,
                 &mut settings.shadow_distance,
                 preset.shadow_distance(),
                 tr("Off, the preset's distance is used."),
-                (format!("Preset ({} units)", preset.shadow_distance()), None),
+                (
+                    tr_args(
+                        "Preset ({value} units)",
+                        &[("value", &preset.shadow_distance())],
+                    ),
+                    None,
+                ),
                 |ui, distance| {
                     ui.add(
                         egui::DragValue::new(distance)
@@ -927,9 +984,11 @@ fn advanced_rows(
         ui,
         tr_key("Far shadow detail"),
         Cost::Low,
-        "The farthest shadow cascade draws each tree or model at the level of detail its \
+        tr_key(
+            "The farthest shadow cascade draws each tree or model at the level of detail its \
          size in that map calls for. On saves GPU time in dense scenes; off draws it as the \
          camera sees it.",
+        ),
         |ui| {
             choice(
                 ui,
@@ -945,8 +1004,10 @@ fn advanced_rows(
         ui,
         tr_key("Contact shadows"),
         Cost::Low,
-        "A short march through the screen's depth for the gaps the shadow maps miss; \
+        tr_key(
+            "A short march through the screen's depth for the gaps the shadow maps miss; \
          skipped under ray traced shadows.",
+        ),
         |ui| {
             choice(
                 ui,
@@ -965,9 +1026,11 @@ fn advanced_rows(
         ui,
         tr_key("Texture quality"),
         Cost::Low,
-        "Full filters textures at glancing angles: up to about 0.1 ms at 2560 × 1373 \
+        tr_key(
+            "Full filters textures at glancing angles: up to about 0.1 ms at 2560 × 1373 \
          (Desert Homestead, Overgrown Street, RX 9070 XT). Lower qualities take less video \
          memory.",
+        ),
         |ui| {
             choice(
                 ui,
@@ -983,8 +1046,10 @@ fn advanced_rows(
         ui,
         tr_key("Texture memory"),
         Cost::None,
-        "No frame time measured: how much video memory textures may hold before the least \
+        tr_key(
+            "No frame time measured: how much video memory textures may hold before the least \
          recently drawn lose detail.",
+        ),
         |ui| {
             let (text, why) = automatic_texture_budget(preset, capabilities);
             custom_value(
@@ -1011,9 +1076,11 @@ fn advanced_rows(
         ui,
         tr_key("Ray tracing distance"),
         Cost::High,
-        "Mostly the CPU's: Overgrown Street's ray traced scene took 8.6 ms of the frame's \
+        tr_key(
+            "Mostly the CPU's: Overgrown Street's ray traced scene took 8.6 ms of the frame's \
          thread. Farther keeps more of the world in it. Used only while a ray traced effect \
          is on.",
+        ),
         |ui| {
             custom_value(
                 ui,
@@ -1021,7 +1088,10 @@ fn advanced_rows(
                 preset.ray_tracing_distance(),
                 tr("Off, the preset's distance is used."),
                 (
-                    format!("Preset ({} units)", preset.ray_tracing_distance()),
+                    tr_args(
+                        "Preset ({value} units)",
+                        &[("value", &preset.ray_tracing_distance())],
+                    ),
                     None,
                 ),
                 |ui, distance| {
@@ -1039,8 +1109,10 @@ fn advanced_rows(
         ui,
         tr_key("Ray traced shadow resolution"),
         Cost::Medium,
-        "Half saves about 55% of traced shadows: 12.8 ms at Full and 5.5 ms at Half in \
+        tr_key(
+            "Half saves about 55% of traced shadows: 12.8 ms at Full and 5.5 ms at Half in \
          Overgrown Street.",
+        ),
         |ui| {
             ui.add_enabled_ui(
                 capabilities.ray_queries && settings.ray_traced_shadows() != RayTracedShadows::Off,
@@ -1066,8 +1138,10 @@ fn advanced_rows(
         ui,
         tr_key("Real-time GI (raster)"),
         Cost::High,
-        "On the CPU: in the editor at Ultra it once took 434 ms a frame (light probes drawn \
+        tr_key(
+            "On the CPU: in the editor at Ultra it once took 434 ms a frame (light probes drawn \
          again on one thread in a 36,000-item scene).",
+        ),
         |ui| {
             choice(
                 ui,
@@ -1130,13 +1204,19 @@ fn in_use_section(ui: &mut egui::Ui, settings: &GraphicsSettings, capabilities: 
                 ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
                 pill(
                     ui,
-                    &format!("Preset: {}", settings.quality.label()),
+                    &tr_args(
+                        "Preset: {preset}",
+                        &[("preset", &tr(settings.quality.label()))],
+                    ),
                     palette.accent_text,
                 );
                 let neutral = palette.text_secondary;
                 pill(
                     ui,
-                    &format!("Scale: {}%", (effective.render_scale * 100.0).round()),
+                    &tr_args(
+                        "Scale: {value}%",
+                        &[("value", &(effective.render_scale * 100.0).round())],
+                    ),
                     neutral,
                 );
                 if effective.render_scale < 1.0 || effective.dynamic_resolution.is_some() {
@@ -1149,24 +1229,36 @@ fn in_use_section(ui: &mut egui::Ui, settings: &GraphicsSettings, capabilities: 
                     } else {
                         Upscaler::Fsr1
                     };
-                    pill(ui, &format!("Upscaled: {}", upscaler.label()), neutral);
+                    pill(
+                        ui,
+                        &tr_args(
+                            "Upscaled: {upscaler}",
+                            &[("upscaler", &tr(upscaler.label()))],
+                        ),
+                        neutral,
+                    );
                 }
                 pill(
                     ui,
-                    &format!("AA: {}", effective.anti_aliasing.label()),
+                    &tr_args("AA: {aa}", &[("aa", &tr(effective.anti_aliasing.label()))]),
                     neutral,
                 );
                 pill(
                     ui,
-                    &format!("Shadows: {}", effective.shadow_quality.label()),
+                    &tr_args(
+                        "Shadows: {shadows}",
+                        &[("shadows", &tr(effective.shadow_quality.label()))],
+                    ),
                     neutral,
                 );
                 pill(
                     ui,
-                    &format!(
-                        "Textures {} MB · meshes {} MB",
-                        effective.texture_budget >> 20,
-                        effective.mesh_budget >> 20
+                    &tr_args(
+                        "Textures {textures} MB · meshes {meshes} MB",
+                        &[
+                            ("textures", &(effective.texture_budget >> 20)),
+                            ("meshes", &(effective.mesh_budget >> 20)),
+                        ],
                     ),
                     neutral,
                 )
@@ -1176,13 +1268,13 @@ fn in_use_section(ui: &mut egui::Ui, settings: &GraphicsSettings, capabilities: 
                     || effective.ray_traced_global_illumination != RayTracedGlobalIllumination::Off
                     || effective.ray_traced_reflections != RayTracedReflections::Off;
                 let (text, color) = if effective.ray_queries && rt_any {
-                    ("Hardware RT active", palette.success)
+                    (tr("Hardware RT active"), palette.success)
                 } else if effective.ray_traced_gi_in_software {
-                    ("Software GI active", palette.accent_text)
+                    (tr("Software GI active"), palette.accent_text)
                 } else if effective.ray_queries {
-                    ("Hardware RT ready", neutral)
+                    (tr("Hardware RT ready"), neutral)
                 } else {
-                    ("Raster only", palette.text_weak)
+                    (tr("Raster only"), palette.text_weak)
                 };
                 pill(ui, text, color).tip(ray_tracing_in_use(&effective));
             });
@@ -1224,10 +1316,10 @@ fn ray_tracing_section(
     let mut restart = false;
 
     let (status, color) = match (capabilities.ray_queries, can_rt, settings.ray_tracing()) {
-        (true, _, true) => ("Hardware RT active", palette.success),
-        (true, _, false) | (false, true, true) => ("Restart required", palette.warning),
-        (false, true, false) => ("Hardware RT available", palette.text_secondary),
-        (false, false, _) => ("Software GI only", palette.text_weak),
+        (true, _, true) => (tr("Hardware RT active"), palette.success),
+        (true, _, false) | (false, true, true) => (tr("Restart required"), palette.warning),
+        (false, true, false) => (tr("Hardware RT available"), palette.text_secondary),
+        (false, false, _) => (tr("Software GI only"), palette.text_weak),
     };
     pill(ui, status, color);
     ui.add_space(space::XXS);
@@ -1250,8 +1342,10 @@ fn ray_tracing_section(
             ui,
             tr_key("Hardware ray tracing"),
             Cost::None,
-            "Opening the GPU with ray tracing costs nothing a frame by itself; each effect \
+            tr_key(
+                "Opening the GPU with ray tracing costs nothing a frame by itself; each effect \
              below has its own cost. Takes a restart.",
+            ),
             |ui| {
                 let mut on = settings.ray_tracing();
                 if ui
@@ -1323,8 +1417,10 @@ fn ray_tracing_section(
             ui,
             tr_key("Ray traced shadows"),
             Cost::High,
-            "4.7 ms in Desert Homestead at 2560 × 1405; in Overgrown Street 12.8 ms at Full \
+            tr_key(
+                "4.7 ms in Desert Homestead at 2560 × 1405; in Overgrown Street 12.8 ms at Full \
              resolution and 5.5 ms at Half.",
+            ),
             |ui| {
                 ui.add_enabled_ui(rt, |ui| {
                     choice(
@@ -1346,7 +1442,7 @@ fn ray_tracing_section(
             ui,
             tr_key("Ray traced ambient occlusion"),
             Cost::High,
-            "2.3 to 2.9 ms in Desert Homestead; 6.0 ms in Overgrown Street.",
+            tr_key("2.3 to 2.9 ms in Desert Homestead; 6.0 ms in Overgrown Street."),
             |ui| {
                 ui.add_enabled_ui(rt, |ui| {
                     choice(
@@ -1368,8 +1464,10 @@ fn ray_tracing_section(
             ui,
             tr_key("Ray traced reflections"),
             Cost::Low,
-            "With ray traced GI, 0 to 2 fps on top of traced shadows and ambient occlusion in \
+            tr_key(
+                "With ray traced GI, 0 to 2 fps on top of traced shadows and ambient occlusion in \
              Desert Homestead; not measured in other worlds.",
+            ),
             |ui| {
                 ui.add_enabled_ui(rt, |ui| {
                     choice(
@@ -1438,65 +1536,86 @@ pub(super) fn ray_tracing_status(opened: bool, can: bool, wanted: bool) -> &'sta
 
 /// The "In use" line for ray tracing: off, or each ray traced effect on.
 pub(super) fn ray_tracing_in_use(effective: &EffectiveGraphics) -> String {
+    let gi = effective.ray_traced_global_illumination;
+    let gi_numbers = |text: &str| {
+        tr_args(
+            text,
+            &[
+                ("level", &tr(gi.label())),
+                ("probes", &gi.probes_per_frame()),
+                ("traced", &gi.probes_traced_per_frame()),
+                ("rays", &gi.rays()),
+            ],
+        )
+    };
     if !effective.ray_queries {
-        let off = "Ray tracing: off (Settings > Graphics > Hardware ray tracing) or not available";
+        let off =
+            tr("Ray tracing: off (Settings > Graphics > Hardware ray tracing) or not available");
         // GI's rays are then traced in software (RL3).
         if effective.ray_traced_gi_in_software {
             return format!(
-                "{off}; GI {} traced in software ({} probes a frame, {} traced, {} rays each)",
-                effective.ray_traced_global_illumination.label(),
-                effective.ray_traced_global_illumination.probes_per_frame(),
-                effective
-                    .ray_traced_global_illumination
-                    .probes_traced_per_frame(),
-                effective.ray_traced_global_illumination.rays()
+                "{off}; {}",
+                gi_numbers(tr_key(
+                    "GI {level} traced in software ({probes} probes a frame, {traced} traced, \
+                     {rays} rays each)"
+                ))
             );
         }
         return off.to_owned();
     }
     let mut effects = Vec::new();
     if effective.ray_traced_shadows != RayTracedShadows::Off {
-        effects.push(format!(
-            "shadows {} ({} rays a pixel where soft)",
-            effective.ray_traced_shadows.label(),
-            effective.ray_traced_shadows.rays()
+        effects.push(tr_args(
+            "shadows {level} ({rays} rays a pixel where soft)",
+            &[
+                ("level", &tr(effective.ray_traced_shadows.label())),
+                ("rays", &effective.ray_traced_shadows.rays()),
+            ],
         ));
     }
     if effective.ray_traced_ambient_occlusion != RayTracedAmbientOcclusion::Off {
-        effects.push(format!(
-            "ambient occlusion {} ({} rays a pixel)",
-            effective.ray_traced_ambient_occlusion.label(),
-            effective.ray_traced_ambient_occlusion.rays()
+        effects.push(tr_args(
+            "ambient occlusion {level} ({rays} rays a pixel)",
+            &[
+                ("level", &tr(effective.ray_traced_ambient_occlusion.label())),
+                ("rays", &effective.ray_traced_ambient_occlusion.rays()),
+            ],
         ));
     }
-    if effective.ray_traced_global_illumination != RayTracedGlobalIllumination::Off {
-        effects.push(format!(
-            "GI {} ({} probes a frame, {} traced, {} rays each)",
-            effective.ray_traced_global_illumination.label(),
-            effective.ray_traced_global_illumination.probes_per_frame(),
-            effective
-                .ray_traced_global_illumination
-                .probes_traced_per_frame(),
-            effective.ray_traced_global_illumination.rays()
-        ));
+    if gi != RayTracedGlobalIllumination::Off {
+        effects.push(gi_numbers(tr_key(
+            "GI {level} ({probes} probes a frame, {traced} traced, {rays} rays each)",
+        )));
     }
     if effective.ray_traced_reflections != RayTracedReflections::Off {
-        effects.push(format!(
-            "reflections {} (smoother than {} roughness{})",
-            effective.ray_traced_reflections.label(),
-            effective.ray_traced_reflections.roughness_cutoff(),
-            if effective.ray_traced_reflections.downscale() > 1 {
-                ", half size"
-            } else {
-                ""
-            }
-        ));
+        let reflections = effective.ray_traced_reflections;
+        let args: [(&str, &dyn std::fmt::Display); 2] = [
+            ("level", &tr(reflections.label())),
+            ("roughness", &reflections.roughness_cutoff()),
+        ];
+        effects.push(if reflections.downscale() > 1 {
+            tr_args(
+                "reflections {level} (smoother than {roughness} roughness, half size)",
+                &args,
+            )
+        } else {
+            tr_args(
+                "reflections {level} (smoother than {roughness} roughness)",
+                &args,
+            )
+        });
     }
     let reach = effective.ray_tracing_distance.round();
     if effects.is_empty() {
-        format!("Ray tracing: available, up to {reach} units (no ray traced effects on)")
+        tr_args(
+            "Ray tracing: available, up to {reach} units (no ray traced effects on)",
+            &[("reach", &reach)],
+        )
     } else {
-        format!("Ray tracing up to {reach} units: {}", effects.join(", "))
+        tr_args(
+            "Ray tracing up to {reach} units: {effects}",
+            &[("reach", &reach), ("effects", &effects.join(tr(", ")))],
+        )
     }
 }
 
@@ -1511,24 +1630,26 @@ pub(super) fn automatic_texture_budget(
     let automatic = preset.texture_budget_on(capabilities);
     match capabilities.video_memory {
         Some(memory) if automatic > own => (
-            format!("Automatic ({automatic} MB)"),
-            format!(
-                "A quarter of this graphics card's {} GB. The preset alone gives {own} MB.",
-                axcenity_render::whole_gib(memory)
+            tr_args("Automatic ({automatic} MB)", &[("automatic", &automatic)]),
+            tr_args(
+                "A quarter of this graphics card's {gib} GB. The preset alone gives {own} MB.",
+                &[("gib", &axcenity_render::whole_gib(memory)), ("own", &own)],
             ),
         ),
         Some(memory) => (
-            format!("Preset ({own} MB)"),
-            format!(
-                "A quarter of this graphics card's {} GB is no more than the preset's budget.",
-                axcenity_render::whole_gib(memory)
+            tr_args("Preset ({own} MB)", &[("own", &own)]),
+            tr_args(
+                "A quarter of this graphics card's {gib} GB is no more than the preset's budget.",
+                &[("gib", &axcenity_render::whole_gib(memory))],
             ),
         ),
         None => (
-            format!("Preset ({own} MB)"),
-            "This graphics card doesn't say how much memory it has, so the preset's budget \
-             is used. Set one by hand if the card has room."
-                .to_owned(),
+            tr_args("Preset ({own} MB)", &[("own", &own)]),
+            tr(
+                "This graphics card doesn't say how much memory it has, so the preset's budget \
+             is used. Set one by hand if the card has room.",
+            )
+            .to_owned(),
         ),
     }
 }

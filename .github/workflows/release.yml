@@ -229,20 +229,24 @@ jobs:
         run: |
           set -euo pipefail
           # Windows and Linux installs update in-app, with axcenity-updater.
-          cargo build --profile "$PROFILE" --locked -p axcenity-editor -p axcenity-player -p axcenity-updater
+          # axcenity-server: Build Game's dedicated server (P2.1).
+          cargo build --profile "$PROFILE" --locked -p axcenity-editor -p axcenity-player -p axcenity-updater \
+            -p axcenity-server
           mkdir -p dist-bin
           ext=""; if [ "${{ matrix.host }}" = "windows" ]; then ext=".exe"; fi
-          for bin in axcenity-editor axcenity-player axcenity-updater; do
+          for bin in axcenity-editor axcenity-player axcenity-updater axcenity-server; do
             cp "target/$PROFILE/$bin$ext" "dist-bin/$bin$ext"
           done
       - name: Build macOS universal binaries
         if: matrix.host == 'macos'
         run: |
           set -euo pipefail
-          cargo build --profile "$PROFILE" --locked -p axcenity-editor -p axcenity-player --target aarch64-apple-darwin
-          cargo build --profile "$PROFILE" --locked -p axcenity-editor -p axcenity-player --target x86_64-apple-darwin
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --profile "$PROFILE" --locked -p axcenity-editor -p axcenity-player -p axcenity-server \
+              --target "$target"
+          done
           mkdir -p dist-bin
-          for bin in axcenity-editor axcenity-player; do
+          for bin in axcenity-editor axcenity-player axcenity-server; do
             lipo -create -output "dist-bin/$bin" \
               "target/aarch64-apple-darwin/$PROFILE/$bin" \
               "target/x86_64-apple-darwin/$PROFILE/$bin"
@@ -298,6 +302,8 @@ jobs:
             --os windows \
             --editor ci-bins/bin-windows/axcenity-editor.exe \
             --player-native ci-bins/bin-windows/axcenity-player.exe \
+            --server-native ci-bins/bin-windows/axcenity-server.exe \
+            --server-linux ci-bins/bin-linux/axcenity-server \
             --updater ci-bins/bin-windows/axcenity-updater.exe \
             --player-windows ci-bins/bin-windows/axcenity-player.exe \
             --player-macos ci-bins/bin-macos/axcenity-player \
@@ -357,6 +363,8 @@ jobs:
             --os macos \
             --editor ci-bins/bin-macos/axcenity-editor \
             --player-native ci-bins/bin-macos/axcenity-player \
+            --server-native ci-bins/bin-macos/axcenity-server \
+            --server-linux ci-bins/bin-linux/axcenity-server \
             --player-windows ci-bins/bin-windows/axcenity-player.exe \
             --player-macos ci-bins/bin-macos/axcenity-player \
             --player-linux ci-bins/bin-linux/axcenity-player \
@@ -418,6 +426,7 @@ jobs:
             --os linux \
             --editor ci-bins/bin-linux/axcenity-editor \
             --player-native ci-bins/bin-linux/axcenity-player \
+            --server-native ci-bins/bin-linux/axcenity-server \
             --updater ci-bins/bin-linux/axcenity-updater \
             --player-windows ci-bins/bin-windows/axcenity-player.exe \
             --player-macos ci-bins/bin-macos/axcenity-player \

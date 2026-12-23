@@ -37,7 +37,13 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What drives a hinge, prismatic or cylindrical constraint (Phase 36).
     PropertyEnum {
         name: "ActuatorType",
-        items: &["None", "Motor", "Servo"],
+        items: &["None", "Motor", "Servo", "Spring"],
+    },
+    // Which way a GearConstraint's Joint1 moves: against Joint0, like
+    // meshed gears, or with it, like a belt.
+    PropertyEnum {
+        name: "GearDirection",
+        items: &["Opposite", "Same"],
     },
     // The axes a mover's vector is in (Phase 37).
     PropertyEnum {
@@ -142,6 +148,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanOpeningHinge",
         items: &["Left", "Right"],
     },
+    // How a PlanOpening's door opens (world building).
+    PropertyEnum {
+        name: "PlanDoorOperation",
+        items: &["Hinged", "Sliding", "RollUp"],
+    },
     // The shape of a FloorPlan's PlanStair (world building).
     PropertyEnum {
         name: "PlanStairShape",
@@ -157,6 +168,66 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanStairTurn",
         items: &["Left", "Right"],
     },
+    // Which sides of a PlanStair have a railing, going up (world building).
+    PropertyEnum {
+        name: "PlanStairRailing",
+        items: &["None", "Left", "Right", "Both"],
+    },
+    // A Sketch's SketchProfile (sketch modeling).
+    PropertyEnum {
+        name: "SketchShape",
+        items: &["Rectangle", "Circle", "Polygon", "Slot", "Path"],
+    },
+    // Which way an Extrude goes from its sketch (sketch modeling).
+    PropertyEnum {
+        name: "ExtrudeDirection",
+        items: &["OneSide", "Symmetric"],
+    },
+    // Whether an Extrude makes a solid or cuts one (sketch modeling).
+    PropertyEnum {
+        name: "ExtrudeOperation",
+        items: &["NewBody", "Cut"],
+    },
+    // How a SketchHole is shaped at the top (sketch modeling).
+    PropertyEnum {
+        name: "SketchHoleType",
+        items: &["Simple", "Counterbore", "Countersink"],
+    },
+    // How a Sweep goes round its path's corners (sketch modeling).
+    PropertyEnum {
+        name: "SweepJoins",
+        items: &["Mitre", "Round"],
+    },
+    // The sketch axis a Revolve turns round (sketch modeling).
+    PropertyEnum {
+        name: "RevolveAxis",
+        items: &["X", "Y"],
+    },
+    // How an Extrude's edges round its caps are finished (sketch modeling).
+    PropertyEnum {
+        name: "ExtrudeEdges",
+        items: &["Sharp", "Fillet", "Chamfer"],
+    },
+    // Which of an Extrude's caps its edge finish goes round.
+    PropertyEnum {
+        name: "ExtrudeEdgeEnds",
+        items: &["Both", "Top", "Bottom"],
+    },
+    // Which ends of a hollowed (shelled) Extrude are open.
+    PropertyEnum {
+        name: "ShellOpen",
+        items: &["Top", "Bottom", "Both"],
+    },
+    // How the stretch from a SketchPoint to the next is held (sketch modeling).
+    PropertyEnum {
+        name: "SketchLock",
+        items: &["None", "Horizontal", "Vertical"],
+    },
+    // How a sketch feature's or hole's copies are set out (sketch modeling).
+    PropertyEnum {
+        name: "SketchPattern",
+        items: &["None", "Row", "Grid", "Circle"],
+    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",
@@ -166,6 +237,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "EffectStackPolicy",
         items: &["Refresh", "Extend", "Independent", "Strongest"],
+    },
+    // How a Mechanism moves (interactive props).
+    PropertyEnum {
+        name: "MechanismMotion",
+        items: &["Hinge", "Slide"],
     },
     // A part's face: a Decal's `Face` (Phase 75).
     PropertyEnum {
@@ -199,6 +275,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "ParticleFlipbookMode",
         items: &["Loop", "OneShot", "PingPong", "Random"],
+    },
+    // How Lighting places the sun (the engineering toolkit's solar study).
+    PropertyEnum {
+        name: "SunMode",
+        items: &["Simple", "Geographic"],
     },
 ];
 
@@ -404,6 +485,12 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "LeafLitter",
         "Climate.LeafLitter is read-only: the climate works it out during Play",
+    ),
+    // Mechanisms (interactive props).
+    (
+        ClassName::Mechanism,
+        "Openness",
+        "Mechanism.Openness is read-only: set IsOpen, or call Open or Close, and it moves there over OpenTime",
     ),
     // Abilities and Effects (Phase 76).
     (

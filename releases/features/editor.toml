@@ -49,6 +49,18 @@ evidence = "verified"
 source = "PR #1012"
 
 [[feature]]
+id = "editor.sketches"
+name = "Sketches and Extrude"
+subsystem = "editor"
+description = "Draw lines, Bezier curves, rectangles, circles, polygons and slots on a face or the ground, with holes, and extrude them into editable solids."
+status = "active"
+docs = "docs/editor/sketches.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "PR #1076"
+
+[[feature]]
 id = "editor.asset-browser"
 name = "Assets panel"
 subsystem = "editor"

@@ -554,6 +554,20 @@ pub enum EnumType {
     ClimateLengthUnit,
     SplineTangentMode,
     SplineFollowMode,
+    SketchShape,
+    ExtrudeDirection,
+    ExtrudeOperation,
+    SketchHoleType,
+    SweepJoins,
+    MechanismMotion,
+    GearDirection,
+    RevolveAxis,
+    SunMode,
+    ExtrudeEdges,
+    ExtrudeEdgeEnds,
+    ShellOpen,
+    SketchPattern,
+    SketchLock,
     BuildingRoofStyle,
     WeatherSurface,
     EffectOperation,
@@ -642,6 +656,20 @@ impl EnumType {
         EnumType::ClimateLengthUnit,
         EnumType::SplineTangentMode,
         EnumType::SplineFollowMode,
+        EnumType::SketchShape,
+        EnumType::ExtrudeDirection,
+        EnumType::ExtrudeOperation,
+        EnumType::SketchHoleType,
+        EnumType::SweepJoins,
+        EnumType::MechanismMotion,
+        EnumType::GearDirection,
+        EnumType::RevolveAxis,
+        EnumType::SunMode,
+        EnumType::ExtrudeEdges,
+        EnumType::ExtrudeEdgeEnds,
+        EnumType::ShellOpen,
+        EnumType::SketchPattern,
+        EnumType::SketchLock,
         EnumType::BuildingRoofStyle,
         EnumType::WeatherSurface,
         EnumType::EffectOperation,
@@ -727,6 +755,20 @@ impl EnumType {
             EnumType::ClimateLengthUnit => "ClimateLengthUnit",
             EnumType::SplineTangentMode => "SplineTangentMode",
             EnumType::SplineFollowMode => "SplineFollowMode",
+            EnumType::SketchShape => "SketchShape",
+            EnumType::ExtrudeDirection => "ExtrudeDirection",
+            EnumType::ExtrudeOperation => "ExtrudeOperation",
+            EnumType::SketchHoleType => "SketchHoleType",
+            EnumType::SweepJoins => "SweepJoins",
+            EnumType::MechanismMotion => "MechanismMotion",
+            EnumType::GearDirection => "GearDirection",
+            EnumType::RevolveAxis => "RevolveAxis",
+            EnumType::SunMode => "SunMode",
+            EnumType::ExtrudeEdges => "ExtrudeEdges",
+            EnumType::ExtrudeEdgeEnds => "ExtrudeEdgeEnds",
+            EnumType::ShellOpen => "ShellOpen",
+            EnumType::SketchPattern => "SketchPattern",
+            EnumType::SketchLock => "SketchLock",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
             EnumType::WeatherSurface => "WeatherSurface",
             EnumType::EffectOperation => "EffectOperation",
@@ -806,6 +848,20 @@ impl EnumType {
             | EnumType::ClimateLengthUnit
             | EnumType::SplineTangentMode
             | EnumType::SplineFollowMode
+            | EnumType::SketchShape
+            | EnumType::ExtrudeDirection
+            | EnumType::ExtrudeOperation
+            | EnumType::SketchHoleType
+            | EnumType::SweepJoins
+            | EnumType::MechanismMotion
+            | EnumType::GearDirection
+            | EnumType::RevolveAxis
+            | EnumType::SunMode
+            | EnumType::ExtrudeEdges
+            | EnumType::ExtrudeEdgeEnds
+            | EnumType::ShellOpen
+            | EnumType::SketchPattern
+            | EnumType::SketchLock
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation
@@ -975,6 +1031,20 @@ impl LuaEnumItem {
             | EnumType::ClimateLengthUnit
             | EnumType::SplineTangentMode
             | EnumType::SplineFollowMode
+            | EnumType::SketchShape
+            | EnumType::ExtrudeDirection
+            | EnumType::ExtrudeOperation
+            | EnumType::SketchHoleType
+            | EnumType::SweepJoins
+            | EnumType::MechanismMotion
+            | EnumType::GearDirection
+            | EnumType::RevolveAxis
+            | EnumType::SunMode
+            | EnumType::ExtrudeEdges
+            | EnumType::ExtrudeEdgeEnds
+            | EnumType::ShellOpen
+            | EnumType::SketchPattern
+            | EnumType::SketchLock
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation

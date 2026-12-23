@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plans: floors show one unbroken texture, windows resize by their edges, and your own materials stick"
+details = "A floor plan's floor no longer shows its triangles: its wood or tile runs one way across the whole room, with no seams where the pieces meet. Grass no longer grows up through floors laid on a terrain, and a new floor plan sits a little above the ground so the ground doesn't flicker through its floors. Select a door or window and drag the square handles on its edges to make it wider, taller or set its sill. Drop one of your material files on a floor, a wall, stairs or a roof and the plan keeps it when it remakes its parts (new FloorMaterialVariant, WallMaterialVariant and MaterialVariant settings). Parts also have a new TextureOffset property that slides their textures, so pieces laid side by side can line theirs up."
+features = ["editor.floor-plans"]
+prs = [1070]

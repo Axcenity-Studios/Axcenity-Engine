@@ -18,6 +18,7 @@
 //! - [`rotation_from_orientation`] and back turn a Part's `Orientation` into
 //!   a rotation, for drawing and for the editor's rotate tool.
 
+mod aging;
 mod blend;
 #[cfg(test)]
 mod blend_tests;
@@ -47,6 +48,7 @@ mod reload_tests;
 mod retained;
 mod skin_tone;
 mod streaming;
+mod surface_paint;
 mod surface_pick;
 mod surfaces;
 pub use surfaces::{BuiltInMaps, built_in_maps};

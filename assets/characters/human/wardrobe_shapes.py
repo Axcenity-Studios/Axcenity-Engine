@@ -42,9 +42,10 @@ from glb import Glb  # noqa: E402
 
 PARTS_FILE = "HumanParts.glb"
 BODY_MESH = "Body"
-# The shapes carried: the body's sliders (`body.py`) and the bust's size and
-# firmness (`build.SHAPES`), which came after the wardrobe was converted.
-CARRIED = ("Body_", "Bust_")
+# The shapes carried: the body's sliders (`body.py`), the bust's size and
+# firmness (`build.SHAPES`), which came after the wardrobe was converted,
+# and the pose correctives (`correctives.py`).
+CARRIED = ("Body_", "Bust_", "Corrective_")
 # A shape that moves no corner this far (metres) isn't written (as `build.LEAST`).
 LEAST = 0.00005
 # A corner that moves less than this (metres) is left out of a shape's sparse list.
@@ -110,7 +111,8 @@ def add_sparse(glb, moves, keep):
 class Skin:
     """The body's skin at rest and its slider shapes, from the built parts file."""
 
-    def __init__(self, path):
+    def __init__(self, path, prefixes=CARRIED):
+        self.prefixes = prefixes
         glb = Glb(path)
         mesh = next(m for m in glb.json["meshes"] if m.get("name") == BODY_MESH)
         primitive = mesh["primitives"][0]
@@ -119,7 +121,7 @@ class Skin:
         names = mesh["extras"]["targetNames"]
         self.shapes = {}
         for name, target in zip(names, primitive["targets"]):
-            if name.startswith(CARRIED):
+            if name.startswith(prefixes):
                 self.shapes[name] = (read(glb, target["POSITION"]).astype(np.float64),
                                      read(glb, target["NORMAL"]).astype(np.float64) if "NORMAL" in target else None)
         self.touching = [[] for _ in range(len(self.points))]
@@ -199,7 +201,7 @@ def carry(skin, path):
         names = (mesh.get("extras") or {}).get("targetNames") or []
         if len(mesh["primitives"]) > 1:
             raise ValueError(f"{path}: a mesh of more than one part isn't carried here")
-        kept = [k for k, name in enumerate(names) if not name.startswith(CARRIED)]
+        kept = [k for k, name in enumerate(names) if not name.startswith(skin.prefixes)]
         added = []
         for primitive in mesh["primitives"]:
             targets = primitive.get("targets") or []

@@ -210,6 +210,25 @@ pub(super) fn turn_by_property(material: &mut Material, instance: &Instance) {
     }
 }
 
+/// Slides `material`'s maps by `instance`'s `TextureOffset` (units along
+/// the placed texture's U and V, after its turn). `tile` is the units one
+/// copy of the textures covers on it; 0 (coordinates not tiled in units)
+/// takes the offset as fractions of a copy.
+pub(super) fn slide_by_property(material: &mut Material, instance: &Instance, tile: f32) {
+    let Some(offset) = instance
+        .property("TextureOffset")
+        .and_then(Value::as_vector2)
+    else {
+        return;
+    };
+    let scale = if tile > 0.0 { tile } else { 1.0 };
+    let (u, v) = (offset.x / scale, offset.y / scale);
+    if u.is_finite() && v.is_finite() {
+        material.uv_offset[0] += u;
+        material.uv_offset[1] += v;
+    }
+}
+
 /// A model's material with a SurfaceAppearance's maps in place of its own.
 /// A map the SurfaceAppearance leaves empty is no map (metalness and
 /// roughness then take the material's own values); one it sets gives the

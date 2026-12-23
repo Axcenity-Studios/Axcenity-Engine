@@ -14,19 +14,26 @@
 //! ([`building`], procedural worlds PW6): parts, made and never saved the
 //! same way. A FloorPlan's PlanWalls, PlanOpenings and PlanRooms make its
 //! walls, door and window frames and floors ([`floor_plan`], world
-//! building), each from the whole plan, the same way.
+//! building), each from the whole plan, the same way. A Sketch's Extrude
+//! makes a solid from the sketch's shapes ([`sketch`], sketch modeling).
 //!
 //! Every host keeps one [`Generators`] per world and calls
 //! [`Generators::update`] each frame: the editor while editing, and the
 //! script runtime's step in the game, the server and editor Play.
 
 mod bend;
+mod breakable;
+#[cfg(test)]
+mod breakable_tests;
 pub mod building;
 #[cfg(test)]
 mod building_tests;
 pub mod decal_scatter;
+mod doors;
 mod flatten;
 pub mod floor_plan;
+#[cfg(test)]
+mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
@@ -37,6 +44,8 @@ mod floor_plan_roof_tests;
 mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_tests;
+#[cfg(test)]
+mod floor_plan_texture_tests;
 #[cfg(test)]
 mod floor_plan_trim_tests;
 mod footprint;
@@ -49,6 +58,9 @@ mod paths_tests;
 mod rng;
 pub mod route;
 mod scatter;
+pub mod sketch;
+#[cfg(test)]
+mod sketch_tests;
 mod surface;
 pub mod terrain_scatter;
 #[cfg(test)]
@@ -64,11 +76,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use axcenity_assets::Assets;
 use axcenity_core::spline::{SplineCurve, is_generator};
-use axcenity_core::{ClassName, InstanceId, PartType, Value, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, PartType, Value, Vector2, Vector3, World};
 use glam::{EulerRot, Quat, Vec2, Vec3};
 
 pub use bend::{MAX_PIECES, Piece, bend, frame, piece_count};
-pub use building::{Block, BuildingSettings, Footprint, Look, Roof, plan};
+pub use building::{Block, BuildingSettings, Footprint, Look, Roof, TexturePlace, plan};
+pub use doors::{DOOR_PROMPT, DOOR_SECONDS};
 pub use flatten::flatten_along;
 pub use footprint::blend_footprint;
 pub use paths::{Applied, KeepOff, PathSettings, apply_path, keep_offs};
@@ -90,6 +103,9 @@ pub struct Generators {
     meshes_made: u64,
     assets: Option<Assets>,
     terrain_scatter: terrain_scatter::TerrainScatter,
+    /// Sketch items' formulas, worked out before anything is made.
+    formulas: sketch::formulas::Formulas,
+    doors: doors::Doors,
 }
 
 struct Made {
@@ -126,6 +142,7 @@ impl Generators {
             if let Some(made) = self.made.remove(&id) {
                 forget(assets, &made.models);
             }
+            self.doors.forget(id);
         }
         // Terrain scatter rules first: what they place is foliage, which
         // scatters don't stand on, so the order only saves a frame.
@@ -134,7 +151,7 @@ impl Generators {
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, (u64, std::rc::Rc<floor_plan::Layout>)> = HashMap::new();
-        let mut problems = Vec::new();
+        let mut problems = self.formulas.update(world);
         for id in generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
                 continue;
@@ -142,7 +159,19 @@ impl Generators {
             let mut hasher = DefaultHasher::new();
             let plan = floor_plan::plan_of(world, id).filter(|_| is_plan_item(class));
             match plan {
-                Some(plan) => plan_entry(&mut plans, world, plan).0.hash(&mut hasher),
+                Some(plan) => {
+                    plan_entry(&mut plans, world, plan).0.hash(&mut hasher);
+                    // What broke of it in Play isn't made again.
+                    world
+                        .get(id)
+                        .map(axcenity_core::breakable::broken_pieces)
+                        .hash(&mut hasher);
+                }
+                None if class == ClassName::Extrude => sketch::inputs(world, id, &mut hasher),
+                None if class == ClassName::Sweep => sketch::sweep_inputs(world, id, &mut hasher),
+                None if matches!(class, ClassName::Revolve | ClassName::Loft) => {
+                    sketch::turned_inputs(world, id, &mut hasher)
+                }
                 None => inputs(world, assets, id, &mut hasher),
             }
             if class == ClassName::SplineScatter {
@@ -169,9 +198,12 @@ impl Generators {
                     make_pieces(world, assets, id)
                 }
                 ClassName::BuildingGenerator => make_building(world, assets, id),
+                ClassName::Extrude => sketch::make_extrude(world, assets, id),
+                ClassName::Sweep => sketch::make_sweep(world, assets, id),
+                ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
                 _ if plan.is_some() => {
                     let layout = plan.map(|plan| plan_entry(&mut plans, world, plan).1);
-                    make_plan_item(world, assets, id, layout.as_deref())
+                    make_plan_item(world, assets, id, layout, &mut self.doors)
                 }
                 _ => make_scatter(world, assets, id),
             };
@@ -186,6 +218,20 @@ impl Generators {
             );
         }
         problems
+    }
+
+    /// Moves each floor plan door `seconds` on towards its `IsOpen` (all
+    /// the way when `seconds` is long enough), after [`Generators::update`].
+    pub fn swing_doors(&mut self, world: &mut World, seconds: f64) {
+        self.doors.swing(world, seconds);
+    }
+
+    /// How far the floor plan door `door` (a PlanOpening) stands open on
+    /// this device, from 0 (shut) to 1 (`IsOpen`, all the way): between
+    /// the two while it moves. `None` for anything that isn't a door that
+    /// moves.
+    pub fn door_openness(&self, door: InstanceId) -> Option<f32> {
+        self.doors.shown(door)
     }
 
     /// The bent models a SplineMesh's pieces are drawn with, in order, for
@@ -284,6 +330,8 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
+            | ClassName::PlanRailing
+            | ClassName::PlanRamp
     )
 }
 
@@ -310,7 +358,12 @@ fn plan_entry(
                     };
                     child.hash(&mut hasher);
                     item.class().hash(&mut hasher);
+                    let opening = item.class() == ClassName::PlanOpening;
                     for (name, value) in item.properties() {
+                        // A door opening only moves its parts.
+                        if opening && doors::MOVING.contains(&name) {
+                            continue;
+                        }
                         name.hash(&mut hasher);
                         format!("{value:?}").hash(&mut hasher);
                     }
@@ -343,21 +396,34 @@ fn plan_entry(
         .clone()
 }
 
-/// What a PlanWall, PlanOpening, PlanRoom or PlanStair makes from its plan.
+/// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing
+/// or PlanRamp
+/// makes from its plan.
 fn make_plan_item(
     world: &mut World,
     assets: &Assets,
     item: InstanceId,
-    layout: Option<&floor_plan::Layout>,
+    layout: Option<std::rc::Rc<floor_plan::Layout>>,
+    doors: &mut doors::Doors,
 ) -> Outcome {
+    let mut door = None;
     let blocks = (|| {
-        let plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
-        let layout = layout?;
+        let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
+        let shared = layout?;
+        let layout = &*shared;
+        // A door made again while it moves is made where it stood.
+        if let Some(shown) = doors.shown(item)
+            && let Some(opening) = plan.openings.iter_mut().find(|o| o.id == item)
+        {
+            opening.opened = shown;
+        }
         let blocks = match world.get(item)?.class() {
             ClassName::PlanWall => floor_plan::wall_blocks(&plan, layout, plan.wall_index(item)?),
             ClassName::PlanOpening => {
                 let opening = plan.openings.iter().find(|o| o.id == item)?;
-                floor_plan::opening_blocks(&plan, layout, opening)
+                let blocks = floor_plan::opening_blocks(&plan, layout, opening);
+                door = Some((std::rc::Rc::new(plan.clone()), shared.clone()));
+                blocks
             }
             ClassName::PlanRoom => {
                 let room = plan.rooms.iter().find(|r| r.id == item)?;
@@ -365,10 +431,16 @@ fn make_plan_item(
             }
             ClassName::PlanRoof => {
                 let roof = plan.roofs.iter().find(|r| r.id == item)?;
-                floor_plan::roof_blocks(&plan, &layout.outlines(&plan), roof)
+                floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, roof), roof)
             }
             ClassName::PlanStair => {
                 floor_plan::stair_blocks(plan.stairs.iter().find(|s| s.id == item)?)
+            }
+            ClassName::PlanRailing => {
+                floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
+            }
+            ClassName::PlanRamp => {
+                floor_plan::ramp_blocks(plan.ramps.iter().find(|r| r.id == item)?)
             }
             _ => return None,
         };
@@ -379,6 +451,7 @@ fn make_plan_item(
         ))
     })();
     let Some((mut blocks, can_collide, sheet)) = blocks else {
+        doors.forget(item);
         return (Vec::new(), Vec::new(), None);
     };
     // Trims drawn with the plan's trim sheet: a model of its own each.
@@ -408,7 +481,34 @@ fn make_plan_item(
             Err(why) => problem = Some(format!("The floor plan's {why}.")),
         }
     }
+    // Stairs walked on by their unseen ramps: their steps don't collide.
+    let ramped = blocks.iter().any(|block| block.name == "Ramp");
+    // What broke in Play is left out; what can break gets its Fracture.
+    let keys = breakable::keys(&blocks);
+    let (blocks, keys) = breakable::left_out(world, item, blocks, keys);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
+    if ramped {
+        for &id in &results {
+            let name = world.get(id).map(|part| part.name().to_owned());
+            if name.is_some_and(|name| floor_plan::under_ramp(&name)) {
+                let _ = world.set_property(id, "CanCollide", Value::Bool(false));
+            }
+        }
+    }
+    if let Some(plan) = floor_plan::plan_of(world, item) {
+        breakable::mark(world, assets, plan, &results, &keys);
+    }
+    match door {
+        Some((plan, layout)) => {
+            let prompt = plan
+                .openings
+                .iter()
+                .find(|o| o.id == item)
+                .and_then(|opening| doors::add_prompt(world, opening, &results));
+            doors.rig(item, plan, layout, results.clone(), prompt);
+        }
+        None => doors.forget(item),
+    }
     (results, models, problem)
 }
 
@@ -622,11 +722,23 @@ fn add_blocks(
                 material,
                 color,
                 transparency,
+                place,
+                variant,
             } => {
                 if wedge {
                     properties.push(("Shape", Value::PartType(PartType::Wedge)));
                 }
+                if let Some(place) = place {
+                    properties.push(("TextureRotation", Value::Number(place.degrees.into())));
+                    properties.push((
+                        "TextureOffset",
+                        Value::Vector2(Vector2::new(place.offset.x, place.offset.y)),
+                    ));
+                }
                 properties.push(("Material", Value::Material(material)));
+                if let Some(variant) = variant {
+                    properties.push(("MaterialVariant", Value::String(variant)));
+                }
                 properties.push(("Color", Value::Color3(color)));
                 if transparency > 0.0 {
                     properties.push(("Transparency", Value::Number(transparency.into())));
