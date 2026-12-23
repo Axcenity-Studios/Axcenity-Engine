@@ -127,6 +127,8 @@ mod floor_plans;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
+mod plan_drawing;
+mod plan_sheet;
 mod sketches;
 mod sky;
 mod solid;
@@ -2983,6 +2985,8 @@ mod open_tests;
 mod opener_tests;
 #[cfg(test)]
 mod palette_tests;
+#[cfg(test)]
+mod plan_drawing_tests;
 #[cfg(test)]
 mod play_tests;
 #[cfg(test)]
