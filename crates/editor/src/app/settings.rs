@@ -85,7 +85,7 @@ pub(super) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [SettingsPage; 16] = [
+    const ALL: &[SettingsPage] = &[
         SettingsPage::Appearance,
         SettingsPage::Typography,
         SettingsPage::Layout,
@@ -220,7 +220,7 @@ impl EditorApp {
                         let palette = theme::palette(ui.ctx());
                         ui.label(widgets::micro(tr("Editor"), palette.text_weak))
                             .tip(tr("Yours: saved on this computer, for every project."));
-                        for page in SettingsPage::ALL {
+                        for &page in SettingsPage::ALL {
                             if page == SettingsPage::Engine && self.rebuilds.source.is_none() {
                                 continue;
                             }

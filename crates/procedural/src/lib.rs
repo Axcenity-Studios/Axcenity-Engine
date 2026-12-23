@@ -165,7 +165,9 @@ impl Generators {
         let terrains = terrain_signature(world);
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
-        let mut plans: HashMap<InstanceId, (u64, std::rc::Rc<floor_plan::Layout>)> = HashMap::new();
+        let mut plans: HashMap<InstanceId, PlanEntry> = HashMap::new();
+        // The ground under the plans, read once.
+        let grounds = floor_plan::Grade::terrains(world);
         let mut problems = self.formulas.update(world);
         for id in generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
@@ -175,7 +177,9 @@ impl Generators {
             let plan = floor_plan::plan_of(world, id).filter(|_| is_plan_item(class));
             match plan {
                 Some(plan) => {
-                    plan_entry(&mut plans, world, plan).0.hash(&mut hasher);
+                    plan_entry(&mut plans, world, &grounds, plan)
+                        .0
+                        .hash(&mut hasher);
                     // What broke of it in Play isn't made again.
                     world
                         .get(id)
@@ -221,8 +225,8 @@ impl Generators {
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
                 _ if plan.is_some() => {
-                    let layout = plan.map(|plan| plan_entry(&mut plans, world, plan).1);
-                    make_plan_item(world, assets, id, layout, &mut self.doors)
+                    let entry = plan.map(|plan| plan_entry(&mut plans, world, &grounds, plan));
+                    make_plan_item(world, assets, id, entry, &mut self.doors)
                 }
                 _ => make_scatter(world, assets, id),
             };
@@ -360,11 +364,19 @@ fn is_plan_item(class: ClassName) -> bool {
 /// The FloorPlan `plan`'s signature (its settings and everything in it,
 /// leaving out what's been made) and graph, worked out the first time
 /// it's asked for in a call to `update`.
+/// A FloorPlan's inputs (hashed), its graph and the ground under it.
+type PlanEntry = (
+    u64,
+    std::rc::Rc<floor_plan::Layout>,
+    Option<std::rc::Rc<floor_plan::Grade>>,
+);
+
 fn plan_entry(
-    plans: &mut HashMap<InstanceId, (u64, std::rc::Rc<floor_plan::Layout>)>,
+    plans: &mut HashMap<InstanceId, PlanEntry>,
     world: &World,
+    grounds: &floor_plan::Terrains,
     plan: InstanceId,
-) -> (u64, std::rc::Rc<floor_plan::Layout>) {
+) -> PlanEntry {
     plans
         .entry(plan)
         .or_insert_with(|| {
@@ -410,10 +422,20 @@ fn plan_entry(
                     }
                 }
             }
-            let layout = floor_plan::Plan::of(world, plan)
+            let plan = floor_plan::Plan::of(world, plan);
+            // The ground under it, which its foundation reaches down to.
+            let grade = plan
+                .as_ref()
+                .and_then(|plan| floor_plan::Grade::sample(plan, grounds));
+            grade.as_ref().map(floor_plan::Grade::key).hash(&mut hasher);
+            let layout = plan
                 .map(|plan| floor_plan::Layout::of(&plan))
                 .unwrap_or_default();
-            (hasher.finish(), std::rc::Rc::new(layout))
+            (
+                hasher.finish(),
+                std::rc::Rc::new(layout),
+                grade.map(std::rc::Rc::new),
+            )
         })
         .clone()
 }
@@ -424,13 +446,14 @@ fn make_plan_item(
     world: &mut World,
     assets: &Assets,
     item: InstanceId,
-    layout: Option<std::rc::Rc<floor_plan::Layout>>,
+    entry: Option<PlanEntry>,
     doors: &mut doors::Doors,
 ) -> Outcome {
     let mut door = None;
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
-        let shared = layout?;
+        let (_, shared, grade) = entry?;
+        plan.grade = grade;
         let layout = &*shared;
         // A door made again while it moves is made where it stood.
         if let Some(shown) = doors.shown(item)

@@ -45,6 +45,6 @@ The request goes out on a thread; the panel shows Thinking with seconds. The mod
 
 ## Limits
 
-- Tested against scripted providers, not live ones in CI: run a real model by hand after changing a wire format.
+- Tests use scripted providers. `a_real_model_places_and_edits_parts_and_undo_takes_them_back` (ignored; `AXCENITY_LIVE_MODEL`, `AXCENITY_LIVE_ADDRESS`, `AXCENITY_LIVE_MODEL2`) drives a real OpenAI-compatible server: place, colour, switch model, make twice as wide, undo all. Run it by hand after changing a wire format. Qwen3 8B in LM Studio (2026-12-23) took 4-18 s a message; before the fixes it named objects bare (`"Crate"`) and set an absolute size for "twice as wide".
 - No streaming: an answer appears whole.
 - Only one chat; it isn't saved with the project.

@@ -550,6 +550,7 @@ impl SketchInput {
             }
             guides.points.extend(points.iter().map(|p| p.position));
         }
+        add_guide_lines(world, plane, &mut guides);
         guides
     }
 
@@ -1458,6 +1459,43 @@ pub fn paint(
     hint(painter, screen, &plane, input);
 }
 
+/// The world's guides as the plane sees them: a guide line lying on it
+/// (within 0.02 unit) is a line to snap along; one crossing it, and a guide
+/// point on it, a mark.
+fn add_guide_lines(world: &World, plane: &Plane, guides: &mut Guides) {
+    use axcenity_core::guides::GuideShape;
+    let up = plane.turn * Vec3::Y;
+    let vec3 = |v: axcenity_core::Vector3| Vec3::new(v.x, v.y, v.z);
+    for (_, guide) in axcenity_core::guides::guides(world) {
+        match guide {
+            GuideShape::Point(at) => {
+                let at = vec3(at);
+                if (at - plane.origin).dot(up).abs() < 0.02 {
+                    guides.marks.push(plane.to_plane(at));
+                }
+            }
+            GuideShape::Line { point, direction } => {
+                let (point, direction) = (vec3(point), vec3(direction));
+                let height = (point - plane.origin).dot(up);
+                let climb = direction.dot(up);
+                if climb.abs() < 1e-4 {
+                    if height.abs() < 0.02 {
+                        let a = plane.to_plane(point);
+                        let way = plane.to_plane(point + direction) - a;
+                        if let Some(way) = way.try_normalize() {
+                            guides.lines.push([a, way]);
+                        }
+                    }
+                } else {
+                    guides
+                        .marks
+                        .push(plane.to_plane(point - direction * (height / climb)));
+                }
+            }
+        }
+    }
+}
+
 /// What the point under the mouse snapped to: a mark (green for an
 /// endpoint, cyan for a middle, magenta on an edge, a line in the axis's
 /// colour along X or Z) and its name, and any size being typed.
@@ -1472,6 +1510,7 @@ fn hint(painter: &egui::Painter, screen: &Screen, plane: &Plane, input: &SketchI
             Hint::OnEdge => EDGE_COLOR,
             Hint::AlongX => AXIS_X,
             Hint::AlongZ => AXIS_Z,
+            Hint::OnGuide | Hint::Crossing => super::guide_tool::GUIDE_COLOR,
         };
         if let Some(from) = snap.from
             && let Some(segment) = screen.line(plane.to_world(from), plane.to_world(snap.at))
@@ -1484,7 +1523,7 @@ fn hint(painter: &egui::Painter, screen: &Screen, plane: &Plane, input: &SketchI
         painter.text(
             at + egui::vec2(10.0, 8.0),
             egui::Align2::LEFT_TOP,
-            snap.hint.label(),
+            axcenity_locale::tr(snap.hint.label()),
             font,
             color,
         );

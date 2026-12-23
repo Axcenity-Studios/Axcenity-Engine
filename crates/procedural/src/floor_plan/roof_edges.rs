@@ -26,6 +26,14 @@ const GUTTER: (f32, f32) = (0.6, 0.3);
 const OFF_WALL: f32 = 0.2;
 /// Units past the corner of the walls that a downspout comes down.
 const SPOUT_IN: f32 = 0.5;
+/// Units above the ground a downspout's outlet runs (its middle), and how
+/// far out from the wall its square elbow kicks it.
+const OUTLET: f32 = 0.25;
+const KICK: f32 = 0.9;
+/// Units: a splash block's width, length (out from the wall) and
+/// thickness, and how far it sinks into the ground.
+const SPLASH: (f32, f32, f32) = (1.0, 2.0, 0.15);
+const SPLASH_SUNK: f32 = 0.1;
 /// Units under the fascia's top that a soffit's top is, at least: in the
 /// fascia's groove, over its drip (`Moulding::Fascia` is 0.8 deep).
 const SOFFIT_DROP: f32 = 0.68;
@@ -147,12 +155,15 @@ impl Eaves<'_> {
             let inside = self.overhang + FASCIA + SPOUT_IN;
             for (at, out_dir) in spout_spots(&on_fascia, closed, inside) {
                 // Under the gutter's middle, out of its bottom, bent back
-                // to the wall, down it and kicked out at the foot.
+                // to the wall, down it to just over the ground there (the
+                // terrain under the house, else the plan's ground) and
+                // kicked out from the wall by a square elbow.
                 let middle = at + out_dir * (GUTTER.0 / 2.0);
                 let wall = at - out_dir * (FASCIA + self.overhang - OFF_WALL);
                 let bottom = rim - GUTTER.1;
                 let back = middle.distance(wall);
-                let foot = plan.ground + 0.3;
+                let outlet = wall + out_dir * KICK;
+                let foot = plan.ground_at(wall).max(plan.ground_at(outlet)) + OUTLET;
                 if bottom - 0.3 - back < foot + 1.0 {
                     continue;
                 }
@@ -160,8 +171,8 @@ impl Eaves<'_> {
                     lift(middle, bottom + 0.05),
                     lift(middle, bottom - 0.3),
                     lift(wall, bottom - 0.3 - back),
-                    lift(wall, foot + 0.4),
-                    lift(wall + out_dir * 0.5, foot),
+                    lift(wall, foot),
+                    lift(outlet, foot),
                 ];
                 out.extend(sweeps::swept(
                     "Downspout",
@@ -170,6 +181,9 @@ impl Eaves<'_> {
                     &sweeps::open(),
                     &metal,
                 ));
+                if roof.splash_blocks {
+                    out.extend(splash_block(plan, wall - out_dir * OFF_WALL, out_dir));
+                }
             }
         }
     }
@@ -274,6 +288,34 @@ fn offset(points: &[Vec2], closed: bool, by: f32) -> Vec<Vec2> {
             }
         })
         .collect()
+}
+
+/// A concrete splash block under a downspout's outlet, on the ground from
+/// `face` (the wall's face under the downspout) out along `out`, tilted
+/// with the ground under its ends and sunk into it a little.
+fn splash_block(plan: &Plan, face: Vec2, out: Vec2) -> Option<Block> {
+    let (width, length, thick) = SPLASH;
+    let near = face + out * 0.1;
+    let far = near + out * length;
+    let (low, high) = (plan.ground_at(near), plan.ground_at(far));
+    // Its top's ends just over the ground under them.
+    let rise = Vec3::new(out.x * length, high - low, out.y * length);
+    let x = rise.normalize_or_zero();
+    let z = Vec3::new(-out.y, 0.0, out.x);
+    let y = z.cross(x).normalize_or_zero();
+    if x == Vec3::ZERO || y == Vec3::ZERO {
+        return None;
+    }
+    let top = (low + high) / 2.0 + thick - SPLASH_SUNK;
+    let middle = (near + far) / 2.0;
+    let rotation = Quat::from_mat3(&glam::Mat3::from_cols(x, y, z));
+    Some(Block {
+        name: "SplashBlock",
+        center: Vec3::new(middle.x, top, middle.y) - y * (thick / 2.0),
+        rotation,
+        size: Vec3::new(rise.length(), thick, width),
+        look: part(Material::Concrete, Color3::new(0.62, 0.62, 0.6), 0.0),
+    })
 }
 
 /// Where a run of gutter (on the fascia's face, `points`) has its

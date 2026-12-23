@@ -35,6 +35,7 @@ mod cladding;
 mod finish;
 mod foundation;
 mod gable_accents;
+mod grade;
 mod openings;
 mod railings;
 mod ramps;
@@ -50,6 +51,7 @@ mod trims;
 pub use brackets::Brackets;
 pub use finish::{PaintedFace, finish_blocks, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
+pub use grade::{Grade, Terrains};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
@@ -403,6 +405,9 @@ pub struct Plan {
     /// How high the ground under the whole house is, on this plan: 0, or
     /// below it for a level above (where downspouts reach down to).
     pub ground: f32,
+    /// The terrain under it, if any ([`Grade`]): `None` from
+    /// [`Plan::of`], which `Generators::update` fills in.
+    pub grade: Option<std::rc::Rc<Grade>>,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -508,6 +513,7 @@ impl Plan {
             },
             foundation: flag(instance, "Foundation", false).then(|| foundation::Foundation {
                 depth: number(instance, "FoundationDepth", 4.0).clamp(0.1, 1000.0),
+                below_ground: number(instance, "FoundationBelowGround", 2.0).clamp(0.0, 1000.0),
                 material: material(instance, "FoundationMaterial", Material::Concrete),
                 color: color(instance, "FoundationColor", Color3::new(0.6, 0.6, 0.58)),
             }),
@@ -625,6 +631,10 @@ impl Plan {
                     base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
                     fascia: !matches!(item.property("Fascia"), Some(Value::Bool(false))),
                     gutters: !matches!(item.property("Gutters"), Some(Value::Bool(false))),
+                    splash_blocks: !matches!(
+                        item.property("SplashBlocks"),
+                        Some(Value::Bool(false))
+                    ),
                     under_eaves: UnderEaves::of(item.property("Eaves")),
                     ridge_caps: flag(item, "RidgeCaps", true),
                     flashing: flag(item, "ValleyFlashing", true),
@@ -754,6 +764,7 @@ impl Plan {
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             ground: 0.0,
+            grade: None,
         };
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
@@ -902,6 +913,15 @@ impl Plan {
                 ..block
             })
             .collect()
+    }
+
+    /// The ground's height under `at` (on the plan): the terrain's there
+    /// ([`Plan::grade`]), else the plan's own ground.
+    pub fn ground_at(&self, at: Vec2) -> f32 {
+        self.grade
+            .as_ref()
+            .and_then(|grade| grade.at(at))
+            .unwrap_or(self.ground)
     }
 
     /// A point on the plan (`up` above its ground), in the world.
