@@ -9,13 +9,13 @@
 //! gets one (and a SurfacePaint) at its first dab. The paint itself is
 //! `core::surface_paint` (`docs/rendering/surface-paint.md`).
 
-use axcenity_core::surface_paint::{
-    Bounds, DEFAULT_DETAIL, Dab, Face, MAX_PAINT_LAYERS, PaintMask,
-};
+use axcenity_core::spline;
+use axcenity_core::surface_paint::{Dab, MAX_PAINT_LAYERS, PaintMask};
 use axcenity_core::{ClassName, InstanceId, Material, Value, World};
 use axcenity_locale::{tr, tr_args};
-use axcenity_render::glam::{Quat, Vec2, Vec3};
-use axcenity_scene::{CameraView, Ray, pick_surface, rotation_from_orientation};
+use axcenity_procedural::paint_frame;
+use axcenity_render::glam::{Vec2, Vec3};
+use axcenity_scene::{CameraView, Ray, pick_surface};
 use eframe::egui;
 
 use crate::theme::{self, icons};
@@ -130,11 +130,11 @@ impl Default for SurfaceBrush {
     }
 }
 
-/// Whether the brush can paint `id`: a part (not a terrain) you can see.
+/// Whether the brush can paint `id`: a part (not a terrain) you can see,
+/// or a floor plan wall (all the pieces it's made of share its paint).
 pub fn paintable(world: &World, id: InstanceId) -> bool {
     world.get(id).is_some_and(|instance| {
-        instance.class().is_base_part()
-            && instance.class() != ClassName::Terrain
+        paint_frame::paints(instance.class())
             && instance
                 .property("Transparency")
                 .and_then(Value::as_number)
@@ -169,11 +169,7 @@ pub fn parts(world: &World, selection: &[InstanceId]) -> Vec<InstanceId> {
 
 /// The first SurfacePaint in `part`.
 pub fn paint_of(world: &World, part: InstanceId) -> Option<InstanceId> {
-    world.get(part)?.children().iter().copied().find(|&child| {
-        world
-            .get(child)
-            .is_some_and(|instance| instance.class() == ClassName::SurfacePaint)
-    })
+    paint_frame::surface_paint_in(world, part)
 }
 
 /// The PaintLayers in the SurfacePaint `paint`, in order (layer 1 first).
@@ -246,57 +242,6 @@ pub fn layer_for(world: &mut World, part: InstanceId, look: &Look) -> Option<(In
     Some((paint, layers.len() + 1))
 }
 
-/// A part's frame (its turn and middle) and its box in that frame.
-struct Frame {
-    rotation: Quat,
-    position: Vec3,
-    bounds: Bounds,
-    /// A model is painted without its box (its surfaces aren't only on it).
-    model: bool,
-}
-
-impl Frame {
-    fn of(world: &World, part: InstanceId) -> Option<Frame> {
-        let instance = world.get(part)?;
-        let vector = |name| instance.property(name).and_then(Value::as_vector3);
-        let position = vector("Position")?;
-        let orientation = vector("Orientation").unwrap_or_default();
-        let size = vector("Size").unwrap_or_default();
-        let half = [size.x / 2.0, size.y / 2.0, size.z / 2.0];
-        Some(Frame {
-            rotation: rotation_from_orientation(orientation),
-            position: Vec3::new(position.x, position.y, position.z),
-            bounds: Bounds {
-                min: half.map(|h| -h),
-                max: half,
-            },
-            model: instance.class().has_model(),
-        })
-    }
-
-    fn point(&self, at: Vec3) -> Vec3 {
-        self.rotation.inverse() * (at - self.position)
-    }
-
-    fn direction(&self, normal: Vec3) -> Vec3 {
-        self.rotation.inverse() * normal
-    }
-}
-
-/// The mask in the SurfacePaint `paint`.
-fn mask_of(world: &World, paint: InstanceId) -> PaintMask {
-    let instance = world.get(paint);
-    let detail = instance
-        .and_then(|paint| paint.property("Detail"))
-        .and_then(Value::as_number)
-        .map_or(DEFAULT_DETAIL, |detail| detail as f32);
-    instance
-        .and_then(|paint| paint.property("Data"))
-        .and_then(Value::as_str)
-        .and_then(|data| PaintMask::decode(data, detail))
-        .unwrap_or_else(|| PaintMask::new(detail))
-}
-
 fn save(world: &mut World, paint: InstanceId, mask: &PaintMask) {
     let _ = world.set_property(paint, "Data", Value::String(mask.encode()));
 }
@@ -317,20 +262,23 @@ pub fn dab(
         // The own look: only a part with paint has anything to take off.
         _ => paint_of(world, part).map(|paint| (paint, 0)),
     };
-    let (Some((paint, layer)), Some(frame)) = (target, Frame::of(world, part)) else {
+    let (Some((paint, layer)), Some(frame)) = (target, paint_frame::frame_of(world, part)) else {
         return false;
     };
-    let mut mask = mask_of(world, paint);
+    let mut mask = paint_frame::mask_of(world, paint);
     let dab = Dab {
-        center: frame.point(point).to_array(),
-        normal: frame.direction(normal).normalize_or(Vec3::Y).to_array(),
+        center: frame.to_local(point).to_array(),
+        normal: frame
+            .direction_to_local(normal)
+            .normalize_or(Vec3::Y)
+            .to_array(),
         radius: brush.radius,
         strength: brush.strength * DAB_SHARE,
         hardness: 1.0 - brush.softness,
         layer,
         erase: false,
     };
-    let bounds = (!frame.model).then_some(frame.bounds);
+    let bounds = (!frame.model).then(|| frame.bounds());
     if !mask.dab(&dab, bounds.as_ref()) {
         return false;
     }
@@ -347,19 +295,19 @@ pub fn fill(world: &mut World, parts: &[InstanceId], layer: &BrushLayer) -> bool
             BrushLayer::Look(look) => layer_for(world, part, look),
             BrushLayer::OwnLook => paint_of(world, part).map(|paint| (paint, 0)),
         };
-        let (Some((paint, index)), Some(frame)) = (target, Frame::of(world, part)) else {
+        let (Some((paint, index)), Some(frame)) = (target, paint_frame::frame_of(world, part))
+        else {
             continue;
         };
-        let mut mask = mask_of(world, paint);
-        let mut here = false;
-        if index == 0 {
-            here = mask.clear(0);
-        } else {
-            for face in Face::ALL {
-                let (min, max) = frame.bounds.rect(face);
-                here |= mask.fill(face, min, max, index, 1.0, false);
-            }
+        let mut mask = paint_frame::mask_of(world, paint);
+        if frame.model {
+            mask.slice_for_model();
         }
+        let here = if index == 0 {
+            mask.clear(0)
+        } else {
+            mask.fill_all(&frame.bounds(), index, 1.0, false)
+        };
         if here {
             save(world, paint, &mask);
             changed = true;
@@ -386,7 +334,7 @@ pub fn clear(world: &mut World, parts: &[InstanceId], layer: &BrushLayer) -> boo
         let Some(index) = index else {
             continue;
         };
-        let mut mask = mask_of(world, paint);
+        let mut mask = paint_frame::mask_of(world, paint);
         if mask.clear(index) {
             save(world, paint, &mask);
             changed = true;
@@ -412,9 +360,17 @@ pub fn spot(
     ray: Ray,
     parts: &[InstanceId],
 ) -> Option<Spot> {
-    let hit = pick_surface(world, assets, ray, |id, _| parts.contains(&id))?;
-    parts.contains(&hit.part).then(|| Spot {
-        part: hit.part,
+    // A floor plan wall is drawn as the pieces it's made of.
+    let owner = |id: InstanceId| {
+        if parts.contains(&id) {
+            return Some(id);
+        }
+        let parent = world.get(id)?.parent()?;
+        (parts.contains(&parent) && spline::is_generated(world, id)).then_some(parent)
+    };
+    let hit = pick_surface(world, assets, ray, |id, _| owner(id).is_some())?;
+    owner(hit.part).map(|part| Spot {
+        part,
         point: ray.at(hit.distance),
         normal: hit.normal,
     })

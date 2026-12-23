@@ -28,6 +28,7 @@ mod breakable_tests;
 pub mod building;
 #[cfg(test)]
 mod building_tests;
+pub mod debris;
 pub mod decal_scatter;
 mod doors;
 mod flatten;
@@ -62,9 +63,11 @@ mod footprint;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
+pub mod paint_frame;
 pub mod paths;
 #[cfg(test)]
 mod paths_tests;
+pub mod quantities;
 mod rng;
 pub mod route;
 mod scatter;
@@ -193,7 +196,11 @@ impl Generators {
                 self.meshes_made.hash(&mut hasher);
             }
             let signature = hasher.finish();
-            let children = world.get(id).map(|i| i.children().to_vec());
+            // Its paint (a SurfacePaint) is the user's: kept, never compared.
+            let children = world
+                .get(id)
+                .is_some()
+                .then(|| axcenity_core::spline::made_children(world, id));
             if let Some(made) = self.made.get(&id)
                 && made.signature == signature
                 && children.as_ref() == Some(&made.results)
@@ -553,9 +560,9 @@ fn make_plan_item(
     blocks.retain(|block| !matches!(block.look, Look::Swept(_)));
     // Stairs walked on by their unseen ramps: their steps don't collide.
     let ramped = blocks.iter().any(|block| block.name == "Ramp");
-    // What broke in Play is left out; what can break gets its Fracture.
+    // What can break gets its Fracture; what broke in Play is left out
+    // after its pieces are cut, so a player who joins later can load them.
     let keys = breakable::keys(&blocks);
-    let (blocks, keys) = breakable::left_out(world, item, blocks, keys);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
     // Their material files, on the MeshParts drawing them.
     for &id in &results {
@@ -580,6 +587,7 @@ fn make_plan_item(
     if let Some(plan) = floor_plan::plan_of(world, item) {
         breakable::mark(world, assets, plan, &results, &keys);
     }
+    let results = breakable::left_out(world, item, results, &keys);
     match door {
         Some((plan, layout)) => {
             let prompt = plan

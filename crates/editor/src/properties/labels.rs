@@ -1,5 +1,6 @@
-//! Plain words for the building tools' settings: which sections a floor
-//! plan's or a sketch's objects show in Properties, the name each setting
+//! Plain words for some classes' settings (the building tools', a
+//! Rope's, a Cloth's): which sections a floor plan's, a sketch's, a rope's
+//! or a cloth's objects show in Properties, the name each setting
 //! goes by there, and which are rare enough to wait under Advanced.
 //!
 //! The code name (`StepHeight`) is what scripts use, so it stays in the
@@ -92,6 +93,80 @@ pub const LAYOUTS: &[Layout] = &[
             ("CladdingMaterialVariant", tr_key("Cladding material file")),
             ("FloorThickness", tr_key("Floor and ceiling thickness")),
             ("CanCollide", tr_key("Can collide")),
+        ],
+    },
+    // A simulated rope (AP6) and its own model along it (custom mesh ropes).
+    Layout {
+        class: ClassName::Rope,
+        sections: &[
+            (
+                tr_key("Rope"),
+                &[
+                    ("Attachment0", tr_key("Tied to")),
+                    ("Attachment1", tr_key("Other end tied to")),
+                    ("Length", tr_key("Length")),
+                    ("Thickness", tr_key("Thickness")),
+                    ("Enabled", tr_key("Enabled")),
+                ],
+            ),
+            (
+                LOOK,
+                &[
+                    COLOR,
+                    MATERIAL,
+                    ("LinkMesh", tr_key("Model along it")),
+                    ("LinkStyle", tr_key("Model laid as")),
+                    ("LinkLength", tr_key("Model spacing")),
+                    ("LinkTwist", tr_key("Turn per link")),
+                ],
+            ),
+            (
+                tr_key("Physics"),
+                &[
+                    ("Mass", tr_key("Mass")),
+                    ("Stiffness", tr_key("Stretch stiffness")),
+                    ("BendStiffness", tr_key("Bend stiffness")),
+                    ("Damping", tr_key("Swing damping")),
+                    ("WindAffected", tr_key("Blown by wind")),
+                    ("CanCollide", tr_key("Can collide")),
+                ],
+            ),
+        ],
+        advanced: &[("Segments", tr_key("Simulated pieces"))],
+    },
+    // A simulated cloth (AP6): flags, banners, curtains, capes.
+    Layout {
+        class: ClassName::Cloth,
+        sections: &[
+            (
+                tr_key("Cloth"),
+                &[
+                    ("Attachment0", tr_key("Top edge from")),
+                    ("Attachment1", tr_key("Top edge to")),
+                    ("Height", tr_key("Hangs down")),
+                    ("Pinned", tr_key("Held")),
+                    ("Enabled", tr_key("Enabled")),
+                ],
+            ),
+            (
+                LOOK,
+                &[COLOR, MATERIAL, ("Transparency", tr_key("Transparency"))],
+            ),
+            (
+                tr_key("Physics"),
+                &[
+                    ("Mass", tr_key("Mass")),
+                    ("Stiffness", tr_key("Stretch stiffness")),
+                    ("BendStiffness", tr_key("Bend stiffness")),
+                    ("Damping", tr_key("Swing damping")),
+                    ("WindAffected", tr_key("Blown by wind")),
+                    ("CanCollide", tr_key("Can collide")),
+                ],
+            ),
+        ],
+        advanced: &[
+            ("Resolution", tr_key("Points across")),
+            ("Thickness", tr_key("Thickness")),
         ],
     },
     Layout {
@@ -506,6 +581,50 @@ pub const LAYOUTS: &[Layout] = &[
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),
             ("CastShadow", tr_key("Casts a shadow")),
+        ],
+    },
+    // A placeable Camera: simple (a field of view) or a real camera's lens
+    // (engineering toolkit M5, `core::optics`).
+    Layout {
+        class: ClassName::Camera,
+        sections: &[
+            (
+                tr_key("Lens"),
+                &[
+                    ("LensMode", tr_key("Lens mode")),
+                    ("FieldOfView", tr_key("Field of view")),
+                    ("FocalLength", tr_key("Focal length")),
+                    ("SensorSize", tr_key("Sensor size")),
+                    ("FStop", tr_key("F-stop")),
+                    ("FocusDistance", tr_key("Focus distance")),
+                ],
+            ),
+            (
+                tr_key("Exposure"),
+                &[
+                    ("ExposureMode", tr_key("Exposure mode")),
+                    ("ShutterSpeed", tr_key("Shutter speed")),
+                    ("ISO", tr_key("ISO")),
+                    ("ShutterAngle", tr_key("Shutter angle")),
+                ],
+            ),
+            (
+                tr_key("Camera rig"),
+                &[
+                    ("FollowTarget", tr_key("Follow")),
+                    ("FollowOffset", tr_key("Follow offset")),
+                    ("FollowDamping", tr_key("Follow smoothing")),
+                    ("LookAtTarget", tr_key("Look at")),
+                    ("Shake", tr_key("Shake")),
+                    ("ShakeAmount", tr_key("Shake amount")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("SensorWidth", tr_key("Sensor width")),
+            ("SensorHeight", tr_key("Sensor height")),
+            ("ShakeSeed", tr_key("Shake seed")),
         ],
     },
 ];

@@ -13,6 +13,7 @@ use axcenity_procedural::floor_plan::{
     Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, STYLES, StairShape, Style,
     inner_point, smallest_round,
 };
+use axcenity_procedural::paint_frame;
 use axcenity_render::glam::Vec2;
 
 /// Units a new floor plan's floors stand above the ground it's put on: a
@@ -836,7 +837,10 @@ impl EditorApp {
                 let _ = self.world.set_name(level, name);
                 let _ = self.world.set_parent(level, Some(model));
             } else {
-                for part in instance.children().to_vec() {
+                // Only what the item made: its own paint is carried onto
+                // each baked piece, in the piece's own frame.
+                for part in axcenity_core::spline::made_children(&self.world, item) {
+                    paint_frame::carry(&mut self.world, item, part);
                     let _ = self.world.set_parent(part, Some(model));
                 }
             }
@@ -1063,7 +1067,7 @@ impl EditorApp {
                     rooms.iter().all(on)
                 };
                 for (key, label, tip, on) in [
-                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own colour.", all(|r| r.paint.is_some())),
+                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own colour. Paint Surfaces brushes other materials over it.", all(|r| r.paint.is_some())),
                     ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
                     ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
                     ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),

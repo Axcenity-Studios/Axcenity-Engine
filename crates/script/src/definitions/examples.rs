@@ -997,6 +997,23 @@ tower.Floors = 6
 tower.Seed = math.random(1, 1000)"#,
     ),
     (
+        "VariantSet.Activate",
+        r#"local facade = game:GetService("DataLayerService").Facade
+facade:Activate("Option B")
+print(facade:GetActive().Name) -- Option B
+facade:Activate(nil) -- back to how the house was built"#,
+    ),
+    (
+        "FloorPlan.GetQuantities",
+        r#"local takeoff = world.House:GetQuantities("m")
+for _, room in takeoff.rooms do
+    print(room.name, room.floorArea, "m²")
+end
+for _, line in takeoff.schedule do
+    print(line.count, "×", line.type, line.width, "by", line.height)
+end"#,
+    ),
+    (
         "FloorPlan.FindRoom",
         r#"local house = world.House
 local character = game.Players.LocalPlayer.Character

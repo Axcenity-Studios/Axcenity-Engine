@@ -46,7 +46,7 @@ mod structure;
 mod styles;
 mod sweeps;
 mod trims;
-pub use finish::finish_blocks;
+pub use finish::{PaintedFace, finish_blocks, room_paint};
 pub use grade::{Grade, Terrains};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
