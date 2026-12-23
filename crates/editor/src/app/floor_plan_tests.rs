@@ -563,3 +563,52 @@ fn a_room_gets_a_roof_of_its_own_in_one_step() {
         Some(&Value::Instance(None))
     );
 }
+
+#[test]
+fn flights_drawn_on_from_each_other_get_a_landing_and_their_points_and_height_move_in_one_step() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    for (start, end) in [((0.0, 0.0), (0.0, 8.0)), ((0.0, 8.0), (8.0, 8.0))] {
+        app.plan_action(PlanAction::AddStair {
+            plan,
+            start: Vec2::new(start.0, start.1),
+            end: Vec2::new(end.0, end.1),
+        });
+        app.history.seal();
+    }
+    let flights = children_of(&app, plan, ClassName::PlanStair);
+    let landings = |app: &EditorApp| {
+        app.world
+            .get(flights[0])
+            .unwrap()
+            .children()
+            .iter()
+            .filter(|&&id| app.world.get(id).unwrap().name() == "Landing")
+            .count()
+    };
+    assert!(landings(&app) > 0);
+    // Where they meet moves for both, one step.
+    for x in [1.0, 2.0] {
+        app.plan_action(PlanAction::SetStairPoints(vec![
+            ((flights[0], false), Vec2::new(x, 8.0)),
+            ((flights[1], true), Vec2::new(x, 8.0)),
+        ]));
+    }
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Stairs Point"));
+    let at = Some(Value::Vector2(axcenity_core::Vector2::new(2.0, 8.0)));
+    assert_eq!(end(&app, flights[0], "End"), at);
+    assert_eq!(end(&app, flights[1], "Start"), at);
+    assert!(landings(&app) > 0);
+    // The first flight's top, dragged down: its own Rise.
+    app.plan_action(PlanAction::SetStairRise {
+        stair: flights[0],
+        rise: 4.0,
+    });
+    app.history.seal();
+    assert_eq!(end(&app, flights[0], "Rise"), Some(Value::Number(4.0)));
+    let read = Plan::of(&app.world, plan).unwrap();
+    assert!((read.stairs[1].flight.base - 4.0).abs() < 1e-3);
+    app.undo();
+    assert_eq!(end(&app, flights[0], "Rise"), Some(Value::Number(0.0)));
+}

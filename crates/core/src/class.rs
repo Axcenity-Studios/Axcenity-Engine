@@ -3502,7 +3502,9 @@ impl ClassName {
                 ("Turn", enum_item("PlanStairTurn", "Left")),
                 ("Width", Value::Number(4.0)),
                 // How high they climb; 0 is up to the floor above (the
-                // plan's WallHeight and FloorThickness).
+                // plan's WallHeight and FloorThickness). Straight stairs
+                // starting where others end carry on from them, a landing
+                // between; those at 0 share what's left of the climb.
                 ("Rise", Value::Number(0.0)),
                 // The tallest a step may be; they're all the same.
                 ("StepHeight", Value::Number(0.75)),

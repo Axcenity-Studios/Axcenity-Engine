@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plans: stairs through points, with landings"
+details = "Draw a staircase through points: after the first flight, each click with the Stairs tool adds another flight from the last one's top, with a landing between that fills the corner at a turn. The whole run climbs to the floor above in even steps. With Select, drag any point of the stairs to change their grade, or drag a selected flight's top square up or down to set how high it climbs; the other flights share the rest. A label shows each flight's climb, steps and angle, and a flight with nothing left to climb becomes a level walkway."
+features = ["editor.floor-plans"]
+prs = []

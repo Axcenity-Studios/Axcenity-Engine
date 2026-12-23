@@ -10,6 +10,17 @@
 //! or Right as seen walking up them). A spiral winds once round a post at
 //! `Start`, its treads reaching out to `End`.
 //!
+//! **Runs of flights.** Straight stairs whose foot is where another's top
+//! is ([`JOIN`]) carry on from it: they're one staircase through those
+//! points, with a landing at each point between two flights
+//! ([`join_flights`]). The run climbs to the floor above, shared among
+//! its flights by their length so every riser is the same height, except
+//! that a flight with its own `Rise` climbs just that (and the rest share
+//! what's left). Its landings are as deep as the stairs are wide, so a
+//! flight's steps stop half that short of the point at each end it
+//! shares, and a landing at a turn fills the corner. A flight given
+//! nothing to climb is a level walkway.
+//!
 //! A level above is a FloorPlan inside this one: its floors leave a
 //! stairwell over each of these stairs ([`Stair::well`]), and so do this
 //! plan's ceilings. Floors and ceilings with a hole in them are cut into
@@ -23,6 +34,10 @@ const TREAD: f32 = 0.3;
 const POST: f32 = 0.6;
 /// The narrowest a spiral may be, in units from its post's middle.
 const SMALLEST_SPIRAL: f32 = 1.5;
+/// Units under the floor above that a run of flights needs a stairwell
+/// over: its flights and landings lower than this below it go under the
+/// floor above, with no hole over them.
+pub const HEADROOM: f32 = 7.0;
 
 /// The shape of a PlanStair.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,10 +93,40 @@ pub struct Stair {
     /// Units it climbs.
     pub rise: f32,
     pub step_height: f32,
+    /// `rise` is its own `Rise`, not the floor above.
+    pub own_rise: bool,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
     pub color: Color3,
+    /// Where straight stairs stand in their run of flights (see
+    /// [`join_flights`]); alone, a run of one.
+    pub flight: Flight,
+}
+
+/// Where a straight flight stands in its run of flights.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Flight {
+    /// Units up its foot is: the top of the flight before it.
+    pub base: f32,
+    /// How many risers it has, each `riser` tall. The last one reaches
+    /// the landing or the floor at its top; 0 is a level walkway.
+    pub risers: u32,
+    pub riser: f32,
+    /// Units of its line the landings at its foot and top take.
+    pub trim: (f32, f32),
+    /// The landing at its top where the next flight leaves, on the plan
+    /// (anticlockwise).
+    pub landing: Option<Vec<Vec2>>,
+    /// The top of its whole run.
+    pub goal: f32,
+}
+
+impl Flight {
+    /// The top of its last riser.
+    pub fn top(&self) -> f32 {
+        self.base + self.risers as f32 * self.riser
+    }
 }
 
 impl Stair {
@@ -108,6 +153,51 @@ impl Stair {
         let treads = self.risers() - 2;
         let first = treads / 2;
         (first, treads - first)
+    }
+
+    /// The rectangle its steps stand on, on the plan (anticlockwise):
+    /// its line less the landings at its ends.
+    fn run_outline(&self) -> Option<Vec<Vec2>> {
+        let (d, _) = self.first_flight()?;
+        let (from, to) = (
+            self.start + d * self.flight.trim.0,
+            self.end - d * self.flight.trim.1,
+        );
+        if (to - from).dot(d) < 0.01 {
+            return None;
+        }
+        let side = d.perp() * self.width / 2.0;
+        let mut corners = vec![from - side, to - side, to + side, from + side];
+        if area(&corners) < 0.0 {
+            corners.reverse();
+        }
+        Some(corners)
+    }
+
+    /// What it covers on the plan, as convex outlines (anticlockwise):
+    /// for straight stairs their steps and the landing at their top.
+    pub fn outlines(&self) -> Vec<Vec<Vec2>> {
+        if self.shape != StairShape::Straight {
+            return self.well().map(|well| well.to_vec()).into_iter().collect();
+        }
+        self.run_outline()
+            .into_iter()
+            .chain(self.flight.landing.clone())
+            .collect()
+    }
+
+    /// The holes it needs in the floor above, on its plan (convex,
+    /// anticlockwise): what it covers within [`HEADROOM`] of the top of
+    /// its run, everything for anything but straight stairs.
+    pub fn wells(&self) -> Vec<Vec<Vec2>> {
+        if self.shape != StairShape::Straight {
+            return self.outlines();
+        }
+        let near_top = |top: f32| top > self.flight.goal - HEADROOM;
+        let f = &self.flight;
+        let run = self.run_outline().filter(|_| near_top(f.top()));
+        let landing = f.landing.clone().filter(|_| near_top(f.top()));
+        run.into_iter().chain(landing).collect()
     }
 
     /// The hole it needs in the floor above, on its plan, corners
@@ -196,7 +286,7 @@ pub fn well(
 }
 
 /// Solid steps for a flight from `from` going `d` for `length`, `width`
-/// wide: `treads` of them, the first one's top `first + 1` risers up.
+/// wide: `treads` of them, the first one's top a riser above `lift`.
 #[allow(clippy::too_many_arguments)]
 fn flight(
     out: &mut Vec<Block>,
@@ -204,7 +294,7 @@ fn flight(
     d: Vec2,
     length: f32,
     width: f32,
-    (treads, first): (u32, u32),
+    (treads, lift): (u32, f32),
     riser: f32,
     look: &Look,
 ) {
@@ -218,7 +308,7 @@ fn flight(
     };
     let going = length / treads as f32;
     for k in 0..treads {
-        let top = (first + k + 1) as f32 * riser;
+        let top = lift + (k + 1) as f32 * riser;
         out.extend(frame.block(
             "Step",
             (going * k as f32, going * (k + 1) as f32),
@@ -241,16 +331,46 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
     let mut out = Vec::new();
     match stair.shape {
         StairShape::Straight => {
-            flight(
-                &mut out,
-                stair.start,
-                d,
-                length,
-                w,
-                (risers - 1, 0),
-                riser,
-                &look,
-            );
+            let f = &stair.flight;
+            let from = stair.start + d * f.trim.0;
+            let run = length - f.trim.0 - f.trim.1;
+            if f.risers >= 2 {
+                flight(
+                    &mut out,
+                    from,
+                    d,
+                    run,
+                    w,
+                    (f.risers - 1, f.base),
+                    f.riser,
+                    &look,
+                );
+            } else if f.base > 0.0 {
+                // Nothing to climb but its last riser, if that: a level
+                // walkway at its foot's height.
+                let frame = Frame {
+                    origin: from,
+                    x: d,
+                    z: d.perp(),
+                };
+                out.extend(frame.block(
+                    "Landing",
+                    (0.0, run),
+                    (0.0, f.base),
+                    (-w / 2.0, w / 2.0),
+                    &look,
+                ));
+            }
+            if let Some(landing) = &f.landing {
+                out.extend(slab_blocks(
+                    "Landing",
+                    landing,
+                    0.0,
+                    f.top(),
+                    is_rectangle(landing),
+                    &look,
+                ));
+            }
         }
         StairShape::L | StairShape::U => {
             let (first, second) = stair.split();
@@ -261,7 +381,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 d,
                 length,
                 w,
-                (first, 0),
+                (first, 0.0),
                 riser,
                 &look,
             );
@@ -287,7 +407,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 way,
                 length,
                 w,
-                (second, first + 1),
+                (second, (first + 1) as f32 * riser),
                 riser,
                 &look,
             );
@@ -336,6 +456,197 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
     out
 }
 
+/// Works out each straight flight's place in its run of flights (see the
+/// module's notes): which flights carry on from which, how high each
+/// climbs and the landings between them. `floor_above` is what a run
+/// climbs to unless its flights say otherwise.
+pub(super) fn join_flights(stairs: &mut [Stair], floor_above: f32) {
+    let n = stairs.len();
+    let straight: Vec<bool> = stairs
+        .iter()
+        .map(|s| s.shape == StairShape::Straight && s.first_flight().is_some())
+        .collect();
+    // The flight that carries on from each one's top, the first in tree
+    // order, and the one before each.
+    let mut next = vec![None; n];
+    let mut before = vec![None; n];
+    for i in (0..n).filter(|&i| straight[i]) {
+        next[i] = (0..n).find(|&j| {
+            j != i
+                && straight[j]
+                && before[j].is_none()
+                && stairs[i].end.distance(stairs[j].start) <= JOIN
+        });
+        if let Some(j) = next[i] {
+            before[j] = Some(i);
+        }
+    }
+    let mut done = vec![false; n];
+    // Runs from their first flight, then any loop of flights from its
+    // first in tree order.
+    let firsts: Vec<usize> = (0..n)
+        .filter(|&i| straight[i] && before[i].is_none())
+        .chain((0..n).filter(|&i| straight[i]))
+        .collect();
+    for first in firsts {
+        if done[first] {
+            continue;
+        }
+        let mut run = vec![first];
+        done[first] = true;
+        while let Some(j) = next[*run.last().unwrap()].filter(|&j| !done[j]) {
+            done[j] = true;
+            run.push(j);
+        }
+        place_run(stairs, &run, floor_above);
+    }
+}
+
+/// Sets each flight's [`Flight`] in `run` (flights in order up).
+fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
+    if let [only] = run {
+        let stair = &mut stairs[*only];
+        let risers = stair.risers();
+        stair.flight = Flight {
+            risers,
+            riser: stair.rise / risers as f32,
+            goal: stair.rise,
+            ..Flight::default()
+        };
+        return;
+    }
+    let mut flights = vec![Flight::default(); run.len()];
+    // The landings between flights, and the ends of their lines they
+    // take.
+    for k in 0..run.len() - 1 {
+        let (a, b) = (&stairs[run[k]], &stairs[run[k + 1]]);
+        let depth = a.width.max(b.width) / 2.0;
+        flights[k].trim.1 = depth;
+        flights[k + 1].trim.0 = depth;
+        flights[k].landing = landing(a, b, depth);
+    }
+    let lengths: Vec<f32> = run
+        .iter()
+        .zip(&flights)
+        .map(|(&i, f)| {
+            let length = stairs[i].first_flight().map_or(0.0, |(_, l)| l);
+            (length - f.trim.0 - f.trim.1).max(0.0)
+        })
+        .collect();
+    // Flights with their own Rise climb it; the rest share what's left
+    // of the way to the floor above by their length, all with risers the
+    // same height.
+    let own: f32 = run
+        .iter()
+        .filter(|&&i| stairs[i].own_rise)
+        .map(|&i| stairs[i].rise)
+        .sum();
+    let shared: Vec<usize> = (0..run.len())
+        .filter(|&k| !stairs[run[k]].own_rise)
+        .collect();
+    let left = (floor_above - own).max(0.0);
+    let shared_length: f32 = shared.iter().map(|&k| lengths[k]).sum();
+    for (k, f) in flights.iter_mut().enumerate() {
+        let stair = &stairs[run[k]];
+        if stair.own_rise {
+            f.risers = (stair.rise / stair.step_height).ceil().clamp(1.0, 400.0) as u32;
+            f.riser = stair.rise / f.risers as f32;
+        }
+    }
+    if left > 0.0 && shared_length > 0.01 {
+        let step = shared
+            .iter()
+            .map(|&k| stairs[run[k]].step_height)
+            .fold(f32::INFINITY, f32::min);
+        let risers = (left / step).ceil().clamp(1.0, 400.0) as u32;
+        let riser = left / risers as f32;
+        // Largest remainders, so they add up to `risers`.
+        let mut given = 0;
+        let mut rest: Vec<(f32, usize)> = Vec::new();
+        for &k in &shared {
+            let wanted = risers as f32 * lengths[k] / shared_length;
+            flights[k].risers = wanted.floor() as u32;
+            flights[k].riser = riser;
+            given += flights[k].risers;
+            rest.push((wanted.fract(), k));
+        }
+        rest.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        for (_, k) in rest.into_iter().take((risers - given) as usize) {
+            flights[k].risers += 1;
+        }
+    }
+    let mut base = 0.0;
+    for f in &mut flights {
+        f.base = base;
+        base = f.top();
+    }
+    for (&i, mut f) in run.iter().zip(flights) {
+        f.goal = base;
+        stairs[i].flight = f;
+    }
+}
+
+/// The landing where `b` leaves from `a`'s top, `depth` each way from
+/// the point they share: the ends of the two flights' steps and, at a
+/// turn, the corner between their sides (if it's near).
+fn landing(a: &Stair, b: &Stair, depth: f32) -> Option<Vec<Vec2>> {
+    let ((da, _), (db, _)) = (a.first_flight()?, b.first_flight()?);
+    let at = a.end;
+    let mut points = Vec::new();
+    for side in [-1.0, 1.0] {
+        let (na, nb) = (
+            da.perp() * side * a.width / 2.0,
+            db.perp() * side * b.width / 2.0,
+        );
+        points.push(at - da * depth + na);
+        points.push(at + db * depth + nb);
+        // Where the two sides' lines cross, filling the outside of a
+        // turn.
+        let cross = da.perp_dot(db);
+        if cross.abs() > 0.05 {
+            let t = (at + nb - (at + na)).perp_dot(db) / cross;
+            let corner = at + na + da * t;
+            if corner.distance(at) <= depth * 2.2 {
+                points.push(corner);
+            }
+        }
+    }
+    let hull = convex_hull(points);
+    (hull.len() >= 3 && area(&hull).abs() > 1e-3).then_some(hull)
+}
+
+/// The convex hull of `points`, anticlockwise (as [`area`] counts it).
+fn convex_hull(mut points: Vec<Vec2>) -> Vec<Vec2> {
+    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    points.dedup_by(|a, b| a.distance(*b) < 1e-4);
+    if points.len() < 3 {
+        return points;
+    }
+    let turn = |o: Vec2, a: Vec2, b: Vec2| (a - o).perp_dot(b - o);
+    let mut hull: Vec<Vec2> = Vec::new();
+    for pass in [false, true] {
+        let start = hull.len();
+        let ordered: Vec<Vec2> = if pass {
+            points.iter().rev().copied().collect()
+        } else {
+            points.clone()
+        };
+        for p in ordered {
+            while hull.len() >= start + 2
+                && turn(hull[hull.len() - 2], hull[hull.len() - 1], p) <= 1e-6
+            {
+                hull.pop();
+            }
+            hull.push(p);
+        }
+        hull.pop();
+    }
+    if area(&hull) < 0.0 {
+        hull.reverse();
+    }
+    hull
+}
+
 /// The part of the convex polygon `piece` to the left of `a` to `b`
 /// (seen with Y up).
 fn clip(piece: &[Vec2], a: Vec2, b: Vec2) -> Vec<Vec2> {
@@ -356,11 +667,11 @@ fn clip(piece: &[Vec2], a: Vec2, b: Vec2) -> Vec<Vec2> {
 
 /// The convex `piece` with the convex `hole` (both anticlockwise) taken
 /// out, as convex pieces.
-fn subtract(piece: Vec<Vec2>, hole: &[Vec2; 4]) -> Vec<Vec<Vec2>> {
+fn subtract(piece: Vec<Vec2>, hole: &[Vec2]) -> Vec<Vec<Vec2>> {
     let mut inside = piece;
     let mut out = Vec::new();
-    for i in 0..4 {
-        let (a, b) = (hole[i], hole[(i + 1) % 4]);
+    for i in 0..hole.len() {
+        let (a, b) = (hole[i], hole[(i + 1) % hole.len()]);
         let outer = clip(&inside, b, a);
         if outer.len() >= 3 && area(&outer).abs() > 1e-4 {
             out.push(outer);
@@ -379,14 +690,14 @@ pub(super) fn holed_slab(
     name: &'static str,
     outline: &[Vec2],
     (bottom, thickness): (f32, f32),
-    holes: &[[Vec2; 4]],
+    holes: &[Vec<Vec2>],
     look: &Look,
 ) -> Vec<Block> {
     let (low, high) = outline.iter().fold(
         (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
         |(low, high), p| (low.min(*p), high.max(*p)),
     );
-    let holes: Vec<&[Vec2; 4]> = holes
+    let holes: Vec<&Vec<Vec2>> = holes
         .iter()
         .filter(|hole| {
             hole.iter().any(|p| p.x > low.x)
