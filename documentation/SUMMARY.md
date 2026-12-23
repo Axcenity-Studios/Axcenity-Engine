@@ -23,6 +23,7 @@
 * [Lighting and rendering](learn/lighting-and-rendering.md)
 * [Ray tracing: the best look, simply](learn/ray-tracing.md)
 * [Terrain tools](learn/terrain.md)
+* [Rocks and wood](learn/rocks-and-wood.md)
 
 ## Learn: Bringing it to life
 

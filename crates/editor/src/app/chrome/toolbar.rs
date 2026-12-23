@@ -148,12 +148,14 @@ impl EditorApp {
             )
             .on_hover_text(tr(
                 "Insert a tree of a species (oak, maple, birch, willow, poplar, pine, spruce, \
-                 bush or a dead tree) grown from a recipe written into the project, or open \
-                 the Tree Studio to shape them.",
+                 bush or a dead tree) or rocks and wood for an environment, each made from a \
+                 recipe written into the project, or open the Tree Studio to shape trees.",
             ))
             .on_disabled_hover_text(tr("Press Stop to edit."));
         let mut species = None;
         let mut studio = false;
+        let mut debris = None;
+        let environment = self.debris_environment();
         egui::Popup::menu(&button).show(|ui| {
             insert_items(ui, &[&Insertable::NATURE], chosen);
             ui.separator();
@@ -173,6 +175,8 @@ impl EditorApp {
                     ui.close();
                 }
             }
+            ui.separator();
+            debris = crate::app::debris::rocks_and_wood_menu(ui, environment);
             ui.separator();
             if ui
                 .button(theme::menu_item(
@@ -195,6 +199,10 @@ impl EditorApp {
         }
         if studio {
             self.open_tree_studio();
+        }
+        if let Some(choice) = debris {
+            let near = self.selected;
+            self.debris_choice(choice, near);
         }
     }
 

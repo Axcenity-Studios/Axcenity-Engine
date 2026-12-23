@@ -28,6 +28,7 @@ mod breakable_tests;
 pub mod building;
 #[cfg(test)]
 mod building_tests;
+pub mod debris;
 pub mod decal_scatter;
 mod doors;
 mod flatten;
