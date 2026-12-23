@@ -3486,6 +3486,10 @@ impl ClassName {
                 // under the ceiling.
                 ("Baseboard", Value::Bool(false)),
                 ("Crown", Value::Bool(false)),
+                // The PlanRoof of its own over it (a wing's), or none for
+                // the plan's main roof, which covers every room no other
+                // roof does.
+                ("Roof", Value::Instance(None)),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -3514,6 +3518,10 @@ impl ClassName {
                 // How far its eaves reach past the walls, in units.
                 ("Overhang", Value::Number(1.0)),
                 ("Thickness", Value::Number(0.5)),
+                // The height it stands on above the plan's ground; 0 is the
+                // top of the lowest wall round what it covers (a lower
+                // wing's roof sits on its lower walls).
+                ("Base", Value::Number(0.0)),
                 ("Material", Value::Material(Material::Slate)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),

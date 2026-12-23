@@ -320,6 +320,62 @@ impl EditorApp {
         self.select_from_viewport(Some(roof));
     }
 
+    /// A new roof of their own over `rooms` (a wing's): a PlanRoof in
+    /// `plan` that each room's `Roof` names, so the main roof leaves them
+    /// out and this one stands on their walls, as one step. Selects it.
+    pub(super) fn give_rooms_a_roof(
+        &mut self,
+        plan: InstanceId,
+        rooms: &[axcenity_procedural::floor_plan::Room],
+    ) {
+        if self.playing() || rooms.is_empty() {
+            return;
+        }
+        let name = tree::unique_name(&self.world, plan, "Roof");
+        let roof = self.new_plan_item(ClassName::PlanRoof, &name, Vec::new());
+        let index = self.world.get(plan).map_or(0, |p| p.children().len());
+        let place = Place {
+            parent: plan,
+            index,
+        };
+        if history::put(&mut self.world, roof, Some(place)).is_err() {
+            let _ = self.world.destroy(roof);
+            return;
+        }
+        let moves = vec![Move {
+            id: roof,
+            before: None,
+            after: Some(place),
+        }];
+        let mut properties = Vec::new();
+        for room in rooms {
+            let before = history::snapshot(&self.world, room.id);
+            let _ = self
+                .world
+                .set_property(room.id, "Roof", Value::Instance(Some(roof)));
+            properties.extend(super::texture_set::property_changes(
+                room.id,
+                before,
+                history::snapshot(&self.world, room.id),
+            ));
+        }
+        let who = match rooms {
+            [room] => self
+                .world
+                .get(room.id)
+                .map_or(String::new(), |i| i.name().to_owned()),
+            _ => format!("{} Rooms", rooms.len()),
+        };
+        self.history.record_tree_and_properties(
+            &mut self.world,
+            format!("Add {name} Over {who}"),
+            moves,
+            properties,
+        );
+        self.generate_frame();
+        self.select_from_viewport(Some(roof));
+    }
+
     /// Turns the room setting `key` (PaintWalls, Baseboard, Crown or
     /// Ceiling) on or off for `rooms`, as one step.
     pub(super) fn switch_rooms(
@@ -601,6 +657,7 @@ impl EditorApp {
         let mut finish = None;
         let mut roof_click = false;
         let mut roof_shape = None;
+        let mut own_roof = false;
         let mut change = None;
         let input = &mut self.viewport.plan;
         let mut top_view = false;
@@ -751,6 +808,14 @@ impl EditorApp {
                                         finish = Some((key, !on));
                                     }
                                 }
+                                ui.separator();
+                                if ui
+                                    .button(theme::with_icon(icons::HOUSE_LINE, "Own Roof"))
+                                    .tip("A roof of their own over the selected rooms, such as a lower wing's: it stands on their walls (lower those walls' Height for a lower roof), and the main roof leaves them out.")
+                                    .clicked()
+                                {
+                                    own_roof = true;
+                                }
                             });
                         } else if input.tool == PlanTool::Select
                             && let Some(first) = chosen.first()
@@ -817,6 +882,9 @@ impl EditorApp {
         }
         if let Some((key, on)) = finish {
             self.switch_rooms(&rooms, key, on);
+        }
+        if own_roof {
+            self.give_rooms_a_roof(plan, &rooms);
         }
         if let (Some(shape), Some(roof)) = (roof_shape, &roof) {
             self.change_roof_shape(roof.id, shape);

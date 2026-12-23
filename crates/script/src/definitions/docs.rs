@@ -4304,6 +4304,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "MaterialVariant",
         "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
     ),
+    (
+        ClassName::PlanRoof,
+        "Base",
+        "The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.",
+    ),
     (ClassName::PlanRoof, "Color", "Its colour."),
     (
         ClassName::PlanOpening,
@@ -4329,6 +4334,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoom,
         "FloorMaterialVariant",
         "A material file its floor is drawn with instead of FloorMaterial, tinted by FloorColor. Empty for none. Dropping a material on the floor in the editor sets it.",
+    ),
+    (
+        ClassName::PlanRoom,
+        "Roof",
+        "The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.",
     ),
     (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
     (

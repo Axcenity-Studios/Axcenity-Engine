@@ -46,6 +46,14 @@ PlanRoof.Thickness: number
 
 How thick its slopes are, in units.
 
+#### Base
+
+```luau
+PlanRoof.Base: number
+```
+
+The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
+
 #### Material
 
 ```luau

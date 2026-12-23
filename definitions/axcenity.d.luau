@@ -8097,6 +8097,8 @@ declare extern type PlanRoom extends Instance with
 	Baseboard: boolean
 	--- A moulding 0.4 tall along the walls' tops round it (under the ceiling), in the plan's TrimColor.
 	Crown: boolean
+	--- The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.
+	Roof: Instance?
 	[string]: any
 end
 
@@ -8135,6 +8137,8 @@ declare extern type PlanRoof extends Instance with
 	Overhang: number
 	--- How thick its slopes are, in units.
 	Thickness: number
+	--- The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
+	Base: number
 	--- What it's covered with; walled-up gable ends are the walls' material.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
