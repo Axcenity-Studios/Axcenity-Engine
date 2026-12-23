@@ -154,6 +154,19 @@ impl EditorApp {
                     {
                         self.settings.open = !self.settings.open;
                     }
+                    if self.project.is_some()
+                        && self.character_workspace.is_none()
+                        && widgets::named_icon_button(
+                            ui,
+                            icons::CHAT_CIRCLE_DOTS,
+                            tr("Assistant"),
+                            tr("Assistant: ask an AI model to build or fix things in this project. Each change it makes is a step in Undo."),
+                            self.layout.is_open(Pane::Assistant),
+                        )
+                        .clicked()
+                    {
+                        self.layout.toggle(Pane::Assistant);
+                    }
                     self.update_chip(ui);
                     self.team_chip(ui);
                     self.repo_chip(ui);

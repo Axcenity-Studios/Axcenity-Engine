@@ -1594,6 +1594,8 @@ impl EditorApp {
                                         field_of_view: shot.field_of_view,
                                     },
                                     holds: true,
+                                    through: shot.camera,
+                                    shake_at: sequence.and_then(|p| p.shown_at()),
                                 }),
                                 None => self.play.as_ref().map(|session| {
                                     let (position, orientation) = self.viewport.camera_view();
@@ -1603,6 +1605,8 @@ impl EditorApp {
                                             orientation,
                                         }),
                                         holds: session.holds_camera(),
+                                        through: session.looks_through(),
+                                        shake_at: Some(session.clock()),
                                     }
                                 }),
                             },

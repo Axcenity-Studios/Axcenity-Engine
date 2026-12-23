@@ -293,6 +293,13 @@ pub(super) enum Command {
     TreeStudio,
     /// Insert ▸ Nature's species: a tree grown from that species' recipe.
     InsertTree(axcenity_procedural::tree::Preset),
+    /// Insert ▸ Nature ▸ Rocks and wood: a piece of that kind for the
+    /// environment picked there.
+    InsertDebris(axcenity_procedural::debris::Kind),
+    /// A "Rocks and Wood" scatter palette for that environment.
+    DebrisPalette(axcenity_procedural::debris::Environment),
+    /// Turn the scene's rocks and wood into that environment's.
+    SwitchDebris(axcenity_procedural::debris::Environment),
     /// Character Studio on the selected character (the Animate tab's
     /// Studios group).
     CharacterStudio,
@@ -1557,6 +1564,50 @@ impl EditorApp {
                 when(!playing, tr_key("Press Stop to edit.")),
             );
         }
+        for kind in axcenity_procedural::debris::Kind::ALL {
+            add(
+                Command::InsertDebris(kind),
+                &tr_args("Insert {what}", &[("what", &tr(kind.name()))]),
+                &ribbon(tr_key("Nature")),
+                &[kind.name(), "Rocks and wood", "debris", "rock", "wood"],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        for environment in axcenity_procedural::debris::Environment::ALL {
+            add(
+                Command::DebrisPalette(environment),
+                &tr_args(
+                    "Scatter palette for {where}",
+                    &[("where", &tr(environment.name()))],
+                ),
+                &ribbon(tr_key("Nature")),
+                &[
+                    environment.name(),
+                    "rocks and wood palette",
+                    "debris",
+                    "scatter",
+                ],
+                None,
+                when(project && !playing, tr_key("Open a project first.")),
+            );
+            add(
+                Command::SwitchDebris(environment),
+                &tr_args(
+                    "Switch all to {where}",
+                    &[("where", &tr(environment.name()))],
+                ),
+                &ribbon(tr_key("Nature")),
+                &[
+                    environment.name(),
+                    "switch rocks and wood",
+                    "environment",
+                    "debris",
+                ],
+                None,
+                when(project && !playing, tr_key("Open a project first.")),
+            );
+        }
         let character = self.selected.filter(|&id| {
             crate::character_workspace::game::editable_character(&self.world, id).is_some()
         });
@@ -1911,6 +1962,16 @@ impl EditorApp {
                 let near = self.selected;
                 self.insert_tree_species(species, near);
             }
+            Command::InsertDebris(kind) if !playing => {
+                let near = self.selected;
+                self.insert_debris(kind, near);
+            }
+            Command::DebrisPalette(environment) if !playing => {
+                self.new_debris_palette(environment);
+            }
+            Command::SwitchDebris(environment) if !playing => {
+                self.switch_debris_environment(environment);
+            }
             Command::BakeProbes if !playing => self.bake_probes_asked = true,
             Command::FillProbes if !playing => {
                 self.fill_with_probes();
@@ -1965,6 +2026,9 @@ impl EditorApp {
             Command::UpdateScripts => self.ask_update_scripts(),
             Command::Insert(_)
             | Command::InsertTree(_)
+            | Command::InsertDebris(_)
+            | Command::DebrisPalette(_)
+            | Command::SwitchDebris(_)
             | Command::BakeProbes
             | Command::FillProbes
             | Command::Solid(_)
