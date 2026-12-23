@@ -102,6 +102,9 @@ pub mod rig;
 #[cfg(test)]
 mod rig_tests;
 pub mod sculpt;
+pub mod sculpt_layers;
+#[cfg(test)]
+mod sculpt_layers_tests;
 #[cfg(test)]
 mod sculpt_tests;
 mod select;

@@ -42,6 +42,7 @@ use crate::modifiers::{Modifier, ModifierKind, Purpose, evaluate};
 use crate::paint::PaintSet;
 use crate::primitives::PrimitiveSettings;
 use crate::rig::{Armature, Skin, vertex_skinning};
+use crate::sculpt_layers::SculptLayers;
 use crate::surface::SurfaceProperties;
 use crate::vertex_paint::VertexPaint;
 
@@ -87,6 +88,9 @@ pub struct DocObject {
     /// Its detail levels (sculpted at several subdivisions), if it has
     /// some that still fit its mesh; see [`DocObject::detail`].
     pub detail: Option<Arc<DetailLevels>>,
+    /// Its sculpt layers and kept shape, if it has some that still fit its
+    /// mesh; see [`DocObject::sculpt_layers`].
+    pub sculpt_layers: Option<Arc<SculptLayers>>,
     /// Its sculpt regions: per face of `mesh`, a region number (0 unless
     /// given another). Empty when it has none. Kept in the sidecar; see
     /// [`DocObject::regions`].
@@ -135,6 +139,15 @@ impl DocObject {
             .then_some(self.regions.as_slice())
     }
 
+    /// Its sculpt layers (or kept shape), if it has some that still fit
+    /// its mesh.
+    pub fn sculpt_layers(&self) -> Option<&Arc<SculptLayers>> {
+        let mesh = self.mesh.as_ref()?;
+        self.sculpt_layers
+            .as_ref()
+            .filter(|layers| !layers.is_empty() && layers.fits(mesh))
+    }
+
     /// Its detail levels, if its mesh is still one of them.
     pub fn detail(&self) -> Option<&Arc<DetailLevels>> {
         let mesh = self.mesh.as_ref()?;
@@ -177,6 +190,10 @@ impl ModelDoc {
                     + object.detail.as_ref().map_or(0, |levels| {
                         levels.vertex_counts().iter().sum::<usize>() * std::mem::size_of::<Vec3>()
                     })
+                    + object
+                        .sculpt_layers
+                        .as_ref()
+                        .map_or(0, |layers| layers.memory_bytes())
                     + object.skin.as_ref().map_or(0, |skin| {
                         skin.weights
                             .iter()
@@ -209,6 +226,7 @@ impl ModelDoc {
                 mask: Vec::new(),
                 vertex_paint: None,
                 detail: None,
+                sculpt_layers: None,
                 regions: Vec::new(),
                 surface: SurfaceProperties::default(),
             }],
@@ -269,6 +287,7 @@ impl ModelDoc {
                 mask: Vec::new(),
                 vertex_paint: None,
                 detail: None,
+                sculpt_layers: None,
                 regions: Vec::new(),
                 surface: SurfaceProperties::default(),
             });
@@ -596,6 +615,7 @@ impl ModelDoc {
                     mask: Vec::new(),
                     vertex_paint: None,
                     detail: None,
+                    sculpt_layers: None,
                     regions: Vec::new(),
                     ..object.clone()
                 },

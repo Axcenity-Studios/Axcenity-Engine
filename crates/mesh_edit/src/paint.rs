@@ -1095,9 +1095,9 @@ impl ModelDoc {
         files
     }
 
-    /// Every object's paint layers as PNGs, its Vertex Paint and detail
-    /// levels, by their
-    /// names in the sidecar folder ([`paint_folder`]).
+    /// Every object's paint layers as PNGs, its Vertex Paint, detail
+    /// levels and sculpt layers, by their names in the sidecar folder
+    /// ([`paint_folder`]).
     pub fn paint_files(&self) -> Vec<(String, Vec<u8>)> {
         self.objects
             .iter()
@@ -1109,12 +1109,16 @@ impl ModelDoc {
                 let detail = object
                     .detail()
                     .map(|levels| (crate::sidecar::detail_levels_file(index), levels.to_bytes()));
+                let layers = object
+                    .sculpt_layers()
+                    .map(|layers| (crate::sidecar::sculpt_layers_file(index), layers.to_bytes()));
                 object
                     .paint
                     .iter()
                     .flat_map(move |set| set.files(index))
                     .chain(vertex_paint)
                     .chain(detail)
+                    .chain(layers)
             })
             .collect()
     }

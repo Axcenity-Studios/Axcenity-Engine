@@ -13,6 +13,7 @@ use axcenity_mesh_edit::{EditMesh, vertex_paint::VertexPaint};
 use eframe::egui;
 
 use super::ModelStudio;
+use super::sculpt_layers::{drop_layers, merged_note};
 use crate::responsive;
 use crate::theme::{self, icons};
 
@@ -112,6 +113,7 @@ impl ModelStudio {
             .and_then(|regions| regions_at_level(levels.base(), regions, from, levels.current()))
             .unwrap_or_default();
         object.regions = regions;
+        let merged = drop_layers(object);
         object.mesh = Some(level.mesh);
         object.vertex_paint = level.paint.map(Arc::new);
         object.detail = Some(Arc::new(levels));
@@ -119,6 +121,7 @@ impl ModelStudio {
         object.mask.clear();
         doc.selection.clear();
         doc.record(&label, before);
+        self.sculpt.status = merged.then(|| merged_note(&label));
         Ok(())
     }
 
@@ -181,8 +184,8 @@ impl ModelStudio {
                 self.delete_higher_levels();
             }
         });
-        if let Some(result) = result {
-            self.sculpt.status = result.err();
+        if let Some(Err(why)) = result {
+            self.sculpt.status = Some(why);
         }
     }
 }

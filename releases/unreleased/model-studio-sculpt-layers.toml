@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio sculpting has layers and a Restore brush"
+details = "New Layer keeps the strokes after it apart from the shape under them. Each layer can be shown or hidden and turned from -1 to 2 (0 takes it away, -1 turns it the other way), merged down or deleted. The Restore brush brushes a layer away, or pulls the surface back to a shape you kept with Keep Shape. Layers are saved with the model."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

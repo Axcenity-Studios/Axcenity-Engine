@@ -11,7 +11,8 @@
 //! and so is its Vertex Paint, as a small file in the sidecar folder
 //! ([`vertex_paint_file`]); an object's detail levels keep their level 0
 //! mesh here and every level's positions in the folder
-//! ([`detail_levels_file`]).
+//! ([`detail_levels_file`]), and its sculpt layers are a file there too
+//! ([`sculpt_layers_file`]).
 //!
 //! The sidecar names the `.glb` it goes with by a hash of its bytes. If
 //! the `.glb` was changed since (exported again from another program), the
@@ -29,6 +30,7 @@ use crate::model_doc::ModelDoc;
 use crate::modifiers::Modifier;
 use crate::paint::{PaintData, PaintSet};
 use crate::rig::{Armature, Skin};
+use crate::sculpt_layers::SculptLayers;
 use crate::surface::SurfaceProperties;
 use crate::vertex_paint::VertexPaint;
 
@@ -76,6 +78,10 @@ struct SidecarObject {
     /// are in [`detail_levels_file`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     detail_base: Option<MeshData>,
+    /// True if it has sculpt layers or a kept shape, in
+    /// [`sculpt_layers_file`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    sculpt_layers: bool,
     /// Physical surface properties, mass/friction/bounciness overrides, and
     /// impact decal/sound set links.
     #[serde(default, skip_serializing_if = "SurfaceProperties::is_default")]
@@ -140,6 +146,7 @@ impl ModelDoc {
                     || object.vertex_paint().is_some()
                     || object.regions().is_some()
                     || object.detail().is_some()
+                    || object.sculpt_layers().is_some()
                     || !object.surface.is_default()
             })
             .filter_map(|(index, object)| {
@@ -155,6 +162,7 @@ impl ModelDoc {
                     regions: object.regions().map_or(Vec::new(), runs),
                     vertex_paint: object.vertex_paint().is_some(),
                     detail_base: object.detail().map(|levels| mesh_data(levels.base())),
+                    sculpt_layers: object.sculpt_layers().is_some(),
                     surface: object.surface.clone(),
                 })
             })
@@ -260,6 +268,13 @@ impl ModelDoc {
                 })
                 .filter(|levels| levels.fits(&mesh))
                 .map(Arc::new);
+            object.sculpt_layers = saved
+                .sculpt_layers
+                .then(|| read(&sculpt_layers_file(saved.index)))
+                .flatten()
+                .and_then(|bytes| SculptLayers::from_bytes(&bytes))
+                .filter(|layers| layers.fits(&mesh))
+                .map(Arc::new);
             object.mesh = Some(mesh);
             object.modifiers = saved.modifiers;
             object.surface = saved.surface;
@@ -289,6 +304,12 @@ impl ModelDoc {
 /// `index` in the model's object list.
 pub fn vertex_paint_file(index: usize) -> String {
     format!("{index}-vertex-paint.bin")
+}
+
+/// The name in the sidecar folder of the sculpt layers of the object at
+/// `index` in the model's object list.
+pub fn sculpt_layers_file(index: usize) -> String {
+    format!("{index}-sculpt-layers.bin")
 }
 
 /// The name in the sidecar folder of the detail levels of the object at

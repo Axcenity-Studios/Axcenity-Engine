@@ -16,6 +16,7 @@ use axcenity_render::glam::Vec3;
 use eframe::egui;
 
 use super::ModelStudio;
+use super::sculpt_layers::{drop_layers, merged_note};
 use crate::responsive;
 
 /// Refining mid-stroke stops once making the sculpt again takes longer.
@@ -58,9 +59,10 @@ pub(super) struct LiveStroke {
 
 impl LiveDetail {
     /// True if `tool`'s strokes refine: not the brushes that drag (their
-    /// vertices keep their hold), nor Mask.
+    /// vertices keep their hold), nor Mask, nor Restore (its shape to go
+    /// back to is per vertex).
     fn works_with(&self, tool: SculptTool) -> bool {
-        self.on && !tool.drags() && tool != SculptTool::Mask
+        self.on && !tool.drags() && tool != SculptTool::Mask && tool != SculptTool::Restore
     }
 }
 
@@ -156,6 +158,9 @@ impl ModelStudio {
         } else {
             Vec::new()
         };
+        if drop_layers(object) {
+            self.sculpt.status = Some(merged_note(tr("Live detail")));
+        }
         object.mesh = Some(mesh);
         object.detail = None;
         doc.selection.clear();

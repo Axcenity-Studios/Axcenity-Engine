@@ -94,11 +94,15 @@ impl Sculpt {
             && self.vertex_brush.paints()
             && !tool.drags()
             && tool != SculptTool::Mask
+            && tool != SculptTool::Restore
     }
 
     /// True if `tool`'s dabs move the surface now.
     pub fn shapes_with(&self, tool: SculptTool) -> bool {
-        self.vertex_brush.shape || tool.drags() || self.paint.is_none()
+        self.vertex_brush.shape
+            || tool.drags()
+            || tool == SculptTool::Restore
+            || self.paint.is_none()
     }
 
     /// One dab's paint, for each mirrored copy: toward the brush's values

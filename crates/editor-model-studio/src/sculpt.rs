@@ -40,6 +40,7 @@ use eframe::egui;
 use super::live_detail::{LiveDetail, LiveStroke};
 use super::projector::ProjectorState;
 use super::regions::AreaTool;
+use super::sculpt_layers::{drop_layers, merged_note, take_into_layers};
 use super::stamps::{StampThumbs, stroke_ui};
 use super::vertex_paint::{PaintChannels, chunk_textures, new_paint};
 use super::{Mode, ModelStudio, Snapshot, StudioAction, StudioDoc};
@@ -300,12 +301,19 @@ fn sculpt_of<'a>(
 impl StudioDoc {
     /// Puts `mesh` in place of the active object's, as one undo step.
     /// `subdivided`: `mesh` is the old one subdivided once, so each face's
-    /// region goes to its quads (otherwise the regions go).
-    fn replace_mesh(&mut self, label: &str, mesh: axcenity_mesh_edit::EditMesh, subdivided: bool) {
+    /// region goes to its quads (otherwise the regions go). True if the
+    /// object's sculpt layers were merged into the shape (new vertices).
+    fn replace_mesh(
+        &mut self,
+        label: &str,
+        mesh: axcenity_mesh_edit::EditMesh,
+        subdivided: bool,
+    ) -> bool {
         let before = self.snapshot();
         let Some(object) = self.model.objects.get_mut(self.active) else {
-            return;
+            return false;
         };
+        let merged = drop_layers(object);
         // New vertices: the paint is carried over by where they are, and
         // the old mask doesn't fit them.
         object.vertex_paint = object
@@ -326,6 +334,7 @@ impl StudioDoc {
         object.detail = None;
         self.selection.clear();
         self.record(label, before);
+        merged
     }
 }
 
@@ -425,6 +434,18 @@ impl ModelStudio {
         } else {
             self.sculpt.brush.tool
         };
+        // What changed since goes into the sculpt layers first, and the
+        // stroke goes into the picked one.
+        let restore = match self.layers_before_stroke(tool) {
+            Ok(restore) => restore,
+            Err(why) => {
+                self.sculpt.status = Some(why);
+                return false;
+            }
+        };
+        let Some(doc) = &self.doc else {
+            return false;
+        };
         let before = (tool != SculptTool::Mask).then(|| doc.snapshot());
         let projector = self.sculpt.projector.for_sculpt(screen);
         let Some(cache) = sculpt_of(&mut self.sculpt.cache, doc) else {
@@ -432,6 +453,7 @@ impl ModelStudio {
         };
         cache.sculpt.begin_stroke();
         cache.sculpt.set_projector(projector);
+        cache.sculpt.set_restore(restore);
         cache.sculpt.set_stamp(&self.sculpt.brush.stamp);
         let paint = self.sculpt.paint.brush();
         cache.sculpt.set_vertex_brush(&paint);
@@ -624,6 +646,9 @@ impl ModelStudio {
         if painted {
             object.vertex_paint = cache.sculpt.vertex_paint().cloned().map(Arc::new);
         }
+        cache.sculpt.set_restore(None);
+        // The stroke goes into the picked sculpt layer (part of its step).
+        take_into_layers(object);
         if moved || painted || stroke.live.refined {
             let label = if moved || stroke.live.refined {
                 tr("Sculpt Stroke")
@@ -753,11 +778,15 @@ impl ModelStudio {
         self.sculpt.status = Some(match result {
             Ok(mesh) => {
                 let faces = mesh.face_count();
-                doc.replace_mesh(label, mesh, !remesh);
-                tr_args(
+                let done = tr_args(
                     "{label}: {faces} faces",
                     &[("label", &label), ("faces", &faces)],
-                )
+                );
+                if doc.replace_mesh(label, mesh, !remesh) {
+                    format!("{done}. {}", merged_note(label))
+                } else {
+                    done
+                }
             }
             Err(why) => why,
         });
@@ -770,6 +799,13 @@ impl ModelStudio {
             return false;
         };
         let before = doc.snapshot();
+        if let Some(why) = self.layer_blocks_strokes() {
+            self.sculpt.status = Some(why);
+            return false;
+        }
+        let Some(doc) = &mut self.doc else {
+            return false;
+        };
         let Some(cache) = sculpt_of(&mut self.sculpt.cache, doc) else {
             return false;
         };
@@ -780,17 +816,16 @@ impl ModelStudio {
             ));
             return false;
         }
-        let Some(mesh) = doc
-            .model
-            .objects
-            .get_mut(cache.object)
-            .and_then(|object| object.mesh.as_mut())
-        else {
+        let Some(object) = doc.model.objects.get_mut(cache.object) else {
+            return false;
+        };
+        let Some(mesh) = object.mesh.as_mut() else {
             return false;
         };
         if !cache.sculpt.write_back(mesh) {
             return false;
         }
+        take_into_layers(object);
         doc.record(
             &tr_args("Mesh Filter: {filter}", &[("filter", &filter.label())]),
             before,
@@ -856,6 +891,8 @@ impl ModelStudio {
             self.projector_ui(ui, actions);
             ui.add_space(8.0);
             self.vertex_paint_ui(ui);
+            ui.add_space(8.0);
+            self.sculpt_layers_ui(ui);
             ui.add_space(8.0);
             widgets::section_label(ui, tr("Mask"));
             let mut mask_action: Option<fn(&mut Sculpt)> = None;
