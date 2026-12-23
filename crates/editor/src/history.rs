@@ -1016,6 +1016,17 @@ impl History {
         }
     }
 
+    /// Drops the newest undo step without undoing it, for an action made of
+    /// another that records its own step, which then records one step for
+    /// both from the world as it was before either (Bake as Meshes). It
+    /// can't be redone; nothing happens with no steps.
+    pub fn discard_top(&mut self, world: &mut World) {
+        self.seal();
+        if let Some(step) = self.undo.pop() {
+            forget(world, step);
+        }
+    }
+
     /// What Undo would undo, such as "Move Pad".
     pub fn undo_label(&self) -> Option<&str> {
         self.undo.last().map(|step| step.label.as_str())

@@ -302,6 +302,19 @@ pub fn show(
             {
                 edit = Some(Edit::BakeSpline);
             }
+            // Anything in a floor plan, whatever its class.
+            let floor_plan = axcenity_procedural::floor_plan::plan_of(world, id).is_some();
+            if !playing
+                && floor_plan
+                && ui
+                    .button(theme::with_icon(icons::ARROWS_MERGE, tr("Bake as Meshes")))
+                    .tip(
+                        tr("Bake, then merge each level's parts into one mesh with its parts' looks and collision, for far fewer objects to draw in a game. Moving or scripted parts stay separate. One undo step."),
+                    )
+                    .clicked()
+            {
+                edit = Some(Edit::BakeAsMeshes);
+            }
             if !playing
                 && ((generator && instance.class() != ClassName::BuildingGenerator && !plan)
                     || instance.class() == ClassName::Spline)
