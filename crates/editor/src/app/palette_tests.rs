@@ -260,7 +260,7 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Version History…",
         "For Windows",
         "Normals",
-        "PointLight",
+        "Point Light",
         "HingeConstraint",
         "Bake Probes",
         "Raise / Lower",
@@ -546,6 +546,30 @@ fn the_ribbon_keeps_one_height_across_tabs() {
         heights.iter().all(|(_, h)| (h - first).abs() < 0.5),
         "{heights:?}"
     );
+    // `ribbon-Build.png` and so on, for a look at each workflow's tab.
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        for tab in [
+            BuiltInTab::Home,
+            BuiltInTab::Model,
+            BuiltInTab::World,
+            BuiltInTab::Animate,
+        ] {
+            app.ribbon_tabs.set_active(ActiveTab::BuiltIn(tab));
+            let path =
+                std::path::PathBuf::from(&folder).join(format!("ribbon-{}.png", tab.label()));
+            crate::snapshot::snapshot(
+                &path,
+                egui::vec2(1920.0, 190.0),
+                vec![Vec::new(); 3],
+                |ui| {
+                    app.scene_drawn_pass = Some(theme::frame_number(ui.ctx()));
+                    egui::Panel::top("menu bar").show(ui, |ui| app.menu_bar(ui));
+                    egui::Panel::top("ribbon").show(ui, |ui| app.toolbar(ui));
+                    egui::CentralPanel::default().show(ui, |_| {});
+                },
+            );
+        }
+    }
 }
 
 /// The labels of every item the macOS menu bar's menus hold, submenus too.

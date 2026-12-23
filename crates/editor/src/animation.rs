@@ -327,8 +327,8 @@ pub enum StudioAction {
     },
     /// Bring the Animation tab to the front.
     Show,
-    /// Focus or open the main Scene View (for Sequencer mode).
-    ShowScene,
+    /// Open the Sequencer tab, the one place cutscenes are edited.
+    ShowSequencer,
     /// Update `PivotOffset` on a Part or Model edited inside the Animation
     /// preview's Edit Pivot mode.
     SetPivot {
@@ -472,10 +472,8 @@ enum View {
     /// The previewed model's skeleton and skin weights, in the Model
     /// Studio's Armature, Weights and Pose modes (Rig).
     Rig,
-    /// The open state machine (Logic).
+    /// The open state machine (States).
     StateMachine,
-    /// Multi-track cinematic timeline (Sequencer).
-    Sequencer,
     /// Recording a headset wearer's motion onto the character (Mocap).
     Mocap,
 }
@@ -698,13 +696,15 @@ enum Go {
     StateMachine,
     /// A state's clip: the state's name and the clip's path.
     State(String, String),
-    /// A state picked in the outline: its card in Logic, or else its clip.
+    /// A state picked in the outline: its card in States, or else its clip.
     OutlineState(String, String),
     /// An Animation's clip, by its path.
     Animation(String),
     /// Animate the followed object (again): another clip and Animation.
     Animate,
     Import,
+    /// Open the Sequencer's own tab.
+    Sequencer,
     /// Rename an Animation's clip (and the Animations playing it).
     RenameClip(String),
     /// Delete an Animation and its clip.
@@ -978,7 +978,7 @@ impl AnimationStudio {
         let open = match self.view {
             View::Clip => clip.clone().map(|path| (AnimKind::Clip, path)),
             View::StateMachine => machine.clone().map(|path| (AnimKind::StateMachine, path)),
-            View::Sequencer | View::Rig | View::Mocap => None,
+            View::Rig | View::Mocap => None,
         };
         let alone = |kind: AnimKind, path: &str| {
             let text = match kind {
@@ -1552,7 +1552,7 @@ fn empty_state(
     })
 }
 
-/// Logic with no state machine open: what one is for, New state machine
+/// States with no state machine open: what one is for, New state machine
 /// (for what's followed or selected, if anything), and what can be opened.
 fn logic_empty_state(
     ui: &mut egui::Ui,
@@ -1578,7 +1578,7 @@ fn logic_empty_state(
     let screen = opener::Opener {
         id: "animation logic",
         icon: AnimKind::StateMachine.icon(),
-        title: tr("Logic"),
+        title: tr("States"),
         sentence: &sentence,
         creates: &creates,
         recent: &start.recent,

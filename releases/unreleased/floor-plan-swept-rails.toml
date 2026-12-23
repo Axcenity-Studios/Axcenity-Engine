@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Smooth one-piece handrails and wall handrails in floor plans"
+details = "Floor plan handrails are now round rails swept in one piece along each run, turning neatly at landings and curving smoothly round spiral stairs instead of meeting as separate boxes. Stairs beside a wall get a handrail on the wall on brackets, reaching past the steps at the floor and returning into the wall (Handrail on the wall, on by default)."
+features = ["editor.floor-plans"]
+prs = [1140]

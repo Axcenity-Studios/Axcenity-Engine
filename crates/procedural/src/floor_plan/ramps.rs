@@ -181,6 +181,7 @@ pub fn ramp_blocks(ramp: &Ramp) -> Vec<Block> {
             rails.sloped(a, b, floors);
         }
     }
+    drop(rails);
     out.append(&mut railing);
     out.truncate(MAX_BLOCKS);
     out

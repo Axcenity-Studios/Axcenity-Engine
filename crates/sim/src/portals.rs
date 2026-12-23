@@ -50,9 +50,9 @@ const CLEAR: f32 = 0.05;
 /// taken away (a door's place can move without that).
 const REBUILD_EVERY: u32 = 120;
 
-/// The names of a floor plan door's parts that close it: the parts its
-/// shut weight comes from.
-const CLOSERS: [&str; 4] = ["Leaf", "Panel", "Pane", "Drum"];
+/// The names of a floor plan door's or window's parts that close it: the
+/// parts its shut weight comes from.
+const CLOSERS: [&str; 6] = ["Leaf", "Panel", "Pane", "Drum", "Sash", "Glass"];
 
 /// One opening sound can come through.
 #[derive(Clone, Debug, PartialEq)]
