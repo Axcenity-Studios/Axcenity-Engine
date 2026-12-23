@@ -54,6 +54,9 @@ mod csg;
 #[cfg(test)]
 mod csg_tests;
 mod cut;
+pub mod cut_lines;
+#[cfg(test)]
+mod cut_lines_tests;
 pub mod detail_levels;
 #[cfg(test)]
 mod detail_levels_tests;
@@ -92,12 +95,19 @@ pub mod profile;
 mod profile_finish_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod projector_tests;
 mod reference;
+#[cfg(test)]
+mod regions_tests;
 mod remesh;
 pub mod rig;
 #[cfg(test)]
 mod rig_tests;
 pub mod sculpt;
+pub mod sculpt_layers;
+#[cfg(test)]
+mod sculpt_layers_tests;
 #[cfg(test)]
 mod sculpt_tests;
 mod select;

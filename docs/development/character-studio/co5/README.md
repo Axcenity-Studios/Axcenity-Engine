@@ -1,6 +1,6 @@
 # CO5: body parameters on the realistic base
 
-Milestone CO5 of [the plan](../../../../plans/axcenity-engine-character-studio.md): muscle and fat for the realistic body, whole and per region, on both frames; the proportion sliders checked and cut to what the body can take; corrective shapes for the raised shoulder with their driver in `anim`. It builds on [the spike](../co5-spike/README.md) and answers its conditions. How the package holds it is in [assets/characters/realistic/README.md](../../../../assets/characters/realistic/README.md); this page is the evidence.
+Milestone CO5 of [the plan](../../../plans/axcenity-engine-character-studio.md): muscle and fat for the realistic body, whole and per region, on both frames; the proportion sliders checked and cut to what the body can take; corrective shapes for the raised shoulder with their driver in `anim`. It builds on [the spike](../co5-spike/README.md) and answers its conditions. How the package holds it is in [assets/characters/realistic/README.md](../../../../assets/characters/realistic/README.md); this page is the evidence.
 
 ## What the spike's conditions became
 

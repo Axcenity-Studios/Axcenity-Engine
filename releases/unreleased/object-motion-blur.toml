@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Motion blur: blur only moving objects, and each object streaks its own way"
+details = "MotionBlurEffect has CameraBlur (0 to 1, default 1): at 0 turning or moving the camera blurs nothing, and only things that move in the world streak, as in racing and action games; in between, the camera's own blur is turned down. Moving objects already blurred by their own motion; now a part that moves across a differently moving background (a spinning wheel, a swinging arm) also blurs along its own direction instead of the background's."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

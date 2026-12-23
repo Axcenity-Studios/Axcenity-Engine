@@ -12,6 +12,7 @@ Illustrated, step-by-step HTML guides to Axcenity's bigger tools, written for pe
 | Sequencer, cameras and filmmaking | `sequencer-and-film.html` |
 | Textures and materials | `materials.html` |
 | Terrain Studio | `terrain.html` |
+| Old and breakable buildings | `weathering-and-breakage.html` |
 | UI Designer, themes and CSS | `ui-designer.html` |
 | Character Studio | `character-studio.html` |
 | Collaborate | `collaborate.html` |
@@ -66,7 +67,7 @@ The ignored test `guide_steps` (`crates/editor/src/app/guide_steps.rs`, the step
 Run each guide on its own (one run of them all needs more memory than a small machine has):
 
 ```
-for g in scripting- blocks- animation- rigging- states- sequencer- materials- terrain- ui- character- collaborate-; do
+for g in scripting- blocks- animation- rigging- states- sequencer- materials- terrain- ui- character- collaborate- weathering-; do
   RUST_MIN_STACK=16777216 AXCENITY_SNAPSHOTS=/tmp/steps TOUR_ONLY=$g \
     cargo test -p axcenity-editor --bin axcenity-editor guide_steps -- --ignored --nocapture
 done

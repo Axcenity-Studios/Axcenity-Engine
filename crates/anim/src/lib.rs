@@ -56,6 +56,7 @@ mod face_world;
 mod feet;
 pub mod files;
 pub mod garment_cloth;
+pub mod hit_reaction;
 pub mod ik;
 mod ik_control;
 pub mod inertialize;
@@ -141,6 +142,8 @@ mod body_capsules_tests;
 mod face_tests;
 #[cfg(test)]
 mod garment_cloth_tests;
+#[cfg(test)]
+mod hit_reaction_tests;
 #[cfg(test)]
 mod hold_tests;
 #[cfg(test)]

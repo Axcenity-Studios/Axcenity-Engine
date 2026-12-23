@@ -31,7 +31,7 @@ Sources: `git ls-remote --tags`, `GET /repos/…/releases`, `GET /repos/…/acti
 - `v0.1.0-alpha.3` is the **only published release**. It is 49 commits from the first commit, with 14 crates and project format 2.
 - Since then `main` has **458 more commits** and about 93 merged pull requests (#1–#94, 2026-10-21 to 2026-11-11), 31 crates, project format 4 and network protocol 10. None of it is released.
 - There is **no changelog** file anywhere in the repository. The release notes are one template (`packaging/release-notes.md.tpl`) with install instructions and no list of changes.
-- Change information lives in: pull request descriptions, `docs/research/engine-modernization-report.md` (roadmap IDs I1…, M1…, L1…), the phase plans in `plans/`, `docs/benchmarks.md`, and commit messages (early ones are short: "Added remaining features").
+- Change information lives in: pull request descriptions, `docs/research/engine-modernization-report.md` (roadmap IDs I1…, M1…, L1…), the phase plans in `docs/plans/`, `docs/benchmarks.md`, and commit messages (early ones are short: "Added remaining features").
 - Issues: the repository has **no GitHub issues** (only pull requests). Labels are GitHub's defaults (`bug`, `enhancement`, …); no PR uses them for release categories.
 
 **Finding 2.1:** the Version Explorer can be *verified* for one release (alpha.3: its tree at the tag is the evidence of what it contained). Everything since is unreleased and can only be *reconstructed* from PRs and roadmap docs, which is how it must be labelled.

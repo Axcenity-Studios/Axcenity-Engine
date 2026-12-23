@@ -6,7 +6,7 @@ adr_status: Accepted
 date: 2026-10-29
 affects: [render]
 source: [crates/render/src/renderer/scene.rs, crates/render/src/renderer/temporal.rs]
-docs: [docs/rendering/temporal.md, plans/axcenity-engine-graphics.md, docs/research/engine-modernization-report.md]
+docs: [docs/rendering/temporal.md, docs/plans/axcenity-engine-graphics.md, docs/research/engine-modernization-report.md]
 tags: [adr, rendering]
 ---
 

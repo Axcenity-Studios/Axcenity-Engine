@@ -281,3 +281,36 @@ fn the_debris_studio_opens_the_selected_piece_and_each_edit_resizes_its_copies()
     assert_eq!(parts_drawing(&app, "assets/debris/SnowRock.glb").len(), 1);
     assert!(folder.join("assets/debris/SnowRock.glb").is_file());
 }
+
+#[test]
+fn inserted_stone_blends_into_the_terrain_and_wood_lies_on_it() {
+    let folder = copy_of_example("touched", "debris-blend");
+    let mut app = EditorApp::new(Some(&folder));
+    app.debris_choice(DebrisChoice::Insert(Kind::Boulder), None);
+    app.debris_choice(DebrisChoice::Insert(Kind::Pebble), None);
+    app.debris_choice(DebrisChoice::Insert(Kind::Log), None);
+    let blend_of = |mesh_id: &str| {
+        let part = parts_drawing(&app, mesh_id)[0];
+        let instance = app.world.get(part).unwrap();
+        let height = match instance.property("Size") {
+            Some(Value::Vector3(size)) => size.y,
+            other => panic!("{other:?}"),
+        };
+        let blend = instance
+            .property("TerrainBlend")
+            .and_then(Value::as_number)
+            .unwrap_or_default();
+        (blend, height)
+    };
+    // A boulder is tall: Blend into Terrain's most.
+    let (blend, _) = blend_of("assets/debris/ForestBoulder.glb");
+    assert_eq!(blend, 0.75);
+    // A pebble takes the ground's look over a third of its height only.
+    let (blend, height) = blend_of("assets/debris/ForestPebble.glb");
+    let third = (f64::from(height) / 3.0).max(0.05);
+    assert!((blend - third).abs() < 1e-3, "{blend} for {height}");
+    assert!(blend < 0.1);
+    let (blend, _) = blend_of("assets/debris/ForestLog.glb");
+    assert_eq!(blend, 0.0);
+    assert_eq!(terrain_blend(Kind::Stick, 1.0), 0.0);
+}

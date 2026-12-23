@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Model Studio sculpt regions and areas** (new `mesh_edit` `sculpt/regions.rs`: `Sculpt::set_regions`, `region_from_mask`, `hide_region`, `isolate_region`, `mask_region`, `mask_where`, `hide_where`, `grow_mask`, `shrink_mask`, `mask_cavities`, `region_color`, `regions_at_level`; `DocObject::regions` and the sidecar's `regions` runs; `LiveMesh` keeps each triangle's region; `editor-model-studio` `regions.rs` `AreaTool`; Paul 2026-12-23, ZBrush-style sculpting and painting stage 5 of 8; `docs/editor/model-studio.md` Regions and areas): faces get region numbers (From Mask, By Material, Clear; undo steps, saved) shown in colors of their own; Draw areas turns a drag into a box or lasso that masks, unmasks, hides or shows only what it takes, and a click does that to a whole region; the mask grows, shrinks or comes from the creases (Mask Cavities). Subdivide, detail levels and Live detail keep the regions.

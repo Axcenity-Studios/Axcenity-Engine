@@ -4,7 +4,9 @@
 //! `Enabled` says whether the game is in a headset now. The transforms
 //! are where the wearer's head and hands are in the world this frame,
 //! `Vibrate` buzzes a controller, and `Teleported` fires when the
-//! built-in teleport has moved them. `MoveMode` and `TurnMode` are the
+//! built-in teleport has moved them. `GetPinch` is how closed a hand's
+//! pinch is (a bare hand's thumb and index, or a controller's trigger),
+//! and `Pinched` fires as one closes. `MoveMode` and `TurnMode` are the
 //! player's own settings (the same ones as `UserGameSettings.XRMoveMode`
 //! and `XRTurnMode`, kept in their `vr.json`); `MovementEnabled` is the
 //! game's: false turns the built-in moving and turning off, for a game
@@ -44,8 +46,12 @@ pub struct XrTracked {
     /// Left, then right: the hand's grip (in the closed hand, where a
     /// held thing sits), or a bare hand's palm.
     pub hands: [Option<XrPose>; 2],
-    /// Left, then right: where the controller points.
+    /// Left, then right: where the controller points, or a bare hand's
+    /// ray.
     pub aims: [Option<XrPose>; 2],
+    /// Left, then right: how closed the pinch is, 0 to 1: a bare hand's
+    /// thumb and index tips, or the controller's trigger.
+    pub pinches: [f32; 2],
 }
 
 /// A buzz a script asked for.
@@ -174,6 +180,9 @@ impl UserData for LuaXrService {
         fields.add_field_method_get("Teleported", |_, _| {
             Ok(LuaSignal::named(Owner::Service(XR_SERVICE), "Teleported"))
         });
+        fields.add_field_method_get("Pinched", |_, _| {
+            Ok(LuaSignal::named(Owner::Service(XR_SERVICE), "Pinched"))
+        });
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
@@ -188,6 +197,15 @@ impl UserData for LuaXrService {
         methods.add_method("GetAimTransform", |lua, _, value: mlua::Value| {
             let hand = hand(lua, "GetAimTransform", value)?;
             Ok(transform(tracked(lua).aims[hand.index()]))
+        });
+        methods.add_method("GetPinch", |lua, _, value: mlua::Value| {
+            let hand = hand(lua, "GetPinch", value)?;
+            let pinch = tracked(lua).pinches[hand.index()];
+            Ok(if pinch.is_finite() {
+                pinch.clamp(0.0, 1.0)
+            } else {
+                0.0
+            })
         });
         methods.add_method(
             "Vibrate",

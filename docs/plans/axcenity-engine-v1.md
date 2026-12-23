@@ -1,6 +1,6 @@
 # Plan: Axcenity Engine v1
 
-> Source PRD: `prd/axcenity-engine-v1.md`. Milestone 0 (learning) has no code and is not included here. This plan starts at Milestone 1.
+> Source PRD: `docs/prd/axcenity-engine-v1.md`. Milestone 0 (learning) has no code and is not included here. This plan starts at Milestone 1.
 
 ## Architectural decisions
 

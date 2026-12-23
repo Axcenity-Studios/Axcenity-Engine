@@ -1,6 +1,6 @@
 # Stage 0 audit: the Character Studio workspace and its interface
 
-Audited against [brief.md](brief.md) sections 3.1 to 3.4, 10, 11, 12, 15 (character editing, viewport interaction) and 16 (thumbnails, browsing, picking), and against the open part of CO12 in [the plan](../../../../plans/axcenity-engine-character-studio.md). Source and tests were read; nothing was built or run. Where a defect says "by reading", it was found in the code and not reproduced. A second agent then checked every row and every cited line against the source; what it changed is listed under [Verification](#verification) at the end.
+Audited against [brief.md](brief.md) sections 3.1 to 3.4, 10, 11, 12, 15 (character editing, viewport interaction) and 16 (thumbnails, browsing, picking), and against the open part of CO12 in [the plan](../../../plans/axcenity-engine-character-studio.md). Source and tests were read; nothing was built or run. Where a defect says "by reading", it was found in the code and not reproduced. A second agent then checked every row and every cited line against the source; what it changed is listed under [Verification](#verification) at the end.
 
 ## Summary
 

@@ -334,6 +334,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         tr_key("Lens"),
         &[
             "Enabled",
+            "AutoFocus",
             "FocusDistance",
             "InFocusRadius",
             "NearIntensity",
@@ -341,6 +342,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "ApertureBlades",
             "BladeRotation",
             "Intensity",
+            "CameraBlur",
             "Size",
             "Color",
         ],
@@ -429,6 +431,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "Direction",
             "Shadows",
             "ShadowStart",
+            "SourceRadius",
         ],
     ),
     // Where a light or emitter stands when it isn't in a part.

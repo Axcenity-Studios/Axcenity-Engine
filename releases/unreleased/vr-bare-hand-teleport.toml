@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: teleport and snap turn with bare hands"
+details = "With the controllers put down and Movement on Teleport, pinch with your move hand while pointing away from the screen to throw the teleport arc, and let go to go there. Open your hand flat as you let go to stay where you are. With Turning on Snap, pinch with your other hand and swipe it sideways to turn one step that way."
+features = ["player.standalone"]
+fixes = []
+introduces_issues = []
+prs = [1223]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

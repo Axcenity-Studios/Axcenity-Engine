@@ -23,9 +23,7 @@ fn settings() -> GraphicsSettings {
 }
 
 fn renderer(device: &wgpu::Device, queue: &wgpu::Queue) -> TextureRenderer {
-    let mut renderer = TextureRenderer::new(device, queue, SIZE, SIZE);
-    renderer.set_graphics(&settings());
-    renderer
+    TextureRenderer::with_graphics(device, queue, (SIZE, SIZE), settings())
 }
 
 /// The same settings with every lens effect's own setting off.
@@ -340,6 +338,7 @@ fn depth_of_field_blurs_out_of_focus_surfaces_and_leaves_focused_ones_sharp() {
             in_focus_radius,
             near_intensity: 1.0,
             far_intensity: 1.0,
+            auto_focus: false,
             blades: 0,
             blade_rotation: 0.0,
             lens: None,
@@ -420,6 +419,7 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
                 in_focus_radius: 0.5,
                 near_intensity: 1.0,
                 far_intensity: 1.0,
+                auto_focus: false,
                 blades: 0,
                 blade_rotation: 0.0,
                 lens: None,
@@ -436,6 +436,7 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
             chromatic_aberration: Some(0.5),
             sharpen: Some(0.5),
             motion_blur: None,
+            motion_blur_camera: None,
             sun_rays: Some(crate::SunRays {
                 intensity: 0.5,
                 spread: 0.5,
@@ -468,6 +469,7 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
                 in_focus_radius: 0.5,
                 near_intensity: 0.0,
                 far_intensity: 0.0,
+                auto_focus: false,
                 blades: 0,
                 blade_rotation: 0.0,
                 lens: None,
@@ -547,6 +549,7 @@ fn a_blurred_point_of_light_takes_the_apertures_shape() {
                     in_focus_radius: 0.5,
                     near_intensity: 1.0,
                     far_intensity: 1.0,
+                    auto_focus: false,
                     blades,
                     blade_rotation,
                     lens: None,
@@ -709,4 +712,201 @@ fn a_lens_flare_mirrors_bright_light_through_the_middle_and_dirt_lights_up_by_it
         draw(&mut renderer, &no_bloom) == draw(&mut renderer, &plain_no_bloom),
         "without bloom there's no flare"
     );
+}
+
+/// Depth of field focused at `focus_distance` (3 units either side sharp),
+/// blurring near and far fully, focusing by itself if `auto_focus`.
+fn focused(focus_distance: f32, auto_focus: bool) -> LensEffects {
+    LensEffects {
+        depth_of_field: Some(DepthOfField {
+            focus_distance,
+            in_focus_radius: 3.0,
+            near_intensity: 1.0,
+            far_intensity: 1.0,
+            auto_focus,
+            ..DepthOfField::default()
+        }),
+        ..LensEffects::default()
+    }
+}
+
+/// How many pixels of `row` between `from` and `to` are partly blurred:
+/// neither near black nor near white.
+fn soft_pixels(pixels: &[u8], row: u32, (from, to): (u32, u32)) -> usize {
+    (from..to)
+        .filter(|&x| (30..225).contains(&pixel(pixels, x, row)[0]))
+        .count()
+}
+
+/// Something blurred nearer than the focus spreads over the sharp field
+/// behind it, as a lens draws a close fence post: the field's pixels just
+/// past the near card's edge take some of its darkness, the card's own
+/// edge lets the field show through, and the field farther off stays as
+/// it was.
+#[test]
+fn a_blurred_near_surface_spreads_softly_over_the_sharp_field_behind_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = renderer(&device, &queue);
+    // A white field 40 units off, and a black card 2 units off covering
+    // the view's left half.
+    let list = list_of(vec![
+        card(
+            [1.0; 3],
+            Vec3::new(0.0, 0.0, -40.0),
+            Vec3::new(200.0, 200.0, 0.1),
+        ),
+        card(
+            [0.0; 3],
+            Vec3::new(-5.0, 0.0, -2.0),
+            Vec3::new(10.0, 10.0, 0.1),
+        ),
+    ]);
+    let row = SIZE / 2;
+    let plain = draw(&mut renderer, &list);
+    let edge = (0..SIZE)
+        .find(|&x| pixel(&plain, x, row)[0] > 128)
+        .expect("the field shows right of the card");
+    let shown = draw(
+        &mut renderer,
+        &with_lens(list.clone(), focused(40.0, false)),
+    );
+    let (field_before, field_after) = (pixel(&plain, edge, row)[0], pixel(&shown, edge, row)[0]);
+    eprintln!(
+        "edge at {edge}: field {field_before} -> {field_after}, card {} -> {}",
+        pixel(&plain, edge - 1, row)[0],
+        pixel(&shown, edge - 1, row)[0]
+    );
+    assert!(
+        field_after + 20 < field_before,
+        "the blurred card spreads over the field: {field_before} -> {field_after}"
+    );
+    assert!(
+        pixel(&shown, edge - 1, row)[0] > pixel(&plain, edge - 1, row)[0] + 20,
+        "the field shows through the card's soft edge"
+    );
+    // Farther from the edge than the widest blur, the field is sharp.
+    let far = (edge + 12)..SIZE;
+    assert!(
+        far.clone()
+            .all(|x| pixel(&shown, x, row)[0].abs_diff(pixel(&plain, x, row)[0]) <= 2),
+        "the field away from the card is untouched"
+    );
+}
+
+/// The share of the way auto focus moves a frame doesn't depend on the
+/// frame rate: two frames of 1/120 s go as far as one of 1/60 s.
+#[test]
+fn auto_focus_eases_by_time_not_by_frames() {
+    use super::super::lens::{AUTO_FOCUS_SECONDS, auto_focus_share};
+    assert_eq!(auto_focus_share(None), 1.0, "a first frame snaps");
+    let one = auto_focus_share(Some(1.0 / 60.0));
+    let half = auto_focus_share(Some(1.0 / 120.0));
+    let two_halves = 1.0 - (1.0 - half) * (1.0 - half);
+    assert!((one - two_halves).abs() < 1e-5, "{one} vs {two_halves}");
+    let settled = auto_focus_share(Some(AUTO_FOCUS_SECONDS));
+    assert!((settled - (1.0 - (-1.0f32).exp())).abs() < 1e-5);
+    assert_eq!(auto_focus_share(Some(f32::NAN)), 1.0);
+}
+
+/// With auto focus, what's in the middle of the view is sharp whatever
+/// FocusDistance says, and the focus follows when that changes.
+#[test]
+fn auto_focus_focuses_on_what_is_in_the_middle_of_the_view() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = renderer(&device, &queue);
+    let row = SIZE / 2;
+    let (left, right) = ((0, SIZE / 2 - 8), (SIZE / 2 + 8, SIZE));
+    // Near bars on the left, far ones on the right, and a small card in
+    // the middle at `middle` units.
+    let scene = |middle: f32| {
+        let mut items = bars(10.0, -1.0);
+        items.extend(bars(60.0, 1.0));
+        items.push(card(
+            [0.5; 3],
+            Vec3::new(0.0, 0.0, -middle),
+            Vec3::splat(middle * 0.05),
+        ));
+        list_of(items)
+    };
+    let plain_near = soft_pixels(&draw(&mut renderer, &scene(10.0)), row, left);
+    // FocusDistance says 60, but the middle is 10 units off.
+    let mut list = with_lens(scene(10.0), focused(60.0, true));
+    list.time = 1.0;
+    let near = draw(&mut renderer, &list);
+    eprintln!(
+        "middle near: near bars {} soft (plain {plain_near}), far bars {}",
+        soft_pixels(&near, row, left),
+        soft_pixels(&near, row, right)
+    );
+    assert!(
+        soft_pixels(&near, row, left) <= plain_near + 4,
+        "the near bars are sharp"
+    );
+    assert!(soft_pixels(&near, row, right) > 8, "the far bars blur");
+
+    // The middle moves to 60 units: a second on, the focus has followed.
+    let mut list = with_lens(scene(60.0), focused(60.0, true));
+    list.time = 1.1;
+    draw(&mut renderer, &list);
+    list.time = 2.1;
+    let far = draw(&mut renderer, &list);
+    eprintln!(
+        "middle far: near bars {} soft, far bars {}",
+        soft_pixels(&far, row, left),
+        soft_pixels(&far, row, right)
+    );
+    assert!(soft_pixels(&far, row, left) > 8, "now the near bars blur");
+    assert!(
+        soft_pixels(&far, row, right) <= 4,
+        "and the far ones are sharp"
+    );
+}
+
+/// Under TAA, depth of field is drawn first and TAA reads its blurred
+/// copy: the picture still blurs what's out of focus, and settles.
+#[test]
+fn depth_of_field_blurs_under_taa() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::with_graphics(
+        &device,
+        &queue,
+        (SIZE, SIZE),
+        GraphicsSettings {
+            anti_aliasing: Some(AntiAliasing::Taa),
+            ..settings()
+        },
+    );
+    let mut items = bars(10.0, -1.0);
+    items.extend(bars(60.0, 1.0));
+    let list = list_of(items);
+    let row = SIZE / 2;
+    let right = (SIZE / 2, SIZE);
+    let mut plain = Vec::new();
+    for _ in 0..8 {
+        plain = draw(&mut renderer, &list);
+    }
+    let blurred = with_lens(list.clone(), focused(10.0, false));
+    let mut shown = Vec::new();
+    for _ in 0..8 {
+        shown = draw(&mut renderer, &blurred);
+    }
+    let (before, after) = (
+        soft_pixels(&plain, row, right),
+        soft_pixels(&shown, row, right),
+    );
+    eprintln!("far bars' soft pixels under TAA: {before} -> {after}");
+    assert!(
+        after > before + 8,
+        "the far bars blur under TAA: {before} -> {after}"
+    );
+    assert_eq!(renderer.scene.depth_of_field_targets_alive(), 1);
 }

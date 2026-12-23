@@ -42,6 +42,7 @@
 
 pub mod bake;
 mod collision;
+mod cut_lines;
 mod detail_levels;
 mod live_detail;
 mod lods;
@@ -49,9 +50,12 @@ pub mod materials;
 mod modal;
 mod modifiers;
 pub mod paint;
+mod projector;
 mod proportional;
+mod regions;
 pub mod rig;
 pub mod sculpt;
+mod sculpt_layers;
 mod stamps;
 mod surface;
 mod tools;
@@ -63,11 +67,14 @@ mod view;
 use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 pub use bake::BakeState;
 pub use collision::{COLLISION_HEADER, CollisionShape};
+pub use cut_lines::{CutAction, CutLineTool};
 pub use live_detail::LiveDetail;
 pub use materials::{MaterialDropTarget, MaterialState};
 pub use modal::{Modal, ModalKind};
 pub use paint::PaintState;
+pub use projector::ProjectorState;
 pub use proportional::{Falloff, Pivot, Proportional};
+pub use regions::{AreaAction, AreaShape, AreaTool};
 pub use rig::RigState;
 pub use sculpt::SculptState;
 pub use uv_editor::UvEditor;
@@ -147,6 +154,9 @@ pub enum StudioAction {
     /// in Sculpt mode, else the paint brush's
     /// ([`ModelStudio::use_stamp_image`]).
     StampImage(String),
+    /// Read this project image as the Sculpt Projector's
+    /// ([`ModelStudio::use_projector_image`]).
+    ProjectorImage(String),
     /// Bake the reference onto the active object and write the maps.
     Bake,
     /// Save the open model if it needs it, then open its file in Blender
@@ -214,6 +224,9 @@ pub struct StudioDoc {
     pub last_op: Option<LastOp>,
     /// The object and undo step a modifier change under way goes into.
     modifier_edit: Option<(usize, usize)>,
+    /// The object and undo step a sculpt layer change under way goes into
+    /// (a drag of its amount is one step).
+    layer_edit: Option<(usize, usize)>,
     /// The high-poly object Make Low Poly copies and Bake bakes from
     /// (Phase 61). Not an undo step.
     pub reference: Option<usize>,
@@ -262,6 +275,7 @@ impl StudioDoc {
             masks_changed: false,
             last_op: None,
             modifier_edit: None,
+            layer_edit: None,
             reference: None,
             lod_preview: None,
             lod_ratios: lods::default_ratios(),
@@ -459,6 +473,7 @@ impl StudioDoc {
         self.redo.push((label, now));
         self.last_op = None;
         self.modifier_edit = None;
+        self.layer_edit = None;
         true
     }
 
@@ -472,6 +487,7 @@ impl StudioDoc {
         self.undo.push((label, now));
         self.last_op = None;
         self.modifier_edit = None;
+        self.layer_edit = None;
         true
     }
 
@@ -2588,6 +2604,8 @@ pub mod bake_tests;
 #[cfg(test)]
 mod collision_tests;
 #[cfg(test)]
+mod cut_lines_tests;
+#[cfg(test)]
 mod detail_levels_tests;
 #[cfg(test)]
 mod live_detail_tests;
@@ -2597,9 +2615,15 @@ pub mod modifiers_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod paint_tests;
+#[cfg(test)]
+mod projector_tests;
+#[cfg(test)]
+mod regions_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod rig_tests;
+#[cfg(test)]
+mod sculpt_layers_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod sculpt_tests;

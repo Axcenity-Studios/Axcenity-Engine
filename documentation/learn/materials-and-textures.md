@@ -55,7 +55,7 @@ A **Decal** inside a part projects an image onto whatever surfaces its box cover
 5. Hold **Shift** while you drag to paint the own look back, which rubs paint off.
 6. Press **Escape** to put the brush down.
 
-**Size** (or the **[** and **]** keys) sets how wide the brush is, **Strength** how quickly paint builds up, and **Softness** how gently its edge fades. **Fill with** covers the selection with the layer, and **Take off** removes it. Each stroke is one undo step.
+**Size** (or the **[** and **]** keys) sets how wide the brush is, **Strength** how quickly paint builds up, and **Softness** how gently its edge fades. **Fill with** covers the selection with the layer, and **Take off** removes it. Each stroke is one undo step. **Stroke** picks how dabs are laid, as in Model Studio: **Freehand** follows the mouse, **Spray** scatters dabs round it, and **Line** paints a straight line from where you press to where you let go. Turn on **Steady** for smooth lines: the brush trails the mouse on a string.
 
 Paint is kept in a **SurfacePaint** inside the part, with one **PaintLayer** for each material. Change a layer's Material, Color or texture in Properties and everywhere it's painted changes with it. Paint stays the same size when the part is resized, so it doesn't stretch.
 
