@@ -3,4 +3,4 @@ subsystem = "renderer"
 title = "Place the sun by date, time and place"
 details = "Lighting's new Sun Mode, Geographic, puts the sun where it really is for a Date, the Clock Time on a Time Zone's clock, a latitude and a longitude, with North Offset saying which way north is in the world. Select Lighting to see the day's sun path, the hours and a compass drawn over the scene, and drag the Date and Clock Time to study shadows. Simple, the default, keeps the sun as it was."
 features = ["editor.building-tools"]
-prs = [0]
+prs = [1127]
