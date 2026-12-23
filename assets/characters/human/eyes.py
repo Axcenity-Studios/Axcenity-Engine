@@ -10,8 +10,9 @@ Humanoit's eyes: a clear cornea, an iris with depth, a wet look).
 This step, in plain Python:
 
 - **The ball is the wet surface.** `Eyes` was a cut-out only for the
-  shell's sake; it is opaque now, at roughness 0.15 (the tear film over
-  the iris and the white), so the whole eye reflects the sky and the
+  shell's sake; it is opaque now, at roughness 0.08 (the tear film over
+  the iris and the white; of 0.075 to 0.3 in the engine, the smoothest
+  looked wettest), so the whole eye reflects the sky and the
   lamps alike and catches the sun's glint.
 - **The shell is left out.** Versions 1 and 2 drew it as a clear
   `Cornea` over the iris (at opacity 0, which the renderer doesn't draw
@@ -58,7 +59,7 @@ MARK = "axcenity_eyes"
 #: 1 and 2 drew the shell as a clear cornea; 3 leaves it out.
 VERSION = 3
 #: The ball's material: opaque, and wet.
-BALL_ROUGHNESS = 0.15
+BALL_ROUGHNESS = 0.08
 #: The material versions 1 and 2 gave the shell.
 CORNEA = "Cornea"
 #: A texel of the iris: far from the white's grey (saturated) or dark.

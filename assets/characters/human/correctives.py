@@ -238,6 +238,28 @@ def corner_normals(points, triangles, welded, count):
 # ---------------------------------------------------------------- the shapes
 
 
+def mesh_edges(triangles, welded):
+    """The mesh's edges between places (corners welded), each once."""
+    pairs = welded[np.r_[triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]]
+    pairs = np.unique(np.sort(pairs, axis=1), axis=0)
+    return pairs[pairs[:, 0] != pairs[:, 1]]
+
+
+def averaged_once(normals, edges, welded, count):
+    """`normals` (per corner) each added to its neighbours' once: so where
+    the body's coarse mesh folds at a deep bend (a knee at 135 degrees
+    turns 77 degrees between neighbours) the fold doesn't shade as a dark
+    crease. It halves the worst turn between neighbours and keeps the
+    normals within about 5 degrees of the faces' at the middle."""
+    place = np.zeros((count, 3))
+    np.add.at(place, welded, normals)
+    summed = place.copy()
+    np.add.at(summed, edges[:, 0], place[edges[:, 1]])
+    np.add.at(summed, edges[:, 1], place[edges[:, 0]])
+    summed /= np.maximum(np.linalg.norm(summed, axis=1, keepdims=True), 1e-12)
+    return summed[welded]
+
+
 def smooth(t):
     t = np.clip(t, 0.0, 1.0)
     return t * t * (3 - 2 * t)
@@ -266,6 +288,7 @@ def make(model):
                                  return_index=True, return_inverse=True)
     welded = welded.ravel()
     normals = corner_normals(rest, triangles, welded, len(first))
+    edges = mesh_edges(triangles, welded)
     shapes, rules = {}, {}
     for side in SIDES:
         made, turned = {}, {}
@@ -297,7 +320,7 @@ def make(model):
             # them (its faces moved too); a shape that starts where
             # another is full takes only what that one doesn't give.
             posed = linear(rest + moves + sum(made_of(made, rules, bone, axis, start)), joints, weights, mats)[0]
-            seen = corner_normals(posed, triangles, welded, len(first))
+            seen = averaged_once(corner_normals(posed, triangles, welded, len(first)), edges, welded, len(first))
             wanted = np.einsum("vij,vj->vi", np.linalg.inv(blended[:, :3, :3]), seen)
             wanted /= np.maximum(np.linalg.norm(wanted, axis=1, keepdims=True), 1e-12)
             earlier = sum(made_of(turned, rules, bone, axis, start))

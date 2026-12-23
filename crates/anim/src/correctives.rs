@@ -368,7 +368,9 @@ mod tests {
 
     /// The shapes' normals turn with them: at an elbow, a knee and a
     /// shoulder at the angle its shapes are full at, a corner the shapes
-    /// move is shaded with nearly the normal its posed faces have. The
+    /// move is shaded within a few degrees of the normal its posed faces
+    /// have (averaged once with their neighbours, so a fold of the coarse
+    /// mesh doesn't shade as a crease). The
     /// first shapes took their normals from the rest mesh with the moves
     /// on, which neighbouring corners turned differently: off by 20° at
     /// the middle and 90° at worst, so a bent elbow showed a bright patch
@@ -430,7 +432,7 @@ mod tests {
             let middle = off[off.len() / 2];
             let most = off[off.len() * 95 / 100];
             assert!(
-                middle < 4.0 && most < 15.0,
+                middle < 8.0 && most < 20.0,
                 "{bone} at {degrees}°: normals off by {middle:.1}° (middle), {most:.1}° (95%)"
             );
         }
