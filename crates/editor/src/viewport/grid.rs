@@ -122,6 +122,10 @@ pub fn focus(spec: &Spec, screen: &Screen, rect: egui::Rect, camera: Vec3) -> Ve
 
 /// `value` units, with the word in the right number.
 fn studs_label(value: f32) -> String {
+    use axcenity_core::units::LengthUnit;
+    if axcenity_editor_kit::lengths::shown() != LengthUnit::Units {
+        return axcenity_editor_kit::lengths::text(f64::from(value));
+    }
     if value == 1.0 {
         tr("1 unit").to_owned()
     } else {

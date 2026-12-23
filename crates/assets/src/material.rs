@@ -83,6 +83,18 @@ pub struct MaterialFile {
     /// default) keeps it still, 1 gives like grass (`docs/rendering/wind.md`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sway: Option<f32>,
+    /// The share of the sound reaching it that it soaks up rather than
+    /// reflects, 0 to 1: how much it shortens a room's echo (a bare wall a
+    /// few hundredths, carpet a third, an acoustic panel most of it).
+    /// Left out, the part's `Material` says (`core::sound::absorption`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound_absorption: Option<f32>,
+    /// How much a piece of it stops the sound going through, in decibels,
+    /// as built and whatever its thickness (a stud wall of drywall about
+    /// 36, a hollow door 20, a concrete wall 52). Left out, the part's
+    /// `Material` and thickness say (`core::sound::wall_weight`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound_insulation: Option<f32>,
     /// Makes it a water material: waves, what's under seen through it,
     /// reflections and foam, in place of the standard surface and any
     /// shader (`docs/rendering/water.md`). `{}` is water with every value
@@ -496,6 +508,8 @@ impl MaterialFile {
             rotation: self.rotation.or(base.rotation),
             double_sided: self.double_sided.or(base.double_sided),
             sway: self.sway.or(base.sway),
+            sound_absorption: self.sound_absorption.or(base.sound_absorption),
+            sound_insulation: self.sound_insulation.or(base.sound_insulation),
             water: match (&self.water, &base.water) {
                 (Some(own), Some(below)) => Some(own.over(below)),
                 (own, below) => own.clone().or_else(|| below.clone()),
@@ -564,6 +578,14 @@ impl MaterialFile {
             rotation: self.rotation.unwrap_or(default.rotation),
             double_sided: self.double_sided.unwrap_or(default.double_sided),
             sway: self.sway.unwrap_or(default.sway),
+            sound_absorption: self
+                .sound_absorption
+                .filter(|share| share.is_finite())
+                .map(|share| share.clamp(0.0, 1.0)),
+            sound_insulation: self
+                .sound_insulation
+                .filter(|db| db.is_finite())
+                .map(|db| db.clamp(0.0, 120.0)),
             water: self.water.as_ref().map(WaterFile::resolve),
             shading: self.shading.unwrap_or_default(),
             toon: self.toon.clone().unwrap_or_default().resolve(),
@@ -608,6 +630,12 @@ pub struct StandardMaterial {
     pub double_sided: bool,
     /// How much it sways in the wind (0: not at all).
     pub sway: f32,
+    /// What it soaks up of the sound reaching it, 0 to 1; `None` leaves it
+    /// to the part's `Material`.
+    pub sound_absorption: Option<f32>,
+    /// What a piece of it stops of the sound through it, in decibels, as
+    /// built; `None` leaves it to the part's `Material` and thickness.
+    pub sound_insulation: Option<f32>,
     /// Its water, if it's a water material.
     pub water: Option<StandardWater>,
     pub shading: Shading,
@@ -653,6 +681,8 @@ impl Default for StandardMaterial {
             rotation: 0.0,
             double_sided: false,
             sway: 0.0,
+            sound_absorption: None,
+            sound_insulation: None,
             water: None,
             shading: Shading::Standard,
             toon: StandardToon::default(),
@@ -954,6 +984,8 @@ mod tests {
             rotation: Some(90.0),
             double_sided: Some(true),
             sway: Some(0.6),
+            sound_absorption: Some(0.3),
+            sound_insulation: Some(36.0),
             water: Some(WaterFile {
                 deep_color: Some([0.0, 0.2, 0.3]),
                 clarity: Some(6.0),
@@ -1508,5 +1540,32 @@ mod tests {
         assert_eq!(chain.merged.graph, None);
         assert!(chain.merged.shader.is_some());
         let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_material_says_how_it_treats_sound_and_an_instance_keeps_its_bases() {
+        let drywall =
+            parse_material("{ \"soundAbsorption\": 0.05, \"soundInsulation\": 36 }").unwrap();
+        assert_eq!(drywall.sound_absorption, Some(0.05));
+        assert_eq!(drywall.sound_insulation, Some(36.0));
+        // An instance that only softens it keeps its base's insulation.
+        let padded = MaterialFile {
+            sound_absorption: Some(0.4),
+            ..MaterialFile::default()
+        }
+        .over(&drywall)
+        .resolve();
+        assert_eq!(padded.sound_absorption, Some(0.4));
+        assert_eq!(padded.sound_insulation, Some(36.0));
+        // Out of range is brought in; nothing set leaves it to the part.
+        let wild = MaterialFile {
+            sound_absorption: Some(3.0),
+            sound_insulation: Some(f32::NAN),
+            ..MaterialFile::default()
+        }
+        .resolve();
+        assert_eq!(wild.sound_absorption, Some(1.0));
+        assert_eq!(wild.sound_insulation, None);
+        assert_eq!(StandardMaterial::default().sound_absorption, None);
     }
 }

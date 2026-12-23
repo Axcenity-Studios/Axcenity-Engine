@@ -156,6 +156,13 @@ impl ScriptRuntime {
     ///
     /// So a message sent before this step (during step 1, or by the server
     /// during this step) arrives in this step; anything later, next frame.
+    /// How far the floor plan door `door` (a PlanOpening) stands open on
+    /// this device, from 0 (shut) to 1 (open), between the two while it
+    /// moves; `None` for anything else (`Generators::door_openness`).
+    pub fn door_openness(&self, door: InstanceId) -> Option<f32> {
+        self.generators.door_openness(door)
+    }
+
     pub fn step(&mut self, world: &mut World, seconds: f64) {
         profiling::scope!("ScriptRuntime::step");
         self.fire_changes(world);
@@ -193,6 +200,8 @@ impl ScriptRuntime {
                 side: None,
             });
         }
+        // Floor plan doors move on towards their IsOpen, on every device.
+        self.generators.swing_doors(world, seconds);
         self.fire_changes(world);
         let destroyed = world.take_destroyed();
         for side in [Side::Server, Side::Client] {
