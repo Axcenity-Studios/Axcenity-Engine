@@ -89,6 +89,7 @@ impl EditorApp {
             }
             StudioAction::BrushImage(path) => self.load_brush_image(&path),
             StudioAction::StampImage(path) => self.load_studio_stamp(&path),
+            StudioAction::ProjectorImage(path) => self.load_studio_projector(&path),
             StudioAction::Bake => {
                 self.bake_model_studio();
             }
@@ -487,6 +488,22 @@ impl EditorApp {
         if let Err(why) = read {
             self.output
                 .error(format!("Could not use `{path}` as a stamp: {why}"));
+        }
+    }
+
+    /// Reads a project image as the Model Studio's Sculpt Projector.
+    fn load_studio_projector(&mut self, path: &str) {
+        let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        let read = axcenity_assets::safe_path(path)
+            .ok_or_else(|| "it isn't inside the project".to_owned())
+            .and_then(|relative| std::fs::read(folder.join(relative)).map_err(|e| e.to_string()))
+            .and_then(|bytes| self.model_studio.use_projector_image(path, &bytes));
+        if let Err(why) = read {
+            self.output.error(format!(
+                "Could not use `{path}` as the Projector's image: {why}"
+            ));
         }
     }
 }

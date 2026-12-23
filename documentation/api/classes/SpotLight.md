@@ -36,7 +36,15 @@ The light's color.
 SpotLight.Brightness: number
 ```
 
-How bright the light is.
+How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
+
+#### Lumens
+
+```luau
+SpotLight.Lumens: number
+```
+
+How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 
 #### Range
 

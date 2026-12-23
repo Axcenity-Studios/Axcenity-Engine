@@ -1216,3 +1216,47 @@ fn the_human_bases_eyes_are_wet_with_no_film_over_the_iris() {
         );
     }
 }
+
+#[test]
+fn in_physical_light_units_lamps_shine_by_lumens_and_the_sun_by_its_lux() {
+    use axcenity_core::photometry::brightness_for_lumens;
+    let mut world = World::new();
+    let light = world.create(ClassName::PointLight).unwrap();
+    world.set_parent(light, Some(world.workspace())).unwrap();
+    world
+        .set_property(light, "Brightness", Value::Number(2.0))
+        .unwrap();
+    world
+        .set_property(light, "Lumens", Value::Number(1600.0))
+        .unwrap();
+    let list = build_draw_list(&world, &Assets::default(), camera());
+    assert_eq!(list.lights[0].brightness, 2.0);
+    let artistic_sun = list.sun.intensity;
+    let lighting = world.lighting();
+    world
+        .set_property(
+            lighting,
+            "LightUnits",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "LightUnits".to_owned(),
+                item: "Physical".to_owned(),
+            }),
+        )
+        .unwrap();
+    // The default lux is the sun as it was.
+    let list = build_draw_list(&world, &Assets::default(), camera());
+    let expected = brightness_for_lumens(ClassName::PointLight, 1600.0) as f32;
+    assert!((list.lights[0].brightness - expected).abs() < 1e-9);
+    assert!((list.sun.intensity - artistic_sun).abs() < 1e-6);
+    // Half the lux, half the sun.
+    world
+        .set_property(lighting, "SunIlluminance", Value::Number(50_000.0))
+        .unwrap();
+    let list = build_draw_list(&world, &Assets::default(), camera());
+    assert!(
+        (list.sun.intensity - artistic_sun / 2.0).abs() < 1e-5,
+        "{} then {}",
+        artistic_sun,
+        list.sun.intensity
+    );
+}

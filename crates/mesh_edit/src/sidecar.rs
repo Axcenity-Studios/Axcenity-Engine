@@ -11,7 +11,8 @@
 //! and so is its Vertex Paint, as a small file in the sidecar folder
 //! ([`vertex_paint_file`]); an object's detail levels keep their level 0
 //! mesh here and every level's positions in the folder
-//! ([`detail_levels_file`]).
+//! ([`detail_levels_file`]), and its sculpt layers are a file there too
+//! ([`sculpt_layers_file`]).
 //!
 //! The sidecar names the `.glb` it goes with by a hash of its bytes. If
 //! the `.glb` was changed since (exported again from another program), the
@@ -29,6 +30,7 @@ use crate::model_doc::ModelDoc;
 use crate::modifiers::Modifier;
 use crate::paint::{PaintData, PaintSet};
 use crate::rig::{Armature, Skin};
+use crate::sculpt_layers::SculptLayers;
 use crate::surface::SurfaceProperties;
 use crate::vertex_paint::VertexPaint;
 
@@ -65,6 +67,10 @@ struct SidecarObject {
     /// Its sculpt mask: each masked vertex of `mesh` and how much (R15.1b).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     mask: Vec<(u32, f32)>,
+    /// Its sculpt regions: runs of faces of `mesh` in order, each `[faces,
+    /// region]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    regions: Vec<[u32; 2]>,
     /// True if it has Vertex Paint, in [`vertex_paint_file`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     vertex_paint: bool,
@@ -72,6 +78,10 @@ struct SidecarObject {
     /// are in [`detail_levels_file`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     detail_base: Option<MeshData>,
+    /// True if it has sculpt layers or a kept shape, in
+    /// [`sculpt_layers_file`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    sculpt_layers: bool,
     /// Physical surface properties, mass/friction/bounciness overrides, and
     /// impact decal/sound set links.
     #[serde(default, skip_serializing_if = "SurfaceProperties::is_default")]
@@ -134,7 +144,9 @@ impl ModelDoc {
                     || marked
                     || object.mask().is_some()
                     || object.vertex_paint().is_some()
+                    || object.regions().is_some()
                     || object.detail().is_some()
+                    || object.sculpt_layers().is_some()
                     || !object.surface.is_default()
             })
             .filter_map(|(index, object)| {
@@ -147,8 +159,10 @@ impl ModelDoc {
                     paint: object.paint.iter().map(|set| set.data(index)).collect(),
                     skin: object.skin.clone(),
                     mask: object.mask().map_or(Vec::new(), masked),
+                    regions: object.regions().map_or(Vec::new(), runs),
                     vertex_paint: object.vertex_paint().is_some(),
                     detail_base: object.detail().map(|levels| mesh_data(levels.base())),
+                    sculpt_layers: object.sculpt_layers().is_some(),
                     surface: object.surface.clone(),
                 })
             })
@@ -237,6 +251,7 @@ impl ModelDoc {
                 .collect();
             let mesh = edit_mesh(saved.mesh, &slot_now);
             object.mask = mask_of(&saved.mask, mesh.vertex_count());
+            object.regions = regions_of(&saved.regions, mesh.face_count());
             object.vertex_paint = saved
                 .vertex_paint
                 .then(|| read(&vertex_paint_file(saved.index)))
@@ -252,6 +267,13 @@ impl ModelDoc {
                     DetailLevels::from_bytes(base, &bytes)
                 })
                 .filter(|levels| levels.fits(&mesh))
+                .map(Arc::new);
+            object.sculpt_layers = saved
+                .sculpt_layers
+                .then(|| read(&sculpt_layers_file(saved.index)))
+                .flatten()
+                .and_then(|bytes| SculptLayers::from_bytes(&bytes))
+                .filter(|layers| layers.fits(&mesh))
                 .map(Arc::new);
             object.mesh = Some(mesh);
             object.modifiers = saved.modifiers;
@@ -282,6 +304,12 @@ impl ModelDoc {
 /// `index` in the model's object list.
 pub fn vertex_paint_file(index: usize) -> String {
     format!("{index}-vertex-paint.bin")
+}
+
+/// The name in the sidecar folder of the sculpt layers of the object at
+/// `index` in the model's object list.
+pub fn sculpt_layers_file(index: usize) -> String {
+    format!("{index}-sculpt-layers.bin")
 }
 
 /// The name in the sidecar folder of the detail levels of the object at
@@ -340,6 +368,33 @@ fn edit_mesh(data: MeshData, slot_now: &[u32]) -> EditMesh {
     mesh.set_seams(data.seams, true);
     mesh.set_pins(data.pins, true);
     mesh
+}
+
+/// `regions` (one per face) as runs of faces, each `[faces, region]`.
+fn runs(regions: &[u32]) -> Vec<[u32; 2]> {
+    let mut out: Vec<[u32; 2]> = Vec::new();
+    for &region in regions {
+        match out.last_mut() {
+            Some([count, last]) if *last == region => *count += 1,
+            _ => out.push([1, region]),
+        }
+    }
+    out
+}
+
+/// The regions of `count` faces from their runs; empty if they don't add
+/// up to `count`.
+fn regions_of(runs: &[[u32; 2]], count: usize) -> Vec<u32> {
+    let regions: Vec<u32> = runs
+        .iter()
+        .flat_map(|&[faces, region]| std::iter::repeat_n(region, faces as usize))
+        .take(count + 1)
+        .collect();
+    if regions.len() == count {
+        regions
+    } else {
+        Vec::new()
+    }
 }
 
 /// The masked vertices of `mask` (one value per vertex), each with its

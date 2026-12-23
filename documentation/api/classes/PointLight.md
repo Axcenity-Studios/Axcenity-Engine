@@ -36,7 +36,15 @@ The light's color.
 PointLight.Brightness: number
 ```
 
-How bright the light is.
+How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
+
+#### Lumens
+
+```luau
+PointLight.Lumens: number
+```
+
+How much light it gives off in lumens (shining the same every way), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 
 #### Range
 

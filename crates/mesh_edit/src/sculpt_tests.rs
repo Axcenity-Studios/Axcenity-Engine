@@ -318,6 +318,8 @@ fn masked_vertices_dont_move_under_any_brush() {
         .collect();
     assert!(masked.len() > 50, "{} masked", masked.len());
     let before = sculpt.positions().to_vec();
+    // Restore pulls back to the shape before the brushes.
+    sculpt.set_restore(Some(before.clone()));
     for tool in SculptTool::ALL {
         if tool == SculptTool::Mask {
             continue;

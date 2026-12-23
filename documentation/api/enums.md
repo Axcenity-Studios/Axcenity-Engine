@@ -372,6 +372,12 @@ The choices of `Enum.SunMode`.
 
 Items: `Simple`, `Geographic`
 
+## Enum.LightUnits
+
+The choices of `Enum.LightUnits`.
+
+Items: `Artistic`, `Physical`
+
 ## Enum.CameraLensMode
 
 The choices of `Enum.CameraLensMode`.

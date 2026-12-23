@@ -1638,12 +1638,24 @@ impl ClassName {
                 ("TimeZone", Value::Number(0.0)),
                 // Degrees north is turned from -Z, clockwise seen from above.
                 ("NorthOffset", Value::Number(0.0)),
+                // How lights are set (`photometry.rs`): lamps by Brightness
+                // (Artistic), or by Lumens with the sun SunIlluminance lux
+                // (Physical).
+                ("LightUnits", enum_item("LightUnits", "Artistic")),
+                // The sun overhead, in lux, when LightUnits is Physical.
+                (
+                    "SunIlluminance",
+                    Value::Number(crate::photometry::DEFAULT_SUN_LUX),
+                ),
             ],
             ClassName::PointLight => [
                 vec![
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
+                    // Its light in lumens, used when Lighting's LightUnits
+                    // is Physical (in place of Brightness).
+                    ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
                     // How far the light reaches, in units.
                     ("Range", Value::Number(16.0)),
                     // Whether parts around it cast shadows. Off, so worlds
@@ -1666,6 +1678,9 @@ impl ClassName {
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
+                    // Its light in lumens, used when Lighting's LightUnits
+                    // is Physical (in place of Brightness).
+                    ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
                     ("Range", Value::Number(32.0)),
                     // The width of the cone in degrees.
                     ("Angle", Value::Number(60.0)),
@@ -1692,6 +1707,9 @@ impl ClassName {
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
+                    // Its light in lumens, used when Lighting's LightUnits
+                    // is Physical (in place of Brightness).
+                    ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
                     ("Range", Value::Number(24.0)),
                     // The rectangle it shines from, in units: across (along
                     // its X) and up.
