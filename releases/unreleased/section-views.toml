@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Cut the Scene View open to see inside buildings"
+details = "Model > Measure > Section cuts away everything above a height, like a plan drawing, or keeps only what's inside a box (Box Around Selection makes one). Walls and floors the cut goes through are filled solid, and clicks go through what's cut away to what's inside. Type the height in any unit, such as 1.2m or 4ft."
+features = ["editor.building-tools"]
+prs = [0]
