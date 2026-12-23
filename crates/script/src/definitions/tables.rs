@@ -5032,6 +5032,47 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::SurfacePaint,
+        Function {
+            name: "PaintAt",
+            doc: "Paints `layer` (one of its PaintLayers, or its number: 1 for the first, 0 for the part's own look back) round `position` in the world, `radius` units across from its middle, with `strength` 0 to 1 (1 if left out) and a soft edge. Paint goes round the part's edges but never through to its back. Returns whether anything changed; it's saved in Data.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("layer", "PaintLayer | number"),
+                ("strength", "number?"),
+            ],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::SurfacePaint,
+        Function {
+            name: "Fill",
+            doc: "Covers the whole part with `layer` (a PaintLayer or its number), by `amount` 0 to 1 (1 if left out). Returns whether anything changed.",
+            params: &[("layer", "PaintLayer | number"), ("amount", "number?")],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::SurfacePaint,
+        Function {
+            name: "Clear",
+            doc: "Takes `layer` (a PaintLayer or its number) off everywhere, or all the paint if left out, so the part's own look shows. Returns whether anything changed.",
+            params: &[("layer", "(PaintLayer | number)?")],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::SurfacePaint,
+        Function {
+            name: "GetPaintAt",
+            doc: "How much of `layer` (a PaintLayer or its number; 0 for the part's own look) covers the part at `position` in the world, 0 to 1, on its side nearest that point.",
+            params: &[("position", "Vector3"), ("layer", "PaintLayer | number")],
+            returns: "number",
+        },
+    ),
+    (
         ClassName::Sketch,
         Function {
             name: "AddRectangle",

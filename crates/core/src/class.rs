@@ -349,6 +349,15 @@ pub enum ClassName {
     /// Inside a Terrain: one material it can be painted with, and the rule
     /// that lays it down by itself (by height and slope).
     TerrainLayer,
+    /// Inside a part: paints its PaintLayers over the part's own look, by
+    /// brush (the Paint Surfaces tool) or script, as a terrain's layers
+    /// are painted over its ground. Where each shows is kept in `Data`,
+    /// `Detail` texels a unit over the part's surface.
+    SurfacePaint,
+    /// Inside a SurfacePaint: one look it paints with (a built-in
+    /// material, a material file or texture maps), tiled `TileSize` units
+    /// a copy, and how it blends where it meets the others.
+    PaintLayer,
     /// Walks and runs a character kinematically during Play, and owns the
     /// camera from behind it. Parented to the character Model, or to a
     /// Part. Not a physics body.
@@ -494,6 +503,9 @@ pub enum ClassName {
     RopeConstraint,
     /// Keeps the attachments exactly `Length` apart; they turn freely.
     RodConstraint,
+    /// Couples two joints so one moves `Ratio` times as far as the other:
+    /// two meshed gears, a belt, or a rack and pinion.
+    GearConstraint,
     /// Pushes `Attachment0`'s part to move at `VectorVelocity`, with at most
     /// `MaxForce`.
     LinearVelocity,
@@ -734,6 +746,8 @@ impl ClassName {
         ClassName::ProjectedDecal,
         ClassName::Terrain,
         ClassName::TerrainLayer,
+        ClassName::SurfacePaint,
+        ClassName::PaintLayer,
         ClassName::ThirdPersonController,
         ClassName::FirstPersonController,
         ClassName::NavigationAgent,
@@ -769,6 +783,7 @@ impl ClassName {
         ClassName::SpringConstraint,
         ClassName::RopeConstraint,
         ClassName::RodConstraint,
+        ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
         ClassName::VectorForce,
@@ -911,6 +926,8 @@ impl ClassName {
             ClassName::SplineScatter => "SplineScatter",
             ClassName::Terrain => "Terrain",
             ClassName::TerrainLayer => "TerrainLayer",
+            ClassName::SurfacePaint => "SurfacePaint",
+            ClassName::PaintLayer => "PaintLayer",
             ClassName::ThirdPersonController => "ThirdPersonController",
             ClassName::FirstPersonController => "FirstPersonController",
             ClassName::NavigationAgent => "NavigationAgent",
@@ -942,6 +959,7 @@ impl ClassName {
             ClassName::SpringConstraint => "SpringConstraint",
             ClassName::RopeConstraint => "RopeConstraint",
             ClassName::RodConstraint => "RodConstraint",
+            ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
             ClassName::VectorForce => "VectorForce",
@@ -1022,6 +1040,7 @@ impl ClassName {
             ClassName::ScreenGui | ClassName::BillboardGui => LAYER,
             ClassName::PointLight | ClassName::SpotLight | ClassName::RectLight => &["Light"],
             class if class.is_joint() || class.is_mover() => &["Constraint"],
+            ClassName::GearConstraint => &["Constraint"],
             class if class.is_sound_effect() => &["SoundEffect"],
             class if class.is_value_object() => &["ValueBase"],
             class if class.is_screen_element() => GUI,
@@ -1532,6 +1551,20 @@ impl ClassName {
                 // it was before the time of day could be set.
                 ("ClockTime", Value::Number(DEFAULT_CLOCK_TIME)),
                 ("GeographicLatitude", Value::Number(DEFAULT_LATITUDE)),
+                // How the sun is placed (`Enum.SunMode`): Simple, an
+                // equinox day from the two above, as worlds saved before
+                // had; or Geographic, the real sun for the Date, the place
+                // (latitude, GeographicLongitude) and the clock's TimeZone,
+                // with the world's north NorthOffset degrees from -Z.
+                ("SunMode", enum_item("SunMode", "Simple")),
+                // Degrees east of Greenwich (west is negative).
+                ("GeographicLongitude", Value::Number(0.0)),
+                // The day, as "YYYY-MM-DD".
+                ("Date", Value::String(crate::sun::DEFAULT_DATE.to_owned())),
+                // Hours ClockTime is ahead of UTC (New York in winter: -5).
+                ("TimeZone", Value::Number(0.0)),
+                // Degrees north is turned from -Z, clockwise seen from above.
+                ("NorthOffset", Value::Number(0.0)),
             ],
             ClassName::PointLight => [
                 vec![
@@ -1702,6 +1735,10 @@ impl ClassName {
                 // snow depths).
                 ("OpenSnowShare", Value::Number(1.0)),
                 ("CanopySnowShare", Value::Number(0.35)),
+                // How long the icicles hanging from the eaves of snowy roofs
+                // are, from 0 (none) to 1 (a Climate grows them in sunny
+                // frost and melts them in a thaw).
+                ("Icicles", Value::Number(0.0)),
                 // How often lightning flashes, from 0 (never) to 1.
                 ("Lightning", Value::Number(0.0)),
                 // Seconds a change takes to ease in: rain wetting surfaces,
@@ -3240,6 +3277,20 @@ impl ClassName {
             // (advanced physics AP1, `docs/architecture/water.md`).
             .chain(water_physics_properties())
             .collect(),
+            ClassName::SurfacePaint => vec![
+                ("Enabled", Value::Bool(true)),
+                // Texels a unit the paint is kept at (2 to 64): 16 is a
+                // texel about 6 cm across. Changing it keeps what's painted
+                // where it is, finer or coarser.
+                (
+                    "Detail",
+                    Value::Number(crate::surface_paint::DEFAULT_DETAIL.into()),
+                ),
+                // Where each PaintLayer shows (`surface_paint::PaintMask`'s
+                // text). The brush and scripts write it; empty is none.
+                ("Data", Value::String(String::new())),
+            ],
+            ClassName::PaintLayer => paint_layer_properties(),
             ClassName::TerrainLayer => vec![
                 // The material: a tint, the texture maps (files relative to
                 // the project, empty for none) and how they're read, as on a
@@ -3502,9 +3553,11 @@ impl ClassName {
                 ("DoorModel", Value::String(String::new())),
                 ("CornerModel", Value::String(String::new())),
                 ("WallMaterial", Value::Material(Material::Brick)),
-                ("WallColor", Value::Color3(Color3::new(0.86, 0.78, 0.66))),
-                ("TrimColor", Value::Color3(Color3::new(0.55, 0.52, 0.48))),
-                ("RoofColor", Value::Color3(Color3::new(0.45, 0.24, 0.2))),
+                // Red brick, grey concrete and a dark roof: the colours the
+                // patterns gave before they turned grey (format 7).
+                ("WallColor", Value::Color3(Color3::new(0.65, 0.36, 0.25))),
+                ("TrimColor", Value::Color3(Color3::new(0.43, 0.41, 0.36))),
+                ("RoofColor", Value::Color3(Color3::new(0.17, 0.09, 0.08))),
                 ("CanCollide", Value::Bool(true)),
             ],
             ClassName::FloorPlan => vec![
@@ -3530,6 +3583,10 @@ impl ClassName {
                 // ceilings (on top of the walls).
                 ("FloorThickness", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
+                // In Play, glass shatters, door leaves come off their
+                // hinges and railings break when hit hard enough (its
+                // pieces get Fractures; an aged Weathering weakens wood).
+                ("Breakable", Value::Bool(false)),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -4427,6 +4484,19 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::GearConstraint => vec![
+                // The joints it couples: hinges, cylindrical or prismatic
+                // constraints (a turning joint and a sliding one make a
+                // rack and pinion).
+                ("Joint0", Value::Instance(None)),
+                ("Joint1", Value::Instance(None)),
+                // How far Joint1 moves for each of Joint0's: turns for each
+                // turn, or units for each turn (or unit) with a slide.
+                ("Ratio", Value::Number(1.0)),
+                // Opposite: like two gears that mesh. Same: like a belt.
+                ("Direction", enum_item("GearDirection", "Opposite")),
+                ("Enabled", Value::Bool(true)),
+            ],
             ClassName::LinearVelocity => {
                 let mut properties = mover_properties();
                 properties.extend([
@@ -4602,6 +4672,7 @@ impl ClassName {
             | ClassName::LowPassSoundEffect
             | ClassName::HighPassSoundEffect
             | ClassName::ForceField
+            | ClassName::GearConstraint
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript
@@ -4645,6 +4716,8 @@ impl ClassName {
             | ClassName::ParticleEmitter
             | ClassName::Terrain
             | ClassName::TerrainLayer
+            | ClassName::SurfacePaint
+            | ClassName::PaintLayer
             | ClassName::ScatterRule
             | ClassName::Biome
             | ClassName::TerrainPath
@@ -5119,6 +5192,55 @@ pub const DEFAULT_ANGULAR_DRAG: f64 = 0.5;
 /// Unreal, where a light needs no mesh: its place and turn in the world, in
 /// a Part's terms (units; degrees, Z then X then Y). Inside a part it
 /// shines from the part and these aren't used.
+/// A PaintLayer's properties: its look (a built-in `Material`, or a
+/// material file in `MaterialVariant`, or texture maps, which win over the
+/// `Material` when `ColorMap` is set), read as a TerrainLayer's maps are,
+/// and how it tiles and blends.
+fn paint_layer_properties() -> Vec<(&'static str, Value)> {
+    vec![
+        ("Material", Value::Material(Material::Brick)),
+        // A material file (`assets/materials/…`) drawn instead, as on a part.
+        ("MaterialVariant", Value::String(String::new())),
+        // Tints the look (white keeps its own colours).
+        ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+        ("ColorMap", Value::String(String::new())),
+        ("NormalMap", Value::String(String::new())),
+        ("RoughnessMap", Value::String(String::new())),
+        ("MetalnessMap", Value::String(String::new())),
+        ("AmbientOcclusionMap", Value::String(String::new())),
+        // Light means high: where layers meet, the higher one shows
+        // through (moss in the joints of brick, not over its faces).
+        ("HeightMap", Value::String(String::new())),
+        ("Metalness", Value::Number(0.0)),
+        ("Roughness", Value::Number(0.8)),
+        ("NormalStrength", Value::Number(1.0)),
+        ("NormalMapDirectX", Value::Bool(false)),
+        (
+            "RoughnessChannel",
+            Value::TextureChannel(TextureChannel::Red),
+        ),
+        ("InvertRoughness", Value::Bool(false)),
+        (
+            "MetalnessChannel",
+            Value::TextureChannel(TextureChannel::Red),
+        ),
+        (
+            "AmbientOcclusionChannel",
+            Value::TextureChannel(TextureChannel::Red),
+        ),
+        // Units one copy of the textures covers (as a part's TileSize, so a
+        // Brick layer's bricks are a Brick part's size), and its turn in
+        // degrees.
+        ("TileSize", Value::Number(8.0)),
+        ("TextureRotation", Value::Number(0.0)),
+        // 0 to 1: mixes in a larger, turned copy so repeats show less.
+        ("AntiTiling", Value::Number(0.5)),
+        // 0 to 1: how sharply it meets the layers under it where they have
+        // height maps (0 fades evenly).
+        ("HeightBlend", Value::Number(0.5)),
+    ]
+}
+
 pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
         ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),

@@ -22,6 +22,9 @@
 //! script runtime's step in the game, the server and editor Play.
 
 mod bend;
+mod breakable;
+#[cfg(test)]
+mod breakable_tests;
 pub mod building;
 #[cfg(test)]
 mod building_tests;
@@ -156,7 +159,14 @@ impl Generators {
             let mut hasher = DefaultHasher::new();
             let plan = floor_plan::plan_of(world, id).filter(|_| is_plan_item(class));
             match plan {
-                Some(plan) => plan_entry(&mut plans, world, plan).0.hash(&mut hasher),
+                Some(plan) => {
+                    plan_entry(&mut plans, world, plan).0.hash(&mut hasher);
+                    // What broke of it in Play isn't made again.
+                    world
+                        .get(id)
+                        .map(axcenity_core::breakable::broken_pieces)
+                        .hash(&mut hasher);
+                }
                 None if class == ClassName::Extrude => sketch::inputs(world, id, &mut hasher),
                 None if class == ClassName::Sweep => sketch::sweep_inputs(world, id, &mut hasher),
                 None if matches!(class, ClassName::Revolve | ClassName::Loft) => {
@@ -497,6 +507,9 @@ fn make_plan_item(
     blocks.retain(|block| !matches!(block.look, Look::Swept(_)));
     // Stairs walked on by their unseen ramps: their steps don't collide.
     let ramped = blocks.iter().any(|block| block.name == "Ramp");
+    // What broke in Play is left out; what can break gets its Fracture.
+    let keys = breakable::keys(&blocks);
+    let (blocks, keys) = breakable::left_out(world, item, blocks, keys);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
     // Their material files, on the MeshParts drawing them.
     for &id in &results {
@@ -517,6 +530,9 @@ fn make_plan_item(
                 let _ = world.set_property(id, "CanCollide", Value::Bool(false));
             }
         }
+    }
+    if let Some(plan) = floor_plan::plan_of(world, item) {
+        breakable::mark(world, assets, plan, &results, &keys);
     }
     match door {
         Some((plan, layout)) => {

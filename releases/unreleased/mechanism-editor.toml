@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Open and shut Mechanisms in the editor, hinge them on an edge, and insert gears"
+details = "A selected Mechanism's Properties now has an Open (or Close) button that moves the door, drawer or lid there right in the editor, so you can see how it moves; it starts that way in Play. Hinge on Left, Right, Top or Bottom puts its pivot on that edge of its part, and Slide Front, Back, Left, Right, Up or Down points its slide, each as one undo step. Insert > Constraints > Gear joins the two hinges or sliders you selected."
+features = ["gameplay.mechanisms"]
+fixes = []
+introduces_issues = []
+prs = [1115]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -763,12 +763,13 @@ fn layers_of(
         ],
         grid_origin: [corner.x, corner.z],
         grid_cell: [cell.x, cell.y],
+        on_mesh: false,
     }
 }
 
 /// A TerrainLayer Instance as the renderer takes it. Its textures come
 /// from `assets` (a missing file is reported there, once, and left out).
-fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> TerrainLayer {
+pub(crate) fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> TerrainLayer {
     let texture_of = |name| {
         let path = layer.property(name).and_then(Value::as_str)?;
         if path.is_empty() {
@@ -837,6 +838,7 @@ fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> TerrainLaye
             0.0
         },
         debug_color: DEBUG_COLORS[index % MAX_TERRAIN_LAYERS],
+        mesh_uv: false,
     }
 }
 
