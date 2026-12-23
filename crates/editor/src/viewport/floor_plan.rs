@@ -1054,10 +1054,6 @@ fn edge_handles(plan: &Plan, opening: &Opening) -> Vec<(Edge, Vec3)> {
     handles
 }
 
-/// `opening` with its `edge` moved to where `ray` meets its wall's
-/// upright middle plane, rounded to `step` (0 for none), the other edges
-/// staying put; kept inside the wall and no smaller than
-/// [`SMALLEST_OPENING`].
 /// The ends of stairs at `at`: each stair and whether it's its Start.
 fn stair_ends_at(plan: &Plan, at: Vec2) -> Vec<(InstanceId, bool)> {
     plan.stairs
@@ -1111,6 +1107,10 @@ fn risen(plan: &Plan, id: InstanceId, ray: axcenity_scene::Ray, step: f32) -> Op
     })
 }
 
+/// `opening` with its `edge` moved to where `ray` meets its wall's
+/// upright middle plane, rounded to `step` (0 for none), the other edges
+/// staying put; kept inside the wall and no smaller than
+/// [`SMALLEST_OPENING`].
 fn resized(
     plan: &Plan,
     opening: InstanceId,
