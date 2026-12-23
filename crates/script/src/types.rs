@@ -562,6 +562,7 @@ pub enum EnumType {
     MechanismMotion,
     GearDirection,
     RevolveAxis,
+    SunMode,
     ExtrudeEdges,
     ExtrudeEdgeEnds,
     ShellOpen,
@@ -663,6 +664,7 @@ impl EnumType {
         EnumType::MechanismMotion,
         EnumType::GearDirection,
         EnumType::RevolveAxis,
+        EnumType::SunMode,
         EnumType::ExtrudeEdges,
         EnumType::ExtrudeEdgeEnds,
         EnumType::ShellOpen,
@@ -761,6 +763,7 @@ impl EnumType {
             EnumType::MechanismMotion => "MechanismMotion",
             EnumType::GearDirection => "GearDirection",
             EnumType::RevolveAxis => "RevolveAxis",
+            EnumType::SunMode => "SunMode",
             EnumType::ExtrudeEdges => "ExtrudeEdges",
             EnumType::ExtrudeEdgeEnds => "ExtrudeEdgeEnds",
             EnumType::ShellOpen => "ShellOpen",
@@ -853,6 +856,7 @@ impl EnumType {
             | EnumType::MechanismMotion
             | EnumType::GearDirection
             | EnumType::RevolveAxis
+            | EnumType::SunMode
             | EnumType::ExtrudeEdges
             | EnumType::ExtrudeEdgeEnds
             | EnumType::ShellOpen
@@ -1035,6 +1039,7 @@ impl LuaEnumItem {
             | EnumType::MechanismMotion
             | EnumType::GearDirection
             | EnumType::RevolveAxis
+            | EnumType::SunMode
             | EnumType::ExtrudeEdges
             | EnumType::ExtrudeEdgeEnds
             | EnumType::ShellOpen

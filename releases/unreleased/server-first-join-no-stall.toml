@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "server"
+title = "The first player to join a dedicated server no longer freezes the game for everyone"
+details = "A dedicated server now loads the body, clothes and hair of a player's character while it starts, instead of in the moment the first player joins. On a new Arena server that moment went from over a second to under 40 milliseconds. The server's log says when the character's models are loaded."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1139]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

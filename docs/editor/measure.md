@@ -1,6 +1,6 @@
 # Measuring
 
-The Measure tool: distances, path lengths, the area inside a closed path, slopes, and the volume and surface area of the selected parts. The Clearances overlay: floor plans' doors and stairs against building limits. Section views: the Scene View cut open to see inside. Milestones M1 and M2 of the engineering toolkit plan (Paul, 2026-12-23). Code: `editor-tools/src/measure.rs` (the arithmetic), `editor/src/viewport/measure.rs` (drawing and clicks), `editor/src/app/measure.rs` (the tool's state and the box in the corner).
+The Measure tool: distances, path lengths, the area inside a closed path, slopes, and the volume and surface area of the selected parts. The Clearances overlay: floor plans' doors and stairs against building limits. Section views: the Scene View cut open to see inside. The sun study: the real sun for a date and place, and its path. Milestones M1, M2 and M3 of the engineering toolkit plan (Paul, 2026-12-23). Code: `editor-tools/src/measure.rs` (the arithmetic), `editor/src/viewport/measure.rs` (drawing and clicks), `editor/src/app/measure.rs` (the tool's state and the box in the corner).
 
 ## Using it
 
@@ -60,10 +60,19 @@ How it works ([ADR-0067](../../wiki/Architecture/Architecture-Decisions/ADR-0067
 - **Floor plans**: the Floor Plan panel's level view sets the height through `EditorApp::set_section_height(Some(height))` (world units; `None` shows everything), so its Cutaway is this section. The panel itself belongs to the building tools.
 - Limits: parts the cut goes through still cast their whole shadow; open meshes, see-through, cut-out and two-sided parts aren't filled where cut; grass and water aren't cut.
 
+## Sun study
+
+Select **Lighting**: its **Time of Day** rows set the sun, and the Scene View draws the day's sun path round what the camera looks at (`viewport/sun_path.rs`): an amber arc across the sky with a dot each hour and a label every two, the sun where `ClockTime` puts it, and a compass ring on the ground with N, E, S and W.
+
+- **Sun Mode** Simple is the equinox day the engine always had (up at 6, down at 18), from **Clock Time** and **Geographic Latitude** alone. Geographic is the real sun ([../rendering/sky.md](../rendering/sky.md), "The real sun for a date and place").
+- **Date** is a slider through the days of its year, shown as the date; type `2026-06-21` to jump (another year too) or a day number.
+- **Geographic Longitude** (degrees east, west negative), **Time Zone** (hours ahead of UTC, in quarter hours) and **North Offset** (degrees north is turned from −Z, clockwise seen from above; the compass shows it).
+- A shadow study is the Clock Time slider dragged through the day, or Clock Time (and Date) keyed in the Sequencer and rendered with Render Movie.
+
 ## Not yet
 
 - Measurements aren't kept: annotations and dimensions that stay come with milestone M9.
 
 ## Tests
 
-`editor-tools` `measure::tests` (segments, closed loops on any plane, slope, every shape's formula, a closed and an open mesh), `core` `units::tests::areas_and_volumes_use_square_and_cubic_units`, the editor's `app::measure::tests` (clicks, Backspace, the readout's lines, a Block's bulk) and `viewport::measure::tests` (Shift's axis, filling an L-shaped loop), the ribbon and command palette tests, `app::clearances::tests` (reading steps from sampled heights, the limits in units, and a floor plan's door swing and a straight stair measured from its parts, matching its own riser count and height), and for section views `render` `renderer::tests::section` (planes kept and hidden, ray clipping, the frame's planes, the shaders validating; two picture tests that need a GPU and skip without one), `viewport::section::tests` (a block over the cut left out, a click through a ceiling to the floor) and `app::sections::tests`.
+`editor-tools` `measure::tests` (segments, closed loops on any plane, slope, every shape's formula, a closed and an open mesh), `core` `units::tests::areas_and_volumes_use_square_and_cubic_units`, the editor's `app::measure::tests` (clicks, Backspace, the readout's lines, a Block's bulk) and `viewport::measure::tests` (Shift's axis, filling an L-shaped loop), the ribbon and command palette tests, `app::clearances::tests` (reading steps from sampled heights, the limits in units, and a floor plan's door swing and a straight stair measured from its parts, matching its own riser count and height), and for section views `render` `renderer::tests::section` (planes kept and hidden, ray clipping, the frame's planes, the shaders validating; two picture tests that need a GPU and skip without one), `viewport::section::tests` (a block over the cut left out, a click through a ceiling to the floor) and `app::sections::tests`; for the sun study `core` `sun::geographic_tests` and `viewport::sun_path::tests` (the equinox day's path, London's long midsummer and short midwinter).

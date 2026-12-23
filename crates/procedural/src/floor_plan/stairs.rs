@@ -36,6 +36,10 @@ const POST: f32 = 0.6;
 /// Units thick and deep: open stairs' stringers, the beams their treads
 /// rest on.
 const STRINGER: (f32, f32) = (0.3, 1.0);
+/// Units thick: the nosing lip on a solid step, and an open step's
+/// riser board.
+const NOSING: f32 = 0.15;
+const RISER_BOARD: f32 = 0.08;
 /// Units thick: open stairs' landings.
 const OPEN_LANDING: f32 = 0.5;
 /// Units across: the posts open stairs' landings stand on.
@@ -98,7 +102,9 @@ pub struct Stair {
     /// It turns left (seen walking up), or winds that way.
     pub turn_left: bool,
     pub width: f32,
-    /// Units it climbs.
+    /// Units up its foot stands (stairs up from a platform), and units it
+    /// climbs from there.
+    pub base: f32,
     pub rise: f32,
     pub step_height: f32,
     /// `rise` is its own `Rise`, not the floor above.
@@ -109,6 +115,23 @@ pub struct Stair {
     pub railing_height: f32,
     /// Solid down to the floor; if not, open treads on stringers.
     pub solid: bool,
+    /// Units each tread reaches out over the riser below it.
+    pub nosing: f32,
+    /// Open stairs have nothing between their treads; if not, riser
+    /// boards.
+    pub open_risers: bool,
+    /// How deep the landing at its top is, along the way up, if another
+    /// flight carries on from it; 0 is as deep as the wider one is wide.
+    pub landing_depth: f32,
+    /// A railing round its stairwell on the level above (see [`guards`]).
+    pub well_railing: bool,
+    /// A handrail on the wall beside each side with no railing.
+    pub wall_handrail: bool,
+    /// Its plan's walls (each end and thickness), for wall handrails.
+    pub walls: Vec<(Vec2, Vec2, f32)>,
+    /// Walked on as a smooth slope (an unseen `Ramp` over each flight),
+    /// not step by step.
+    pub smooth: bool,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
@@ -146,7 +169,26 @@ impl Flight {
     }
 }
 
+/// How a flight's steps are made: solid or open, their nosing, and an
+/// open flight's riser boards.
+#[derive(Clone, Copy, Debug)]
+struct Details {
+    solid: bool,
+    nosing: f32,
+    open_risers: bool,
+    smooth: bool,
+}
+
 impl Stair {
+    fn details(&self) -> Details {
+        Details {
+            solid: self.solid,
+            nosing: self.nosing,
+            open_risers: self.open_risers,
+            smooth: self.smooth,
+        }
+    }
+
     /// How many risers it has, each `rise / risers` tall.
     pub fn risers(&self) -> u32 {
         (self.rise / self.step_height).ceil().clamp(2.0, 400.0) as u32
@@ -227,6 +269,122 @@ impl Stair {
             self.width,
         )
     }
+}
+
+/// A railing round a stairwell on the level above, on the plan of the
+/// stairs: from `a` to `b`, the floor beyond it the `out` way (one unit
+/// long).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guard {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub out: Vec2,
+    pub height: f32,
+    pub material: Material,
+    pub variant: Option<String>,
+    pub color: Color3,
+}
+
+/// Where `stair` comes up onto the floor above, across its top step:
+/// the end of its stairwell people walk off (`None` for a spiral, or a
+/// flight another carries on from).
+fn arrival(stair: &Stair) -> Option<(Vec2, Vec2)> {
+    let (d, length) = stair.first_flight()?;
+    let w = stair.width;
+    let t = stair.turn(d);
+    let (middle, across) = match stair.shape {
+        StairShape::Straight => {
+            let f = &stair.flight;
+            if f.landing.is_some() || f.top() < f.goal - 1e-3 {
+                return None;
+            }
+            (stair.end - d * f.trim.1, d.perp())
+        }
+        StairShape::L => (stair.end + d * w / 2.0 + t * (w / 2.0 + length), d),
+        StairShape::U => (stair.end + t * w - d * length, d.perp()),
+        StairShape::Spiral => return None,
+    };
+    let half = across * w / 2.0;
+    Some((middle - half, middle + half))
+}
+
+/// The railings round `stairs`' stairwells (each stair's [`Stair::wells`]
+/// with `well_railing` on), on their plan: along every edge of a well but
+/// where another well goes on or the stairs arrive. A spiral's well has
+/// none: it comes up anywhere round it.
+pub fn guards(stairs: &[Stair]) -> Vec<Guard> {
+    let wells: Vec<(usize, Vec<Vec2>)> = stairs
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.well_railing && s.shape != StairShape::Spiral)
+        .flat_map(|(i, s)| s.wells().into_iter().map(move |well| (i, well)))
+        .collect();
+    let edges = |well: &[Vec2]| {
+        (0..well.len())
+            .map(|k| (well[k], well[(k + 1) % well.len()]))
+            .collect::<Vec<_>>()
+    };
+    let arrivals: Vec<(Vec2, Vec2)> = stairs.iter().filter_map(arrival).collect();
+    let mut out = Vec::new();
+    for (index, (owner, well)) in wells.iter().enumerate() {
+        let stair = &stairs[*owner];
+        let middle = well.iter().copied().sum::<Vec2>() / well.len() as f32;
+        let covers: Vec<(Vec2, Vec2)> = wells
+            .iter()
+            .enumerate()
+            .filter(|&(other, _)| other != index)
+            .flat_map(|(_, (_, other))| edges(other))
+            .chain(arrivals.iter().copied())
+            .collect();
+        for (p, q) in edges(well) {
+            let length = p.distance(q);
+            if length < 0.3 {
+                continue;
+            }
+            let u = (q - p) / length;
+            let mut normal = u.perp();
+            if normal.dot(middle - (p + q) / 2.0) > 0.0 {
+                normal = -normal;
+            }
+            for (from, to) in uncovered(p, u, length, &covers) {
+                if to - from >= 0.3 {
+                    out.push(Guard {
+                        a: p + u * from,
+                        b: p + u * to,
+                        out: normal,
+                        height: stair.railing_height,
+                        material: stair.material,
+                        variant: stair.variant.clone(),
+                        color: stair.color,
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// What of the line from `p` going `u` for `length` none of `covers`
+/// lies along, as spans of units along it.
+fn uncovered(p: Vec2, u: Vec2, length: f32, covers: &[(Vec2, Vec2)]) -> Vec<(f32, f32)> {
+    let mut left = vec![(0.0, length)];
+    for &(a, b) in covers {
+        let off = |x: Vec2| (x - p).perp_dot(u).abs();
+        if off(a) > 0.02 || off(b) > 0.02 {
+            continue;
+        }
+        let (s, e) = ((a - p).dot(u), (b - p).dot(u));
+        let (s, e) = (s.min(e), s.max(e));
+        left = left
+            .into_iter()
+            .flat_map(|(from, to): (f32, f32)| {
+                [(from, to.min(s)), (from.max(e), to)]
+                    .into_iter()
+                    .filter(|(x, y)| y - x > 1e-3)
+            })
+            .collect();
+    }
+    left
 }
 
 /// The way stairs going `d` turn at their landing.
@@ -314,10 +472,14 @@ fn flight(
     width: f32,
     (treads, lift): (u32, f32),
     riser: f32,
-    (look, solid): (&Look, bool),
+    (look, details): (&Look, Details),
 ) {
     if treads == 0 {
         return;
+    }
+    let solid = details.solid;
+    if details.smooth {
+        out.extend(ramp(from, d, length, width, (treads, lift, riser)));
     }
     let frame = Frame {
         origin: from,
@@ -328,13 +490,39 @@ fn flight(
     for k in 0..treads {
         let top = lift + (k + 1) as f32 * riser;
         let bottom = if solid { 0.0 } else { top - TREAD };
+        let front = going * k as f32;
+        // An open tread reaches out over the riser itself; a solid step
+        // has a lip there.
+        let reach = if solid { 0.0 } else { details.nosing };
         out.extend(frame.block(
             "Step",
-            (going * k as f32, going * (k + 1) as f32),
+            (front - reach, going * (k + 1) as f32),
             (bottom, top),
             (-width / 2.0, width / 2.0),
             look,
         ));
+        if solid && details.nosing > 0.0 {
+            out.extend(frame.block(
+                "Nosing",
+                (front - details.nosing, front),
+                ((top - NOSING).max(bottom), top),
+                (-width / 2.0, width / 2.0),
+                look,
+            ));
+        }
+        if !solid && !details.open_risers {
+            // Under this tread's front, down to the one below.
+            let below = (lift + k as f32 * riser).max(0.0);
+            if top - TREAD > below + 0.01 {
+                out.extend(frame.block(
+                    "Riser",
+                    (front, front + RISER_BOARD),
+                    (below, top - TREAD),
+                    (-width / 2.0, width / 2.0),
+                    look,
+                ));
+            }
+        }
     }
     if solid {
         return;
@@ -355,6 +543,50 @@ fn flight(
             look,
         ));
     }
+}
+
+/// Units thick: a flight's unseen ramp; the steepest one, in degrees.
+const RAMP: f32 = 0.2;
+const STEEPEST_RAMP: f32 = 44.0;
+
+/// The names of the parts a flight with a smooth ramp is walked on by
+/// instead: these don't collide (see `ramp`).
+pub fn under_ramp(name: &str) -> bool {
+    matches!(name, "Step" | "Nosing" | "Riser" | "Stringer")
+}
+
+/// An unseen slab along a flight's steps' front edges, from a going in
+/// front of its foot (on what it stands on) to its top, that it's walked
+/// on by: up and down in one smooth slope, not a bump at each step.
+fn ramp(
+    from: Vec2,
+    d: Vec2,
+    length: f32,
+    width: f32,
+    (treads, lift, riser): (u32, f32, f32),
+) -> Option<Block> {
+    let going = length / treads as f32;
+    // Steeper than a character walks up (a controller's MaxSlopeAngle is
+    // 45° unless set): its steps are climbed one by one instead.
+    if riser > going * STEEPEST_RAMP.to_radians().tan() {
+        return None;
+    }
+    let top = lift + (treads + 1) as f32 * riser;
+    // Its top face through the front edges: down a half thickness,
+    // measured square to the slope.
+    let down = RAMP / 2.0 * (1.0 + (riser / going).powi(2)).sqrt();
+    let at = |x: f32, y: f32| {
+        let p = from + d * x;
+        Vec3::new(p.x, y - down, p.y)
+    };
+    let unseen = part(Material::SmoothPlastic, Color3::new(1.0, 1.0, 1.0), 1.0);
+    railings::beam(
+        "Ramp",
+        at(-going, lift),
+        at(length, top),
+        (width, RAMP),
+        &unseen,
+    )
 }
 
 /// A landing over `outline` with its top at `top`: solid down to the
@@ -424,7 +656,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                     w,
                     (f.risers - 1, f.base),
                     f.riser,
-                    (&look, stair.solid),
+                    (&look, stair.details()),
                 );
             } else if f.base > 0.0 && run > 0.01 {
                 // Nothing to climb but its last riser, if that: a level
@@ -454,7 +686,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 w,
                 (first, 0.0),
                 riser,
-                (&look, stair.solid),
+                (&look, stair.details()),
             );
             let landing = Frame {
                 origin: stair.end,
@@ -515,7 +747,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 w,
                 (second, (first + 1) as f32 * riser),
                 riser,
-                (&look, stair.solid),
+                (&look, stair.details()),
             );
         }
         StairShape::Spiral => {
@@ -564,7 +796,16 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
             railings::spiral(&mut rails, stair, &ends);
         }
     }
+    // Its handrails go in as it's dropped.
+    drop(rails);
     out.append(&mut railing);
+    // Turning and spiral stairs are made from the floor, then stood on
+    // their base; straight flights climb from theirs (`Flight::base`).
+    if stair.shape != StairShape::Straight && stair.base != 0.0 {
+        for block in &mut out {
+            block.center.y += stair.base;
+        }
+    }
     out.truncate(MAX_BLOCKS);
     out
 }
@@ -621,9 +862,10 @@ fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
         let stair = &mut stairs[*only];
         let risers = stair.risers();
         stair.flight = Flight {
+            base: stair.base,
             risers,
             riser: stair.rise / risers as f32,
-            goal: stair.rise,
+            goal: stair.base + stair.rise,
             ..Flight::default()
         };
         return;
@@ -633,7 +875,11 @@ fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
     // take.
     for k in 0..run.len() - 1 {
         let (a, b) = (&stairs[run[k]], &stairs[run[k + 1]]);
-        let depth = a.width.max(b.width) / 2.0;
+        let depth = if a.landing_depth > 0.0 {
+            a.landing_depth / 2.0
+        } else {
+            a.width.max(b.width) / 2.0
+        };
         flights[k].trim.1 = depth;
         flights[k + 1].trim.0 = depth;
         if let Some((outline, open)) = landing(a, b, depth) {
@@ -660,7 +906,9 @@ fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
     let shared: Vec<usize> = (0..run.len())
         .filter(|&k| !stairs[run[k]].own_rise)
         .collect();
-    let left = (floor_above - own).max(0.0);
+    // From the first flight's foot.
+    let foot = stairs[run[0]].base;
+    let left = (floor_above - foot - own).max(0.0);
     let shared_length: f32 = shared.iter().map(|&k| lengths[k]).sum();
     for (k, f) in flights.iter_mut().enumerate() {
         let stair = &stairs[run[k]];
@@ -691,7 +939,7 @@ fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
             flights[k].risers += 1;
         }
     }
-    let mut base = 0.0;
+    let mut base = foot;
     for f in &mut flights {
         f.base = base;
         base = f.top();

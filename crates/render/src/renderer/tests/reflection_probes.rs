@@ -80,6 +80,7 @@ fn red_room() -> DrawList {
         color: [1.0; 3],
         intensity: 0.3,
         occlusion: 1.0,
+        sky_occlusion: 0.0,
     };
     list.lights = vec![Light {
         brightness: 3.0,
