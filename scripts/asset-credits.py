@@ -54,6 +54,7 @@ FOOTSTEPS = ASSETS / "sounds" / "footsteps"
 TREES = ASSETS / "trees" / "textures"
 GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
+DEBRIS = ASSETS / "debris" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
 
@@ -122,6 +123,18 @@ GROUND_MAPS = {
     "snow": ("Snow 02", "snow_02", "Rob Tuytel"),
     "mud": ("Brown Mud 02", "brown_mud_02", "Rob Tuytel"),
     "gravel": ("Gravel Ground 01", "gravel_ground_01", "Rob Tuytel"),
+}
+
+# The rocks and wood generator's stone and moss photographs
+# (`assets/debris/textures/`, baked by `bake.py`): each file's prefix, the
+# Poly Haven set and its authors.
+DEBRIS_MAPS = {
+    "granite": ("Rock 3", "rock_3", "Rob Tuytel"),
+    "lichen": ("Mossy Rock", "mossy_rock", "Rob Tuytel"),
+    "sandstone": ("Sandstone Cracks", "sandstone_cracks", "Rob Tuytel"),
+    "basalt": ("Dark Rock 02", "dark_rock_02", "Amal Kumar"),
+    "riverstone": ("Rock Surface", "rock_surface", "Amal Kumar"),
+    "moss": ("Moss Wood", "moss_wood", "Rob Tuytel"),
 }
 
 # The built-in part materials' photographed maps (`assets/surfaces/`, baked
@@ -430,6 +443,40 @@ def surfaces(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def debris(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Rocks and wood photographs")
+    out.append(
+        fill(
+            "assets/debris/textures/ (built into the editor; each generated rock "
+            "and stick's own maps are baked from them, with the terrain's sand and "
+            "snow and the trees' bark) are baked by bake.py from Poly Haven's 1K "
+            "maps (https://polyhaven.com): the colour and OpenGL normal maps, and "
+            "height, roughness and ambient occlusion packed into one. Licence of "
+            f"every set: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(DEBRIS):
+        name = Path(path).name
+        if not name.endswith(".jpg"):
+            continue
+        prefix = next((p for p in DEBRIS_MAPS if name.startswith(p + "_")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to DEBRIS_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, (title, set_id, authors) in DEBRIS_MAPS.items():
+        if prefix not in used:
+            continue
+        out.append(
+            item(
+                f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
+                f"{', '.join(sorted(used[prefix]))}."
+            )
+        )
+    return out
+
+
 def footsteps(credited: set[str], problems: Problems) -> list[str]:
     sources = json.loads((FOOTSTEPS / "sources.json").read_text(encoding="utf-8"))
     out = heading("Footstep sounds")
@@ -675,6 +722,7 @@ def generate() -> tuple[str, Problems]:
         trees(credited, problems),
         ground(credited, problems),
         surfaces(credited, problems),
+        debris(credited, problems),
         footsteps(credited, problems),
         character(credited, problems),
         samples(problems),

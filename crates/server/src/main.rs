@@ -869,19 +869,7 @@ fn game_file_in(path: PathBuf) -> PathBuf {
 }
 
 fn main() -> Result<()> {
-    // `--version` (and `--version --json`): this build's version, channel,
-    // commit and toolchain, then exit.
-    let all: Vec<String> = std::env::args_os()
-        .skip(1)
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
-    if let Some(text) = axcenity_release::version_flag("axcenity-server", &all) {
-        println!("{text}");
-        return Ok(());
-    }
-    // `--help` or `-h`: the usage, and a clean exit (QA-003).
-    if axcenity_release::help_flag(&all) {
-        println!("{USAGE}");
+    if answered_version_or_help() {
         return Ok(());
     }
     // Nothing is drawn here: characters' bodies, clothes and hair load
@@ -896,47 +884,23 @@ fn main() -> Result<()> {
     );
     let arguments =
         Arguments::parse_with_env(std::env::args_os().skip(1), |name| std::env::var(name).ok())?;
-    output::set_json(arguments.json_log);
-    let mut logger = env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
-    );
-    if arguments.json_log {
-        logger.format(|buf, record| {
-            use std::io::Write;
-            writeln!(buf, "{}", output::record_json(record))
-        });
-    }
-    logger.init();
+    start_logging(arguments.json_log);
     // Checked when parsed.
     let rates = arguments.rates().map_err(anyhow::Error::msg)?;
     let Some(game) = arguments.game.clone() else {
         bail!("no game to serve\n\n{USAGE}");
     };
-    let game = game_file_in(game);
-    let mut _unpacked = None;
-    let folder = if game.is_file() {
-        let folder = std::env::temp_dir().join(format!("axcenity-server-{}", std::process::id()));
-        let bytes = fs::read(&game)
-            .with_context(|| format!("could not read game file `{}`", game.display()))?;
-        axcenity_project::unpack_game(&bytes, &folder)
-            .with_context(|| format!("could not unpack game file `{}`", game.display()))?;
-        _unpacked = Some(Unpacked(folder.clone()));
-        folder
-    } else {
-        game
-    };
+    // `_unpacked` deletes a `.axgame`'s unpacked copy when the server stops.
+    let (folder, _unpacked) = unpack_game_file(game_file_in(game))?;
     let project = axcenity_project::load(&folder)
         .with_context(|| format!("could not open the project in `{}`", folder.display()))?;
-    let mut problems = project.problems;
     let start_level = project.manifest.start_level.clone();
-    let mut levels: std::collections::BTreeMap<String, World> =
-        axcenity_project::load_levels(&project.folder, &mut problems)
-            .into_iter()
-            .collect();
-    levels.insert(start_level.clone(), project.world.clone());
-    for problem in problems {
-        output::server(Level::Error, &format!("{:#}", anyhow::Error::new(problem)));
-    }
+    let levels = load_levels(
+        &project.folder,
+        project.problems,
+        &start_level,
+        &project.world,
+    );
     let mut world = project.world;
     // Switched-off data layers start set aside (R16.4).
     axcenity_core::data_layers::start(&mut world);
@@ -962,6 +926,7 @@ fn main() -> Result<()> {
         Some(data) => Some(axcenity_save::game_folder_in(data, &project.manifest.name)),
         None => axcenity_save::game_folder(&project.manifest.name),
     };
+    // Held until the server stops.
     let _save_lock = match &save_folder {
         Some(folder) => lock_save_folder(folder, arguments.port)?,
         None => None,
@@ -984,42 +949,10 @@ fn main() -> Result<()> {
     template.script_memory = arguments.script_memory;
     template.save_folder = save_folder.clone();
     template.store = arguments.store.clone();
-    template.http_allow = axcenity_fetch::Rules::parse(&project.manifest.multiplayer.http_allow)
-        .map_err(|err| {
-            anyhow::anyhow!("the game's HTTP allowlist (multiplayer.http_allow): {err}")
-        })?;
-    if !template.http_allow.is_empty() {
-        output::server(
-            Level::Info,
-            &format!(
-                "Scripts may send HTTP requests to: {}",
-                project.manifest.multiplayer.http_allow.join(", ")
-            ),
-        );
-    }
-    // The game's hub (HubService, RP-03): here for other servers with
-    // --hub, another server's with --hub-join, else this process's own
-    // (its rooms talk to each other). Kept open while the server runs.
-    let mut _hub_listener = None;
-    template.hub = match (&arguments.hub, &arguments.hub_join, &arguments.hub_secret) {
-        (Some(address), _, Some(secret)) => {
-            let hub = axcenity_hub::Hub::new();
-            let listener = hub
-                .listen(*address, secret)
-                .map_err(|err| anyhow::anyhow!("can't run the hub on {address}: {err}"))?;
-            output::server(
-                Level::Info,
-                &format!("The game's hub is on {} (--hub)", listener.address()),
-            );
-            _hub_listener = Some(listener);
-            template::HubLink::Own(hub)
-        }
-        (None, Some(address), Some(secret)) => template::HubLink::Join {
-            address: address.clone(),
-            secret: secret.clone(),
-        },
-        _ => template::HubLink::default(),
-    };
+    template.http_allow = http_allowlist(&project.manifest.multiplayer.http_allow)?;
+    // `_hub_listener` is kept open while the server runs.
+    let (hub, _hub_listener) = hub_link(&arguments)?;
+    template.hub = hub;
     template.hub_name = arguments.hub_name.clone().unwrap_or_else(|| {
         format!(
             "server-{}",
@@ -1030,13 +963,282 @@ fn main() -> Result<()> {
     template.max_players = arguments.max_players;
     // Loaded now, not in the first player's join frame.
     let _ = template.load_character_models();
+
     let mut network = Network::new(game_info.clone());
     network.set_hosting_kind(axcenity_net::shield::Hosting::Dedicated);
-    // The game's Shield policy (`shield.json`, ADR-0057): a file that
-    // doesn't read stops the server, since running with the Standard
-    // profile instead could quietly weaken a game.
-    let mut policy = axcenity_net::shield::Policy::load(&project.folder)
-        .map_err(|err| anyhow::anyhow!("{err}"))?;
+    let bundle = set_up_shield(&mut network, &arguments, &project.folder)?;
+    let (content, signature) =
+        check_game_content(&mut network, &arguments, &project.folder, bundle.as_ref())?;
+    load_bans(&mut network, save_folder.as_deref(), bundle.as_ref())?;
+    set_network_options(
+        &mut network,
+        &arguments,
+        &project.manifest,
+        save_folder.as_deref(),
+    );
+    let evidence_folder = evidence_folder(&arguments, save_folder.as_deref());
+    let hosting = Hosting {
+        game: game_info,
+        rates,
+        content,
+        signature,
+        bundle,
+        save_folder,
+        evidence_folder,
+    };
+    // Rooms (`--server-mode` and the other room flags): every room starts
+    // from the template on a thread of its own, behind one socket.
+    if let Some(rules) = arguments.rooms() {
+        return serve_rooms(template, network, rules, &arguments, &hosting);
+    }
+
+    // One world: the template's own.
+    let mut sim = template.into_sim();
+    let mut bench_clients = host_one_world(&mut network, &mut sim, &arguments, &hosting)?;
+    // Kept as evidence now the session has its name.
+    network.record_content_signature(
+        &hosting.signature.describe(),
+        !matches!(hosting.signature, axcenity_net::Signature::Broken(_)),
+    );
+    let evidence = match hosting.evidence_folder.clone() {
+        Some(folder) if arguments.bench.is_none() => start_evidence(&mut network, &folder),
+        _ => None,
+    };
+    print_log(&mut network, None);
+
+    // The physics, and the characters, agents and animators the server
+    // leaves to players' devices, are made here with nothing to do yet.
+    let about = exchange::About {
+        source: exchange::source(&project.manifest.name, network.fingerprint().as_deref()),
+        game: project.manifest.name.clone(),
+        content: Some(hosting.content.clone()),
+        signature: Some(hosting.signature.describe()),
+    };
+    let mut server = Server {
+        sim,
+        network,
+        evidence,
+        about,
+        imports: std::sync::mpsc::channel(),
+        room: None,
+    };
+    let schedule = Schedule::for_host(Hosts::SERVER);
+    let mut bench = arguments
+        .bench
+        .map(|frames| BenchRun::new(BenchRun::DEFAULT_WARM_UP, frames));
+    let mut stats = match arguments.stats {
+        Some(seconds) => Some(stats::ServerStats::new(
+            seconds,
+            arguments.stats_file.as_deref(),
+        )?),
+        None => None,
+    };
+    print_rates(rates);
+    let mut services = Services::start(&arguments, &server, &hosting.game, rates, bench.is_some())?;
+    let server_port = server.network.port().unwrap_or_default();
+    if bench.is_none() {
+        output::lifecycle(
+            output::Marker::Ready,
+            &format!(
+                "Serving \"{}\" on UDP port {server_port}",
+                hosting.game.name
+            ),
+            serde_json::Map::from_iter([
+                ("port".to_owned(), serde_json::json!(server_port)),
+                ("game".to_owned(), serde_json::json!(hosting.game.name)),
+            ]),
+        );
+    }
+
+    // The frame loop.
+    let up = Instant::now();
+    let mut last = Instant::now();
+    loop {
+        let started = Instant::now();
+        // A bench always runs at the tick rate: its players are connected.
+        let rate = rates.current(bench.is_none() && server.network.is_hosting_nobody());
+        let frame = rate::Rates::frame(rate);
+        let seconds = match bench {
+            Some(_) => frame.as_secs_f64(),
+            None => started.duration_since(last).as_secs_f64().min(0.1),
+        };
+        last = started;
+        let mut laps = Laps::start();
+        {
+            profiling::scope!("frame");
+            schedule.run(
+                &mut FrameCtx::new(seconds, Hosts::SERVER, &mut server),
+                &mut laps,
+            );
+        }
+        profiling::finish_frame!();
+        for error in server.sim.assets.take_errors() {
+            output::server(Level::Error, &error.to_string());
+        }
+        if let Some(bench) = &mut bench {
+            let ready = bench_clients.frame(&server.network);
+            if ready && bench.record(&laps) {
+                finish_bench(
+                    bench,
+                    &bench_clients,
+                    &mut server,
+                    &arguments,
+                    &project.folder,
+                );
+                return Ok(());
+            }
+            continue;
+        }
+        if let Some(stats) = &mut stats {
+            let shield = server.network.take_shield_time();
+            stats.frame(
+                started.elapsed(),
+                &laps,
+                rate,
+                shield,
+                &server.network,
+                &server.sim,
+            );
+        }
+        services.frame_done(&server, &hosting.game, server_port, started, rate);
+        if services.answer_commands(&mut server, &hosting.game, up.elapsed().as_secs(), rate) {
+            shut_down(&mut server, console::SHUTTING_DOWN);
+            return Ok(());
+        }
+        rest_until_next_frame(&mut server, rates, started, rate, stats.as_mut())?;
+    }
+}
+
+/// `--version` (and `--version --json`) prints this build's version,
+/// channel, commit and toolchain; `--help` or `-h` prints the usage
+/// (QA-003). True when one of them was given, so the server exits.
+fn answered_version_or_help() -> bool {
+    let all: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    if let Some(text) = axcenity_release::version_flag("axcenity-server", &all) {
+        println!("{text}");
+        return true;
+    }
+    if axcenity_release::help_flag(&all) {
+        println!("{USAGE}");
+        return true;
+    }
+    false
+}
+
+/// Logs go to the console as text, or one JSON object a line with
+/// `--log-format json`.
+fn start_logging(json: bool) {
+    output::set_json(json);
+    let mut logger = env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
+    );
+    if json {
+        logger.format(|buf, record| {
+            use std::io::Write;
+            writeln!(buf, "{}", output::record_json(record))
+        });
+    }
+    logger.init();
+}
+
+/// A built game file is unpacked into a temporary folder, which the
+/// returned [`Unpacked`] deletes when dropped; a project folder is served
+/// as it is.
+fn unpack_game_file(game: PathBuf) -> Result<(PathBuf, Option<Unpacked>)> {
+    if !game.is_file() {
+        return Ok((game, None));
+    }
+    let folder = std::env::temp_dir().join(format!("axcenity-server-{}", std::process::id()));
+    let bytes = fs::read(&game)
+        .with_context(|| format!("could not read game file `{}`", game.display()))?;
+    axcenity_project::unpack_game(&bytes, &folder)
+        .with_context(|| format!("could not unpack game file `{}`", game.display()))?;
+    let unpacked = Unpacked(folder.clone());
+    Ok((folder, Some(unpacked)))
+}
+
+/// Every level of the game by name, the start level being `world`. The
+/// problems found loading the project and its levels are logged as errors.
+fn load_levels(
+    folder: &std::path::Path,
+    mut problems: Vec<axcenity_project::LoadError>,
+    start_level: &str,
+    world: &World,
+) -> std::collections::BTreeMap<String, World> {
+    let mut levels: std::collections::BTreeMap<String, World> =
+        axcenity_project::load_levels(folder, &mut problems)
+            .into_iter()
+            .collect();
+    levels.insert(start_level.to_owned(), world.clone());
+    for problem in problems {
+        output::server(Level::Error, &format!("{:#}", anyhow::Error::new(problem)));
+    }
+    levels
+}
+
+/// The hosts the game's server scripts may send HTTP requests to
+/// (`multiplayer.http_allow`), logged when there are any.
+fn http_allowlist(allow: &[String]) -> Result<axcenity_fetch::Rules> {
+    let rules = axcenity_fetch::Rules::parse(allow).map_err(|err| {
+        anyhow::anyhow!("the game's HTTP allowlist (multiplayer.http_allow): {err}")
+    })?;
+    if !rules.is_empty() {
+        output::server(
+            Level::Info,
+            &format!("Scripts may send HTTP requests to: {}", allow.join(", ")),
+        );
+    }
+    Ok(rules)
+}
+
+/// The game's hub (HubService, RP-03): here for other servers with
+/// `--hub`, another server's with `--hub-join`, else this process's own
+/// (its rooms talk to each other). The listener, when there is one, must
+/// be kept open while the server runs.
+fn hub_link(arguments: &Arguments) -> Result<(template::HubLink, Option<axcenity_hub::Listener>)> {
+    Ok(
+        match (&arguments.hub, &arguments.hub_join, &arguments.hub_secret) {
+            (Some(address), _, Some(secret)) => {
+                let hub = axcenity_hub::Hub::new();
+                let listener = hub
+                    .listen(*address, secret)
+                    .map_err(|err| anyhow::anyhow!("can't run the hub on {address}: {err}"))?;
+                output::server(
+                    Level::Info,
+                    &format!("The game's hub is on {} (--hub)", listener.address()),
+                );
+                (template::HubLink::Own(hub), Some(listener))
+            }
+            (None, Some(address), Some(secret)) => (
+                template::HubLink::Join {
+                    address: address.clone(),
+                    secret: secret.clone(),
+                },
+                None,
+            ),
+            _ => (template::HubLink::default(), None),
+        },
+    )
+}
+
+/// Gives the network the game's Shield policy (`shield.json`, ADR-0057),
+/// with a signed rule bundle over it when `--shield-rules` names one
+/// (Phase 10), and `--kick-flags` and `--shield-dry-run`. Returns the
+/// bundle, which later steps check the game and bans against.
+///
+/// A policy file that doesn't read stops the server, since running with
+/// the Standard profile instead could quietly weaken a game. So does a
+/// bundle the named key didn't sign, or one that would loosen the policy.
+fn set_up_shield(
+    network: &mut Network,
+    arguments: &Arguments,
+    folder: &std::path::Path,
+) -> Result<Option<axcenity_net::shield::RuleBundle>> {
+    let mut policy =
+        axcenity_net::shield::Policy::load(folder).map_err(|err| anyhow::anyhow!("{err}"))?;
     if policy != axcenity_net::shield::Policy::standard() {
         output::server(
             Level::Info,
@@ -1046,8 +1248,6 @@ fn main() -> Result<()> {
             ),
         );
     }
-    // A signed rule bundle over it (Phase 10): one the named key didn't
-    // sign, or one that would loosen the game's policy, stops the server.
     let bundle = match (&arguments.shield_rules, &arguments.shield_rules_key) {
         (Some(path), Some(key)) => {
             Some(exchange::load_bundle(path, key).map_err(anyhow::Error::msg)?)
@@ -1089,11 +1289,22 @@ fn main() -> Result<()> {
             "Shield is in a dry run: it records what it would warn, restrict, kick and ban for, and does none of it",
         );
     }
-    // The game's content hash and its developer signature (Phase 7):
-    // players' devices are compared with the hash as shield.json says.
-    let content = axcenity_project::content_hash(&project.folder)
-        .with_context(|| format!("could not hash the game in `{}`", project.folder.display()))?;
-    let signature = axcenity_net::check_signature(&project.folder, &content);
+    Ok(bundle)
+}
+
+/// The game's content hash and its developer signature (Shield Phase 7):
+/// players' devices are compared with the hash as shield.json says. Stops
+/// the server when `--require-signed-by`'s key didn't sign the game, or
+/// the rule bundle revokes its key or lists it as a known-bad build.
+fn check_game_content(
+    network: &mut Network,
+    arguments: &Arguments,
+    folder: &std::path::Path,
+    bundle: Option<&axcenity_net::shield::RuleBundle>,
+) -> Result<(String, axcenity_net::Signature)> {
+    let content = axcenity_project::content_hash(folder)
+        .with_context(|| format!("could not hash the game in `{}`", folder.display()))?;
+    let signature = axcenity_net::check_signature(folder, &content);
     if let Some(expected) = &arguments.require_signed_by
         && !signature.is_by(expected)
     {
@@ -1113,7 +1324,7 @@ fn main() -> Result<()> {
             signature.describe()
         ),
     );
-    if let Some(bundle) = &bundle {
+    if let Some(bundle) = bundle {
         if let axcenity_net::Signature::Signed { key } = &signature
             && let Some(why) = bundle.revokes_key(key)
         {
@@ -1131,14 +1342,20 @@ fn main() -> Result<()> {
         }
         network.set_blocked_content(bundle.blocked_content.clone());
     }
-    let about_content = Some(content.clone());
-    let about_signature = Some(signature.describe());
-    network.set_content(Some(content));
-    // Shield's bans, beside the saves (Phase 6): a file that doesn't read
-    // stops the server, since an empty list would let banned players in.
-    let ban_file = save_folder
-        .as_ref()
-        .map(|data| data.join(axcenity_net::shield::BAN_FILE));
+    network.set_content(Some(content.clone()));
+    Ok((content, signature))
+}
+
+/// Shield's bans, beside the saves (Phase 6), and the rule bundle's
+/// (Steam players' only), saved with the server's. A ban file that
+/// doesn't read stops the server, since an empty list would let banned
+/// players in.
+fn load_bans(
+    network: &mut Network,
+    save_folder: Option<&std::path::Path>,
+    bundle: Option<&axcenity_net::shield::RuleBundle>,
+) -> Result<()> {
+    let ban_file = save_folder.map(|data| data.join(axcenity_net::shield::BAN_FILE));
     let in_force = network
         .set_ban_file(ban_file.as_deref())
         .map_err(|err| anyhow::anyhow!("{err}"))?;
@@ -1153,8 +1370,7 @@ fn main() -> Result<()> {
             (Some(path), n) => format!("Shield: {n} bans in force ({})", path.display()),
         },
     );
-    // The bundle's bans (Steam players' only), saved with the server's.
-    if let Some(bundle) = bundle.as_ref().filter(|bundle| !bundle.bans.is_empty()) {
+    if let Some(bundle) = bundle.filter(|bundle| !bundle.bans.is_empty()) {
         let report = network.import_bans(&bundle.source(), &bundle.bans);
         for why in report.skipped {
             output::server(
@@ -1163,6 +1379,18 @@ fn main() -> Result<()> {
             );
         }
     }
+    Ok(())
+}
+
+/// How the server is reached and where it keeps its files: LAN
+/// discovery, security, the relay, port mapping, and the data and replay
+/// folders.
+fn set_network_options(
+    network: &mut Network,
+    arguments: &Arguments,
+    manifest: &axcenity_project::Manifest,
+    save_folder: Option<&std::path::Path>,
+) {
     network.set_lan_discovery(arguments.lan_discovery);
     // Secured unless `--insecure` (MP4); the certificate stays in the
     // engine's data folder (or `--data`), never in the game.
@@ -1179,154 +1407,166 @@ fn main() -> Result<()> {
         arguments
             .relay
             .clone()
-            .or_else(|| project.manifest.multiplayer.relay.clone()),
+            .or_else(|| manifest.multiplayer.relay.clone()),
     );
     // A secured server asks the router to forward its port (MP5b), unless
     // told not to or only measuring.
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
     // `ReplayService:StopRecording` saves beside the server's saves (Phase 81).
-    network.set_replay_folder(save_folder.as_ref().map(|data| data.join("replays")));
-    // Shield's evidence for each session, as JSON lines (Phase 5): beside
-    // the saves unless `--shield-evidence` says where, or off.
-    let evidence_folder = match &arguments.shield_evidence {
+    network.set_replay_folder(save_folder.map(|data| data.join("replays")));
+}
+
+/// Where Shield's evidence for each session goes, as JSON lines (Phase
+/// 5): beside the saves unless `--shield-evidence` says where, or off.
+fn evidence_folder(
+    arguments: &Arguments,
+    save_folder: Option<&std::path::Path>,
+) -> Option<PathBuf> {
+    match &arguments.shield_evidence {
         Some(folder) => folder.clone(),
-        None => save_folder
+        None => save_folder.map(|data| data.join(axcenity_net::shield::EVIDENCE_FOLDER)),
+    }
+}
+
+/// What `main` settled before hosting, which one world and rooms both
+/// serve with.
+struct Hosting {
+    game: GameInfo,
+    rates: rate::Rates,
+    /// The game's content hash (Shield Phase 7).
+    content: String,
+    /// Who signed the game, if anyone.
+    signature: axcenity_net::Signature,
+    /// The `--shield-rules` bundle, if one was given.
+    bundle: Option<axcenity_net::shield::RuleBundle>,
+    save_folder: Option<PathBuf>,
+    evidence_folder: Option<PathBuf>,
+}
+
+/// Serves the game as rooms, each started from `template` on a thread of
+/// its own behind one socket, until the server stops.
+fn serve_rooms(
+    mut template: template::WorldTemplate,
+    mut network: Network,
+    rules: axcenity_net::rooms::RoomRules,
+    arguments: &Arguments,
+    hosting: &Hosting,
+) -> Result<()> {
+    template.max_players = u32::try_from(rules.players_per_room).ok();
+    let certificate = (!arguments.insecure).then(|| network.server_certificate());
+    let fingerprint = certificate.as_ref().map(|cert| cert.fingerprint());
+    let setup = rooms::RoomSetup {
+        game: hosting.game.clone(),
+        policy: network.shield().policy().clone(),
+        kick_flags: arguments.kick_flags,
+        content: Some(hosting.content.clone()),
+        blocked_content: hosting
+            .bundle
             .as_ref()
-            .map(|data| data.join(axcenity_net::shield::EVIDENCE_FOLDER)),
+            .map(|bundle| bundle.blocked_content.clone())
+            .unwrap_or_default(),
+        signature: (
+            hosting.signature.describe(),
+            !matches!(hosting.signature, axcenity_net::Signature::Broken(_)),
+        ),
+        spare_this_computer: std::env::var_os("AXCENITY_SHIELD_SPARE_THIS_COMPUTER")
+            .is_none_or(|value| value != "0"),
+        data_folder: arguments.data.clone().or_else(axcenity_save::saves_folder),
+        replay_folder: hosting
+            .save_folder
+            .as_ref()
+            .map(|data| data.join("replays")),
+        evidence_folder: hosting.evidence_folder.clone(),
+        password: arguments.password.clone(),
+        about: exchange::About {
+            source: exchange::source(&hosting.game.name, fingerprint.as_deref()),
+            game: hosting.game.name.clone(),
+            content: Some(hosting.content.clone()),
+            signature: Some(hosting.signature.describe()),
+        },
+        rates: hosting.rates,
     };
-    // Rooms (`--server-mode` and the other room flags): every room starts
-    // from the template on a thread of its own, behind one socket.
-    if let Some(rules) = arguments.rooms() {
-        template.max_players = u32::try_from(rules.players_per_room).ok();
-        let certificate = (!arguments.insecure).then(|| network.server_certificate());
-        let fingerprint = certificate.as_ref().map(|cert| cert.fingerprint());
-        let setup = rooms::RoomSetup {
-            game: game_info.clone(),
-            policy: network.shield().policy().clone(),
-            kick_flags: arguments.kick_flags,
-            content: about_content.clone(),
-            blocked_content: bundle
-                .as_ref()
-                .map(|bundle| bundle.blocked_content.clone())
-                .unwrap_or_default(),
-            signature: (
-                signature.describe(),
-                !matches!(signature, axcenity_net::Signature::Broken(_)),
-            ),
-            spare_this_computer: std::env::var_os("AXCENITY_SHIELD_SPARE_THIS_COMPUTER")
-                .is_none_or(|value| value != "0"),
-            data_folder: arguments.data.clone().or_else(axcenity_save::saves_folder),
-            replay_folder: save_folder.as_ref().map(|data| data.join("replays")),
-            evidence_folder: evidence_folder.clone(),
-            password: arguments.password.clone(),
-            about: exchange::About {
-                source: exchange::source(&project.manifest.name, fingerprint.as_deref()),
-                game: project.manifest.name.clone(),
-                content: about_content.clone(),
-                signature: about_signature.clone(),
-            },
-            rates,
-        };
-        return rooms::serve(
-            template,
-            setup,
+    rooms::serve(
+        template,
+        setup,
+        network,
+        rooms::Serve {
+            mode: rules.mode,
+            rules,
+            port: arguments.port.unwrap_or(axcenity_net::DEFAULT_PORT),
+            certificate,
+            health: arguments.health,
+            rcon: arguments.rcon.zip(arguments.rcon_password.clone()),
+            master_url: arguments.master_url.clone(),
+        },
+    )
+}
+
+/// Hosts the one world: on UDP (with `--emulate`'s worse network), or in
+/// memory with `--bench-clients`' loopback players joined.
+fn host_one_world(
+    network: &mut Network,
+    sim: &mut Sim,
+    arguments: &Arguments,
+    hosting: &Hosting,
+) -> Result<BenchClients> {
+    if arguments.bench_clients > 0 {
+        let first = network.host_in_memory(&mut sim.world, &mut sim.scripts, false);
+        return Ok(BenchClients::join(
             network,
-            rooms::Serve {
-                mode: rules.mode,
-                rules,
-                port: arguments.port.unwrap_or(axcenity_net::DEFAULT_PORT),
-                certificate,
-                health: arguments.health,
-                rcon: arguments.rcon.zip(arguments.rcon_password.clone()),
-                master_url: arguments.master_url.clone(),
-            },
+            first,
+            &hosting.game,
+            arguments.bench_clients,
+            rate::Rates::frame(hosting.rates.tick),
+        ));
+    }
+    if let Err(reason) = network.host(
+        &mut sim.world,
+        &mut sim.scripts,
+        arguments.port,
+        arguments.password.clone(),
+        false,
+    ) {
+        bail!("{reason}");
+    }
+    if let Some(conditions) = arguments.emulate {
+        network.emulate_udp(conditions);
+        log::warn!(
+            "emulating a worse network: {} ms each way, give or take {} ms, {}% lost",
+            conditions.latency.as_millis(),
+            conditions.jitter.as_millis(),
+            conditions.loss * 100.0
         );
     }
-    // One world: the template's own.
-    let mut sim = template.into_sim();
-    let mut bench_clients = if arguments.bench_clients > 0 {
-        let first = network.host_in_memory(&mut sim.world, &mut sim.scripts, false);
-        BenchClients::join(
-            &mut network,
-            first,
-            &game_info,
-            arguments.bench_clients,
-            rate::Rates::frame(rates.tick),
-        )
-    } else {
-        if let Err(reason) = network.host(
-            &mut sim.world,
-            &mut sim.scripts,
-            arguments.port,
-            arguments.password,
-            false,
-        ) {
-            bail!("{reason}");
-        }
-        if let Some(conditions) = arguments.emulate {
-            network.emulate_udp(conditions);
-            log::warn!(
-                "emulating a worse network: {} ms each way, give or take {} ms, {}% lost",
-                conditions.latency.as_millis(),
-                conditions.jitter.as_millis(),
-                conditions.loss * 100.0
+    Ok(BenchClients::default())
+}
+
+/// Starts writing the session's Shield evidence into `folder`. Where it
+/// can't, the evidence is kept in memory only.
+fn start_evidence(network: &mut Network, folder: &std::path::Path) -> Option<PathBuf> {
+    match network.write_evidence(folder) {
+        Ok(path) => {
+            output::server(
+                Level::Info,
+                &format!("Shield evidence goes to {}", path.display()),
             );
+            Some(path)
         }
-        BenchClients::default()
-    };
-    // Kept as evidence now the session has its name.
-    network.record_content_signature(
-        &signature.describe(),
-        !matches!(signature, axcenity_net::Signature::Broken(_)),
-    );
-    let mut evidence = None;
-    if let Some(folder) = evidence_folder.filter(|_| arguments.bench.is_none()) {
-        match network.write_evidence(&folder) {
-            Ok(path) => {
-                output::server(
-                    Level::Info,
-                    &format!("Shield evidence goes to {}", path.display()),
-                );
-                evidence = Some(path);
-            }
-            Err(err) => output::server(
+        Err(err) => {
+            output::server(
                 Level::Warning,
                 &format!(
                     "Shield can't write evidence to {}: {err}; it's kept in memory only",
                     folder.display()
                 ),
-            ),
+            );
+            None
         }
     }
-    print_log(&mut network, None);
+}
 
-    // The physics, and the characters, agents and animators the server
-    // leaves to players' devices, are made here with nothing to do yet.
-    let about = exchange::About {
-        source: exchange::source(&project.manifest.name, network.fingerprint().as_deref()),
-        game: project.manifest.name.clone(),
-        content: about_content,
-        signature: about_signature,
-    };
-    let mut server = Server {
-        sim,
-        network,
-        evidence,
-        about,
-        imports: std::sync::mpsc::channel(),
-        room: None,
-    };
-    let schedule = Schedule::for_host(Hosts::SERVER);
-    let mut bench = arguments
-        .bench
-        .map(|frames| BenchRun::new(BenchRun::DEFAULT_WARM_UP, frames));
-    let mut stats = match arguments.stats {
-        Some(seconds) => Some(stats::ServerStats::new(
-            seconds,
-            arguments.stats_file.as_deref(),
-        )?),
-        None => None,
-    };
+/// Says the frame rates when they aren't the defaults.
+fn print_rates(rates: rate::Rates) {
     if rates != rate::Rates::default() {
         output::server(
             Level::Info,
@@ -1340,209 +1580,224 @@ fn main() -> Result<()> {
             ),
         );
     }
-    // Signals and typed commands stop it cleanly (EA07-12); a bench stops
-    // itself.
-    let console = match bench {
-        None => Some(console::Console::start().context("couldn't listen for the stop signals")?),
-        Some(_) => None,
-    };
-    if console.is_some() {
-        output::server(Level::Info, "Type `help` for the console's commands.");
-    }
-    let mut health = match arguments.health {
-        Some(address) if bench.is_none() => {
-            let health = health::Health::start(address, rates.tick)
-                .with_context(|| format!("couldn't answer health checks on {address}"))?;
-            output::server(
-                Level::Info,
-                &format!("Health check on http://{}/health", health.address()),
-            );
-            Some(health)
-        }
-        _ => None,
-    };
-    // RCON (`--rcon-password`) and the master server heartbeat
-    // (`--master-url`), which a bench never starts.
-    let rcon = match (&arguments.rcon, &arguments.rcon_password) {
-        (Some(address), Some(password)) if bench.is_none() => {
-            let rcon = rcon::Rcon::start(*address, password.clone())
-                .with_context(|| format!("couldn't listen for RCON on {address}"))?;
-            output::server(Level::Info, &format!("RCON on {}", rcon.address()));
-            Some(rcon)
-        }
-        _ => None,
-    };
-    let server_port = server.network.port().unwrap_or_default();
-    let heartbeat = match &arguments.master_url {
-        Some(url) if bench.is_none() => {
-            let heartbeat =
-                heartbeat::Heartbeat::start(url.clone(), beat(&server, &game_info, server_port))
-                    .context("couldn't start the heartbeat")?;
-            output::server(
-                Level::Info,
-                &format!("Heartbeat to {url} every {} s", heartbeat::EVERY.as_secs()),
-            );
-            Some(heartbeat)
-        }
-        _ => None,
-    };
-    let mut last_beat = Instant::now();
-    let mut frames = status::FrameTimes::default();
-    let mut cpu = status::Cpu::new();
-    if bench.is_none() {
-        output::lifecycle(
-            output::Marker::Ready,
-            &format!("Serving \"{}\" on UDP port {server_port}", game_info.name),
-            serde_json::Map::from_iter([
-                ("port".to_owned(), serde_json::json!(server_port)),
-                ("game".to_owned(), serde_json::json!(game_info.name)),
-            ]),
-        );
-    }
-    let up = Instant::now();
-    let mut last = Instant::now();
-    loop {
-        let started = Instant::now();
-        // A bench always runs at the tick rate: its players are connected.
-        let rate = rates.current(bench.is_none() && server.network.is_hosting_nobody());
-        let frame = rate::Rates::frame(rate);
-        let seconds = match bench {
-            Some(_) => frame.as_secs_f64(),
-            None => started.duration_since(last).as_secs_f64().min(0.1),
-        };
-        last = started;
-        let mut laps = Laps::start();
-        {
-            profiling::scope!("frame");
-            schedule.run(
-                &mut FrameCtx::new(seconds, Hosts::SERVER, &mut server),
-                &mut laps,
-            );
-        }
-        profiling::finish_frame!();
-        for error in server.sim.assets.take_errors() {
-            output::server(Level::Error, &error.to_string());
-        }
-        if let Some(bench) = &mut bench {
-            let ready = bench_clients.frame(&server.network);
-            if ready && bench.record(&laps) {
-                let scene = axcenity_core::bench::scene_name(&project.folder);
-                print!("{}", bench.finish_text("server", &scene));
-                if let Some(folder) = &arguments.bench_report {
-                    let mut context = axcenity_perf_report::bench_context("server", &scene);
-                    if arguments.bench_clients > 0 {
-                        context.notes.push(format!(
-                            "{} loopback players joined",
-                            arguments.bench_clients
-                        ));
-                    }
-                    match axcenity_perf_report::save_bench(bench, folder, context) {
-                        Ok(path) => println!("report saved as {}", path.display()),
-                        Err(err) => eprintln!("error: couldn't save the report: {err}"),
-                    }
-                }
-                // Every frame's steps, for a spreadsheet (as the player's).
-                if let Some(path) = std::env::var_os("AXCENITY_BENCH_TIMELINE") {
-                    let _ = std::fs::write(path, bench.samples.csv());
-                }
-                bench_clients.report(&server.network);
-                server
-                    .network
-                    .disconnect(&mut server.sim.world, &mut server.sim.scripts);
-                return Ok(());
+}
+
+/// What runs beside the one world while it is served: the console
+/// (signals and typed commands, EA07-12), RCON (`--rcon-password`), the
+/// health check (`--health`) and the master server heartbeat
+/// (`--master-url`). A bench starts none of them; it stops itself.
+struct Services {
+    console: Option<console::Console>,
+    rcon: Option<rcon::Rcon>,
+    health: Option<health::Health>,
+    heartbeat: Option<heartbeat::Heartbeat>,
+    last_beat: Instant,
+    /// Recent frame times and CPU use, for the `status` command.
+    frames: status::FrameTimes,
+    cpu: status::Cpu,
+}
+
+impl Services {
+    fn start(
+        arguments: &Arguments,
+        server: &Server,
+        game: &GameInfo,
+        rates: rate::Rates,
+        bench: bool,
+    ) -> Result<Services> {
+        let console = match bench {
+            false => {
+                Some(console::Console::start().context("couldn't listen for the stop signals")?)
             }
-            continue;
+            true => None,
+        };
+        if console.is_some() {
+            output::server(Level::Info, "Type `help` for the console's commands.");
         }
-        if let Some(stats) = &mut stats {
-            let shield = server.network.take_shield_time();
-            stats.frame(
-                started.elapsed(),
-                &laps,
-                rate,
-                shield,
-                &server.network,
-                &server.sim,
-            );
-        }
-        if let Some(health) = &mut health {
+        let health = match arguments.health {
+            Some(address) if !bench => {
+                let health = health::Health::start(address, rates.tick)
+                    .with_context(|| format!("couldn't answer health checks on {address}"))?;
+                output::server(
+                    Level::Info,
+                    &format!("Health check on http://{}/health", health.address()),
+                );
+                Some(health)
+            }
+            _ => None,
+        };
+        let rcon = match (&arguments.rcon, &arguments.rcon_password) {
+            (Some(address), Some(password)) if !bench => {
+                let rcon = rcon::Rcon::start(*address, password.clone())
+                    .with_context(|| format!("couldn't listen for RCON on {address}"))?;
+                output::server(Level::Info, &format!("RCON on {}", rcon.address()));
+                Some(rcon)
+            }
+            _ => None,
+        };
+        let server_port = server.network.port().unwrap_or_default();
+        let heartbeat = match &arguments.master_url {
+            Some(url) if !bench => {
+                let heartbeat =
+                    heartbeat::Heartbeat::start(url.clone(), beat(server, game, server_port))
+                        .context("couldn't start the heartbeat")?;
+                output::server(
+                    Level::Info,
+                    &format!("Heartbeat to {url} every {} s", heartbeat::EVERY.as_secs()),
+                );
+                Some(heartbeat)
+            }
+            _ => None,
+        };
+        Ok(Services {
+            console,
+            rcon,
+            health,
+            heartbeat,
+            last_beat: Instant::now(),
+            frames: status::FrameTimes::default(),
+            cpu: status::Cpu::new(),
+        })
+    }
+
+    /// After each frame: the health check and `status` learn how long it
+    /// took, and the heartbeat is brought up to date once a second.
+    fn frame_done(
+        &mut self,
+        server: &Server,
+        game: &GameInfo,
+        server_port: u16,
+        started: Instant,
+        rate: u32,
+    ) {
+        if let Some(health) = &mut self.health {
             let players = player_count(&server.sim.world);
             health.frame(started.elapsed(), players, rate);
         }
-        frames.note(started.elapsed());
-        if let Some(heartbeat) = &heartbeat
-            && last_beat.elapsed() >= Duration::from_secs(1)
+        self.frames.note(started.elapsed());
+        if let Some(heartbeat) = &self.heartbeat
+            && self.last_beat.elapsed() >= Duration::from_secs(1)
         {
-            last_beat = Instant::now();
-            heartbeat.update(beat(&server, &game_info, server_port));
-        }
-        if let Some(console) = &console {
-            for command in console.commands() {
-                let mut out = String::new();
-                obey(
-                    &command,
-                    Some(console),
-                    &mut server,
-                    up.elapsed().as_secs(),
-                    rate,
-                    None,
-                    &mut out,
-                );
-                print!("{out}");
-            }
-            for request in rcon.iter().flat_map(rcon::Rcon::requests) {
-                let mut out = String::new();
-                match console::Command::parse(&request.line) {
-                    Some(command) => {
-                        let status = status_json(
-                            &server,
-                            &game_info,
-                            up.elapsed().as_secs(),
-                            rate,
-                            &frames,
-                            &mut cpu,
-                        );
-                        obey(
-                            &command,
-                            Some(console),
-                            &mut server,
-                            up.elapsed().as_secs(),
-                            rate,
-                            Some(&status),
-                            &mut out,
-                        );
-                    }
-                    None => out.push_str("Nothing to do."),
-                }
-                if out.trim().is_empty() {
-                    out.push_str("ok");
-                }
-                request.answer(out);
-            }
-            take_in_imports(&mut server);
-            if console.stopping() {
-                shut_down(&mut server, console::SHUTTING_DOWN);
-                return Ok(());
-            }
-        }
-        // Resting at the idle rate, a packet or the next timed task wakes
-        // the server early (`rate::Rates::rest`). The scripts' clock
-        // stood at this frame's start, so the task is due that long after
-        // it.
-        let next_task = server
-            .sim
-            .scripts
-            .seconds_to_next_task()
-            .map(Duration::from_secs_f64);
-        let rest = rates.rest(started.elapsed(), rate, next_task);
-        std::thread::sleep(rest.sleep);
-        let woken = server
-            .network
-            .rest(rest.wait)
-            .context("the game socket couldn't be made non-blocking again")?;
-        if woken && let Some(stats) = &mut stats {
-            stats.woken();
+            self.last_beat = Instant::now();
+            heartbeat.update(beat(server, game, server_port));
         }
     }
+
+    /// Obeys the commands typed on the console and sent over RCON, and
+    /// takes in bans that `bans import` read. True when the server should
+    /// stop.
+    fn answer_commands(
+        &mut self,
+        server: &mut Server,
+        game: &GameInfo,
+        seconds_up: u64,
+        rate: u32,
+    ) -> bool {
+        let Some(console) = &self.console else {
+            return false;
+        };
+        for command in console.commands() {
+            let mut out = String::new();
+            obey(
+                &command,
+                Some(console),
+                server,
+                seconds_up,
+                rate,
+                None,
+                &mut out,
+            );
+            print!("{out}");
+        }
+        for request in self.rcon.iter().flat_map(rcon::Rcon::requests) {
+            let mut out = String::new();
+            match console::Command::parse(&request.line) {
+                Some(command) => {
+                    let status =
+                        status_json(server, game, seconds_up, rate, &self.frames, &mut self.cpu);
+                    obey(
+                        &command,
+                        Some(console),
+                        server,
+                        seconds_up,
+                        rate,
+                        Some(&status),
+                        &mut out,
+                    );
+                }
+                None => out.push_str("Nothing to do."),
+            }
+            if out.trim().is_empty() {
+                out.push_str("ok");
+            }
+            request.answer(out);
+        }
+        take_in_imports(server);
+        console.stopping()
+    }
+}
+
+/// A `--bench` run is over: prints each step's times, saves the report
+/// (`--bench-report`) and the frame timeline (`AXCENITY_BENCH_TIMELINE`),
+/// reports the loopback players and disconnects.
+fn finish_bench(
+    bench: &BenchRun,
+    bench_clients: &BenchClients,
+    server: &mut Server,
+    arguments: &Arguments,
+    folder: &std::path::Path,
+) {
+    let scene = axcenity_core::bench::scene_name(folder);
+    print!("{}", bench.finish_text("server", &scene));
+    if let Some(folder) = &arguments.bench_report {
+        let mut context = axcenity_perf_report::bench_context("server", &scene);
+        if arguments.bench_clients > 0 {
+            context.notes.push(format!(
+                "{} loopback players joined",
+                arguments.bench_clients
+            ));
+        }
+        match axcenity_perf_report::save_bench(bench, folder, context) {
+            Ok(path) => println!("report saved as {}", path.display()),
+            Err(err) => eprintln!("error: couldn't save the report: {err}"),
+        }
+    }
+    // Every frame's steps, for a spreadsheet (as the player's).
+    if let Some(path) = std::env::var_os("AXCENITY_BENCH_TIMELINE") {
+        let _ = std::fs::write(path, bench.samples.csv());
+    }
+    bench_clients.report(&server.network);
+    server
+        .network
+        .disconnect(&mut server.sim.world, &mut server.sim.scripts);
+}
+
+/// Waits for the next frame. Resting at the idle rate, a packet or the
+/// next timed task wakes the server early (`rate::Rates::rest`). The
+/// scripts' clock stood at this frame's start, so the task is due that
+/// long after it.
+fn rest_until_next_frame(
+    server: &mut Server,
+    rates: rate::Rates,
+    started: Instant,
+    rate: u32,
+    stats: Option<&mut stats::ServerStats>,
+) -> Result<()> {
+    let next_task = server
+        .sim
+        .scripts
+        .seconds_to_next_task()
+        .map(Duration::from_secs_f64);
+    let rest = rates.rest(started.elapsed(), rate, next_task);
+    std::thread::sleep(rest.sleep);
+    let woken = server
+        .network
+        .rest(rest.wait)
+        .context("the game socket couldn't be made non-blocking again")?;
+    if woken && let Some(stats) = stats {
+        stats.woken();
+    }
+    Ok(())
 }
 
 /// What the server does differently from the shared frame: it has the

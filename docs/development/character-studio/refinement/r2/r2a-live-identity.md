@@ -118,12 +118,12 @@ A live parameter change costs about 0.1 ms to apply and 0.15 to 0.25 ms with the
 
 ## Visual evidence
 
-- [r2a-live-identity-feminine-heavyset.png](r2a-live-identity-feminine-heavyset.png): `realistic-feminine-cast-heavyset` live (no derived model anywhere), six views under studio and hard light.
+- `r2a-live-identity-feminine-heavyset.png`: `realistic-feminine-cast-heavyset` live (no derived model anywhere), six views under studio and hard light.
   - The feminine frame, the belly and fuller hips are there.
   - The sports bra and briefs follow the body's shapes by name.
   - The eyes sit in their sockets and the brows on the brow ridge.
   - Nothing I could see differs from a baked character. The capture test above measures the two identical to within rounding.
-- [r2a-live-identity-face-suite.png](r2a-live-identity-face-suite.png): `realistic-masculine-cast-distinctive`'s face suite, live. It checks that expressions go on over a live identity:
+- `r2a-live-identity-face-suite.png`: `realistic-masculine-cast-distinctive`'s face suite, live. It checks that expressions go on over a live identity:
   - The smile, the frown and closed eyes read on the distinctive face. The lashes close with the lids, because a follower takes the leader's weights and then its own identity.
   - The open mouth shows the teeth carried with the jaw.
   - The open mouth is still the bell shape with pointed corners. That is the baseline's OPEN-14 (R9), not this change.

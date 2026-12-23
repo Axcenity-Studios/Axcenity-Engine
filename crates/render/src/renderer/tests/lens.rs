@@ -341,6 +341,7 @@ fn depth_of_field_blurs_out_of_focus_surfaces_and_leaves_focused_ones_sharp() {
             auto_focus: false,
             blades: 0,
             blade_rotation: 0.0,
+            lens: None,
         }),
         ..LensEffects::default()
     };
@@ -421,6 +422,7 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
                 auto_focus: false,
                 blades: 0,
                 blade_rotation: 0.0,
+                lens: None,
             }),
             vignette: Some(Vignette {
                 intensity: 0.5,
@@ -469,6 +471,7 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
                 auto_focus: false,
                 blades: 0,
                 blade_rotation: 0.0,
+                lens: None,
             }),
             ..LensEffects::default()
         },
@@ -548,6 +551,7 @@ fn a_blurred_point_of_light_takes_the_apertures_shape() {
                     auto_focus: false,
                     blades,
                     blade_rotation,
+                    lens: None,
                 }),
                 ..LensEffects::default()
             },

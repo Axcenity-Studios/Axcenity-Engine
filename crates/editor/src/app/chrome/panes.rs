@@ -191,6 +191,14 @@ impl EditorApp {
         let mut climate_action = None;
         let mut water_preset = None;
         let looking_through = self.looking_through();
+        let material_files: Vec<String> = self
+            .asset_browser
+            .entries()
+            .iter()
+            .filter(|entry| entry.kind == crate::asset_browser::AssetKind::Material)
+            .map(|entry| entry.path.clone())
+            .collect();
+        properties::offer_material_files(ui.ctx(), material_files);
         let edit = properties::show(ui, world, &self.assets, selected, !editing, &kept, |ui| {
             if nothing {
                 picked = properties::nothing_selected(ui, &place, &recent);
@@ -1573,6 +1581,8 @@ impl EditorApp {
                                 .as_ref()
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
+                            pull: self.pull_tool.is_some(),
+                            face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
@@ -1592,6 +1602,8 @@ impl EditorApp {
                                         field_of_view: shot.field_of_view,
                                     },
                                     holds: true,
+                                    through: shot.camera,
+                                    shake_at: sequence.and_then(|p| p.shown_at()),
                                 }),
                                 None => self.play.as_ref().map(|session| {
                                     let (position, orientation) = self.viewport.camera_view();
@@ -1601,6 +1613,8 @@ impl EditorApp {
                                             orientation,
                                         }),
                                         holds: session.holds_camera(),
+                                        through: session.looks_through(),
+                                        shake_at: Some(session.clock()),
                                     }
                                 }),
                             },

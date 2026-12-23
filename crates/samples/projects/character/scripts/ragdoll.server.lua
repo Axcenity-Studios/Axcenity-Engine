@@ -6,10 +6,11 @@
 local dummy = world.Dummy
 local ragdoll = dummy.Ragdoll
 
--- How hard the head is pushed: the head weighs about 0.1 (its capsule's
--- volume at a density of 1), so this sends it back at about 20 units a
--- second.
-local PUSH = 2
+-- How hard the head is pushed. The Ragdoll's 16 bodies share the
+-- character's weight as a person's body parts do: about 1.9 in all, the
+-- head (with the neck) 0.15 of it. This sends the head back at about 30
+-- units a second, and the rest follows through the neck.
+local PUSH = 5
 
 while true do
     task.wait(2)

@@ -41,7 +41,8 @@ pub(super) struct DepthOfFieldUniform {
     settings: [f32; 4],
     /// x: how far the sampling pattern's per-pixel turn moves this frame
     /// (the frame's index of 64 while TAA, which comes after, averages it;
-    /// otherwise 0, so a still picture stays still).
+    /// otherwise 0, so a still picture stays still). y: a physical lens's
+    /// blur radius in pixels per `|d − s| / d` (0 uses the in-focus range).
     noise: [f32; 4],
 }
 
@@ -288,7 +289,14 @@ impl DepthOfFieldPass {
                 aperture_blades(blur.blades) as f32,
                 number(blur.blade_rotation).to_radians(),
             ],
-            noise: [turn, 0.0, 0.0, 0.0],
+            // A physical lens's blur radius in pixels per |d − s| / d.
+            noise: [
+                turn,
+                blur.lens
+                    .map_or(0.0, |k| number(k).max(0.0) * height as f32 / 2.0),
+                0.0,
+                0.0,
+            ],
         };
         // For auto focus (auto_focus.wgsl): this frame's share of the way to
         // its new distance (1 snaps to it), and the nearest it focuses.

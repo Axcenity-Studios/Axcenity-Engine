@@ -126,6 +126,8 @@ mod ability_tests;
 #[cfg(test)]
 mod backlog_tests;
 #[cfg(test)]
+mod breakable_plan_tests;
+#[cfg(test)]
 mod character_tests;
 #[cfg(test)]
 mod climb_tests;
