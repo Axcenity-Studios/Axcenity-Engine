@@ -13,6 +13,12 @@
 //!   swipe sideways [`SWIPE`] or more, and the wearer turns one snap
 //!   that way (right for a swipe to the right, as a turn stick flicked
 //!   right). Keep swiping for another snap.
+//! - **Smooth movement** (the move hand, with Movement on Smooth, H4):
+//!   pinch and push the hand the way to walk. Where it pinched is the
+//!   stick's middle, and [`PUSH`] away is the stick hard over, level
+//!   and by the gaze (forward is the way the head looks).
+//! - **Smooth turn** (the other hand, with Turning on Smooth, H4): pinch
+//!   and move the hand sideways, the same way: [`PUSH`] is full speed.
 //!
 //! A pinch that starts on the panel is the panel's (`ui_input`), not a
 //! teleport or a turn.
@@ -22,6 +28,7 @@
 use axcenity_render::glam::{Quat, Vec3};
 
 use super::bare::BareHand;
+use super::moving::{MoveMode, TurnMode};
 
 /// How far a pinched turn hand moves sideways to snap a turn, in metres.
 pub(crate) const SWIPE: f32 = 0.08;
@@ -29,6 +36,11 @@ pub(crate) const SWIPE: f32 = 0.08;
 /// How long after a teleport's pinch opens the arc waits for a flat hand
 /// before it goes, in seconds.
 pub(crate) const DECIDE: f32 = 0.2;
+
+/// How far a pinched hand moves from where it pinched to push a stick
+/// hard over, for smooth movement and turning, in metres. Under a
+/// stick's dead middle (0.15 of this) it isn't pushed.
+pub(crate) const PUSH: f32 = 0.10;
 
 /// A finger whose tip is at least this share of its joints' length from
 /// its knuckle is straight.
@@ -49,7 +61,8 @@ pub(crate) struct Gesturing {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Sticks {
     /// The move stick, while the move hand is bare: pushed forward while
-    /// a teleport is pointed, at rest otherwise.
+    /// a teleport is pointed, the way the pinch is pushed in smooth
+    /// movement, at rest otherwise.
     pub moving: Option<[f32; 2]>,
     /// The ray a teleport's arc leaves, while one is pointed (held still
     /// while it waits for a flat hand).
@@ -57,7 +70,8 @@ pub(crate) struct Sticks {
     /// A teleport pointed was let go of with the hand flat: drop it.
     pub cancel: bool,
     /// The turn stick, while the turn hand is bare: hard over for the
-    /// frame a swipe snaps, in the middle otherwise.
+    /// frame a swipe snaps, as far over as the pinch is moved in smooth
+    /// turning, in the middle otherwise.
     pub turning: Option<f32>,
 }
 
@@ -85,34 +99,94 @@ pub(crate) struct BareMoves {
     /// Where the turn hand was when it pinched or last snapped, while it
     /// pinches off the panel; `None` for a pinch the panel has.
     swiped_from: Option<Option<Vec3>>,
+    /// Where the move hand pinched in smooth movement, while it pinches
+    /// off the panel; `None` for a pinch the panel has.
+    pushed_from: Option<Option<Vec3>>,
+    /// Where the turn hand pinched in smooth turning, the same way.
+    pushed_turn: Option<Option<Vec3>>,
 }
 
 impl BareMoves {
     /// The sticks the bare hands give this frame. `moving` is the move
     /// hand, `turning` the other, each `None` unless bare and seen;
-    /// `teleport` and `snap` say whether Movement is on Teleport and
-    /// Turning on Snap; `head` is the head's turn (sideways is across
-    /// its gaze); `seconds` since the last frame.
+    /// `ways` is how the wearer moves and turns (the settings'), `None`
+    /// while the game menu is open, when neither hand moves anyone;
+    /// `head` is the head's turn (forward and sideways are by its
+    /// gaze); `seconds` since the last frame.
     pub(crate) fn step(
         &mut self,
         moving: Option<Gesturing>,
         turning: Option<Gesturing>,
-        teleport: bool,
-        snap: bool,
+        ways: Option<(MoveMode, TurnMode)>,
         head: Quat,
         seconds: f32,
     ) -> Sticks {
         let mut sticks = Sticks::default();
+        let (mode, turn) = ways.unzip();
         if let Some(hand) = moving {
-            self.point(hand, teleport, seconds, &mut sticks);
+            self.point(hand, mode == Some(MoveMode::Teleport), seconds, &mut sticks);
+            let pushed = Self::push(
+                &mut self.pushed_from,
+                hand,
+                mode == Some(MoveMode::Smooth),
+                head,
+            );
+            if let Some(pushed) = pushed {
+                sticks.moving = Some(pushed);
+            }
         } else {
             self.pointing = Pointing::Not;
+            self.pushed_from = None;
         }
         match turning {
-            Some(hand) => sticks.turning = Some(self.swipe(hand, snap, head)),
-            None => self.swiped_from = None,
+            Some(hand) if turn == Some(TurnMode::Smooth) => {
+                self.swiped_from = None;
+                // Only its sideways share turns.
+                sticks.turning = Some(
+                    Self::push(&mut self.pushed_turn, hand, true, head).map_or(0.0, |[x, _]| x),
+                );
+            }
+            Some(hand) => {
+                self.pushed_turn = None;
+                sticks.turning = Some(self.swipe(hand, turn == Some(TurnMode::Snap), head));
+            }
+            None => {
+                self.swiped_from = None;
+                self.pushed_turn = None;
+            }
         }
         sticks
+    }
+
+    /// A pinch pushed as a stick (right and forward positive, each -1 to
+    /// 1, no longer than 1), by how far the hand is from `from`, where it
+    /// pinched: `None` while it isn't, or `on` is false (that way of
+    /// moving isn't the wearer's), or the pinch started on the panel.
+    fn push(
+        from: &mut Option<Option<Vec3>>,
+        gesturing: Gesturing,
+        on: bool,
+        head: Quat,
+    ) -> Option<[f32; 2]> {
+        let hand = gesturing.hand;
+        if !hand.pinched || !on {
+            *from = None;
+            return None;
+        }
+        let from = (*from.get_or_insert((!gesturing.on_panel).then_some(hand.from)))?;
+        let level = |along: Vec3| Vec3::new(along.x, 0.0, along.z).normalize_or_zero();
+        let moved = hand.from - from;
+        let stick = [
+            moved.dot(level(head * Vec3::X)),
+            moved.dot(level(head * Vec3::NEG_Z)),
+        ]
+        .map(|axis| axis / PUSH);
+        let length = stick[0].hypot(stick[1]);
+        Some(if length > 1.0 {
+            stick.map(|axis| axis / length)
+        } else {
+            stick
+        })
     }
 
     fn point(&mut self, gesturing: Gesturing, teleport: bool, seconds: f32, sticks: &mut Sticks) {
@@ -171,8 +245,8 @@ impl BareMoves {
             return 0.0;
         }
         let at = self.swiped_from.get_or_insert_with(|| {
-            // A pinch the panel has, or one while turning is smooth (by
-            // hand from H4), never swipes.
+            // A pinch the panel has, or one while snapping is off (the
+            // game menu is open), never swipes.
             (!gesturing.on_panel && snap).then_some(hand.from)
         });
         let Some(from) = at else {
@@ -216,6 +290,9 @@ pub(crate) fn flat(positions: &[Vec3; 26], tracked: u32) -> bool {
 mod tests {
     use super::*;
 
+    const TELEPORT: Option<(MoveMode, TurnMode)> = Some((MoveMode::Teleport, TurnMode::Snap));
+    const SMOOTH: Option<(MoveMode, TurnMode)> = Some((MoveMode::Smooth, TurnMode::Smooth));
+
     fn hand(from: Vec3, pinched: bool) -> Gesturing {
         Gesturing {
             hand: BareHand {
@@ -234,7 +311,7 @@ mod tests {
 
     /// Steps the move hand alone, for teleports.
     fn teleport(moves: &mut BareMoves, gesturing: Gesturing) -> Sticks {
-        moves.step(Some(gesturing), None, true, true, Quat::IDENTITY, FRAME)
+        moves.step(Some(gesturing), None, TELEPORT, Quat::IDENTITY, FRAME)
     }
 
     #[test]
@@ -310,11 +387,11 @@ mod tests {
         let sticks = moves.step(
             Some(hand(Vec3::ZERO, true)),
             None,
-            false,
-            true,
+            SMOOTH,
             Quat::IDENTITY,
             FRAME,
         );
+        // Where it pinched is the stick's middle.
         assert_eq!(sticks.moving, Some([0.0, 0.0]));
         assert_eq!(sticks.pointer, None);
     }
@@ -327,8 +404,7 @@ mod tests {
                 .step(
                     None,
                     Some(hand(Vec3::new(x, 1.2, -0.3), pinched)),
-                    true,
-                    true,
+                    TELEPORT,
                     Quat::IDENTITY,
                     FRAME,
                 )
@@ -354,7 +430,7 @@ mod tests {
         let mut moves = BareMoves::default();
         let mut turn = |at: Vec3| {
             moves
-                .step(None, Some(hand(at, true)), true, true, looking_left, FRAME)
+                .step(None, Some(hand(at, true)), TELEPORT, looking_left, FRAME)
                 .turning
         };
         turn(Vec3::ZERO);
@@ -365,40 +441,98 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_pinch_on_the_panel_or_with_smooth_turning_never_snaps() {
+    fn a_turn_pinch_on_the_panel_or_with_the_menu_open_never_snaps() {
         let mut moves = BareMoves::default();
         let on_panel = Gesturing {
             on_panel: true,
             ..hand(Vec3::ZERO, true)
         };
-        moves.step(None, Some(on_panel), true, true, Quat::IDENTITY, FRAME);
+        moves.step(None, Some(on_panel), TELEPORT, Quat::IDENTITY, FRAME);
         let swiped = moves.step(
             None,
             Some(hand(Vec3::X * 0.2, true)),
-            true,
-            true,
+            TELEPORT,
             Quat::IDENTITY,
             FRAME,
         );
         assert_eq!(swiped.turning, Some(0.0));
-        let mut smooth = BareMoves::default();
-        smooth.step(
-            None,
-            Some(hand(Vec3::ZERO, true)),
-            true,
-            false,
-            Quat::IDENTITY,
-            FRAME,
+        let mut menu_open = BareMoves::default();
+        for at in [Vec3::ZERO, Vec3::X * 0.2] {
+            let sticks = menu_open.step(
+                Some(hand(at, true)),
+                Some(hand(at, true)),
+                None,
+                Quat::IDENTITY,
+                FRAME,
+            );
+            assert_eq!(sticks.turning, Some(0.0));
+            assert_eq!(sticks.moving, Some([0.0, 0.0]));
+        }
+    }
+
+    #[test]
+    fn a_pinch_pushed_walks_like_a_stick_by_the_gaze() {
+        // Looking left: forward is -X, the wearer's right is -Z.
+        let looking_left = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let mut moves = BareMoves::default();
+        let mut walk = |at: Vec3, pinched: bool| {
+            moves
+                .step(Some(hand(at, pinched)), None, SMOOTH, looking_left, FRAME)
+                .moving
+                .unwrap()
+        };
+        let start = Vec3::new(0.3, 1.1, -0.2);
+        assert_eq!(walk(start, true), [0.0, 0.0]);
+        // Half way forward, and up doesn't count.
+        let [x, y] = walk(start + Vec3::new(-PUSH / 2.0, 0.1, 0.0), true);
+        assert!(x.abs() < 1e-5 && (y - 0.5).abs() < 1e-5, "{x} {y}");
+        // Right, past the full push: no longer than hard over.
+        let [x, y] = walk(start + Vec3::new(0.0, 0.0, -PUSH * 3.0), true);
+        assert!((x - 1.0).abs() < 1e-5 && y.abs() < 1e-5, "{x} {y}");
+        let [x, y] = walk(start + Vec3::new(-PUSH, 0.0, -PUSH), true);
+        assert!((x.hypot(y) - 1.0).abs() < 1e-5 && (x - y).abs() < 1e-5);
+        // Let go: the stick is at rest, and the next pinch is a new middle.
+        assert_eq!(walk(start + Vec3::new(-PUSH, 0.0, 0.0), false), [0.0, 0.0]);
+        assert_eq!(walk(start + Vec3::new(-PUSH, 0.0, 0.0), true), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn with_smooth_turning_a_pinch_moved_sideways_turns_like_a_stick() {
+        let mut moves = BareMoves::default();
+        let mut turn = |x: f32, pinched: bool| {
+            moves
+                .step(
+                    None,
+                    Some(hand(Vec3::new(x, 1.2, -0.3), pinched)),
+                    SMOOTH,
+                    Quat::IDENTITY,
+                    FRAME,
+                )
+                .turning
+                .unwrap()
+        };
+        assert_eq!(turn(0.1, true), 0.0);
+        assert!((turn(0.1 - PUSH * 0.4, true) + 0.4).abs() < 1e-5, "left");
+        assert!(
+            (turn(0.1 + PUSH * 2.0, true) - 1.0).abs() < 1e-5,
+            "hard right"
         );
-        let swiped = smooth.step(
+        assert_eq!(turn(0.1 + PUSH, false), 0.0);
+        // A pinch on the panel turns nobody.
+        let mut moves = BareMoves::default();
+        let on_panel = Gesturing {
+            on_panel: true,
+            ..hand(Vec3::ZERO, true)
+        };
+        moves.step(None, Some(on_panel), SMOOTH, Quat::IDENTITY, FRAME);
+        let turned = moves.step(
             None,
             Some(hand(Vec3::X * 0.2, true)),
-            true,
-            false,
+            SMOOTH,
             Quat::IDENTITY,
             FRAME,
         );
-        assert_eq!(swiped.turning, Some(0.0));
+        assert_eq!(turned.turning, Some(0.0));
     }
 
     #[test]
