@@ -165,3 +165,28 @@ fn properties_the_engine_keeps_are_read_only_even_without_game_systems() {
         "{output:?}"
     );
 }
+
+#[test]
+fn a_gear_couples_two_hinges_from_lua() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let output = run(
+        &mut runtime,
+        &mut world,
+        &format!(
+            "{ARM}
+            local second = Instance.new(\"HingeConstraint\")
+            second.Parent = workspace
+            local gear = Instance.new(\"GearConstraint\")
+            gear.Joint0 = hinge
+            gear.Joint1 = second
+            gear.Ratio = 3
+            gear.Direction = Enum.GearDirection.Same
+            gear.Parent = workspace
+            print(gear:IsA(\"Constraint\"), gear.Direction, gear.Ratio, gear.Joint0 == hinge)
+            print(pcall(function() gear.Direction = \"Sideways\" end))"
+        ),
+    );
+    assert_eq!(output[0], "true Enum.GearDirection.Same 3 true");
+    assert!(output[1].starts_with("false"), "{output:?}");
+}
