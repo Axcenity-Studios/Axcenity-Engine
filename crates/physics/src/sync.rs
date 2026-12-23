@@ -503,6 +503,7 @@ impl Physics {
         // Movers act on those bodies too, read again every frame since
         // they keep no state.
         self.movers = movers::read(world, &self.parts);
+        self.gears = crate::gears::read(world);
         movers::forget(&mut self.learned, &moved);
         self.vehicles = vehicles::read(world, &self.parts, &self.rapier.bodies, &self.rolling);
         self.rolling.retain(|id, _| world.contains(*id));
