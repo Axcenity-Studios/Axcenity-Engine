@@ -2864,11 +2864,31 @@ pub struct Material {
     /// A line around its silhouette (an inverted hull), for solid items.
     /// Water and terrain ignore it.
     pub outline: Option<Outline>,
+    /// How its maps hide that they repeat. Standard shading only.
+    pub variety: Variety,
     /// How weathered it looks (a Weathering over it): moss, damp, rust,
     /// peeling paint and grime laid over the surface by where it is
     /// (`aging.wgsl`). Standard shading only; leaves, water and terrain
     /// ignore it.
     pub aging: Option<Aging>,
+}
+
+/// How a [`Material`]'s maps hide that they repeat across a big surface
+/// (`docs/rendering/pipeline.md`, "Hiding repeats"). Both 0 (the
+/// default) reads the maps as they are.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Variety {
+    /// 0 to 1: each stretch of the surface (a few copies of the maps
+    /// across) reads every map from another place of them, the stretches
+    /// blending into each other, so no copy lines up with the next. Only
+    /// moved, never turned, so wood grain keeps its direction; but joints
+    /// (bricks, tiles, planks) would no longer line up, so those leave it
+    /// at 0. It reads each map twice.
+    pub shuffle: f32,
+    /// 0 to 1: lighter and darker patches over the surface, by where it is
+    /// in the world (about 30 units across), so a wall or a floor isn't one
+    /// even tone. Joints stay where they are.
+    pub patches: f32,
 }
 
 /// A Weathering's look on one material (`docs/rendering/weathering.md`):
@@ -3250,6 +3270,7 @@ impl Default for Material {
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
             outline: None,
+            variety: Variety::default(),
             aging: None,
         }
     }

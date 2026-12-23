@@ -41,7 +41,7 @@ pub use draw_list::{
     ShapeInOut, Skin, SkinLayers, SkinShading, Sky, SkyImage, SpawnKind, SpawnShape, SpotShadows,
     Spots, Sprite, StandIn, Sun, SunRays, Sway, TerrainLayer, TerrainLayers, TerrainSurface,
     TerrainView, TextAlign, TextShadow, TextSpan, TextStroke, TextureMaps, TextureSource, Toon,
-    UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle, UiShadow, UiSlice, UiText,
+    UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle, UiShadow, UiSlice, UiText, Variety,
     VerticalAlign, Vignette, WATER_RIPPLE_LIFE, WEATHER_FIELD_SIZE, WaterRipple, Weather,
     WeatherBox, WeatherField, curve_at, is_turned, turn_point, turned_bounds,
 };

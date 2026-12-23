@@ -23,6 +23,19 @@ const BALL_RINGS: u32 = 12;
 /// Sides of a Cylinder.
 const CYLINDER_SIDES: u32 = 24;
 
+/// Each face of a box: its outward normal, and the directions its U and V
+/// run (u × v = normal), as the renderer's built-in block has them
+/// (`render::mesh::BLOCK_FACES`): on the sides U to the right seen from
+/// outside and V up; on the top and bottom U along +X.
+pub const BLOCK_FACES: [(Vec3, Vec3, Vec3); 6] = [
+    (Vec3::X, Vec3::NEG_Z, Vec3::Y),
+    (Vec3::NEG_X, Vec3::Z, Vec3::Y),
+    (Vec3::Y, Vec3::X, Vec3::NEG_Z),
+    (Vec3::NEG_Y, Vec3::X, Vec3::Z),
+    (Vec3::Z, Vec3::X, Vec3::Y),
+    (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y),
+];
+
 /// The surface every built-in shape has: its part's one look.
 const OUTER: Surface = Surface::Outer(0);
 
@@ -31,17 +44,8 @@ impl Mesh {
     /// corners (sharp edges), with uvs from 0 to 1 across it.
     pub fn block(size: Vec3) -> Mesh {
         let half = size / 2.0;
-        // Each face's outward normal and two edge directions with u × v = normal.
-        let faces = [
-            (Vec3::X, Vec3::Y, Vec3::Z),
-            (Vec3::NEG_X, Vec3::Z, Vec3::Y),
-            (Vec3::Y, Vec3::Z, Vec3::X),
-            (Vec3::NEG_Y, Vec3::X, Vec3::Z),
-            (Vec3::Z, Vec3::X, Vec3::Y),
-            (Vec3::NEG_Z, Vec3::Y, Vec3::X),
-        ];
         let mut mesh = Mesh::default();
-        for (normal, u, v) in faces {
+        for (normal, u, v) in BLOCK_FACES {
             let corners = [-u - v, u - v, u + v, -u + v].map(|corner| (normal + corner) * half);
             mesh.push_face(&corners, &SQUARE_UVS);
         }
@@ -350,3 +354,24 @@ const SQUARE_UVS: [Vec2; 4] = [
     Vec2::new(1.0, 1.0),
     Vec2::new(0.0, 1.0),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_box_stands_its_texture_the_same_way_on_every_side() {
+        for (normal, u, v) in BLOCK_FACES {
+            assert!(
+                u.cross(v).abs_diff_eq(normal, 1e-6),
+                "{normal}: not mirrored"
+            );
+            if normal.y == 0.0 {
+                assert_eq!(v, Vec3::Y, "{normal}");
+                assert_eq!(u, Vec3::Y.cross(normal), "{normal}");
+            } else {
+                assert_eq!(u, Vec3::X, "{normal}");
+            }
+        }
+    }
+}

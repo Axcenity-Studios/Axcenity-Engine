@@ -3506,9 +3506,11 @@ impl ClassName {
                 ("DoorModel", Value::String(String::new())),
                 ("CornerModel", Value::String(String::new())),
                 ("WallMaterial", Value::Material(Material::Brick)),
-                ("WallColor", Value::Color3(Color3::new(0.86, 0.78, 0.66))),
-                ("TrimColor", Value::Color3(Color3::new(0.55, 0.52, 0.48))),
-                ("RoofColor", Value::Color3(Color3::new(0.45, 0.24, 0.2))),
+                // Red brick, grey concrete and a dark roof: the colours the
+                // patterns gave before they turned grey (format 7).
+                ("WallColor", Value::Color3(Color3::new(0.65, 0.36, 0.25))),
+                ("TrimColor", Value::Color3(Color3::new(0.43, 0.41, 0.36))),
+                ("RoofColor", Value::Color3(Color3::new(0.17, 0.09, 0.08))),
                 ("CanCollide", Value::Bool(true)),
             ],
             ClassName::FloorPlan => vec![
