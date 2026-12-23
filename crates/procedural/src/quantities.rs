@@ -486,11 +486,9 @@ fn room_takeoff(
             0.0
         },
         perimeter: f64::from(perimeter(&inner)),
-        paint_area: finish
-            .iter()
-            .filter(|block| block.name == "Paint")
-            .map(|block| face(block.size))
-            .sum(),
+        // Paint is a layer drawn on the walls (`paint_frame::room_fills`),
+        // not blocks of its own: measured on the faces it covers.
+        paint_area: crate::floor_plan::paint_area(plan, &inner, room),
         baseboard: lengths(&finish, "Baseboard"),
         crown: lengths(&finish, "Crown"),
         floor_material,
@@ -669,13 +667,6 @@ fn lengths(blocks: &[Block], name: &str) -> f64 {
 
 fn count(blocks: &[Block], name: &str) -> usize {
     blocks.iter().filter(|block| block.name == name).count()
-}
-
-/// The area of a thin box's broad face: its two longest sides.
-fn face(size: Vec3) -> f64 {
-    let mut sides = [size.x, size.y, size.z].map(f32::abs);
-    sides.sort_by(f32::total_cmp);
-    f64::from(sides[1] * sides[2])
 }
 
 fn perimeter(outline: &[Vec2]) -> f32 {

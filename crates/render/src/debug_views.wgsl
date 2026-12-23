@@ -23,6 +23,9 @@ struct Debug {
     // pixel; zw: the Illuminance view's lux at the ramp's ends, as base-10
     // logarithms.
     scale: vec4<f32>,
+    // xyz: the way the camera looks, for the capture's depth (its distance
+    // along it); w: unused.
+    forward: vec4<f32>,
 }
 
 // The mesh's corners as `Vertex` in mesh.rs lays them out (12 floats each),
@@ -31,6 +34,9 @@ struct Debug {
 @group(3) @binding(2) var<storage, read> debug_corners: array<f32>;
 @group(3) @binding(3) var<storage, read> debug_indices: array<u32>;
 @group(3) @binding(4) var<uniform> debug: Debug;
+// The capture's label of each of the frame's instances, by its index in
+// the instance buffer (renderer/capture.rs): 0 for none.
+@group(3) @binding(5) var<storage, read> capture_labels: array<u32>;
 
 // Must match `DebugView` in renderer/debug_views.rs.
 const DEBUG_UNLIT: f32 = 0.0;
@@ -91,6 +97,11 @@ fn debug_index(at: u32) -> u32 {
 
 @vertex
 fn vs_debug(@builtin(vertex_index) at: u32, instance: InstanceIn) -> DebugOut {
+    return debug_vertex(at, instance);
+}
+
+// The `at`th corner drawn of `instance`, posed and placed.
+fn debug_vertex(at: u32, instance: InstanceIn) -> DebugOut {
     let index = debug_index(at);
     let c = index * 12u;
     var vertex: VertexIn;
@@ -218,4 +229,72 @@ fn fs_debug(in: DebugOut, @builtin(front_facing) front: bool) -> @location(0) ve
         color = lod_color(debug.settings.z) * headlight;
     }
     return vec4<f32>(color, 1.0);
+}
+
+// The capture's ground-truth passes (renderer/capture.rs): each pixel's
+// depth along the camera's view, the way its surface faces and which item
+// it shows, drawn from the same batches as the debug views.
+struct CaptureOut {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) world_position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) @interpolate(flat) base_color: vec4<f32>,
+    @location(3) surface: vec3<f32>,
+    @location(4) uv: vec2<f32>,
+    @location(5) tangent: vec4<f32>,
+    @location(6) @interpolate(flat) fade: f32,
+    @location(7) @interpolate(flat) label: u32,
+}
+
+struct CaptureTargets {
+    // Units from the camera along the way it looks.
+    @location(0) depth: f32,
+    // The surface's world normal, normal maps included; w is 1 where
+    // something was drawn.
+    @location(1) normal: vec4<f32>,
+    @location(2) label: u32,
+}
+
+@vertex
+fn vs_capture(@builtin(vertex_index) at: u32, @builtin(instance_index) which: u32,
+    instance: InstanceIn) -> CaptureOut {
+    let item = debug_vertex(at, instance);
+    var out: CaptureOut;
+    out.clip_position = item.clip_position;
+    out.world_position = item.world_position;
+    out.normal = item.normal;
+    out.base_color = item.base_color;
+    out.surface = item.surface;
+    out.uv = item.uv;
+    out.tangent = item.tangent;
+    out.fade = item.fade;
+    out.label = capture_labels[which];
+    return out;
+}
+
+@fragment
+fn fs_capture(in: CaptureOut, @builtin(front_facing) front: bool) -> CaptureTargets {
+    let facing = select(-1.0, 1.0, front);
+    var input: SurfaceInput;
+    input.uv = in.uv;
+    input.world_position = in.world_position;
+    input.normal = normalize(in.normal) * facing;
+    input.tangent = in.tangent * facing;
+    input.time = frame.clock.x;
+    input.color = in.base_color.rgb;
+    input.opacity = in.base_color.a;
+    input.metalness = in.surface.x;
+    input.roughness = in.surface.y;
+    input.emissive = vec3<f32>(0.0);
+    let shaded = standard_surface(input);
+    // Cut-out holes (leaves) and faded copies leave what's behind, as the
+    // picture does.
+    if shaded.opacity < in.surface.z || dithered_out(in.fade, in.clip_position.xy) {
+        discard;
+    }
+    var out: CaptureTargets;
+    out.depth = dot(in.world_position - frame.camera_position.xyz, debug.forward.xyz);
+    out.normal = vec4<f32>(shaded.normal, 1.0);
+    out.label = in.label;
+    return out;
 }

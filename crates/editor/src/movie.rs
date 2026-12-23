@@ -30,7 +30,9 @@ use axcenity_render::{
 
 pub mod cli;
 pub mod encode;
+pub mod ground_truth;
 pub mod job;
+pub mod synthetic;
 pub mod window;
 
 pub use encode::Format;
@@ -172,6 +174,9 @@ pub struct MovieSettings {
     /// stills take TAA, so ray traced noise settles); `None` from the
     /// window.
     pub anti_aliasing: Option<AntiAliasing>,
+    /// Ground-truth passes written beside each frame: depth, normals and
+    /// item labels, with a JSON of the camera and what it sees.
+    pub passes: ground_truth::Passes,
 }
 
 impl Default for MovieSettings {
@@ -191,6 +196,7 @@ impl Default for MovieSettings {
             format: Format::Png,
             output: PathBuf::new(),
             anti_aliasing: None,
+            passes: ground_truth::Passes::default(),
         }
     }
 }
