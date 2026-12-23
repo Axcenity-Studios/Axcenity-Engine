@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plans: siding, shingles, battens, ribs and chair rails stand out of the wall"
+details = "Lap siding and wood shingles overlap course by course with a shadow line under each, board and batten has battens over its joints, ribbed metal has real ribs and wainscoting has a chair rail. Siding, battens and metal get corner boards at the house's outside corners."
+features = ["editor.floor-plans"]
+prs = []

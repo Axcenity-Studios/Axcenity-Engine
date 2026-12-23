@@ -170,3 +170,59 @@ fn an_inside_finish_is_cut_round_a_window_and_lines_its_texture_up() {
     // Left of, under, over and right of the window.
     assert_eq!(pieces, 4);
 }
+
+#[test]
+fn siding_gets_courses_of_its_own_on_each_outside_face_and_brick_none() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    world
+        .set_property(plan, "OutsideFinish", finish("LapSiding"))
+        .unwrap();
+    make(&mut world);
+    let reliefs = |world: &World| -> Vec<(InstanceId, String, String)> {
+        walls
+            .iter()
+            .flat_map(|&id| world.get(id).unwrap().children().to_vec())
+            .filter_map(|id| {
+                let part = world.get(id).unwrap();
+                (part.name() == "Relief").then(|| {
+                    let text = |key| {
+                        part.property(key)
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned()
+                    };
+                    (id, text("MaterialVariant"), part.class().to_string())
+                })
+            })
+            .collect()
+    };
+    let made = reliefs(&world);
+    // One mesh of courses on each wall's outside face.
+    assert_eq!(made.len(), 4, "{made:?}");
+    for (_, variant, class) in &made {
+        assert_eq!(
+            variant,
+            "assets/materials/finishes/Lap siding.material.json"
+        );
+        assert_eq!(class, "MeshPart");
+    }
+    // A corner board at each end of each face, up every outside corner.
+    let boards = |world: &World| skins(world, &walls, "CornerBoard").len();
+    assert_eq!(boards(&world), 8);
+    world
+        .set_property(plan, "OutsideFinish", finish("Brick"))
+        .unwrap();
+    make(&mut world);
+    assert!(reliefs(&world).is_empty());
+    assert_eq!(boards(&world), 0);
+    // Inside, wainscoting's chair rail round the room.
+    world
+        .set_property(plan, "InsideFinish", finish("Wainscoting"))
+        .unwrap();
+    room(&mut world, plan, (10.0, 10.0));
+    make(&mut world);
+    let rails = reliefs(&world);
+    assert_eq!(rails.len(), 4, "{rails:?}");
+}
