@@ -1669,6 +1669,7 @@
   "Flip Normals (Alt+N)": "Развернуть нормали (Alt+N)",
   "Flip the whole pose left to right": "Отразить всю позу слева направо",
   "Flips the recording left to right before it goes onto the character: what your left hand did, its right hand does. The take file keeps your recording as made.": "Отражает запись слева направо до того, как она попадёт на персонажа: что делала ваша левая рука, делает его правая. Файл дубля хранит запись как есть.",
+  "Floor Plan": "План этажа",
   "Flow": "Ход выполнения",
   "Flutter": "Трепет",
   "Fly speed: {speed} units/s": "Скорость полёта: {speed} ед./с",

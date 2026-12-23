@@ -1669,6 +1669,7 @@
   "Flip Normals (Alt+N)": "翻转法线（Alt+N）",
   "Flip the whole pose left to right": "将整个姿势左右翻转",
   "Flips the recording left to right before it goes onto the character: what your left hand did, its right hand does. The take file keeps your recording as made.": "在录制落到角色上之前将其左右翻转：你的左手做的，变成它的右手做。镜头文件按原样保留你的录制。",
+  "Floor Plan": "平面图",
   "Flow": "流程",
   "Flutter": "颤动",
   "Fly speed: {speed} units/s": "飞行速度：{speed} 单位/秒",
