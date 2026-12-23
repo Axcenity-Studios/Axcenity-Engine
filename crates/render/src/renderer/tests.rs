@@ -2931,6 +2931,7 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
         chromatic_aberration: Some(0.5),
         sharpen: Some(0.5),
         motion_blur: Some(0.5),
+        motion_blur_camera: Some(0.5),
         sun_rays: Some(crate::SunRays {
             intensity: 0.5,
             spread: 0.5,

@@ -342,6 +342,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "ApertureBlades",
             "BladeRotation",
             "Intensity",
+            "CameraBlur",
             "Size",
             "Color",
         ],

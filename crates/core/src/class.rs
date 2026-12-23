@@ -2160,6 +2160,10 @@ impl ClassName {
                 // How much of the way something moved in a frame it streaks
                 // over, 0 to 1 (a shutter open for that share of the frame).
                 ("Intensity", Value::Number(0.5)),
+                // How much the camera's own turning and moving streaks the
+                // view, 0 (only what moves in the world) to 1 (all of it,
+                // as worlds saved without it had).
+                ("CameraBlur", Value::Number(1.0)),
             ],
             ClassName::ExposureEffect => vec![
                 ("Enabled", Value::Bool(true)),

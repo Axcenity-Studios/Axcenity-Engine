@@ -2157,11 +2157,17 @@ impl ScenePipeline {
                     ),
                     clock,
                 );
-                let blur = list
-                    .lens
-                    .motion_blur
-                    .filter(|share| share.is_finite())
-                    .map_or(0.0, |share| share.clamp(0.0, 1.0));
+                let amount = |value: f32| {
+                    if value.is_finite() {
+                        value.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                };
+                let blur = (
+                    list.lens.motion_blur.map_or(0.0, amount),
+                    list.lens.motion_blur_camera.map_or(1.0, amount),
+                );
                 temporal.prepare(
                     (device, queue),
                     history,

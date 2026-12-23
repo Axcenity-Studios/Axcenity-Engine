@@ -436,6 +436,7 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
             chromatic_aberration: Some(0.5),
             sharpen: Some(0.5),
             motion_blur: None,
+            motion_blur_camera: None,
             sun_rays: Some(crate::SunRays {
                 intensity: 0.5,
                 spread: 0.5,
