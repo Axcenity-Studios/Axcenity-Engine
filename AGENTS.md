@@ -44,7 +44,8 @@ Update the wiki **in the same change** when it materially affects what's documen
 | New dependency, file format change, configuration | [Dependencies](wiki/Reference/Dependencies.md), [File formats](wiki/Reference/File-Formats.md), [Configuration](wiki/Reference/Configuration-Reference.md) |
 | Important bug fix, new limitation or technical debt | [Known limitations](wiki/Roadmap/Known-Limitations.md), [Technical debt](wiki/Roadmap/Technical-Debt.md) |
 | Roadmap item finished or started | [Current roadmap](wiki/Roadmap/Current-Roadmap.md) |
-| Any wiki edit | A line in [Documentation history](wiki/Changelog/Documentation-History.md) |
+| An architecture-level change | An entry file in [wiki/Changelog/Entries/](wiki/Changelog/Entries/README.md), never an edit to the [Engineering changelog](wiki/Changelog/Engineering-Changelog.md) page |
+| Any wiki edit | The same entry file's `history:` line, never a row added to [Documentation history](wiki/Changelog/Documentation-History.md) or Home (`scripts/changelog.py fold` writes them, in a PR of its own) |
 
 Don't touch the wiki for trivial changes. The behavior topic file in `docs/` is still updated as `CLAUDE.md` says.
 
