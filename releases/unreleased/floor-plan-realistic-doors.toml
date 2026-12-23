@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "More realistic floor plan doors"
 details = "Floor plan doors are built like real ones: slim jambs with casing on both faces, stops the leaf shuts against, panelled leaves of stiles, rails and recessed panels, lever handles and hinges, with the wood grain running along each piece. A door pushed into a corner no longer leaves a gap beside its frame."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1111]
