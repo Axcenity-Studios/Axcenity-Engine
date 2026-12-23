@@ -3518,6 +3518,9 @@ impl ClassName {
                 // its handrail is above the steps' front edges.
                 ("Railing", enum_item("PlanStairRailing", "None")),
                 ("RailingHeight", Value::Number(3.0)),
+                // Filled in down to the floor; off, open treads on a
+                // stringer each side, and landings on posts.
+                ("Solid", Value::Bool(true)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),

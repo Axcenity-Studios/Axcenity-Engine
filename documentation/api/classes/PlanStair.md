@@ -86,6 +86,14 @@ PlanStair.RailingHeight: number
 
 Units its handrail is above the steps' front edges and over a landing (3).
 
+#### Solid
+
+```luau
+PlanStair.Solid: boolean
+```
+
+Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
+
 #### Material
 
 ```luau

@@ -417,6 +417,7 @@ impl Plan {
                     own_rise: number(item, "Rise", 0.0) > 0.0,
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
+                    solid: !matches!(item.property("Solid"), Some(Value::Bool(false))),
                     step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),

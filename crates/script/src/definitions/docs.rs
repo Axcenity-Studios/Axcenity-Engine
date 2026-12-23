@@ -4273,6 +4273,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "RailingHeight",
         "Units its handrail is above the steps' front edges and over a landing (3).",
     ),
+    (
+        ClassName::PlanStair,
+        "Solid",
+        "Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.",
+    ),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
