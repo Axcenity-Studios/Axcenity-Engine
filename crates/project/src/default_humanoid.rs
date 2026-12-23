@@ -1,8 +1,8 @@
 //! The default humanoid (`docs/research/default-humanoid.md`, stage HD3):
 //! the human base's default body (`assets/characters/human/Humanoid.glb`,
 //! MakeHuman's, made by `default_model.py`) and the starter animations,
-//! built into the engine like the default sky, so a project can have it
-//! without importing anything. [`add_default_humanoid`] writes its model,
+//! built into the engine, so a project can have it without importing
+//! anything. [`add_default_humanoid`] writes its model,
 //! its starter animations (clips linked to the glTF animation file's takes
 //! and a state machine) and a `Character` prefab into a project; New
 //! Project's character templates set that prefab as
