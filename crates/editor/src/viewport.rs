@@ -64,6 +64,7 @@ use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
 mod acoustics_view;
 mod box_select;
+pub mod clearance;
 pub mod floor_plan;
 mod game_input;
 mod grid;
@@ -455,6 +456,8 @@ pub struct ViewportScene<'a> {
     /// The Measure tool, when it's on: like the Constraint tool, the left
     /// button puts points instead of selecting or dragging.
     pub measure: Option<measure::MeasureView<'a>>,
+    /// What the Clearances overlay draws, while it's on.
+    pub clearances: Option<&'a clearance::Clearances>,
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
@@ -528,6 +531,9 @@ pub struct OverlayToggles {
     /// Rigged MeshParts' bones: posed during Play and in the Sequencer's
     /// preview, at rest while editing (AP6).
     pub skeletons: bool,
+    /// Floor plans' door swings and widths, and their stairs' risers,
+    /// treads and headroom against building limits (`clearance.rs`).
+    pub clearances: bool,
 }
 
 impl OverlayToggles {
@@ -546,6 +552,7 @@ impl OverlayToggles {
             || self.light_probes
             || self.culling
             || self.skeletons
+            || self.clearances
     }
 }
 
@@ -1419,6 +1426,7 @@ impl Viewport {
             terrain_brush,
             constraint_pick,
             measure: measuring,
+            clearances,
             spline_editing,
             floor_plan,
             sketch: sketch_editing,
@@ -1456,7 +1464,7 @@ impl Viewport {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 tr("Setting up the Scene View's shaders…"),
-                egui::FontId::proportional(14.0),
+                egui::FontId::proportional(theme::type_scale::BODY),
                 palette.text_secondary,
             );
             ui.ctx()
@@ -2091,6 +2099,11 @@ impl Viewport {
         }
         if overlays.agent_paths {
             paint_agent_paths(&ui.painter_at(rect), &screen, agent_paths);
+        }
+        if overlays.clearances
+            && let Some(clearances) = clearances
+        {
+            clearance::paint(&ui.painter_at(rect), &screen, rect, clearances);
         }
         if overlays.skeletons {
             let drawn = skeleton_overlay::skeletons(world, assets, poses, eye);

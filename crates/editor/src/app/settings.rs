@@ -732,6 +732,15 @@ impl EditorApp {
         found(ui, &row, "Show skeletons");
         let row = ui
             .checkbox(
+                &mut self.overlays.clearances,
+                theme::with_icon(icons::RULER, tr("Show clearances")),
+            )
+            .tip(tr(
+                "Floor plans' door swings and opening widths, and their stairs' risers, treads and headroom, against common building limits.",
+            ));
+        found(ui, &row, "Show clearances");
+        let row = ui
+            .checkbox(
                 &mut self.overlays.culling,
                 theme::with_icon(icons::FRAME_CORNERS, tr("Show culling")),
             )
