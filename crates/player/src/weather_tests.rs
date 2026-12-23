@@ -380,3 +380,162 @@ fn prints_cost_against_the_world() {
         on - off
     );
 }
+
+/// Run with `cargo test -p axcenity-player sky_occlusion_cost_against_the_world
+/// -- --ignored --nocapture`: a host's particle update in clear, still
+/// weather, walking at 16 units a second through a town of 2,000 anchored
+/// blocks whose roofs physics finds, with Lighting's `SkyOcclusion` on (the
+/// roof field kept for the sky's light) against off (nothing to do), and
+/// against rain with it off (the same rays the weather already cast).
+#[test]
+#[ignore = "a measurement, not a check"]
+fn sky_occlusion_cost_against_the_world() {
+    let run = |sky_occlusion: bool, rain: bool| {
+        let mut world = World::new();
+        world
+            .set_property(world.lighting(), "SkyOcclusion", Value::Bool(sky_occlusion))
+            .unwrap();
+        if rain {
+            let weather = world.create(ClassName::Weather).unwrap();
+            world.set_parent(weather, Some(world.lighting())).unwrap();
+            world
+                .set_property(weather, "TransitionTime", Value::Number(0.0))
+                .unwrap();
+        }
+        let folder = std::env::temp_dir().join(format!("axcenity-sky-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let assets = Assets::new(&folder);
+        for index in 0..2000 {
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(world.workspace())).unwrap();
+            let at = Vector3::new(
+                (index % 50) as f32 * 6.0 - 150.0,
+                2.0,
+                (index / 50) as f32 * 6.0 - 120.0,
+            );
+            for (name, value) in [
+                ("Size", Value::Vector3(Vector3::new(4.0, 4.0, 4.0))),
+                ("Position", Value::Vector3(at)),
+                ("Anchored", Value::Bool(true)),
+            ] {
+                world.set_property(part, name, value).unwrap();
+            }
+        }
+        let mut particles = Particles::new();
+        let walked = |frame: usize| Vec3::new(-100.0 + frame as f32 * 16.0 / 60.0, 1.7, 3.0);
+        let mut list = axcenity_scene::build_draw_list(
+            &world,
+            &assets,
+            FlyCamera::looking_at(walked(0), walked(0) + Vec3::X).to_render_camera(),
+        );
+        particles.add_weather(&mut list);
+        step_against_the_world(&mut particles, &world, &assets);
+        let frames = 600;
+        let mut spent = Vec::new();
+        for frame in 1..=frames {
+            list.camera =
+                FlyCamera::looking_at(walked(frame), walked(frame) + Vec3::X).to_render_camera();
+            let started = std::time::Instant::now();
+            particles.add_weather(&mut list);
+            step_against_the_world(&mut particles, &world, &assets);
+            spent.push(started.elapsed().as_secs_f64() * 1e6);
+        }
+        assert_eq!(list.weather_field.is_some(), sky_occlusion || rain);
+        let mean = spent.iter().sum::<f64>() / frames as f64;
+        let filled = spent[360..].iter().sum::<f64>() / (frames - 360) as f64;
+        spent.sort_by(f64::total_cmp);
+        (mean, filled, spent[frames / 2], spent[frames * 99 / 100])
+    };
+    for (name, sky_occlusion, rain) in [
+        ("clear, SkyOcclusion off", false, false),
+        ("clear, SkyOcclusion on", true, false),
+        ("rain, SkyOcclusion off", false, true),
+    ] {
+        let (mean, filled, median, slowest) = run(sky_occlusion, rain);
+        println!(
+            "{name:<24} mean {mean:>6.0} us, past 6 s {filled:>6.0} us, median {median:>6.0} us, slowest in 100 {slowest:>6.0} us"
+        );
+    }
+}
+
+/// A hall 8 wide, 6 high and 12 deep, open toward +Z, on wide ground, as
+/// anchored parts.
+fn hall_on_ground(world: &mut World) {
+    let mut block = |size: Vector3, at: Vector3| {
+        let part = world.create(ClassName::Part).unwrap();
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        for (name, value) in [
+            ("Size", Value::Vector3(size)),
+            ("Position", Value::Vector3(at)),
+            ("Anchored", Value::Bool(true)),
+        ] {
+            world.set_property(part, name, value).unwrap();
+        }
+    };
+    block(
+        Vector3::new(600.0, 1.0, 600.0),
+        Vector3::new(0.0, -0.5, 0.0),
+    );
+    // Two side walls, the back wall and the roof.
+    block(Vector3::new(0.5, 6.0, 12.5), Vector3::new(-4.25, 3.0, -6.0));
+    block(Vector3::new(0.5, 6.0, 12.5), Vector3::new(4.25, 3.0, -6.0));
+    block(Vector3::new(9.0, 6.0, 0.5), Vector3::new(0.0, 3.0, -12.25));
+    block(Vector3::new(9.0, 0.5, 12.5), Vector3::new(0.0, 6.25, -6.0));
+}
+
+/// A room's back wall seen through its open end is as dark from 60 units
+/// away as from 4 (Paul, 2026-12-23: a windowless room's light changed a
+/// lot with distance): with Lighting's `SkyOcclusion`, past the near
+/// field's 64 units the far field keeps the sky's light out of it too, so
+/// it doesn't brighten as the camera backs away. Off, the sky lights it.
+#[test]
+fn a_rooms_back_wall_is_as_dark_seen_from_far_as_from_near() {
+    let Some((device, queue)) = test_gpu() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let folder = std::env::temp_dir().join(format!("axcenity-hall-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let assets = Assets::new(&folder);
+    let mut renderer = TextureRenderer::new(&device, &queue, 96, 96);
+    let mut back_wall = |sky_occlusion: bool, distance: f32| {
+        let mut world = World::new();
+        world
+            .set_property(world.lighting(), "SkyOcclusion", Value::Bool(sky_occlusion))
+            .unwrap();
+        hall_on_ground(&mut world);
+        let camera =
+            FlyCamera::looking_at(Vec3::new(0.0, 3.0, distance), Vec3::new(0.0, 3.0, -12.0));
+        let mut particles = Particles::new();
+        let mut list = axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
+        // Long enough for the near grid and the far field to fill.
+        for _ in 0..320 {
+            particles.add_weather(&mut list);
+            step_against_the_world(&mut particles, &world, &assets);
+        }
+        particles.add_weather(&mut list);
+        renderer.render(&list).unwrap();
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        let middle = (48 * 96 + 48) * 4;
+        pixels[middle..middle + 3]
+            .iter()
+            .map(|&c| u32::from(c))
+            .sum::<u32>()
+    };
+    let distances = [4.0, 12.0, 24.0, 36.0, 60.0];
+    let on: Vec<u32> = distances.iter().map(|&d| back_wall(true, d)).collect();
+    let off: Vec<u32> = distances.iter().map(|&d| back_wall(false, d)).collect();
+    eprintln!("back wall from {distances:?}: SkyOcclusion on {on:?}, off {off:?}");
+    let (least, most) = (*on.iter().min().unwrap(), *on.iter().max().unwrap());
+    assert!(
+        most <= least + least / 4 + 6,
+        "as dark from far as from near: {on:?} from {distances:?}"
+    );
+    for (on, off) in on.iter().zip(&off) {
+        assert!(
+            on * 2 < *off,
+            "darker than lit by the whole sky: {on} against {off}"
+        );
+    }
+}
