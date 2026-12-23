@@ -922,3 +922,70 @@ fn smooth_stairs_are_walked_on_by_an_unseen_ramp_and_their_steps_dont_collide() 
     make(&mut world);
     assert!(named(&parts(&world, &[id]), "Ramp").is_empty());
 }
+
+fn ramp(world: &mut World, plan: InstanceId, properties: &[(&'static str, Value)]) -> InstanceId {
+    let id = world.create(ClassName::PlanRamp).unwrap();
+    world.set_parent(id, Some(plan)).unwrap();
+    set(world, id, properties);
+    id
+}
+
+/// Each sloped stretch's (units along, units up), and each landing's top.
+fn ramp_parts(made: &[(String, Vec3, Vec3, bool)]) -> (Vec<(f32, f32)>, Vec<f32>) {
+    let slopes = made
+        .iter()
+        .filter(|(n, _, _, wedge)| n == "Ramp" && *wedge)
+        .map(|(_, _, s, _)| (s.z, s.y))
+        .collect();
+    let landings = tops(&named(made, "Landing"));
+    (slopes, landings)
+}
+
+#[test]
+fn a_ramp_climbs_no_steeper_than_its_slope_with_rest_landings_and_railings() {
+    let made = |end: f32, rise: f64| {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let id = ramp(
+            &mut world,
+            plan,
+            &[("End", point(0.0, end)), ("Rise", Value::Number(rise))],
+        );
+        make(&mut world);
+        parts(&world, &[id])
+    };
+    // Up 2 along 30: one stretch, gentler than 1 in 12, railed both
+    // sides.
+    let porch = made(30.0, 2.0);
+    let (slopes, landings) = ramp_parts(&porch);
+    assert_eq!(slopes.len(), 1);
+    assert!((slopes[0].0 - 30.0).abs() < 1e-3 && (slopes[0].1 - 2.0).abs() < 1e-3);
+    assert!(landings.is_empty());
+    assert_eq!(named(&porch, "Handrail").len(), 2);
+    // Up 5 along 80: three stretches of 5/3, a 4.4 landing between each.
+    let long = made(80.0, 5.0);
+    let (slopes, landings) = ramp_parts(&long);
+    assert_eq!(slopes.len(), 3, "{slopes:?}");
+    for &(along, up) in &slopes {
+        assert!(
+            (up - 5.0 / 3.0).abs() < 1e-3 && along >= up * 12.0,
+            "{along} {up}"
+        );
+    }
+    assert_eq!(landings.len(), 2);
+    assert!((landings[0] - 5.0 / 3.0).abs() < 1e-3 && (landings[1] - 10.0 / 3.0).abs() < 1e-3);
+    let landing_lengths: Vec<f32> = named(&long, "Landing")
+        .iter()
+        .map(|(_, _, s, _)| s.x)
+        .collect();
+    assert!(
+        landing_lengths.iter().all(|l| (l - 4.4).abs() < 1e-3),
+        "{landing_lengths:?}"
+    );
+    // Up 5 along only 30: it climbs what fits at 1 in 12 (2.2, one
+    // stretch), never steeper.
+    let (slopes, _) = ramp_parts(&made(30.0, 5.0));
+    assert_eq!(slopes.len(), 1);
+    assert!((slopes[0].1 - 2.2).abs() < 1e-3, "{slopes:?}");
+    assert!(slopes[0].0 >= slopes[0].1 * 12.0);
+}

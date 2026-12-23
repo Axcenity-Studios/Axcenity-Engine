@@ -221,6 +221,35 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanRamp,
+        sections: &[
+            (
+                tr_key("Ramp"),
+                &[
+                    ("Width", tr_key("Width")),
+                    ("Rise", tr_key("Climb")),
+                    ("Slope", tr_key("Steepest: 1 up in")),
+                    ("MostRise", tr_key("Climb between landings")),
+                    ("LandingLength", tr_key("Landing length")),
+                ],
+            ),
+            (
+                tr_key("Railing"),
+                &[
+                    ("Railing", tr_key("Railing")),
+                    ("RailingHeight", tr_key("Railing height")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Base", tr_key("Foot stands at")),
+            ("Start", tr_key("Foot")),
+            ("End", tr_key("Top")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
         class: ClassName::PlanRoof,
         sections: &[
             (
