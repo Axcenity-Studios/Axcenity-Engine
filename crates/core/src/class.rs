@@ -3508,6 +3508,10 @@ impl ClassName {
                 ("Rise", Value::Number(0.0)),
                 // The tallest a step may be; they're all the same.
                 ("StepHeight", Value::Number(0.75)),
+                // Which sides have a railing, seen going up, and how high
+                // its handrail is above the steps' front edges.
+                ("Railing", enum_item("PlanStairRailing", "None")),
+                ("RailingHeight", Value::Number(3.0)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),

@@ -329,6 +329,13 @@ impl EditorApp {
                         },
                     ),
                 ),
+                (
+                    "Railing",
+                    enum_value(
+                        "PlanStairRailing",
+                        if input.stair_railings { "Both" } else { "None" },
+                    ),
+                ),
             ],
         );
         self.place_in_plan(plan, vec![stair], format!("Add {name}"));
@@ -786,6 +793,9 @@ impl EditorApp {
                                         input.stair_turn_left = left;
                                     }
                                 }
+                                ui.separator();
+                                ui.checkbox(&mut input.stair_railings, "Railings")
+                                    .tip("New stairs get a railing on both sides: a handrail, balusters and posts. Change a PlanStair's Railing in Properties.");
                             });
                         } else if let Some(kind) = input.tool.opening() {
                             ui.horizontal_wrapped(|ui| {

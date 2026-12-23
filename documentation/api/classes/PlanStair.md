@@ -70,6 +70,22 @@ PlanStair.StepHeight: number
 
 The tallest a step may be, in units; Rise is split into as few equal risers as that allows.
 
+#### Railing
+
+```luau
+PlanStair.Railing: any
+```
+
+Which sides have a railing, seen walking up: None (the default), Left, Right or Both (`PlanStairRailing`). A handrail RailingHeight above the steps' front edges, two balusters a step, posts at the ends and round a landing's open edges; a spiral's is round its outside.
+
+#### RailingHeight
+
+```luau
+PlanStair.RailingHeight: number
+```
+
+Units its handrail is above the steps' front edges and over a landing (3).
+
 #### Material
 
 ```luau

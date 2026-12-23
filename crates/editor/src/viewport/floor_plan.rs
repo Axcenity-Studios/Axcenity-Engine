@@ -253,6 +253,8 @@ pub struct PlanInput {
     /// The shape of stairs the Stairs tool makes, and which way they turn.
     pub stair_shape: StairShape,
     pub stair_turn_left: bool,
+    /// The stairs the Stairs tool makes have railings on both sides.
+    pub stair_railings: bool,
     /// The outlines of the parts round the plan seen from above, on the
     /// plan, for corners to snap to (edge snapping), worked out each frame
     /// the mouse is over the view.
@@ -275,6 +277,7 @@ impl Default for PlanInput {
                 .map(|kind| Preset::of_kind(kind).next().map_or(0, |(i, _)| i)),
             stair_shape: StairShape::Straight,
             stair_turn_left: true,
+            stair_railings: true,
             part_lines: Vec::new(),
         }
     }
