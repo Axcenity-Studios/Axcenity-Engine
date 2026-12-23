@@ -24,6 +24,7 @@
 * [Ray tracing: the best look, simply](learn/ray-tracing.md)
 * [Terrain tools](learn/terrain.md)
 * [Old and breakable buildings](learn/weathering-and-breakage.md)
+* [Rocks and wood](learn/rocks-and-wood.md)
 
 ## Learn: Bringing it to life
 
@@ -219,6 +220,9 @@
     * [SpringConstraint](api/classes/SpringConstraint.md)
     * [RopeConstraint](api/classes/RopeConstraint.md)
     * [RodConstraint](api/classes/RodConstraint.md)
+    * [Rope](api/classes/Rope.md)
+    * [Cloth](api/classes/Cloth.md)
+    * [ClothSimulation](api/classes/ClothSimulation.md)
     * [GearConstraint](api/classes/GearConstraint.md)
     * [LinearVelocity](api/classes/LinearVelocity.md)
     * [AngularVelocity](api/classes/AngularVelocity.md)
@@ -252,6 +256,9 @@
     * [PlanRoof](api/classes/PlanRoof.md)
     * [PlanRailing](api/classes/PlanRailing.md)
     * [PlanRamp](api/classes/PlanRamp.md)
+    * [PlanColumn](api/classes/PlanColumn.md)
+    * [PlanBeam](api/classes/PlanBeam.md)
+    * [PlanSkylight](api/classes/PlanSkylight.md)
     * [Sketch](api/classes/Sketch.md)
     * [SketchProfile](api/classes/SketchProfile.md)
     * [SketchPoint](api/classes/SketchPoint.md)

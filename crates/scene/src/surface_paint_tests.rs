@@ -248,3 +248,198 @@ impl Cache {
         build_draw_list_posed(world, assets, camera(), &self.1, &mut self.0)
     }
 }
+
+/// A square floor plan room (walls 20 long) with its pieces made.
+fn plan_room(world: &mut World) -> (InstanceId, Vec<InstanceId>, InstanceId) {
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let corners = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)];
+    let walls = (0..4)
+        .map(|i| {
+            let wall = world.create(ClassName::PlanWall).unwrap();
+            let (from, to) = (corners[i], corners[(i + 1) % 4]);
+            for (name, (x, y)) in [("Start", from), ("End", to)] {
+                world
+                    .set_property(
+                        wall,
+                        name,
+                        Value::Vector2(axcenity_core::Vector2::new(x, y)),
+                    )
+                    .unwrap();
+            }
+            world.set_parent(wall, Some(plan)).unwrap();
+            wall
+        })
+        .collect();
+    let room = world.create(ClassName::PlanRoom).unwrap();
+    world
+        .set_property(
+            room,
+            "Point",
+            Value::Vector2(axcenity_core::Vector2::new(10.0, 10.0)),
+        )
+        .unwrap();
+    world.set_parent(room, Some(plan)).unwrap();
+    axcenity_procedural::Generators::default().update(world, &Assets::default());
+    (plan, walls, room)
+}
+
+/// How many of the items drawn are painted.
+fn painted_items(list: &axcenity_render::DrawList) -> usize {
+    list.items
+        .iter()
+        .filter(|item| item.material.terrain.is_some())
+        .count()
+}
+
+#[test]
+fn a_room_s_wall_paint_and_a_wall_s_brushed_paint_draw_on_its_pieces() {
+    let mut world = World::new();
+    let (_, walls, room) = plan_room(&mut world);
+    let mut cache = Cache(TerrainCache::default(), Poses::new());
+    let assets = Assets::default();
+    assert_eq!(painted_items(&cache.draw(&world, &assets)), 0);
+    // Turning on the room's paint redraws the kept wall pieces painted,
+    // though the plan makes the same pieces.
+    world
+        .set_property(room, "PaintWalls", Value::Bool(true))
+        .unwrap();
+    axcenity_procedural::Generators::default().update(&mut world, &assets);
+    let list = cache.draw(&world, &assets);
+    let pieces: usize = walls
+        .iter()
+        .map(|&wall| axcenity_core::spline::made_children(&world, wall).len())
+        .sum();
+    assert!(painted_items(&list) >= pieces, "every piece of the walls");
+    let item = list
+        .items
+        .iter()
+        .find(|item| item.material.terrain.is_some())
+        .unwrap();
+    let layers = &item.material.terrain.as_ref().unwrap().layers.layers;
+    assert_eq!(layers.len(), 2, "its own look, then the room's paint");
+    // Brushing onto a wall adds its layer over the room's.
+    let paint = world.create(ClassName::SurfacePaint).unwrap();
+    let layer = world.create(ClassName::PaintLayer).unwrap();
+    world.set_parent(layer, Some(paint)).unwrap();
+    world.set_parent(paint, Some(walls[0])).unwrap();
+    let frame = paint_frame::frame_of(&world, walls[0]).unwrap();
+    let mut mask = PaintMask::new(4.0);
+    let (min, max) = frame.bounds().rect(Face::NegZ);
+    mask.fill(Face::NegZ, min, max, 1, 1.0, false);
+    world
+        .set_property(paint, "Detail", Value::Number(4.0))
+        .unwrap();
+    world
+        .set_property(paint, "Data", Value::String(mask.encode()))
+        .unwrap();
+    let list = cache.draw(&world, &assets);
+    let most = list
+        .items
+        .iter()
+        .filter_map(|item| item.material.terrain.as_ref())
+        .map(|surface| surface.layers.layers.len())
+        .max();
+    assert_eq!(most, Some(3), "own look, room paint, brushed layer");
+}
+
+#[test]
+fn a_weathering_ages_each_painted_layer_by_its_own_material() {
+    let mut world = World::new();
+    let (wall, paint) = painted_wall(&mut world);
+    // A metal layer too: rust where it's painted, none on the brick.
+    let metal = world.create(ClassName::PaintLayer).unwrap();
+    world
+        .set_property(metal, "Material", Value::Material(PartMaterial::Metal))
+        .unwrap();
+    world.set_parent(metal, Some(paint)).unwrap();
+    let weathering = world.create(ClassName::Weathering).unwrap();
+    for (name, value) in [("Age", 1.0), ("Moss", 1.0), ("Rust", 1.0)] {
+        world
+            .set_property(weathering, name, Value::Number(value))
+            .unwrap();
+    }
+    world
+        .set_parent(weathering, Some(world.workspace()))
+        .unwrap();
+    let item = wall_item(&world);
+    let layers = &item
+        .material
+        .terrain
+        .as_ref()
+        .expect("still painted")
+        .layers;
+    // Its own look (Concrete), brick, slate, metal.
+    assert_eq!(layers.aging.len(), 4, "{:?}", layers.aging);
+    let [concrete, brick, _, metal] = [0, 1, 2, 3].map(|i| layers.aging[i]);
+    assert!(brick.moss > 0.0 && brick.rust == 0.0, "{brick:?}");
+    assert!(metal.rust > 0.0, "{metal:?}");
+    assert!(concrete.moss > 0.0);
+    // Damp rises from the wall's foot (its bottom, at y 0).
+    assert!(layers.aging.iter().all(|aging| aging.ground == Some(0.0)));
+    let _ = wall;
+}
+
+#[test]
+fn a_models_sides_are_split_by_the_slices_of_its_paint() {
+    // Two squares facing +Z, one 3 units behind the other, as one mesh.
+    struct Two;
+    impl MeshSource for Two {
+        fn key(&self) -> u64 {
+            9100
+        }
+        fn positions(&self) -> &[[f32; 3]] {
+            &[
+                [-1.0, -1.0, 0.0],
+                [1.0, -1.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [-1.0, 1.0, 0.0],
+                [-1.0, -1.0, -3.0],
+                [1.0, -1.0, -3.0],
+                [1.0, 1.0, -3.0],
+                [-1.0, 1.0, -3.0],
+            ]
+        }
+        fn normals(&self) -> &[[f32; 3]] {
+            &[[0.0, 0.0, 1.0]; 8]
+        }
+        fn uvs(&self) -> &[[f32; 2]] {
+            &[[0.0; 2]; 8]
+        }
+        fn tangents(&self) -> &[[f32; 4]] {
+            &[[1.0, 0.0, 0.0, 1.0]; 8]
+        }
+        fn indices(&self) -> &[u32] {
+            &[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]
+        }
+    }
+    let source = corners_of(&Shape::Mesh(Arc::new(Two))).unwrap();
+    let mut world = World::new();
+    let (wall, _) = painted_wall(&mut world);
+    let mut item = wall_item(&world);
+    item.shape = Shape::Mesh(Arc::new(Two));
+    item.transform = Mat4::IDENTITY;
+    // Paint on the front square only, as the brush paints a model.
+    let mut mask = PaintMask::new(4.0);
+    let dab = Dab {
+        center: [0.0, 0.0, 0.0],
+        normal: [0.0, 0.0, 1.0],
+        radius: 0.8,
+        strength: 1.0,
+        hardness: 0.5,
+        layer: 1,
+        erase: false,
+    };
+    for _ in 0..4 {
+        mask.dab(&dab, None);
+    }
+    let painted = painted_mesh(&source, &item, Mat4::IDENTITY, &mask, (wall, 0)).expect("a mesh");
+    // Each square has its own rect, so the back one reads its own slice.
+    let fronts: Vec<&Rect> = painted
+        .rects
+        .iter()
+        .filter(|r| r.face == Face::PosZ)
+        .collect();
+    assert_eq!(fronts.len(), 2, "one per slice");
+    assert_ne!(fronts[0].z, fronts[1].z);
+}

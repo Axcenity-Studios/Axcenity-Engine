@@ -348,3 +348,65 @@ fn the_tab_draws_the_chair_being_painted() {
         },
     );
 }
+
+#[test]
+fn a_stamp_paints_only_its_light_parts_and_a_line_stroke_paints_between_its_ends() {
+    use axcenity_editor_tools::brush_stroke::StrokeKind;
+    use axcenity_mesh_edit::stamp::{Stamp, StampKind};
+
+    let mut plain = painting_chair();
+    assert!(plain.paint_stroke(&screen(), &across_the_seat()));
+    let plain_count = rusty(
+        plain
+            .doc
+            .as_ref()
+            .unwrap()
+            .paint_set(0)
+            .unwrap()
+            .map(MapKind::BaseColor)
+            .unwrap()
+            .flat(),
+    );
+
+    // Dots leave gaps between them: less of the seat turns rusty.
+    let mut dotted = painting_chair();
+    dotted.paint.brush.stamp.stamp = Some(Stamp::built_in(StampKind::Dots));
+    assert!(dotted.paint_stroke(&screen(), &across_the_seat()));
+    let doc = dotted.doc.as_ref().unwrap();
+    assert_eq!(doc.undo_label(), Some("Paint Stroke"));
+    let dotted_count = rusty(
+        doc.paint_set(0)
+            .unwrap()
+            .map(MapKind::BaseColor)
+            .unwrap()
+            .flat(),
+    );
+    assert!(dotted_count > 0, "the dots paint");
+    assert!(
+        dotted_count < plain_count,
+        "{dotted_count} of {plain_count}"
+    );
+
+    // A Line from one end of the seat to the other, with the mouse
+    // wandering off it on the way: paint lands on the straight line only.
+    let mut line = painting_chair();
+    line.paint.stroke_style.kind = StrokeKind::Line;
+    let mut points = across_the_seat();
+    let (first, last) = (points[0], *points.last().unwrap());
+    points = vec![first, first + egui::vec2(40.0, -200.0), last];
+    assert!(line.paint_stroke(&screen(), &points));
+    let line_count = rusty(
+        line.doc
+            .as_ref()
+            .unwrap()
+            .paint_set(0)
+            .unwrap()
+            .map(MapKind::BaseColor)
+            .unwrap()
+            .flat(),
+    );
+    assert!(
+        line_count * 10 > plain_count * 7,
+        "the line paints about as much as the plain stroke ({line_count} of {plain_count})"
+    );
+}
