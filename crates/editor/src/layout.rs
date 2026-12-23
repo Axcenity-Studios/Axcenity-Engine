@@ -89,6 +89,10 @@ pub enum Pane {
     Material,
     /// Every tag in the world (`tags.rs`). Starts closed.
     Tags,
+    /// The Floor Plan panel's tools as a tab (`app/floor_plans.rs`), in
+    /// place of the panel over the Scene view. Starts closed; that
+    /// panel's Dock button opens it.
+    FloorPlan,
     /// The data layers (`layers.rs`, roadmap R16.2). Starts closed.
     Layers,
     /// The project's levels (`levels.rs`, Phase 48). Starts closed.
@@ -180,6 +184,7 @@ impl Pane {
                 Pane::Levels,
                 Pane::Layers,
                 Pane::Tags,
+                Pane::FloorPlan,
             ],
         },
         PaneGroup {
@@ -229,7 +234,7 @@ impl Pane {
     ];
 
     /// The panels that can be closed and opened again, in menu order.
-    pub const CLOSABLE: [Pane; 33] = [
+    pub const CLOSABLE: [Pane; 34] = [
         Pane::Explorer,
         Pane::Properties,
         Pane::Console,
@@ -248,6 +253,7 @@ impl Pane {
         Pane::DataTable,
         Pane::Material,
         Pane::Tags,
+        Pane::FloorPlan,
         Pane::Layers,
         Pane::Levels,
         Pane::Sequencer,
@@ -287,6 +293,7 @@ impl Pane {
             Pane::DataTable => tr("Data Table"),
             Pane::Material => tr("Material"),
             Pane::Tags => tr("Tags"),
+            Pane::FloorPlan => tr("Floor Plan"),
             Pane::Layers => tr("Layers"),
             Pane::Levels => tr("Levels"),
             Pane::Sequencer => tr("Sequencer"),
@@ -329,6 +336,7 @@ impl Pane {
             Pane::DataTable => icons::TABLE,
             Pane::Material => icons::SPHERE,
             Pane::Tags => icons::TAG,
+            Pane::FloorPlan => icons::BLUEPRINT,
             Pane::Layers => icons::STACK_SIMPLE,
             Pane::Levels => icons::STACK,
             Pane::Sequencer => icons::FILM_SLATE,
@@ -548,6 +556,7 @@ impl Layout {
             Pane::Terrain
             | Pane::Scatter
             | Pane::Tags
+            | Pane::FloorPlan
             | Pane::Layers
             | Pane::Levels
             | Pane::Plugins
@@ -578,6 +587,7 @@ impl Layout {
                 | Pane::Terrain
                 | Pane::Scatter
                 | Pane::Tags
+                | Pane::FloorPlan
                 | Pane::Layers
                 | Pane::Levels
                 | Pane::Plugins
@@ -1029,6 +1039,7 @@ mod tests {
                     | Pane::DataTable
                     | Pane::Material
                     | Pane::Tags
+                    | Pane::FloorPlan
                     | Pane::Layers
                     | Pane::Levels
                     | Pane::Sequencer

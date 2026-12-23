@@ -166,6 +166,9 @@ pub enum Insertable {
     ProximityPrompt,
     /// Makes the selected part clickable.
     ClickDetector,
+    /// Makes the selected part or Model open and close: a door, drawer,
+    /// lid or hatch.
+    Mechanism,
     /// Something a character carries: a Tool with a Handle part and its
     /// Grip (see [`tool`]).
     Tool,
@@ -344,10 +347,13 @@ impl Insertable {
     ];
     /// Seats, which a character that touches them sits on.
     pub const SEATS: [Insertable; 1] = [Insertable::Seat];
-    /// What the player uses things with: a prompt to hold a key at, and a
-    /// part to click.
-    pub const INTERACTION: [Insertable; 2] =
-        [Insertable::ProximityPrompt, Insertable::ClickDetector];
+    /// What the player uses things with: a prompt to hold a key at, a
+    /// part to click, and a door or drawer that opens.
+    pub const INTERACTION: [Insertable; 3] = [
+        Insertable::ProximityPrompt,
+        Insertable::ClickDetector,
+        Insertable::Mechanism,
+    ];
     /// A ready character, and the Humanoid that fronts one's pieces.
     pub const HUMANOIDS: [Insertable; 2] = [Insertable::Character, Insertable::Humanoid];
     /// Where players' characters spawn, and the teams they're on.
@@ -503,6 +509,7 @@ impl Insertable {
             Insertable::Seat => "Seat",
             Insertable::ProximityPrompt => "Prompt",
             Insertable::ClickDetector => "Click Detector",
+            Insertable::Mechanism => "Mechanism",
             Insertable::Tool => "Tool",
             Insertable::Inventory => "Inventory",
             Insertable::ItemContainer => "ItemContainer",
@@ -600,6 +607,7 @@ impl Insertable {
             Insertable::Seat => ClassName::Seat,
             Insertable::ProximityPrompt => ClassName::ProximityPrompt,
             Insertable::ClickDetector => ClassName::ClickDetector,
+            Insertable::Mechanism => ClassName::Mechanism,
             Insertable::Tool => ClassName::Tool,
             Insertable::Inventory => ClassName::Inventory,
             Insertable::ItemContainer => ClassName::ItemContainer,
@@ -1194,8 +1202,9 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
                     | Insertable::Decal
             ) && is_part
                 && is_saved(world, id))
-            // A SplineFollower moves the part or Model it's in.
-            || (what == Insertable::SplineFollower
+            // A SplineFollower or Mechanism moves the part or Model it's
+            // in.
+            || (matches!(what, Insertable::SplineFollower | Insertable::Mechanism)
                 && (is_part || is_group)
                 && is_saved(world, id))
             // A SplineMesh, SplineScatter, TerrainPath or building follows
@@ -1614,6 +1623,9 @@ mod tests {
         assert_eq!(insert_parent(&world, Some(door), detector), door);
         assert_eq!(insert_parent(&world, Some(handle), detector), workspace);
         assert_eq!(insert_parent(&world, Some(sound), prompt), workspace);
+        let mechanism = Insertable::Mechanism;
+        assert_eq!(insert_parent(&world, Some(door), mechanism), door);
+        assert_eq!(insert_parent(&world, Some(handle), mechanism), workspace);
     }
 
     #[test]

@@ -120,6 +120,7 @@ Instance classes: everything that can be in the tree.
 | [Health](classes/Health.md) | How much a Model can take: Health out of MaxHealth, put in any Model. |
 | [InteractPrompt](classes/InteractPrompt.md) | A prompt to do something, under a part or an Attachment. |
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
+| [Mechanism](classes/Mechanism.md) | Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
 | [Inventory](classes/Inventory.md) | The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. |
 | [ItemContainer](classes/ItemContainer.md) | Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. |

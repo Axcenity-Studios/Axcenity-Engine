@@ -46,3 +46,11 @@ SketchPoint.OutTangent: Vector2
 
 With TangentMode Free: the handle the curve leaves along, from Position.
 
+#### CornerRadius
+
+```luau
+SketchPoint.CornerRadius: number
+```
+
+Rounds the corner at the point by an arc of this radius, in units (a sketch fillet); 0 keeps it sharp.
+

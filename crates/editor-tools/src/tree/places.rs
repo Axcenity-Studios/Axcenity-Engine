@@ -135,6 +135,7 @@ const MODEL: &[Insertable] = &[
     Insertable::Animation,
     Insertable::ParticleEmitter,
     Insertable::SplineFollower,
+    Insertable::Mechanism,
 ];
 
 /// What goes on a part: points, lights, effects, sounds, animation and
@@ -149,6 +150,7 @@ const PART: &[Insertable] = &[
     Insertable::Animation,
     Insertable::ProximityPrompt,
     Insertable::ClickDetector,
+    Insertable::Mechanism,
     Insertable::VehicleWheel,
     Insertable::SplineFollower,
     Insertable::BillboardGui,

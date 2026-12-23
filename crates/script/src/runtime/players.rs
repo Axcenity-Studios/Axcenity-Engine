@@ -209,6 +209,11 @@ impl ScriptRuntime {
         self.player_events.clear();
         self.players.started = true;
         self.client_only = true;
+        for side in [Side::Server, Side::Client] {
+            self.context(side)
+                .lua
+                .set_app_data(crate::system::Following);
+        }
         *world = replica;
         world.record_changes();
         for side in [Side::Server, Side::Client] {

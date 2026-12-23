@@ -69,6 +69,7 @@ mod grid;
 mod headset;
 mod input;
 mod legend;
+pub mod measure;
 mod move_overlay;
 mod overlays;
 mod plugin_drawings;
@@ -228,6 +229,9 @@ pub struct ViewportOutput {
     pub terrain: Option<TerrainPointer>,
     /// With the Constraint tool on: the part surface clicked, if any.
     pub surface: Option<SurfacePick>,
+    /// With the Measure tool on: a point clicked, or the path closed or
+    /// ended (`measure.rs`).
+    pub measure: Option<measure::MeasureAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
@@ -447,6 +451,9 @@ pub struct ViewportScene<'a> {
     /// surfaces instead of selecting or dragging. Holds the first surface
     /// once it's picked, to mark it.
     pub constraint_pick: Option<Option<Vec3>>,
+    /// The Measure tool, when it's on: like the Constraint tool, the left
+    /// button puts points instead of selecting or dragging.
+    pub measure: Option<measure::MeasureView<'a>>,
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
@@ -1407,6 +1414,7 @@ impl Viewport {
             playing: game_playing,
             terrain_brush,
             constraint_pick,
+            measure: measuring,
             spline_editing,
             floor_plan,
             sketch: sketch_editing,
@@ -1421,6 +1429,9 @@ impl Viewport {
         let brush = terrain_brush.filter(|_| tool.is_some());
         // So does the Constraint tool, which picks surfaces.
         let picking = constraint_pick.filter(|_| tool.is_some());
+        // And the Measure tool, which puts points.
+        let measuring = measuring.filter(|_| tool.is_some());
+        let picking = picking.or(measuring.map(|view| view.points.last().copied()));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -2271,8 +2282,14 @@ impl Viewport {
             painter.circle_stroke(at, 9.0, egui::Stroke::new(SELECTION_WIDTH, SELECTION_COLOR));
             painter.circle_filled(at, 3.0, SELECTION_COLOR);
         }
-        let surface = picking.and_then(|first| {
-            self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
+        let surface = match measuring {
+            Some(_) => None,
+            None => picking.and_then(|first| {
+                self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
+            }),
+        };
+        let measure = measuring.and_then(|view| {
+            self.measure_input(ui, &response, rect, &screen, world, (view, snap.points))
         });
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
@@ -2294,6 +2311,7 @@ impl Viewport {
             drop,
             terrain,
             surface,
+            measure,
             spline,
             plan,
             sketch,
