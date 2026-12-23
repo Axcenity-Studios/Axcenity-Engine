@@ -238,8 +238,9 @@ fn room_trims_and_paint_follow_its_finish() {
     }
     let q = Quantities::of(&world, world.workspace());
     let room = &q.plans[0].rooms[0];
-    // Round the room's 56 less the door's 4.
-    assert!(near(room.baseboard, 52.0, 0.5), "{room:?}");
+    // Round the room's 56 less the door's 4 (the swept moulding stops a
+    // little short of the casing at each side).
+    assert!(near(room.baseboard, 52.0, 1.0), "{room:?}");
     assert!(
         room.paint_area > 400.0 && room.paint_area < 560.0,
         "{room:?}"

@@ -716,6 +716,15 @@ impl EditorApp {
         );
         overlay_menu_item(
             ui,
+            &mut self.game_ui,
+            icons::BROWSER,
+            tr("Game UI"),
+            tr(
+                "The game's Screens (its HUD and menus) over the scene while editing. Off, they show only in Play, or while one of their elements is selected.",
+            ),
+        );
+        overlay_menu_item(
+            ui,
             &mut self.ray_badge,
             icons::SUN,
             tr("Ray Tracing Badge"),

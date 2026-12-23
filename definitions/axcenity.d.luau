@@ -2737,6 +2737,8 @@ declare extern type Lighting extends Instance with
 	GroundColor: Color
 	--- How strongly the sky lights and is reflected by parts. 0 turns it off.
 	EnvironmentIntensity: number
+	--- If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.
+	SkyOcclusion: boolean
 	--- A picture of the whole sky, such as "assets/sky/noon.hdr", shown behind the world and reflected by parts in place of the sky colors, with its light on everything. A Radiance .hdr file keeps the sun brighter than white; a PNG or JPEG also works. It wraps once around the world, its middle toward -Z and top straight up. Empty for the sky colors. Only drawn where the player's graphics settings have reflection quality above Low.
 	SkyImage: string
 	--- The color far things fade into with distance fog (FogStart to FogEnd). Not used while Lighting has an Atmosphere, whose fog takes the sky's color.
@@ -6587,6 +6589,72 @@ declare extern type TerrainLayer extends Instance with
 	[string]: any
 end
 
+--- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
+declare extern type SurfacePaint extends Instance with
+	--- Whether its paint is drawn. False shows the part's own look again without losing the paint.
+	Enabled: boolean
+	--- How fine the paint is: texels per unit (16 by default, 2 to 64). Changing it keeps what's painted, coarser or finer.
+	Detail: number
+	--- The paint itself, saved as text: how much of each PaintLayer covers each spot of the part. Paint it with the Paint Surfaces brush or PaintAt rather than by hand.
+	Data: string
+	[string]: any
+	--- Paints `layer` (one of its PaintLayers, or its number: 1 for the first, 0 for the part's own look back) round `position` in the world, `radius` units across from its middle, with `strength` 0 to 1 (1 if left out) and a soft edge. Paint goes round the part's edges but never through to its back. Returns whether anything changed; it's saved in Data.
+	function PaintAt(self, position: Vector3, radius: number, layer: PaintLayer | number, strength: number?): boolean
+	--- Covers the whole part with `layer` (a PaintLayer or its number), by `amount` 0 to 1 (1 if left out). Returns whether anything changed.
+	function Fill(self, layer: PaintLayer | number, amount: number?): boolean
+	--- Takes `layer` (a PaintLayer or its number) off everywhere, or all the paint if left out, so the part's own look shows. Returns whether anything changed.
+	function Clear(self, layer: (PaintLayer | number)?): boolean
+	--- How much of `layer` (a PaintLayer or its number; 0 for the part's own look) covers the part at `position` in the world, 0 to 1, on its side nearest that point.
+	function GetPaintAt(self, position: Vector3, layer: PaintLayer | number): number
+end
+
+--- Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on.
+declare extern type PaintLayer extends Instance with
+	--- The built-in material it paints with (Brick, Plaster, Slate...), unless MaterialVariant or ColorMap is set.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file in the project, such as "assets/materials/moss.material.json", painted in place of Material. Empty for none.
+	MaterialVariant: string
+	--- Tints the layer's textures, or is its color without them.
+	Color: Color
+	--- The layer's own color texture, relative to the project folder, used in place of Material. Empty means none.
+	ColorMap: string
+	--- The layer's normal map. Empty means none.
+	NormalMap: string
+	--- The layer's roughness map. Empty means none.
+	RoughnessMap: string
+	--- The layer's metalness map. Empty means none.
+	MetalnessMap: string
+	--- The layer's ambient occlusion map. Empty means none.
+	AmbientOcclusionMap: string
+	--- The layer's height map: light is high. Where layers meet, the higher one shows through first.
+	HeightMap: string
+	--- 0 to 1: how metallic the layer is, without a metalness map.
+	Metalness: number
+	--- 0 to 1: how rough the layer is, without a roughness map.
+	Roughness: number
+	--- Scales the normal map's bumps.
+	NormalStrength: number
+	--- True for a DirectX-style normal map, whose green points down.
+	NormalMapDirectX: boolean
+	--- Which channel of RoughnessMap holds the roughness.
+	RoughnessChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Reads RoughnessMap as smoothness (1 minus the value).
+	InvertRoughness: boolean
+	--- Which channel of MetalnessMap holds the metalness.
+	MetalnessChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Which channel of AmbientOcclusionMap holds the occlusion.
+	AmbientOcclusionChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Units one copy of the textures covers (8 by default, as a part's brick).
+	TileSize: number
+	--- Turns the textures on the part, in degrees.
+	TextureRotation: number
+	--- 0 to 1: mixes in a larger, turned copy of the textures so repeats show less.
+	AntiTiling: number
+	--- 0 to 1: how sharply it meets the layers under it where they have height maps.
+	HeightBlend: number
+	[string]: any
+end
+
 --- Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. Movement is "Walk", "Run", "Crouch" or a custom mode that scripts move. It is not a physics body: tuning its speeds and limits does not change how other parts fall.
 declare extern type ThirdPersonController extends Instance with
 	--- If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.
@@ -8433,6 +8501,8 @@ declare extern type PlanWall extends Instance with
 	Height: number
 	--- How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.
 	Thickness: number
+	--- How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.
+	Rise: number
 	[string]: any
 end
 
@@ -8450,7 +8520,7 @@ declare extern type PlanOpening extends Instance with
 	Height: number
 	--- How far above the floor its hole starts, in units. A door's is 0.
 	Sill: number
-	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.
+	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides. A casement window has a pair of sashes when it's 2.
 	Leaves: number
 	--- Whether a door's leaves have glass in them, split into PanesAcross by PanesUp panes, instead of solid wood with panels.
 	Glazed: boolean
@@ -8458,9 +8528,9 @@ declare extern type PlanOpening extends Instance with
 	PanesAcross: number
 	--- How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.
 	PanesUp: number
-	--- Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
+	--- Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.
 	Hinge: any
-	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.
+	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).
 	Open: number
 	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
 	Operation: any
@@ -8478,6 +8548,12 @@ declare extern type PlanOpening extends Instance with
 	Flip: boolean
 	--- The colour of a door's leaves.
 	LeafColor: Color
+	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
+	WindowType: any
+	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
+	Glass: any
+	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
+	Stool: boolean
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
@@ -8540,6 +8616,8 @@ declare extern type PlanStair extends Instance with
 	Turn: any
 	--- How wide its flights and landing are, in units. A spiral's size comes from End.
 	Width: number
+	--- How high on the plan its foot stands, in units: 0 (the default) is the floor. Stairs climbing to the floor above climb that much less. Straight stairs carrying on from another start at its top.
+	Base: number
 	--- How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness. Straight stairs whose Start is another's End carry on from it with a landing between; the flights with Rise 0 share what's left of the climb by their length.
 	Rise: number
 	--- The tallest a step may be, in units; Rise is split into as few equal risers as that allows.
@@ -8550,6 +8628,18 @@ declare extern type PlanStair extends Instance with
 	RailingHeight: number
 	--- Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
 	Solid: boolean
+	--- How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.
+	Nosing: number
+	--- Open stairs (Solid off) have nothing between their treads (the default); off, a riser board closes each step.
+	OpenRisers: boolean
+	--- How deep the landing at its top is along the way up, in units, where another flight carries on from it. 0 (the default) is as deep as the wider flight is wide.
+	LandingDepth: number
+	--- If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
+	WellRailing: boolean
+	--- If true (the default), each side of a flight with no railing but a wall beside it gets a handrail on the wall, on brackets, reaching on past the steps where they meet a floor, its ends returning into the wall.
+	WallHandrail: boolean
+	--- If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
+	SmoothCollision: boolean
 	--- What its steps are made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
@@ -8571,6 +8661,16 @@ declare extern type PlanRoof extends Instance with
 	Thickness: number
 	--- The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
 	Base: number
+	--- If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
+	Fascia: boolean
+	--- If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).
+	Gutters: boolean
+	--- What's under a gable or hip roof's eaves (`PlanRoofEaves`): Boxed (the default) is a level soffit board from the fascia back to the wall, Open shows a rafter's tail every 2 units, Plain leaves the slope's underside. Eaves need an Overhang.
+	Eaves: any
+	--- If true (the default), a cap runs along each ridge and hip of a gable or hip roof, in the roof's own material.
+	RidgeCaps: boolean
+	--- If true (the default), a strip of metal flashing lies down each valley, where two slopes meet in an inside corner.
+	ValleyFlashing: boolean
 	--- What it's covered with; walled-up gable ends are the walls' material.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
@@ -8588,6 +8688,8 @@ declare extern type PlanRailing extends Instance with
 	End: Vector2
 	--- How high on the plan it stands, in units: 0 is the floor.
 	Base: number
+	--- How much higher its End stands than its Start, in units: a sloping railing, its balusters upright. 0 (the default) is level.
+	Rise: number
 	--- Units its handrail is above what it stands on (3).
 	Height: number
 	--- The most units between balusters (0.5).
@@ -8597,6 +8699,37 @@ declare extern type PlanRailing extends Instance with
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
 	--- The colour of its posts, balusters and handrail.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRamp extends Instance with
+	--- The middle of its foot, on the plan (X across, Y deep, in units).
+	Start: Vector2
+	--- The middle of its top, on the plan.
+	End: Vector2
+	--- How wide it is, in units (4).
+	Width: number
+	--- How high on the plan its foot stands, in units: 0 is the floor.
+	Base: number
+	--- How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.
+	Rise: number
+	--- The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).
+	Slope: number
+	--- The most it climbs before a flat rest landing, in units (2.2).
+	MostRise: number
+	--- How long each rest landing is, in units (4.4).
+	LandingLength: number
+	--- Which sides have a railing, seen going up: None, Left, Right or Both (the default).
+	Railing: any
+	--- How high its handrail is above the ramp, in units (2.6).
+	RailingHeight: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
 	Color: Color
 	[string]: any
 end
@@ -8986,6 +9119,8 @@ declare extern type InstanceLibrary with
 		& ((className: "ProjectedDecal") -> ProjectedDecal)
 		& ((className: "Terrain") -> Terrain)
 		& ((className: "TerrainLayer") -> TerrainLayer)
+		& ((className: "SurfacePaint") -> SurfacePaint)
+		& ((className: "PaintLayer") -> PaintLayer)
 		& ((className: "ThirdPersonController") -> ThirdPersonController)
 		& ((className: "FirstPersonController") -> FirstPersonController)
 		& ((className: "NavigationAgent") -> NavigationAgent)
@@ -9046,6 +9181,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
 		& ((className: "PlanRailing") -> PlanRailing)
+		& ((className: "PlanRamp") -> PlanRamp)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

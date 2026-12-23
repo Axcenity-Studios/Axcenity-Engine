@@ -1001,6 +1001,58 @@ fn joined_players_swing_their_swords_at_each_other_on_a_host_and_a_dedicated_ser
 /// world: `cargo test -p axcenity-player write_template_pictures -- --ignored`.
 /// `AXCENITY_TEMPLATE=<folder>` (such as `vr-starter`) writes that one's
 /// alone, leaving the others as they were drawn.
+/// The templates' HUD reads over a bright sky (production readiness P3.2):
+/// every text drawn over the game, rather than on a filled panel, has a
+/// shadow or an outline. The Arena's "Health 100" in pale pink was hard to
+/// read against the sky on a real screen.
+#[test]
+fn every_templates_hud_text_has_a_shadow_or_a_panel_behind_it() {
+    use axcenity_render::UiDrawItem;
+    let mut bare = Vec::new();
+    for template in Template::GAMES {
+        let test = template.folder().unwrap();
+        let folder = built_game(template, &format!("hud-{test}"));
+        let saves = temp(test, "hud-saves");
+        let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
+        for _ in 0..30 {
+            let problems = app.game_frame(&[], MoveInput::default());
+            assert!(problems.is_empty(), "{test}: {problems:#?}");
+        }
+        let layout = axcenity_ui::layout_ui(&app.sim.world, VIEW.0, VIEW.1, &app.stylesheets);
+        let mut panels = Vec::new();
+        let mut texts = 0;
+        for item in &layout.draw_items {
+            match item {
+                UiDrawItem::Rectangle(panel) if panel.color[3] >= 0.6 => panels.push(*panel),
+                UiDrawItem::Text(text) if !text.text.trim().is_empty() && text.color[3] > 0.0 => {
+                    texts += 1;
+                    let centre = [
+                        text.position[0] + text.size[0] * 0.5,
+                        text.position[1] + text.size[1] * 0.5,
+                    ];
+                    let on_a_panel = panels.iter().any(|panel| {
+                        (0..2).all(|axis| {
+                            (panel.position[axis]..=panel.position[axis] + panel.size[axis])
+                                .contains(&centre[axis])
+                        })
+                    });
+                    if !on_a_panel && text.shadows.is_empty() && text.stroke.is_none() {
+                        bare.push(format!("{test}: {:?}", text.text));
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(texts > 0, "{test} draws a HUD");
+        let _ = fs::remove_dir_all(&folder);
+        let _ = fs::remove_dir_all(&saves);
+    }
+    assert!(
+        bare.is_empty(),
+        "HUD text with nothing behind it: {bare:#?}"
+    );
+}
+
 #[test]
 #[ignore = "writes the templates' pictures; run by hand after changing one"]
 fn write_template_pictures() {

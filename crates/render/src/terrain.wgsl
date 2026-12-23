@@ -19,7 +19,9 @@ struct TerrainLayer {
     // The layer's color in the Weights view.
     debug: vec4<f32>,
     // x: macro variation (0 to 1, RP4), y: parallax depth in units (0
-    // flat); zw unused.
+    // flat), z: 1 to read the mesh's own texture coordinates (a painted
+    // part's own look, `TerrainLayer::mesh_uv`) in place of placing it by
+    // position; w unused.
     variation: vec4<f32>,
 }
 
@@ -31,6 +33,11 @@ struct Terrain {
     info: vec4<f32>,
     // xy: the world X and Z of the grid's corner, zw: units between samples.
     grid: vec4<f32>,
+    // x: 1 for a painted part's layers (`TerrainLayers::on_mesh`):
+    // placed in the mesh's own space, which the item's transform turns
+    // and moves, so they go with the part and tile on each of its sides;
+    // and no snow lifts its corners. 0 for a terrain's, placed in the world.
+    place: vec4<f32>,
 }
 
 @group(1) @binding(0) var splat_low: texture_2d<f32>;
@@ -46,8 +53,10 @@ struct TerrainIn {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(12) uv: vec2<f32>,
-    // Only its `w` is read: `TERRAIN_FINE` on a corner of a triangle split
-    // small over trodden snow (scene `weather/trodden.rs`), 1 on the rest.
+    // Its `w`: `TERRAIN_FINE` on a corner of a triangle split small over
+    // trodden snow (scene `weather/trodden.rs`), 1 on the rest. On a
+    // painted part's mesh, `xy` are its own texture coordinates, already
+    // placed as its material places them (`TerrainLayer::mesh_uv`).
     @location(13) tangent: vec4<f32>,
 }
 
@@ -70,6 +79,14 @@ struct TerrainOut {
     @location(0) world_position: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
+    // The corner in the mesh's own space, where a painted part's layers
+    // are placed, and the item's turn (its transform's unit axes), which
+    // takes that space's directions into the world's.
+    @location(3) local_position: vec3<f32>,
+    @location(4) axis_x: vec3<f32>,
+    @location(5) axis_y: vec3<f32>,
+    @location(6) axis_z: vec3<f32>,
+    @location(7) mesh_uv: vec2<f32>,
 }
 
 @vertex
@@ -84,7 +101,7 @@ fn vs_terrain(vertex: TerrainIn, chunk: ChunkIn) -> TerrainOut {
     // by the print map itself.
     let cover = frame.weather.y;
     let thickness = frame.weather.z;
-    if cover > 0.0 && thickness > 0.0 {
+    if cover > 0.0 && thickness > 0.0 && terrain.place.x < 0.5 {
         let snow = clamp(1.5 * cover - 2.5 * (1.0 - vertex.normal.y), 0.0, 1.0);
         if snow > 0.0 {
             // z: the share of the world's snow here (none under shelter,
@@ -110,9 +127,19 @@ fn vs_terrain(vertex: TerrainIn, chunk: ChunkIn) -> TerrainOut {
     var out: TerrainOut;
     out.clip_position = frame.view_proj * world_position;
     out.world_position = world_position.xyz;
-    // Chunks are only ever moved, never turned or stretched.
-    out.normal = vertex.normal;
+    // Chunks are only ever moved; a painted part is turned too, but never
+    // stretched (its mesh is made at its size).
+    let axis_x = normalize(model[0].xyz);
+    let axis_y = normalize(model[1].xyz);
+    let axis_z = normalize(model[2].xyz);
+    out.normal = normalize(axis_x * vertex.normal.x + axis_y * vertex.normal.y
+        + axis_z * vertex.normal.z);
     out.uv = vertex.uv;
+    out.local_position = vertex.position;
+    out.axis_x = axis_x;
+    out.axis_y = axis_y;
+    out.axis_z = axis_z;
+    out.mesh_uv = vertex.tangent.xy;
     return out;
 }
 
@@ -244,7 +271,9 @@ fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: 
     // and discrete 90-degree orientation at exact 1.0x scale (zero stretching,
     // zero contour-ring warping). Contrast-sharpened barycentric weights keep
     // hex cores crisp and skip negligible taps.
-    let p = uv * 0.55;
+    // About one hexagon per copy of the textures, so no two copies side by
+    // side are ever read from the same place (at 0.55 a hexagon held two).
+    let p = uv * 1.1;
     let sp = vec2<f32>(p.x - p.y * 0.57735027, p.y * 1.15470054);
     let pi = floor(sp);
     let pf = fract(sp);
@@ -356,6 +385,14 @@ fn parallax_uv(
     // PHONE END
 }
 
+// A painted part's own texture coordinates at a pixel, and how they
+// change across the screen.
+struct MeshUv {
+    uv: vec2<f32>,
+    ddx: vec2<f32>,
+    ddy: vec2<f32>,
+}
+
 struct LayerSample {
     albedo: vec3<f32>,
     // The shading normal in world space.
@@ -367,12 +404,35 @@ struct LayerSample {
 // `world` changes across the screen.
 fn sample_layer(
     index: u32, world: vec3<f32>, dpx: vec3<f32>, dpy: vec3<f32>, n: vec3<f32>, mixing: f32,
+    mesh: MeshUv,
 ) -> LayerSample {
     let layer = terrain.layers[index];
     let tile = max(layer.tint_tile.w, 0.01);
     let angle = layer.options.x;
-    let anti = clamp(layer.options.z * mixing, 0.0, 1.0);
+    // The layer's whole anti-tiling everywhere, a little more where
+    // `mixing` is high (patches, and far off). Until 2026-12-23 it was
+    // scaled by `mixing` alone, so across most of a field each hexagon
+    // moved its copy by a few percent at most and a photographed ground's
+    // repeats lined up in stripes (Paul's default grass from above).
+    let anti = clamp(layer.options.z * (0.8 + 0.4 * mixing), 0.0, 1.0);
     var out: LayerSample;
+    if layer.variation.z > 0.5 {
+        // The mesh's own texture coordinates, as its material drew it: the
+        // normal map tips a frame worked out from how the position and the
+        // coordinates change across the screen (no tangents are kept).
+        let taken = taps(index, mesh.uv, mesh.ddx, mesh.ddy, 0.0);
+        let dp1_perp = cross(n, dpx);
+        let dp2_perp = cross(dpy, n);
+        let t = dp2_perp * mesh.ddx.x + dp1_perp * mesh.ddy.x;
+        // The texture's V runs down: its up is toward smaller V.
+        let b = -(dp2_perp * mesh.ddx.y + dp1_perp * mesh.ddy.y);
+        let scale = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
+        out.albedo = taken.albedo;
+        out.normal = normalize(t * scale * taken.normal.x + b * scale * taken.normal.y
+            + n * taken.normal.z);
+        out.surface = taken.surface;
+        return out;
+    }
     // From above: U along the turned X, the texture's up along the turned -Z.
     let along = vec3<f32>(cos(angle), 0.0, sin(angle));
     let up = vec3<f32>(sin(angle), 0.0, -cos(angle));
@@ -451,12 +511,22 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // (`mip_bias` in shader.wgsl): the rate across the screen shrinks by
     // the bias.
     let texel_scale = exp2(frame.noise.z);
-    let dpx = dpdx(in.world_position) * texel_scale;
-    let dpy = dpdy(in.world_position) * texel_scale;
+    // Where the layers are placed: the world for a terrain, the mesh's own
+    // space for a painted part (`place.x`).
+    let placed = select(in.world_position, in.local_position, terrain.place.x > 0.5);
+    let dpx = dpdx(placed) * texel_scale;
+    let dpy = dpdy(placed) * texel_scale;
+    var mesh: MeshUv;
+    mesh.uv = in.mesh_uv;
+    mesh.ddx = dpdx(in.mesh_uv) * texel_scale;
+    mesh.ddy = dpdy(in.mesh_uv) * texel_scale;
     let grid = (in.world_position.xz - terrain.grid.xy) / max(terrain.grid.zw, vec2<f32>(0.001));
     let grid_width = fwidth(grid);
 
     let n = normalize(in.normal);
+    // The normal in the layers' space, and back: the same for a terrain,
+    // whose chunks aren't turned.
+    let n_placed = normalize(vec3<f32>(dot(in.axis_x, n), dot(in.axis_y, n), dot(in.axis_z, n)));
     let count = u32(terrain.info.x);
     let view = u32(terrain.info.y);
     var weights = array<f32, 8>(low.r, low.g, low.b, low.a, high.r, high.g, high.b, high.a);
@@ -478,7 +548,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         var sharpness = 0.0;
         for (var i = 0u; i < count; i++) {
             if weights[i] > 0.003 {
-                samples[i] = sample_layer(i, in.world_position, dpx, dpy, n, mixing);
+                samples[i] = sample_layer(i, placed, dpx, dpy, n_placed, mixing, mesh);
                 // Where layers meet, the one standing higher (by its height
                 // map) shows through: stones poking out of sand.
                 let height_blend = terrain.layers[i].options.w;
@@ -492,7 +562,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             total += shares[i];
         }
         if total <= 0.0 {
-            samples[0] = sample_layer(0u, in.world_position, dpx, dpy, n, mixing);
+            samples[0] = sample_layer(0u, placed, dpx, dpy, n_placed, mixing, mesh);
             shares[0] = 1.0;
             total = 1.0;
         }
@@ -520,7 +590,8 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             height += share * s.surface.a;
         }
         if dot(blended_normal, blended_normal) > 1e-8 {
-            shading_normal = normalize(blended_normal);
+            let b = normalize(blended_normal);
+            shading_normal = normalize(in.axis_x * b.x + in.axis_y * b.y + in.axis_z * b.z);
         }
         base_color = seasoned_ground(base_color, in.world_position.xz);
         if view == 3u {

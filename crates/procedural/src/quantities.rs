@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use axcenity_core::{ClassName, InstanceId, Material, PartType, Value, World};
 use glam::{Vec2, Vec3};
 
-use crate::building::{Block, area, shrink};
+use crate::building::{Block, Look, area, shrink};
 use crate::floor_plan::{
     Layout, OpeningKind, PRESETS, Plan, Stair, StairShape, finish_blocks, inside, railing_blocks,
     stair_blocks,
@@ -646,11 +646,24 @@ fn file_name(path: &str) -> String {
 }
 
 /// The long sides of `blocks` named `name`, added up.
+/// How long the blocks named `name` run: a swept one (a moulding, a
+/// handrail) along its path, round to its start when closed; a box its
+/// longest side.
 fn lengths(blocks: &[Block], name: &str) -> f64 {
     blocks
         .iter()
         .filter(|block| block.name == name)
-        .map(|block| f64::from(block.size.max_element()))
+        .map(|block| match &block.look {
+            Look::Swept(swept) => {
+                let path = &swept.path;
+                let mut along: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
+                if swept.closed && path.len() > 2 {
+                    along += path[path.len() - 1].distance(path[0]);
+                }
+                f64::from(along)
+            }
+            _ => f64::from(block.size.max_element()),
+        })
         .sum()
 }
 

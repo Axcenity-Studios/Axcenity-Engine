@@ -187,6 +187,32 @@ enum Kind {
     Prefab,
 }
 
+/// Runs `upgrade` on each level's world (`levels/*.world.json`), writing
+/// the ones it changes as the engine writes them.
+pub(crate) fn upgrade_levels(
+    folder: &Path,
+    upgrade: impl Fn(&mut Json) -> bool,
+) -> Result<(), String> {
+    let Ok(entries) = fs::read_dir(folder.join(crate::LEVELS_FOLDER)) else {
+        return Ok(());
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_level = path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().ends_with(crate::LEVEL_SUFFIX));
+        if !is_level {
+            continue;
+        }
+        let text = fs::read_to_string(&path)
+            .map_err(|err| format!("could not read `{}`: {err}", path.display()))?;
+        if let Some(text) = upgrade_instances(&text, &upgrade, Kind::World)? {
+            write(&path, &text)?;
+        }
+    }
+    Ok(())
+}
+
 /// The world or prefab `text` after `upgrade`, written as the engine writes
 /// it. `None` if nothing changed.
 fn upgrade_instances(
