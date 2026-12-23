@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Ctrl+Z and Edit > Undo act on the tab you clicked last, not the tab under the mouse"
+details = "Tabs with an undo of their own (materials, data tables, behavior trees, dialogues, block scripts, UI Event Graphs, Model Studio and Tree Studio) used to take Ctrl+Z only while the mouse was over them, so moving the mouse to the Explorer and pressing Ctrl+Z after a material edit undid the 3D world out of sight. Ctrl+Z, Ctrl+Y, Edit > Undo and Redo, Undo History and the command palette now all act on the tab last clicked (or a document just opened), and the Edit menu names what will be undone, for example \"Undo Material edit\"."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
