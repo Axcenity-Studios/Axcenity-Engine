@@ -122,3 +122,65 @@ fn a_character_walks_up_smooth_stairs_in_one_slope_and_steps_climb_in_bumps() {
         biggest_rise(&steps)
     );
 }
+
+/// Up a PlanRamp from 2 to 34 along +Z, 2 up (1 in 16), onto a floor at
+/// its top: the body's height when it's past the top.
+#[test]
+fn a_character_walks_up_a_ramp_onto_the_floor_at_its_top() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    block(
+        &mut world,
+        Vector3::new(40.0, 1.0, 80.0),
+        Vector3::new(0.0, -0.5, 10.0),
+    );
+    block(
+        &mut world,
+        Vector3::new(8.0, 2.0, 10.0),
+        Vector3::new(0.0, 1.0, 39.0),
+    );
+    let plan = child(&mut world, ClassName::FloorPlan, workspace);
+    let ramp = child(&mut world, ClassName::PlanRamp, plan);
+    for (name, at) in [("Start", (0.0, 2.0)), ("End", (0.0, 34.0))] {
+        world
+            .set_property(ramp, name, Value::Vector2(Vector2::new(at.0, at.1)))
+            .unwrap();
+    }
+    let assets = Assets::default();
+    let problems = Generators::default().update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let model = child(&mut world, ClassName::Model, workspace);
+    let body = child(&mut world, ClassName::Part, model);
+    world.set_name(body, "Body").unwrap();
+    world
+        .set_property(body, "Size", Value::Vector3(Vector3::new(2.0, 2.0, 2.0)))
+        .unwrap();
+    world
+        .set_property(
+            body,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, 1.0, -2.0)),
+        )
+        .unwrap();
+    child(&mut world, ClassName::ThirdPersonController, model);
+    let mut controllers = Controllers::default();
+    let input = MoveInput {
+        back: true,
+        ..MoveInput::default()
+    };
+    let mut at = Vector3::new(0.0, 0.0, 0.0);
+    for _ in 0..300 {
+        controllers.step(&mut world, &assets, input, FRAME);
+        at = world
+            .get(body)
+            .unwrap()
+            .property("Position")
+            .unwrap()
+            .as_vector3()
+            .unwrap();
+        if at.z > 36.0 {
+            break;
+        }
+    }
+    assert!(at.z > 36.0 && (at.y - 3.0).abs() < 0.1, "{at:?}");
+}

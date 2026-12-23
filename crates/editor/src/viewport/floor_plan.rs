@@ -63,11 +63,12 @@ pub enum PlanTool {
     Window,
     Opening,
     Stairs,
+    Ramp,
     Railing,
 }
 
 impl PlanTool {
-    pub const ALL: [PlanTool; 8] = [
+    pub const ALL: [PlanTool; 9] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -75,6 +76,7 @@ impl PlanTool {
         PlanTool::Window,
         PlanTool::Opening,
         PlanTool::Stairs,
+        PlanTool::Ramp,
         PlanTool::Railing,
     ];
 
@@ -87,6 +89,7 @@ impl PlanTool {
             PlanTool::Window => "Window",
             PlanTool::Opening => "Opening",
             PlanTool::Stairs => "Stairs",
+            PlanTool::Ramp => "Ramp",
             PlanTool::Railing => "Railing",
         }
     }
@@ -98,7 +101,7 @@ impl PlanTool {
                 "Drag a corner, a wall's line or an opening to move it, or the end of a flight of stairs (a selected flight's top square sets how high it climbs). Click a wall, frame or floor to edit it in Properties."
             }
             PlanTool::Wall => {
-                "Click to place corners. Click a corner or wall to join it, or press Enter, Escape or double-click to stop. Shift: free angles."
+                "Click to place corners. Click a corner or wall to join it, or press Enter, Escape or double-click to stop. Type a length (12, 3.5m, 12ft 6in) and press Enter to place the next corner that far towards the mouse. Shift: free angles."
             }
             PlanTool::Room => "Drag a rectangle: four walls and a room inside.",
             PlanTool::Door => "Click a wall to put a door in it.",
@@ -107,8 +110,11 @@ impl PlanTool {
             PlanTool::Stairs => {
                 "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
             }
+            PlanTool::Ramp => {
+                "Drag from the foot of a ramp to its top. It climbs no steeper than 1 in 12, with a flat rest landing every 2.2 up; set Rise and Slope in Properties."
+            }
             PlanTool::Railing => {
-                "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Shift: free angles."
+                "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Type a length and press Enter to place the next post that far towards the mouse. Shift: free angles."
             }
         }
     }
@@ -124,6 +130,7 @@ impl PlanTool {
             PlanTool::Window => icons::FRAME_CORNERS,
             PlanTool::Opening => icons::DOOR_OPEN,
             PlanTool::Stairs => icons::LADDER,
+            PlanTool::Ramp => icons::TREND_UP,
             PlanTool::Railing => icons::COLUMNS,
         }
     }
@@ -177,6 +184,13 @@ pub enum PlanAction {
     /// New stairs from `start` (the foot) to `end` (the end of their first
     /// flight), shaped as the Stairs tool says.
     AddStair {
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+    },
+    /// A ramp from `start` (its foot) up to `end` (a drag with the Ramp
+    /// tool).
+    AddRamp {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
@@ -308,6 +322,9 @@ pub struct PlanInput {
     pub move_step: Option<f32>,
     /// The mouse moved while the button was down on the plan.
     drag_moved: bool,
+    /// A length being typed while a run of walls or railings is drawn
+    /// (see [`typed_length`]).
+    pub typed: String,
 }
 
 impl Default for PlanInput {
@@ -334,6 +351,7 @@ impl Default for PlanInput {
             arrow_drag: None,
             move_step: Some(1.0),
             drag_moved: false,
+            typed: String::new(),
         }
     }
 }
@@ -460,6 +478,37 @@ impl PlanInput {
         self.arrow_drag = None;
         self.arrows.clear();
         self.arrow_hot = None;
+        self.typed.clear();
+    }
+
+    /// Whether the keyboard types a length now (a run of walls or
+    /// railings being drawn): the editor's shortcuts leave it the keys.
+    pub fn takes_keys(&self) -> bool {
+        self.chain.is_some() && matches!(self.tool, PlanTool::Wall | PlanTool::Railing)
+    }
+
+    /// Starts a run of walls or railings in `plan` from `at`, as a click
+    /// with the tool would.
+    #[cfg(test)]
+    pub fn start_run(&mut self, plan: InstanceId, at: Vec2) {
+        self.chain = Some((plan, at));
+    }
+
+    /// Puts the hover `length` from `from` towards where the mouse is (or
+    /// along X), for a typed length: whether it did.
+    fn place_typed(&mut self, from: Option<Vec2>, length: Option<f32>) -> bool {
+        let (Some(from), Some(length)) = (from, length) else {
+            return false;
+        };
+        let way = self
+            .hover
+            .and_then(|hover| (hover.at - from).try_normalize())
+            .unwrap_or(Vec2::X);
+        self.hover = Some(Snapped {
+            at: from + way * length,
+            kind: SnapKind::Free,
+        });
+        true
     }
 
     /// Whether a drag was let go since the last call.
@@ -724,6 +773,46 @@ impl PlanInput {
                 input.modifiers,
             )
         });
+        // While a run is drawn, typing is a length; Enter places the next
+        // corner that far towards the mouse, Escape forgets it.
+        let mut typed_length = None;
+        if self.takes_keys() {
+            let typed = &mut self.typed;
+            ui.input_mut(|input| {
+                input.events.retain(|event| match event {
+                    egui::Event::Text(text) => {
+                        typed.extend(text.chars().filter(|c| !c.is_control()));
+                        false
+                    }
+                    egui::Event::Key {
+                        key: egui::Key::Backspace,
+                        pressed: true,
+                        ..
+                    } => {
+                        typed.pop();
+                        false
+                    }
+                    _ => true,
+                })
+            });
+            if !self.typed.is_empty() {
+                if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                {
+                    self.typed.clear();
+                    return (None, true);
+                }
+                if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+                {
+                    typed_length = typed_length_of(&self.typed);
+                    self.typed.clear();
+                    if typed_length.is_none() {
+                        return (None, true);
+                    }
+                }
+            }
+        } else {
+            self.typed.clear();
+        }
         // Enter or Escape ends a run of walls.
         if self.drawing()
             && ui.input_mut(|input| {
@@ -764,6 +853,7 @@ impl PlanInput {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover =
                     over.and_then(|p| self.snap(screen, &plan, p, from, &[], modifiers.shift));
+                let clicked = clicked || self.place_typed(from, typed_length);
                 if response.double_clicked() {
                     self.stop();
                     return (None, true);
@@ -864,6 +954,40 @@ impl PlanInput {
                     true,
                 )
             }
+            PlanTool::Ramp => {
+                let from = self.room_from;
+                self.hover = over.and_then(|p| {
+                    self.stair_point_under(screen, &plan, p, &[])
+                        .map(|at| Snapped {
+                            at,
+                            kind: SnapKind::Corner,
+                        })
+                        .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
+                });
+                if pressed && over.is_some() {
+                    self.room_from = self.hover.map(|h| h.at);
+                    return (None, true);
+                }
+                let Some(from) = from else {
+                    return (None, over.is_some());
+                };
+                if down {
+                    return (None, true);
+                }
+                self.room_from = None;
+                let to = self.hover.map_or(from, |h| h.at);
+                if from.distance(to) < 1.0 {
+                    return (None, true);
+                }
+                (
+                    Some(PlanAction::AddRamp {
+                        plan: plan_id,
+                        start: from,
+                        end: to,
+                    }),
+                    true,
+                )
+            }
             PlanTool::Railing => {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover = over.and_then(|p| {
@@ -874,6 +998,7 @@ impl PlanInput {
                         })
                         .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
                 });
+                let clicked = clicked || self.place_typed(from, typed_length);
                 if response.double_clicked() {
                     self.stop();
                     return (None, true);
@@ -1219,7 +1344,25 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .railings
         .iter()
         .flat_map(|rail| [((rail.id, true), rail.start), ((rail.id, false), rail.end)]);
-    stairs.chain(railings)
+    let ramps = plan
+        .ramps
+        .iter()
+        .flat_map(|ramp| [((ramp.id, true), ramp.start), ((ramp.id, false), ramp.end)]);
+    stairs.chain(railings).chain(ramps)
+}
+
+/// A typed length in units: math with lengths in any unit (`3.5m`,
+/// `12ft 6in`, `2*4`), a bare number in the unit lengths are shown in
+/// (Settings > Units). `None` unless it works out to more than 0.
+pub fn typed_length_of(text: &str) -> Option<f32> {
+    let has_unit = text
+        .chars()
+        .any(|c| c.is_alphabetic() || matches!(c, '\'' | '"' | '′' | '″'));
+    let mut value = axcenity_core::formula::evaluate(text)?;
+    if !has_unit {
+        value *= axcenity_editor_kit::lengths::shown().in_units();
+    }
+    (value > 0.0 && value < 100_000.0).then_some(value as f32)
 }
 
 /// Where the wall ends `ends` are.
@@ -1534,6 +1677,56 @@ pub fn paint(
             }
         }
     }
+    // Ramps: their outline, an arrow up them, a line across at each rest
+    // landing's ends and, selected, how high and how steeply they climb.
+    for ramp in &plan.ramps {
+        let color = if selection.contains(&ramp.id) {
+            SELECTED_COLOR
+        } else {
+            STAIR_COLOR
+        };
+        outline_on(
+            painter,
+            &line,
+            &ramp.outline(),
+            egui::Stroke::new(1.5, color),
+        );
+        arrow(painter, &line, ramp.start, ramp.end, color);
+        let d = (ramp.end - ramp.start).normalize_or_zero();
+        let side = d.perp() * ramp.width / 2.0;
+        let stretches = ramp.stretches();
+        for stretch in stretches.iter().filter(|s| s.high == s.low) {
+            for at in [stretch.from, stretch.to] {
+                let middle = ramp.start + d * at;
+                if let Some(segment) = line(middle - side, middle + side) {
+                    painter.line_segment(segment, egui::Stroke::new(1.0, color));
+                }
+            }
+        }
+        if matches!(input.tool, PlanTool::Select | PlanTool::Ramp) {
+            for at in [ramp.start, ramp.end] {
+                if let Some(at) = screen.point(plan.to_world(at, lift)) {
+                    painter.circle_filled(at, 3.5, color);
+                }
+            }
+        }
+        if selection.contains(&ramp.id)
+            && let Some(at) = screen.point(plan.to_world((ramp.start + ramp.end) / 2.0, lift))
+        {
+            let climb = ramp.climb();
+            let sloped: f32 = stretches
+                .iter()
+                .filter(|s| s.high > s.low)
+                .map(|s| s.to - s.from)
+                .sum();
+            let text = if climb > 0.0 {
+                format!("up {} · 1 in {:.0}", length_text(climb), sloped / climb)
+            } else {
+                "flat".to_owned()
+            };
+            label(painter, at, text);
+        }
+    }
     // Stairs: their outline, and an arrow up their first flight.
     for stair in &plan.stairs {
         let color = if selection.contains(&stair.id) {
@@ -1675,11 +1868,13 @@ pub fn paint(
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
-            label(
-                painter,
-                segment[0].lerp(segment[1], 0.5),
-                length_text(from.distance(hover.at)),
-            );
+            // What's being typed, or how long it is.
+            let text = if input.typed.is_empty() {
+                length_text(from.distance(hover.at))
+            } else {
+                format!("{}▏ ⏎", input.typed)
+            };
+            label(painter, segment[0].lerp(segment[1], 0.5), text);
         }
         if let (Some(from), PlanTool::Room) = (input.room_from, input.tool) {
             let to = hover.at;
@@ -1697,6 +1892,17 @@ pub fn paint(
                     format!("{} × {}", length_text(size.x), length_text(size.y)),
                 );
             }
+        }
+        if let (Some(from), PlanTool::Ramp) = (input.room_from, input.tool) {
+            let side = (hover.at - from).normalize_or_zero().perp() * 2.0;
+            let outline = [from - side, hover.at - side, hover.at + side, from + side];
+            outline_on(
+                painter,
+                &line,
+                &outline,
+                egui::Stroke::new(2.5, GHOST_COLOR),
+            );
+            arrow(painter, &line, from, hover.at, GHOST_COLOR);
         }
         if let (Some(from), PlanTool::Stairs) = (
             input.room_from.or(input.chain.map(|(_, at)| at)),
@@ -1904,6 +2110,63 @@ mod tests {
     }
 
     #[test]
+    fn a_typed_length_places_the_next_corner_that_far_towards_the_mouse() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        assert!(click(&ctx, &mut input, &world, plan, (0.0, 0.0)).is_empty());
+        assert!(input.takes_keys());
+        // The mouse off along +X a little above it; "12" typed, then Enter.
+        let toward = spot((5.0, 0.2));
+        frame(
+            &ctx,
+            &mut input,
+            &world,
+            plan,
+            vec![egui::Event::PointerMoved(toward)],
+        );
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![egui::Event::Text("1".into())],
+            vec![egui::Event::Text("3".into())],
+            vec![key(egui::Key::Backspace)],
+            vec![egui::Event::Text("2".into())],
+        ] {
+            frame(&ctx, &mut input, &world, plan, events);
+        }
+        assert_eq!(input.typed, "12");
+        let (made, _) = frame(&ctx, &mut input, &world, plan, vec![key(egui::Key::Enter)]);
+        let Some(PlanAction::AddWalls { corners, .. }) = made else {
+            panic!("{made:?}");
+        };
+        // Snapped towards the mouse (0.2 off over 5 is on the 15° line
+        // along X), 12 long.
+        assert!(corners[0].distance(Vec2::ZERO) < 1e-3, "{corners:?}");
+        assert!((corners[1].length() - 12.0).abs() < 1e-3, "{corners:?}");
+        assert!(input.typed.is_empty() && input.drawing());
+    }
+
+    #[test]
+    fn typed_lengths_take_units_and_math_and_a_bare_number_is_in_the_shown_unit() {
+        assert_eq!(typed_length_of("12"), Some(12.0));
+        assert_eq!(typed_length_of("2*4+1"), Some(9.0));
+        let metres = typed_length_of("3.5m").unwrap();
+        assert!((metres - 10.0).abs() < 1e-3, "{metres}");
+        let feet = typed_length_of("12ft 6in").unwrap();
+        assert!((feet - 12.5 * 0.3048 / 0.35).abs() < 1e-3, "{feet}");
+        assert_eq!(typed_length_of("-3"), None);
+        assert_eq!(typed_length_of("ab"), None);
+    }
+
+    #[test]
     fn wall_corners_snap_to_the_corners_and_edges_of_parts_beside_the_plan() {
         let (ctx, mut world, plan) = setup();
         // A slab 12 x 12 standing off the grid: its outline from (3.3, 5.4)
@@ -1992,6 +2255,31 @@ mod tests {
         // Snapped to the grid (and the angle from the foot).
         assert!(start.distance(Vec2::new(2.0, -6.0)) < 1e-3, "{start}");
         assert!(end.distance(Vec2::new(2.0, 6.0)) < 1e-3, "{end}");
+    }
+
+    #[test]
+    fn dragging_with_the_ramp_tool_adds_a_ramp_from_its_foot_to_its_top() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Ramp,
+            ..PlanInput::default()
+        };
+        let (from, to) = (spot((0.0, -12.0)), spot((0.0, 12.0)));
+        let mut actions = Vec::new();
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![button(to, false)],
+        ] {
+            actions.extend(frame(&ctx, &mut input, &world, plan, events).0);
+        }
+        let [PlanAction::AddRamp { start, end, .. }] = actions.as_slice() else {
+            panic!("{actions:?}");
+        };
+        assert!(start.distance(Vec2::new(0.0, -12.0)) < 1e-3, "{start}");
+        assert!(end.distance(Vec2::new(0.0, 12.0)) < 1e-3, "{end}");
     }
 
     fn add_stair(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {
