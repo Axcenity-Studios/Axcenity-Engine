@@ -862,3 +862,192 @@ fn methods_of(
     }
     Ok(methods)
 }
+
+/// Places a Mechanism's parts `openness` open (0 closed to 1 open) from
+/// where they stand now (its Openness), and writes Openness and IsOpen
+/// (open from half way): the editor's preview, outside Play. Because the
+/// placed pose is its Openness, it starts that way in Play. `None` if it
+/// isn't a Mechanism in something it can move.
+pub fn place(world: &mut World, id: InstanceId, openness: f64) -> Option<()> {
+    let mechanism = world.get(id)?;
+    if mechanism.class() != ClassName::Mechanism {
+        return None;
+    }
+    let settings = Settings::of(world, id)?;
+    let now = mechanism
+        .property("Openness")
+        .and_then(Value::as_number)
+        .filter(|n| n.is_finite())
+        .unwrap_or(0.0) as f32;
+    let key = RunKey {
+        parent: mechanism.parent()?,
+        pivot: settings.pivot,
+        motion: settings.motion,
+    };
+    let mut run = Run::start(world, key, now, settings.open_amount)?;
+    if run.parts.is_empty() {
+        return None;
+    }
+    let openness = openness.clamp(0.0, 1.0);
+    run.progress = if openness <= 0.0 || openness >= 1.0 {
+        openness as f32
+    } else {
+        progress_at(openness as f32)
+    };
+    run.write(world, settings.motion, settings.open_amount);
+    world
+        .set_property(id, "Openness", Value::Number(openness))
+        .ok()?;
+    world
+        .set_property(id, "IsOpen", Value::Bool(openness >= 0.5))
+        .ok()
+}
+
+/// Where a Mechanism's Pivot goes, from the editor's buttons: an edge of
+/// the part it hinges on, or the way it slides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PivotPlace {
+    /// Hinged on the part's left (-X), right, top or bottom edge, so it
+    /// swings toward its front (-Z) as it opens.
+    LeftEdge,
+    RightEdge,
+    TopEdge,
+    BottomEdge,
+    /// Slides toward the part's front (-Z), back, left, right, up or down.
+    Front,
+    Back,
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl PivotPlace {
+    /// The hinge edges, then the slide ways, as the editor lists them.
+    pub const HINGE: [PivotPlace; 4] = [
+        PivotPlace::LeftEdge,
+        PivotPlace::RightEdge,
+        PivotPlace::TopEdge,
+        PivotPlace::BottomEdge,
+    ];
+    pub const SLIDE: [PivotPlace; 6] = [
+        PivotPlace::Front,
+        PivotPlace::Back,
+        PivotPlace::Left,
+        PivotPlace::Right,
+        PivotPlace::Up,
+        PivotPlace::Down,
+    ];
+
+    /// Its name in code, such as "LeftEdge", for passing it along.
+    pub fn name(self) -> &'static str {
+        match self {
+            PivotPlace::LeftEdge => "LeftEdge",
+            PivotPlace::RightEdge => "RightEdge",
+            PivotPlace::TopEdge => "TopEdge",
+            PivotPlace::BottomEdge => "BottomEdge",
+            PivotPlace::Front => "Front",
+            PivotPlace::Back => "Back",
+            PivotPlace::Left => "Left",
+            PivotPlace::Right => "Right",
+            PivotPlace::Up => "Up",
+            PivotPlace::Down => "Down",
+        }
+    }
+
+    /// The place [`name`](Self::name) gives.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::HINGE
+            .into_iter()
+            .chain(Self::SLIDE)
+            .find(|place| place.name() == name)
+    }
+
+    /// The Attachment's Position (times the part's half size) and
+    /// Orientation on the part: its X axis is the hinge's axis or the
+    /// slide's way.
+    fn on_part(self) -> ([f32; 3], [f32; 3]) {
+        match self {
+            PivotPlace::LeftEdge => ([-1.0, 0.0, 0.0], [0.0, 0.0, 90.0]),
+            PivotPlace::RightEdge => ([1.0, 0.0, 0.0], [0.0, 0.0, -90.0]),
+            PivotPlace::TopEdge => ([0.0, 1.0, 0.0], [0.0, 0.0, 0.0]),
+            PivotPlace::BottomEdge => ([0.0, -1.0, 0.0], [0.0, 180.0, 0.0]),
+            PivotPlace::Front => ([0.0; 3], [0.0, 90.0, 0.0]),
+            PivotPlace::Back => ([0.0; 3], [0.0, -90.0, 0.0]),
+            PivotPlace::Left => ([0.0; 3], [0.0, 180.0, 0.0]),
+            PivotPlace::Right => ([0.0; 3], [0.0, 0.0, 0.0]),
+            PivotPlace::Up => ([0.0; 3], [0.0, 0.0, 90.0]),
+            PivotPlace::Down => ([0.0; 3], [0.0, 0.0, -90.0]),
+        }
+    }
+
+    fn motion(self) -> &'static str {
+        if PivotPlace::HINGE.contains(&self) {
+            "Hinge"
+        } else {
+            "Slide"
+        }
+    }
+}
+
+/// Gives the Mechanism `id` a Pivot Attachment named "Pivot" at `place` on
+/// the part it moves (a Model's PrimaryPart, else its first part), made or
+/// moved, and sets its Motion to match. Put back closed first, so the
+/// Attachment sits where the closed part is. Returns the Attachment.
+pub fn set_pivot(world: &mut World, id: InstanceId, place: PivotPlace) -> Option<InstanceId> {
+    let parent = world.get(id)?.parent()?;
+    let part = prompt_part(world, parent)?;
+    if world
+        .get(id)?
+        .property("Openness")
+        .and_then(Value::as_number)
+        .is_some_and(|n| n > 0.0)
+    {
+        place_closed(world, id);
+    }
+    let size = world.get(part)?.property("Size")?.as_vector3()?;
+    let (at, turn) = place.on_part();
+    let position = axcenity_core::Vector3::new(
+        at[0] * size.x / 2.0,
+        at[1] * size.y / 2.0,
+        at[2] * size.z / 2.0,
+    );
+    let existing = world
+        .get(id)?
+        .property("Pivot")
+        .and_then(Value::as_instance)
+        .filter(|&a| {
+            world
+                .get(a)
+                .is_some_and(|a| a.class() == ClassName::Attachment && a.parent() == Some(part))
+        });
+    let attachment = match existing {
+        Some(attachment) => attachment,
+        None => {
+            let attachment = world.create(ClassName::Attachment).ok()?;
+            world.set_name(attachment, "Pivot").ok()?;
+            world.set_parent(attachment, Some(part)).ok()?;
+            attachment
+        }
+    };
+    let orientation = axcenity_core::Vector3::new(turn[0], turn[1], turn[2]);
+    world
+        .set_property(attachment, "Position", Value::Vector3(position))
+        .ok()?;
+    world
+        .set_property(attachment, "Orientation", Value::Vector3(orientation))
+        .ok()?;
+    world
+        .set_property(id, "Pivot", Value::Instance(Some(attachment)))
+        .ok()?;
+    let motion = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "MechanismMotion".to_owned(),
+        item: place.motion().to_owned(),
+    });
+    world.set_property(id, "Motion", motion).ok()?;
+    Some(attachment)
+}
+
+fn place_closed(world: &mut World, id: InstanceId) {
+    let _ = place(world, id, 0.0);
+}
