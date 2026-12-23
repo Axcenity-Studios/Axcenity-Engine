@@ -4375,6 +4375,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::FloorPlan, "PlinthColor", "The plinth's colour."),
     (
+        ClassName::FloorPlan,
         "Breakable",
         "If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.",
     ),
