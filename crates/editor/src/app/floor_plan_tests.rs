@@ -9,7 +9,7 @@ use super::tests::inserted;
 use super::*;
 use crate::properties::Edit;
 use crate::viewport::floor_plan::{PlanAction, PlanTool};
-use axcenity_procedural::floor_plan::{OpeningKind, PRESETS, Plan};
+use axcenity_procedural::floor_plan::{OpeningKind, PRESETS, Plan, STYLES};
 
 use super::floor_plans::OpeningChange;
 
@@ -744,4 +744,88 @@ fn number_keys_type_a_length_while_walls_are_drawn_instead_of_picking_a_tool() {
     app.viewport.plan.stop();
     super::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Num2);
     assert_eq!(app.tool, crate::gizmo::Tool::Move);
+}
+
+#[test]
+fn a_style_dresses_every_level_roof_window_and_room_in_one_undo_step() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    let walls = children_of(&app, plan, ClassName::PlanWall);
+    for kind in [OpeningKind::Door, OpeningKind::Window] {
+        app.plan_action(PlanAction::AddOpening {
+            plan,
+            wall: walls[0],
+            kind,
+            offset: if kind == OpeningKind::Door { 5.0 } else { 15.0 },
+        });
+    }
+    app.history.seal();
+    app.add_level_above(plan);
+    app.history.seal();
+    let level = children_of(&app, plan, ClassName::FloorPlan)[0];
+    app.add_plan_roof(level);
+    app.history.seal();
+    let roof = children_of(&app, level, ClassName::PlanRoof)[0];
+    let door = children_of(&app, plan, ClassName::PlanOpening)
+        .into_iter()
+        .find(|&id| {
+            matches!(app.world.get(id).unwrap().property("Kind"),
+                Some(Value::EnumItem(item)) if item.item == "Door")
+        })
+        .unwrap();
+    let upper_window = children_of(&app, level, ClassName::PlanOpening)[0];
+    let props = |app: &EditorApp, id: InstanceId| -> Vec<(&'static str, Value)> {
+        app.world
+            .get(id)
+            .unwrap()
+            .properties()
+            .map(|(name, value)| (name, value.clone()))
+            .collect()
+    };
+    let door_before = props(&app, door);
+    let item = |app: &EditorApp, id: InstanceId, name: &str| match app
+        .world
+        .get(id)
+        .unwrap()
+        .property(name)
+    {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        other => panic!("{other:?}"),
+    };
+    let on = |app: &EditorApp, id: InstanceId, name: &str| {
+        app.world.get(id).unwrap().property(name).cloned()
+    };
+
+    // Applied from the level above, it dresses the whole house.
+    let style = STYLES.iter().find(|s| s.name == "Stone Lodge").unwrap();
+    app.apply_plan_style(level, style);
+    app.history.seal();
+    assert_eq!(
+        app.history.undo_label(),
+        Some("Style Floor Plan Stone Lodge")
+    );
+    for id in [plan, level] {
+        assert_eq!(on(&app, id, "Cladding"), Some(Value::Bool(true)));
+        assert_eq!(
+            on(&app, id, "CladdingMaterial"),
+            Some(Value::Material(axcenity_core::Material::Slate))
+        );
+    }
+    assert_eq!(item(&app, roof, "Shape"), "Hip");
+    assert_eq!(item(&app, roof, "Eaves"), "Open");
+    assert_eq!(item(&app, upper_window, "WindowType"), "Casement");
+    for room in [plan, level].map(|p| children_of(&app, p, ClassName::PlanRoom)[0]) {
+        assert_eq!(on(&app, room, "Baseboard"), Some(Value::Bool(true)));
+    }
+    // Doors keep their own; a door's frame isn't a window's.
+    assert_eq!(props(&app, door), door_before);
+
+    // One undo puts it all back.
+    app.undo();
+    for id in [plan, level] {
+        assert_eq!(on(&app, id, "Cladding"), Some(Value::Bool(false)));
+    }
+    assert_eq!(item(&app, upper_window, "WindowType"), "Fixed");
+    assert_ne!(item(&app, roof, "Shape"), "Hip");
 }

@@ -45,6 +45,8 @@ mod floor_plan_roof_tests;
 #[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
+mod floor_plan_style_tests;
+#[cfg(test)]
 mod floor_plan_tests;
 #[cfg(test)]
 mod floor_plan_texture_tests;

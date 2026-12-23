@@ -10,8 +10,8 @@ use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
 use axcenity_core::Vector2;
 use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, StairShape, inner_point,
-    smallest_round,
+    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, STYLES, StairShape, Style,
+    inner_point, smallest_round,
 };
 use axcenity_render::glam::Vec2;
 
@@ -671,15 +671,7 @@ impl EditorApp {
         }
         self.generate_frame();
         // The whole building: from its ground floor up.
-        let mut plan = plan;
-        while let Some(below) = self
-            .world
-            .get(plan)
-            .and_then(|i| i.parent())
-            .filter(|&p| self.world.get(p).map(|p| p.class()) == Some(ClassName::FloorPlan))
-        {
-            plan = below;
-        }
+        let plan = self.building_of(plan);
         let Some(instance) = self.world.get(plan) else {
             return;
         };
@@ -872,6 +864,7 @@ impl EditorApp {
         let mut top_view = false;
         let mut level_above = false;
         let mut dock = false;
+        let mut style = None;
         ui.horizontal_wrapped(|ui| {
             ui.label(theme::with_icon(icons::BLUEPRINT, "Floor Plan"));
             // Over the view it can be docked; as a tab it closes from its
@@ -934,6 +927,16 @@ impl EditorApp {
             {
                 roof_click = true;
             }
+            ui.menu_button(theme::with_icon(icons::PALETTE, "Style"), |ui| {
+                for (index, preset) in STYLES.iter().enumerate() {
+                    if ui.button(preset.name).tip(preset.tip).clicked() {
+                        style = Some(index);
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
         });
         if input.tool == PlanTool::Stairs {
             ui.horizontal_wrapped(|ui| {
@@ -1076,6 +1079,9 @@ impl EditorApp {
         if level_above {
             self.add_level_above(plan);
         }
+        if let Some(index) = style {
+            self.apply_plan_style(plan, &STYLES[index]);
+        }
         if roof_click {
             match &roof {
                 Some(roof) => {
@@ -1140,6 +1146,58 @@ impl EditorApp {
         };
         self.change_many(Field::Property(key), label, edits);
         self.generate_frame();
+    }
+
+    /// Sets `style` on the whole building `plan` is part of: the ground
+    /// floor's plan and every level, roof, window and room in it, as one
+    /// undo step.
+    pub(super) fn apply_plan_style(&mut self, plan: InstanceId, style: &Style) {
+        if self.playing() {
+            return;
+        }
+        let root = self.building_of(plan);
+        let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
+        for id in std::iter::once(root).chain(self.world.descendants(root)) {
+            let Some(instance) = self.world.get(id) else {
+                continue;
+            };
+            let list: Vec<Edit> = style
+                .settings_of(instance)
+                .into_iter()
+                .filter(|(name, value)| instance.property(name) != Some(value))
+                .map(|(name, value)| Edit::Property(name, value))
+                .collect();
+            if !list.is_empty() {
+                edits.push((id, list));
+            }
+        }
+        if edits.is_empty() {
+            return;
+        }
+        let name = self
+            .world
+            .get(root)
+            .map_or(String::new(), |i| i.name().to_owned());
+        self.change_many(
+            Field::Property("WallMaterial"),
+            format!("Style {name} {}", style.name),
+            edits,
+        );
+        self.generate_frame();
+    }
+
+    /// The ground floor's plan of the building `plan` is a level of.
+    fn building_of(&self, plan: InstanceId) -> InstanceId {
+        let mut plan = plan;
+        while let Some(below) = self
+            .world
+            .get(plan)
+            .and_then(|i| i.parent())
+            .filter(|&p| self.world.get(p).map(|p| p.class()) == Some(ClassName::FloorPlan))
+        {
+            plan = below;
+        }
+        plan
     }
 
     /// Turns the camera to look straight down at all of `plan`.

@@ -39,6 +39,7 @@ mod roof_creases;
 mod roof_edges;
 mod roofs;
 mod stairs;
+mod styles;
 mod sweeps;
 mod trims;
 pub use finish::finish_blocks;
@@ -49,6 +50,7 @@ pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slo
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
+pub use styles::{STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
