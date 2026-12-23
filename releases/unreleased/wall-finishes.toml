@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Floor plans: a finish on each side of a wall"
 details = "Give a floor plan's walls a finish outside and inside: red brick, lap siding, board and batten, fieldstone, stucco, wood shingles, architectural concrete and ribbed metal outside; painted drywall, floral and geometric wallpaper, wainscoting, exposed old brick, wood paneling, subway tile and Venetian plaster inside. Pick them in the Floor Plan panel's Walls row for the whole house, a room's side of its walls or single walls, with a tint for each."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1272]
