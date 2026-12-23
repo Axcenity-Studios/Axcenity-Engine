@@ -116,13 +116,17 @@ impl AgingScopes {
         self.by_parent.get(&world.lighting())
     }
 
-    /// Puts the aging of what ages `instance` (a part) on its `items`.
+    /// Puts the aging of what ages `instance` (a part) on its `items`. A
+    /// painted item (`surface_paint::paint_part`, whose layers' materials
+    /// are `painted`: `None` for the part's own look) ages layer by layer,
+    /// each by what its own material takes.
     pub(crate) fn apply(
         &self,
         world: &World,
         id: InstanceId,
         instance: &Instance,
         items: &mut [DrawItem],
+        painted: Option<&[Option<Material>]>,
     ) {
         if items.is_empty() || !self.any() || !instance.class().is_base_part() {
             return;
@@ -130,24 +134,52 @@ impl AgingScopes {
         let Some(scope) = self.scope_of(world, id) else {
             return;
         };
-        let takes = takes_of(instance);
         let climate = self.climate.unwrap_or(ClimateGrowth::NONE);
-        let Some(aging) = weathering::aging(&scope.weathering, &takes, climate) else {
-            return;
+        let own = takes_of(instance);
+        let aging_of = |takes: &Takes, ground: Option<f32>| {
+            weathering::aging(&scope.weathering, takes, climate).map(|aging| Aging {
+                moss: aging.moss as f32,
+                damp: aging.damp as f32,
+                rust: aging.rust as f32,
+                peel: aging.peel as f32,
+                grime: aging.grime as f32,
+                ground,
+                damp_height: aging.damp_height as f32,
+                seed: aging.seed as f32,
+                wood_under: aging.under == Underlayer::Wood,
+            })
         };
-        let aging = Aging {
-            moss: aging.moss as f32,
-            damp: aging.damp as f32,
-            rust: aging.rust as f32,
-            peel: aging.peel as f32,
-            grime: aging.grime as f32,
-            ground: scope.ground,
-            damp_height: aging.damp_height as f32,
-            seed: aging.seed as f32,
-            wood_under: aging.under == Underlayer::Wood,
-        };
+        let aging = aging_of(&own, scope.ground);
+        // The terrain pipeline has no item bottom of its own to rise from.
+        let layered = painted.map(|painted| {
+            let ground = scope.ground.or_else(|| bottom_of(world, id));
+            painted
+                .iter()
+                .map(|kind| {
+                    let takes = kind.map_or(own, weathering::takes);
+                    aging_of(&takes, ground).unwrap_or(Aging {
+                        ground,
+                        ..Aging::default()
+                    })
+                })
+                .collect::<Vec<Aging>>()
+        });
         for item in items {
-            item.material.aging = Some(aging);
+            if let (Some(surface), Some(layered)) = (&mut item.material.terrain, &layered)
+                && surface.layers.on_mesh
+            {
+                if layered.iter().all(Aging::is_none) {
+                    continue;
+                }
+                let layers = std::sync::Arc::make_mut(&mut surface.layers);
+                let mut hasher = FxHasher::default();
+                layers.key.hash(&mut hasher);
+                format!("{layered:?}").hash(&mut hasher);
+                layers.key = hasher.finish();
+                layers.aging = layered.clone();
+                continue;
+            }
+            item.material.aging = aging;
         }
     }
 }

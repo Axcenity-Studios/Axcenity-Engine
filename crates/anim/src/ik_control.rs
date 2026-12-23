@@ -23,9 +23,11 @@ use axcenity_assets::{BoneTransform, Pose, Rig};
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{Mat4, Quat, Vec3};
 
+use crate::anatomy::Anatomy;
 use crate::bones::{bone_paths, find_bone};
 use crate::feet;
 use crate::ik;
+use crate::limb::{self, Reach};
 use crate::ragdoll::{self, rotation_of, to_vec3};
 
 /// `Target` is within this share of `SmoothTime` of where it is now.
@@ -74,6 +76,20 @@ pub(crate) struct Run {
     /// Where it's following its Target from, kept after the Target goes so
     /// it can fade out from there.
     goal: Option<Frame>,
+    /// The skeleton's joints, for the skeleton they were found on (its
+    /// bones' address and count), once asked for.
+    anatomy: Option<((usize, usize), Option<Anatomy>)>,
+}
+
+impl Run {
+    /// `rig`'s joints, found once per skeleton.
+    fn anatomy(&mut self, rig: &Rig) -> Option<&Anatomy> {
+        let key = (rig.bones.as_ptr() as usize, rig.bones.len());
+        if self.anatomy.as_ref().is_none_or(|(had, _)| *had != key) {
+            self.anatomy = Some((key, Anatomy::of(rig)));
+        }
+        self.anatomy.as_ref().and_then(|(_, found)| found.as_ref())
+    }
 }
 
 impl Run {
@@ -194,9 +210,39 @@ pub(crate) fn apply(
         match kind {
             Kind::Position | Kind::Transform => {
                 let pole = pole_of(world, control).map(|at| unplace.transform_point3(at));
-                ik::reach_toward(rig, &mut solved, &chain, end, aim.position, pole);
-                if kind == Kind::Transform {
-                    turn_like(rig, &mut solved, end, aim.rotation);
+                // A hand or a foot with no ChainRoot reaches with its arm
+                // or leg as a body does (`limb.rs`): on its hinge, within
+                // its joints' limits, easing in at full stretch.
+                let limb = if text("ChainRoot").is_empty() {
+                    run.anatomy(rig)
+                        .and_then(|anatomy| Some((anatomy, limb::limb_ending_at(anatomy, end)?)))
+                } else {
+                    None
+                };
+                match limb {
+                    Some((anatomy, limb)) => {
+                        let end_turn = (kind == Kind::Transform)
+                            .then(|| aim.rotation * turn_at(&rig.world(&rig.rest_pose())[end]));
+                        limb::reach_limb(
+                            anatomy,
+                            rig,
+                            &mut solved,
+                            limb,
+                            Reach {
+                                target: aim.position,
+                                pole,
+                                end_turn,
+                                soft: true,
+                                keep_end_turn: false,
+                            },
+                        );
+                    }
+                    None => {
+                        ik::reach_toward(rig, &mut solved, &chain, end, aim.position, pole);
+                        if kind == Kind::Transform {
+                            turn_like(rig, &mut solved, end, aim.rotation);
+                        }
+                    }
                 }
             }
             Kind::Rotation => turn_like(rig, &mut solved, end, aim.rotation),
@@ -238,17 +284,46 @@ pub(crate) fn reach(
         return;
     };
     let aim = place.inverse().transform_point3(target);
-    let chain = ik::chain(rig, end, DEFAULT_CHAIN, |_| true);
     let mut solved = pose.clone();
-    ik::reach_toward(rig, &mut solved, &chain, end, aim, None);
-    if let Some(turn) = turn {
-        // Into the model's own turn, as `solve` does for a Transform control.
+    // Into the model's own turn, as `solve` does for a Transform control.
+    let turn = turn.map(|turn| {
         let turned = world
             .get(owner)
             .and_then(|part| part.property("Orientation"))
             .and_then(Value::as_vector3)
             .map_or(Quat::IDENTITY, rotation_of);
-        turn_like(rig, &mut solved, end, (turned.inverse() * turn).normalize());
+        (turned.inverse() * turn).normalize()
+    });
+    let anatomy = Anatomy::of(rig);
+    match anatomy
+        .as_ref()
+        .and_then(|anatomy| Some((anatomy, limb::limb_ending_at(anatomy, end)?)))
+    {
+        Some((anatomy, limb)) => {
+            let end_turn = turn.map(|turn| turn * turn_at(&rig.world(&rig.rest_pose())[end]));
+            limb::reach_limb(
+                anatomy,
+                rig,
+                &mut solved,
+                limb,
+                Reach {
+                    target: aim,
+                    pole: None,
+                    end_turn,
+                    // A hand on a held Tool stays on it, even at full
+                    // stretch, and turned as the grip is.
+                    soft: false,
+                    keep_end_turn: true,
+                },
+            );
+        }
+        None => {
+            let chain = ik::chain(rig, end, DEFAULT_CHAIN, |_| true);
+            ik::reach_toward(rig, &mut solved, &chain, end, aim, None);
+            if let Some(turn) = turn {
+                turn_like(rig, &mut solved, end, turn);
+            }
+        }
     }
     if solved.iter().all(|bone| bone.rotation.is_finite()) {
         for (bone, ik) in pose.iter_mut().zip(&solved) {

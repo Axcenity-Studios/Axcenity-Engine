@@ -756,6 +756,26 @@ pub struct Shot {
     pub orientation: Vector3,
     /// Vertical, in degrees.
     pub field_of_view: f32,
+    /// The Camera Instance it looks through, if the cut names one: its
+    /// lens (`core::optics`) draws the shot.
+    pub camera: Option<InstanceId>,
+}
+
+impl Shot {
+    /// The shot again with its Camera's place as `world` has it now: after
+    /// a camera rig (`core::camera_rig::step`) moved the Camera since the
+    /// shot was worked out.
+    pub fn refreshed(self, world: &World) -> Shot {
+        let Some(camera) = self.camera.and_then(|id| world.get(id)) else {
+            return self;
+        };
+        let vector = |name| camera.property(name).and_then(Value::as_vector3);
+        Shot {
+            position: vector("Position").unwrap_or(self.position),
+            orientation: vector("Orientation").unwrap_or(self.orientation),
+            ..self
+        }
+    }
 }
 
 /// A Sound to start or stop. A started one plays from the seconds given:
@@ -1100,6 +1120,7 @@ impl SequenceRun {
                     Some([fov]) => *fov,
                     _ => DEFAULT_FIELD_OF_VIEW,
                 },
+                camera: None,
             });
         }
         let bound = resolve_binding(world, &cut.camera);
@@ -1122,16 +1143,23 @@ impl SequenceRun {
                 position: curve.position_at_distance(distance),
                 orientation: curve.orientation_at_distance(distance),
                 field_of_view: DEFAULT_FIELD_OF_VIEW,
+                camera: None,
             });
         }
         let vector = |name| camera.property(name).and_then(Value::as_vector3);
         Some(Shot {
             position: vector("Position")?,
             orientation: vector("Orientation").unwrap_or_default(),
-            field_of_view: camera
-                .property("FieldOfView")
-                .and_then(Value::as_number)
-                .map_or(DEFAULT_FIELD_OF_VIEW, |n| n as f32),
+            // A physical lens's comes from its focal length and sensor.
+            field_of_view: if camera.class() == ClassName::Camera {
+                axcenity_core::optics::field_of_view_of(camera)
+            } else {
+                camera
+                    .property("FieldOfView")
+                    .and_then(Value::as_number)
+                    .map_or(DEFAULT_FIELD_OF_VIEW, |n| n as f32)
+            },
+            camera: bound.filter(|_| camera.class() == ClassName::Camera),
         })
     }
 

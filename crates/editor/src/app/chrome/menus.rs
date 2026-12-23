@@ -154,6 +154,19 @@ impl EditorApp {
                     {
                         self.settings.open = !self.settings.open;
                     }
+                    if self.project.is_some()
+                        && self.character_workspace.is_none()
+                        && widgets::named_icon_button(
+                            ui,
+                            icons::CHAT_CIRCLE_DOTS,
+                            tr("Assistant"),
+                            tr("Assistant: ask an AI model to build or fix things in this project. Each change it makes is a step in Undo."),
+                            self.layout.is_open(Pane::Assistant),
+                        )
+                        .clicked()
+                    {
+                        self.layout.toggle(Pane::Assistant);
+                    }
                     self.update_chip(ui);
                     self.team_chip(ui);
                     self.repo_chip(ui);
@@ -281,6 +294,35 @@ impl EditorApp {
                 .clicked()
             {
                 self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER);
+            }
+
+            ui.separator();
+            widgets::section_label(ui, tr("Export"));
+            for (format, label, icon) in [
+                (
+                    super::super::quantities::QuantitiesFormat::Csv,
+                    tr("Export Quantities as CSV…"),
+                    icons::FILE_CSV,
+                ),
+                (
+                    super::super::quantities::QuantitiesFormat::Json,
+                    tr("Export Quantities as JSON…"),
+                    icons::BRACKETS_CURLY,
+                ),
+            ] {
+                if ui
+                    .add_enabled(
+                        self.project.is_some(),
+                        egui::Button::new(item(ui, icon, label)),
+                    )
+                    .tip(tr(
+                        "Wall areas, room areas, the door and window schedule, stairs and parts, as the Quantities panel counts them, in the unit lengths are shown in.",
+                    ))
+                    .on_disabled_hover_text(tr("Open a project first."))
+                    .clicked()
+                {
+                    self.export_quantities(format);
+                }
             }
 
             ui.separator();

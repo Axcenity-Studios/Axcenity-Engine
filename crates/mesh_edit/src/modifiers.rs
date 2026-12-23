@@ -12,6 +12,8 @@ mod generate;
 pub(crate) mod reduce;
 mod subdivide;
 
+pub(crate) use subdivide::{catmull_clark, subdivide_values};
+
 use std::collections::BTreeSet;
 
 use glam::Vec3;
