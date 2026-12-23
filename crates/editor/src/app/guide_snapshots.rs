@@ -14,6 +14,7 @@ use super::*;
 use crate::layout::Pane;
 use crate::scripts::ScriptView;
 use crate::terrain_studio::TerrainTool;
+use axcenity_render::glam::Vec3;
 
 pub(super) fn copy_example(name: &str) -> PathBuf {
     let from = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -59,6 +60,25 @@ pub(super) fn tall(app: &mut EditorApp) {
             app.layout.toggle(pane);
         }
     }
+}
+
+/// The abandoned-house sample's view of its house, as its own camera
+/// script has it in Play.
+pub(super) fn house_view(app: &mut EditorApp) {
+    app.viewport
+        .look_at(Vec3::new(8.0, 9.0, -40.0), Vec3::new(0.0, 4.0, -6.0));
+}
+
+/// The house's Weathering, or Lighting's Weather.
+pub(super) fn house_weathering(app: &EditorApp) -> InstanceId {
+    find(app, "Weathering")
+}
+
+pub(super) fn lighting_weather(app: &EditorApp) -> InstanceId {
+    let lighting = app.world.lighting();
+    app.world
+        .find_first_child(lighting, "Weather")
+        .expect("Weather")
 }
 
 pub(super) fn folder_of(app: &EditorApp) -> PathBuf {
@@ -398,6 +418,41 @@ fn guide_snapshots() {
         app.apply_board_actions(saves);
         app.team_board.panel.open = None;
         app.team_board.panel.view = View::Columns;
+    });
+
+    // Old and breakable buildings.
+    run("weathering-house", Some("abandoned-house"), &house_view);
+    run("weathering-age", Some("abandoned-house"), &|app| {
+        house_view(app);
+        let id = house_weathering(app);
+        select(app, id);
+    });
+    run("weathering-new", Some("abandoned-house"), &|app| {
+        house_view(app);
+        let id = house_weathering(app);
+        app.world
+            .set_property(id, "Enabled", Value::Bool(false))
+            .unwrap();
+        select(app, id);
+    });
+    run("weathering-icicles", Some("abandoned-house"), &|app| {
+        app.viewport
+            .look_at(Vec3::new(7.0, 15.0, -27.0), Vec3::new(1.0, 20.0, -11.0));
+        let id = lighting_weather(app);
+        select(app, id);
+    });
+    run("weathering-breakable", Some("abandoned-house"), &|app| {
+        house_view(app);
+        let id = find(app, "House");
+        select(app, id);
+    });
+    run("weathering-broken", Some("abandoned-house"), &|app| {
+        house_view(app);
+        app.play();
+        // The sample's blast goes off 4 seconds in; the pieces settle by 7.
+        for _ in 0..7 * 60 {
+            app.play_frame(1.0 / 60.0, &[], None, None);
+        }
     });
     let _ = std::fs::remove_dir_all(
         std::env::temp_dir().join(format!("axcenity-guide-{}", std::process::id())),

@@ -27,6 +27,7 @@ GUIDES = {
     "ui": "ui-designer",
     "character": "character-studio",
     "collaborate": "collaborate",
+    "weathering": "weathering-and-breakage",
 }
 
 RING = (245, 165, 36)

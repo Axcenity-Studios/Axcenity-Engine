@@ -52,6 +52,7 @@ pub(super) fn all(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp
     ui(flow, nothing);
     character(flow);
     collaborate(flow, nothing);
+    weathering(flow, nothing);
 }
 
 fn scripting(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
@@ -1137,4 +1138,68 @@ fn collaborate(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>)
         },
     );
     let _ = (select, folder_of, top, left);
+}
+
+fn weathering(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
+    let guide = "weathering";
+    let house = Some("abandoned-house");
+    flow(
+        guide,
+        "age",
+        house,
+        &|app| {
+            house_view(app);
+            let id = house_weathering(app);
+            select(app, id);
+        },
+        nothing(),
+        &|f| {
+            f.shot("weathering", &[In("Weathering", explorer())]);
+            f.shot("age", &[Row("Age", properties(), 330.0)]);
+            f.scroll_until("Grime", pos2(1420.0, 700.0), 4);
+            f.rest();
+            f.shot(
+                "wear",
+                &[
+                    Row("Moss", properties(), 330.0),
+                    Row("Damp", properties(), 330.0),
+                    Row("Rust", properties(), 330.0),
+                    Row("PeelingPaint", properties(), 330.0),
+                    Row("Grime", properties(), 330.0),
+                ],
+            );
+        },
+    );
+    flow(
+        guide,
+        "icicles",
+        house,
+        &|app| {
+            let id = lighting_weather(app);
+            select(app, id);
+        },
+        nothing(),
+        &|f| {
+            f.scroll_until("Icicles", pos2(1420.0, 700.0), 8);
+            f.rest();
+            f.shot("icicles", &[Row("Icicles", properties(), 330.0)]);
+        },
+    );
+    flow(
+        guide,
+        "breakable",
+        house,
+        &|app| {
+            house_view(app);
+            let id = find(app, "House");
+            select(app, id);
+        },
+        nothing(),
+        &|f| {
+            f.scroll_until("Breakable", pos2(1420.0, 700.0), 12);
+            f.rest();
+            f.shot("breakable", &[Row("Breakable", properties(), 330.0)]);
+            f.shot("play", &[In("Play", top())]);
+        },
+    );
 }

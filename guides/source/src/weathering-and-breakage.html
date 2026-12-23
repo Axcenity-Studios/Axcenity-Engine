@@ -1,0 +1,98 @@
+title: Old and breakable buildings
+group: Making worlds
+description: Make a building look old in Axcenity, with moss, damp, rust, peeling paint, grime, snow and icicles, and let its windows, doors and railings break when something hits them in Play.
+lede: A new building looks clean and stands for ever. This guide ages one so it looks lived-in or abandoned, then lets its glass, doors and railings break, all without painting a single texture.
+time: 15 minutes
+level: Beginner
+sample: abandoned-house, floor-plans
+---
+<h2>What you'll use</h2>
+<dl class="guide-terms">
+  <dt>Weathering</dt><dd>An object that ages everything inside whatever holds it: a Model, a Folder, a Floor Plan or the whole world. Nothing is painted on. The look is worked out from where each surface is, so it follows the building when you move or resize it.</dd>
+  <dt>Weather</dt><dd>Lighting's rain and snow. Its <strong>SnowCover</strong> lays snow on roofs and ledges, and its <strong>Icicles</strong> hang ice from the edges of snowy roofs.</dd>
+  <dt>Breakable</dt><dd>A Floor Plan setting. With it ticked, the plan's glass, door leaves and railings can break in Play.</dd>
+</dl>
+
+<p>Open the <strong>abandoned-house</strong> sample to follow along. Everything this guide shows is already set up in it.</p>
+[[shot weathering-and-breakage/house | The abandoned house in the snow: mossy, damp walls, peeling paint and icicles along the eaves. | The abandoned-house sample. The walls are aged by one Weathering inside the Floor Plan.]]
+
+<h2>Age a building with Weathering</h2>
+<ol class="guide-steps">
+  <li>In the <strong>Explorer</strong>, right-click the building's Model or Folder, or a single part, and choose <strong>Insert ▸ Weathering</strong>. For a Floor Plan, right-click it and choose <strong>Insert ▸ All Objects ▸ Weathering</strong>. To age the whole world, insert it in <strong>Lighting</strong> instead. In the sample, the Weathering is already inside the House.
+    [[step weathering-and-breakage/steps/weathering | The Weathering inside the House floor plan in the Explorer, circled.]]
+  </li>
+  <li>Select the Weathering and set its <strong>Age</strong> in <strong>Properties</strong>. 0 is brand new and 1 is very old. Most of the look only starts as Age climbs, so try 0.5 first and then 0.9.
+    [[step weathering-and-breakage/steps/age | The Weathering's Age row in Properties, circled.]]
+  </li>
+  <li>Turn each kind of wear up or down to taste.
+    [[step weathering-and-breakage/steps/wear | The Moss, Damp, Rust, PeelingPaint and Grime rows in Properties, circled and numbered.]]
+  </li>
+</ol>
+[[shot weathering-and-breakage/age | The house with its Weathering selected and the wear settings in Properties. | The Weathering selected. Its Age and each kind of wear are in Properties.]]
+
+<div class="doc-table">
+<table>
+  <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td>Moss</td><td>Grows on surfaces that face up and near the ground, most in sheltered hollows. Brick, concrete and stone take the most, and metal hardly any.</td></tr>
+    <tr><td>Damp</td><td>Darkens walls from the ground up to <strong>DampHeight</strong>.</td></tr>
+    <tr><td>Rust</td><td>Spreads on metal: railings, hinges and handles.</td></tr>
+    <tr><td>PeelingPaint</td><td>Flakes the paint off painted parts. Plastic shows plaster under it, and Wood shows grey wood.</td></tr>
+    <tr><td>Grime</td><td>Streaks down walls from their tops, splashes up from the ground and settles in corners and under ledges.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Untick <strong>Enabled</strong> to see the building new again. It's a quick way to check what the Weathering adds.</p>
+[[shot weathering-and-breakage/new | The same house with its Weathering turned off: clean walls and fresh paint. | The same house with the Weathering's Enabled unticked.]]
+
+<aside class="guide-note" data-kind="tip">
+  <p class="guide-note-title">Tip: which Weathering counts</p>
+  <p>A Weathering inside a model counts for that model, and one higher up counts for everything below it that has no Weathering of its own. So you can age a whole street from Lighting and keep one new shop clean with its own Weathering at Age 0. With a <strong>Climate</strong> in Lighting and <strong>FollowsClimate</strong> on, a wet, mild climate grows more moss, damp and rust than a dry one.</p>
+</aside>
+
+<h2>Snow and icicles</h2>
+<p>Snow on roofs and ledges comes from Lighting's <strong>Weather</strong>: set <strong>Precipitation</strong> to Snow, or <strong>SnowCover</strong> for snow that's already lying.</p>
+<ol class="guide-steps">
+  <li>In the Explorer, open <strong>Lighting</strong> and select its <strong>Weather</strong>.</li>
+  <li>Set <strong>Icicles</strong> between 0 and 1 to hang icicles from the edges of snowy roofs.
+    [[step weathering-and-breakage/steps/icicles | The Weather's Icicles row in Properties, circled.]]
+  </li>
+</ol>
+[[shot weathering-and-breakage/icicles | Icicles of different lengths hanging from the snowy eaves of the house. | Icicles hang only where an edge has a clear drop under it.]]
+<p>Icicles only hang from an edge with a clear drop under it, so a roof that overhangs its walls gets them and a flat ledge doesn't. A Climate grows them on frosty, sunny days and melts them in a thaw, when they drip.</p>
+
+<h2>Make a floor plan breakable</h2>
+<p>A house drawn with the <strong>Floor Plan</strong> tools (<strong>Home ▸ Architecture</strong>) can break in Play.</p>
+<ol class="guide-steps">
+  <li>Select the Floor Plan, or anything in it. In the sample, that's <strong>House</strong>.</li>
+  <li>In <strong>Properties</strong>, tick <strong>Breakable</strong>.
+    [[step weathering-and-breakage/steps/breakable | The Floor Plan's Breakable checkbox in Properties, circled.]]
+  </li>
+  <li>Press <strong>Play</strong> and hit the house with something heavy: a car, a thrown crate, or <code>world:Blast()</code> from a script. In the sample, a blast goes off in front of the house 4 seconds in.
+    [[step weathering-and-breakage/steps/play | The Play button on the ribbon, circled.]]
+  </li>
+</ol>
+[[shot weathering-and-breakage/breakable | The House floor plan selected, with Breakable ticked in Properties. | The House floor plan with Breakable ticked.]]
+
+<pre class="luau">-- A ServerScript: a blast in front of the house, 4 seconds into Play.
+task.wait(4)
+local house = world.House
+world:Blast(house.Position + Vector3.new(12, 3, -2), 9, 6000)</pre>
+
+<p>What breaks:</p>
+<ul>
+  <li><strong>Glass</strong> in windows and doors shatters.</li>
+  <li><strong>Doors</strong> come off their hinges whole: each leaf, with its panels, handle and hinges, falls as one.</li>
+  <li><strong>Railings</strong> on stairs and balconies snap into a few pieces.</li>
+</ul>
+[[shot weathering-and-breakage/broken | The house in Play after the blast: the front windows are shattered and the front door lies on the ground. | A few seconds into Play: the blast has broken the front windows and knocked the door off.]]
+<p>Walls, floors and roofs stay standing. Whatever breaks stays broken for every player, including players who join later, until Play stops. If a Weathering with a high Age covers the house, its wooden doors and railings are weaker and give way to a smaller push.</p>
+
+<h2>Baking a breakable house</h2>
+<p><strong>Bake</strong> and <strong>Bake as Meshes</strong> (in the Floor Plan's Properties) turn the plan into ordinary parts or a few meshes. A breakable plan stays breakable after either bake. Its glass, doors and railings stay as separate parts, and their pieces are saved in the project's <code>assets/models</code> folder, so save the project before you bake. Bake as Meshes still merges the walls and floors, so the house stays fast to draw.</p>
+
+<aside class="guide-note" data-kind="careful">
+  <p class="guide-note-title">Known limits</p>
+  <p>Breakable is off by default, and it covers glass, doors and railings only: walls don't come apart. A plan's Age is read when the plan is made, so changing Age in Play changes the look at once but not how strong the wood is until the plan is made again. Broken pieces come back when Play stops.</p>
+</aside>
