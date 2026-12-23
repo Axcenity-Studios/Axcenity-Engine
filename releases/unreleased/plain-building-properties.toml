@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Building settings in plain words"
 details = "Floor plans, walls, doors and windows, rooms, stairs, railings, roofs and sketches now show their settings in Properties in sections of their own and in plain words: a window's Sill reads Above floor, a stair's Rise reads Climb. Hover a name to see what it does and the name scripts use; Filter properties finds either. Rarely changed settings wait under Advanced. A door's leaves are a choice (Open doorway, Single door, Double door), and a stair shows how many steps it makes, how tall each is and how deep the treads are. Some of these settings, such as a wall's Height, used to be missing from Properties."
 features = ["editor.properties", "editor.floor-plans", "editor.sketches"]
-prs = []
+prs = [1103]
