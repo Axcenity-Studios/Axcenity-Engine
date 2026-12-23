@@ -182,10 +182,7 @@ fn tokens(text: &str, lookup: &dyn Fn(&str) -> Option<f64>) -> Result<Vec<Token>
             }
             _ if c.is_alphabetic() || c == '_' => {
                 let mut name = String::new();
-                while let Some(&c) = chars
-                    .get(at)
-                    .filter(|c| c.is_alphanumeric() || **c == '_')
-                {
+                while let Some(&c) = chars.get(at).filter(|c| c.is_alphanumeric() || **c == '_') {
                     name.push(c);
                     at += 1;
                 }
@@ -296,7 +293,9 @@ impl Parser<'_> {
                     };
                 }
                 // `2(3+1)` and `2pi` multiply.
-                Some(Token::Open | Token::Name(_) | Token::Named(_)) if !self.after_unit => value *= self.signed()?,
+                Some(Token::Open | Token::Name(_) | Token::Named(_)) if !self.after_unit => {
+                    value *= self.signed()?
+                }
                 // `2m`, `1/2"`: the unit of everything before it.
                 Some(Token::Unit(factor)) if !self.after_unit => {
                     self.at += 1;
@@ -367,5 +366,9 @@ mod tests {
         assert_eq!(evaluate_with("Width +", &lookup), Err(Problem::NotMath));
         assert_eq!(evaluate("Width"), None);
         assert_eq!(evaluate("2pi"), Some(std::f64::consts::TAU));
+        // Units still come before parameters.
+        let metre = crate::units::UNITS_PER_METRE;
+        let got = evaluate_with("Width + 1m", &lookup).unwrap();
+        assert!((got - (8.0 + metre)).abs() < 1e-9, "{got}");
     }
 }
