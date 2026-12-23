@@ -3807,6 +3807,42 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::PlanOpening,
+        Function {
+            name: "Close",
+            doc: "Scripts only: closes the door, even a locked one. Returns true.",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::PlanOpening,
+        Function {
+            name: "Toggle",
+            doc: "Scripts only: opens the door if it's shut and shuts it if it's open; a locked door stays shut. Returns whether it moved. (To open it, set IsOpen or call Toggle: its Open property is how far it stands ajar.)",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::PlanOpening,
+        Function {
+            name: "Lock",
+            doc: "Scripts only: turns IsLocked on, so players can't open it. Fires StateChanged with \"Locked\".",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::PlanOpening,
+        Function {
+            name: "Unlock",
+            doc: "Scripts only: turns IsLocked off. Fires StateChanged with \"Unlocked\".",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
         ClassName::Ability,
         Function {
             name: "CanActivate",

@@ -3567,6 +3567,9 @@ impl ClassName {
                 // A locked door's prompt says so and won't open it; scripts
                 // can still set IsOpen. (`Locked` is the editor's lock.)
                 ("IsLocked", Value::Bool(false)),
+                // A player holding an item or Tool of this name unlocks a
+                // locked door with its prompt. "" for none.
+                ("KeyItem", Value::String(String::new())),
                 // Players open and close a door with a prompt in Play.
                 ("Interactive", Value::Bool(true)),
                 // Swaps its inside and outside: which way a door opens and
@@ -4593,7 +4596,6 @@ impl ClassName {
             | ClassName::BuildingGenerator
             | ClassName::FloorPlan
             | ClassName::PlanWall
-            | ClassName::PlanOpening
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
@@ -4679,7 +4681,9 @@ impl ClassName {
             // `Opened` and `Closed` as IsOpen changes, `StateChanged` with
             // "Open", "Closed", "Locked" or "Unlocked", and `Denied` with the
             // Player and why ("Locked" or "NoPower").
-            ClassName::Mechanism => &["Opened", "Closed", "StateChanged", "Denied"],
+            ClassName::Mechanism | ClassName::PlanOpening => {
+                &["Opened", "Closed", "StateChanged", "Denied"]
+            }
             // In and out of the hand, and the Primary action pressed and
             // let go while it's in the hand.
             ClassName::Tool => &["Equipped", "Unequipped", "Activated", "Deactivated"],
