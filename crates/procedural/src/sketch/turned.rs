@@ -88,7 +88,7 @@ pub fn revolve_model(world: &World, revolve: InstanceId) -> Result<Model, String
             .extend(part.indices.into_iter().map(|i| i + base));
         body.pieces.extend(part.pieces);
     }
-    body_model(instance, body)
+    body_model(instance, body.patterned(&super::places_of(instance)))
 }
 
 /// The solid a Loft makes, in the world's frame, or why it can't.
@@ -111,6 +111,8 @@ pub fn loft_model(world: &World, loft: InstanceId) -> Result<Model, String> {
     let from = section(sketch).ok_or("it has no closed shape to loft")?;
     let target = section(to).ok_or("its other sketch has no closed shape")?;
     let body = profile::loft(&[from, target], number(instance, "TileSize", 8.0))?;
+    let (origin, turn) = super::frame(world, sketch);
+    let body = body.patterned_in(&super::places_of(instance), origin.as_dvec3(), turn.as_dquat());
     body_model(instance, body)
 }
 
