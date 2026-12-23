@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Variant sets: switch design options"
 details = "The Layers panel has a Variants section. Make a variant set, add options to it, and press Record on one: whatever you change in the scene until Stop becomes that option. Switching between options, or back to None, puts everything back exactly, and each option can also show or hide data layers. Scripts switch them with VariantSet:Activate(\"Option B\") and every player sees the change."
 features = ["editor.building-tools"]
-prs = []
+prs = [1183]
