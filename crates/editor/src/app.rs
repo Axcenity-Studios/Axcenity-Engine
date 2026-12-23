@@ -92,6 +92,7 @@ mod project_upgrade;
 mod save_template;
 mod scatter_pane;
 mod search;
+mod sections;
 mod sequencer;
 mod session;
 pub(crate) mod settings;
@@ -99,6 +100,7 @@ mod status_bar;
 mod studios;
 mod update_scripts;
 
+mod bake_breakable;
 mod bake_meshes;
 mod breakable;
 mod buildings;
@@ -139,6 +141,8 @@ pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_lin
 mod ui_graphs;
 mod ui_links;
 mod ui_selection;
+mod undo_budget;
+mod undo_target;
 mod update_install;
 mod updates;
 mod version_history;
@@ -515,6 +519,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
+    /// How the Scene view is cut open (Model > Measure > Section), if it
+    /// is. Not saved: a project always opens whole.
+    section: Option<crate::viewport::section::SectionCut>,
     /// A model file waiting for its objects to be chosen.
     importing: Option<ImportDialog>,
     /// Model files imported together, waiting for the dialog to be free.
@@ -620,6 +627,17 @@ pub struct EditorApp {
     /// The block script whose tab is under the mouse, set as it's drawn:
     /// Ctrl+Z and Ctrl+Y are its then, and the world's keys aren't taken.
     block_tab_pointer: Option<String>,
+    /// The floating window with the keyboard, and its tab in use as of its
+    /// last frame; `None` while the main window has it (`undo_target.rs`).
+    window_focus: Option<(u64, Option<Pane>)>,
+    /// Which tab each world step was made from, by step number, and the
+    /// newest step number noted (`undo_target.rs`).
+    world_step_origins: HashMap<u64, undo_target::WorldStepOrigin>,
+    world_steps_seen: u64,
+    /// Settings > Saving > Undo memory, in megabytes (`undo_budget.rs`),
+    /// and whether the Console has said steps were let go.
+    undo_memory_mb: u32,
+    undo_budget_said: bool,
     /// The frame (`theme::frame_number`) a Scene View was last drawn in:
     /// the ribbon's scene tools and their keys work only while one shows.
     scene_drawn_pass: Option<u64>,
@@ -670,6 +688,8 @@ pub struct EditorApp {
     /// built-in, then the project's, read for the project folder named.
     world_presets: terrain::WorldPresets,
     light_cones: bool,
+    /// Viewport > Game UI: draw the game's Screens while editing too.
+    game_ui: bool,
     /// Whether the viewport shows the view cube (Playtest > View, View > View
     /// Cube). On unless turned off; saved between runs.
     view_cube: bool,
@@ -748,6 +768,8 @@ struct RibbonClicks {
     new_sketch: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
+    /// Shape ▸ Measure ▸ Section.
+    section: bool,
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
@@ -1025,6 +1047,7 @@ const STEAM_SDK_KEY: &str = "steamworks sdk";
 const LAYOUT_KEY: &str = "panel layout";
 const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
+const GAME_UI_KEY: &str = "game ui while editing";
 const VIEW_CUBE_KEY: &str = "view cube";
 const WIND_DIAL_KEY: &str = "wind dial";
 const PLAY_WINDOW_KEY: &str = "play window";
@@ -1313,6 +1336,7 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             clearances: None,
+            section: None,
             importing: None,
             import_queue: VecDeque::new(),
             converted: HashMap::new(),
@@ -1361,6 +1385,11 @@ impl EditorApp {
             characters_folder: None,
             edit_characters: Default::default(),
             block_tab_pointer: None,
+            window_focus: None,
+            world_step_origins: HashMap::new(),
+            world_steps_seen: 0,
+            undo_memory_mb: undo_budget::DEFAULT_UNDO_MB,
+            undo_budget_said: false,
             scene_drawn_pass: None,
             ui_designer: UiDesigner::default(),
             terrain: TerrainStudio::default(),
@@ -1382,6 +1411,7 @@ impl EditorApp {
             template_draft: None,
             world_presets: Default::default(),
             light_cones: false,
+            game_ui: false,
             view_cube: true,
             wind_dial: true,
             viewport_bar: true,
@@ -1488,6 +1518,12 @@ impl EditorApp {
                 self.start.set_nav(start::StartNav::from_text(&text));
             }
             self.light_cones = storage.get_string(LIGHT_CONES_KEY).as_deref() == Some("on");
+            if let Some(mb) = storage
+                .get_string(undo_budget::UNDO_MEMORY_KEY)
+                .and_then(|text| text.trim().parse::<u32>().ok())
+            {
+                self.undo_memory_mb = mb.clamp(64, 65536);
+            }
             if let Some(text) = storage.get_string(autorecover::AUTORECOVER_KEY) {
                 self.autorecover.read(&text);
             }
@@ -1499,6 +1535,7 @@ impl EditorApp {
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
+            self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
                 self.play_window = PlayWindow::from_text(&text);
             }
@@ -1686,7 +1723,13 @@ impl eframe::App for EditorApp {
         storage.set_string(start::StartNav::KEY, self.start.nav().to_text());
         let cones = if self.light_cones { "on" } else { "off" };
         storage.set_string(LIGHT_CONES_KEY, cones.to_owned());
+        let game_ui = if self.game_ui { "on" } else { "off" };
+        storage.set_string(GAME_UI_KEY, game_ui.to_owned());
         storage.set_string(autorecover::AUTORECOVER_KEY, self.autorecover.to_text());
+        storage.set_string(
+            undo_budget::UNDO_MEMORY_KEY,
+            self.undo_memory_mb.to_string(),
+        );
         storage.set_string(BLENDER_KEY, self.blender_path.clone());
         storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
@@ -2219,6 +2262,12 @@ impl EditorApp {
         self.physics_drop_frame(ctx);
         self.palette_frame(ctx);
         self.css_shortcut(ctx);
+        // The main window has the keyboard, so its tab in use is undo's.
+        if ctx.input(|input| input.viewport().focused != Some(false)) {
+            self.window_focus = None;
+        }
+        self.note_world_steps();
+        self.keep_undo_in_budget();
         if !studio {
             self.shortcuts(ctx);
         }
@@ -2609,6 +2658,7 @@ impl EditorApp {
             self.floor_plan_panel(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
+            self.section_panel(ctx, rect);
         }
 
         // A drag or a typed value is one undo step: it ends when the mouse
@@ -2774,6 +2824,8 @@ mod fracture_tests;
 #[cfg(test)]
 mod game_tests_tests;
 #[cfg(test)]
+mod game_ui_tests;
+#[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
 mod graphics_benchmark_tests;
@@ -2877,6 +2929,8 @@ mod level_tests;
 #[cfg(test)]
 mod make_drivable_tests;
 #[cfg(test)]
+mod mechanism_tests;
+#[cfg(test)]
 mod model_studio_tests;
 #[cfg(test)]
 mod properties_show_tests;
@@ -2928,6 +2982,10 @@ mod ui_selection_tests;
 mod ui_styles_tests;
 #[cfg(test)]
 mod ui_text_style_tests;
+#[cfg(test)]
+mod undo_budget_tests;
+#[cfg(test)]
+mod undo_target_tests;
 #[cfg(test)]
 mod undo_tests;
 #[cfg(test)]

@@ -127,6 +127,7 @@ fn editor_tour_snapshots() {
     for tab in [
         crate::ribbon_tabs::BuiltInTab::Model,
         crate::ribbon_tabs::BuiltInTab::World,
+        crate::ribbon_tabs::BuiltInTab::Animate,
         crate::ribbon_tabs::BuiltInTab::Ui,
         crate::ribbon_tabs::BuiltInTab::Script,
         crate::ribbon_tabs::BuiltInTab::Test,

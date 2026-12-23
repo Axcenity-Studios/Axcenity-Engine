@@ -81,16 +81,17 @@ struct Place {
 impl Place {
     fn of(world: &World) -> Self {
         let lighting = world.get(world.lighting());
-        let number = |name, default| {
-            lighting
-                .and_then(|l| l.property(name))
-                .and_then(Value::as_number)
-                .filter(|n| n.is_finite())
-                .unwrap_or(default)
-        };
-        let sun = sun_direction(
-            number("ClockTime", axcenity_core::DEFAULT_CLOCK_TIME),
-            number("GeographicLatitude", axcenity_core::DEFAULT_LATITUDE),
+        let sun = lighting.map_or_else(
+            || {
+                sun_direction(
+                    axcenity_core::DEFAULT_CLOCK_TIME,
+                    axcenity_core::DEFAULT_LATITUDE,
+                )
+            },
+            |lighting| {
+                let [x, y, z] = axcenity_core::sun::lighting_sun(lighting);
+                axcenity_render::glam::Vec3::new(x as f32, y as f32, z as f32)
+            },
         );
         let horizon = match lighting.and_then(|l| l.property("SkyHorizonColor")) {
             Some(Value::Color3(color)) => *color,

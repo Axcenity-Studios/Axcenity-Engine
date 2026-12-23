@@ -250,6 +250,8 @@ fn main() -> Result<()> {
         env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
     )
     .init();
+    // Bots draw nothing, so their models load without images.
+    axcenity_assets::leave_out_model_images();
     let arguments = Arguments::parse(std::env::args_os().skip(1))?;
     let Some(game) = arguments.game.clone() else {
         bail!("no game to join\n\n{USAGE}");

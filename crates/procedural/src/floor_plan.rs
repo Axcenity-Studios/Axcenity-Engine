@@ -33,14 +33,21 @@ use crate::v3;
 mod finish;
 mod openings;
 mod railings;
+mod ramps;
+mod roof_creases;
+mod roof_edges;
 mod roofs;
 mod stairs;
+mod sweeps;
 mod trims;
 pub use finish::{PaintedFace, finish_blocks, room_paint};
-pub use openings::{PRESETS, Preset, aperture, inside_side, opening_blocks};
+pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
-pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
-pub use stairs::{Flight, HEADROOM, Stair, StairShape, stair_blocks, well};
+pub use ramps::{Ramp, Stretch, ramp_blocks};
+pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes};
+pub use stairs::{
+    Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
+};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
@@ -88,6 +95,104 @@ impl DoorOperation {
             Some(Value::EnumItem(item)) if item.item == "Sliding" => DoorOperation::Sliding,
             Some(Value::EnumItem(item)) if item.item == "RollUp" => DoorOperation::RollUp,
             _ => DoorOperation::Hinged,
+        }
+    }
+}
+
+/// How a window opens (`PlanWindowType`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowType {
+    /// Glass in the frame, not opening.
+    #[default]
+    Fixed,
+    /// One or two sashes (`Leaves`) hinged at their sides, swinging out.
+    Casement,
+    /// One sash hinged at its top, its bottom swinging out.
+    Awning,
+    /// Two sashes, one over the other, sliding up and down past each
+    /// other.
+    DoubleHung,
+    /// Two sashes side by side, sliding past each other.
+    Sliding,
+}
+
+impl WindowType {
+    pub const ALL: [WindowType; 5] = [
+        WindowType::Fixed,
+        WindowType::Casement,
+        WindowType::Awning,
+        WindowType::DoubleHung,
+        WindowType::Sliding,
+    ];
+
+    /// Its name, as `PlanWindowType` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            WindowType::Fixed => "Fixed",
+            WindowType::Casement => "Casement",
+            WindowType::Awning => "Awning",
+            WindowType::DoubleHung => "DoubleHung",
+            WindowType::Sliding => "Sliding",
+        }
+    }
+
+    /// Its sashes swing open on hinges.
+    pub fn swings(self) -> bool {
+        matches!(self, WindowType::Casement | WindowType::Awning)
+    }
+
+    fn of(value: Option<&Value>) -> WindowType {
+        match value {
+            Some(Value::EnumItem(item)) => WindowType::ALL
+                .into_iter()
+                .find(|kind| kind.name() == item.item)
+                .unwrap_or_default(),
+            _ => WindowType::default(),
+        }
+    }
+}
+
+/// The glass in a window or a glazed door (`PlanGlass`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GlassKind {
+    #[default]
+    Clear,
+    /// Dark, letting less light through.
+    Tinted,
+    /// Milky: light comes through, the view doesn't.
+    Frosted,
+}
+
+impl GlassKind {
+    pub const ALL: [GlassKind; 3] = [GlassKind::Clear, GlassKind::Tinted, GlassKind::Frosted];
+
+    /// Its name, as `PlanGlass` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            GlassKind::Clear => "Clear",
+            GlassKind::Tinted => "Tinted",
+            GlassKind::Frosted => "Frosted",
+        }
+    }
+
+    /// Its material, colour and transparency. Glass is drawn at most
+    /// 0.3 opaque however low its Transparency, so frosted glass is a
+    /// milky plastic.
+    pub fn look(self) -> (Material, Color3, f32) {
+        match self {
+            GlassKind::Clear => (Material::Glass, Color3::new(0.62, 0.76, 0.86), 0.6),
+            GlassKind::Tinted => (Material::Glass, Color3::new(0.12, 0.15, 0.17), 0.0),
+            GlassKind::Frosted => (Material::SmoothPlastic, Color3::new(0.9, 0.92, 0.94), 0.35),
+        }
+    }
+
+    fn of(value: Option<&Value>) -> GlassKind {
+        match value {
+            Some(Value::EnumItem(item)) => GlassKind::ALL
+                .into_iter()
+                .find(|kind| kind.name() == item.item)
+                .unwrap_or_default(),
+            _ => GlassKind::default(),
         }
     }
 }
@@ -158,6 +263,9 @@ pub struct Wall {
     pub end: Vec2,
     pub height: f32,
     pub thickness: f32,
+    /// Units its top at `end` is above its top at `start` (`height`): a
+    /// sloping top.
+    pub rise: f32,
 }
 
 impl Wall {
@@ -168,6 +276,15 @@ impl Wall {
     /// One unit along it, from `start` to `end`.
     pub fn direction(&self) -> Vec2 {
         (self.end - self.start).normalize_or_zero()
+    }
+
+    /// How high its top is `along` it from `start`.
+    pub fn top_at(&self, along: f32) -> f32 {
+        let length = self.length();
+        if length < 1e-4 {
+            return self.height;
+        }
+        (self.height + self.rise * (along / length).clamp(0.0, 1.0)).max(0.1)
     }
 }
 
@@ -202,6 +319,12 @@ pub struct Opening {
     pub leaf_color: Color3,
     /// A model file stretched over it instead of its frame.
     pub model: Option<String>,
+    /// How a window opens.
+    pub window: WindowType,
+    /// Its glass.
+    pub glass: GlassKind,
+    /// A window's stool (its inside sill) and the apron under it.
+    pub stool: bool,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -212,6 +335,9 @@ pub struct Hole {
     pub to: f32,
     pub sill: f32,
     pub top: f32,
+    /// How far its trim (a door's casing) reaches past each side of it
+    /// on the walls' faces: where a baseboard stops.
+    pub trim: f32,
 }
 
 /// One room, on the plan.
@@ -246,10 +372,16 @@ pub struct Plan {
     pub stairs: Vec<Stair>,
     pub roofs: Vec<Roof>,
     pub railings: Vec<Railing>,
+    pub ramps: Vec<Ramp>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
     pub wells_below: Vec<Vec<Vec2>>,
+    /// The railings round those stairwells (see [`guards`]), on this plan.
+    pub guards_below: Vec<Guard>,
+    /// How high the ground under the whole house is, on this plan: 0, or
+    /// below it for a level above (where downspouts reach down to).
+    pub ground: f32,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -346,6 +478,7 @@ impl Plan {
         let mut stairs = Vec::new();
         let mut roofs = Vec::new();
         let mut railings = Vec::new();
+        let mut ramps = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -366,6 +499,7 @@ impl Plan {
                         end,
                         height: own("Height", wall_height, 1000.0),
                         thickness: own("Thickness", wall_thickness, 50.0),
+                        rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     });
                 }
                 ClassName::PlanOpening => openings.push(Opening {
@@ -402,6 +536,9 @@ impl Plan {
                     interactive: flag(item, "Interactive", true),
                     flip: flag(item, "Flip", false),
                     leaf_color: color(item, "LeafColor", Color3::new(0.45, 0.33, 0.22)),
+                    window: WindowType::of(item.property("WindowType")),
+                    glass: GlassKind::of(item.property("Glass")),
+                    stool: flag(item, "Stool", true),
                     model: match item.property("Model") {
                         Some(Value::String(model)) if !model.trim().is_empty() => {
                             Some(model.trim().to_owned())
@@ -437,12 +574,34 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.32, 0.3, 0.32)),
                     base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
+                    fascia: !matches!(item.property("Fascia"), Some(Value::Bool(false))),
+                    gutters: !matches!(item.property("Gutters"), Some(Value::Bool(false))),
+                    under_eaves: UnderEaves::of(item.property("Eaves")),
+                    ridge_caps: flag(item, "RidgeCaps", true),
+                    flashing: flag(item, "ValleyFlashing", true),
+                }),
+                ClassName::PlanRamp => ramps.push(Ramp {
+                    id: child,
+                    start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
+                    end: vector2(item, "End").unwrap_or(Vec2::new(0.0, 30.0)),
+                    width: number(item, "Width", 4.0).clamp(0.5, 100.0),
+                    base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
+                    rise: number(item, "Rise", 2.0).clamp(0.0, 1000.0),
+                    slope: number(item, "Slope", 12.0).clamp(1.0, 100.0),
+                    most_rise: number(item, "MostRise", 2.2).clamp(0.1, 1000.0),
+                    landing: number(item, "LandingLength", 4.4).clamp(0.5, 100.0),
+                    railing: railings::Sides::of(item.property("Railing")),
+                    railing_height: number(item, "RailingHeight", 2.6).clamp(0.5, 20.0),
+                    material: material(item, "Material", Material::Concrete),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.62, 0.62, 0.6)),
                 }),
                 ClassName::PlanRailing => railings.push(Railing {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
                     end: vector2(item, "End").unwrap_or(Vec2::new(10.0, 0.0)),
                     base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
+                    rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     height: number(item, "Height", 3.0).clamp(0.5, 20.0),
                     spacing: number(item, "Spacing", 0.5).clamp(0.1, 20.0),
                     material: material(item, "Material", Material::Wood),
@@ -459,14 +618,29 @@ impl Plan {
                         Some(Value::EnumItem(turn)) if turn.item == "Right"
                     ),
                     width: number(item, "Width", 4.0).clamp(0.5, 100.0),
+                    base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
+                    // To the floor above from its foot, unless it has its
+                    // own.
                     rise: match number(item, "Rise", 0.0) {
                         rise if rise > 0.0 => rise.min(1000.0),
-                        _ => wall_height + settings.floor_thickness,
+                        _ => (wall_height + settings.floor_thickness
+                            - number(item, "Base", 0.0).clamp(-1000.0, 1000.0))
+                        .max(0.5),
                     },
                     own_rise: number(item, "Rise", 0.0) > 0.0,
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
                     solid: !matches!(item.property("Solid"), Some(Value::Bool(false))),
+                    nosing: number(item, "Nosing", 0.1).clamp(0.0, 0.5),
+                    open_risers: !matches!(item.property("OpenRisers"), Some(Value::Bool(false))),
+                    landing_depth: number(item, "LandingDepth", 0.0).clamp(0.0, 100.0),
+                    well_railing: !matches!(item.property("WellRailing"), Some(Value::Bool(false))),
+                    wall_handrail: !matches!(
+                        item.property("WallHandrail"),
+                        Some(Value::Bool(false))
+                    ),
+                    walls: Vec::new(),
+                    smooth: !matches!(item.property("SmoothCollision"), Some(Value::Bool(false))),
                     step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
@@ -477,6 +651,12 @@ impl Plan {
             }
         }
         stairs::join_flights(&mut stairs, wall_height + settings.floor_thickness);
+        for stair in &mut stairs {
+            stair.walls = walls
+                .iter()
+                .map(|w| (w.start, w.end, w.thickness))
+                .collect();
+        }
         let mut plan = Plan {
             settings,
             walls,
@@ -485,7 +665,10 @@ impl Plan {
             stairs,
             roofs,
             railings,
+            ramps,
             wells_below: Vec::new(),
+            guards_below: Vec::new(),
+            ground: 0.0,
         };
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
@@ -501,6 +684,17 @@ impl Plan {
                     well.into_iter()
                         .map(|p| plan.to_plan(below.to_world(p, 0.0)))
                         .collect()
+                })
+                .collect();
+            plan.ground = below.to_world(Vec2::ZERO, below.ground).y - plan.settings.origin.y;
+            let onto = |p: Vec2| plan.to_plan(below.to_world(p, 0.0));
+            plan.guards_below = guards(&below.stairs)
+                .into_iter()
+                .map(|guard| Guard {
+                    a: onto(guard.a),
+                    b: onto(guard.b),
+                    out: (onto(guard.a + guard.out) - onto(guard.a)).normalize_or_zero(),
+                    ..guard
                 })
                 .collect();
         }
@@ -520,16 +714,58 @@ impl Plan {
         if length < SHORTEST {
             return None;
         }
-        let width = opening.width.min(length);
-        let middle = opening.offset.clamp(width / 2.0, length - width / 2.0);
-        let sill = opening.sill.min(wall.height - 0.1).max(0.0);
-        let top = (sill + opening.height).min(wall.height);
+        // Clear of the walls meeting it at its ends, unless that leaves
+        // no room at all.
+        let (mut a, mut b) = (
+            self.corner_clear(wall, wall.start),
+            self.corner_clear(wall, wall.end),
+        );
+        if length - a - b < SHORTEST {
+            (a, b) = (0.0, 0.0);
+        }
+        let width = opening.width.min(length - a - b);
+        let middle = opening
+            .offset
+            .clamp(a + width / 2.0, length - b - width / 2.0);
+        let (from, to) = (middle - width / 2.0, middle + width / 2.0);
+        // Under the wall's top all the way across, where it slopes.
+        let lowest = wall.top_at(from).min(wall.top_at(to));
+        let sill = opening.sill.min(lowest - 0.1).max(0.0);
+        let top = (sill + opening.height).min(lowest);
+        let trim = if opening.kind == OpeningKind::Door && opening.model.is_none() {
+            openings::CASING_REACH
+        } else {
+            0.0
+        };
         (top - sill > 0.05).then_some(Hole {
-            from: middle - width / 2.0,
-            to: middle + width / 2.0,
+            from,
+            to,
             sill,
             top,
+            trim,
         })
+    }
+
+    /// Units from `wall`'s end at `point` that its openings keep clear:
+    /// past the face of the walls that meet it there, with room for a
+    /// door's casing. 0 where no wall meets it, or one carries straight on.
+    fn corner_clear(&self, wall: &Wall, point: Vec2) -> f32 {
+        let d = wall.direction();
+        let face = self
+            .walls
+            .iter()
+            .filter(|other| !std::ptr::eq(*other, wall))
+            .filter(|other| other.start.distance(point) < JOIN || other.end.distance(point) < JOIN)
+            .filter_map(|other| {
+                let sin = d.perp_dot(other.direction()).abs();
+                (sin > 0.3).then(|| other.thickness / 2.0 / sin)
+            })
+            .fold(0.0, f32::max);
+        if face > 0.0 {
+            face + openings::CASING_REACH
+        } else {
+            0.0
+        }
     }
 
     /// The holes cut into the wall at `index`, in order along it, kept
@@ -1159,6 +1395,36 @@ fn wall_box(
     })
 }
 
+/// The wedge on top of a sloping wall over `span`, from `low` to `high`,
+/// high at the span's end if `up` (else at its start).
+fn wall_slope(
+    plan: &Plan,
+    index: usize,
+    span: (f32, f32),
+    (low, high): (f32, f32),
+    up: bool,
+    look: &Look,
+) -> Option<Block> {
+    let (from, to) = span;
+    if to - from < 0.01 || high - low < 0.01 {
+        return None;
+    }
+    let wall = &plan.walls[index];
+    let d = wall.direction();
+    let (center, _) = plan.on_wall(index, (from + to) / 2.0, (low + high) / 2.0);
+    // A wedge is tall at its +Z end: along the wall towards the high end,
+    // with X across so the axes stay right-handed.
+    let along = Vec3::new(d.x, 0.0, d.y) * if up { 1.0 } else { -1.0 };
+    let across = Vec3::Y.cross(along);
+    Some(Block {
+        name: "Wall",
+        center,
+        rotation: Quat::from_mat3(&glam::Mat3::from_cols(across, Vec3::Y, along)),
+        size: Vec3::new(wall.thickness, high - low, to - from),
+        look: as_wedge(look),
+    })
+}
+
 /// A prism over the flat triangle `corners` (on the plan), from `bottom`
 /// to `top`.
 fn prism(
@@ -1189,7 +1455,6 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let wall = &plan.walls[index];
     let look = plan.wall_look();
     let holes = plan.holes(index);
-    let height = wall.height;
     // Walls run down through the floor, so the walls of a level above
     // meet these under its floor.
     let base = -plan.settings.floor_thickness;
@@ -1198,6 +1463,14 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let half = wall.thickness / 2.0;
     // A point `along` the wall on face `a` (+1) or `b` (-1).
     let face = |along: f32, side: f32| wall.start + d * along + n * half * side;
+    // The wall from `bottom` up to its top over `span`: a box, and a
+    // wedge on it where the top slopes.
+    let column = |out: &mut Vec<Block>, span: (f32, f32), bottom: f32| {
+        let (a, b) = (wall.top_at(span.0), wall.top_at(span.1));
+        let low = a.min(b);
+        out.extend(wall_box(plan, index, span, (bottom, low), &look));
+        out.extend(wall_slope(plan, index, span, (low, a.max(b)), a < b, &look));
+    };
     let mut out = Vec::new();
     for segment in layout.segments.iter().filter(|s| s.wall == index) {
         let mut core_from = segment.start_a.max(segment.start_b);
@@ -1249,8 +1522,9 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 face(segment.end_b, -1.0),
                 face(segment.start_b, -1.0),
             ];
+            let top = wall.top_at(segment.start_a.min(segment.end_a));
             for triangle in triangulate(&quad) {
-                out.extend(prism("Wall", triangle, (base, height), &look));
+                out.extend(prism("Wall", triangle, (base, top), &look));
             }
             continue;
         }
@@ -1270,7 +1544,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             out.extend(prism(
                 "Wall",
                 [face(a, 1.0), face(b, -1.0), short],
-                (base, height),
+                (base, wall.top_at(core)),
                 &look,
             ));
         }
@@ -1281,18 +1555,12 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             if to <= from {
                 continue;
             }
-            out.extend(wall_box(plan, index, (cursor, from), (base, height), &look));
+            column(&mut out, (cursor, from), base);
             out.extend(wall_box(plan, index, (from, to), (base, hole.sill), &look));
-            out.extend(wall_box(plan, index, (from, to), (hole.top, height), &look));
+            column(&mut out, (from, to), hole.top);
             cursor = to;
         }
-        out.extend(wall_box(
-            plan,
-            index,
-            (cursor, core_to),
-            (base, height),
-            &look,
-        ));
+        column(&mut out, (cursor, core_to), base);
     }
     for hub in layout.hubs.iter().filter(|hub| hub.wall == index) {
         for triangle in triangulate(&hub.corners) {
@@ -1303,11 +1571,58 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     out
 }
 
+/// The railings round the stairwells below (`guards`) on the floor
+/// `inner`: the stretches of each with this floor beside them, so a room
+/// rails what of a stairwell's edge is its own and none goes into a wall.
+fn guard_blocks(out: &mut Vec<Block>, inner: &[Vec2], guards: &[Guard]) {
+    const STEP: f32 = 0.1;
+    const BESIDE: f32 = 0.3;
+    let mut posts: Vec<Vec2> = Vec::new();
+    for guard in guards {
+        // Its posts on the floor at the well's edge, and two railings
+        // that meet at a corner of it sharing one there.
+        let half = railings::POST / 2.0;
+        let u = (guard.b - guard.a).normalize_or_zero();
+        let (a, b) = (
+            guard.a + (guard.out - u) * half,
+            guard.b + (guard.out + u) * half,
+        );
+        let length = a.distance(b);
+        let n = (length / STEP).ceil().max(1.0) as usize;
+        let at = |k: usize| a.lerp(b, k as f32 / n as f32);
+        let on_floor = |k: usize| inside(inner, at(k) + guard.out * BESIDE);
+        let look = part(guard.material, guard.color, 0.0).with_variant(guard.variant.as_deref());
+        let mut rails = railings::Rails::new(out, &look, guard.height);
+        let mut k = 0;
+        while k <= n {
+            if !on_floor(k) {
+                k += 1;
+                continue;
+            }
+            let first = k;
+            while k < n && on_floor(k + 1) {
+                k += 1;
+            }
+            let (a, b) = (at(first), at(k));
+            if a.distance(b) >= 0.5 {
+                for at in [a, b] {
+                    if !posts.iter().any(|p| p.distance(at) < railings::POST) {
+                        posts.push(at);
+                        rails.post(at, 0.0);
+                    }
+                }
+                rails.level(a, b, 0.0);
+            }
+            k += 1;
+        }
+    }
+}
+
 /// What `room` makes, on the plan: a floor under the plan's ground over
 /// the space the walls close round its point (in to the walls' faces,
 /// leaving stairwells for the level below's stairs), and a ceiling under
 /// the top of its walls if asked (leaving stairwells for this plan's
-/// stairs). Nothing if no walls close round it.
+/// stairs), with railings round those stairwells. Nothing if no walls close round it.
 pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     let Some(outline) = layout.room(plan, room.point) else {
         return Vec::new();
@@ -1317,6 +1632,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     // through the floor and up to the ceiling.
     let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
     let mut out = finish_blocks(plan, &inner, room);
+    guard_blocks(&mut out, &inner, &plan.guards_below);
     if thickness < 0.01 {
         out.truncate(MAX_BLOCKS);
         return out;

@@ -171,6 +171,30 @@ impl EditorApp {
                 self.build_ragdoll(id);
                 return;
             }
+            &Edit::MechanismOpen(open) => {
+                self.place_mechanism(id, open);
+                return;
+            }
+            &Edit::MechanismPivot(place) => {
+                self.set_mechanism_pivot(id, place);
+                return;
+            }
+            &Edit::MechanismOpenness(mechanism, openness) => {
+                self.drag_mechanism(mechanism, openness);
+                return;
+            }
+            &Edit::MechanismLocked(mechanism, locked) => {
+                self.lock_mechanism(mechanism, locked);
+                return;
+            }
+            &Edit::MechanismsAll(open) => {
+                self.place_mechanisms_inside(id, open);
+                return;
+            }
+            &Edit::Select(other) => {
+                self.select_from_viewport(Some(other));
+                return;
+            }
             Edit::RevertOverride(property) => {
                 let property = property.clone();
                 self.prefab_action(PrefabAction::RevertProperty { id, property });
@@ -1333,6 +1357,125 @@ impl EditorApp {
         }
     }
 
+    /// Shows the Mechanism `id` open or closed in the editor, as one undo
+    /// step: its parts move there, and it starts that way in Play.
+    pub(super) fn place_mechanism(&mut self, id: InstanceId, open: bool) {
+        let before = self.world.clone();
+        let openness = if open { 1.0 } else { 0.0 };
+        match axcenity_gameplay::mechanism::place(&mut self.world, id, openness) {
+            Some(()) => {
+                let what = mechanism_label(&self.world, id);
+                let done = if open { "Open" } else { "Close" };
+                self.history
+                    .record_world(&mut self.world, format!("{done} {what}"), before);
+            }
+            None => self
+                .output
+                .warning("Put the Mechanism inside the part or Model that moves, then try again."),
+        }
+    }
+
+    /// Places the Mechanism `id` `openness` open, from the assembly
+    /// inspector's slider. Every frame of one drag merges into one undo
+    /// step: it changes the same fields of the same Instances (the
+    /// Mechanism's Openness and IsOpen, and its parts' CFrames).
+    pub(super) fn drag_mechanism(&mut self, id: InstanceId, openness: f64) {
+        let mut ids = vec![id];
+        ids.extend(axcenity_gameplay::mechanism::moved(&self.world, id));
+        let before: Vec<_> = ids
+            .iter()
+            .map(|&id| crate::history::snapshot(&self.world, id))
+            .collect();
+        if axcenity_gameplay::mechanism::place(&mut self.world, id, openness).is_none() {
+            self.output
+                .warning("Put the Mechanism inside the part or Model that moves, then try again.");
+            return;
+        }
+        let changed = ids
+            .iter()
+            .zip(before)
+            .map(|(&id, before)| crate::history::Changed {
+                id,
+                before,
+                after: crate::history::snapshot(&self.world, id),
+            })
+            .collect();
+        let what = mechanism_label(&self.world, id);
+        self.history.record_many(
+            &mut self.world,
+            Field::Property("Openness"),
+            format!("Move {what}"),
+            changed,
+        );
+    }
+
+    /// Locks or unlocks the Mechanism `id`, as one undo step.
+    pub(super) fn lock_mechanism(&mut self, id: InstanceId, locked: bool) {
+        let before = crate::history::snapshot(&self.world, id);
+        if self
+            .world
+            .set_property(id, "IsLocked", Value::Bool(locked))
+            .is_err()
+        {
+            return;
+        }
+        let after = crate::history::snapshot(&self.world, id);
+        let what = mechanism_label(&self.world, id);
+        let done = if locked { "Lock" } else { "Unlock" };
+        self.history.record(
+            &mut self.world,
+            id,
+            Field::Property("IsLocked"),
+            format!("{done} {what}"),
+            before,
+            after,
+        );
+    }
+
+    /// Opens (or closes) every Mechanism inside `root`, outer ones first,
+    /// as one undo step.
+    pub(super) fn place_mechanisms_inside(&mut self, root: InstanceId, open: bool) {
+        let inside = axcenity_gameplay::mechanism::inside(&self.world, root);
+        let before = self.world.clone();
+        let openness = if open { 1.0 } else { 0.0 };
+        let moved = inside
+            .iter()
+            .filter(|&&id| {
+                axcenity_gameplay::mechanism::place(&mut self.world, id, openness).is_some()
+            })
+            .count();
+        if moved == 0 {
+            return;
+        }
+        let what = self.world.get(root).map_or("", |r| r.name()).to_owned();
+        let done = if open { "Open" } else { "Close" };
+        self.history.record_world(
+            &mut self.world,
+            format!("{done} everything in {what}"),
+            before,
+        );
+    }
+
+    /// Gives the Mechanism `id` a Pivot at `place` on its part, as one undo
+    /// step.
+    pub(super) fn set_mechanism_pivot(&mut self, id: InstanceId, place: &str) {
+        use axcenity_gameplay::mechanism::{PivotPlace, set_pivot};
+        let Some(place) = PivotPlace::named(place) else {
+            return;
+        };
+        let before = self.world.clone();
+        match set_pivot(&mut self.world, id, place) {
+            Some(_) => {
+                let what = mechanism_label(&self.world, id);
+                self.history
+                    .record_world(&mut self.world, format!("Set {what}'s pivot"), before);
+            }
+            None => self
+                .output
+                .warning("Put the Mechanism inside the part or Model that moves, then try again."),
+        }
+    }
+
     /// Cuts the part the Fracture `id` is in into its pieces (Phase 42),
     /// saves them, and sets its `PiecesId` as one undo step, or says why
     /// it can't. The file stays when the step is undone.
@@ -1419,90 +1562,58 @@ impl EditorApp {
         self.history
             .record_many(&mut self.world, key, label, changed);
     }
-    /// Undoes the last step, unless a handle is being dragged or the game
-    /// is playing (undo would change a world that isn't on screen).
+    /// Undoes the last step of the tab in use (`undo_target.rs`): its own
+    /// document's, or the world's. Not mid-drag, and not the world's while
+    /// the game plays (that would change a world that isn't on screen).
     pub(super) fn undo(&mut self) {
-        // Undo or redo while a Physics Drop runs ends the drop instead.
-        if self.physics_drop.active() {
-            self.discard_physics_drop();
-            return;
-        }
-        // Over a block script, Ctrl+Z undoes in its blocks.
-        if self.step_block_script(true) {
-            return;
-        }
-        // Over the Event Graph, Ctrl+Z undoes in the graph.
-        if self.ui_designer.graph_has_pointer() && !self.playing() && self.undo_graph() {
-            return;
-        }
-        // A studio under the pointer undoes its own document (`studios.rs`).
-        if self.step_studio(true).is_some() {
-            return;
-        }
-        if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
-            if self.team_refuses_world_swap(false) {
-                return;
-            }
-            if let Some(restored) = self.history.undo(&mut self.world) {
-                self.apply_history_texts(restored.texts);
-                self.write_package_files(&restored.blobs);
-                self.report_skipped(restored.skipped);
-            }
-            self.forget_selection_outside_tree();
-            // A spline put back makes its road or scatter again at once.
-            self.generate_frame();
-        }
+        self.step_history(true);
     }
-    /// Undoes (`jump` below 0) or redoes that many steps, one at a time as
-    /// Ctrl+Z and Ctrl+Y would, stopping early if one can't be done.
+
+    pub(super) fn redo(&mut self) {
+        self.step_history(false);
+    }
+
+    /// Undoes (`jump` below 0) or redoes that many steps of the tab in
+    /// use, one at a time as Ctrl+Z and Ctrl+Y would, stopping early if one
+    /// can't be done.
     pub(in crate::app) fn jump_in_history(&mut self, jump: isize) {
         for _ in 0..jump.unsigned_abs() {
-            let before = (
-                self.history.undo_labels().len(),
-                self.history.redo_labels().len(),
-            );
-            if jump < 0 {
-                self.undo();
-            } else {
-                self.redo();
-            }
-            let after = (
-                self.history.undo_labels().len(),
-                self.history.redo_labels().len(),
-            );
-            if after == before {
+            if !self.step_history(jump < 0) {
                 break;
             }
         }
     }
 
-    pub(super) fn redo(&mut self) {
+    /// Ctrl+Z (`undo`) or Ctrl+Y. False when nothing changed.
+    fn step_history(&mut self, undo: bool) -> bool {
         // Undo or redo while a Physics Drop runs ends the drop instead.
         if self.physics_drop.active() {
             self.discard_physics_drop();
-            return;
+            return false;
         }
-        if self.step_block_script(false) {
-            return;
+        self.step_undo_target(undo)
+    }
+
+    /// Undoes (`undo`) or redoes one step of the world's history.
+    pub(super) fn step_world(&mut self, undo: bool) -> bool {
+        if self.team_refuses_world_swap(!undo) {
+            return false;
         }
-        if self.ui_designer.graph_has_pointer() && !self.playing() && self.redo_graph() {
-            return;
+        let restored = if undo {
+            self.history.undo(&mut self.world)
+        } else {
+            self.history.redo(&mut self.world)
+        };
+        let stepped = restored.is_some();
+        if let Some(restored) = restored {
+            self.apply_history_texts(restored.texts);
+            self.write_package_files(&restored.blobs);
+            self.report_skipped(restored.skipped);
         }
-        if self.step_studio(false).is_some() {
-            return;
-        }
-        if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
-            if self.team_refuses_world_swap(true) {
-                return;
-            }
-            if let Some(restored) = self.history.redo(&mut self.world) {
-                self.apply_history_texts(restored.texts);
-                self.write_package_files(&restored.blobs);
-                self.report_skipped(restored.skipped);
-            }
-            self.forget_selection_outside_tree();
-            self.generate_frame();
-        }
+        self.forget_selection_outside_tree();
+        // A spline put back makes its road or scatter again at once.
+        self.generate_frame();
+        stepped
     }
 
     /// Writes restored file text from undo/redo (property clips, stylesheets,
@@ -1759,6 +1870,12 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::OpenClip
         | Edit::Animate
         | Edit::BuildRagdoll
+        | Edit::MechanismOpen(_)
+        | Edit::MechanismPivot(_)
+        | Edit::MechanismOpenness(..)
+        | Edit::MechanismLocked(..)
+        | Edit::MechanismsAll(_)
+        | Edit::Select(_)
         | Edit::RevertOverride(_)
         | Edit::ApplyOverride(_)
         | Edit::GenerateFracture
@@ -1778,4 +1895,9 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::Reset(_) => {}
     }
     Ok(())
+}
+
+/// What a Mechanism's undo step names: the part or Model it moves.
+fn mechanism_label(world: &World, id: InstanceId) -> String {
+    axcenity_gameplay::mechanism::label(world, id)
 }

@@ -50,7 +50,7 @@ impl Viewport {
         world: &World,
         ray: axcenity_scene::Ray,
     ) -> Option<axcenity_scene::Hit> {
-        axcenity_scene::pick_hit_where(world, ray, |id| self.unpickable(world, id))
+        super::section::pick_kept(world, ray, self.section, |id| self.unpickable(world, id))
     }
 
     /// The mouse and left button over the terrain `brush` works on.
