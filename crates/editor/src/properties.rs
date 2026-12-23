@@ -910,6 +910,8 @@ fn section_titled(
         "Hole" => icons::CIRCLE_DASHED,
         "Extrude" => icons::ARROW_FAT_LINE_UP,
         "Sweep" => icons::PATH,
+        "Revolve" => icons::ARROWS_CLOCKWISE,
+        "Loft" => icons::STACK,
         "Attributes" => icons::LIST_BULLETS,
         "Tags" => icons::TAG,
         ADVANCED => icons::SLIDERS_HORIZONTAL,

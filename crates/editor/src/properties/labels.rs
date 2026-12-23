@@ -309,6 +309,35 @@ pub const LAYOUTS: &[Layout] = &[
             ("CastShadow", tr_key("Casts a shadow")),
         ],
     },
+    Layout {
+        class: ClassName::Revolve,
+        sections: &[
+            (
+                tr_key("Revolve"),
+                &[("Axis", tr_key("Turns round")), ("Angle", tr_key("Angle"))],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            MATERIAL_FILE,
+            ("TileSize", tr_key("Texture size")),
+            ("CanCollide", tr_key("Can collide")),
+            ("CastShadow", tr_key("Casts a shadow")),
+        ],
+    },
+    Layout {
+        class: ClassName::Loft,
+        sections: &[
+            (tr_key("Loft"), &[("To", tr_key("Grows into"))]),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            MATERIAL_FILE,
+            ("TileSize", tr_key("Texture size")),
+            ("CanCollide", tr_key("Can collide")),
+            ("CastShadow", tr_key("Casts a shadow")),
+        ],
+    },
 ];
 
 /// The layout of `class`'s settings, if it has one of its own.
