@@ -648,6 +648,8 @@ fn play_shot(
                 min_distance: sound.min,
                 max_distance: sound.max,
                 group: sound.group,
+                walls: 0.0,
+                struck: None,
             },
         );
     };

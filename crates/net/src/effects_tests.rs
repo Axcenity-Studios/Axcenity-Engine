@@ -149,6 +149,8 @@ fn every_sound_crosses_the_wire_as_it_was() {
             min_distance: 5.0,
             max_distance: 300.0,
             group: Some(id),
+            walls: 0.0,
+            struck: None,
         },
     ];
     for action in actions {
