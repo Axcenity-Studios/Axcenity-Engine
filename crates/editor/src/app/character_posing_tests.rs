@@ -849,7 +849,7 @@ fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_o
     assert!(
         texts
             .iter()
-            .any(|(t, _)| t.contains("plays it: give it a rule in Logic"))
+            .any(|(t, _)| t.contains("plays it: give it a rule in States"))
             && !texts.iter().any(|(t, _)| t.ends_with("Add as a state")),
         "the warning gives way to where it plays: {texts:?}"
     );
@@ -860,7 +860,7 @@ fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_o
     );
     assert!(
         app.animation.showing_logic(),
-        "and Logic shows the state machine"
+        "and States shows the state machine"
     );
 
     // Opened from Open ▾ while the tab follows the Noodle, the character's
@@ -910,7 +910,7 @@ fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_o
     frame(&mut app, Vec::new());
     assert!(
         app.animation.open_state_clips().contains(&animation.clip),
-        "Logic follows to the character's state machine: {:?}",
+        "States follows to the character's state machine: {:?}",
         app.animation.open_state_clips()
     );
     let _ = fs::remove_dir_all(&folder);

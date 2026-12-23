@@ -80,3 +80,49 @@ fn a_script_paints_a_wall_and_reads_the_paint_back() {
     let shares = mask.shares_at([0.0, 0.0, 0.25], [0.0, 0.0, 1.0]);
     assert!((shares[2] - 0.5).abs() < 0.05, "{shares:?}");
 }
+
+#[test]
+fn a_script_paints_a_floor_plan_wall_along_it() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_name(plan, "House").unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let wall = world.create(ClassName::PlanWall).unwrap();
+    world.set_name(wall, "Wall").unwrap();
+    for (name, x) in [("Start", 0.0), ("End", 12.0)] {
+        world
+            .set_property(
+                wall,
+                name,
+                Value::Vector2(axcenity_core::Vector2::new(x, 0.0)),
+            )
+            .unwrap();
+    }
+    world.set_parent(wall, Some(plan)).unwrap();
+    let paint = world.create(ClassName::SurfacePaint).unwrap();
+    world.set_parent(paint, Some(wall)).unwrap();
+    let layer = world.create(ClassName::PaintLayer).unwrap();
+    world.set_name(layer, "Moss").unwrap();
+    world.set_parent(layer, Some(paint)).unwrap();
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    // The wall runs along +X; its faces are half its thickness off Z = 0.
+    let source = r#"
+        local paint = world.House.Wall.SurfacePaint
+        local face = Vector3.new(9, 3, 0.5)
+        assert(paint:PaintAt(face, 1, paint.Moss), "painted")
+        assert(paint:GetPaintAt(face, paint.Moss) > 0.9, "moss there")
+        assert(paint:GetPaintAt(Vector3.new(2, 3, 0.5), 1) == 0, "none far along it")
+        print("ok")
+    "#;
+    runtime.start_script(&mut world, script, "scripts/test.server.lua", source);
+    let output: Vec<String> = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(output, ["ok"]);
+}
