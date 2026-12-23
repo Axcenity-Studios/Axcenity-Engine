@@ -93,6 +93,16 @@ fn stripes(key: u64) -> Picture {
 /// The wall turned by `turn` about the view's axis, painted with stripes
 /// over its right half, seen straight on.
 fn painted_wall(gpu: (&wgpu::Device, &wgpu::Queue), key: u64, turn: f32) -> Vec<u8> {
+    aged_wall(gpu, key, turn, Vec::new())
+}
+
+/// [`painted_wall`] with its layers aged by `aging` (one per layer).
+fn aged_wall(
+    gpu: (&wgpu::Device, &wgpu::Queue),
+    key: u64,
+    turn: f32,
+    aging: Vec<crate::Aging>,
+) -> Vec<u8> {
     // Its own look: blue at the top of its coordinates, white below.
     let own = Picture(key + 1, (1, 2), vec![30, 60, 230, 255, 235, 235, 235, 255]);
     let layers = Arc::new(crate::TerrainLayers {
@@ -116,6 +126,7 @@ fn painted_wall(gpu: (&wgpu::Device, &wgpu::Queue), key: u64, turn: f32) -> Vec<
         grid_origin: [0.0, 0.0],
         grid_cell: [1.0, 1.0],
         on_mesh: true,
+        aging,
     });
     // Left texel the wall's own look, right texel the stripes.
     let low = Picture(key + 3, (2, 1), vec![255, 0, 0, 0, 0, 255, 0, 0]);
@@ -203,5 +214,62 @@ fn a_painted_walls_own_look_is_read_at_its_own_coordinates_and_its_layer_turns_w
     assert!(
         up >= 1 && along == 0,
         "turned with the wall: {along} across, {up} up"
+    );
+}
+
+#[test]
+fn a_painted_wall_ages_layer_by_layer() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let gpu = (&device, &queue);
+    let new = painted_wall(gpu, 7400, 0.0);
+    // Damp and grime all over the painted layer, none on the own look.
+    let place = crate::Aging {
+        moss: 0.0,
+        damp: 0.0,
+        rust: 0.0,
+        peel: 0.0,
+        grime: 0.0,
+        ground: Some(-10.0),
+        damp_height: 50.0,
+        seed: 0.0,
+        wood_under: false,
+    };
+    let aged = aged_wall(
+        gpu,
+        7500,
+        0.0,
+        vec![
+            place,
+            crate::Aging {
+                damp: 1.0,
+                grime: 1.0,
+                ..place
+            },
+        ],
+    );
+    let brightness = |pixels: &[u8], x: u32| -> u32 {
+        (24..40)
+            .map(|y| {
+                pixel(pixels, x, y)
+                    .iter()
+                    .map(|&c| u32::from(c))
+                    .sum::<u32>()
+            })
+            .sum()
+    };
+    // The painted half is darker; the own look is as it was.
+    assert!(
+        brightness(&aged, 40) * 10 < brightness(&new, 40) * 9,
+        "the aged layer darkens: {} against {}",
+        brightness(&aged, 40),
+        brightness(&new, 40)
+    );
+    let (left_aged, left_new) = (brightness(&aged, 22), brightness(&new, 22));
+    assert!(
+        left_aged.abs_diff(left_new) * 50 < left_new,
+        "the own look doesn't age: {left_aged} against {left_new}"
     );
 }

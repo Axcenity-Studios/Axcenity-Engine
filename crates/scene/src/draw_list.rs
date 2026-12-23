@@ -161,6 +161,8 @@ pub fn build_draw_list_posed(
         weather_boxes: crate::weather::weather_boxes(world),
         // A host's particles add the rings on water (`Particles::draw`).
         water_ripples: Vec::new(),
+        // And what pushes plants aside (`Particles::draw`).
+        plant_touches: Vec::new(),
         season: crate::season::season_of(world),
         wind: crate::particles::global_wind(world),
         camera,
@@ -283,6 +285,8 @@ pub(crate) fn add_instance(
         // Water to its top, whatever its Shape (advanced physics AP1a).
         ClassName::WaterVolume => items.extend(crate::terrain_water::volume_item(instance)),
         class if class.is_joint() => items.extend(crate::constraints::draw_items(world, instance)),
+        // Its points from physics, or its curve at rest (AP6).
+        ClassName::Rope => items.extend(crate::ropes::draw_items(world, id, instance)),
         _ => {
             if let Some(mut item) = part_draw_item(world, instance, assets, glow) {
                 if let Some(extra) = fixture_glow(world, instance) {
@@ -307,12 +311,20 @@ pub(crate) fn add_instance(
         }
     }
     // A part with a SurfacePaint is drawn with its layers over its look.
-    if items.len() > first_item && instance.class().is_base_part() {
-        crate::surface_paint::paint_part(world, assets, id, &mut items[first_item..]);
-    }
+    let painted = if items.len() > first_item && instance.class().is_base_part() {
+        crate::surface_paint::paint_part(world, assets, id, &mut items[first_item..])
+    } else {
+        None
+    };
     // What a Weathering ages gets its moss, rust and grime.
     if items.len() > first_item && aging.any() {
-        aging.apply(world, id, instance, &mut items[first_item..]);
+        aging.apply(
+            world,
+            id,
+            instance,
+            &mut items[first_item..],
+            painted.as_deref(),
+        );
     }
     // A character's parts are marked, so projected decals that ignore
     // characters leave them bare.

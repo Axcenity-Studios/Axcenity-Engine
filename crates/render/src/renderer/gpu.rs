@@ -113,14 +113,15 @@ pub(super) const SCENE_TEMPLATE: &str = concat!(
     include_str!("../hair.wgsl"),
     include_str!("../cloth.wgsl")
 );
-/// The shader for terrain chunks: the sky's colors, the fog and the
-/// shared lighting, then `terrain.wgsl`.
+/// The shader for terrain chunks: the sky's colors, the fog, the
+/// shared lighting and weathering (for painted parts), then `terrain.wgsl`.
 pub(super) const TERRAIN_SHADER: &str = concat!(
     include_str!("../sky.wgsl"),
     include_str!("../fog.wgsl"),
     include_str!("../clouds.wgsl"),
     include_str!("../cloud_fill.wgsl"),
     include_str!("../lighting.wgsl"),
+    include_str!("../aging.wgsl"),
     include_str!("../terrain.wgsl"),
     include_str!("../terrain_blend.wgsl")
 );

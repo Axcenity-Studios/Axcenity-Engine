@@ -19,6 +19,8 @@ struct DepthOfField {
     // aperture's blade count (0: round), w: their turn in radians.
     settings: vec4<f32>,
     // x: how far the per-pixel turn moves this frame (0 without TAA after).
+    // y: a physical lens's blur radius in pixels per |d - s| / d (0: the
+    // in-focus range is used instead).
     noise: vec4<f32>,
 }
 
@@ -76,6 +78,12 @@ fn distance_at(pixel: vec2<i32>) -> f32 {
 // pixels. Nearer than the in-focus range, it grows to the near intensity at
 // the camera; farther, to the far intensity at twice the range's far edge.
 fn blur_at(distance: f32) -> f32 {
+    // A physical lens: the thin lens's circle of confusion, half of it the
+    // radius, no wider than the widest blur.
+    if dof.noise.y > 0.0 {
+        let s = dof.focus.x;
+        return min(dof.noise.y * abs(distance - s) / max(distance, 0.001), dof.settings.x);
+    }
     let near_edge = dof.focus.x - dof.focus.y;
     let far_edge = dof.focus.x + dof.focus.y;
     var amount = 0.0;

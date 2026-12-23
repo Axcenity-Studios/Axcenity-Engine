@@ -50,6 +50,7 @@ pub mod paint;
 mod proportional;
 pub mod rig;
 pub mod sculpt;
+mod stamps;
 mod surface;
 mod tools;
 pub mod uv_editor;
@@ -137,6 +138,10 @@ pub enum StudioAction {
     Save,
     /// Read this project image as the paint brush's image.
     BrushImage(String),
+    /// Read this project image as the brush's stamp: the sculpt brush's
+    /// in Sculpt mode, else the paint brush's
+    /// ([`ModelStudio::use_stamp_image`]).
+    StampImage(String),
     /// Bake the reference onto the active object and write the maps.
     Bake,
     /// Save the open model if it needs it, then open its file in Blender
@@ -1288,7 +1293,7 @@ impl ModelStudio {
                 self.object_list(ui, editable, actions);
                 ui.add_space(8.0);
                 if self.doc.as_ref().is_some_and(|d| d.mode == Mode::Sculpt) {
-                    self.sculpt_panel(ui, editable);
+                    self.sculpt_panel(ui, editable, actions);
                 } else {
                     self.modifier_panel(ui, editable);
                     self.bake_panel(ui, editable, actions);
