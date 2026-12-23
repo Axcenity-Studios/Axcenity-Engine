@@ -1424,6 +1424,7 @@ impl EditorApp {
         self.scene_drawn_pass = Some(theme::frame_number(&ctx));
         self.update_layer_sets();
         self.refresh_nav_mesh(&ctx);
+        self.refresh_clearances(&ctx);
         self.update_sequence_preview();
         // Looking through a Camera, outside the Sequencer's preview (which
         // shows its own camera cut).
@@ -1614,6 +1615,7 @@ impl EditorApp {
                                 .as_ref()
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
+                            clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             spline_editing,
                             floor_plan,
                             sketch,

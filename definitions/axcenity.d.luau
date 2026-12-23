@@ -1974,6 +1974,17 @@ declare extern type EnumSweepJoinsItems with
 	function GetEnumItems(self): { EnumSweepJoins }
 end
 
+--- One choice of `Enum.GearDirection`.
+declare extern type EnumGearDirection extends EnumItem with
+end
+
+--- The choices of `Enum.GearDirection`.
+declare extern type EnumGearDirectionItems with
+	Opposite: EnumGearDirection
+	Same: EnumGearDirection
+	function GetEnumItems(self): { EnumGearDirection }
+end
+
 --- One choice of `Enum.RevolveAxis`.
 declare extern type EnumRevolveAxis extends EnumItem with
 end
@@ -2330,6 +2341,7 @@ declare extern type EnumLibrary with
 	ExtrudeOperation: EnumExtrudeOperationItems
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
+	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
@@ -5160,6 +5172,8 @@ declare extern type Weather extends Instance with
 	OpenSnowShare: number
 	--- The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
 	CanopySnowShare: number
+	--- How long the icicles hanging from the eaves of roofs are, from 0 (none, the default) to 1 (up to about 1.4 units). They hang wherever a roof's edge stands well over the ground beside it near the camera. A Climate grows them while roof snow melts in sunny frost and melts them in a thaw, when they drip.
+	Icicles: number
 	--- How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.
 	Lightning: number
 	--- Seconds a change takes to ease in (10 by default): rain starting and stopping, surfaces wetting and drying, snow settling and melting. 0 changes at once.
@@ -7870,6 +7884,21 @@ declare extern type RodConstraint extends Instance with
 	[string]: any
 end
 
+--- Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated.
+declare extern type GearConstraint extends Instance with
+	--- The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.
+	Joint0: Instance?
+	--- The joint that follows Joint0, moving Ratio times as far. Either can drive the other.
+	Joint1: Instance?
+	--- How far Joint1 moves for each of Joint0's: turns for each turn between two turning joints (the first gear's teeth over the second's), units for each turn between a turning joint and a sliding one (a rack and pinion), or units for each unit between two slides.
+	Ratio: number
+	--- `Enum.GearDirection.Opposite` (like two gears that mesh: one turns left, the other right) or `Same` (like a belt or chain). If it runs the wrong way, swap it.
+	Direction: EnumGearDirection | "Opposite" | "Same"
+	--- Off, the joints move on their own again.
+	Enabled: boolean
+	[string]: any
+end
+
 --- Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. It holds the part up against gravity too, so a zero VectorVelocity holds it still in the air.
 declare extern type LinearVelocity extends Instance with
 	--- The Attachment it pushes or turns, on the part it moves (with everything welded to it).
@@ -8929,6 +8958,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SpringConstraint") -> SpringConstraint)
 		& ((className: "RopeConstraint") -> RopeConstraint)
 		& ((className: "RodConstraint") -> RodConstraint)
+		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)
 		& ((className: "VectorForce") -> VectorForce)
