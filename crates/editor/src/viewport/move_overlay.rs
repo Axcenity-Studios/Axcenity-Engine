@@ -95,7 +95,12 @@ fn paint_ring(painter: &egui::Painter, at: egui::Pos2) {
 }
 
 /// The number, past the part's leading face and kept inside the viewport.
-fn paint_number(painter: &egui::Painter, rect: egui::Rect, anchor: egui::Pos2, text: String) {
+pub(super) fn paint_number(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    anchor: egui::Pos2,
+    text: String,
+) {
     let galley = painter.layout_no_wrap(
         text,
         egui::FontId::proportional(crate::theme::type_scale::BODY),

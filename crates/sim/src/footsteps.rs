@@ -331,6 +331,7 @@ impl Footsteps {
                 group,
                 walls: 0.0,
                 struck: Some(ground.instance),
+                reverb: None,
             });
         }
     }

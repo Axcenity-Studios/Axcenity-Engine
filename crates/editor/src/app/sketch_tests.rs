@@ -428,3 +428,74 @@ fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
     app.generate_frame();
     assert!(children_of(&app, sketch, ClassName::Loft).is_empty());
 }
+
+#[test]
+fn rounding_a_paths_corners_is_one_step_and_a_pattern_widens_the_solid() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    let corner = |x, y| PathPoint::corner(DVec2::new(x, y));
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: Shape::Path(vec![
+            corner(0.0, 0.0),
+            corner(6.0, 0.0),
+            corner(6.0, 4.0),
+            corner(0.0, 4.0),
+        ]),
+    });
+    app.history.seal();
+    let profile = children_of(&app, sketch, ClassName::SketchProfile)[0];
+    app.round_path_corners(profile, 1.0);
+    app.round_path_corners(profile, 1.5);
+    app.history.seal();
+    let radii = |app: &EditorApp| -> Vec<f64> {
+        children_of(app, profile, ClassName::SketchPoint)
+            .into_iter()
+            .map(|p| {
+                app.world
+                    .get(p)
+                    .unwrap()
+                    .property("CornerRadius")
+                    .and_then(Value::as_number)
+                    .unwrap()
+            })
+            .collect()
+    };
+    assert_eq!(radii(&app), vec![1.5; 4]);
+    assert_eq!(app.history.undo_label(), Some("Round the corners of Path"));
+    app.undo();
+    assert_eq!(radii(&app), vec![0.0; 4], "one drag is one step");
+
+    // Three in a row, 10 apart, and a bevel round the top.
+    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    app.generate_frame();
+    let size_of = |app: &EditorApp| {
+        let body = app.world.get(extrude).unwrap().children()[0];
+        app.world
+            .get(body)
+            .unwrap()
+            .property("Size")
+            .and_then(Value::as_vector3)
+            .unwrap()
+    };
+    let one = size_of(&app);
+    let pattern = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "SketchPattern".to_owned(),
+        item: "Row".to_owned(),
+    });
+    app.set_sketch_property(extrude, "Pattern", pattern);
+    app.set_sketch_property(
+        extrude,
+        "PatternSpacing",
+        Value::Vector2(Vector2::new(10.0, 0.0)),
+    );
+    let chamfer = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "ExtrudeEdges".to_owned(),
+        item: "Chamfer".to_owned(),
+    });
+    app.set_sketch_property(extrude, "Edges", chamfer);
+    app.generate_frame();
+    let three = size_of(&app);
+    assert!((three.x - (one.x + 20.0)).abs() < 1e-3, "{one:?} {three:?}");
+    assert!((three.y - one.y).abs() < 1e-3);
+}

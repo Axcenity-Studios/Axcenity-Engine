@@ -126,6 +126,36 @@ pub fn format_length(units: f64, unit: LengthUnit) -> String {
     }
 }
 
+/// `square_units` (an area in square world units) written for `unit`:
+/// square units with Units chosen, square metres with any metric unit,
+/// square inches with Inches and square feet with either feet choice, as
+/// plans give areas. Two decimals, trailing zeros dropped.
+pub fn format_area(square_units: f64, unit: LengthUnit) -> String {
+    let (per, suffix) = match unit {
+        LengthUnit::Units => (1.0, " units²"),
+        LengthUnit::Millimetres | LengthUnit::Centimetres | LengthUnit::Metres => {
+            (UNITS_PER_METRE, " m²")
+        }
+        LengthUnit::Inches => (LengthUnit::Inches.in_units(), " in²"),
+        LengthUnit::Feet | LengthUnit::FeetAndInches => (LengthUnit::Feet.in_units(), " ft²"),
+    };
+    format!("{}{suffix}", trimmed(square_units / (per * per), 2))
+}
+
+/// `cubic_units` (a volume in cubic world units) written for `unit`, in
+/// the same units as [`format_area`]: cubic units, m³, in³ or ft³.
+pub fn format_volume(cubic_units: f64, unit: LengthUnit) -> String {
+    let (per, suffix) = match unit {
+        LengthUnit::Units => (1.0, " units³"),
+        LengthUnit::Millimetres | LengthUnit::Centimetres | LengthUnit::Metres => {
+            (UNITS_PER_METRE, " m³")
+        }
+        LengthUnit::Inches => (LengthUnit::Inches.in_units(), " in³"),
+        LengthUnit::Feet | LengthUnit::FeetAndInches => (LengthUnit::Feet.in_units(), " ft³"),
+    };
+    format!("{}{suffix}", trimmed(cubic_units / (per * per * per), 2))
+}
+
 /// `value` rounded to `decimals`, without trailing zeros or a sign on 0.
 fn trimmed(value: f64, decimals: i32) -> String {
     let scale = 10f64.powi(decimals);
@@ -188,6 +218,29 @@ mod tests {
             LengthUnit::Inches.in_units() / UNITS_PER_METRE,
             0.0254
         ));
+    }
+
+    #[test]
+    fn areas_and_volumes_use_square_and_cubic_units() {
+        let metre = UNITS_PER_METRE;
+        assert_eq!(format_area(12.5, LengthUnit::Units), "12.5 units²");
+        assert_eq!(format_area(metre * metre * 4.0, LengthUnit::Metres), "4 m²");
+        assert_eq!(format_area(metre * metre, LengthUnit::Millimetres), "1 m²");
+        let foot = LengthUnit::Feet.in_units();
+        assert_eq!(
+            format_area(foot * foot * 100.0, LengthUnit::FeetAndInches),
+            "100 ft²"
+        );
+        assert_eq!(format_volume(8.0, LengthUnit::Units), "8 units³");
+        assert_eq!(
+            format_volume(metre.powi(3) * 2.5, LengthUnit::Centimetres),
+            "2.5 m³"
+        );
+        let inch = LengthUnit::Inches.in_units();
+        assert_eq!(
+            format_volume(inch.powi(3) * 3.0, LengthUnit::Inches),
+            "3 in³"
+        );
     }
 
     #[test]

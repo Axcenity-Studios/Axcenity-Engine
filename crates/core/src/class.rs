@@ -3667,6 +3667,9 @@ impl ClassName {
                 // From the point to its handles, in units (Free only).
                 ("InTangent", Value::Vector2(Vector2::new(-2.0, 0.0))),
                 ("OutTangent", Value::Vector2(Vector2::new(2.0, 0.0))),
+                // Rounds the corner at a Linear point by an arc of this
+                // radius, in units (a sketch fillet). 0 keeps it sharp.
+                ("CornerRadius", Value::Number(0.0)),
             ],
             ClassName::Extrude => vec![
                 // How far it rises off the sketch, in units (below it when
@@ -3690,7 +3693,20 @@ impl ClassName {
                 // NewBody makes a solid; Cut makes none and cuts its shape
                 // out of the solids it overlaps (and parts, by Cut Parts).
                 ("Operation", enum_item("ExtrudeOperation", "NewBody")),
-            ],
+                // Sharp edges round its caps, or Fillet (rounded) or
+                // Chamfer (cut off flat) by EdgeSize units, on the caps
+                // EdgesOn says.
+                ("Edges", enum_item("ExtrudeEdges", "Sharp")),
+                ("EdgeSize", Value::Number(0.25)),
+                ("EdgesOn", enum_item("ExtrudeEdgeEnds", "Both")),
+                // Hollows it out to walls this thick, in units (a shell),
+                // with the ends ShellOpen says left open. 0 is solid.
+                ("ShellThickness", Value::Number(0.0)),
+                ("ShellOpen", enum_item("ShellOpen", "Top")),
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::SketchHole => vec![
                 // Where its middle is on the sketch, in units.
                 ("Position", Value::Vector2(Vector2::new(0.0, 0.0))),
@@ -3706,7 +3722,10 @@ impl ClassName {
                 ("HeadDepth", Value::Number(0.5)),
                 // The countersink cone's angle, in degrees.
                 ("CountersinkAngle", Value::Number(90.0)),
-            ],
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::Sweep => vec![
                 // The Spline it follows (its Closed setting makes a ring).
                 ("Path", Value::Instance(None)),
@@ -3723,7 +3742,10 @@ impl ClassName {
                 ("TileSize", Value::Number(8.0)),
                 ("CanCollide", Value::Bool(true)),
                 ("CastShadow", Value::Bool(true)),
-            ],
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::Revolve => vec![
                 // The sketch's axis it turns round: X or Y, through the
                 // sketch's origin.
@@ -3739,7 +3761,10 @@ impl ClassName {
                 ("TileSize", Value::Number(8.0)),
                 ("CanCollide", Value::Bool(true)),
                 ("CastShadow", Value::Bool(true)),
-            ],
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::Loft => vec![
                 // The Sketch whose shape it goes to.
                 ("To", Value::Instance(None)),
@@ -3751,7 +3776,10 @@ impl ClassName {
                 ("TileSize", Value::Number(8.0)),
                 ("CanCollide", Value::Bool(true)),
                 ("CastShadow", Value::Bool(true)),
-            ],
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
                 properties.extend([
@@ -4779,9 +4807,12 @@ fn fracture_damage_mode(item: &str) -> Value {
 
 /// What turns a hinge, or a cylindrical constraint around its axis:
 /// `actuator` is None, Motor (spins at `AngularVelocity` radians a second,
-/// with at most `MotorMaxTorque`) or Servo (turns to `TargetAngle` degrees
-/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`).
-fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
+/// with at most `MotorMaxTorque`), Servo (turns to `TargetAngle` degrees
+/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`)
+/// or Spring (pulls back toward `TargetAngle` with `AngularStiffness`,
+/// slowed by `AngularDamping`). With None, `AngularFriction` is the torque
+/// it takes to turn it at all.
+fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 9] {
     [
         (actuator, actuator_type("None")),
         ("AngularVelocity", Value::Number(0.0)),
@@ -4789,14 +4820,19 @@ fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
         ("TargetAngle", Value::Number(0.0)),
         ("AngularSpeed", Value::Number(2.0)),
         ("ServoMaxTorque", Value::Number(100_000.0)),
+        ("AngularStiffness", Value::Number(200.0)),
+        ("AngularDamping", Value::Number(100.0)),
+        ("AngularFriction", Value::Number(0.0)),
     ]
 }
 
 /// What slides a prismatic or cylindrical constraint along its axis: limits
 /// in units along `Attachment0`'s X axis, and a motor (`Velocity` units a
 /// second, with at most `MotorMaxForce`) or a servo (to `TargetPosition` at
-/// up to `Speed`, with at most `ServoMaxForce`).
-fn slide_actuator() -> [(&'static str, Value); 9] {
+/// up to `Speed`, with at most `ServoMaxForce`), or a spring (pulled back
+/// toward `TargetPosition` with `Stiffness`, slowed by `Damping`). With
+/// None, `Friction` is the force it takes to slide it at all.
+fn slide_actuator() -> [(&'static str, Value); 12] {
     [
         ("LimitsEnabled", Value::Bool(false)),
         ("LowerLimit", Value::Number(-5.0)),
@@ -4807,6 +4843,9 @@ fn slide_actuator() -> [(&'static str, Value); 9] {
         ("TargetPosition", Value::Number(0.0)),
         ("Speed", Value::Number(5.0)),
         ("ServoMaxForce", Value::Number(100_000.0)),
+        ("Stiffness", Value::Number(200.0)),
+        ("Damping", Value::Number(20.0)),
+        ("Friction", Value::Number(0.0)),
     ]
 }
 
@@ -4818,7 +4857,7 @@ fn enum_item(enum_name: &str, item: &str) -> Value {
     })
 }
 
-/// An `ActuatorType` item: None, Motor or Servo.
+/// An `ActuatorType` item: None, Motor, Servo or Spring.
 fn actuator_type(item: &str) -> Value {
     Value::EnumItem(EnumItem {
         enum_name: "ActuatorType".to_owned(),
@@ -4978,6 +5017,23 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
         ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
         ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+    ]
+}
+
+/// The settings a sketch feature or hole sets out copies of itself with
+/// (sketch modeling, stage 4).
+fn pattern_properties() -> Vec<(&'static str, Value)> {
+    vec![
+        // None, or copies in a Row (each PatternSpacing on from the last),
+        // a Grid (PatternCount across the sketch's X by PatternRows along
+        // its Y, PatternSpacing apart) or a Circle (PatternCount round
+        // PatternCenter through PatternAngle degrees).
+        ("Pattern", enum_item("SketchPattern", "None")),
+        ("PatternCount", Value::Number(3.0)),
+        ("PatternRows", Value::Number(2.0)),
+        ("PatternSpacing", Value::Vector2(Vector2::new(4.0, 4.0))),
+        ("PatternCenter", Value::Vector2(Vector2::new(0.0, 0.0))),
+        ("PatternAngle", Value::Number(360.0)),
     ]
 }
 

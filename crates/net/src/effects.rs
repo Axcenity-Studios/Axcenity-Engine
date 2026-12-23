@@ -119,6 +119,7 @@ impl WireSound {
                 // Each device finds the walls between it and the sound.
                 walls: 0.0,
                 struck: None,
+                reverb: None,
             },
         }
     }

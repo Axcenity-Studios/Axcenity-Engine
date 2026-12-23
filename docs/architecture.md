@@ -19,6 +19,7 @@ Map only. Open the one file that matches the change.
 - Selection and Properties: [editor/selection.md](editor/selection.md)
 - Move, scale, rotate, undo: [editor/transforms.md](editor/transforms.md)
 - Units (1 unit = 0.35 m), lengths shown in metres or feet, lengths typed with a unit, importing at real size: [editor/units.md](editor/units.md)
+- The Measure tool (distances, areas, slopes, volume and surface area): [editor/measure.md](editor/measure.md)
 - Explorer tree: [editor/tree.md](editor/tree.md)
 - Data layers and the Layers panel (R16.2): [editor/layers.md](editor/layers.md)
 - Code tabs and file watching: [editor/scripts.md](editor/scripts.md)

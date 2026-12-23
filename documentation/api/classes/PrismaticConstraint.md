@@ -8,7 +8,7 @@ description: "Lets Attachment1's part slide along Attachment0's X axis only, lik
 Instance.new("PrismaticConstraint")
 ```
 
-Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition. `CurrentPosition` (read-only) is how far along it is, in units.
+Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition, Spring pulls it back toward TargetPosition; with no actuator, Friction keeps it where it's left. `CurrentPosition` (read-only) is how far along it is, in units. Visible draws a piston: a rod in a barrel as long as its travel.
 
 It also has every member of [Instance](Instance.md).
 
@@ -97,10 +97,10 @@ While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in
 #### ActuatorType
 
 ```luau
-PrismaticConstraint.ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+PrismaticConstraint.ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 ```
 
-What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).
+What slides it: `Enum.ActuatorType.None` (free, with Friction), `Motor` (slides at Velocity), `Servo` (slides to TargetPosition and holds it) or `Spring` (pulled back toward TargetPosition with Stiffness and Damping, like a sprung plunger).
 
 #### Velocity
 
@@ -124,7 +124,7 @@ With a Motor ActuatorType, the most force it slides with. `math.huge` has no lim
 PrismaticConstraint.TargetPosition: number
 ```
 
-With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.
+With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units. With a Spring, where it rests.
 
 #### Speed
 
@@ -141,6 +141,30 @@ PrismaticConstraint.ServoMaxForce: number
 ```
 
 With a Servo ActuatorType, the most force it slides and holds with.
+
+#### Stiffness
+
+```luau
+PrismaticConstraint.Stiffness: number
+```
+
+With a Spring ActuatorType, how hard it pulls back toward TargetPosition: force for each unit away. Heavier parts need more.
+
+#### Damping
+
+```luau
+PrismaticConstraint.Damping: number
+```
+
+With a Spring ActuatorType, how much it slows the slide. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+
+#### Friction
+
+```luau
+PrismaticConstraint.Friction: number
+```
+
+With no ActuatorType, the force it takes to slide it at all. It stays where it is left (a stiff drawer runner) until pushed harder than this. 0 slides freely.
 
 #### CurrentPosition
 
