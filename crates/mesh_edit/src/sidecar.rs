@@ -9,7 +9,9 @@
 //! (`paint.rs`). A sculpted object's mask (R15.1b) is kept here too, by
 //! the vertices of the object's own mesh, which the sidecar also keeps,
 //! and so is its Vertex Paint, as a small file in the sidecar folder
-//! ([`vertex_paint_file`]).
+//! ([`vertex_paint_file`]); an object's detail levels keep their level 0
+//! mesh here and every level's positions in the folder
+//! ([`detail_levels_file`]).
 //!
 //! The sidecar names the `.glb` it goes with by a hash of its bytes. If
 //! the `.glb` was changed since (exported again from another program), the
@@ -21,6 +23,7 @@ use axcenity_assets::MESH_EDIT_SUFFIX;
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::detail_levels::DetailLevels;
 use crate::half_edge::{EditMesh, Polygon};
 use crate::model_doc::ModelDoc;
 use crate::modifiers::Modifier;
@@ -65,6 +68,10 @@ struct SidecarObject {
     /// True if it has Vertex Paint, in [`vertex_paint_file`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     vertex_paint: bool,
+    /// Its detail levels' level 0 mesh, if it has levels; their positions
+    /// are in [`detail_levels_file`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    detail_base: Option<MeshData>,
     /// Physical surface properties, mass/friction/bounciness overrides, and
     /// impact decal/sound set links.
     #[serde(default, skip_serializing_if = "SurfaceProperties::is_default")]
@@ -127,6 +134,7 @@ impl ModelDoc {
                     || marked
                     || object.mask().is_some()
                     || object.vertex_paint().is_some()
+                    || object.detail().is_some()
                     || !object.surface.is_default()
             })
             .filter_map(|(index, object)| {
@@ -140,6 +148,7 @@ impl ModelDoc {
                     skin: object.skin.clone(),
                     mask: object.mask().map_or(Vec::new(), masked),
                     vertex_paint: object.vertex_paint().is_some(),
+                    detail_base: object.detail().map(|levels| mesh_data(levels.base())),
                     surface: object.surface.clone(),
                 })
             })
@@ -235,6 +244,15 @@ impl ModelDoc {
                 .and_then(|bytes| VertexPaint::from_bytes(&bytes))
                 .filter(|paint| paint.fits(&mesh))
                 .map(Arc::new);
+            object.detail = saved
+                .detail_base
+                .and_then(|base| {
+                    let base = edit_mesh(base, &slot_now);
+                    let bytes = read(&detail_levels_file(saved.index))?;
+                    DetailLevels::from_bytes(base, &bytes)
+                })
+                .filter(|levels| levels.fits(&mesh))
+                .map(Arc::new);
             object.mesh = Some(mesh);
             object.modifiers = saved.modifiers;
             object.surface = saved.surface;
@@ -264,6 +282,12 @@ impl ModelDoc {
 /// `index` in the model's object list.
 pub fn vertex_paint_file(index: usize) -> String {
     format!("{index}-vertex-paint.bin")
+}
+
+/// The name in the sidecar folder of the detail levels of the object at
+/// `index` in the model's object list.
+pub fn detail_levels_file(index: usize) -> String {
+    format!("{index}-detail-levels.bin")
 }
 
 fn mesh_data(mesh: &EditMesh) -> MeshData {

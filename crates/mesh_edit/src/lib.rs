@@ -54,6 +54,9 @@ mod csg;
 #[cfg(test)]
 mod csg_tests;
 mod cut;
+pub mod detail_levels;
+#[cfg(test)]
+mod detail_levels_tests;
 mod fill;
 mod fracture;
 mod fracture_graph;

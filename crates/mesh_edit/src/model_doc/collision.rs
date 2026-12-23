@@ -120,6 +120,7 @@ impl ModelDoc {
                     skin: None,
                     mask: Vec::new(),
                     vertex_paint: None,
+                    detail: None,
                     surface: Default::default(),
                 },
             );

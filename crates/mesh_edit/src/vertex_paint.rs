@@ -104,6 +104,16 @@ impl VertexPaint {
         )
     }
 
+    /// The same base and painted channels with other `values` (another
+    /// mesh's, or another detail level's).
+    pub fn with_values(&self, values: Vec<VertexValue>) -> VertexPaint {
+        VertexPaint {
+            values,
+            base: self.base,
+            painted: self.painted,
+        }
+    }
+
     /// True if it has a value for each of `mesh`'s vertices.
     pub fn fits(&self, mesh: &EditMesh) -> bool {
         self.values.len() == mesh.vertex_count()
