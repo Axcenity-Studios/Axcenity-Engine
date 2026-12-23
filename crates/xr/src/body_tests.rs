@@ -6,7 +6,7 @@ use axcenity_assets::BoneTransform;
 use glam::{EulerRot, Quat};
 
 use crate::body::synth_frame;
-use crate::frame::{RAW_LAYOUT, pack_all, unpack_all};
+use crate::frame::{BodyJoint, RAW_LAYOUT, pack_all, unpack_all};
 use crate::solve::{position, rotation};
 use crate::tests::{busy_pose, degrees, solver, turn};
 use crate::*;
@@ -190,5 +190,127 @@ fn a_locked_leg_keeps_its_shape_on_the_moving_hips() {
             body.joint(BodyJoint::RightLowerLeg),
             frames[i].body.unwrap().joint(BodyJoint::RightLowerLeg)
         );
+    }
+}
+
+/// `frame` solved from rest.
+fn solved(solver: &Solver, frame: &TrackedFrame) -> Vec<BoneTransform> {
+    let mut pose = solver.rest_pose();
+    solver.solve(frame, &Calibration::IDENTITY, &mut pose);
+    pose
+}
+
+fn at(solver: &Solver, pose: &[BoneTransform], role: HumanBone) -> glam::Vec3 {
+    position(&solver.rig.world(pose), solver.bone(role).unwrap())
+}
+
+#[test]
+fn an_estimated_elbow_off_the_tracked_wrist_is_left_out() {
+    let solver = solver();
+    let posed = busy_pose(&solver, 1.0);
+    let honest = synth_frame(&solver, &posed, 0.0);
+    // The estimate shrugs the left elbow up to the shoulder and has its
+    // wrist 20 cm from the tracked hand's (as seen on the Quest).
+    let mut shrugged = honest.clone();
+    let body = shrugged.body.as_mut().unwrap();
+    body.joints[BodyJoint::LeftLowerArm as usize].position.y += 0.25;
+    body.joints[BodyJoint::LeftWrist as usize].position.x += 0.2;
+    // What the head and hands alone make of that arm.
+    let mut armless = honest.clone();
+    let body = armless.body.as_mut().unwrap();
+    body.valid &= !(BodyJoint::LeftLowerArm.bit() | BodyJoint::LeftWrist.bit());
+    let (got, alone) = (solved(&solver, &shrugged), solved(&solver, &armless));
+    let elbow = HumanBone::LeftLowerArm;
+    let off = at(&solver, &got, elbow).distance(at(&solver, &alone, elbow));
+    eprintln!("left elbow {off} m from the head-and-hands answer");
+    assert!(off < 0.001, "{off}");
+    // The other arm still follows the body's elbow, which agrees.
+    let right = HumanBone::RightLowerArm;
+    assert!(at(&solver, &got, right).distance(at(&solver, &posed, right)) < 0.02);
+}
+
+#[test]
+fn legs_the_estimate_bends_while_the_wearer_stands_stay_straight() {
+    let solver = solver();
+    let standing = solver.rest_pose();
+    // Both knees bent wide, the hips where they are and the eyes at
+    // standing height: the made-up lunge of the Quest's picture.
+    let mut lunge = standing.clone();
+    for (upper, lower, out) in [
+        (HumanBone::LeftUpperLeg, HumanBone::LeftLowerLeg, 0.4),
+        (HumanBone::RightUpperLeg, HumanBone::RightLowerLeg, -0.4),
+    ] {
+        turn(
+            &solver,
+            &mut lunge,
+            upper,
+            Quat::from_euler(EulerRot::XYZ, -0.7, 0.0, out),
+        );
+        turn(&solver, &mut lunge, lower, Quat::from_rotation_x(1.3));
+    }
+    let mut frame = synth_frame(&solver, &standing, 0.0);
+    frame.body = crate::body::synth_body(&solver, &lunge);
+    // Solved from the lunge itself, as when an earlier frame bent them.
+    let mut got = lunge.clone();
+    solver.solve(&frame, &Calibration::IDENTITY, &mut got);
+    for role in [HumanBone::LeftLowerLeg, HumanBone::RightFoot] {
+        let off = at(&solver, &got, role).distance(at(&solver, &standing, role));
+        assert!(off < 0.01, "{role:?} {off}");
+    }
+    // Crouching (the eyes low too), the same bend is believed.
+    let crouch = {
+        let mut pose = lunge.clone();
+        // The hips (and all above them) 35 cm lower, in the world.
+        let hips = solver.bone(HumanBone::Hips).unwrap();
+        let world = solver.rig.world(&pose);
+        let down = position(&world, hips) - glam::Vec3::Y * 0.35;
+        let parent = solver.rig.bones[hips].parent.map(|parent| world[parent]);
+        pose[hips].translation =
+            parent.map_or(down, |parent| parent.inverse().transform_point3(down));
+        pose
+    };
+    let got = solved(&solver, &synth_frame(&solver, &crouch, 0.0));
+    let knee = HumanBone::LeftLowerLeg;
+    assert!(at(&solver, &got, knee).distance(at(&solver, &crouch, knee)) < 0.02);
+}
+
+#[test]
+fn a_body_that_disagrees_with_the_headset_is_ignored() {
+    let solver = solver();
+    let posed = busy_pose(&solver, 1.0);
+    let honest = synth_frame(&solver, &posed, 0.0);
+    let headless = TrackedFrame {
+        body: None,
+        ..honest.clone()
+    };
+    // The body reported in another space: turned a quarter about the
+    // middle of the floor under it, its head where the headset is but its
+    // arms out of the tracked hands.
+    let mut turned = honest.clone();
+    let body = turned.body.as_mut().unwrap();
+    let quarter = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+    let head = body.position(BodyJoint::Head);
+    let about = glam::Vec3::new(head.x, 0.0, head.z);
+    for joint in &mut body.joints {
+        joint.position = about + quarter * (joint.position - about);
+        joint.orientation = quarter * joint.orientation;
+    }
+    // Or its hips sunk 30 cm while the eyes stand.
+    let mut sunk = honest.clone();
+    let body = sunk.body.as_mut().unwrap();
+    for joint in &mut body.joints[..BodyJoint::Head as usize] {
+        joint.position.y -= 0.3;
+    }
+    let alone = solved(&solver, &headless);
+    for (name, frame) in [("turned", &turned), ("sunk", &sunk)] {
+        let got = solved(&solver, frame);
+        for role in [
+            HumanBone::Hips,
+            HumanBone::LeftLowerArm,
+            HumanBone::RightFoot,
+        ] {
+            let off = at(&solver, &got, role).distance(at(&solver, &alone, role));
+            assert!(off < 0.001, "{name} {role:?} {off}");
+        }
     }
 }
