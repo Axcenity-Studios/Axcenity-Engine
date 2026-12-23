@@ -65,6 +65,7 @@ mod carry;
 mod debug;
 mod drag;
 mod fracture;
+mod gears;
 mod held;
 mod hulls;
 pub mod joints;
@@ -180,6 +181,10 @@ pub struct Physics {
     assets: Assets,
     /// The joint of each enabled constraint between two bodies.
     joints: BTreeMap<InstanceId, joints::Joint>,
+    /// The enabled gears, read again every frame, and where each one's
+    /// joints have got to since it started.
+    gears: Vec<gears::Gear>,
+    gear_tracks: BTreeMap<InstanceId, gears::Track>,
     /// The enabled movers, read again every frame.
     movers: Vec<movers::Mover>,
     /// What each velocity and align mover learned about contacts and joints.
@@ -626,6 +631,8 @@ impl Physics {
             touch_ends: Vec::new(),
             assets,
             joints: BTreeMap::new(),
+            gears: Vec::new(),
+            gear_tracks: BTreeMap::new(),
             movers: Vec::new(),
             learned: BTreeMap::new(),
             water: Default::default(),
@@ -787,6 +794,13 @@ impl Physics {
             self.blow(wind);
             self.roll();
             joints::drive(&mut self.rapier, &mut self.joints);
+            // After the servos and motors are set, so a driven joint leads.
+            gears::apply(
+                &mut self.rapier,
+                &self.joints,
+                &self.gears,
+                &mut self.gear_tracks,
+            );
             // After the wind, which `blow` adds once the forces are reset.
             movers::apply(
                 &mut self.rapier.bodies,
@@ -1634,6 +1648,9 @@ mod assembly_tests;
 
 #[cfg(test)]
 mod joint_tests;
+
+#[cfg(test)]
+mod gear_tests;
 
 #[cfg(test)]
 mod mover_tests;

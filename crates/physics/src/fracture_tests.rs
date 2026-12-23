@@ -197,3 +197,117 @@ fn pieces_keep_what_their_part_was_made_of_for_the_dust_they_throw_up() {
         );
     }
 }
+
+/// Weathering stage 3: a floor plan's pieces are made by its openings and
+/// railings (generators), never saved or sent, with pieces cut in memory.
+/// A door leaf's pieces break together; theirs go beside the generator,
+/// which notes they broke so it doesn't make them again.
+#[test]
+fn a_generated_door_leaf_breaks_off_whole_and_its_maker_remembers() {
+    use axcenity_core::breakable::{BREAKS_WITH, BROKEN_PIECES, PIECE_KEY, broken_pieces};
+    let mut world = World::new();
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let door = world.create(ClassName::PlanOpening).unwrap();
+    world.set_parent(door, Some(plan)).unwrap();
+    let assets = Assets::new(project("generated-leaf"));
+    let mut fractures = Vec::new();
+    for (index, (name, y)) in [("Leaf", 3.0), ("Leaf", 6.0), ("Handle", 4.0)]
+        .into_iter()
+        .enumerate()
+    {
+        let id = world.create(ClassName::Part).unwrap();
+        world.set_name(id, name).unwrap();
+        world.set_parent(id, Some(door)).unwrap();
+        set(&mut world, id, "Position", Value::Vector3(v(0.0, y, 0.0)));
+        set(&mut world, id, "Size", Value::Vector3(v(4.0, 1.0, 0.2)));
+        set(&mut world, id, "Anchored", Value::Bool(true));
+        let key = format!("{name}#{index}");
+        world
+            .set_attribute(id, PIECE_KEY, Some(Value::String(key)))
+            .unwrap();
+        let fracture = world.create(ClassName::Fracture).unwrap();
+        set(&mut world, fracture, "Pieces", Value::Number(1.0));
+        world
+            .set_attribute(
+                fracture,
+                BREAKS_WITH,
+                Some(Value::String("Leaf".to_owned())),
+            )
+            .unwrap();
+        world.set_parent(fracture, Some(id)).unwrap();
+        let settings = axcenity_mesh_edit::Settings::of(world.get(fracture).unwrap());
+        let bytes = axcenity_mesh_edit::pieces_of_part(world.get(id).unwrap(), &settings).unwrap();
+        let file = format!(":runtime/breakable-test{index}.glb");
+        assets.insert_model_file(&file, bytes).unwrap();
+        set(&mut world, fracture, "PiecesId", Value::String(file));
+        fractures.push((id, fracture));
+    }
+    let mut physics = Physics::with_assets(assets);
+    physics.step(&mut world, 1.0 / 60.0);
+    assert!(physics.shatter(&mut world, fractures[1].1, None, 50.0));
+    // All three came off, as one piece each, loose.
+    for &(part, _) in &fractures {
+        assert_eq!(world.get(part).unwrap().parent(), None);
+    }
+    let kept = world.get(plan).unwrap().children().to_vec();
+    let pieces: Vec<InstanceId> = kept
+        .iter()
+        .filter(|&&id| world.get(id).unwrap().class() == ClassName::Model)
+        .flat_map(|&id| world.get(id).unwrap().children().to_vec())
+        .collect();
+    assert_eq!(pieces.len(), 3, "beside the opening, not in it");
+    for &piece in &pieces {
+        assert_eq!(
+            world.get(piece).unwrap().property("Anchored"),
+            Some(&Value::Bool(false))
+        );
+    }
+    let mut broken = broken_pieces(world.get(door).unwrap());
+    broken.sort();
+    assert_eq!(broken, ["Handle#2", "Leaf#0", "Leaf#1"]);
+    assert!(world.get(door).unwrap().attribute(BROKEN_PIECES).is_some());
+}
+
+#[test]
+fn a_baked_door_leaf_breaks_off_whole_and_leaves_the_other_door() {
+    use axcenity_core::breakable::BREAKS_WITH;
+    let mut world = World::new();
+    let house = world.create(ClassName::Model).unwrap();
+    world.set_parent(house, Some(world.workspace())).unwrap();
+    let assets = Assets::new(project("baked-leaf"));
+    let mut fractures = Vec::new();
+    for (index, (group, y)) in [
+        ("Door 1/Leaf0", 3.0),
+        ("Door 1/Leaf0", 6.0),
+        ("Door 2/Leaf0", 9.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = world.create(ClassName::Part).unwrap();
+        world.set_parent(id, Some(house)).unwrap();
+        set(&mut world, id, "Position", Value::Vector3(v(0.0, y, 0.0)));
+        set(&mut world, id, "Size", Value::Vector3(v(4.0, 1.0, 0.2)));
+        set(&mut world, id, "Anchored", Value::Bool(true));
+        let fracture = world.create(ClassName::Fracture).unwrap();
+        set(&mut world, fracture, "Pieces", Value::Number(1.0));
+        world
+            .set_attribute(fracture, BREAKS_WITH, Some(Value::String(group.to_owned())))
+            .unwrap();
+        world.set_parent(fracture, Some(id)).unwrap();
+        let settings = axcenity_mesh_edit::Settings::of(world.get(fracture).unwrap());
+        let bytes = axcenity_mesh_edit::pieces_of_part(world.get(id).unwrap(), &settings).unwrap();
+        let file = format!(":runtime/breakable-baked{index}.glb");
+        assets.insert_model_file(&file, bytes).unwrap();
+        set(&mut world, fracture, "PiecesId", Value::String(file));
+        fractures.push((id, fracture));
+    }
+    let mut physics = Physics::with_assets(assets);
+    physics.step(&mut world, 1.0 / 60.0);
+    assert!(physics.shatter(&mut world, fractures[0].1, None, 50.0));
+    // The first door's two parts came off together; the other door stays.
+    assert_ne!(world.get(fractures[0].0).unwrap().parent(), Some(house));
+    assert_ne!(world.get(fractures[1].0).unwrap().parent(), Some(house));
+    assert_eq!(world.get(fractures[2].0).unwrap().parent(), Some(house));
+}

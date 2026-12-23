@@ -23,7 +23,7 @@
 #   asset_ids, face_expressions, face_profiles, import_presets, lip_sync,
 #   rig_definitions        assets <name>.rs FORMAT_VERSION
 [formats]
-project = 6
+project = 7
 world = 3
 axgame = 2
 save = 2

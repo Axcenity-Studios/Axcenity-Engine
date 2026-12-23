@@ -2560,6 +2560,8 @@ mod material_graph_tests;
 mod accessibility_tests;
 
 #[cfg(test)]
+mod abandoned_house_tests;
+#[cfg(test)]
 mod aquatic_tests;
 #[cfg(test)]
 mod csg_tests;

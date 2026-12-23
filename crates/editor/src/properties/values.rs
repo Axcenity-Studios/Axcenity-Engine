@@ -21,18 +21,37 @@ pub(super) fn take_typed(ui: &egui::Ui) -> [Option<Change>; 3] {
 /// and notes a typed change for `axis`. True if its value changed.
 fn math_box(ui: &mut egui::Ui, axis: usize, drag: egui::DragValue<'_>, current: f64) -> bool {
     let (response, typed) = axcenity_editor_kit::number_math::add(ui, drag, current);
-    if let Some(change) = typed {
-        ui.data_mut(|d| {
-            let noted: &mut [Option<Change>; 3] = d.get_temp_mut_or_default(typed_id());
-            noted[axis] = Some(change);
-        });
-    }
+    noted(ui, axis, typed);
     response
         .on_hover_text(axcenity_locale::tr(
             "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as \
              +=5) to change each selected object's own value.",
         ))
         .changed()
+}
+
+/// [`math_box`] for a length: it shows the value in the unit chosen for
+/// lengths, and a number typed without a unit is in that unit.
+fn length_box(ui: &mut egui::Ui, axis: usize, drag: egui::DragValue<'_>, current: f64) -> bool {
+    let (response, typed) = axcenity_editor_kit::number_math::add_length(ui, drag, current);
+    noted(ui, axis, typed);
+    response
+        .on_hover_text(axcenity_locale::tr(
+            "Drag, or type a length or math such as 2.5+1. A number without a unit is in the \
+             unit chosen in Settings > Viewport > Units, and 30cm, 2m or 6' works too. Type \
+             +=, -=, *= or /= to change each selected object's own value.",
+        ))
+        .changed()
+}
+
+/// Notes `typed` (what was typed into `axis`'s box) for [`take_typed`].
+fn noted(ui: &egui::Ui, axis: usize, typed: Option<Change>) {
+    if let Some(change) = typed {
+        ui.data_mut(|d| {
+            let noted: &mut [Option<Change>; 3] = d.get_temp_mut_or_default(typed_id());
+            noted[axis] = Some(change);
+        });
+    }
 }
 
 /// Whether `name` is one of a UI element's transparencies, each from 0
@@ -71,6 +90,18 @@ pub(super) fn number_limits(name: &str) -> Option<(f64, std::ops::RangeInclusive
 /// Draws the control for a property's value and returns its new value if
 /// the user changed it this frame.
 pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<Value> {
+    edit(ui, name, value, false)
+}
+
+/// [`value_edit`] for a length ([`super::lengths::is_length`]): its number
+/// boxes show the unit chosen for lengths.
+pub(super) fn length_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<Value> {
+    edit(ui, name, value, true)
+}
+
+fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Value> {
+    // The box a number or a vector's axis goes in.
+    let number_box = if length { length_box } else { math_box };
     match value {
         Value::Bool(mut on) => ui
             .checkbox(&mut on, "")
@@ -143,6 +174,38 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             )
             .changed()
             .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "GeographicLongitude" => ui
+            .add(
+                egui::Slider::new(&mut number, -180.0..=180.0)
+                    .clamping(egui::SliderClamping::Edits)
+                    .suffix("°")
+                    .max_decimals(2),
+            )
+            .changed()
+            .then_some(Value::Number(number)),
+        // Hours ahead of UTC: whole, half and quarter hours are all in use.
+        Value::Number(mut number) if name == "TimeZone" => ui
+            .add(
+                egui::Slider::new(&mut number, -12.0..=14.0)
+                    .clamping(egui::SliderClamping::Edits)
+                    .step_by(0.25)
+                    .prefix("UTC ")
+                    .suffix(" h"),
+            )
+            .changed()
+            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "NorthOffset" => ui
+            .add(
+                egui::Slider::new(&mut number, 0.0..=360.0)
+                    .clamping(egui::SliderClamping::Never)
+                    .suffix("°")
+                    .max_decimals(1),
+            )
+            .changed()
+            .then_some(Value::Number(number)),
+        // Lighting's date, scrubbed through the year by its day (typed as
+        // YYYY-MM-DD or a day number), keeping its year.
+        Value::String(text) if name == "Date" => date_row(ui, &text).map(Value::String),
         // Which way Clouds drift (a SpotLight's or emitter's Direction is a
         // Vector3).
         Value::Number(mut number) if name == "Direction" => ui
@@ -213,7 +276,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             // types or drags, never a value that was already there, so just
             // selecting a part can't change it.
             let drag = drag.clamp_existing_to_range(false);
-            math_box(ui, 0, drag, current).then_some(Value::Number(number))
+            number_box(ui, 0, drag, current).then_some(Value::Number(number))
         }
         // Shown but not typed into: each half-typed path would be loaded
         // (and fail). Importing a model sets it.
@@ -366,7 +429,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
                         .clamp_existing_to_range(false)
                         .max_decimals(MAX_DECIMALS);
                     // `|=` keeps `changed` true once any axis changes.
-                    changed |= math_box(ui, index, drag, current);
+                    changed |= number_box(ui, index, drag, current);
                 }
             });
             changed.then_some(Value::Vector3(vector))
@@ -389,7 +452,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
                         .prefix(axis)
                         .speed(speed)
                         .max_decimals(MAX_DECIMALS);
-                    changed |= math_box(ui, index, drag, current);
+                    changed |= number_box(ui, index, drag, current);
                 }
             });
             changed.then_some(Value::Vector2(vector))
@@ -543,7 +606,7 @@ pub(super) fn cframe_control(ui: &mut egui::Ui, cf: CFrame) -> Option<CFrame> {
     let (position, turned) = ui
         .vertical(|ui| {
             (
-                value_edit(ui, "Position", Value::Vector3(cf.position)),
+                length_edit(ui, "Position", Value::Vector3(cf.position)),
                 value_edit(ui, "Orientation", Value::Vector3(orientation)),
             )
         })
@@ -622,6 +685,50 @@ pub(crate) fn color_control(ui: &mut egui::Ui, color: Color3) -> Option<Color3> 
 /// A dropdown to pick one item of an enum such as `Material`.
 /// A UI container's `Theme`: a box to type a project's own theme in, and a
 /// menu of the UI kit's presets (each with what it's like).
+/// Lighting's `Date`: a slider through the days of its year (shown as the
+/// date), which also takes a typed `YYYY-MM-DD` or day number. A date that
+/// doesn't read starts from the default one.
+fn date_row(ui: &mut egui::Ui, text: &str) -> Option<String> {
+    use axcenity_core::sun::{CalendarDate, DEFAULT_DATE};
+    let date = CalendarDate::parse(text)
+        .or_else(|| CalendarDate::parse(DEFAULT_DATE))
+        .expect("the default date reads");
+    let year = date.year;
+    let last = CalendarDate {
+        month: 12,
+        day: 31,
+        year,
+    }
+    .day_of_year();
+    let mut day = f64::from(date.day_of_year());
+    // A whole date typed may be in another year, which the slider can't hold.
+    let typed_date = std::cell::Cell::new(None);
+    let changed = ui
+        .add(
+            egui::Slider::new(&mut day, 1.0..=f64::from(last))
+                .step_by(1.0)
+                .custom_formatter(move |day, _| {
+                    CalendarDate::from_day_of_year(year, day as u32).to_string()
+                })
+                .custom_parser(|typed| match CalendarDate::parse(typed) {
+                    Some(whole) => {
+                        typed_date.set(Some(whole));
+                        Some(f64::from(whole.day_of_year()))
+                    }
+                    None => typed.trim().parse::<f64>().ok(),
+                }),
+        )
+        .on_hover_text(tr(
+            "The day the sun is worked out for when Sun Mode is Geographic. Drag through the \
+             year, or type a date such as 2026-06-21.",
+        ))
+        .changed();
+    let picked = typed_date.get().unwrap_or_else(|| {
+        CalendarDate::from_day_of_year(year, day.round().clamp(1.0, 366.0) as u32)
+    });
+    (changed && picked != date).then(|| picked.to_string())
+}
+
 fn theme_control(ui: &mut egui::Ui, mut text: String) -> Option<String> {
     let mut changed = None;
     ui.horizontal(|ui| {
