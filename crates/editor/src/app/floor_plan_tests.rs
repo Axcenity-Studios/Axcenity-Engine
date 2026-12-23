@@ -714,3 +714,22 @@ fn the_floor_plan_panel_docks_as_a_tab_and_leaves_the_view() {
     out.textures_delta.clear();
     assert_eq!(app.floor_plan_editing(), Some(plan));
 }
+
+#[test]
+fn number_keys_type_a_length_while_walls_are_drawn_instead_of_picking_a_tool() {
+    let mut app = EditorApp::new(None);
+    let ctx = crate::theme::test_context();
+    app.run_command(
+        &ctx,
+        super::command_palette::Command::PlanTool(PlanTool::Wall),
+    );
+    let plan = app.floor_plan_editing().expect("a plan was inserted");
+    let before = app.tool;
+    app.viewport.plan.start_run(plan, Vec2::ZERO);
+    super::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Num2);
+    assert_eq!(app.tool, before, "2 is the length's, not the Move tool's");
+    // Once the run ends, 2 is Move again.
+    app.viewport.plan.stop();
+    super::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Num2);
+    assert_eq!(app.tool, crate::gizmo::Tool::Move);
+}

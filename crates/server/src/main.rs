@@ -884,6 +884,10 @@ fn main() -> Result<()> {
         println!("{USAGE}");
         return Ok(());
     }
+    // Nothing is drawn here: characters' bodies, clothes and hair load
+    // without their images (readiness P5: the Arena's server went from
+    // 60 MB to 577 MB at its first join).
+    axcenity_assets::leave_out_model_images();
     // A panic writes a crash report with a backtrace (EA08-7).
     axcenity_release::crash::install(
         "axcenity-server",
