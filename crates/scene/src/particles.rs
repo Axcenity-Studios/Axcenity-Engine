@@ -488,6 +488,8 @@ impl Particles {
         list.sprites.extend(self.weather.sprites(list.camera));
         list.items
             .extend(self.weather.icicles(list.camera.position));
+        list.decals
+            .extend(self.weather.meltwater(list.camera.position));
     }
 
     /// Gives off `count` particles from `emitter` now, whether or not it's
