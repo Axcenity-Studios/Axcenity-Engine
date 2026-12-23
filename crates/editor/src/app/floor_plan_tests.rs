@@ -133,7 +133,8 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
         instance.property("Wall"),
         Some(&Value::Instance(Some(walls[0])))
     );
-    // Its frame (two sides and a head) and the first preset's leaf.
+    // Its frame (two sides and a head) and the first preset's panelled
+    // leaf: two stiles, three rails and a stile between its panels.
     let named = |name: &str| {
         instance
             .children()
@@ -141,7 +142,7 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
             .filter(|&&id| app.world.get(id).unwrap().name() == name)
             .count()
     };
-    assert_eq!((named("Frame"), named("Leaf")), (3, 1));
+    assert_eq!((named("Frame"), named("Leaf")), (3, 7));
     assert_eq!(app.floor_plan_editing(), Some(plan));
     // A part a wall made edits the plan too.
     let part = app.world.get(walls[1]).unwrap().children()[0];

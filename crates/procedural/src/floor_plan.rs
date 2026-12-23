@@ -37,7 +37,7 @@ mod roofs;
 mod stairs;
 mod trims;
 pub use finish::finish_blocks;
-pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
+pub use openings::{PRESETS, Preset, Swing, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
 pub use stairs::{Flight, HEADROOM, Stair, StairShape, stair_blocks, well};
@@ -520,8 +520,19 @@ impl Plan {
         if length < SHORTEST {
             return None;
         }
-        let width = opening.width.min(length);
-        let middle = opening.offset.clamp(width / 2.0, length - width / 2.0);
+        // Clear of the walls meeting it at its ends, unless that leaves
+        // no room at all.
+        let (mut a, mut b) = (
+            self.corner_clear(wall, wall.start),
+            self.corner_clear(wall, wall.end),
+        );
+        if length - a - b < SHORTEST {
+            (a, b) = (0.0, 0.0);
+        }
+        let width = opening.width.min(length - a - b);
+        let middle = opening
+            .offset
+            .clamp(a + width / 2.0, length - b - width / 2.0);
         let sill = opening.sill.min(wall.height - 0.1).max(0.0);
         let top = (sill + opening.height).min(wall.height);
         (top - sill > 0.05).then_some(Hole {
@@ -530,6 +541,28 @@ impl Plan {
             sill,
             top,
         })
+    }
+
+    /// Units from `wall`'s end at `point` that its openings keep clear:
+    /// past the face of the walls that meet it there, with room for a
+    /// door's casing. 0 where no wall meets it, or one carries straight on.
+    fn corner_clear(&self, wall: &Wall, point: Vec2) -> f32 {
+        let d = wall.direction();
+        let face = self
+            .walls
+            .iter()
+            .filter(|other| !std::ptr::eq(*other, wall))
+            .filter(|other| other.start.distance(point) < JOIN || other.end.distance(point) < JOIN)
+            .filter_map(|other| {
+                let sin = d.perp_dot(other.direction()).abs();
+                (sin > 0.3).then(|| other.thickness / 2.0 / sin)
+            })
+            .fold(0.0, f32::max);
+        if face > 0.0 {
+            face + openings::CASING_REACH
+        } else {
+            0.0
+        }
     }
 
     /// The holes cut into the wall at `index`, in order along it, kept
