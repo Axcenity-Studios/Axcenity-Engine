@@ -232,13 +232,13 @@ impl PullInput {
             input.events.retain(|event| match event {
                 egui::Event::Text(text) => {
                     let starts = |c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '(');
-                    let wanted: String = text
-                        .chars()
-                        .filter(|c| !c.is_control())
-                        .filter(|&c| !typed.is_empty() || starts(c))
-                        .collect();
-                    typed.push_str(&wanted);
-                    wanted.is_empty()
+                    let before = typed.len();
+                    for c in text.chars().filter(|c| !c.is_control()) {
+                        if !typed.is_empty() || starts(c) {
+                            typed.push(c);
+                        }
+                    }
+                    typed.len() == before
                 }
                 egui::Event::Key {
                     key: egui::Key::Backspace,
@@ -389,7 +389,7 @@ fn solid_of_extrude(world: &World, id: InstanceId) -> bool {
 
 /// The face of the Part `id` hit at `at`, facing `normal`, if it's one of
 /// its flat faces the Pull tool takes.
-fn part_face(world: &World, id: InstanceId, at: Vec3, normal: Vec3) -> Option<Face> {
+pub fn part_face(world: &World, id: InstanceId, at: Vec3, normal: Vec3) -> Option<Face> {
     let instance = world.get(id)?;
     if instance.class() != ClassName::Part
         || axcenity_core::spline::is_generated(world, id)
