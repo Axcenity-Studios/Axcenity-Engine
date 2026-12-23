@@ -1889,6 +1889,7 @@ impl Viewport {
             target.renderer.set_graphics(graphics);
         }
         target.renderer.set_debug_view(view_mode.debug_view());
+        target.renderer.set_illuminance(legend::illuminance());
         target.renderer.preview_lod(self.lod_preview);
         self.frozen_culling = (overlays.culling || view_mode.holds_culling())
             .then(|| self.frozen_culling.unwrap_or(camera));
@@ -2232,7 +2233,7 @@ impl Viewport {
         if legend::paint(
             ui,
             below_bar,
-            view_mode,
+            (view_mode, world),
             &render.stats,
             self.overdraw.as_ref(),
         ) {

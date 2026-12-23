@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio sculpting picks out regions and areas"
+details = "Split a sculpt into regions (from the mask, or one per material), see them in colors, and hide one, show it alone or mask it with a click. Draw a box or lasso on the view to mask, unmask, hide or show only what's inside. The mask can grow, shrink, or cover the creases and hollows (Mask Cavities), so brushes work only the raised parts."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1200]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
