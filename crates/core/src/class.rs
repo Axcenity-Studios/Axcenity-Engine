@@ -494,6 +494,9 @@ pub enum ClassName {
     RopeConstraint,
     /// Keeps the attachments exactly `Length` apart; they turn freely.
     RodConstraint,
+    /// Couples two joints so one moves `Ratio` times as far as the other:
+    /// two meshed gears, a belt, or a rack and pinion.
+    GearConstraint,
     /// Pushes `Attachment0`'s part to move at `VectorVelocity`, with at most
     /// `MaxForce`.
     LinearVelocity,
@@ -765,6 +768,7 @@ impl ClassName {
         ClassName::SpringConstraint,
         ClassName::RopeConstraint,
         ClassName::RodConstraint,
+        ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
         ClassName::VectorForce,
@@ -937,6 +941,7 @@ impl ClassName {
             ClassName::SpringConstraint => "SpringConstraint",
             ClassName::RopeConstraint => "RopeConstraint",
             ClassName::RodConstraint => "RodConstraint",
+            ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
             ClassName::VectorForce => "VectorForce",
@@ -1016,6 +1021,7 @@ impl ClassName {
             ClassName::ScreenGui | ClassName::BillboardGui => LAYER,
             ClassName::PointLight | ClassName::SpotLight | ClassName::RectLight => &["Light"],
             class if class.is_joint() || class.is_mover() => &["Constraint"],
+            ClassName::GearConstraint => &["Constraint"],
             class if class.is_sound_effect() => &["SoundEffect"],
             class if class.is_value_object() => &["ValueBase"],
             class if class.is_screen_element() => GUI,
@@ -4385,6 +4391,19 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::GearConstraint => vec![
+                // The joints it couples: hinges, cylindrical or prismatic
+                // constraints (a turning joint and a sliding one make a
+                // rack and pinion).
+                ("Joint0", Value::Instance(None)),
+                ("Joint1", Value::Instance(None)),
+                // How far Joint1 moves for each of Joint0's: turns for each
+                // turn, or units for each turn (or unit) with a slide.
+                ("Ratio", Value::Number(1.0)),
+                // Opposite: like two gears that mesh. Same: like a belt.
+                ("Direction", enum_item("GearDirection", "Opposite")),
+                ("Enabled", Value::Bool(true)),
+            ],
             ClassName::LinearVelocity => {
                 let mut properties = mover_properties();
                 properties.extend([
@@ -4560,6 +4579,7 @@ impl ClassName {
             | ClassName::LowPassSoundEffect
             | ClassName::HighPassSoundEffect
             | ClassName::ForceField
+            | ClassName::GearConstraint
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript
