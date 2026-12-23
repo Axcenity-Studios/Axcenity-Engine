@@ -191,7 +191,7 @@ fn a_list_nobody_read_before_a_script_moved_the_part_is_forgotten() {
 #[test]
 #[ignore]
 fn blend_list_cost() {
-    use std::time::Instant;
+    use web_time::Instant;
     let mut world = World::new();
     for i in 0..1000 {
         let at = Vector3::new((i % 32) as f32 * 3.0, 50.0, (i / 32) as f32 * 3.0);

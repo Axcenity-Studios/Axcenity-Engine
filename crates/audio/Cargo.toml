@@ -7,6 +7,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+axcenity-platform.workspace = true
 axcenity-assets.workspace = true
 axcenity-core.workspace = true
 kira.workspace = true

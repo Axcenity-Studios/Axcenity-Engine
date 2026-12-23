@@ -303,7 +303,7 @@ fn lines_told_from_two_threads_at_once_each_arrive_whole() {
 fn telling_a_host_that_doesnt_read_never_waits() {
     let relay = relay();
     let (lines, _queue) = std::sync::mpsc::sync_channel(1);
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     for port in 0..100u16 {
         let to = SocketAddr::from(([10, 0, 0, 1], port));
         super::tell(&relay.shared, Some(lines.clone()), FromRelay::Punch { to });
@@ -321,7 +321,7 @@ fn telling_a_host_that_doesnt_read_never_waits() {
 
 #[test]
 fn new_players_are_counted_per_second() {
-    let now = std::time::Instant::now();
+    let now = web_time::Instant::now();
     let mut window = (0, now);
     let allowed = (0..15)
         .filter(|_| super::allow_per_second(&mut window, now, 10))

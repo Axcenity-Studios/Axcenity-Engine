@@ -41,13 +41,17 @@ mod tests {
 
     #[test]
     fn a_budget_is_kept_in_the_manifest_and_read_back() {
-        let temp = std::env::temp_dir().join(format!("axcenity-budget-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp);
-        std::fs::create_dir_all(&temp).unwrap();
+        let temp = std::env::temp_dir().join(format!(
+            "axcenity-budget-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&temp);
+        axcenity_platform::fs::create_dir_all(&temp).unwrap();
         let folder = crate::create_project(&temp, "Budgeted").unwrap();
         let before = crate::load(&folder).unwrap();
         assert!(before.manifest.memory_budget.is_empty(), "none by default");
-        let text = std::fs::read_to_string(folder.join(crate::MANIFEST_FILE)).unwrap();
+        let text =
+            axcenity_platform::fs::read_to_string(folder.join(crate::MANIFEST_FILE)).unwrap();
         assert!(!text.contains("memory_budget"), "left out when unset");
 
         let budget = MemoryBudget {
@@ -59,6 +63,6 @@ mod tests {
         let after = crate::load(&folder).unwrap();
         assert_eq!(after.manifest.memory_budget, budget);
         assert_eq!(after.manifest.name, "Budgeted", "the rest is kept");
-        let _ = std::fs::remove_dir_all(&temp);
+        let _ = axcenity_platform::fs::remove_dir_all(&temp);
     }
 }

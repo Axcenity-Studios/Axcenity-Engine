@@ -523,11 +523,11 @@ fn bench_forest_on_a_2048_stud_terrain() {
         set(&mut world, r, "Clumping", Value::Number(0.4));
     }
     let mut scatter = TerrainScatter::default();
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     let chunks = scatter.update(&mut world);
     let full = start.elapsed();
     let count = world.terrain(land).unwrap().generated_count();
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     assert_eq!(scatter.update(&mut world), 0);
     let idle = start.elapsed();
     let data = world.terrain_mut(land).unwrap();
@@ -540,7 +540,7 @@ fn bench_forest_on_a_2048_stud_terrain() {
     {
         *h += 0.01;
     }
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     let remade = scatter.update(&mut world);
     let stroke = start.elapsed();
     println!(

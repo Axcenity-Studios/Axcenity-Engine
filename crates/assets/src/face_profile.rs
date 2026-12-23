@@ -26,9 +26,9 @@
 //! of. The control names and the built-in profiles are `anim`'s
 //! (`anim::face`); this crate only reads and writes the files.
 
+use axcenity_platform::fs;
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs;
 use std::path::Path;
 
 use serde::de::{MapAccess, Visitor};
@@ -346,8 +346,10 @@ mod tests {
 
     #[test]
     fn profiles_are_read_from_the_faces_folder_and_broken_ones_reported() {
-        let project =
-            std::env::temp_dir().join(format!("axcenity-face-profiles-{}", std::process::id()));
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-face-profiles-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&project);
         let mut made = FaceProfile::new();
         made.controls

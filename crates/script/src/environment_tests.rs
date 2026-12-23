@@ -31,7 +31,7 @@ impl Drop for Game {
 fn game(test: &str) -> Game {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-environment-{test}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("assets/environments")).unwrap();

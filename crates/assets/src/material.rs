@@ -9,8 +9,8 @@
 //! [default material](StandardMaterial::default). [`Assets::material`](crate::Assets::material)
 //! reads and resolves them.
 
+use axcenity_platform::fs;
 use std::collections::{BTreeMap, HashMap};
-use std::fs;
 use std::io;
 use std::path::Path;
 
@@ -947,8 +947,10 @@ mod tests {
     use crate::Assets;
 
     fn project(name: &str) -> std::path::PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-material-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-material-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join(MATERIALS_FOLDER)).unwrap();
         folder

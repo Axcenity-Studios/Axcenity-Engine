@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Bracket height": "Konsolenhöhe",
+    "Bracket model": "Konsolenmodell",
+    "Bracket spacing": "Konsolenabstand",
+    "Brackets and ornaments": "Konsolen und Zierelemente",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "Modelldatei wählen (glTF, GLB, FBX oder OBJ)",
+    "Gable peak model": "Giebelspitzenmodell",
+    "Gable peak width": "Giebelspitzenbreite",
+    "Use no model": "Kein Modell verwenden"
+  },
+  "es": {
+    "Bracket height": "Altura de ménsula",
+    "Bracket model": "Modelo de ménsula",
+    "Bracket spacing": "Separación de ménsulas",
+    "Brackets and ornaments": "Ménsulas y ornamentos",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "Elegir un archivo de modelo (glTF, GLB, FBX u OBJ)",
+    "Gable peak model": "Modelo de remate del hastial",
+    "Gable peak width": "Ancho del remate del hastial",
+    "Use no model": "No usar modelo"
+  },
+  "fr": {
+    "Bracket height": "Hauteur des consoles",
+    "Bracket model": "Modèle de console",
+    "Bracket spacing": "Espacement des consoles",
+    "Brackets and ornaments": "Consoles et ornements",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "Choisir un fichier de modèle (glTF, GLB, FBX ou OBJ)",
+    "Gable peak model": "Modèle d'épi de pignon",
+    "Gable peak width": "Largeur de l'épi de pignon",
+    "Use no model": "N'utiliser aucun modèle"
+  },
+  "it": {
+    "Bracket height": "Altezza delle mensole",
+    "Bracket model": "Modello di mensola",
+    "Bracket spacing": "Spaziatura delle mensole",
+    "Brackets and ornaments": "Mensole e ornamenti",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "Scegli un file di modello (glTF, GLB, FBX o OBJ)",
+    "Gable peak model": "Modello di cimasa del timpano",
+    "Gable peak width": "Larghezza della cimasa del timpano",
+    "Use no model": "Non usare alcun modello"
+  },
+  "ja": {
+    "Bracket height": "持ち送りの高さ",
+    "Bracket model": "持ち送りモデル",
+    "Bracket spacing": "持ち送りの間隔",
+    "Brackets and ornaments": "持ち送りと装飾",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "モデルファイルを選択 (glTF、GLB、FBX、OBJ)",
+    "Gable peak model": "破風頂部のモデル",
+    "Gable peak width": "破風頂部の幅",
+    "Use no model": "モデルを使わない"
+  },
+  "ko": {
+    "Bracket height": "까치발 높이",
+    "Bracket model": "까치발 모델",
+    "Bracket spacing": "까치발 간격",
+    "Brackets and ornaments": "까치발과 장식",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "모델 파일 선택 (glTF, GLB, FBX 또는 OBJ)",
+    "Gable peak model": "박공 꼭대기 모델",
+    "Gable peak width": "박공 꼭대기 너비",
+    "Use no model": "모델 사용 안 함"
+  },
+  "pl": {
+    "Bracket height": "Wysokość wspornika",
+    "Bracket model": "Model wspornika",
+    "Bracket spacing": "Rozstaw wsporników",
+    "Brackets and ornaments": "Wsporniki i ozdoby",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "Wybierz plik modelu (glTF, GLB, FBX lub OBJ)",
+    "Gable peak model": "Model zwieńczenia szczytu",
+    "Gable peak width": "Szerokość zwieńczenia szczytu",
+    "Use no model": "Bez modelu"
+  },
+  "pt-BR": {
+    "Bracket height": "Altura da mão-francesa",
+    "Bracket model": "Modelo de mão-francesa",
+    "Bracket spacing": "Espaçamento das mãos-francesas",
+    "Brackets and ornaments": "Mãos-francesas e ornamentos",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "Escolher um arquivo de modelo (glTF, GLB, FBX ou OBJ)",
+    "Gable peak model": "Modelo do topo da empena",
+    "Gable peak width": "Largura do topo da empena",
+    "Use no model": "Não usar modelo"
+  },
+  "ru": {
+    "Bracket height": "Высота кронштейна",
+    "Bracket model": "Модель кронштейна",
+    "Bracket spacing": "Шаг кронштейнов",
+    "Brackets and ornaments": "Кронштейны и украшения",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "Выбрать файл модели (glTF, GLB, FBX или OBJ)",
+    "Gable peak model": "Модель навершия фронтона",
+    "Gable peak width": "Ширина навершия фронтона",
+    "Use no model": "Без модели"
+  },
+  "tr": {
+    "Bracket height": "Konsol yüksekliği",
+    "Bracket model": "Konsol modeli",
+    "Bracket spacing": "Konsol aralığı",
+    "Brackets and ornaments": "Konsollar ve süslemeler",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "Bir model dosyası seçin (glTF, GLB, FBX veya OBJ)",
+    "Gable peak model": "Alın tepesi modeli",
+    "Gable peak width": "Alın tepesi genişliği",
+    "Use no model": "Model kullanma"
+  },
+  "zh-Hans": {
+    "Bracket height": "托架高度",
+    "Bracket model": "托架模型",
+    "Bracket spacing": "托架间距",
+    "Brackets and ornaments": "托架与装饰",
+    "Choose a model file (glTF, GLB, FBX or OBJ)": "选择模型文件 (glTF、GLB、FBX 或 OBJ)",
+    "Gable peak model": "山墙顶饰模型",
+    "Gable peak width": "山墙顶饰宽度",
+    "Use no model": "不使用模型"
+  }
+}

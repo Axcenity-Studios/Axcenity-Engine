@@ -118,7 +118,7 @@ fn main() -> ExitCode {
         strict_validate,
         texture_size,
     };
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     match import_garment(&request) {
         Ok(imported) => {
             println!(

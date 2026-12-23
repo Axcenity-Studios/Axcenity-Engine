@@ -603,7 +603,10 @@ fn a_new_project_loads_and_its_settings_can_change() {
 
 /// An empty folder in the system's temporary folder, unique to this test run.
 fn temp_folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("axcenity-{name}-test-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-{name}-test-{}",
+        axcenity_platform::process_id()
+    ));
     // Left over from an earlier run that failed partway, if it exists.
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
@@ -925,7 +928,10 @@ fn primitives_example_has_every_shape_and_material() {
 
 #[test]
 fn save_then_load_gives_the_same_world_file() {
-    let folder = std::env::temp_dir().join(format!("axcenity-save-test-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-save-test-{}",
+        axcenity_platform::process_id()
+    ));
     fs::create_dir_all(&folder).unwrap();
     let world = load(&examples_folder().join("primitives")).unwrap().world;
 
@@ -1134,8 +1140,10 @@ fn hello_streaming_example_loads_with_streaming_on() {
 
 #[test]
 fn a_chosen_picture_is_noted_in_the_manifest_and_taken_out_again() {
-    let parent =
-        std::env::temp_dir().join(format!("axcenity-chosen-picture-{}", std::process::id()));
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-chosen-picture-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&parent);
     fs::create_dir_all(&parent).unwrap();
     let folder = create_project(&parent, "Pictured").unwrap();
@@ -1205,7 +1213,7 @@ fn a_manifest_names_its_relay_and_steam_app() {
 fn the_relay_and_steam_are_saved_in_the_manifest_and_taken_out_when_unset() {
     let parent = std::env::temp_dir().join(format!(
         "axcenity-multiplayer-manifest-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = fs::remove_dir_all(&parent);
     fs::create_dir_all(&parent).unwrap();
@@ -1380,7 +1388,10 @@ fn asset_check_finds_items_the_world_names_that_arent_there() {
 
 #[test]
 fn the_vr_setting_is_kept_in_the_manifest_and_off_takes_it_out_again() {
-    let parent = std::env::temp_dir().join(format!("axcenity-vr-support-{}", std::process::id()));
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-vr-support-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&parent);
     fs::create_dir_all(&parent).unwrap();
     let folder = create_project(&parent, "Headset").unwrap();

@@ -267,7 +267,7 @@ fn read_text(root: &Path, path: &str) -> Result<String, String> {
     if !crate::is_valid_path(path) || path.split('/').any(|part| part == "..") {
         return Err(format!("`{path}` isn't a path inside the library"));
     }
-    std::fs::read_to_string(root.join(path)).map_err(|err| err.to_string())
+    axcenity_platform::fs::read_to_string(root.join(path)).map_err(|err| err.to_string())
 }
 
 fn read_manifest<T>(

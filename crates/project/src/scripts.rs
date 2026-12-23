@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_platform::fs::PathExt as _;
 
 /// Reads every script and gives each one its Script, LocalScript or
 /// ModuleScript (see
@@ -118,7 +119,7 @@ pub(super) fn find_script_files(
         let disk_path = entry.path();
         let file_name = entry.file_name().to_string_lossy().into_owned();
         let shown = format!("{shown}/{file_name}");
-        if disk_path.is_dir() {
+        if disk_path.fs_is_dir() {
             // Visited after the loop, which still borrows `problems` through `problem`.
             folders.push((disk_path, shown));
         } else if [
@@ -447,7 +448,7 @@ pub(super) fn rename_script_file(
                 .flatten()
                 .any(|entry| entry.file_name().to_string_lossy() == new_file_name)
         });
-    if listed || (to.exists() && !only_capitals) {
+    if listed || (to.fs_exists() && !only_capitals) {
         return Err(SaveError {
             path: to,
             source: std::io::Error::new(

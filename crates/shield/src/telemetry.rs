@@ -11,8 +11,9 @@
 //! This module, and the ban list's own file (`bans.rs`), are the only
 //! parts of Shield that touch files besides `Policy::load`.
 
+use axcenity_platform::fs::File;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::BTreeSet;
-use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -116,7 +117,7 @@ impl EvidenceFile {
     /// the folder if it isn't there. The session's ID is used only as
     /// letters, digits, `-` and `_`, so it never names another folder.
     pub fn create(folder: &Path, session: &str) -> std::io::Result<(EvidenceFile, PathBuf)> {
-        std::fs::create_dir_all(folder)?;
+        axcenity_platform::fs::create_dir_all(folder)?;
         let mut name: String = session
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
@@ -195,7 +196,7 @@ pub fn remove_expired_evidence(
     retention_days: u32,
     now: SystemTime,
 ) -> std::io::Result<usize> {
-    let entries = match std::fs::read_dir(folder) {
+    let entries = match axcenity_platform::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(0),
         Err(err) => return Err(err),
@@ -221,7 +222,7 @@ pub fn remove_expired_evidence(
             .ok()
             .and_then(|written| now.duration_since(written).ok())
             .is_some_and(|age| age > keep);
-        if expired && std::fs::remove_file(entry.path()).is_ok() {
+        if expired && axcenity_platform::fs::remove_file(entry.path()).is_ok() {
             removed += 1;
         }
     }
@@ -354,7 +355,7 @@ impl PlayerHistory {
 /// so a host runs it off its frame or on a command.
 pub fn player_history(folder: &Path, user_id: u64) -> std::io::Result<PlayerHistory> {
     let mut history = PlayerHistory::new(user_id);
-    let entries = match std::fs::read_dir(folder) {
+    let entries = match axcenity_platform::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(history),
         Err(err) => return Err(err),
@@ -363,7 +364,7 @@ pub fn player_history(folder: &Path, user_id: u64) -> std::io::Result<PlayerHist
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| {
-            path.is_file()
+            path.fs_is_file()
                 && path
                     .file_name()
                     .and_then(|name| name.to_str())
@@ -465,7 +466,7 @@ pub struct GatheredEvidence {
 /// files first until `most_bytes`, returned oldest first.
 pub fn gather_evidence(folder: &Path, most_bytes: u64) -> std::io::Result<GatheredEvidence> {
     let mut gathered = GatheredEvidence::default();
-    let entries = match std::fs::read_dir(folder) {
+    let entries = match axcenity_platform::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(gathered),
         Err(err) => return Err(err),
@@ -512,7 +513,7 @@ pub fn gather_evidence(folder: &Path, most_bytes: u64) -> std::io::Result<Gather
 
 /// Reads the Shield export at `path` (`*.shield-export.json`).
 pub fn read_export_file(path: &Path) -> Result<crate::export::ShieldExport, String> {
-    let size = std::fs::metadata(path)
+    let size = axcenity_platform::fs::metadata(path)
         .map_err(|error| format!("couldn't read `{}`: {error}", path.display()))?
         .len();
     if size > MOST_EXPORT_BYTES {
@@ -523,7 +524,7 @@ pub fn read_export_file(path: &Path) -> Result<crate::export::ShieldExport, Stri
             MOST_EXPORT_BYTES / (1024 * 1024)
         ));
     }
-    let text = std::fs::read_to_string(path)
+    let text = axcenity_platform::fs::read_to_string(path)
         .map_err(|error| format!("couldn't read `{}`: {error}", path.display()))?;
     crate::export::ShieldExport::from_json(&text).map_err(|error| error.to_string())
 }

@@ -2,7 +2,7 @@
 //! gone. The queue is a heap with tombstones, so these pin what it must
 //! match: earliest due first, then first scheduled.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use axcenity_core::{ClassName, InstanceId, World};
 use mlua::{Lua, MultiValue};

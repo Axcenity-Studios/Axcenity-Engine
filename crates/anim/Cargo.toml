@@ -9,6 +9,8 @@ authors.workspace = true
 # Plays Animators over the Instance tree, posing models loaded by `assets`.
 # No renderer, windowing or UI crates, so the player and editor share it.
 [dependencies]
+axcenity-platform.workspace = true
+web-time.workspace = true
 axcenity-assets.workspace = true
 axcenity-core.workspace = true
 glam.workspace = true

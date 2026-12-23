@@ -253,7 +253,7 @@ fn keep_listed(
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use axcenity_platform::fs;
     use std::path::PathBuf;
 
     use super::*;
@@ -262,7 +262,7 @@ mod tests {
     fn temp(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-character-trim-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

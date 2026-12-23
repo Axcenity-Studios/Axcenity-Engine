@@ -490,7 +490,7 @@ fn the_library_holds_presets_and_the_catalogue_lists_them() {
 fn a_library_folder_reads_its_presets() {
     let root = std::env::temp_dir().join(format!(
         "axcenity-avatar-presets-test-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("test/presets")).unwrap();

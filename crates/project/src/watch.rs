@@ -20,6 +20,7 @@
 //! the files too) do nothing. It's for development only: the editor
 //! watches every project it opens, and the player only with `--watch`.
 
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -98,7 +99,7 @@ fn stamps_of(folder: &Path, paths: Vec<String>) -> Stamps {
     paths
         .into_iter()
         .filter_map(|path| {
-            let metadata = std::fs::metadata(folder.join(&path)).ok()?;
+            let metadata = axcenity_platform::fs::metadata(folder.join(&path)).ok()?;
             Some((path, (metadata.modified().ok(), metadata.len())))
         })
         .collect()
@@ -108,7 +109,7 @@ fn stamps_of(folder: &Path, paths: Vec<String>) -> Stamps {
 /// project paths (`path` is `directory`'s). Hidden files and folders (such
 /// as `.git`) are skipped.
 fn find_files(directory: &Path, path: &str, found: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(directory) else {
+    let Ok(entries) = axcenity_platform::fs::read_dir(directory) else {
         return;
     };
     for entry in entries.flatten() {
@@ -244,7 +245,8 @@ impl Watcher {
         let thread_events = events.clone();
         // The folder as the OS may name it in events (macOS reports
         // `/private/var/…` for `/var/…`).
-        let real_folder = std::fs::canonicalize(&folder).unwrap_or_else(|_| folder.clone());
+        let real_folder =
+            axcenity_platform::fs::canonicalize(&folder).unwrap_or_else(|_| folder.clone());
         let mut last = stamps(&folder);
         let spawned = std::thread::Builder::new()
             .name("project watcher".to_string())
@@ -267,7 +269,7 @@ impl Watcher {
                             if thread_stop.load(Ordering::Relaxed) {
                                 return;
                             }
-                            let made = folder.is_dir();
+                            let made = folder.fs_is_dir();
                             if !made && nearest_folder(&folder).as_ref() == Some(above) {
                                 continue;
                             }
@@ -385,7 +387,7 @@ impl Drop for Watcher {
 /// error, and isn't worth polling twice a second. Polls only where the OS
 /// can't watch (out of inotify watches, some network drives), and says so.
 fn start_events(folder: &Path) -> (Option<notify::RecommendedWatcher>, Trigger) {
-    let watched = if folder.is_dir() {
+    let watched = if folder.fs_is_dir() {
         watch_events(folder).map(|(watcher, signals)| (watcher, Trigger::Events(signals)))
     } else {
         match nearest_folder(folder) {
@@ -410,7 +412,7 @@ fn start_events(folder: &Path) -> (Option<notify::RecommendedWatcher>, Trigger) 
 fn nearest_folder(path: &Path) -> Option<PathBuf> {
     path.ancestors()
         .skip(1)
-        .find(|above| above.is_dir())
+        .find(|above| above.fs_is_dir())
         .map(Path::to_path_buf)
 }
 
@@ -455,7 +457,7 @@ fn watch_events(folder: &Path) -> notify::Result<(notify::RecommendedWatcher, Re
 
     let (mut watcher, signals) = os_watcher()?;
     watcher.watch(folder, RecursiveMode::NonRecursive)?;
-    for entry in std::fs::read_dir(folder)?.flatten() {
+    for entry in axcenity_platform::fs::read_dir(folder)?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
         if is_folder && !name.starts_with('.') && name != "target" {
@@ -489,44 +491,44 @@ fn worth_a_look(roots: &[&Path], paths: &[PathBuf], last: &Stamps) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use web_time::Instant;
 
     use super::*;
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-watcher-{name}-test-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("scripts")).unwrap();
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("scripts")).unwrap();
         folder
     }
 
     #[test]
     fn new_changed_and_deleted_files_are_reported_and_other_files_are_not() {
         let folder = folder("stamps");
-        std::fs::write(folder.join("world.json"), "{}").unwrap();
-        std::fs::write(folder.join("scripts/a.server.lua"), "a").unwrap();
-        std::fs::write(folder.join("scripts/b.server.lua"), "b").unwrap();
+        axcenity_platform::fs::write(folder.join("world.json"), "{}").unwrap();
+        axcenity_platform::fs::write(folder.join("scripts/a.server.lua"), "a").unwrap();
+        axcenity_platform::fs::write(folder.join("scripts/b.server.lua"), "b").unwrap();
         let before = stamps(&folder, Watched::Everything);
 
         // A different size counts even where file times are coarse.
-        std::fs::write(folder.join("scripts/a.server.lua"), "a changed").unwrap();
-        std::fs::remove_file(folder.join("scripts/b.server.lua")).unwrap();
-        std::fs::write(folder.join("scripts/c.server.lua"), "c").unwrap();
-        std::fs::write(folder.join("scripts/notes.txt"), "not watched").unwrap();
-        std::fs::create_dir_all(folder.join("assets/materials/stone")).unwrap();
-        std::fs::write(
+        axcenity_platform::fs::write(folder.join("scripts/a.server.lua"), "a changed").unwrap();
+        axcenity_platform::fs::remove_file(folder.join("scripts/b.server.lua")).unwrap();
+        axcenity_platform::fs::write(folder.join("scripts/c.server.lua"), "c").unwrap();
+        axcenity_platform::fs::write(folder.join("scripts/notes.txt"), "not watched").unwrap();
+        axcenity_platform::fs::create_dir_all(folder.join("assets/materials/stone")).unwrap();
+        axcenity_platform::fs::write(
             folder.join("assets/materials/stone/rock.material.json"),
             "{}",
         )
         .unwrap();
-        std::fs::create_dir_all(folder.join("assets/.cache")).unwrap();
-        std::fs::write(folder.join("assets/.cache/thumb.png"), "hidden").unwrap();
-        std::fs::write(folder.join("notes.json"), "{}").unwrap();
+        axcenity_platform::fs::create_dir_all(folder.join("assets/.cache")).unwrap();
+        axcenity_platform::fs::write(folder.join("assets/.cache/thumb.png"), "hidden").unwrap();
+        axcenity_platform::fs::write(folder.join("notes.json"), "{}").unwrap();
         let after = stamps(&folder, Watched::Everything);
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
 
         assert_eq!(
             changed(&before, &after),
@@ -559,8 +561,8 @@ mod tests {
     #[test]
     fn every_kind_of_asset_is_watched_and_the_player_watches_only_assets() {
         let folder = folder("assets");
-        std::fs::write(folder.join("world.json"), "{}").unwrap();
-        std::fs::write(folder.join("scripts/a.server.lua"), "a").unwrap();
+        axcenity_platform::fs::write(folder.join("world.json"), "{}").unwrap();
+        axcenity_platform::fs::write(folder.join("scripts/a.server.lua"), "a").unwrap();
         let files = [
             "assets/models/hero/hero.fbx",
             "assets/models/hero/textures/skin.png",
@@ -573,12 +575,12 @@ mod tests {
         ];
         for file in files {
             let path = folder.join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "x").unwrap();
+            axcenity_platform::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            axcenity_platform::fs::write(path, "x").unwrap();
         }
         let everything: Vec<String> = stamps(&folder, Watched::Everything).into_keys().collect();
         let assets: Vec<String> = stamps(&folder, Watched::Assets).into_keys().collect();
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
 
         let mut expected: Vec<String> = files.iter().map(|file| file.to_string()).collect();
         expected.sort();
@@ -630,18 +632,18 @@ mod tests {
     #[test]
     fn the_polling_fallback_reports_a_change_within_a_second() {
         let folder = folder("polling");
-        std::fs::create_dir_all(folder.join("assets/models")).unwrap();
-        std::fs::write(folder.join("assets/models/a.glb"), "a").unwrap();
+        axcenity_platform::fs::create_dir_all(folder.join("assets/models")).unwrap();
+        axcenity_platform::fs::write(folder.join("assets/models/a.glb"), "a").unwrap();
         let watcher = Watcher::start_with(
             folder.clone(),
             Box::new(|folder: &Path| watched_paths(folder, Watched::Assets)),
             Mode::Polling,
         );
         assert!(!watcher.uses_events());
-        std::fs::write(folder.join("assets/models/a.glb"), "saved again").unwrap();
+        axcenity_platform::fs::write(folder.join("assets/models/a.glb"), "saved again").unwrap();
         let (seen, took) = first_changes(&watcher);
         drop(watcher);
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
         assert_eq!(seen, ["assets/models/a.glb"]);
         assert!(
             took < axcenity_core::bench::timing_budget(Duration::from_secs(1)),
@@ -662,17 +664,17 @@ mod tests {
 
         // A plugin folder copied in whole, as a download or a Git pull does.
         let staging = project.join("staging");
-        std::fs::create_dir_all(staging.join("assets")).unwrap();
-        std::fs::write(staging.join("assets/a.glb"), "a").unwrap();
-        std::fs::rename(&staging, &plugins).unwrap();
+        axcenity_platform::fs::create_dir_all(staging.join("assets")).unwrap();
+        axcenity_platform::fs::write(staging.join("assets/a.glb"), "a").unwrap();
+        axcenity_platform::fs::rename(&staging, &plugins).unwrap();
         let (made, took_made) = first_changes(&watcher);
         // The watch moved into the folder: an edit is seen as quickly as
         // in any watched folder, not at the next safety look.
-        std::fs::write(plugins.join("assets/a.glb"), "saved again").unwrap();
+        axcenity_platform::fs::write(plugins.join("assets/a.glb"), "saved again").unwrap();
         let (saved, took_saved) = first_changes(&watcher);
         let events = watcher.uses_events();
         drop(watcher);
-        let _ = std::fs::remove_dir_all(&project);
+        let _ = axcenity_platform::fs::remove_dir_all(&project);
 
         assert_eq!(made, ["assets/a.glb"]);
         assert_eq!(saved, ["assets/a.glb"]);
@@ -687,9 +689,9 @@ mod tests {
         let project = folder("nearest");
         let deep = project.join("a/b/c");
         assert_eq!(nearest_folder(&deep), Some(project.clone()));
-        std::fs::create_dir_all(project.join("a")).unwrap();
+        axcenity_platform::fs::create_dir_all(project.join("a")).unwrap();
         assert_eq!(nearest_folder(&deep), Some(project.join("a")));
-        let _ = std::fs::remove_dir_all(&project);
+        let _ = axcenity_platform::fs::remove_dir_all(&project);
     }
 
     /// Prints how long each way takes to report a saved file:
@@ -699,8 +701,8 @@ mod tests {
     fn measure_reload_latency() {
         for mode in [Mode::Polling, Mode::Events] {
             let folder = folder(&format!("latency-{mode:?}"));
-            std::fs::create_dir_all(folder.join("assets/models")).unwrap();
-            std::fs::write(folder.join("assets/models/a.glb"), "a").unwrap();
+            axcenity_platform::fs::create_dir_all(folder.join("assets/models")).unwrap();
+            axcenity_platform::fs::write(folder.join("assets/models/a.glb"), "a").unwrap();
             let watcher = Watcher::start_with(
                 folder.clone(),
                 Box::new(|folder: &Path| watched_paths(folder, Watched::Assets)),
@@ -711,13 +713,13 @@ mod tests {
                 // Saves land at different points of the polling cycle.
                 std::thread::sleep(Duration::from_millis(137));
                 let text = format!("save {round} {}", "x".repeat(round));
-                std::fs::write(folder.join("assets/models/a.glb"), text).unwrap();
+                axcenity_platform::fs::write(folder.join("assets/models/a.glb"), text).unwrap();
                 let (seen, took) = first_changes(&watcher);
                 assert_eq!(seen, ["assets/models/a.glb"]);
                 times.push(took);
             }
             drop(watcher);
-            let _ = std::fs::remove_dir_all(&folder);
+            let _ = axcenity_platform::fs::remove_dir_all(&folder);
             times.sort();
             println!(
                 "{mode:?}: median {:?}, worst {:?} over {} saves",
@@ -731,8 +733,8 @@ mod tests {
     #[test]
     fn the_thread_reports_a_change_within_a_second_and_wakes_the_host() {
         let folder = folder("thread");
-        std::fs::create_dir_all(folder.join("assets/models")).unwrap();
-        std::fs::write(folder.join("assets/models/a.glb"), "a").unwrap();
+        axcenity_platform::fs::create_dir_all(folder.join("assets/models")).unwrap();
+        axcenity_platform::fs::write(folder.join("assets/models/a.glb"), "a").unwrap();
         let watcher = Watcher::start(folder.clone(), Watched::Assets);
         // Every desktop OS the engine builds for has events.
         assert!(watcher.uses_events());
@@ -742,7 +744,8 @@ mod tests {
         // Let the thread take its first look before changing anything.
         std::thread::sleep(Duration::from_millis(100));
 
-        std::fs::write(folder.join("assets/models/a.glb"), "saved from Blender").unwrap();
+        axcenity_platform::fs::write(folder.join("assets/models/a.glb"), "saved from Blender")
+            .unwrap();
         let written = Instant::now();
         let mut seen = Vec::new();
         while seen.is_empty() && written.elapsed() < Duration::from_secs(3) {
@@ -751,7 +754,7 @@ mod tests {
         }
         let took = written.elapsed();
         drop(watcher);
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
 
         assert_eq!(seen, ["assets/models/a.glb"]);
         assert!(

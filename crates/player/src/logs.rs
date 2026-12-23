@@ -15,9 +15,10 @@
 //! from wherever the panic happens. The console's lines wait per thread,
 //! so each test's player sees only its own.
 
+use axcenity_platform::fs::PathExt as _;
+use axcenity_platform::fs::{self, File};
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -54,12 +55,12 @@ pub fn start(folder: &Path) -> std::io::Result<PathBuf> {
     let _ = fs::remove_file(previous(folder, KEPT_PREVIOUS));
     for n in (1..KEPT_PREVIOUS).rev() {
         let from = previous(folder, n);
-        if from.is_file() {
+        if from.fs_is_file() {
             fs::rename(&from, previous(folder, n + 1))?;
         }
     }
     let path = folder.join(LATEST);
-    if path.is_file() {
+    if path.fs_is_file() {
         fs::rename(&path, previous(folder, 1))?;
     }
     let file = File::create(&path)?;
@@ -189,6 +190,11 @@ pub fn install_panic_hook(tell: fn(&str)) {
 /// How a crash is told: on the terminal's standard error, and on Windows,
 /// when the game was opened without a terminal, in an error dialog box.
 pub fn tell_on_stderr(message: &str) {
+    // A web page has no standard error: its host's logger writes to the
+    // browser's console.
+    #[cfg(target_arch = "wasm32")]
+    log::error!("{message}");
+    #[cfg(not(target_arch = "wasm32"))]
     axcenity_release::console::tell_error("The game crashed", message);
 }
 
@@ -208,7 +214,7 @@ mod tests {
     fn a_forced_panic_leaves_a_log_with_the_panic_and_says_where_the_log_is() {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-player-logs-{}-{:?}",
-            std::process::id(),
+            axcenity_platform::process_id(),
             std::thread::current().id()
         ));
         let _ = fs::remove_dir_all(&folder);

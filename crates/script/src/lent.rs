@@ -205,7 +205,7 @@ mod tests {
         let lua = Lua::new();
         let mut world = World::new();
         let calls = 1_000_000;
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         for _ in 0..calls {
             with_world(&lua, &mut world, || {
                 std::hint::black_box(super::world(&lua).unwrap().workspace());

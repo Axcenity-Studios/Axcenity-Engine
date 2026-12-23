@@ -2,7 +2,7 @@
 //! member. Not pass/fail tests:
 //! `cargo test -p axcenity-script --release --lib -- --ignored bench_member_access --nocapture`
 
-use std::time::Instant;
+use web_time::Instant;
 
 use axcenity_core::{ClassName, World};
 

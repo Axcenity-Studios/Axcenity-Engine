@@ -334,7 +334,7 @@ fn a_call_over_tcp_is_answered_under_its_id() {
         .unwrap();
     let address = listener.address().to_string();
     let client = HubClient::connect(&address, "a long enough secret", "far");
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     while !client.is_connected() {
         assert!(start.elapsed().as_secs() < 3, "never connected");
         std::thread::sleep(std::time::Duration::from_millis(5));

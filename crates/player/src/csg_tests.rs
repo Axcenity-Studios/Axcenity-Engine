@@ -46,7 +46,7 @@ fn example_copy(tag: &str) -> TempCopy {
         &example,
         &format!(
             "axcenity-csg-{tag}-{}-{:?}",
-            std::process::id(),
+            axcenity_platform::process_id(),
             std::thread::current().id()
         ),
     )
@@ -211,7 +211,7 @@ fn subtract_async_scoops_a_crater_that_the_marble_rolls_into() {
     };
     // The boolean (and its precise collider) runs on its own thread while
     // frames go on; test frames take no time, so they wait a little each.
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let mut frames = 0;
     while game.printed.is_empty() && started.elapsed().as_secs() < 60 {
         game.frame();

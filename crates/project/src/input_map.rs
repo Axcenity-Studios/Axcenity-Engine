@@ -121,8 +121,10 @@ mod tests {
 
     /// An empty folder of its own for one test.
     fn folder(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-input-{name}-test-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-input-{name}-test-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder

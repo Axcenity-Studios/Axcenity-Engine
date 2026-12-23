@@ -529,8 +529,8 @@ impl Replays {
             return;
         };
         let path = folder.join(format!("{name}.replay"));
-        let saved =
-            std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, replay.to_bytes()));
+        let saved = axcenity_platform::fs::create_dir_all(folder)
+            .and_then(|()| axcenity_platform::fs::write(&path, replay.to_bytes()));
         match saved {
             Ok(()) => log.push(format!(
                 "Saved the replay \"{name}\" to {}.",

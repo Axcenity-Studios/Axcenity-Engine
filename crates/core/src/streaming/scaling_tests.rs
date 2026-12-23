@@ -2,7 +2,8 @@
 //! PI-13). A measurement, not a check: run with
 //! `cargo test -p axcenity-core --release --lib -- --ignored bench_partition --nocapture`.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use super::{Partition, Settings};
 use crate::{ClassName, InstanceId, Value, Vector3, World};

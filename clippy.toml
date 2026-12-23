@@ -1,0 +1,40 @@
+# Calls that do nothing useful in a web page (wasm32-unknown-unknown): std
+# has no files there (every call fails, `Path::exists` is always false), and
+# its clocks and process id panic. The player's crates use
+# `axcenity_platform::fs`, `PathExt`, `web_time::Instant`,
+# `axcenity_platform::system_now` and `process_id` instead
+# (docs/architecture/portability.md, "Web").
+#
+# On desktop `axcenity_platform::fs` re-exports `std::fs`, so clippy can't
+# tell the two apart there: the lint is off in the workspace (Cargo.toml)
+# and `scripts/check-targets.sh wasm32-unknown-unknown` turns it on for the
+# web build, where the platform versions are other functions.
+disallowed-methods = [
+    { path = "std::fs::read", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::read_to_string", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::write", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::create_dir", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::create_dir_all", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::remove_file", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::remove_dir", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::remove_dir_all", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::rename", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::copy", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::read_dir", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::metadata", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::symlink_metadata", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::canonicalize", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::exists", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::File::open", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::File::create", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::File::create_new", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::File::options", reason = "use axcenity_platform::fs" },
+    { path = "std::fs::OpenOptions::new", reason = "use axcenity_platform::fs" },
+    { path = "std::path::Path::exists", reason = "use axcenity_platform::fs::PathExt::fs_exists" },
+    { path = "std::path::Path::is_file", reason = "use axcenity_platform::fs::PathExt::fs_is_file" },
+    { path = "std::path::Path::is_dir", reason = "use axcenity_platform::fs::PathExt::fs_is_dir" },
+    { path = "std::path::Path::try_exists", reason = "use axcenity_platform::fs::PathExt::fs_exists" },
+    { path = "std::time::Instant::now", reason = "use web_time::Instant" },
+    { path = "std::time::SystemTime::now", reason = "use axcenity_platform::system_now" },
+    { path = "std::process::id", reason = "use axcenity_platform::process_id" },
+]

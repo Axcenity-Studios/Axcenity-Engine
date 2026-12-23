@@ -13,7 +13,7 @@ use crate::floor_plan_tests::{floor_plan, opening, room, square};
 fn sheet_assets(format: u32) -> Assets {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-trim-test-{}-{format}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let textures = folder.join("textures/Oak");
     std::fs::create_dir_all(&textures).unwrap();

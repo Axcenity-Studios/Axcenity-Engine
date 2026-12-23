@@ -279,11 +279,17 @@ const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::empty();
 const PHONE_INSTEAD: &str = "// PHONE INSTEAD:";
 const PHONE_END: &str = "// PHONE END";
 
-/// `source` as this build's GPU compiles it: on Android and iOS
-/// (`render_types::PHONE`) with its phone cuts made ([`phone_version`]).
+/// Whether shaders get their phone cuts: on Android and iOS, and in a web
+/// page, whose browser may be on a phone and compiles every shader through
+/// its own checker (the web player starts with the smaller set; a desktop
+/// browser's full set is for later, ADR-0068).
+pub(super) const PHONE_SHADERS: bool = axcenity_render_types::PHONE || cfg!(target_arch = "wasm32");
+
+/// `source` as this build's GPU compiles it: on Android, iOS and the web
+/// ([`PHONE_SHADERS`]) with its phone cuts made ([`phone_version`]).
 /// On a desktop, or for a source with no cuts, it's unchanged.
 pub(super) fn for_this_device(source: &str) -> Cow<'_, str> {
-    if axcenity_render_types::PHONE && source.contains(PHONE_INSTEAD) {
+    if PHONE_SHADERS && source.contains(PHONE_INSTEAD) {
         Cow::Owned(phone_version(source))
     } else {
         Cow::Borrowed(source)
@@ -322,7 +328,8 @@ fn phone_version(source: &str) -> String {
 /// (PowerVR D-Series, 2026-12-22). One at a time keeps one compile's
 /// memory; the first start is slower, and the pipeline cache makes the
 /// next ones fast.
-pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE;
+/// A web page (wasm32) has one thread, so it builds them in turn too.
+pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE || cfg!(target_arch = "wasm32");
 
 /// Runs each of `jobs` on a thread of its own and gives back their results
 /// in the same order. For GPU objects that take long to make, such as

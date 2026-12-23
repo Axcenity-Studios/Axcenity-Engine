@@ -495,7 +495,8 @@ fn a_bundles_bans_are_imported_like_an_exports() {
 
 #[test]
 fn evidence_is_gathered_for_an_export_newest_sessions_first_up_to_a_limit() {
-    let folder = std::env::temp_dir().join(format!("shield-export-{}", std::process::id()));
+    let folder =
+        std::env::temp_dir().join(format!("shield-export-{}", axcenity_platform::process_id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let events = their_events();

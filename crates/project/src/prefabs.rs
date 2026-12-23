@@ -62,7 +62,7 @@ impl<'a> Prefabs<'a> {
     /// Reads prefab files from the project in `folder`.
     pub fn in_folder(folder: &'a Path) -> Self {
         Self::new(move |path| {
-            std::fs::read_to_string(folder.join(path)).map_err(|err| err.to_string())
+            axcenity_platform::fs::read_to_string(folder.join(path)).map_err(|err| err.to_string())
         })
     }
 

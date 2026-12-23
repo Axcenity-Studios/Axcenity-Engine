@@ -13,7 +13,23 @@
 use std::ffi::{CStr, c_char, c_void};
 use std::path::Path;
 
+#[cfg(not(target_arch = "wasm32"))]
 use libloading::Library;
+
+/// A web page (wasm32) loads no native libraries, so Steam is never there.
+#[cfg(target_arch = "wasm32")]
+struct Library;
+
+#[cfg(target_arch = "wasm32")]
+impl Library {
+    unsafe fn new(_path: &Path) -> Result<Library, &'static str> {
+        Err("a web page can't load native libraries")
+    }
+
+    unsafe fn get<T>(&self, _symbol: &[u8]) -> Result<&T, ()> {
+        Err(())
+    }
+}
 
 /// `HSteamPipe`.
 pub(crate) type Pipe = i32;

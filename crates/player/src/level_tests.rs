@@ -28,14 +28,17 @@ fn example_copy(test: &str) -> TempCopy {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/levels");
     TempCopy::of(
         &example,
-        &format!("axcenity-player-levels-{test}-{}", std::process::id()),
+        &format!(
+            "axcenity-player-levels-{test}-{}",
+            axcenity_platform::process_id()
+        ),
     )
 }
 
 fn save_folder(test: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-player-level-saves-{test}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = fs::remove_dir_all(&folder);
     folder
@@ -260,7 +263,7 @@ fn a_built_game_has_every_level_and_adds_the_dungeon_too() {
     let packed = axcenity_project::pack_game(&folder).unwrap();
     let unpacked = std::env::temp_dir().join(format!(
         "axcenity-player-levels-unpacked-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = fs::remove_dir_all(&unpacked);
     axcenity_project::unpack_game(&packed, &unpacked).unwrap();

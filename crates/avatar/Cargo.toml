@@ -9,6 +9,8 @@ authors.workspace = true
 # Character Data is shared by Character Studio (editor) and the Character
 # Runtime (player, server): no renderer, window, UI or Instance code here.
 [dependencies]
+axcenity-platform.workspace = true
+web-time.workspace = true
 axcenity-assets.workspace = true
 # Fitting garments to bodies (CO9, ADR-0046, `fit`): sparse biharmonic solver,
 # vectors, and the import's thumbnails as PNG.

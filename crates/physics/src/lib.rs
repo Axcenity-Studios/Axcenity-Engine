@@ -827,7 +827,7 @@ impl Physics {
             self.water
                 .set_time(clock - (self.unsimulated_seconds - STEP_SECONDS).max(0.0));
             #[cfg(test)]
-            let floating = std::time::Instant::now();
+            let floating = web_time::Instant::now();
             self.floats.apply(
                 self.water.bodies(),
                 self.rapier.gravity,

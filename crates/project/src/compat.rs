@@ -3,7 +3,7 @@
 //! The editor asks before an upgrade; [`crate::load`] upgrades without
 //! asking, for the command-line tools.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::Path;
 
 use crate::migrate::{UpgradeStep, upgrade_steps};
@@ -70,8 +70,10 @@ mod tests {
     use std::path::PathBuf;
 
     fn folder(name: &str, manifest: Option<&str>) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-compat-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-compat-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         if let Some(manifest) = manifest {

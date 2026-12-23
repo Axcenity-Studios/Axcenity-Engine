@@ -4,8 +4,9 @@
 //! nothing here writes the project: [`plan_rename`] returns the property
 //! changes and file writes, and the editor makes them as one undo step.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::Path;
 
 use axcenity_anim::{
@@ -205,7 +206,7 @@ pub fn plan_rename(
     if from == to {
         return Err("that's its name already".to_owned());
     }
-    if !folder.join(&from_disk).is_file() {
+    if !folder.join(&from_disk).fs_is_file() {
         return Err(format!("`{from}` isn't there"));
     }
     let objects = format!("{}/", crate::OBJECTS_FOLDER);
@@ -226,7 +227,7 @@ pub fn plan_rename(
         return Err(format!("keep the `{ending}` ending"));
     }
     let same_file = from.eq_ignore_ascii_case(to);
-    if folder.join(&to_disk).exists() && !same_file {
+    if folder.join(&to_disk).fs_exists() && !same_file {
         return Err(format!("`{to}` is taken"));
     }
     if extension(from) != extension(to) {
@@ -263,10 +264,10 @@ pub fn plan_switch(
             )
         })?;
     let from_disk = safe_path(from).ok_or_else(|| format!("`{from}` isn't a project path"))?;
-    if !folder.join(&from_disk).is_file() {
+    if !folder.join(&from_disk).fs_is_file() {
         return Err(format!("`{from}` isn't there"));
     }
-    if safe_path(&to).is_some_and(|to_disk| folder.join(to_disk).exists()) {
+    if safe_path(&to).is_some_and(|to_disk| folder.join(to_disk).fs_exists()) {
         return Err(format!("`{to}` is taken"));
     }
     plan_move(folder, world, open, from, &to, Some(content))

@@ -10,7 +10,8 @@
 //! (production readiness P5), so a stopped game's folder has no
 //! `server.lock` left to puzzle over.
 
-use std::fs::{File, OpenOptions};
+use axcenity_platform::fs::PathExt as _;
+use axcenity_platform::fs::{File, OpenOptions};
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
@@ -36,7 +37,7 @@ impl Drop for FolderLock {
     /// and the lock goes, after this): a server waiting on it finds it held
     /// until then, and the next one makes a new file.
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        let _ = axcenity_platform::fs::remove_file(&self.path);
     }
 }
 
@@ -54,7 +55,7 @@ pub enum LockError {
 /// Locks `folder` (a game's save folder, made if missing) for this
 /// process, writing `note` into the lock file for whoever finds it held.
 pub fn lock_game_folder(folder: &Path, note: &str) -> Result<FolderLock, LockError> {
-    std::fs::create_dir_all(folder).map_err(LockError::Unavailable)?;
+    axcenity_platform::fs::create_dir_all(folder).map_err(LockError::Unavailable)?;
     let path = folder.join(LOCK_FILE);
     // A server stopping as this one opens the file can take it away just
     // before this one locks it: then the lock is on a file no longer in
@@ -80,7 +81,7 @@ fn lock_file(path: PathBuf, note: &str) -> Result<Option<FolderLock>, LockError>
         .open(&path)
         .map_err(LockError::Unavailable)?;
     match file.try_lock() {
-        Ok(()) if !path.exists() => Ok(None),
+        Ok(()) if !path.fs_exists() => Ok(None),
         Ok(()) => {
             // Best effort: the note only helps the message of a second
             // server.
@@ -91,7 +92,7 @@ fn lock_file(path: PathBuf, note: &str) -> Result<Option<FolderLock>, LockError>
                 .and_then(|()| file.flush());
             Ok(Some(FolderLock { _file: file, path }))
         }
-        Err(std::fs::TryLockError::WouldBlock) => {
+        Err(axcenity_platform::fs::TryLockError::WouldBlock) => {
             // Windows refuses to read a locked file; then there's no note.
             let mut text = String::new();
             let note = File::open(&path)
@@ -101,7 +102,7 @@ fn lock_file(path: PathBuf, note: &str) -> Result<Option<FolderLock>, LockError>
                 .filter(|text| !text.is_empty());
             Err(LockError::Held { note })
         }
-        Err(std::fs::TryLockError::Error(err)) => Err(LockError::Unavailable(err)),
+        Err(axcenity_platform::fs::TryLockError::Error(err)) => Err(LockError::Unavailable(err)),
     }
 }
 

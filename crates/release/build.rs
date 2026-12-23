@@ -7,6 +7,9 @@
 //! or the checked-out commit does (git's `HEAD` and the branch it names), so
 //! it doesn't make ordinary edit-and-build loops slower.
 
+// A build script runs on the computer that builds, where std has files.
+#![allow(clippy::disallowed_methods)]
+
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;

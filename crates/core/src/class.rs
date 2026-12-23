@@ -4035,6 +4035,19 @@ impl ClassName {
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.32, 0.3, 0.32))),
+                // A model set along its eaves as brackets (corbels), its
+                // back on the wall's face; "" for none.
+                ("Brackets", Value::String(String::new())),
+                // The most units between two brackets along an eave.
+                ("BracketSpacing", Value::Number(4.0)),
+                // Each bracket's height in units; 0 keeps the model's
+                // proportions as it reaches out under the eaves.
+                ("BracketHeight", Value::Number(0.0)),
+                // A model hung at each gable's peak under the rake boards,
+                // its arms following the pitch; "" for none.
+                ("GableAccent", Value::String(String::new())),
+                // Its width in units; 0 is a share of the gable's width.
+                ("GableAccentWidth", Value::Number(0.0)),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).

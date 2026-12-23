@@ -7,7 +7,8 @@
 //! is kept as `<folder>.backup` ([`keep_terrain_folder`]), so nothing in it
 //! is lost.
 
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -131,7 +132,7 @@ pub fn save_terrain(folder: &Path, data_folder: &str, data: &TerrainData) -> Res
     for optional in optional_files {
         if !encoded.iter().any(|(name, _)| *name == optional) {
             let leftover = disk.join(optional);
-            if leftover.exists() {
+            if leftover.fs_exists() {
                 fs::remove_file(&leftover).map_err(SaveError::new(&leftover))?;
             }
         }
@@ -144,7 +145,7 @@ pub fn save_terrain(folder: &Path, data_folder: &str, data: &TerrainData) -> Res
 /// them. Returns the new folder's path, or `None` if there was no folder.
 pub fn keep_terrain_folder(folder: &Path, data_folder: &str) -> Result<Option<String>, SaveError> {
     let disk = folder.join(data_folder);
-    if !disk.exists() {
+    if !disk.fs_exists() {
         return Ok(None);
     }
     let name = (1u32..)
@@ -152,7 +153,7 @@ pub fn keep_terrain_folder(folder: &Path, data_folder: &str) -> Result<Option<St
             1 => format!("{data_folder}.backup"),
             n => format!("{data_folder}.backup{n}"),
         })
-        .find(|name| !folder.join(name).exists())
+        .find(|name| !folder.join(name).fs_exists())
         .expect("some number is always free");
     let kept = folder.join(&name);
     fs::rename(&disk, &kept).map_err(SaveError::new(&kept))?;
@@ -174,7 +175,7 @@ pub fn new_terrain_folder(folder: &Path, name: &str, taken: &[String]) -> String
             n => format!("{TERRAIN_FOLDER}/{base}{n}"),
         })
         .find(|path| {
-            !folder.join(path).exists() && !taken.iter().any(|t| t.eq_ignore_ascii_case(path))
+            !folder.join(path).fs_exists() && !taken.iter().any(|t| t.eq_ignore_ascii_case(path))
         })
         .expect("some number is always free")
 }
@@ -191,7 +192,7 @@ mod tests {
     fn temp_folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-project-terrain-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

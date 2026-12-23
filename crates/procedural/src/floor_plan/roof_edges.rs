@@ -119,6 +119,7 @@ impl Eaves<'_> {
             UnderEaves::Open => self.rafters(out, &trim),
             UnderEaves::Plain => {}
         }
+        self.brackets(out, roof);
         if !(roof.fascia || roof.gutters) {
             return;
         }

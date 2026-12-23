@@ -1345,12 +1345,12 @@ fn to_json<T: Serialize>(value: &T) -> String {
 /// replaces it in one step, so a crash never leaves half a file.
 pub fn write_file(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        axcenity_platform::fs::create_dir_all(parent)?;
     }
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".saving");
-    std::fs::write(&temporary, text)?;
-    std::fs::rename(&temporary, path)
+    axcenity_platform::fs::write(&temporary, text)?;
+    axcenity_platform::fs::rename(&temporary, path)
 }
 
 /// A clip's or state machine's name: its file name without its extension
