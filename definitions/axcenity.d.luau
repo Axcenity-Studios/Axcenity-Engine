@@ -8606,6 +8606,8 @@ declare extern type TerrainPath extends Instance with
 	CurbHeight: number
 	--- Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.
 	SidewalkWidth: number
+	--- Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).
+	Crosswalks: boolean
 	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
 	Dip: number
 	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.

@@ -76,6 +76,9 @@ pub struct PathSettings {
     pub curb_height: f32,
     /// Units of sidewalk behind each curb (or each edge), 0 for none.
     pub sidewalk: f32,
+    /// Zebra crossings across it where it meets a bigger road
+    /// ([`junctions`](crate::junctions)).
+    pub crosswalks: bool,
     /// Units the middle sinks below the edges when Apply flattens it.
     pub dip: f32,
     /// Its heights follow the ground beside it, smoothed ([`road_line`]),
@@ -179,6 +182,7 @@ impl PathSettings {
             curbs: on("Curbs"),
             curb_height: number("CurbHeight", 0.45).clamp(0.05, 4.0),
             sidewalk: number("SidewalkWidth", 0.0).clamp(0.0, 100.0),
+            crosswalks: on("Crosswalks"),
             dip: number("Dip", 0.0).clamp(0.0, 20.0),
             follow_ground: on("FollowGround"),
         })
@@ -401,9 +405,7 @@ fn segment_distance_squared(a: Vec2, b: Vec2, at: Vec2) -> f32 {
 pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Vec3>> {
     let settings = PathSettings::of(world.get(path)?)?;
     let curve = SplineCurve::of(world, spline_of(world, path)?)?;
-    // At most 4000 points, however long the road.
-    let spacing = spacing.max(curve.length() / 4000.0).max(0.05);
-    let mut line: Vec<Vec3> = curve.polyline(spacing).into_iter().map(v3).collect();
+    let mut line = curve_points(&curve, spacing);
     if settings.follow_ground && line.len() > 1 {
         let terrains = ground(world);
         let read = settings.span() + settings.falloff + GROUND_READ;
@@ -428,7 +430,18 @@ pub fn road_line(world: &World, path: InstanceId, spacing: f32) -> Option<Vec<Ve
             .collect();
         line = smoothed(&line, &heights);
     }
+    // Where it meets a bigger paved road, it comes to that road's height.
+    crate::junctions::meet_majors(world, path, &mut line, spacing, |major| {
+        road_line(world, major, spacing)
+    });
     Some(line)
+}
+
+/// `curve`'s points about `spacing` units apart, at most 4000 however long
+/// it is: a road's line, before its heights follow the ground.
+pub(crate) fn curve_points(curve: &SplineCurve, spacing: f32) -> Vec<Vec3> {
+    let spacing = spacing.max(curve.length() / 4000.0).max(0.05);
+    curve.polyline(spacing).into_iter().map(v3).collect()
 }
 
 /// The Workspace's terrains, with where they are.
@@ -858,6 +871,7 @@ impl PathPreset {
             ("Curbs", Value::Bool(curbs)),
             ("CurbHeight", Value::Number(0.45)),
             ("SidewalkWidth", Value::Number(sidewalk)),
+            ("Crosswalks", Value::Bool(self == PathPreset::Street)),
             ("Dip", Value::Number(dip)),
             ("FollowGround", Value::Bool(true)),
         ]
