@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Move arrows on floor plan pieces"
 details = "With the Select tool, click a wall corner or a stairs or railing end, or select a wall, door, window, stairs or railing, and the Move arrows appear on it. The flat arrows move it on the plan; the up arrow raises or lowers it in Move steps. Raising a corner slopes the walls' tops there, raising a railing's end slopes the railing, and stairs can start from a platform. New properties: PlanWall Rise, PlanRailing Rise and PlanStair Base."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1121]
