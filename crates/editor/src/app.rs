@@ -93,6 +93,7 @@ mod probe_fill;
 mod probes;
 mod project_upgrade;
 mod pull;
+mod quantities;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -534,6 +535,8 @@ pub struct EditorApp {
     /// How the Scene view is cut open (Model > Measure > Section), if it
     /// is. Not saved: a project always opens whole.
     section: Option<crate::viewport::section::SectionCut>,
+    /// The Quantities panel's tab, scope and takeoff (`app/quantities.rs`).
+    quantities: quantities::QuantitiesPanel,
     /// A model file waiting for its objects to be chosen.
     importing: Option<ImportDialog>,
     /// Model files imported together, waiting for the dialog to be free.
@@ -864,6 +867,7 @@ impl DockViewer<'_> {
             Pane::Material => self.app.material_pane(ui, self.render_state),
             Pane::Tags => self.app.tags_pane(ui),
             Pane::FloorPlan => self.app.floor_plan_pane(ui),
+            Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
             Pane::Levels => self.app.levels_pane(ui),
             Pane::Sequencer => self.app.sequencer_pane(ui),
@@ -1361,6 +1365,7 @@ impl EditorApp {
             copy_run: None,
             clearances: None,
             section: None,
+            quantities: Default::default(),
             importing: None,
             import_queue: VecDeque::new(),
             converted: HashMap::new(),

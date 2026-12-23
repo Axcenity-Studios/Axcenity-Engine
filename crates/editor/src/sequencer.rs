@@ -1165,17 +1165,6 @@ impl Sequencer {
         false
     }
 
-    /// What the Animation tab's Sequencer view says while the Sequencer has
-    /// its own tab open, where it's edited.
-    pub fn in_its_own_tab(ui: &mut egui::Ui) {
-        ui.add_space(8.0);
-        ui.weak(theme::with_icon(
-            icons::FILM_SLATE,
-            tr("The Sequencer is open in its own tab, so it's edited there. Close that tab to edit \
-             it here instead."),
-        ));
-    }
-
     /// Shows the tab. Returns what it asks the editor for, and whether the
     /// open file was changed (to write once the mouse is let go).
     pub fn show(&mut self, ui: &mut egui::Ui, scene: &SequencerScene) -> Vec<SequencerAction> {
