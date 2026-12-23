@@ -1,7 +1,7 @@
 ---
 description: Give parts a look with colours, built-in materials, PBR texture maps, material files, the Material tab and material graphs.
 icon: palette
-samples: [pbr, graphics, material-graph]
+samples: [pbr, graphics, material-graph, surface-paint]
 ---
 
 # Materials and textures
@@ -43,3 +43,20 @@ A material file can choose its shading: **Standard**, **Unlit** (flat colour, no
 ## Decals
 
 A **Decal** inside a part projects an image onto whatever surfaces its box covers, such as a sign or a stain, without changing those surfaces' materials. See the **decals** sample. To brush many stains or tracks onto the ground at once, use the Scatter pane's **Paint decals** ([Terrain](terrain.md#ground-clutter-and-stains)).
+
+## Painting materials onto surfaces
+
+**Paint Surfaces** brushes other materials onto walls, parts and models right in the Scene view, blended over their own look with soft edges: brick showing through plaster, moss along the foot of a wall, a worn path of concrete.
+
+1. Select the parts, floor plan walls or models to paint. The brush paints only what's selected, so a wall in front of them doesn't get in the way.
+2. Click **Paint Surfaces** in the Create tab's **Build** group. Its settings appear in Properties.
+3. Pick a layer to paint with: click **+ Layer** and choose a material, or a layer already there. **Own look** is the part's own material.
+4. Drag over the surface. A ring shows the brush's size, and the inner ring where its soft edge starts.
+5. Hold **Shift** while you drag to paint the own look back, which rubs paint off.
+6. Press **Escape** to put the brush down.
+
+**Size** (or the **[** and **]** keys) sets how wide the brush is, **Strength** how quickly paint builds up, and **Softness** how gently its edge fades. **Fill with** covers the selection with the layer, and **Take off** removes it. Each stroke is one undo step.
+
+Paint is kept in a **SurfacePaint** inside the part, with one **PaintLayer** for each material. Change a layer's Material, Color or texture in Properties and everywhere it's painted changes with it. Paint stays the same size when the part is resized, so it doesn't stretch.
+
+On a floor plan, paint a wall and it stays when the walls are remade or baked. A room's **Paint Walls** colour lies underneath anything brushed on. A **Weathering** ages each painted layer by its own material, so moss grows thickest on painted brick and rust shows only on painted metal. Scripts can paint too, with `SurfacePaint:PaintAt`, `Fill` and `Clear`. The **surface-paint** sample has a painted wall and a house, and a script that grows moss.

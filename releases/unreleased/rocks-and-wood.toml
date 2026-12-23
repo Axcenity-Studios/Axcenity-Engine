@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Rocks and wood: boulders, stones, pebbles, sticks, branches and logs made for six environments"
+details = "Insert > Nature > Rocks and wood makes a boulder, rock, stone, pebble, slab, outcrop, stick, branch or log for a forest, desert, snow, riverbed, mountain or volcanic world, each with its own photographed textures (moss, sand, snow or ash where they'd settle) and simpler copies for far away, written into the project like trees. Each insert of a kind is a different piece. Scatter palette for... makes a ready mix to paint onto terrain, and Switch all to... turns every rock and stick in the scene, on the terrain and in your palettes into the same piece for another environment, in one undo step."
+features = ["editor.building-tools"]
+prs = [1176]

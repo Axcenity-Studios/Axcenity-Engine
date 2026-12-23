@@ -1,0 +1,254 @@
+use glam::Vec3;
+
+use super::*;
+
+fn every_recipe() -> Vec<DebrisRecipe> {
+    let mut all = Vec::new();
+    for kind in Kind::ALL {
+        for environment in Environment::ALL {
+            all.push(DebrisRecipe {
+                detail: Detail::Low,
+                ..DebrisRecipe::new(kind, environment)
+            });
+        }
+    }
+    all
+}
+
+fn finite(mesh: &DebrisMesh) -> bool {
+    mesh.positions.iter().flatten().all(|v| v.is_finite())
+        && mesh.normals.iter().flatten().all(|v| v.is_finite())
+        && mesh.uvs.iter().flatten().all(|v| v.is_finite())
+}
+
+#[test]
+fn every_kind_in_every_environment_grows_a_sound_model_with_simpler_copies() {
+    for recipe in every_recipe() {
+        let debris = generate(&recipe);
+        let name = recipe.title();
+        assert_eq!(debris.levels.len(), 3, "{name}");
+        let triangles = debris.triangles();
+        assert!(triangles[0] > 40, "{name}: {triangles:?}");
+        assert!(
+            triangles[1] < triangles[0] && triangles[2] < triangles[1],
+            "{name}: each copy simpler: {triangles:?}"
+        );
+        for mesh in &debris.levels {
+            assert!(finite(mesh), "{name}");
+            assert_eq!(mesh.positions.len(), mesh.normals.len());
+            assert_eq!(mesh.positions.len(), mesh.uvs.len());
+            assert!(
+                mesh.indices
+                    .iter()
+                    .all(|&i| (i as usize) < mesh.positions.len())
+            );
+            assert!(
+                mesh.uvs
+                    .iter()
+                    .flatten()
+                    .all(|&c| (-1e-4..=1.0001).contains(&c)),
+                "{name}: texture places inside the texture"
+            );
+        }
+        // About as big as asked: its longest side within a third of it.
+        let size = debris.size();
+        let longest = size.max_element();
+        assert!(
+            longest > recipe.size * 0.6 && longest < recipe.size * 1.6,
+            "{name}: {size} for {}",
+            recipe.size
+        );
+        assert!(debris.to_model(&recipe).is_ok(), "{name}");
+    }
+}
+
+#[test]
+fn the_same_recipe_grows_the_same_piece_and_another_seed_another() {
+    let recipe = DebrisRecipe::new(Kind::Boulder, Environment::Forest);
+    let a = generate(&recipe);
+    let b = generate(&recipe);
+    assert_eq!(a.levels, b.levels);
+    let other = generate(&DebrisRecipe { seed: 5, ..recipe });
+    assert_ne!(a.levels[0].positions, other.levels[0].positions);
+}
+
+#[test]
+fn a_rocks_surface_faces_out_and_its_copies_nest_inside_one_texture() {
+    let recipe = DebrisRecipe::new(Kind::Boulder, Environment::Desert);
+    let debris = generate(&recipe);
+    let full = &debris.levels[0];
+    let centre =
+        full.positions.iter().map(|&p| Vec3::from(p)).sum::<Vec3>() / full.positions.len() as f32;
+    let mut out = 0;
+    for tri in full.indices.chunks_exact(3) {
+        let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| Vec3::from(full.positions[i as usize]));
+        if (b - a).cross(c - a).dot((a + b + c) / 3.0 - centre) > 0.0 {
+            out += 1;
+        }
+    }
+    let share = out as f32 / full.triangles() as f32;
+    assert!(share > 0.97, "{share} of triangles face out");
+    // The simpler copies are the same grid's points: each corner of the
+    // coarsest is a corner of the full one, at the same texture place.
+    let coarse = &debris.levels[2];
+    for (p, uv) in coarse.positions.iter().zip(&coarse.uvs).step_by(7) {
+        let found = full
+            .positions
+            .iter()
+            .zip(&full.uvs)
+            .any(|(q, w)| q == p && w == uv);
+        assert!(found, "{p:?} at {uv:?}");
+    }
+}
+
+#[test]
+fn a_rock_is_cut_flat_underneath_to_sit_on_the_ground() {
+    let recipe = DebrisRecipe::new(Kind::Rock, Environment::Forest);
+    let debris = generate(&recipe);
+    let full = &debris.levels[0];
+    let low = full.positions.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+    let size = debris.size();
+    // Many corners on the flat: within 2% of its height of the lowest.
+    let flat = full
+        .positions
+        .iter()
+        .filter(|p| p[1] < low + size.y * 0.02)
+        .count();
+    assert!(
+        flat > full.positions.len() / 20,
+        "{flat} of {}",
+        full.positions.len()
+    );
+}
+
+#[test]
+fn more_detail_makes_more_triangles_and_a_finer_texture() {
+    let low = generate(&DebrisRecipe {
+        detail: Detail::Low,
+        ..DebrisRecipe::new(Kind::Boulder, Environment::Forest)
+    });
+    let high = generate(&DebrisRecipe {
+        detail: Detail::High,
+        ..DebrisRecipe::new(Kind::Boulder, Environment::Forest)
+    });
+    assert!(high.triangles()[0] > low.triangles()[0] * 4);
+    assert!(high.texture_size().0 > low.texture_size().0);
+    // A detailed boulder is dense enough to be drawn as virtualized
+    // geometry (16,384 triangles and up).
+    assert!(high.triangles()[0] >= 16_384, "{:?}", high.triangles());
+}
+
+#[test]
+fn a_branch_has_side_limbs_and_a_log_shows_its_ends() {
+    let branch = generate(&DebrisRecipe::new(Kind::Branch, Environment::Forest));
+    let Form::Wood { tubes, layout } = &branch.form else {
+        panic!("wood");
+    };
+    assert!(tubes.len() >= 4, "{} limbs", tubes.len());
+    // Lying on the ground: wider than tall.
+    let size = branch.size();
+    assert!(
+        size.y < size.x * 0.5 && size.y < size.z.max(size.x),
+        "{size}"
+    );
+    assert!(layout.size >= 128);
+    let log = generate(&DebrisRecipe::new(Kind::Log, Environment::Forest));
+    let Form::Wood { layout, .. } = &log.form else {
+        panic!("wood");
+    };
+    assert!(layout.tubes[0].start.is_some() && layout.tubes[0].end.is_some());
+}
+
+#[test]
+fn wood_charts_dont_overlap_and_fit_the_texture() {
+    for kind in [Kind::Stick, Kind::Branch, Kind::Log] {
+        for seed in 0..4 {
+            let debris = generate(&DebrisRecipe {
+                seed,
+                ..DebrisRecipe::new(kind, Environment::Forest)
+            });
+            let Form::Wood { layout, .. } = &debris.form else {
+                panic!("wood");
+            };
+            let size = layout.size as f32;
+            let charts: Vec<_> = layout
+                .tubes
+                .iter()
+                .flat_map(|t| [Some(t.bark), t.start, t.end])
+                .flatten()
+                .collect();
+            for (i, a) in charts.iter().enumerate() {
+                assert!(
+                    a.x >= 0.0 && a.y >= 0.0 && a.x + a.w <= size && a.y + a.h <= size,
+                    "{kind:?} {a:?}"
+                );
+                for b in &charts[i + 1..] {
+                    let apart = a.x + a.w <= b.x
+                        || b.x + b.w <= a.x
+                        || a.y + a.h <= b.y
+                        || b.y + b.h <= a.y;
+                    assert!(apart, "{kind:?}: {a:?} {b:?}");
+                }
+            }
+        }
+    }
+}
+
+/// A photo of one colour, with a height map.
+fn photo(color: [u8; 3], height: u8) -> Photo {
+    Photo {
+        packed: Picture::plain([height, 200, 255]),
+        ..Photo::plain(color)
+    }
+}
+
+#[test]
+fn snow_settles_on_top_of_a_rock_and_not_underneath() {
+    let recipe = DebrisRecipe {
+        detail: Detail::Low,
+        cover: 0.5,
+        ..DebrisRecipe::new(Kind::Boulder, Environment::Snow)
+    };
+    let debris = generate(&recipe);
+    let baked = bake(&debris, &recipe, &|set| {
+        Some(match set {
+            MapSet::Snow => photo([240, 240, 240], 200),
+            _ => photo([90, 90, 90], 100),
+        })
+    });
+    let (w, h) = debris.texture_size();
+    assert_eq!((baked.width, baked.height), (w, h));
+    assert_eq!(baked.color.len(), (w * h) as usize);
+    let Form::Rock { charts, .. } = &debris.form else {
+        panic!("rock");
+    };
+    // The middle of the top face (+Y, chart 2) and of the bottom (chart 3).
+    let middle = |face: u32| {
+        let (col, row) = (face % 3, face / 3);
+        let c = charts.chart;
+        let i = ((row * c + c / 2) * w + col * c + c / 2) as usize;
+        baked.color[i]
+    };
+    let (top, bottom) = (middle(2), middle(3));
+    assert!(top[0] > 200, "top {top:?}");
+    assert!(bottom[0] < 140, "bottom {bottom:?}");
+    // Every texel's normal map points out of the surface.
+    assert!(baked.normal.iter().all(|n| n[2] >= 128), "normals face out");
+}
+
+#[test]
+fn a_recipe_reads_back_as_written_and_out_of_range_settings_are_clamped() {
+    let recipe = DebrisRecipe {
+        seed: 9,
+        cover: 0.8,
+        ..DebrisRecipe::new(Kind::Slab, Environment::Volcanic)
+    };
+    assert_eq!(DebrisRecipe::from_json(&recipe.to_json()).unwrap(), recipe);
+    let wild = r#"{"kind":"Pebble","environment":"Riverbed","size":-3,"cover":7,"shape":{"length":0.1,"forks":40}}"#;
+    let read = DebrisRecipe::from_json(wild).unwrap();
+    assert!(read.size > 0.0);
+    assert_eq!(read.cover, 1.0);
+    assert_eq!(read.shape.length, 1.0);
+    assert_eq!(read.shape.forks, 6);
+    assert!(DebrisRecipe::from_json(r#"{"format":99}"#).is_err());
+}

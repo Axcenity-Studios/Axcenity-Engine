@@ -764,6 +764,7 @@ fn layers_of(
         grid_origin: [corner.x, corner.z],
         grid_cell: [cell.x, cell.y],
         on_mesh: false,
+        aging: Vec::new(),
     }
 }
 

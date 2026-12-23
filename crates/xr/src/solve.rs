@@ -449,7 +449,13 @@ impl Solver {
         calibration: &Calibration,
         pose: &mut [BoneTransform],
     ) {
-        let body = frame.body.as_ref().filter(|body| self.can_follow(body));
+        // The body estimate only as far as it agrees with the headset and
+        // the hands.
+        let agreeing = frame
+            .body
+            .as_ref()
+            .and_then(|body| self.agreeing_body(body, frame, calibration));
+        let body = agreeing.as_ref().filter(|body| self.can_follow(body));
         match body {
             Some(body) => {
                 self.solve_torso(body, calibration, pose);
@@ -555,8 +561,12 @@ impl Solver {
                 self.last_fingers.set(Some((tracked, left)));
             }
         }
-        if let Some(body) = body {
-            self.solve_legs(body, calibration, pose);
+        match body {
+            Some(body) if body.has_legs() => self.solve_legs(body, calibration, pose),
+            // Legs the estimate gave but that didn't agree stand straight,
+            // not where an earlier frame left them.
+            _ if frame.body.is_some_and(|body| body.has_legs()) => self.stand_legs(pose),
+            _ => {}
         }
     }
 
@@ -994,10 +1004,14 @@ impl Solver {
                 // a finger can't bend where it has no joint or twist about
                 // its length.
                 let hinge = (follow * -self.rest_world[bone].x_axis.truncate()).normalize_or_zero();
-                let swing = match finger_turn(following, hinge, tracked, limits(digit, segment)) {
-                    Some(turn) => turn,
-                    None => Quat::from_rotation_arc(following, tracked),
-                };
+                // The thumb opposes across the palm, about axes the rig
+                // doesn't give it (its bones' X is the fingers' curl): it
+                // swings straight onto its tracked direction, which can't
+                // roll it either.
+                let turn = (digit != Digit::Thumb)
+                    .then(|| finger_turn(following, hinge, tracked, limits(digit, segment)))
+                    .flatten();
+                let swing = turn.unwrap_or_else(|| Quat::from_rotation_arc(following, tracked));
                 set_world_rotation(
                     &self.rig,
                     pose,
@@ -1303,13 +1317,10 @@ pub(crate) struct JointLimits {
 }
 
 /// The reach of a finger's joint at the start of `segment`: a knuckle
-/// curls and spreads, the two joints past it only curl (hinges); the
-/// thumb's base swings widely.
+/// curls and spreads, the two joints past it only curl (hinges). Not the
+/// thumb's, which swings freely.
 pub(crate) fn limits(digit: Digit, segment: usize) -> JointLimits {
     let (curl, side) = match (digit, segment) {
-        (Digit::Thumb, 0) => ((-35.0, 65.0), 45.0),
-        (Digit::Thumb, 1) => ((-15.0, 75.0), 10.0),
-        (Digit::Thumb, _) => ((-25.0, 90.0), 0.0),
         (Digit::Index, 0) => ((-30.0, 95.0), 22.0),
         (Digit::Little, 0) => ((-30.0, 95.0), 28.0),
         (_, 0) => ((-30.0, 95.0), 16.0),
