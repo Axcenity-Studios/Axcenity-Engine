@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Soffits, rafter tails, ridge caps, valley flashing and rake boards on floor plan roofs"
 details = "Floor plan roofs can now be boxed under the eaves with a level soffit (the default), show open rafter tails, or stay plain (Under the eaves). Ridges and hips get caps, valleys get metal flashing, and gable ends get a rake board up their edge. Each can be turned off on the roof (Ridge caps, Valley flashing, Fascia board)."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1145]
