@@ -261,6 +261,39 @@ pub(super) fn clip_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> Op
     edit
 }
 
+/// A model file named by a property (a PlanRoof's `Brackets`, a
+/// PlanOpening's `Model`), with buttons to pick another and to clear it.
+pub(super) fn model_control(
+    ui: &mut egui::Ui,
+    name: &'static str,
+    path: &str,
+    assets: &Assets,
+) -> Option<Edit> {
+    let mut edit = None;
+    ui.horizontal(|ui| {
+        if ui
+            .small_button(icons::FOLDER_OPEN)
+            .on_hover_text(tr("Choose a model file (glTF, GLB, FBX or OBJ)"))
+            .clicked()
+        {
+            edit = Some(Edit::PickModel(name));
+        }
+        if path.is_empty() {
+            ui.weak(tr("None"));
+            return;
+        }
+        if ui
+            .small_button(icons::X)
+            .on_hover_text(tr("Use no model"))
+            .clicked()
+        {
+            edit = Some(Edit::Property(name, Value::String(String::new())));
+        }
+        file_label(ui, assets, path);
+    });
+    edit
+}
+
 /// An Animator's controller file, with buttons to pick another and to clear it.
 pub(super) fn controller_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> Option<Edit> {
     let mut edit = None;

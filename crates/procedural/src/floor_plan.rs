@@ -30,9 +30,11 @@ use crate::building::{
 use crate::rotation_from_orientation;
 use crate::v3;
 
+mod brackets;
 mod cladding;
 mod finish;
 mod foundation;
+mod gable_accents;
 mod grade;
 mod openings;
 mod railings;
@@ -46,7 +48,9 @@ mod structure;
 mod styles;
 mod sweeps;
 mod trims;
+pub use brackets::Brackets;
 pub use finish::{PaintedFace, finish_blocks, room_paint};
+pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
@@ -634,6 +638,8 @@ impl Plan {
                     under_eaves: UnderEaves::of(item.property("Eaves")),
                     ridge_caps: flag(item, "RidgeCaps", true),
                     flashing: flag(item, "ValleyFlashing", true),
+                    brackets: Brackets::of(item),
+                    gable_accent: GableAccent::of(item),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,

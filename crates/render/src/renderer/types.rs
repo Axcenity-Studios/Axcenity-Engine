@@ -1682,6 +1682,9 @@ pub(super) struct ScenePipeline {
     pub(super) keep_undrawn: bool,
     /// Each surface texture's levels no view can read (`texture_need.rs`).
     pub(super) texture_needs: super::texture_need::TextureNeeds,
+    /// Textures' left-out levels being read back from their files, and
+    /// those read and not yet uploaded (`texture_budget.rs`).
+    pub(super) level_reads: super::texture_budget::LevelReads,
     /// How many meshes and textures were freed to fit their budgets since
     /// the graphics settings last changed, for
     /// [`RenderStats::freed_for_budget`](super::RenderStats).

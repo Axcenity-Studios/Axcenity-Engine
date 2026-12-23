@@ -1637,8 +1637,8 @@ impl App {
             // stepped onto.
             vr.settle(self.sim.characters.standing(&self.sim.world), seconds);
             // What the game's scripts read of the wearer this frame
-            // (`XRService`): their head and hands in the world, and a
-            // teleport that has just stood them somewhere.
+            // (`XRService`): their head and hands in the world, a
+            // teleport that has just stood them somewhere, and pinches.
             let standing = if self.game_camera.scripted.is_none() {
                 self.sim.characters.standing(&self.sim.world)
             } else {
@@ -1650,6 +1650,9 @@ impl App {
                     &mut self.sim.world,
                     axcenity_core::Vector3::new(at.x, at.y, at.z),
                 );
+            }
+            for hand in vr.take_pinched() {
+                self.sim.scripts.xr_pinched(&mut self.sim.world, hand);
             }
         }
         if self.sim.characters.view(&self.sim.world).is_none()
@@ -2421,6 +2424,10 @@ impl App {
                 ("texture MB", stats.texture_bytes >> 20),
                 ("textures at need", u64::from(stats.textures_at_need)),
                 ("texture MB unneeded", stats.texture_bytes_unneeded >> 20),
+                (
+                    "texture reads waiting",
+                    u64::from(stats.texture_reads_waiting),
+                ),
             ]);
             let (width, height) = renderer.size();
             bench.note_size(width, height);

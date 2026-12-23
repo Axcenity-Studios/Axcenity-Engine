@@ -467,6 +467,55 @@ pub(crate) fn bodies(world: &World, ragdoll: InstanceId, rig: &Rig) -> Vec<Body>
     found
 }
 
+/// The bodies as a hit sees them: where each is and how heavy, from its
+/// part's size and density (a capsule's volume for a capsule, a box's
+/// otherwise).
+pub(crate) fn hit_bodies(world: &World, bodies: &[Body]) -> Vec<crate::hit_reaction::HitBody> {
+    bodies
+        .iter()
+        .filter_map(|body| {
+            let part = world.get(body.part)?;
+            let centre = to_vec3(part.property("Position")?.as_vector3()?);
+            let size = to_vec3(part.property("Size")?.as_vector3()?);
+            let density = part
+                .property("CustomPhysicalProperties")
+                .and_then(Value::as_physical_properties)
+                .flatten()
+                .map_or(BODY_PHYSICS.density, |p| p.density);
+            let volume = if part.property("Shape") == Some(&Value::PartType(PartType::Capsule)) {
+                let radius = size.y.min(size.z) / 2.0;
+                let line = (size.x - 2.0 * radius).max(0.0);
+                std::f32::consts::PI * radius * radius * (line + 4.0 / 3.0 * radius)
+            } else {
+                size.x * size.y * size.z
+            };
+            Some(crate::hit_reaction::HitBody {
+                bone: body.bone,
+                centre,
+                mass: (volume * density).max(1.0e-6),
+                length: size.x,
+            })
+        })
+        .collect()
+}
+
+/// Whether a skeleton posed `pose` and placed at `place` lies face down:
+/// its front (the way its toes point at rest, carried by the hips' `hips`
+/// turn from rest) points more down than level.
+pub(crate) fn faces_down(rig: &Rig, place: Mat4, pose: &[BoneTransform], hips: usize) -> bool {
+    let Some(front) = crate::feet::rig_forward(rig) else {
+        return false;
+    };
+    let rest = rig.world(&rig.rest_pose());
+    let now = rig.world(pose);
+    let (Some(rest), Some(now)) = (rest.get(hips), now.get(hips)) else {
+        return false;
+    };
+    let (_, rest_turn, _) = rest.to_scale_rotation_translation();
+    let (_, turn, _) = (place * *now).to_scale_rotation_translation();
+    (turn * rest_turn.inverse() * front).y < -0.5
+}
+
 /// The first Ragdoll in `part`, if there is one.
 pub fn ragdoll_of(world: &World, part: InstanceId) -> Option<InstanceId> {
     world.get(part)?.children().iter().copied().find(|&id| {

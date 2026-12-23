@@ -243,6 +243,9 @@ mod headset {
         /// The game menu was open at the last `ui_input`: a bare hand's
         /// pinch then neither teleports nor turns.
         menu_open: bool,
+        /// Each hand's pinch (a bare hand's, or its trigger) as last
+        /// read for a game's `XRService.Pinched`.
+        pinches: bare::Pinches,
         /// The game menu's button on the turning hand's palm
         /// (`palm_menu.rs`): where it shows this frame, and a press not
         /// yet handed to the game as the menu button.
@@ -378,6 +381,7 @@ mod headset {
                 bare_flat: [false; 2],
                 bare_moves: BareMoves::default(),
                 menu_open: false,
+                pinches: bare::Pinches::default(),
                 palm_menu: PalmMenu::default(),
                 palm_shown: None,
                 palm_pressed: false,
@@ -920,6 +924,10 @@ mod headset {
             if let Some(frame) = &self.frame {
                 for side in 0..2 {
                     let controller = frame.controllers[side];
+                    tracked.pinches[side] = match self.bare[side] {
+                        Some(hand) => hand.pinch,
+                        None => controller.map_or(0.0, |controller| controller.trigger),
+                    };
                     let palm = frame.hands[side].map(|hand| hand.joints[0]);
                     tracked.hands[side] = controller
                         .and_then(|controller| controller.grip)
@@ -944,6 +952,33 @@ mod headset {
         pub fn vibrate(&self, hand: axcenity_script::XrHand, strength: f32, seconds: f32) {
             log::debug!("VR: a script buzzes the {hand:?} hand at {strength} for {seconds} s");
             self.pulse(hand.index(), seconds, strength);
+        }
+
+        /// The hands whose pinch closed this frame, for a game's
+        /// `XRService.Pinched`: a bare hand's thumb and index meeting
+        /// (`bare.rs`), or a controller's trigger pulled. Not one
+        /// clicking the screen UI. Call it once a frame, after
+        /// [`Vr::ui_input`].
+        pub fn take_pinched(&mut self) -> Vec<axcenity_script::XrHand> {
+            let read = [0, 1].map(|side| match (self.bare[side], &self.frame) {
+                (Some(hand), _) => bare::Pinch::Bare(hand.pinched),
+                (None, Some(frame)) => frame.controllers[side]
+                    .map_or(bare::Pinch::None, |controller| {
+                        bare::Pinch::Trigger(controller.trigger)
+                    }),
+                (None, None) => bare::Pinch::None,
+            });
+            self.pinches
+                .step(read, self.ui_press)
+                .into_iter()
+                .map(|side| {
+                    if side == 0 {
+                        axcenity_script::XrHand::Left
+                    } else {
+                        axcenity_script::XrHand::Right
+                    }
+                })
+                .collect()
         }
 
         /// Where the built-in teleport stood the wearer's feet since the
@@ -1265,6 +1300,10 @@ mod headset {
         }
 
         pub fn take_teleported(&mut self) -> Option<Vec3> {
+            match *self {}
+        }
+
+        pub fn take_pinched(&mut self) -> Vec<axcenity_script::XrHand> {
             match *self {}
         }
 

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Characters flinch from hits and get up the right way after falling on their front"
+details = "Ragdoll:Hit(bone, impulse, point) hits one body of a character. Standing, the character flinches away from the blow, joint by joint up to the waist and as far as a body of its weight would, then springs back to its animation in about half a second; HitReaction scales it (0 turns it off). While the ragdoll is on, Hit is a push at that point. GetUpFaceDownState names the Animator state to play instead of GetUpState when the character lies face down as the ragdoll turns off."
+features = ["physics.ragdolls"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

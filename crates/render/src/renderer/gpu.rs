@@ -1203,8 +1203,12 @@ pub(super) fn upload_buffers(
 /// `dropped` more (see [`create_texture`]), or `None` (with a warning) if
 /// it has no pixels or the wrong number of them. A cooked texture
 /// ([`TextureSource::bc7_levels`], or a normal map's
-/// [`TextureSource::bc5_levels`]) goes up as its blocks when `blocks`
-/// allows it and the GPU reads them.
+/// [`TextureSource::bc5_levels`]) goes up as its blocks when `blocks` is
+/// `Some` and the GPU reads them. Levels its source left out
+/// ([`TextureSource::levels_left_out`]) are left out on the GPU too, but
+/// for those `blocks` holds: the left-out levels from its first number on,
+/// read back ([`TextureSource::read_left_out`]); `Some((0, &[]))` when none
+/// were.
 pub(super) fn upload_texture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
@@ -1212,10 +1216,11 @@ pub(super) fn upload_texture(
     source: &dyn TextureSource,
     sizing: (u32, u32),
     dropped: u32,
-    blocks: bool,
+    blocks: Option<(u32, &[Vec<u8>])>,
 ) -> Option<GpuTexture> {
     let (width, height) = source.size();
-    if blocks
+    let left_out = source.levels_left_out();
+    if let Some(read) = blocks
         && device
             .features()
             .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
@@ -1223,7 +1228,11 @@ pub(super) fn upload_texture(
             device,
             queue,
             bytes,
-            (width, height, source.bc7_levels()),
+            (
+                width,
+                height,
+                &BlockLevels::of(left_out, source.bc7_levels(), read),
+            ),
             sizing,
             dropped,
             Texels::Bc7,
@@ -1233,7 +1242,11 @@ pub(super) fn upload_texture(
                 device,
                 queue,
                 bytes,
-                (width, height, source.bc5_levels()),
+                (
+                    width,
+                    height,
+                    &BlockLevels::of(left_out, source.bc5_levels(), read),
+                ),
                 sizing,
                 dropped,
                 Texels::Bc5,
@@ -1260,27 +1273,66 @@ pub(super) fn upload_texture(
     ))
 }
 
+/// A cooked texture's levels in a block format, largest first, as the
+/// renderer has them: the largest may be missing (left in their file and
+/// not read back), the rest are there.
+struct BlockLevels<'a> {
+    /// Each level, `None` for one missing.
+    levels: Vec<Option<&'a [u8]>>,
+}
+
+impl<'a> BlockLevels<'a> {
+    /// The levels of a source holding `held` from level `left_out` down,
+    /// with `read`'s from its first number on filled in.
+    fn of(left_out: u32, held: &'a [Vec<u8>], (from, read): (u32, &'a [Vec<u8>])) -> Self {
+        if held.is_empty() {
+            return Self { levels: Vec::new() };
+        }
+        let levels = (0..left_out as usize + held.len())
+            .map(|level| match level.checked_sub(left_out as usize) {
+                Some(index) => Some(held[index].as_slice()),
+                None => level
+                    .checked_sub(from as usize)
+                    .and_then(|index| read.get(index))
+                    .map(Vec::as_slice),
+            })
+            .collect();
+        Self { levels }
+    }
+
+    /// The first level from which every level is there.
+    fn first_there(&self) -> u32 {
+        self.levels
+            .iter()
+            .rposition(Option::is_none)
+            .map_or(0, |missing| missing as u32 + 1)
+    }
+}
+
 /// Uploads cooked `levels` in the block format `texels` (largest first, at
 /// `width`×`height`, down to 1×1) as they are, sized like
-/// [`create_texture`], or `None` if there are none, they don't match the
-/// size, or no level that fits starts with whole 4×4 blocks (the RGBA path
-/// takes those).
+/// [`create_texture`] and leaving out the missing ones, or `None` if there
+/// are none, they don't match the size, or no level that fits starts with
+/// whole 4×4 blocks (the RGBA path takes those).
 fn create_block_texture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     bytes: &GpuBytes,
-    (width, height, levels): (u32, u32, &[Vec<u8>]),
+    (width, height, levels): (u32, u32, &BlockLevels),
     (skipped_levels, max_size): (u32, u32),
     dropped: u32,
     texels: Texels,
 ) -> Option<GpuTexture> {
+    let first_there = levels.first_there();
+    let levels = &levels.levels;
     let full = (width, height, levels.len() as u32);
     let whole = width > 0
         && height > 0
+        && first_there < full.2
         && levels.len() == mip_count(width, height) as usize
         && levels.iter().enumerate().all(|(level, data)| {
             let (width, height) = level_size(full, level as u32);
-            data.len() as u64 == texels.level_bytes(width, height)
+            data.is_none_or(|data| data.len() as u64 == texels.level_bytes(width, height))
         });
     if !whole {
         return None;
@@ -1300,9 +1352,13 @@ fn create_block_texture(
     let (base_width, base_height) = level_size(full, skipped);
     let base = (base_width, base_height, full.2 - skipped);
     let dropped = dropped.min(texels.max_dropped(base));
+    // Levels that aren't there go too: the first there starts whole
+    // blocks (the source leaves out only down to one that does).
+    let dropped = dropped.max(first_there.saturating_sub(skipped));
     let texture = empty_texture(device, texels, base, dropped);
     let kept = &levels[(skipped + dropped) as usize..];
     for (level, data) in kept.iter().enumerate() {
+        let data = data.expect("every level from the first there is");
         let (width, height) = level_size(base, dropped + level as u32);
         let (width, height) = texels.stored_size(width, height);
         queue.write_texture(

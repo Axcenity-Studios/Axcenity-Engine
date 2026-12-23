@@ -43,7 +43,7 @@ fn outside_a_headset_the_service_is_there_and_says_so() {
         "local xr = game:GetService('XRService')
         print(tostring(xr), tostring(game.XRService), xr.Enabled, xr.MovementEnabled)
         print(xr:GetHeadTransform(), xr:GetHandTransform(Enum.XRHand.Left), xr:GetAimTransform(Enum.XRHand.Right))
-        print(xr.MoveMode.Name, xr.TurnMode.Name)
+        print(xr.MoveMode.Name, xr.TurnMode.Name, xr:GetPinch(Enum.XRHand.Left))
         xr:Vibrate(Enum.XRHand.Right, 1, 1)",
     );
     assert_eq!(
@@ -51,7 +51,7 @@ fn outside_a_headset_the_service_is_there_and_says_so() {
         [
             "XRService\tXRService\tfalse\ttrue",
             "nil\tnil\tnil",
-            "Teleport\tSnap"
+            "Teleport\tSnap\t0"
         ]
     );
     // Nobody to buzz.
@@ -71,6 +71,7 @@ fn a_script_reads_the_head_and_hands_the_host_tracked() {
         )),
         hands: [Some((Vec3::new(0.5, 4.0, -2.5), Quat::IDENTITY)), None],
         aims: [None, Some((Vec3::new(1.5, 4.0, -2.5), Quat::IDENTITY))],
+        pinches: [0.25, f32::NAN],
     });
     let printed = run(
         &mut runtime,
@@ -82,7 +83,8 @@ fn a_script_reads_the_head_and_hands_the_host_tracked() {
         print(xr:GetHandTransform(Enum.XRHand.Left).Position, xr:GetHandTransform(Enum.XRHand.Right))
         print(xr:GetAimTransform(Enum.XRHand.Left), xr:GetAimTransform(Enum.XRHand.Right).Position)
         print(pcall(function() return xr:GetHandTransform('Left') end))
-        print(pcall(function() xr.Enabled = false end))",
+        print(pcall(function() xr.Enabled = false end))
+        print(xr:GetPinch(Enum.XRHand.Left), xr:GetPinch(Enum.XRHand.Right))",
     );
     assert_eq!(printed[0], "true\t1, 5, -2\ttrue", "{printed:?}");
     assert_eq!(printed[1], "0.5, 4, -2.5\tnil");
@@ -92,6 +94,7 @@ fn a_script_reads_the_head_and_hands_the_host_tracked() {
         "{printed:?}"
     );
     assert!(printed[4].starts_with("false\t"), "{printed:?}");
+    assert_eq!(printed[5], "0.25\t0", "a pinch it can't read is open");
 
     // The game leaves the headset (the editor's Play Here): nothing is
     // tracked any more.
@@ -204,6 +207,58 @@ fn teleported_fires_with_where_the_wearer_stands() {
     );
     runtime.xr_teleported(&mut world, Vector3::new(3.0, 0.5, -8.0));
     assert_eq!(printed(&mut runtime), ["landed\t3, 0.5, -8"]);
+}
+
+#[test]
+fn pinched_fires_with_the_hand_whose_pinch_closed() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_xr(XrSettings::default(), true);
+    run(
+        &mut runtime,
+        &mut world,
+        "Pinch.client.lua",
+        "game:GetService('XRService').Pinched:Connect(function(hand)
+            print('pinched', hand == Enum.XRHand.Left, hand.Name)
+        end)",
+    );
+    runtime.xr_pinched(&mut world, XrHand::Left);
+    runtime.xr_pinched(&mut world, XrHand::Right);
+    assert_eq!(
+        printed(&mut runtime),
+        ["pinched\ttrue\tLeft", "pinched\tfalse\tRight"]
+    );
+}
+
+#[test]
+fn the_character_samples_pinch_script_leaves_a_ball_in_the_pinching_hand() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_xr(XrSettings::default(), true);
+    let hand = Vec3::new(0.5, 4.0, -2.5);
+    runtime.set_xr_tracked(XrTracked {
+        hands: [None, Some((hand, Quat::IDENTITY))],
+        pinches: [0.0, 1.0],
+        ..XrTracked::default()
+    });
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "pinch.client.lua",
+        include_str!("../../samples/projects/character/scripts/pinch.client.lua"),
+    );
+    assert!(printed.is_empty(), "{printed:?}");
+    runtime.xr_pinched(&mut world, XrHand::Left);
+    runtime.xr_pinched(&mut world, XrHand::Right);
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "Look.client.lua",
+        "local ball = world:FindFirstChild('PinchRight')
+        print(world:FindFirstChild('PinchLeft'), ball.Position, ball.Shape.Name)",
+    );
+    // The left hand isn't tracked: no ball for it.
+    assert_eq!(printed, ["nil\t0.5, 4, -2.5\tBall"]);
 }
 
 #[test]
