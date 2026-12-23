@@ -566,6 +566,7 @@ pub enum EnumType {
     CameraLensMode,
     CameraSensorSize,
     CameraExposureMode,
+    CameraShake,
     ExtrudeEdges,
     ExtrudeEdgeEnds,
     ShellOpen,
@@ -671,6 +672,7 @@ impl EnumType {
         EnumType::CameraLensMode,
         EnumType::CameraSensorSize,
         EnumType::CameraExposureMode,
+        EnumType::CameraShake,
         EnumType::ExtrudeEdges,
         EnumType::ExtrudeEdgeEnds,
         EnumType::ShellOpen,
@@ -773,6 +775,7 @@ impl EnumType {
             EnumType::CameraLensMode => "CameraLensMode",
             EnumType::CameraSensorSize => "CameraSensorSize",
             EnumType::CameraExposureMode => "CameraExposureMode",
+            EnumType::CameraShake => "CameraShake",
             EnumType::ExtrudeEdges => "ExtrudeEdges",
             EnumType::ExtrudeEdgeEnds => "ExtrudeEdgeEnds",
             EnumType::ShellOpen => "ShellOpen",
@@ -869,6 +872,7 @@ impl EnumType {
             | EnumType::CameraLensMode
             | EnumType::CameraSensorSize
             | EnumType::CameraExposureMode
+            | EnumType::CameraShake
             | EnumType::ExtrudeEdges
             | EnumType::ExtrudeEdgeEnds
             | EnumType::ShellOpen
@@ -1055,6 +1059,7 @@ impl LuaEnumItem {
             | EnumType::CameraLensMode
             | EnumType::CameraSensorSize
             | EnumType::CameraExposureMode
+            | EnumType::CameraShake
             | EnumType::ExtrudeEdges
             | EnumType::ExtrudeEdgeEnds
             | EnumType::ShellOpen

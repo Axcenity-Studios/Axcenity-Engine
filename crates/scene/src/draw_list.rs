@@ -286,7 +286,7 @@ pub(crate) fn add_instance(
         ClassName::WaterVolume => items.extend(crate::terrain_water::volume_item(instance)),
         class if class.is_joint() => items.extend(crate::constraints::draw_items(world, instance)),
         // Its points from physics, or its curve at rest (AP6).
-        ClassName::Rope => items.extend(crate::ropes::draw_items(world, id, instance)),
+        ClassName::Rope => crate::ropes::draw_items(world, id, instance, assets, meshes, items),
         _ => {
             if let Some(mut item) = part_draw_item(world, instance, assets, glow) {
                 if let Some(extra) = fixture_glow(world, instance) {
@@ -327,11 +327,16 @@ pub(crate) fn add_instance(
         );
     }
     // A character's parts are marked, so projected decals that ignore
-    // characters leave them bare.
+    // characters leave them bare. A plain Part of one is given an ID too
+    // (each piece of a capsule its own, [`item_ids`]), so a headset can
+    // leave its wearer's own body out of their eyes.
     if items.len() > first_item && instance.class().is_base_part() && characters.contains(world, id)
     {
-        for item in &mut items[first_item..] {
+        for (piece, item) in items[first_item..].iter_mut().enumerate() {
             item.decal_role = DecalRole::Character;
+            if item.id == 0 {
+                item.id = piece_id(id, piece);
+            }
         }
     }
 }
@@ -891,6 +896,27 @@ pub(crate) struct ModelPiece {
     hangs: bool,
 }
 
+impl ModelPiece {
+    /// The piece drawn at `transform` in its file's own material, with
+    /// nothing else of a MeshPart's (a rope's `LinkMesh`).
+    pub(crate) fn item(&self, transform: Mat4, id: u64) -> DrawItem {
+        DrawItem {
+            lod_bias: 1.0,
+            shape: self.shape.clone(),
+            transform,
+            material: self.material.clone(),
+            uv_tile: 0.0,
+            casts_shadow: true,
+            id,
+            cull_distance: 0.0,
+            skin: None,
+            sway: None,
+            decal_role: Default::default(),
+            weather: Default::default(),
+        }
+    }
+}
+
 /// The [`ModelPiece`]s of `model`, one per primitive.
 pub(crate) fn model_pieces(model: &Arc<Model>) -> Vec<ModelPiece> {
     let stand_ins = stand_ins(model);
@@ -914,6 +940,21 @@ pub(crate) fn model_pieces(model: &Arc<Model>) -> Vec<ModelPiece> {
 /// LOD inspector: `TextureRenderer::lod_level_of`, `preview_lod`).
 pub fn item_id(id: InstanceId) -> u64 {
     draw_id(id)
+}
+
+/// Every [`DrawItem::id`] a part of a character can be drawn with: its
+/// own ([`item_id`]), and those of a capsule's other pieces.
+pub fn item_ids(id: InstanceId) -> [u64; 3] {
+    [piece_id(id, 0), piece_id(id, 1), piece_id(id, 2)]
+}
+
+/// The ID of piece `piece` of `id`'s drawing: the first is the part's own.
+fn piece_id(id: InstanceId, piece: usize) -> u64 {
+    if piece == 0 {
+        draw_id(id)
+    } else {
+        draw_id((id, piece))
+    }
 }
 
 /// A [`DrawItem::id`] for `thing`: the same for the same thing, and never

@@ -89,6 +89,7 @@ mod probe_bake;
 mod probe_fill;
 mod probes;
 mod project_upgrade;
+mod pull;
 mod quantities;
 mod save_template;
 mod scatter_pane;
@@ -518,6 +519,8 @@ pub struct EditorApp {
     constraint_tool: Option<constraint_tool::ConstraintTool>,
     /// The Measure tool, while it's on (`app/measure.rs`).
     measure_tool: Option<measure::MeasureTool>,
+    /// The Pull tool, while it's on (`app/pull.rs`).
+    pull_tool: Option<pull::PullTool>,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -769,6 +772,8 @@ struct RibbonClicks {
     /// Interface ▸ Game Menu: the templates' game menu kit.
     insert_game_menu: bool,
     new_sketch: bool,
+    /// Build ▸ Sketch ▸ Pull.
+    pull: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
@@ -1339,6 +1344,7 @@ impl EditorApp {
             build_window: files::BuildWindow::default(),
             constraint_tool: None,
             measure_tool: None,
+            pull_tool: None,
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -2589,6 +2595,10 @@ impl EditorApp {
             self.measure_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.pull.take() {
+            self.pull_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -2880,6 +2890,8 @@ mod plugin_tests;
 mod posing_tests;
 #[cfg(test)]
 mod prefab_tests;
+#[cfg(test)]
+mod pull_tests;
 #[cfg(test)]
 mod ribbon_editor_tests;
 #[cfg(test)]

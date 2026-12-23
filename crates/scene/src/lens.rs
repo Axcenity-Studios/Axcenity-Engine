@@ -4,8 +4,10 @@
 //! `MotionBlurEffect`, `SunRaysEffect` and `LensFlareEffect`. Without one of a kind there is
 //! none of it.
 
+use axcenity_core::camera_rig::Rig;
 use axcenity_core::optics::{self, CameraLens};
-use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
+use axcenity_core::{ClassName, Instance, InstanceId, Value, Vector3, World};
+use axcenity_render::glam::{Quat, Vec3};
 use axcenity_render::{
     DepthOfField, DrawList, FilmGrain, LensEffects, LensFlare, SunRays, Vignette,
 };
@@ -16,8 +18,11 @@ use axcenity_render::{
 /// field effect blurs by its f-stop and focus distance; with ExposureMode
 /// Manual, its shutter, ISO and f-stop set the exposure; and a motion blur
 /// effect's streaks follow its ShutterAngle (180° keeps them as they are).
-/// Nothing changes for anything but a Camera.
-pub fn look_through(list: &mut DrawList, world: &World, camera: InstanceId) {
+/// With `shake_at` (seconds of the game or the film), its rig's `Shake`
+/// moves and turns the picture (`core::camera_rig::shake`); `None` (a
+/// Camera being placed while editing) keeps it still. Nothing changes for
+/// anything but a Camera.
+pub fn look_through(list: &mut DrawList, world: &World, camera: InstanceId, shake_at: Option<f64>) {
     let Some(instance) = world
         .get(camera)
         .filter(|instance| instance.class() == ClassName::Camera)
@@ -26,6 +31,36 @@ pub fn look_through(list: &mut DrawList, world: &World, camera: InstanceId) {
     };
     let lens = CameraLens::of(instance);
     apply_lens(&lens, &mut list.camera, &mut list.lens, &mut list.post);
+    if let (Some(seconds), Some(rig)) = (shake_at, Rig::of(world, camera)) {
+        let (moved, turned) = rig.shake_at(seconds);
+        apply_shake(&mut list.camera, &mut list.view.up, moved, turned);
+    }
+}
+
+/// Moves `camera` by `moved` (units) and turns it by `turned` (pitch, yaw
+/// and roll, degrees), rolling `up` with it.
+fn apply_shake(
+    camera: &mut axcenity_render::Camera,
+    up: &mut Option<Vec3>,
+    moved: Vector3,
+    turned: Vector3,
+) {
+    if moved == Vector3::new(0.0, 0.0, 0.0) && turned == Vector3::new(0.0, 0.0, 0.0) {
+        return;
+    }
+    let forward = (camera.look_at - camera.position).normalize_or_zero();
+    if forward == Vec3::ZERO {
+        return;
+    }
+    let world_up = up.unwrap_or(Vec3::Y);
+    let right = forward.cross(world_up).normalize_or(Vec3::X);
+    let pitch = Quat::from_axis_angle(right, turned.x.to_radians());
+    let yaw = Quat::from_axis_angle(Vec3::Y, turned.y.to_radians());
+    let looking = (yaw * pitch * forward).normalize_or(forward);
+    let roll = Quat::from_axis_angle(looking, turned.z.to_radians());
+    camera.position += Vec3::new(moved.x, moved.y, moved.z);
+    camera.look_at = camera.position + looking;
+    *up = Some(roll * (yaw * pitch * world_up));
 }
 
 /// What [`look_through`] does to a frame's camera, lens effects and post
@@ -264,5 +299,42 @@ mod tests {
         assert!(post.auto_exposure.is_none());
         assert_ne!(post.exposure, post_before.exposure);
         assert_eq!(effects.motion_blur, Some(0.25), "90° is half of 180°'s");
+    }
+
+    #[test]
+    fn a_shaking_camera_moves_and_turns_the_picture_but_not_while_placed() {
+        let mut camera = axcenity_render::Camera {
+            position: Vec3::new(0.0, 2.0, 0.0),
+            look_at: Vec3::new(0.0, 2.0, -10.0),
+            fov_y_degrees: 50.0,
+        };
+        let mut up = None;
+        let still = camera;
+        apply_shake(
+            &mut camera,
+            &mut up,
+            Vector3::new(0.0, 0.0, 0.0),
+            Vector3::new(0.0, 0.0, 0.0),
+        );
+        assert_eq!(
+            (camera.position, camera.look_at, up),
+            (still.position, still.look_at, None)
+        );
+        // Ten degrees of yaw to the left, five of roll, a unit up.
+        apply_shake(
+            &mut camera,
+            &mut up,
+            Vector3::new(0.0, 1.0, 0.0),
+            Vector3::new(0.0, 10.0, 5.0),
+        );
+        assert_eq!(camera.position, Vec3::new(0.0, 3.0, 0.0));
+        let looking = (camera.look_at - camera.position).normalize();
+        assert!((looking.angle_between(Vec3::NEG_Z).to_degrees() - 10.0).abs() < 1e-3);
+        assert!(
+            looking.x < 0.0,
+            "a positive yaw turns left, as Orientation does"
+        );
+        let up = up.unwrap();
+        assert!((up.angle_between(Vec3::Y).to_degrees() - 5.0).abs() < 1e-2);
     }
 }

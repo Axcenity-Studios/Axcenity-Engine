@@ -1103,3 +1103,25 @@ fn a_hair_cards_data_and_flow_maps_are_read_where_its_colour_map_is() {
     let model = load_model(missing.as_bytes(), &example_folder(), ModelFormat::Gltf).unwrap();
     assert!(model.primitives[0].material.hair_data_texture.is_none());
 }
+
+/// The default character's own underwear and teeth keep no simpler copies
+/// (they'd cut into the skin), and its body has none, having blend shapes
+/// (Paul, 2026-12-23: holes in the underwear from far away, in VR).
+#[test]
+fn the_default_characters_parts_have_no_simpler_copies() {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/character");
+    let assets = crate::Assets::new(project);
+    let model = assets
+        .model_blocking("assets/models/Humanoid/Humanoid.glb")
+        .unwrap();
+    for primitive in &model.primitives {
+        if !primitive.joints.is_empty() {
+            assert!(
+                primitive.lods.is_empty(),
+                "{} has {} simpler copies",
+                primitive.material.name,
+                primitive.lods.len()
+            );
+        }
+    }
+}
