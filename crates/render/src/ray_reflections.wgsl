@@ -118,7 +118,7 @@ fn reflect_hit_light(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>) -> vec
         }
         light += lamp.radiance_cone.rgb * reach.w * facing / PI;
     }
-    light += frame.ambient.rgb + surrounding_diffuse(position, n, frame.sky_top.w);
+    light += surrounding_diffuse(position, n, frame.sky_top.w);
     return color * light;
 }
 

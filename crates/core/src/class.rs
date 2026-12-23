@@ -592,6 +592,10 @@ pub enum ClassName {
     /// balcony's, a porch's, round a stairwell): posts, balusters and a
     /// handrail. Made again whenever the plan changes and never saved.
     PlanRailing,
+    /// Inside a FloorPlan: a ramp from `Start` up to `End`, never steeper
+    /// than its `Slope`, with rest landings. Made again whenever the plan
+    /// changes and never saved.
+    PlanRamp,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -808,6 +812,7 @@ impl ClassName {
         ClassName::PlanStair,
         ClassName::PlanRoof,
         ClassName::PlanRailing,
+        ClassName::PlanRamp,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -983,6 +988,7 @@ impl ClassName {
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
             ClassName::PlanRailing => "PlanRailing",
+            ClassName::PlanRamp => "PlanRamp",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -1545,6 +1551,20 @@ impl ClassName {
                 // it was before the time of day could be set.
                 ("ClockTime", Value::Number(DEFAULT_CLOCK_TIME)),
                 ("GeographicLatitude", Value::Number(DEFAULT_LATITUDE)),
+                // How the sun is placed (`Enum.SunMode`): Simple, an
+                // equinox day from the two above, as worlds saved before
+                // had; or Geographic, the real sun for the Date, the place
+                // (latitude, GeographicLongitude) and the clock's TimeZone,
+                // with the world's north NorthOffset degrees from -Z.
+                ("SunMode", enum_item("SunMode", "Simple")),
+                // Degrees east of Greenwich (west is negative).
+                ("GeographicLongitude", Value::Number(0.0)),
+                // The day, as "YYYY-MM-DD".
+                ("Date", Value::String(crate::sun::DEFAULT_DATE.to_owned())),
+                // Hours ClockTime is ahead of UTC (New York in winter: -5).
+                ("TimeZone", Value::Number(0.0)),
+                // Degrees north is turned from -Z, clockwise seen from above.
+                ("NorthOffset", Value::Number(0.0)),
             ],
             ClassName::PointLight => [
                 vec![
@@ -3622,6 +3642,15 @@ impl ClassName {
                 // which side a window's ledge is on.
                 ("Flip", Value::Bool(false)),
                 ("LeafColor", Value::Color3(Color3::new(0.45, 0.33, 0.22))),
+                // How a window opens: Fixed glass, Casement (side-hinged
+                // sashes, Leaves of them), Awning (top-hinged), DoubleHung or
+                // Sliding. Open stands a casement or awning open.
+                ("WindowType", enum_item("PlanWindowType", "Fixed")),
+                // The glass in a window or glazed door: Clear, Tinted or
+                // Frosted.
+                ("Glass", enum_item("PlanGlass", "Clear")),
+                // A window's stool (inside sill) and the apron under it.
+                ("Stool", Value::Bool(true)),
                 // A model file stretched over the opening instead of the
                 // built-in frame, leaves and glass.
                 ("Model", Value::String(String::new())),
@@ -3688,6 +3717,9 @@ impl ClassName {
                 // A railing round its stairwell on the level above, but
                 // where it comes up.
                 ("WellRailing", Value::Bool(true)),
+                // A handrail on the wall beside each side with no railing,
+                // its ends returning into the wall.
+                ("WallHandrail", Value::Bool(true)),
                 // Walked on as one smooth slope (an unseen ramp over each
                 // flight), not a bump at each step.
                 ("SmoothCollision", Value::Bool(true)),
@@ -3714,6 +3746,30 @@ impl ClassName {
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
             ],
+            ClassName::PlanRamp => vec![
+                // The middle of its foot and of its top, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(0.0, 30.0))),
+                ("Width", Value::Number(4.0)),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
+                // How high it climbs; less if its line is too short for
+                // that at its Slope.
+                ("Rise", Value::Number(2.0)),
+                // The steepest it may be: 1 up for this many along.
+                ("Slope", Value::Number(12.0)),
+                // The most it climbs before a flat rest landing, and how
+                // long those are.
+                ("MostRise", Value::Number(2.2)),
+                ("LandingLength", Value::Number(4.4)),
+                // Which sides have a railing, seen going up, and how high.
+                ("Railing", enum_item("PlanStairRailing", "Both")),
+                ("RailingHeight", Value::Number(2.6)),
+                ("Material", Value::Material(Material::Concrete)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.62, 0.62, 0.6))),
+            ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
                 // Degrees its slopes rise.
@@ -3725,6 +3781,18 @@ impl ClassName {
                 // top of the lowest wall round what it covers (a lower
                 // wing's roof sits on its lower walls).
                 ("Base", Value::Number(0.0)),
+                // A fascia board along its eaves (round a flat roof's edge),
+                // in the plan's TrimColor.
+                ("Fascia", Value::Bool(true)),
+                // Gutters along its eaves with downspouts down the walls.
+                ("Gutters", Value::Bool(true)),
+                // Under its eaves: a soffit (Boxed), rafter tails (Open) or
+                // nothing (Plain).
+                ("Eaves", enum_item("PlanRoofEaves", "Boxed")),
+                // Caps along its ridges and hips, in its own material.
+                ("RidgeCaps", Value::Bool(true)),
+                // Metal flashing down its valleys.
+                ("ValleyFlashing", Value::Bool(true)),
                 ("Material", Value::Material(Material::Slate)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -4682,6 +4750,7 @@ impl ClassName {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanRamp
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint

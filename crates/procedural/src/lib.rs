@@ -331,6 +331,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanRamp
     )
 }
 
@@ -395,7 +396,8 @@ fn plan_entry(
         .clone()
 }
 
-/// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof or PlanRailing
+/// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing
+/// or PlanRamp
 /// makes from its plan.
 fn make_plan_item(
     world: &mut World,
@@ -437,6 +439,9 @@ fn make_plan_item(
             ClassName::PlanRailing => {
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
             }
+            ClassName::PlanRamp => {
+                floor_plan::ramp_blocks(plan.ramps.iter().find(|r| r.id == item)?)
+            }
             _ => return None,
         };
         Some((
@@ -476,12 +481,48 @@ fn make_plan_item(
             Err(why) => problem = Some(format!("The floor plan's {why}.")),
         }
     }
+    // Swept pieces (handrails): a model of their own each.
+    let mut variants = Vec::new();
+    for block in &mut blocks {
+        let Look::Swept(swept) = &block.look else {
+            continue;
+        };
+        let swept = swept.clone();
+        match swept_model(&swept) {
+            Ok(model) => {
+                let id = format!(
+                    ":runtime/swept{}.glb",
+                    NEXT_MODEL.fetch_add(1, Ordering::Relaxed)
+                );
+                assets.insert(&id, model);
+                block.look = Look::Model(id.clone());
+                if let Some(variant) = &swept.variant {
+                    variants.push((id.clone(), variant.clone()));
+                }
+                models.push(id);
+            }
+            Err(why) => problem = Some(format!("A floor plan {} {why}.", block.name)),
+        }
+    }
+    blocks.retain(|block| !matches!(block.look, Look::Swept(_)));
     // Stairs walked on by their unseen ramps: their steps don't collide.
     let ramped = blocks.iter().any(|block| block.name == "Ramp");
     // What can break gets its Fracture; what broke in Play is left out
     // after its pieces are cut, so a player who joins later can load them.
     let keys = breakable::keys(&blocks);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
+    // Their material files, on the MeshParts drawing them.
+    for &id in &results {
+        let mesh = world
+            .get(id)
+            .and_then(|part| part.property("MeshId"))
+            .cloned();
+        if let Some(Value::String(mesh)) = mesh
+            && let Some((_, variant)) = variants.iter().find(|(model, _)| *model == mesh)
+        {
+            let _ = world.set_property(id, "MaterialVariant", Value::String(variant.clone()));
+        }
+    }
     if ramped {
         for &id in &results {
             let name = world.get(id).map(|part| part.name().to_owned());
@@ -506,6 +547,38 @@ fn make_plan_item(
         None => doors.forget(item),
     }
     (results, models, problem)
+}
+
+/// A swept floor plan piece's model, drawn with its material and colour:
+/// the built-in look by its name, as a sketch solid's.
+fn swept_model(swept: &building::Swept) -> Result<axcenity_assets::Model, String> {
+    use axcenity_assets::{AlphaMode, ModelMaterial, srgb_to_linear};
+    let preset = swept.material.preset();
+    // A part's Color is sRGB; a model's colours are linear light.
+    let [r, g, b] = [swept.color.r, swept.color.g, swept.color.b].map(srgb_to_linear);
+    let material = ModelMaterial {
+        name: swept.material.model_material_name(),
+        base_color: [r, g, b, preset.opacity],
+        metalness: preset.metalness as f32,
+        roughness: preset.roughness as f32,
+        emissive: if preset.glows { [r, g, b] } else { [0.0; 3] },
+        alpha_mode: if preset.opacity < 1.0 {
+            AlphaMode::Blend
+        } else {
+            AlphaMode::Opaque
+        },
+        ..ModelMaterial::default()
+    };
+    let body = &swept.body;
+    let primitive = axcenity_assets::Primitive::new(
+        body.positions.clone(),
+        body.normals.clone(),
+        body.uvs.clone(),
+        body.indices.clone(),
+        material,
+    );
+    axcenity_assets::Model::from_primitives_with_collision(vec![primitive], body.pieces.clone())
+        .map_err(|err| format!("can't be made: {err:?}"))
 }
 
 /// Each terrain's identity and edit count, so scatters stand on the
@@ -713,6 +786,8 @@ fn add_blocks(
                 properties.push(("MeshId", Value::String(model)));
                 ClassName::MeshPart
             }
+            // Made into models first (`make_plan_item`); none get here.
+            Look::Swept(_) => continue,
             Look::Part {
                 wedge,
                 material,

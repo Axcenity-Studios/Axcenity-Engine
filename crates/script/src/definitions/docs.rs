@@ -2020,6 +2020,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "SunMode",
+        "How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.",
+    ),
+    (
+        ClassName::Lighting,
+        "GeographicLongitude",
+        "How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "Date",
+        "The day the sun is worked out for, as \"YYYY-MM-DD\" (such as \"2026-06-21\"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.",
+    ),
+    (
+        ClassName::Lighting,
+        "TimeZone",
+        "How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "NorthOffset",
+        "Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
         "PostProcessingEnabled",
         "If false, the scene is drawn with no tone mapping or bloom.",
     ),
@@ -4376,7 +4401,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Leaves",
-        "A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.",
+        "A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides. A casement window has a pair of sashes when it's 2.",
     ),
     (
         ClassName::PlanOpening,
@@ -4396,12 +4421,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Hinge",
-        "Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.",
+        "Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.",
     ),
     (
         ClassName::PlanOpening,
         "Open",
-        "Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.",
+        "Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).",
     ),
     (
         ClassName::PlanOpening,
@@ -4442,6 +4467,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "LeafColor",
         "The colour of a door's leaves.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "WindowType",
+        "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Glass",
+        "The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Stool",
+        "If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.",
     ),
     (
         ClassName::PlanStair,
@@ -4520,9 +4560,71 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "WallHandrail",
+        "If true (the default), each side of a flight with no railing but a wall beside it gets a handrail on the wall, on brackets, reaching on past the steps where they meet a floor, its ends returning into the wall.",
+    ),
+    (
+        ClassName::PlanStair,
         "SmoothCollision",
         "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
     ),
+    (
+        ClassName::PlanRamp,
+        "Start",
+        "The middle of its foot, on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "End",
+        "The middle of its top, on the plan.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Width",
+        "How wide it is, in units (4).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Base",
+        "How high on the plan its foot stands, in units: 0 is the floor.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Rise",
+        "How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Slope",
+        "The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "MostRise",
+        "The most it climbs before a flat rest landing, in units (2.2).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "LandingLength",
+        "How long each rest landing is, in units (4.4).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Railing",
+        "Which sides have a railing, seen going up: None, Left, Right or Both (the default).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "RailingHeight",
+        "How high its handrail is above the ramp, in units (2.6).",
+    ),
+    (ClassName::PlanRamp, "Material", "What it's made of."),
+    (
+        ClassName::PlanRamp,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (ClassName::PlanRamp, "Color", "Its colour."),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -4586,6 +4688,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "Thickness",
         "How thick its slopes are, in units.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Fascia",
+        "If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Gutters",
+        "If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Eaves",
+        "What's under a gable or hip roof's eaves (`PlanRoofEaves`): Boxed (the default) is a level soffit board from the fascia back to the wall, Open shows a rafter's tail every 2 units, Plain leaves the slope's underside. Eaves need an Overhang.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "RidgeCaps",
+        "If true (the default), a cap runs along each ridge and hip of a gable or hip roof, in the roof's own material.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "ValleyFlashing",
+        "If true (the default), a strip of metal flashing lies down each valley, where two slopes meet in an inside corner.",
     ),
     (
         ClassName::PlanRoof,
@@ -8719,6 +8846,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanRailing => {
             "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanRamp => {
+            "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
