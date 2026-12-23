@@ -196,6 +196,25 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             tr_key("The Blender program Edit in Blender opens models in."),
         ),
         setting(
+            Libraries,
+            tr_key("Add a library"),
+            &[
+                "Asset library",
+                "Git assets",
+                "GitHub assets",
+                "Download assets from GitHub",
+                "Shared assets",
+                "Building pieces",
+            ],
+            tr_key("Download a Git repository of models and prefabs for every project."),
+        ),
+        setting(
+            Libraries,
+            tr_key("Your libraries"),
+            &["Update library", "Remove library", "Update assets"],
+            tr_key("The asset libraries you added: update or remove them."),
+        ),
+        setting(
             Tools,
             tr_key("Steamworks SDK"),
             &["Steam", "steam_api", "Steam library", "Steamworks"],

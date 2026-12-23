@@ -69,6 +69,22 @@ impl EditorApp {
             })
             .collect()
     }
+    /// A property set to a global asset's or an asset library's file the
+    /// project hasn't got (a model dropped from the Assets panel) copies
+    /// it in first. False if that failed (told in Output).
+    pub(super) fn bring_in_named_asset(&mut self, edit: &Edit) -> bool {
+        let Edit::Property(_, Value::String(path)) = edit else {
+            return true;
+        };
+        let file = path.split('#').next().unwrap_or(path);
+        if self.asset_browser.is_local(file)
+            || !(self.asset_browser.is_global(file)
+                || self.asset_browser.library_of(file).is_some())
+        {
+            return true;
+        }
+        self.use_global_asset(file)
+    }
     /// True when anything has changes that aren't saved (see `documents.rs`).
     /// Undoing back to where it was saved counts as no changes.
     pub(super) fn unsaved(&self) -> bool {
@@ -77,6 +93,9 @@ impl EditorApp {
     /// Applies a change from the Properties panel, as an undo step such as
     /// "Change Color of Pad". During Play it changes the game instead.
     pub(super) fn apply(&mut self, id: InstanceId, edit: Edit) {
+        if !self.bring_in_named_asset(&edit) {
+            return;
+        }
         let Some(instance) = shown(&self.world, &self.play).get(id) else {
             return;
         };
@@ -370,6 +389,9 @@ impl EditorApp {
     /// Locked ones only take a change to Locked. Buttons (Open, Animate)
     /// act on the last one, as with one selected.
     pub(super) fn apply_many(&mut self, ids: &[InstanceId], edit: Edit) {
+        if !self.bring_in_named_asset(&edit) {
+            return;
+        }
         if let Some(picked) = self.pick_file_for(&edit) {
             if let Some((name, value)) = picked {
                 self.apply_many(ids, Edit::Property(name, value));

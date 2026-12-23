@@ -36,6 +36,7 @@ mod app;
 mod asset_browser;
 mod asset_check;
 mod asset_inventory;
+mod asset_libraries;
 mod autocomplete;
 mod behavior_tree;
 mod blender;
@@ -411,6 +412,7 @@ fn main() -> eframe::Result {
             }
             app.load_settings(ctx, creation_context.storage);
             app.set_global_assets(global_assets::default_folder());
+            app.set_asset_libraries(asset_libraries::default_root());
             app.set_characters_folder(character_workspace::default_folder());
             app.set_templates_folder(EditorApp::default_templates_folder());
             app.set_plugin_data(plugins::default_folder());

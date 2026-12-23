@@ -57,23 +57,51 @@ impl EditorApp {
 
     /// Copies the global asset at `path`, with what it needs, into the
     /// project if it isn't there yet. False (told in Output) if that fails.
+    /// An asset library's asset (`asset_libraries.rs`) is copied the same
+    /// way.
     pub(super) fn use_global_asset(&mut self, path: &str) -> bool {
+        let library = self.asset_browser.library_of(path).map(str::to_owned);
         match self.asset_browser.use_here(path) {
             Ok(0) => true,
             Ok(copied) => {
                 let files = if copied == 1 { "file" } else { "files" };
-                self.output.info(format!(
-                    "Copied the global asset {} into this project ({copied} {files}).",
-                    display_name(path)
-                ));
+                self.output.info(match &library {
+                    Some(library) => format!(
+                        "Copied {} from the asset library {library} into this project \
+                         ({copied} {files}).",
+                        display_name(path)
+                    ),
+                    None => format!(
+                        "Copied the global asset {} into this project ({copied} {files}).",
+                        display_name(path)
+                    ),
+                });
                 true
             }
             Err(problem) => {
-                self.output
-                    .error(format!("Could not copy the global asset: {problem}"));
+                self.output.error(format!(
+                    "Could not copy the asset into this project: {problem}"
+                ));
                 false
             }
         }
+    }
+
+    /// The asset library and the asset in it that `file` (a path on this
+    /// computer, picked in a file dialog) is, if it's inside one.
+    pub(super) fn library_asset_at(&self, file: &Path) -> Option<(PathBuf, String)> {
+        self.asset_browser
+            .library_folders()
+            .find_map(|(_, folder)| {
+                let inside = file.strip_prefix(folder).ok()?;
+                let path = inside
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                path.starts_with("assets/")
+                    .then(|| (folder.to_owned(), path))
+            })
     }
 
     /// Places `entry` at `target`, or at the camera's focus point for `None`.
