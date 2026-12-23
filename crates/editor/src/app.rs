@@ -22,6 +22,7 @@
 //! - `assets.rs` — Assets panel drops, prefabs, and imported files
 //! - `asset_fixes.rs` — the Asset Check scan and its fixes
 //! - `advisor.rs` — the Performance Advisor's analysis, its fixes and the Play test it watches
+//! - `assistant.rs` — the Assistant panel: chatting with an AI model that uses the MCP tools; its models are `assistant_settings.rs`
 
 mod advisor;
 mod animation_list;
@@ -29,6 +30,8 @@ mod animator_inspector;
 mod asset_fixes;
 mod asset_refs;
 mod assets;
+mod assistant;
+mod assistant_settings;
 mod autorecover;
 mod behavior_trees;
 mod block_undo;
@@ -728,6 +731,8 @@ pub struct EditorApp {
     /// Settings > AI connections: MCP clients working in this window
     /// (`mcp/live.rs`).
     ai: mcp::AiConnections,
+    /// The Assistant panel: chatting with an AI model (`assistant.rs`).
+    assistant: assistant::AssistantUi,
     /// Whether the viewport shows the measuring grid (saved between runs).
     grid: bool,
     /// Viewport > Movement Guide: the line, snap points and distance drawn
@@ -861,6 +866,7 @@ impl DockViewer<'_> {
             Pane::AssetCheck => self.app.asset_check_pane(ui),
             Pane::LodInspector => self.app.lod_inspector_pane(ui),
             Pane::PerformanceAdvisor => self.app.advisor_pane(ui),
+            Pane::Assistant => self.app.assistant_pane(ui),
             Pane::BehaviorTree => self.app.behavior_tree_pane(ui),
             Pane::Dialogue => self.app.dialogue_pane(ui),
             Pane::DataTable => self.app.data_table_pane(ui),
@@ -1084,6 +1090,11 @@ const AI_CONNECTIONS_KEY: &str = "ai connections";
 const AI_MOST_MODE_KEY: &str = "ai connections most mode";
 /// Whether AI clients' `--allow-import` folders are used (`on`/`off`).
 const AI_IMPORTS_KEY: &str = "ai connections imports";
+/// The Assistant panel's models (JSON, without keys), the one in use and
+/// what it may do.
+const ASSISTANT_MODELS_KEY: &str = "assistant models";
+const ASSISTANT_ACTIVE_KEY: &str = "assistant active";
+const ASSISTANT_MODE_KEY: &str = "assistant mode";
 const GRID_KEY: &str = "grid";
 const VIEWPORT_BAR_KEY: &str = "viewport bar";
 const MOVE_GUIDE_KEY: &str = "movement guide";
@@ -1447,6 +1458,7 @@ impl EditorApp {
             viewport_bar_state: Default::default(),
             ray_badge: true,
             ai: Default::default(),
+            assistant: Default::default(),
             move_guide: true,
             grid: true,
             grid_strength: DEFAULT_GRID_STRENGTH,
@@ -1580,6 +1592,19 @@ impl EditorApp {
                 self.ai.most_mode = mode;
             }
             self.ai.allow_imports = storage.get_string(AI_IMPORTS_KEY).as_deref() == Some("on");
+            if let Some(text) = storage.get_string(ASSISTANT_MODELS_KEY) {
+                self.assistant.connections =
+                    axcenity_assistant::provider::connections_from_text(&text);
+            }
+            if let Some(text) = storage.get_string(ASSISTANT_ACTIVE_KEY) {
+                self.assistant.active = text;
+            }
+            if let Some(mode) = storage
+                .get_string(ASSISTANT_MODE_KEY)
+                .and_then(|text| axcenity_mcp::Mode::from_name(&text))
+            {
+                self.assistant.mode = mode;
+            }
             if let Some(text) = storage.get_string(team_panel::TEAM_CREATE_KEY) {
                 self.team_panel.read_text(&text);
             }
@@ -1781,6 +1806,12 @@ impl eframe::App for EditorApp {
         storage.set_string(AI_MOST_MODE_KEY, self.ai.most_mode.name().to_owned());
         let imports = if self.ai.allow_imports { "on" } else { "off" };
         storage.set_string(AI_IMPORTS_KEY, imports.to_owned());
+        storage.set_string(
+            ASSISTANT_MODELS_KEY,
+            axcenity_assistant::provider::connections_to_text(&self.assistant.connections),
+        );
+        storage.set_string(ASSISTANT_ACTIVE_KEY, self.assistant.active.clone());
+        storage.set_string(ASSISTANT_MODE_KEY, self.assistant.mode.name().to_owned());
         storage.set_string(team_panel::TEAM_CREATE_KEY, self.team_panel.to_text());
         let grid = if self.grid { "on" } else { "off" };
         storage.set_string(GRID_KEY, grid.to_owned());
@@ -2243,6 +2274,8 @@ impl EditorApp {
         // AI clients' calls (Settings > AI connections), before this frame's
         // input, so what they change is drawn now.
         self.ai_frame(ctx);
+        // The Assistant panel's chat: its answers and tool calls.
+        self.assistant_frame(ctx);
         let seconds = ctx
             .input(|input| f64::from(input.stable_dt))
             .min(MAX_FRAME_SECONDS);
