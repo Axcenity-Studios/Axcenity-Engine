@@ -114,6 +114,23 @@ mod web {
 
     static CONSOLE: Console = Console;
 
+    /// The built-in files to fetch from `engine/` beside the page once the
+    /// engine is loaded (fonts, materials' maps): the game starts without
+    /// them and takes each as it comes ([`engine_file_arrived`]).
+    #[wasm_bindgen]
+    pub fn engine_files() -> Vec<String> {
+        axcenity_player::streamed_files()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The page fetched `engine/<path>`.
+    #[wasm_bindgen]
+    pub fn engine_file_arrived(path: &str, bytes: Vec<u8>) {
+        axcenity_platform::streamed::arrive(path, bytes);
+    }
+
     /// Plays the packed game `bytes` in the page, with the data folder's
     /// files the page kept from last time (`kept`, `[path, bytes]` pairs).
     /// Doesn't return while the game plays (the browser runs its frames).

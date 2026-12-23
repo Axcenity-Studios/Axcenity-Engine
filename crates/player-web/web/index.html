@@ -33,7 +33,7 @@
   <div id="made">Made with Axcenity</div>
 </div>
 <script type="module">
-import init, { start } from './pkg/axcenity_player_web.js';
+import init, { start, engine_files, engine_file_arrived } from './pkg/axcenity_player_web.js';
 import { setMemory } from './wasi.js';
 import { keptFiles } from './browser.js';
 
@@ -112,6 +112,14 @@ function fail(text) {
     // The C and C++ libraries' static constructors, once: the module is
     // linked as a library, so nothing else runs them.
     exports.__wasm_call_ctors();
+    // The fonts and materials' photos the engine leaves out of its
+    // download: fetched now, taken as they come, while the game starts.
+    for (const path of engine_files()) {
+      fetch(`engine/${path}`)
+        .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(response.status)))
+        .then((bytes) => engine_file_arrived(path, new Uint8Array(bytes)))
+        .catch((why) => console.warn(`[page] engine/${path} didn\u2019t load (${why}): the game goes on without it`));
+    }
     game = bytes;
     // The saves and settings kept from last time.
     kept = await keptFiles().catch(() => []);
