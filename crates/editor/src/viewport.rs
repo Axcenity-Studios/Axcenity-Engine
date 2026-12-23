@@ -346,6 +346,9 @@ pub struct PlayCamera {
     /// The Camera Instance it looks through, whose lens draws the view
     /// (`scene::look_through_camera`).
     pub through: Option<InstanceId>,
+    /// The game's or the sequence's time, which that Camera's Shake is
+    /// drawn at.
+    pub shake_at: Option<f64>,
 }
 
 /// The chat window during Play (Phase 67): its lines (who said each,
@@ -1925,12 +1928,13 @@ impl Viewport {
         draw_list.view.up = play_camera.and_then(|play| play.shown.up());
         // Looking through a Camera draws with its lens (physical depth of
         // field, manual exposure, shutter angle).
-        let through = match play_camera {
-            Some(play) => play.through,
-            None => self.looking_through.map(|(id, _)| id),
+        // Placing a Camera (Look through while editing), it doesn't shake.
+        let (through, shake_at) = match play_camera {
+            Some(play) => (play.through, play.shake_at),
+            None => (self.looking_through.map(|(id, _)| id), None),
         };
         if let Some(through) = through {
-            axcenity_scene::look_through_camera(&mut draw_list, world, through);
+            axcenity_scene::look_through_camera(&mut draw_list, world, through, shake_at);
         }
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);

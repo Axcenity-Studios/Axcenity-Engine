@@ -920,6 +920,11 @@ pub struct Preview {
 }
 
 impl Preview {
+    /// The sequence time it shows, if it has been put at one.
+    pub fn shown_at(&self) -> Option<f64> {
+        self.shown_at
+    }
+
     pub fn poses(&self) -> &Poses {
         self.animators.poses()
     }
@@ -1599,8 +1604,12 @@ pub fn show_at(
     assets: &Assets,
     time: f64,
 ) -> axcenity_anim::sequence::Applied {
-    let applied = preview.run.apply(&mut preview.world, time);
+    let mut applied = preview.run.apply(&mut preview.world, time);
     preview.animators.update(&mut preview.world, assets, 0.0);
+    // Camera rigs put their Cameras straight where their targets are: a
+    // frame scrubbed to has no frame before it to catch up from.
+    axcenity_core::camera_rig::step(&mut preview.world, None);
+    applied.camera = applied.camera.map(|shot| shot.refreshed(&preview.world));
     preview.camera = applied.camera;
     applied
 }

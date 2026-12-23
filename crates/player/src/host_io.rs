@@ -330,7 +330,13 @@ impl HostIo for App {
         // Looking through a Camera (a Sequence's cut or the viewpoint)
         // draws with its lens.
         if let Some(through) = self.game_camera.through {
-            axcenity_scene::look_through_camera(&mut draw_list, &self.sim.world, through);
+            let clock = self.sim.world.game_clock();
+            axcenity_scene::look_through_camera(
+                &mut draw_list,
+                &self.sim.world,
+                through,
+                Some(clock),
+            );
         }
         // Whether the pointer is on something a click is for: in a
         // headset that decides whose a trigger pull is (`vr.rs`).

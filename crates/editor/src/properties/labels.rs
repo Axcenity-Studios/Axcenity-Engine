@@ -404,11 +404,23 @@ pub const LAYOUTS: &[Layout] = &[
                     ("ShutterAngle", tr_key("Shutter angle")),
                 ],
             ),
+            (
+                tr_key("Camera rig"),
+                &[
+                    ("FollowTarget", tr_key("Follow")),
+                    ("FollowOffset", tr_key("Follow offset")),
+                    ("FollowDamping", tr_key("Follow smoothing")),
+                    ("LookAtTarget", tr_key("Look at")),
+                    ("Shake", tr_key("Shake")),
+                    ("ShakeAmount", tr_key("Shake amount")),
+                ],
+            ),
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[
             ("SensorWidth", tr_key("Sensor width")),
             ("SensorHeight", tr_key("Sensor height")),
+            ("ShakeSeed", tr_key("Shake seed")),
         ],
     },
 ];

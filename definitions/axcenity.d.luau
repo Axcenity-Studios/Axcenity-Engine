@@ -2055,6 +2055,19 @@ declare extern type EnumCameraExposureModeItems with
 	function GetEnumItems(self): { EnumCameraExposureMode }
 end
 
+--- One choice of `Enum.CameraShake`.
+declare extern type EnumCameraShake extends EnumItem with
+end
+
+--- The choices of `Enum.CameraShake`.
+declare extern type EnumCameraShakeItems with
+	None: EnumCameraShake
+	Handheld: EnumCameraShake
+	Dolly: EnumCameraShake
+	Drone: EnumCameraShake
+	function GetEnumItems(self): { EnumCameraShake }
+end
+
 --- One choice of `Enum.ExtrudeEdges`.
 declare extern type EnumExtrudeEdges extends EnumItem with
 end
@@ -2407,6 +2420,7 @@ declare extern type EnumLibrary with
 	CameraLensMode: EnumCameraLensModeItems
 	CameraSensorSize: EnumCameraSensorSizeItems
 	CameraExposureMode: EnumCameraExposureModeItems
+	CameraShake: EnumCameraShakeItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
@@ -6825,6 +6839,20 @@ declare extern type Camera extends Instance with
 	ISO: number
 	--- How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.
 	ShutterAngle: number
+	--- An Instance this Camera follows while the game runs (a Part, a Model, a character): it moves to the target's place plus FollowOffset. nil follows nothing.
+	FollowTarget: Instance?
+	--- Where the Camera sits from its FollowTarget, in units along the world's axes ((0, 6, 16) to start with: above and behind).
+	FollowOffset: Vector3
+	--- Seconds the Camera takes to catch up about two thirds of the way to where its FollowTarget puts it (0.3 to start with); 0 follows rigidly.
+	FollowDamping: number
+	--- An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.
+	LookAtTarget: Instance?
+	--- How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.
+	Shake: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
+	--- How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.
+	ShakeAmount: number
+	--- Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.
+	ShakeSeed: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	--- Its Position and Orientation as one Transform. `world.CurrentCamera.Transform = viewpoint.Transform` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
