@@ -38,7 +38,7 @@ mod trims;
 pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
-pub use stairs::{Stair, StairShape, stair_blocks, well};
+pub use stairs::{Flight, HEADROOM, Stair, StairShape, stair_blocks, well};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
@@ -207,7 +207,7 @@ pub struct Plan {
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
-    pub wells_below: Vec<[Vec2; 4]>,
+    pub wells_below: Vec<Vec<Vec2>>,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -399,14 +399,17 @@ impl Plan {
                         rise if rise > 0.0 => rise.min(1000.0),
                         _ => wall_height + settings.floor_thickness,
                     },
+                    own_rise: number(item, "Rise", 0.0) > 0.0,
                     step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
+                    flight: Flight::default(),
                 }),
                 _ => {}
             }
         }
+        stairs::join_flights(&mut stairs, wall_height + settings.floor_thickness);
         let mut plan = Plan {
             settings,
             walls,
@@ -425,8 +428,12 @@ impl Plan {
             plan.wells_below = below
                 .stairs
                 .iter()
-                .filter_map(Stair::well)
-                .map(|well| well.map(|p| plan.to_plan(below.to_world(p, 0.0))))
+                .flat_map(Stair::wells)
+                .map(|well| {
+                    well.into_iter()
+                        .map(|p| plan.to_plan(below.to_world(p, 0.0)))
+                        .collect()
+                })
                 .collect();
         }
         Some(plan)
@@ -1226,7 +1233,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     if room.ceiling {
         let look = part(Material::SmoothPlastic, room.ceiling_color, 0.0);
         let top = plan.settings.wall_height;
-        let wells: Vec<[Vec2; 4]> = plan.stairs.iter().filter_map(Stair::well).collect();
+        let wells: Vec<Vec<Vec2>> = plan.stairs.iter().flat_map(Stair::wells).collect();
         out.extend(stairs::holed_slab(
             "Ceiling",
             &inner,

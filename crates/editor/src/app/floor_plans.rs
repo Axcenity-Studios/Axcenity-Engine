@@ -86,6 +86,33 @@ impl EditorApp {
                 offset,
             } => self.add_plan_opening(plan, wall, kind, offset),
             PlanAction::AddStair { plan, start, end } => self.add_plan_stair(plan, start, end),
+            PlanAction::SetStairPoints(moves) => {
+                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
+                for ((stair, start), at) in moves {
+                    let name = if start { "Start" } else { "End" };
+                    let value = Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                    match edits.iter_mut().find(|(id, _)| *id == stair) {
+                        Some((_, list)) => list.push(Edit::Property(name, value)),
+                        None => edits.push((stair, vec![Edit::Property(name, value)])),
+                    }
+                }
+                self.change_many(
+                    Field::Property("Start"),
+                    "Move Stairs Point".to_owned(),
+                    edits,
+                );
+                self.generate_frame();
+            }
+            PlanAction::SetStairRise { stair, rise } => {
+                let name = self.world.get(stair).map_or("", |i| i.name()).to_owned();
+                self.change(
+                    stair,
+                    Field::Property("Rise"),
+                    format!("Set Rise of {name}"),
+                    vec![Edit::Property("Rise", Value::Number(f64::from(tidy(rise))))],
+                );
+                self.generate_frame();
+            }
             PlanAction::MoveOpening { opening, offset } => {
                 let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
                 self.change(

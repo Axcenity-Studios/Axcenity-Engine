@@ -255,3 +255,140 @@ fn moving_the_stairs_moves_the_stairwell_above() {
         volume(&floor)
     );
 }
+
+#[test]
+fn flights_through_points_share_the_climb_with_landings_between() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    // Up 8, a quarter turn, across 8, a quarter turn back, up 8.
+    let points = [(0.0, 0.0), (0.0, 8.0), (8.0, 8.0), (8.0, 16.0)];
+    let flights: Vec<InstanceId> = points
+        .windows(2)
+        .map(|pair| {
+            stair(
+                &mut world,
+                plan,
+                &[
+                    ("Start", point(pair[0].0, pair[0].1)),
+                    ("End", point(pair[1].0, pair[1].1)),
+                ],
+            )
+        })
+        .collect();
+    make(&mut world);
+    let made = parts(&world, &flights);
+    // 11 up in 15 risers all 11/15 tall, shared by the flights' runs (6,
+    // 4 and 6 once the landings take their ends): 6, 4 and 5 risers, the
+    // last of each up onto a landing or the floor above.
+    let riser = 11.0 / 15.0;
+    let steps = named(&made, "Step");
+    assert_eq!(steps.len(), 5 + 3 + 4);
+    let mut expected: Vec<f32> = (1..=5)
+        .chain(7..=9)
+        .chain(11..=14)
+        .map(|k| k as f32 * riser)
+        .collect();
+    expected.sort_by(f32::total_cmp);
+    for (top, want) in tops(&steps).into_iter().zip(expected) {
+        assert!((top - want).abs() < 1e-3, "{top} {want}");
+    }
+    // A square landing 4 x 4 at each turn, filling the corner, as high as
+    // the next flight's foot.
+    let landings = named(&made, "Landing");
+    let mut heights: Vec<f32> = landings
+        .iter()
+        .map(|(_, c, s, _)| c.y + s.y / 2.0)
+        .collect();
+    heights.sort_by(f32::total_cmp);
+    heights.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
+    assert_eq!(heights.len(), 2, "{heights:?}");
+    assert!((heights[0] - 6.0 * riser).abs() < 1e-3);
+    assert!((heights[1] - 10.0 * riser).abs() < 1e-3);
+    assert!(
+        (volume(&landings) - 16.0 * (6.0 + 10.0) * riser).abs() < 0.05,
+        "{}",
+        volume(&landings)
+    );
+    // Nothing of a flight under the landing at its top.
+    for (_, center, ..) in &steps {
+        let at = glam::Vec2::new(center.x, center.z);
+        for corner in [glam::Vec2::new(0.0, 8.0), glam::Vec2::new(8.0, 8.0)] {
+            assert!((at - corner).abs().max_element() >= 2.0 - 1e-3, "{center}");
+        }
+    }
+}
+
+#[test]
+fn a_flight_with_its_own_rise_keeps_it_and_the_rest_share_what_is_left() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let low = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 8.0)),
+            ("Rise", Value::Number(3.0)),
+        ],
+    );
+    let high = stair(
+        &mut world,
+        plan,
+        &[("Start", point(0.0, 8.0)), ("End", point(0.0, 20.0))],
+    );
+    make(&mut world);
+    // 3 in 4 risers of 0.75, then the other 8 in 11 of 8/11.
+    let low_steps = tops(&named(&parts(&world, &[low]), "Step"));
+    assert_eq!(low_steps.len(), 3);
+    assert!((low_steps[2] - 2.25).abs() < 1e-3, "{low_steps:?}");
+    let high_steps = tops(&named(&parts(&world, &[high]), "Step"));
+    assert_eq!(high_steps.len(), 10);
+    assert!(
+        (high_steps[0] - (3.0 + 8.0 / 11.0)).abs() < 1e-3,
+        "{high_steps:?}"
+    );
+    // The landing between is at the low flight's top, straight on, as
+    // deep as the stairs are wide.
+    let landing = named(&parts(&world, &[low]), "Landing");
+    assert!(
+        (volume(&landing) - 16.0 * 3.0).abs() < 0.01,
+        "{}",
+        volume(&landing)
+    );
+    // The floor above needs no hole over the low flight and its landing,
+    // 8 under it: more headroom than anyone needs.
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let wells = |id: InstanceId| read.stairs.iter().find(|s| s.id == id).unwrap().wells();
+    assert!(wells(low).is_empty());
+    assert_eq!(wells(high).len(), 1);
+}
+
+#[test]
+fn a_loop_of_flights_is_still_stairs() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let corners = [
+        (0.0, 0.0),
+        (0.0, 10.0),
+        (10.0, 10.0),
+        (10.0, 0.0),
+        (0.0, 0.0),
+    ];
+    let flights: Vec<InstanceId> = corners
+        .windows(2)
+        .map(|pair| {
+            stair(
+                &mut world,
+                plan,
+                &[
+                    ("Start", point(pair[0].0, pair[0].1)),
+                    ("End", point(pair[1].0, pair[1].1)),
+                ],
+            )
+        })
+        .collect();
+    make(&mut world);
+    let steps = tops(&named(&parts(&world, &flights), "Step"));
+    assert!(!steps.is_empty());
+    assert!(*steps.last().unwrap() < 11.0);
+}
