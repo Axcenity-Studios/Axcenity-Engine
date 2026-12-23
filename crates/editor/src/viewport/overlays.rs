@@ -150,6 +150,7 @@ pub(super) fn paint_lights(
             MarkerKind::Rect => icons::FRAME_CORNERS,
             MarkerKind::Emitter => icons::SPARKLE,
             MarkerKind::Camera => icons::VIDEO_CAMERA,
+            MarkerKind::Pin => icons::MAP_PIN,
         };
         painter.text(
             *at,

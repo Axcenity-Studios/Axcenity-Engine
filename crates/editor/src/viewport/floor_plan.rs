@@ -69,11 +69,12 @@ pub enum PlanTool {
     Railing,
     Column,
     Beam,
+    Porch,
     Skylight,
 }
 
 impl PlanTool {
-    pub const ALL: [PlanTool; 12] = [
+    pub const ALL: [PlanTool; 13] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -85,6 +86,7 @@ impl PlanTool {
         PlanTool::Railing,
         PlanTool::Column,
         PlanTool::Beam,
+        PlanTool::Porch,
         PlanTool::Skylight,
     ];
 
@@ -101,6 +103,7 @@ impl PlanTool {
             PlanTool::Railing => "Railing",
             PlanTool::Column => "Column",
             PlanTool::Beam => "Beam",
+            PlanTool::Porch => "Porch",
             PlanTool::Skylight => "Skylight",
         }
     }
@@ -133,6 +136,9 @@ impl PlanTool {
             PlanTool::Beam => {
                 "Drag from one end of a beam to the other, column to column or wall to wall. Its top is at the walls' tops; set Top, Depth and Width in Properties."
             }
+            PlanTool::Porch => {
+                "Drag along the outside of a wall, from one end of the porch to the other. It reaches 6 out with a deck at the floor, posts and a beam, steps down to the ground and a roof under the eaves; set its depth, posts and roof in Properties."
+            }
             PlanTool::Skylight => {
                 "Click under a sloping roof to put a skylight in the slope above, lined up with its eave. Add a gable or hip roof first; set its size and glass in Properties."
             }
@@ -154,6 +160,7 @@ impl PlanTool {
             PlanTool::Railing => icons::COLUMNS,
             PlanTool::Column => icons::CYLINDER,
             PlanTool::Beam => icons::ROWS,
+            PlanTool::Porch => icons::HOUSE_SIMPLE,
             PlanTool::Skylight => icons::SUN,
         }
     }
@@ -224,6 +231,13 @@ pub enum PlanAction {
     AddSkylight { plan: InstanceId, at: Vec2 },
     /// A beam from `start` to `end` (a drag with the Beam tool).
     AddBeam {
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+    },
+    /// A porch along the outside of a wall from `start` to `end` (a drag
+    /// with the Porch tool).
+    AddPorch {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
@@ -1062,7 +1076,7 @@ impl PlanInput {
                     None => (None, true),
                 }
             }
-            PlanTool::Beam => {
+            PlanTool::Beam | PlanTool::Porch => {
                 let from = self.room_from;
                 self.hover = over.and_then(|p| {
                     self.stair_point_under(screen, &plan, p, &[])
@@ -1087,14 +1101,13 @@ impl PlanInput {
                 if from.distance(to) < 0.5 {
                     return (None, true);
                 }
-                (
-                    Some(PlanAction::AddBeam {
-                        plan: plan_id,
-                        start: from,
-                        end: to,
-                    }),
-                    true,
-                )
+                let (plan, start, end) = (plan_id, from, to);
+                let action = if self.tool == PlanTool::Porch {
+                    PlanAction::AddPorch { plan, start, end }
+                } else {
+                    PlanAction::AddBeam { plan, start, end }
+                };
+                (Some(action), true)
             }
             PlanTool::Railing => {
                 let from = self.chain.map(|(_, at)| at);
@@ -1460,6 +1473,12 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .beams
         .iter()
         .flat_map(|beam| [((beam.id, true), beam.start), ((beam.id, false), beam.end)]);
+    let porches = plan.porches.iter().flat_map(|porch| {
+        [
+            ((porch.id, true), porch.start),
+            ((porch.id, false), porch.end),
+        ]
+    });
     let columns = plan
         .columns
         .iter()
@@ -1472,6 +1491,7 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .chain(railings)
         .chain(ramps)
         .chain(beams)
+        .chain(porches)
         .chain(columns)
         .chain(skylights)
 }
@@ -1956,6 +1976,33 @@ pub fn paint(
             }
         }
     }
+    // Porches: their deck's outline, and their ends.
+    let porch_layout = (!plan.porches.is_empty()).then(|| Layout::of(&plan));
+    for porch in &plan.porches {
+        let color = if selection.contains(&porch.id) {
+            SELECTED_COLOR
+        } else {
+            STRUCTURE_COLOR
+        };
+        let placed = porch_layout
+            .as_ref()
+            .and_then(|layout| axcenity_procedural::floor_plan::place_porch(&plan, layout, porch));
+        if let Some(placed) = placed {
+            outline_on(
+                painter,
+                &line,
+                &placed.deck_outline(),
+                egui::Stroke::new(2.0, color),
+            );
+        }
+        if let Some(segment) = line(porch.start, porch.end)
+            && matches!(input.tool, PlanTool::Select | PlanTool::Porch)
+        {
+            for at in segment {
+                painter.circle_filled(at, 3.5, color);
+            }
+        }
+    }
     // Skylights: the hole each leaves in its slope, seen from above.
     for light in &plan.skylights {
         let color = if selection.contains(&light.id) {
@@ -2088,7 +2135,7 @@ pub fn paint(
                 );
             }
         }
-        if let (Some(from), PlanTool::Beam) = (input.room_from, input.tool)
+        if let (Some(from), PlanTool::Beam | PlanTool::Porch) = (input.room_from, input.tool)
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(5.0, GHOST_COLOR));
