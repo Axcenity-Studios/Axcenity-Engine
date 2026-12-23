@@ -58,7 +58,7 @@ docs = "docs/editor/sketches.md"
 [feature.introduced]
 version = "unreleased"
 evidence = "verified"
-source = "sketch modeling stage 1"
+source = "PR #1076"
 
 [[feature]]
 id = "editor.asset-browser"
