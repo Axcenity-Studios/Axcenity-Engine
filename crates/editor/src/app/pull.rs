@@ -101,7 +101,7 @@ impl EditorApp {
             },
             PullAction::Retype(distance) => {
                 // Only while the last pull is still the newest step.
-                let newest = self.history.step_numbers().0.last().copied();
+                let newest = self.history.step_numbers().0.first().copied();
                 match last.filter(|last| Some(last.step) == newest) {
                     Some(last) if self.step_world(true) => {
                         self.pull(last.face, distance, last.copy)
