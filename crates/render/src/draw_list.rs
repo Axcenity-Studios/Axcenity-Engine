@@ -1596,6 +1596,11 @@ pub struct DepthOfField {
     pub blades: u32,
     /// The blades' turn, in degrees.
     pub blade_rotation: f32,
+    /// A physical camera's lens (`core::optics`), in place of the in-focus
+    /// range and intensities: a point `d` units away blurs to `k·|d − s| /
+    /// d` of the picture's height across, `s` being `focus_distance`.
+    /// `None` uses the range.
+    pub lens: Option<f32>,
 }
 
 /// The picture darkened (or tinted) toward its corners.
@@ -3529,6 +3534,11 @@ pub struct TerrainLayers {
     /// tile along each of its sides. Its mesh must be at the part's size
     /// (the transform only turns and moves it). Snow doesn't lift it.
     pub on_mesh: bool,
+    /// A painted part's Weathering ([`Aging`], aging.wgsl's `aged_by`),
+    /// one per layer in order: each layer's shares, blended as its paint
+    /// is, and the place (ground, damp height, seed, what's under the
+    /// paint) from the first. Empty for none, as on a terrain.
+    pub aging: Vec<Aging>,
 }
 
 /// How a terrain is shown: shaded, or one of the editor's views of it.

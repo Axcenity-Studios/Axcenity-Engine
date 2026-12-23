@@ -301,6 +301,19 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SunMode",
         items: &["Simple", "Geographic"],
     },
+    // A Camera's lens (engineering toolkit M5, `optics.rs`).
+    PropertyEnum {
+        name: "CameraLensMode",
+        items: &["Simple", "Physical"],
+    },
+    PropertyEnum {
+        name: "CameraSensorSize",
+        items: &crate::optics::SensorSize::NAMES,
+    },
+    PropertyEnum {
+        name: "CameraExposureMode",
+        items: &["Auto", "Manual"],
+    },
 ];
 
 /// `PositionAlignmentMode`'s and `OrientationAlignmentMode`'s items.
