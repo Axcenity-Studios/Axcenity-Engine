@@ -24,7 +24,9 @@
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use glam::{Quat, Vec2, Vec3};
 
-use crate::building::{Block, Look, area, shrink, slab_blocks, triangle_wedges, triangulate};
+use crate::building::{
+    Block, Look, area, lined_up, shrink, slab_blocks, triangle_wedges, triangulate,
+};
 use crate::rotation_from_orientation;
 use crate::v3;
 
@@ -105,6 +107,8 @@ pub struct PlanSettings {
     pub wall_height: f32,
     pub wall_thickness: f32,
     pub wall_material: Material,
+    /// A material file the walls are drawn with instead, if any.
+    pub wall_variant: Option<String>,
     pub wall_color: Color3,
     pub trim_color: Color3,
     /// The `.trim.json` its trims are drawn with, if any.
@@ -176,6 +180,8 @@ pub struct Room {
     pub point: Vec2,
     pub floor: bool,
     pub floor_material: Material,
+    /// A material file the floor is drawn with instead, if any.
+    pub floor_variant: Option<String>,
     pub floor_color: Color3,
     pub ceiling: bool,
     pub ceiling_color: Color3,
@@ -230,6 +236,14 @@ fn material(instance: &axcenity_core::Instance, name: &str, default: Material) -
     }
 }
 
+/// The path in the string property `name`, trimmed: `None` when empty.
+pub(crate) fn path(instance: &axcenity_core::Instance, name: &str) -> Option<String> {
+    match instance.property(name) {
+        Some(Value::String(path)) if !path.trim().is_empty() => Some(path.trim().to_owned()),
+        _ => None,
+    }
+}
+
 fn flag(instance: &axcenity_core::Instance, name: &str, default: bool) -> bool {
     match instance.property(name) {
         Some(Value::Bool(b)) => *b,
@@ -269,6 +283,7 @@ impl Plan {
             wall_height,
             wall_thickness,
             wall_material: material(instance, "WallMaterial", Material::SmoothPlastic),
+            wall_variant: path(instance, "WallMaterialVariant"),
             wall_color: color(instance, "WallColor", Color3::new(0.88, 0.86, 0.82)),
             trim_color: color(instance, "TrimColor", Color3::new(0.36, 0.3, 0.25)),
             floor_thickness: number(instance, "FloorThickness", 1.0).clamp(0.0, 50.0),
@@ -343,6 +358,7 @@ impl Plan {
                     point: vector2(item, "Point").unwrap_or(Vec2::ZERO),
                     floor: flag(item, "Floor", true),
                     floor_material: material(item, "FloorMaterial", Material::WoodPlanks),
+                    floor_variant: path(item, "FloorMaterialVariant"),
                     floor_color: color(item, "FloorColor", Color3::new(0.6, 0.45, 0.32)),
                     ceiling: flag(item, "Ceiling", false),
                     ceiling_color: color(item, "CeilingColor", Color3::new(0.95, 0.95, 0.93)),
@@ -358,6 +374,7 @@ impl Plan {
                     overhang: number(item, "Overhang", 1.0).clamp(0.0, 50.0),
                     thickness: number(item, "Thickness", 0.5).clamp(0.05, 10.0),
                     material: material(item, "Material", Material::Slate),
+                    variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.32, 0.3, 0.32)),
                 }),
                 ClassName::PlanStair => stairs.push(Stair {
@@ -376,6 +393,7 @@ impl Plan {
                     },
                     step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
                     material: material(item, "Material", Material::Wood),
+                    variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
                 }),
                 _ => {}
@@ -495,6 +513,7 @@ impl Plan {
 
     fn wall_look(&self) -> Look {
         part(self.settings.wall_material, self.settings.wall_color, 0.0)
+            .with_variant(self.settings.wall_variant.as_deref())
     }
 }
 
@@ -540,20 +559,7 @@ impl Frame {
 
 /// `look`, as a wedge.
 fn as_wedge(look: &Look) -> Look {
-    match look {
-        Look::Part {
-            material,
-            color,
-            transparency,
-            ..
-        } => Look::Part {
-            wedge: true,
-            material: *material,
-            color: *color,
-            transparency: *transparency,
-        },
-        other => other.clone(),
-    }
+    look.as_wedge()
 }
 
 fn part(material: Material, color: Color3, transparency: f32) -> Look {
@@ -562,6 +568,8 @@ fn part(material: Material, color: Color3, transparency: f32) -> Look {
         material,
         color,
         transparency,
+        place: None,
+        variant: None,
     }
 }
 
@@ -1118,14 +1126,20 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
         return out;
     }
     if room.floor {
-        let look = part(room.floor_material, room.floor_color, 0.0);
-        out.extend(stairs::holed_slab(
-            "Floor",
-            &inner,
-            (-thickness, thickness),
-            &plan.wells_below,
-            &look,
-        ));
+        let look = part(room.floor_material, room.floor_color, 0.0)
+            .with_variant(room.floor_variant.as_deref());
+        // Its pieces' textures line up into one floor.
+        out.extend(
+            stairs::holed_slab(
+                "Floor",
+                &inner,
+                (-thickness, thickness),
+                &plan.wells_below,
+                &look,
+            )
+            .iter()
+            .map(lined_up),
+        );
     }
     if room.ceiling {
         let look = part(Material::SmoothPlastic, room.ceiling_color, 0.0);

@@ -61,7 +61,8 @@ fn part_properties_are_grouped_like_studio_and_none_are_left_out() {
             "Size",
             "PivotOffset",
             "TileSize",
-            "TextureRotation"
+            "TextureRotation",
+            "TextureOffset"
         ]
     );
     // Every property shows exactly once, with its current value.

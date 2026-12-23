@@ -139,6 +139,15 @@ pub enum PlanAction {
     },
     /// Slide an opening along its wall (a drag: one step).
     MoveOpening { opening: InstanceId, offset: f32 },
+    /// Resize an opening by one of its edges (a drag: one step): its new
+    /// middle along its wall, width, sill and height.
+    ResizeOpening {
+        opening: InstanceId,
+        offset: f32,
+        width: f32,
+        sill: f32,
+        height: f32,
+    },
     /// New stairs from `start` (the foot) to `end` (the end of their first
     /// flight), shaped as the Stairs tool says.
     AddStair {
@@ -182,9 +191,27 @@ enum Drag {
     Opening {
         opening: InstanceId,
     },
+    /// One edge of a selected opening, to resize it by.
+    Edge {
+        opening: InstanceId,
+        edge: Edge,
+    },
     /// Pressed on nothing of the plan's: the rest of the viewport has it.
     Elsewhere,
 }
+
+/// An edge of an opening's hole, seen from outside: the ends along the
+/// wall, its top and its sill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Start,
+    End,
+    Top,
+    Sill,
+}
+
+/// The smallest an opening is resized to, across and up.
+const SMALLEST_OPENING: f32 = 0.5;
 
 /// The Floor Plan tools' state, kept while the editor runs.
 #[derive(Clone, Debug, PartialEq)]
@@ -572,6 +599,7 @@ impl PlanInput {
         screen: &Screen,
         world: &World,
         editing: Option<InstanceId>,
+        selection: &[InstanceId],
     ) -> (Option<PlanAction>, bool) {
         self.hover = None;
         self.hover_opening = None;
@@ -629,9 +657,14 @@ impl PlanInput {
             return (None, false);
         }
         match self.tool {
-            PlanTool::Select => {
-                self.select_input(screen, &plan, over, pressed, down, moved, modifiers)
-            }
+            PlanTool::Select => self.select_input(
+                screen,
+                &plan,
+                selection,
+                over,
+                (pressed, down, moved),
+                modifiers,
+            ),
             PlanTool::Wall => {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover =
@@ -745,21 +778,20 @@ impl PlanInput {
         }
     }
 
-    #[allow(clippy::too_many_arguments)] // The pointer's state, read once.
     fn select_input(
         &mut self,
         screen: &Screen,
         plan: &Plan,
+        selection: &[InstanceId],
         over: Option<egui::Pos2>,
-        pressed: bool,
-        down: bool,
-        moved: bool,
+        (pressed, down, moved): (bool, bool, bool),
         modifiers: egui::Modifiers,
     ) -> (Option<PlanAction>, bool) {
         if pressed && let Some(pointer) = over {
-            self.drag = Some(self.grab(screen, plan, pointer));
+            self.drag = Some(self.grab(screen, plan, selection, pointer));
             return match &self.drag {
                 Some(Drag::Opening { opening }) => (Some(PlanAction::Pick(*opening)), true),
+                Some(Drag::Edge { .. }) => (None, true),
                 Some(Drag::Wall { first, .. }) => {
                     (first.first().map(|(wall, _)| PlanAction::Pick(*wall)), true)
                 }
@@ -826,12 +858,45 @@ impl PlanInput {
                 let offset = round_to(along, self.grid / 2.0).clamp(half, wall.length() - half);
                 (Some(PlanAction::MoveOpening { opening, offset }), true)
             }
+            Drag::Edge { opening, edge } => {
+                let step = if modifiers.shift {
+                    0.0
+                } else {
+                    self.grid / 2.0
+                };
+                let action = resized(plan, opening, edge, screen.ray(pointer), step);
+                (action, true)
+            }
         }
     }
 
-    /// What a press at `pointer` takes hold of: a corner, an opening's
-    /// marker, a wall's line, or nothing of the plan's.
-    fn grab(&self, screen: &Screen, plan: &Plan, pointer: egui::Pos2) -> Drag {
+    /// What a press at `pointer` takes hold of: an edge of a selected
+    /// opening, a corner, an opening's marker, a wall's line, or nothing of
+    /// the plan's.
+    fn grab(
+        &self,
+        screen: &Screen,
+        plan: &Plan,
+        selection: &[InstanceId],
+        pointer: egui::Pos2,
+    ) -> Drag {
+        let edge = plan
+            .openings
+            .iter()
+            .filter(|opening| selection.contains(&opening.id))
+            .flat_map(|opening| {
+                edge_handles(plan, opening)
+                    .into_iter()
+                    .map(move |(edge, at)| (opening.id, edge, at))
+            })
+            .filter_map(|(opening, edge, at)| {
+                let away = screen.point(at)?.distance(pointer);
+                (away <= CORNER_POINTS).then_some((away, opening, edge))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, opening, edge)) = edge {
+            return Drag::Edge { opening, edge };
+        }
         if let Some(at) = self.corner_under(screen, plan, pointer, &[]) {
             return Drag::Corner {
                 ends: ends_at(plan, at),
@@ -863,6 +928,80 @@ impl PlanInput {
         }
         Drag::Elsewhere
     }
+}
+
+/// The handles a selected opening is resized by, in the world: the middle
+/// of each edge of its hole on its wall's line (a door has no sill handle:
+/// it stands on the floor).
+fn edge_handles(plan: &Plan, opening: &Opening) -> Vec<(Edge, Vec3)> {
+    let (Some(hole), Some(wall)) = (
+        plan.hole(opening),
+        plan.walls.iter().find(|w| Some(w.id) == opening.wall),
+    ) else {
+        return Vec::new();
+    };
+    let along = |at: f32| wall.start + wall.direction() * at;
+    let (middle, up) = ((hole.from + hole.to) / 2.0, (hole.sill + hole.top) / 2.0);
+    let mut handles = vec![
+        (Edge::Start, plan.to_world(along(hole.from), up)),
+        (Edge::End, plan.to_world(along(hole.to), up)),
+        (Edge::Top, plan.to_world(along(middle), hole.top)),
+    ];
+    if opening.kind != OpeningKind::Door {
+        handles.push((Edge::Sill, plan.to_world(along(middle), hole.sill)));
+    }
+    handles
+}
+
+/// `opening` with its `edge` moved to where `ray` meets its wall's
+/// upright middle plane, rounded to `step` (0 for none), the other edges
+/// staying put; kept inside the wall and no smaller than
+/// [`SMALLEST_OPENING`].
+fn resized(
+    plan: &Plan,
+    opening: InstanceId,
+    edge: Edge,
+    ray: axcenity_scene::Ray,
+    step: f32,
+) -> Option<PlanAction> {
+    let item = plan.openings.iter().find(|o| o.id == opening)?;
+    let hole = plan.hole(item)?;
+    let wall = plan.walls.iter().find(|w| Some(w.id) == item.wall)?;
+    // The wall's plane in the world: along it, and up.
+    let origin = plan.to_world(wall.start, 0.0);
+    let along = plan.to_world(wall.start + wall.direction(), 0.0) - origin;
+    let up = plan.to_world(wall.start, 1.0) - origin;
+    let normal = along.cross(up);
+    let facing = ray.direction.dot(normal);
+    if facing.abs() < 1e-4 {
+        return None;
+    }
+    let hit = ray.origin + ray.direction * ((origin - ray.origin).dot(normal) / facing);
+    let round = |value: f32| {
+        if step > 0.0 {
+            round_to(value, step)
+        } else {
+            value
+        }
+    };
+    let (x, y) = (
+        round((hit - origin).dot(along)),
+        round((hit - origin).dot(up)),
+    );
+    let (mut from, mut to, mut sill, mut top) = (hole.from, hole.to, hole.sill, hole.top);
+    match edge {
+        Edge::Start => from = x.clamp(0.0, to - SMALLEST_OPENING),
+        Edge::End => to = x.clamp(from + SMALLEST_OPENING, wall.length()),
+        Edge::Top => top = y.clamp(sill + SMALLEST_OPENING, wall.height),
+        Edge::Sill => sill = y.clamp(0.0, top - SMALLEST_OPENING),
+    }
+    Some(PlanAction::ResizeOpening {
+        opening,
+        offset: (from + to) / 2.0,
+        width: to - from,
+        sill,
+        height: top - sill,
+    })
 }
 
 /// Where an opening's handle is drawn: the middle of its hole, on its
@@ -1044,6 +1183,44 @@ pub fn paint(
         {
             painter.circle_filled(at, 4.0, color);
             painter.circle_stroke(at, 4.0, egui::Stroke::new(1.0, egui::Color32::BLACK));
+        }
+        // A selected opening: its hole outlined on its wall, a handle on
+        // each edge to resize it by, and its size.
+        if input.tool == PlanTool::Select && selection.contains(&opening.id) {
+            let corner = |at: f32, up: f32| screen.point(plan.to_world(wall.start + d * at, up));
+            let corners = [
+                corner(hole.from, hole.sill),
+                corner(hole.to, hole.sill),
+                corner(hole.to, hole.top),
+                corner(hole.from, hole.top),
+            ];
+            if let [Some(a), Some(b), Some(c), Some(e)] = corners {
+                let stroke = egui::Stroke::new(1.5, SELECTED_COLOR);
+                for [p, q] in [[a, b], [b, c], [c, e], [e, a]] {
+                    painter.line_segment([p, q], stroke);
+                }
+                label(
+                    painter,
+                    c.lerp(e, 0.5),
+                    format!(
+                        "{} × {}",
+                        length_text(hole.to - hole.from),
+                        length_text(hole.top - hole.sill)
+                    ),
+                );
+            }
+            for (_, at) in edge_handles(&plan, opening) {
+                if let Some(at) = screen.point(at) {
+                    let square = egui::Rect::from_center_size(at, egui::vec2(9.0, 9.0));
+                    painter.rect_filled(square, 1.0, egui::Color32::WHITE);
+                    painter.rect_stroke(
+                        square,
+                        1.0,
+                        egui::Stroke::new(1.5, SELECTED_COLOR),
+                        egui::StrokeKind::Middle,
+                    );
+                }
+            }
         }
     }
     // The level below, faintly, to draw this one over.
@@ -1234,6 +1411,18 @@ mod tests {
         plan: InstanceId,
         events: Vec<egui::Event>,
     ) -> (Option<PlanAction>, bool) {
+        frame_on(ctx, (&screen(), &[]), input, world, plan, events)
+    }
+
+    /// A frame seen on `screen` with `selection` selected.
+    fn frame_on(
+        ctx: &egui::Context,
+        (screen, selection): (&Screen, &[InstanceId]),
+        input: &mut PlanInput,
+        world: &World,
+        plan: InstanceId,
+        events: Vec<egui::Event>,
+    ) -> (Option<PlanAction>, bool) {
         let raw = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE)),
             events,
@@ -1245,7 +1434,7 @@ mod tests {
                 .frame(egui::Frame::NONE)
                 .show(ui, |ui| {
                     let response = ui.allocate_rect(ui.max_rect(), egui::Sense::click_and_drag());
-                    out = input.input(ui, &response, &screen(), world, Some(plan));
+                    out = input.input(ui, &response, screen, world, Some(plan), selection);
                 });
         });
         output.textures_delta.clear();
@@ -1424,6 +1613,86 @@ mod tests {
         // Snapped to the grid (and the angle from the foot).
         assert!(start.distance(Vec2::new(2.0, -6.0)) < 1e-3, "{start}");
         assert!(end.distance(Vec2::new(2.0, 6.0)) < 1e-3, "{end}");
+    }
+
+    #[test]
+    fn a_selected_windows_edges_drag_to_resize_it() {
+        let (ctx, mut world, plan) = setup();
+        add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
+        let wall = world.get(plan).unwrap().children()[0];
+        let window = world.create(ClassName::PlanOpening).unwrap();
+        world
+            .set_property(window, "Wall", Value::Instance(Some(wall)))
+            .unwrap();
+        for (name, value) in [
+            ("Offset", 5.0),
+            ("Width", 2.0),
+            ("Height", 2.0),
+            ("Sill", 1.0),
+        ] {
+            world
+                .set_property(window, name, Value::Number(value))
+                .unwrap();
+        }
+        world.set_parent(window, Some(plan)).unwrap();
+        // Seen from in front of the wall.
+        let screen = Screen::new(
+            Camera {
+                position: Vec3::new(5.0, 2.0, -20.0),
+                look_at: Vec3::new(5.0, 2.0, 0.0),
+                fov_y_degrees: 60.0,
+            },
+            egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE),
+        );
+        let on_wall = |x: f32, y: f32| screen.point(Vec3::new(x, y, 0.0)).unwrap();
+        let drag = |input: &mut PlanInput, from: egui::Pos2, to: egui::Pos2| {
+            let selected = [window];
+            let mut last = None;
+            for events in [
+                vec![egui::Event::PointerMoved(from)],
+                vec![button(from, true)],
+                vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+                vec![egui::Event::PointerMoved(to)],
+                vec![button(to, false)],
+            ] {
+                let (action, _) = frame_on(&ctx, (&screen, &selected), input, &world, plan, events);
+                last = action.or(last);
+            }
+            last
+        };
+        let mut input = PlanInput::default();
+        // Its right end, out to 7.5: wider, its left end where it was.
+        let made = drag(&mut input, on_wall(6.0, 2.0), on_wall(7.6, 2.1));
+        assert_eq!(
+            made,
+            Some(PlanAction::ResizeOpening {
+                opening: window,
+                offset: 5.75,
+                width: 3.5,
+                sill: 1.0,
+                height: 2.0,
+            })
+        );
+        // Its top, up to 3.5: taller, on the same sill.
+        let made = drag(&mut input, on_wall(5.0, 3.0), on_wall(5.1, 3.6));
+        assert_eq!(
+            made,
+            Some(PlanAction::ResizeOpening {
+                opening: window,
+                offset: 5.0,
+                width: 2.0,
+                sill: 1.0,
+                height: 2.5,
+            })
+        );
+        // Not selected, it has no handles: a press on its edge doesn't
+        // resize it.
+        let mut input = PlanInput::default();
+        let p = on_wall(6.0, 2.0);
+        for events in [vec![egui::Event::PointerMoved(p)], vec![button(p, true)]] {
+            let (action, _) = frame_on(&ctx, (&screen, &[]), &mut input, &world, plan, events);
+            assert!(!matches!(action, Some(PlanAction::ResizeOpening { .. })));
+        }
     }
 
     #[test]

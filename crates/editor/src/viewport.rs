@@ -1664,7 +1664,8 @@ impl Viewport {
             && !handle_taken
             && !box_taken
         {
-            self.plan.input(ui, &response, &screen, world, floor_plan)
+            self.plan
+                .input(ui, &response, &screen, world, floor_plan, selection)
         } else {
             self.plan.stop();
             (None, false)

@@ -76,6 +76,8 @@ pub struct Roof {
     pub overhang: f32,
     pub thickness: f32,
     pub material: Material,
+    /// A material file it's drawn with instead, if any.
+    pub variant: Option<String>,
     pub color: Color3,
 }
 
@@ -412,7 +414,7 @@ fn grown(outline: &[Vec2], amounts: &[f32]) -> Vec<Vec2> {
 /// lines), on the plan.
 pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Block> {
     let s = &plan.settings;
-    let look = part(roof.material, roof.color, 0.0);
+    let look = part(roof.material, roof.color, 0.0).with_variant(roof.variant.as_deref());
     let wall = plan.wall_look();
     let half = s.wall_thickness / 2.0;
     let rise = roof.pitch.tan();

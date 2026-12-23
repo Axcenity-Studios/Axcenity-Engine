@@ -616,6 +616,7 @@ fn part_draw_item(
     } else {
         0.0
     };
+    materials::slide_by_property(&mut material, instance, uv_tile);
     // Water is the top of the part's box, cut fine enough to make waves.
     let shape = if material.water.is_some() {
         Shape::Mesh(axcenity_render::water_surface())

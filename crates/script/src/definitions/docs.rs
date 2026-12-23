@@ -2998,6 +2998,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.",
     ),
     (
+        ClassName::Part,
+        "TextureOffset",
+        "Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.",
+    ),
+    (
         ClassName::GroupedParts,
         "Origin",
         "Where the grouped MeshPart it's in was when Group as Mesh made it. Ungroup Mesh moves and turns the parts by how the MeshPart has moved and turned since.",
@@ -4107,6 +4112,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "WallMaterial",
         "What its walls are made of.",
     ),
+    (
+        ClassName::FloorPlan,
+        "WallMaterialVariant",
+        "A material file (a `.material.json`, as a part's MaterialVariant) its walls are drawn with instead of WallMaterial, tinted by WallColor. Empty for none. Dropping a material on a wall in the editor sets it.",
+    ),
     (ClassName::FloorPlan, "WallColor", "Its walls' color."),
     (
         ClassName::FloorPlan,
@@ -4258,6 +4268,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Material",
         "What its steps are made of.",
     ),
+    (
+        ClassName::PlanStair,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
     (ClassName::PlanStair, "Color", "The colour of its steps."),
     (
         ClassName::PlanRoof,
@@ -4284,6 +4299,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Material",
         "What it's covered with; walled-up gable ends are the walls' material.",
     ),
+    (
+        ClassName::PlanRoof,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
     (ClassName::PlanRoof, "Color", "Its colour."),
     (
         ClassName::PlanOpening,
@@ -4304,6 +4324,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoom,
         "FloorMaterial",
         "What its floor is made of.",
+    ),
+    (
+        ClassName::PlanRoom,
+        "FloorMaterialVariant",
+        "A material file its floor is drawn with instead of FloorMaterial, tinted by FloorColor. Empty for none. Dropping a material on the floor in the editor sets it.",
     ),
     (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
     (

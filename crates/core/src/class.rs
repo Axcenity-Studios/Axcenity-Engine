@@ -2791,6 +2791,10 @@ impl ClassName {
                     // its material's, a MaterialVariant's or a
                     // SurfaceAppearance's), on top of their own turn.
                     ("TextureRotation", Value::Number(0.0)),
+                    // Units its textures are slid along their own U and V,
+                    // after the turn, so pieces laid side by side can line
+                    // theirs up (a floor plan's floor does).
+                    ("TextureOffset", Value::Vector2(Vector2::new(0.0, 0.0))),
                 ];
                 properties.extend(collision_properties());
                 properties.extend(body_properties());
@@ -3411,6 +3415,9 @@ impl ClassName {
                 ("WallHeight", Value::Number(10.0)),
                 ("WallThickness", Value::Number(1.0)),
                 ("WallMaterial", Value::Material(Material::SmoothPlastic)),
+                // A material file (as a part's MaterialVariant) the walls
+                // are drawn with instead of WallMaterial. "" for none.
+                ("WallMaterialVariant", Value::String(String::new())),
                 ("WallColor", Value::Color3(Color3::new(0.88, 0.86, 0.82))),
                 // Door and window frames.
                 ("TrimColor", Value::Color3(Color3::new(0.36, 0.3, 0.25))),
@@ -3466,6 +3473,8 @@ impl ClassName {
                 ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
                 ("Floor", Value::Bool(true)),
                 ("FloorMaterial", Value::Material(Material::WoodPlanks)),
+                // A material file the floor is drawn with instead. "" for none.
+                ("FloorMaterialVariant", Value::String(String::new())),
                 ("FloorColor", Value::Color3(Color3::new(0.6, 0.45, 0.32))),
                 ("Ceiling", Value::Bool(false)),
                 ("CeilingColor", Value::Color3(Color3::new(0.95, 0.95, 0.93))),
@@ -3494,6 +3503,8 @@ impl ClassName {
                 // The tallest a step may be; they're all the same.
                 ("StepHeight", Value::Number(0.75)),
                 ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
             ],
             ClassName::PlanRoof => vec![
@@ -3504,6 +3515,8 @@ impl ClassName {
                 ("Overhang", Value::Number(1.0)),
                 ("Thickness", Value::Number(0.5)),
                 ("Material", Value::Material(Material::Slate)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.32, 0.3, 0.32))),
             ],
             ClassName::ThirdPersonController => {
