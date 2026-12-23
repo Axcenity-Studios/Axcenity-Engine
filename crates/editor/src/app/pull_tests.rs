@@ -70,6 +70,14 @@ fn pulling_a_parts_top_makes_it_taller_and_a_typed_distance_changes_that_pull() 
     let mut app = EditorApp::new(None);
     let part = block(&mut app, Vec3::new(0.0, 0.5, 0.0), Vec3::new(4.0, 1.0, 4.0));
     app.history.seal();
+    // Two steps before the pull, so the pull isn't the only one.
+    for x in [20.0, 30.0] {
+        let before = app.world.clone();
+        block(&mut app, Vec3::new(x, 0.5, 0.0), Vec3::ONE);
+        app.history
+            .record_world(&mut app.world, "Insert Block".to_owned(), before);
+        app.history.seal();
+    }
     pulling(&mut app);
     let top = face(&app, Vec3::new(0.5, 10.0, 0.5), -Vec3::Y);
     assert_eq!(
