@@ -43,10 +43,12 @@ use axcenity_render::glam::{Quat, Vec3};
 use axcenity_render::{Camera, EyeView};
 
 mod bare;
+mod bare_moves;
 mod controllers;
 mod frame_times;
 mod hands;
 mod moving;
+mod palm_menu;
 mod panel;
 mod pointer;
 mod rig;
@@ -189,9 +191,11 @@ mod headset {
     use axcenity_xr::{HandSide, Pose};
 
     use super::bare::{self, BareHand, BareHands};
+    use super::bare_moves::{self, BareMoves, Gesturing};
     use super::controllers::{self, Held, Pad};
     use super::frame_times::FrameTimes;
-    use super::moving::{Hand, Kept, Mover, Settings, Tracked};
+    use super::moving::{Hand, Kept, MoveMode, Mover, Settings, Tracked, TurnMode};
+    use super::palm_menu::{self, Palm, PalmMenu};
     use super::panel::{self, Panel, Pointing};
     use super::rig::Rig;
     use super::{Centre, Mirror, Room, RoomEye, UiInput, hands, pointer};
@@ -231,6 +235,21 @@ mod headset {
         /// where a bare hand's ray comes from.
         bare_stepped: Instant,
         bare_logged: bool,
+        /// Which bare hands are open flat this frame, and their teleport
+        /// and snap turn gestures (`bare_moves.rs`).
+        bare_flat: [bool; 2],
+        bare_moves: BareMoves,
+        /// The game menu was open at the last `ui_input`: a bare hand's
+        /// pinch then neither teleports nor turns.
+        menu_open: bool,
+        /// The game menu's button on the turning hand's palm
+        /// (`palm_menu.rs`): where it shows this frame, and a press not
+        /// yet handed to the game as the menu button.
+        palm_menu: PalmMenu,
+        palm_shown: Option<palm_menu::Shown>,
+        palm_pressed: bool,
+        /// A bare hand's pinch held on the open menu, which scrolls it.
+        pinch_drag: panel::PinchDrag,
         /// How the wearer moves: teleport or smooth, turning, comfort
         /// (`moving.rs`).
         mover: Mover,
@@ -355,6 +374,13 @@ mod headset {
                 bare: [None; 2],
                 bare_stepped: Instant::now(),
                 bare_logged: false,
+                bare_flat: [false; 2],
+                bare_moves: BareMoves::default(),
+                menu_open: false,
+                palm_menu: PalmMenu::default(),
+                palm_shown: None,
+                palm_pressed: false,
+                pinch_drag: panel::PinchDrag::default(),
                 mover: Mover::default(),
                 folder: None,
                 panel: Panel::default(),
@@ -384,6 +410,9 @@ mod headset {
         assert!(bits::PRIMARY == buttons::PRIMARY && bits::SECONDARY == buttons::SECONDARY);
         assert!(bits::STICK == buttons::THUMBSTICK && bits::MENU == buttons::MENU);
     };
+
+    /// The index fingertip's joint (OpenXR's order).
+    const INDEX_TIP: usize = 10;
 
     /// What a hand holds, for `bare.rs`: a controller, or the bare hand
     /// as the runtime reads it (by its hand layout, or by the plain layout
@@ -461,8 +490,14 @@ mod headset {
             self.bare_stepped = Instant::now();
             let Some(frame) = &self.frame else {
                 self.bare = [None; 2];
+                self.bare_flat = [false; 2];
                 return;
             };
+            self.bare_flat = frame.hands.map(|hand| {
+                hand.is_some_and(|hand| {
+                    bare_moves::flat(&hand.joints.map(|joint| joint.position), hand.tracked)
+                })
+            });
             let joints = frame.hands.map(|hand| {
                 hand.map(|hand| bare::Joints {
                     positions: hand.joints.map(|joint| joint.position),
@@ -480,6 +515,33 @@ mod headset {
                 held,
                 seconds,
             );
+            // The menu's button is on the turning hand's palm (the one
+            // that doesn't move the wearer), pressed by the other hand's
+            // index fingertip, while both are bare.
+            let turning = if self.mover.settings.move_hand == Hand::Right {
+                0
+            } else {
+                1
+            };
+            let both_bare = self.bare.iter().all(Option::is_some);
+            let palm = frame.hands[turning]
+                .filter(|_| both_bare)
+                .map(|hand| hand.joints[0])
+                .map(|palm| Palm {
+                    position: palm.position,
+                    orientation: palm.orientation,
+                });
+            let tip = frame.hands[1 - turning]
+                .filter(|hand| hand.tracked & (1 << INDEX_TIP) != 0)
+                .map(|hand| hand.joints[INDEX_TIP].position);
+            let (shown, pressed) = self
+                .palm_menu
+                .step(palm, tip, head.map(|(at, _)| at), seconds);
+            self.palm_shown = shown;
+            if pressed {
+                log::debug!("VR: the menu button on the palm was pressed");
+                self.palm_pressed = true;
+            }
             if !self.bare_logged
                 && let Some(hand) = self.bare.iter().flatten().next()
             {
@@ -511,13 +573,12 @@ mod headset {
                 }),
                 None => [None; 2],
             };
-            // A bare hand's pinch is the built-in pointing's and moving's,
-            // not a gamepad's trigger.
-            for (controller, bare) in controllers.iter_mut().zip(self.bare) {
-                if bare.is_some() {
-                    *controller = None;
-                }
-            }
+            // A bare hand is the gamepad with nothing held: its pinch is
+            // the built-in pointing's and moving's, not a trigger. Only
+            // the palm's menu button reaches the game, as the menu
+            // button, for one frame.
+            let menu = std::mem::take(&mut self.palm_pressed);
+            controllers::bare_as_pad(&mut controllers, self.bare.map(|hand| hand.is_some()), menu);
             // A trigger clicking the screen UI isn't the game's too.
             if let Some(hand) = self.ui_press
                 && let Some(controller) = &mut controllers[hand]
@@ -601,6 +662,7 @@ mod headset {
         pub fn ui_input(&mut self, menu_open: bool, on_control: bool) -> UiInput {
             let seconds = self.panel_stepped.elapsed().as_secs_f32();
             self.panel_stepped = Instant::now();
+            self.menu_open = menu_open;
             let mut clicks = Vec::new();
             let Some((head, controllers)) = self
                 .frame
@@ -627,6 +689,15 @@ mod headset {
             let mut pointed = [None; 2];
             let mut pulled = [false; 2];
             for hand in 0..2 {
+                // A bare hand points along its ray and clicks with its
+                // pinch (`bare.rs`), which has its own two gaps.
+                if let Some(bare) = self.bare[hand] {
+                    let was = self.ui_down[hand];
+                    self.ui_down[hand] = bare.pinched;
+                    pulled[hand] = bare.pinched && !was;
+                    pointed[hand] = self.panel.pointed(bare.from, bare.turn);
+                    continue;
+                }
                 let Some(controller) = controllers[hand] else {
                     self.ui_down[hand] = false;
                     continue;
@@ -680,16 +751,32 @@ mod headset {
                 self.pulse(hand, 0.02, 0.4);
             }
             self.ui_shown = menu_open || on_control || self.ui_press.is_some();
-            let scroll = controllers[hand]
-                .filter(|_| menu_open && self.pointing.is_some())
-                .map_or(0.0, |controller| {
-                    panel::scrolled(controller.stick[1], seconds)
-                });
+            let scroll = match self.bare[hand] {
+                Some(_) => self.pinch_scroll(hand, menu_open),
+                None => {
+                    self.pinch_drag = panel::PinchDrag::default();
+                    controllers[hand]
+                        .filter(|_| menu_open && self.pointing.is_some())
+                        .map_or(0.0, |controller| {
+                            panel::scrolled(controller.stick[1], seconds)
+                        })
+                }
+            };
             UiInput {
                 pointer: self.pointing.map(|(_, pointing)| pointing.pixel),
                 clicks,
                 scroll,
             }
+        }
+
+        /// How far a bare `hand`'s pinch held on the open menu scrolls it
+        /// this frame (`panel::PinchDrag`).
+        fn pinch_scroll(&mut self, hand: usize, menu_open: bool) -> f32 {
+            let pixel = self
+                .pointing
+                .filter(|(pointing_hand, _)| *pointing_hand == hand)
+                .map(|(_, pointing)| pointing.pixel);
+            self.pinch_drag.step(pixel, self.ui_down[hand], menu_open)
         }
 
         /// The camera whose picture the screen UI's panel is while the
@@ -723,8 +810,23 @@ mod headset {
                 self.head = Some(head);
             }
             let move_hand = self.mover.settings.move_hand.index();
-            let pointer = self.frame.as_ref().and_then(|frame| {
-                let aim = frame.controllers[move_hand]?.aim?;
+            let sticks = self.bare_sticks(move_hand, seconds);
+            if let Some(stick) = sticks.moving
+                && stick != [0.0, 0.0]
+            {
+                motion.stick = stick;
+            }
+            if sticks.cancel {
+                self.mover.drop_teleport();
+            }
+            let turn = turn + sticks.turning.unwrap_or(0.0);
+            // A bare move hand's arc leaves its ray (held still while a
+            // teleport waits to see if the hand opens flat).
+            let pointer = sticks.pointer.or_else(|| {
+                if let Some(bare) = self.bare[move_hand] {
+                    return Some((bare.from, bare.turn));
+                }
+                let aim = self.frame.as_ref()?.controllers[move_hand]?.aim?;
                 Some((aim.position, aim.orientation))
             });
             let tracked = self.head.map(|head| Tracked {
@@ -745,6 +847,29 @@ mod headset {
             if let Some((seconds, strength)) = self.mover.take_buzz() {
                 self.pulse(move_hand, seconds, strength);
             }
+        }
+
+        /// What the bare hands' teleport and snap turn gestures give the
+        /// sticks this frame (`bare_moves.rs`).
+        fn bare_sticks(&mut self, move_hand: usize, seconds: f32) -> bare_moves::Sticks {
+            let gesturing = |side: usize| {
+                self.bare[side].map(|hand| Gesturing {
+                    hand,
+                    on_panel: self.panel.pointed(hand.from, hand.turn).is_some(),
+                    flat: self.bare_flat[side],
+                })
+            };
+            let (moving, turning) = (gesturing(move_hand), gesturing(1 - move_hand));
+            let settings = self.mover.settings;
+            let head = self.head.map_or(Quat::IDENTITY, |head| head.orientation);
+            self.bare_moves.step(
+                moving,
+                turning,
+                settings.mode == MoveMode::Teleport && !self.menu_open,
+                settings.turn == TurnMode::Snap && !self.menu_open,
+                head,
+                seconds,
+            )
         }
 
         /// After the character controllers stepped, `seconds` after the
@@ -937,6 +1062,12 @@ mod headset {
                     let joints = joints.map(|joint| room.place(joint));
                     list.items.extend(hands::hand_items(&joints, side));
                 }
+            }
+            // The game menu's button over the turning hand's palm.
+            if let Some(shown) = &self.palm_shown {
+                let turn = room.facing(Quat::IDENTITY);
+                list.items
+                    .push(palm_menu::item(shown, |at| room.place(at), turn));
             }
             // The game's screen UI on its panel, with the pointer's dot,
             // and the start of its beam from the hand.

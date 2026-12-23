@@ -185,6 +185,21 @@ impl Pad {
     }
 }
 
+/// The bare hands (`bare`, left then right) as the gamepad: a controller
+/// with nothing held, so a pinch isn't a trigger pull (the built-in
+/// pointing and moving have it), and the palm's menu button (`menu`, this
+/// frame) as the menu button.
+pub(crate) fn bare_as_pad(controllers: &mut [Option<Held>; 2], bare: [bool; 2], menu: bool) {
+    for (controller, bare) in controllers.iter_mut().zip(bare) {
+        if bare {
+            *controller = Some(Held {
+                buttons: if menu { bits::MENU } else { 0 },
+                ..Held::default()
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use axcenity_core::input::{InputMap, InputState};
@@ -393,5 +408,37 @@ mod tests {
         }
         assert_eq!(map.axis("Move", &state), [1.0, 0.0]);
         assert!(!map.is_pressed("Run", &state));
+    }
+
+    #[test]
+    fn a_bare_hands_pinch_isnt_a_trigger_and_its_palm_button_is_the_menu_button() {
+        let mut pad = Pad::default();
+        let mut state = InputState::default();
+        let map = InputMap::default();
+        // The simple layout a runtime gives a bare hand pulls its trigger
+        // as the hand pinches: as a bare hand, nothing is pulled.
+        let pinching = Held {
+            trigger: 1.0,
+            ..Held::default()
+        };
+        let mut controllers = [Some(pinching), Some(pinching)];
+        bare_as_pad(&mut controllers, [true, true], false);
+        after(&mut pad, &mut state, controllers);
+        let held = &state.pad(PAD).unwrap().buttons;
+        assert!(!held.contains(&KeyCode::ButtonR2) && !held.contains(&KeyCode::ButtonL2));
+        // The palm's button: the menu, pressed for that frame...
+        let mut controllers = [None, None];
+        bare_as_pad(&mut controllers, [true, true], true);
+        after(&mut pad, &mut state, controllers);
+        assert!(map.is_pressed("Menu", &state));
+        // ...and let go the next.
+        let mut controllers = [None, None];
+        bare_as_pad(&mut controllers, [true, true], false);
+        after(&mut pad, &mut state, controllers);
+        assert!(!map.is_pressed("Menu", &state));
+        // A hand holding a controller keeps what it holds.
+        let mut controllers = [Some(pinching), None];
+        bare_as_pad(&mut controllers, [false, true], false);
+        assert_eq!(controllers[0], Some(pinching));
     }
 }
