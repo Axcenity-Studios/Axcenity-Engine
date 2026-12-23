@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A new sketch turns the camera to face it, with a grid to draw on"
+details = "Clicking a face or the ground with New Sketch swings the camera round to look straight at it, and Finish swings it back. The face lights up while you choose, and a grid lies on the sketch's plane while you draw."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -155,6 +155,7 @@ fn sketch_with_plate(app: &mut EditorApp) -> (InstanceId, InstanceId, InstanceId
     app.sketch_action(SketchAction::Place {
         origin: Vec3::new(4.0, 0.0, 2.0),
         turn: Quat::IDENTITY,
+        reach: 8.0,
     });
     let sketch = app.selected.unwrap();
     app.sketch_action(SketchAction::AddProfile {
@@ -254,6 +255,7 @@ fn a_flat_shape_pulls_into_a_solid_and_pushed_into_its_part_cuts_a_hole() {
         app.sketch_action(SketchAction::Place {
             origin: Vec3::new(4.0, 1.0, 2.0),
             turn: Quat::IDENTITY,
+            reach: 8.0,
         });
         let sketch = app.selected.unwrap();
         app.sketch_action(SketchAction::AddProfile {
