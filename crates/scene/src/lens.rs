@@ -4,8 +4,53 @@
 //! `MotionBlurEffect`, `SunRaysEffect` and `LensFlareEffect`. Without one of a kind there is
 //! none of it.
 
-use axcenity_core::{ClassName, Instance, Value, World};
-use axcenity_render::{DepthOfField, FilmGrain, LensEffects, LensFlare, SunRays, Vignette};
+use axcenity_core::optics::{self, CameraLens};
+use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
+use axcenity_render::{
+    DepthOfField, DrawList, FilmGrain, LensEffects, LensFlare, SunRays, Vignette,
+};
+
+/// `list` drawn as the Camera `camera` sees it, when it has a real lens
+/// (engineering toolkit M5, `core::optics`): with LensMode Physical, the
+/// field of view comes from its focal length and sensor and a depth of
+/// field effect blurs by its f-stop and focus distance; with ExposureMode
+/// Manual, its shutter, ISO and f-stop set the exposure; and a motion blur
+/// effect's streaks follow its ShutterAngle (180° keeps them as they are).
+/// Nothing changes for anything but a Camera.
+pub fn look_through(list: &mut DrawList, world: &World, camera: InstanceId) {
+    let Some(instance) = world
+        .get(camera)
+        .filter(|instance| instance.class() == ClassName::Camera)
+    else {
+        return;
+    };
+    let lens = CameraLens::of(instance);
+    apply_lens(&lens, &mut list.camera, &mut list.lens, &mut list.post);
+}
+
+/// What [`look_through`] does to a frame's camera, lens effects and post
+/// processing for `lens`.
+fn apply_lens(
+    lens: &CameraLens,
+    camera: &mut axcenity_render::Camera,
+    effects: &mut LensEffects,
+    post: &mut axcenity_render::PostProcessing,
+) {
+    if lens.physical {
+        camera.fov_y_degrees = lens.vertical_fov() as f32;
+        if let Some(blur) = &mut effects.depth_of_field {
+            blur.focus_distance = lens.focus_distance as f32;
+            blur.lens = Some(lens.blur_coefficient() as f32);
+        }
+    }
+    if let Some(exposure) = lens.manual_exposure() {
+        post.exposure = exposure as f32;
+        post.auto_exposure = None;
+    }
+    if let Some(blur) = &mut effects.motion_blur {
+        *blur *= (optics::shutter_share(lens.shutter_angle) / 0.5) as f32;
+    }
+}
 
 /// The lens effects inside Lighting.
 pub(crate) fn lens_of(world: &World) -> LensEffects {
@@ -32,6 +77,7 @@ pub(crate) fn lens_of(world: &World) -> LensEffects {
                 .round()
                 .clamp(0.0, 12.0) as u32,
             blade_rotation: number(effect, "BladeRotation", 0.0),
+            lens: None,
         }),
         vignette: first(ClassName::VignetteEffect).map(|effect| Vignette {
             intensity: number(effect, "Intensity", 0.5),
@@ -72,7 +118,7 @@ fn number(effect: &Instance, name: &str, default: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axcenity_core::{Color3, InstanceId};
+    use axcenity_core::{Color3, EnumItem};
 
     fn set_number(world: &mut World, id: InstanceId, value: f64) {
         world
@@ -113,6 +159,7 @@ mod tests {
                     far_intensity: 0.75,
                     blades: 0,
                     blade_rotation: 0.0,
+                    lens: None,
                 }),
                 vignette: Some(Vignette {
                     intensity: 0.5,
@@ -170,5 +217,52 @@ mod tests {
         // One anywhere else does nothing.
         world.set_parent(blur, Some(world.workspace())).unwrap();
         assert_eq!(lens_of(&world).depth_of_field, None);
+    }
+
+    #[test]
+    fn looking_through_a_physical_camera_uses_its_lens() {
+        let mut world = World::new();
+        add(&mut world, ClassName::DepthOfFieldEffect);
+        let blur = add(&mut world, ClassName::MotionBlurEffect);
+        set_number(&mut world, blur, 0.5);
+        let camera = world.create(ClassName::Camera).unwrap();
+        world.set_parent(camera, Some(world.workspace())).unwrap();
+        let item = |enum_name: &str, item: &str| {
+            Value::EnumItem(EnumItem {
+                enum_name: enum_name.to_owned(),
+                item: item.to_owned(),
+            })
+        };
+        let mut effects = lens_of(&world);
+        let mut camera_view = axcenity_render::Camera {
+            position: axcenity_render::glam::Vec3::ZERO,
+            look_at: axcenity_render::glam::Vec3::NEG_Z,
+            fov_y_degrees: 70.0,
+        };
+        let mut post = axcenity_render::PostProcessing::default();
+        // A Simple camera with Auto exposure changes nothing.
+        let (effects_before, camera_before, post_before) = (effects.clone(), camera_view, post);
+        let shown = |world: &World| CameraLens::of(world.get(camera).unwrap());
+        apply_lens(&shown(&world), &mut camera_view, &mut effects, &mut post);
+        assert_eq!(effects, effects_before);
+        assert_eq!(camera_view.fov_y_degrees, camera_before.fov_y_degrees);
+        assert_eq!(post, post_before);
+        for (name, value) in [
+            ("LensMode", item("CameraLensMode", "Physical")),
+            ("FocalLength", Value::Number(50.0)),
+            ("FocusDistance", Value::Number(12.0)),
+            ("ExposureMode", item("CameraExposureMode", "Manual")),
+            ("ShutterAngle", Value::Number(90.0)),
+        ] {
+            world.set_property(camera, name, value).unwrap();
+        }
+        apply_lens(&shown(&world), &mut camera_view, &mut effects, &mut post);
+        assert!((camera_view.fov_y_degrees - 26.99).abs() < 0.01);
+        let dof = effects.depth_of_field.unwrap();
+        assert_eq!(dof.focus_distance, 12.0);
+        assert!(dof.lens.unwrap() > 0.0);
+        assert!(post.auto_exposure.is_none());
+        assert_ne!(post.exposure, post_before.exposure);
+        assert_eq!(effects.motion_blur, Some(0.25), "90° is half of 180°'s");
     }
 }
