@@ -92,6 +92,7 @@ pub fn build_draw_list_posed(
         blends: &terrain.blends,
         unseen: &terrain.unseen,
         aging,
+        label_parts: terrain.label_parts,
     };
     let mut items = Vec::new();
     let mut chunks = Vec::new();
@@ -215,6 +216,8 @@ pub(crate) struct InstanceFrame<'a> {
     pub(crate) unseen: &'a rustc_hash::FxHashSet<InstanceId>,
     /// What the world's Weatherings do to the parts they age.
     pub(crate) aging: &'a crate::aging::AgingScopes,
+    /// Every part's items get its ID ([`TerrainCache::label_parts`]).
+    pub(crate) label_parts: bool,
 }
 
 /// What a frame's Instances add to the draw list besides draw items.
@@ -247,6 +250,7 @@ pub(crate) fn add_instance(
         blends,
         unseen: _,
         aging,
+        label_parts,
     } = *frame;
     let first_item = items.len();
     match instance.class() {
@@ -335,6 +339,12 @@ pub(crate) fn add_instance(
     {
         for (piece, item) in items[first_item..].iter_mut().enumerate() {
             item.decal_role = DecalRole::Character;
+            if item.id == 0 {
+                item.id = piece_id(id, piece);
+            }
+        }
+    } else if label_parts && instance.class().is_base_part() {
+        for (piece, item) in items[first_item..].iter_mut().enumerate() {
             if item.id == 0 {
                 item.id = piece_id(id, piece);
             }
