@@ -47,7 +47,10 @@ upstream commit), with four changes:
   where upstream read every axis on the whole turn, so a twist mixed into
   both swings; `angle_gradient` makes each limit row's gradient that
   measure's exact one, where upstream used the plain axis, which it is
-  only for a turn about that axis alone. Without them an arm held between
+  only for a turn about that axis alone; `motor_angular` reads its angle
+  and pushes along it the same way, so a ball socket's spring toward a
+  target off one axis (a powered ragdoll's hip) pulls straight toward it
+  (`a_stiff_ball_socket_holds_its_arm_at_its_target_orientation`). Without them an arm held between
   two swing limits slid 20° to 70° past one, and a twist limit didn't hold
   while the joint was swung (`physics` tests
   `a_ball_socket_held_at_two_swing_limits_at_once_stays_within_both`,
