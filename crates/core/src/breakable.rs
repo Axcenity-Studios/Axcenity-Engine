@@ -214,6 +214,89 @@ pub fn joint_strength(a: Material, b: Material, area: f32) -> (f64, f64) {
     (force.max(1.0), torque.max(1.0))
 }
 
+/// The attribute a generator (a floor plan's opening, wall or railing,
+/// `spline::is_generator`) keeps the pieces it made that have broken in:
+/// their [`generated_key`]s joined by `;`. It makes them no more, so a
+/// broken pane stays broken when the plan is made again, on every device
+/// (the generator is replicated; what it makes isn't).
+pub const BROKEN_PIECES: &str = "BrokenPieces";
+
+/// A Fracture's attribute naming the pieces that break together: when a
+/// generated part breaks, its generator's other parts whose Fractures have
+/// the same `BreaksWith` break with it (a door leaf's frame, panels and
+/// handle come off their hinges as one).
+pub const BREAKS_WITH: &str = "BreaksWith";
+
+/// The attribute a generated part may carry its key in (see
+/// [`generated_key`]), set by its generator.
+pub const PIECE_KEY: &str = "PieceKey";
+
+/// The generator that made `part` and the part's key among what it made:
+/// its [`PIECE_KEY`] attribute, or else its name and how many of its
+/// siblings before it have that name (`Glass#2`), which is the same on
+/// every device that made it.
+pub fn generated_key(
+    world: &crate::World,
+    part: crate::InstanceId,
+) -> Option<(crate::InstanceId, String)> {
+    let instance = world.get(part)?;
+    let generator = instance.parent()?;
+    if !crate::spline::is_generator(world.get(generator)?.class()) {
+        return None;
+    }
+    // Its generator may have said, as what it left out (broken pieces)
+    // moves the rest along.
+    if let Some(Value::String(key)) = instance.attribute(PIECE_KEY) {
+        return Some((generator, key.clone()));
+    }
+    let name = instance.name();
+    let before = world
+        .get(generator)?
+        .children()
+        .iter()
+        .take_while(|&&child| child != part)
+        .filter(|&&child| world.get(child).is_some_and(|c| c.name() == name))
+        .count();
+    Some((generator, format!("{name}#{before}")))
+}
+
+/// The keys of the pieces `generator` made that have broken.
+pub fn broken_pieces(generator: &crate::Instance) -> Vec<String> {
+    match generator.attribute(BROKEN_PIECES) {
+        Some(Value::String(text)) => text
+            .split(';')
+            .filter(|key| !key.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Notes on their generators that the generated parts `parts` have
+/// broken (see [`BROKEN_PIECES`]); parts that aren't generated are left
+/// out. Every key is taken before any is written, as each is a part's
+/// place among its siblings.
+pub fn note_broken_all(world: &mut crate::World, parts: &[crate::InstanceId]) {
+    let keys: Vec<(crate::InstanceId, String)> = parts
+        .iter()
+        .filter_map(|&part| generated_key(world, part))
+        .collect();
+    for (generator, key) in keys {
+        let Some(instance) = world.get(generator) else {
+            continue;
+        };
+        let mut broken = broken_pieces(instance);
+        if !broken.contains(&key) {
+            broken.push(key);
+            let _ = world.set_attribute(
+                generator,
+                BROKEN_PIECES,
+                Some(Value::String(broken.join(";"))),
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,3 +330,4 @@ mod tests {
         assert!(torque > 0.0 && torque < force);
     }
 }
+
