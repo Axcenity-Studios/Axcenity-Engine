@@ -94,6 +94,9 @@ impl EditorApp {
         if clicks.pull {
             self.toggle_pull_tool();
         }
+        if let Some(tool) = clicks.draw {
+            self.toggle_draw_tool(tool);
+        }
         if clicks.measure {
             self.toggle_measure_tool();
         }
@@ -1066,6 +1069,57 @@ impl EditorApp {
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
+                    use crate::viewport::sketch::SketchTool;
+                    let drawing = &self.viewport.sketch;
+                    for (tool, icon, label, tip) in [
+                        (
+                            SketchTool::Line,
+                            icons::LINE_SEGMENTS,
+                            tr("Line"),
+                            tr(
+                                "Draw a shape point by point on any face or the ground. Click \
+                             the first point again, double-click or press Enter to close it.",
+                            ),
+                        ),
+                        (
+                            SketchTool::Rectangle,
+                            icons::RECTANGLE,
+                            tr("Rectangle"),
+                            tr(
+                                "Draw a rectangle on any face or the ground, corner to corner. \
+                             Type 3,4 and press Enter for an exact size.",
+                            ),
+                        ),
+                        (
+                            SketchTool::Circle,
+                            icons::CIRCLE,
+                            tr("Circle"),
+                            tr(
+                                "Draw a circle on any face or the ground, from the middle out. \
+                             Type a radius and press Enter for an exact one.",
+                            ),
+                        ),
+                        (
+                            SketchTool::Arc,
+                            icons::RAINBOW,
+                            tr("Arc"),
+                            tr(
+                                "Draw an arch on any face or the ground: from one end to the \
+                             other, then click how far it bulges.",
+                            ),
+                        ),
+                    ] {
+                        let on = drawing.anywhere && drawing.tool == tool;
+                        let button = RibbonButton::new(icon, label).selected(on);
+                        if ui
+                            .add_enabled(!playing, button)
+                            .tip(tip)
+                            .on_disabled_hover_text(tr("Press Stop to edit."))
+                            .clicked()
+                        {
+                            clicks.draw = Some(tool);
+                        }
+                    }
                 })
             }
             RibbonGroup::Measure => {

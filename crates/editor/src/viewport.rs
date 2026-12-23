@@ -1751,7 +1751,7 @@ impl Viewport {
             && !box_taken
         {
             self.sketch
-                .input(ui, &response, &screen, world, sketch_editing)
+                .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
             self.sketch.stop();
             (None, false)

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Draw shapes straight onto any surface, with snapping hints and typed sizes"
+details = "The Shape tab's Sketch group now has Line, Rectangle, Circle and Arc. Pick one and draw right on a wall, a floor or the top of a solid, with no New Sketch step; then use Pull to turn the shape into a solid or push it in as a hole. While you draw, points snap to corners, middles and edges and line up along X or Z, and the hint by the mouse says which. Type a size such as 3,4 for a rectangle or a radius for a circle and press Enter for an exact one. A new Arc tool draws arches: from one end to the other, then click how far it bulges."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

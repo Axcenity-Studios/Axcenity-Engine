@@ -18,8 +18,24 @@
 //!   opposite one, or from the middle out. **Slot**: drag from one end's
 //!   middle to the other's.
 //!
-//! Points snap to the panel's grid (Shift for none) and to the first point
-//! of a path. The app makes each change ([`SketchAction`]) one undo step.
+//! - **Arc**: from one end to the other, then click how far it bulges:
+//!   an arc closed by the line between its ends.
+//!
+//! Drawing tools take a drag, or a click and another click where the shape
+//! ends. Points snap to the corners, middles and edges of the sketch's
+//! shapes and of the face it lies on, then straight along X or Z from the
+//! point before, then to the panel's grid (Shift for none), and to the
+//! first point of a path; what a point snapped to shows beside it
+//! (`sketch/draw.rs`). While a shape is drawn its size can be typed and
+//! entered with Enter: a rectangle's `3,4`, a circle's radius, the length
+//! of a line's next stretch.
+//!
+//! The Sketch group's **Line**, **Rectangle**, **Circle** and **Arc** draw
+//! on any surface without New Sketch ([`SketchInput::anywhere`],
+//! `sketch/surface.rs`): each shape starts a flat sketch on the face under
+//! the mouse (or goes into the flat sketch it's drawn on), to pull into a
+//! solid or a hole with the Pull tool. The app makes each change
+//! ([`SketchAction`]) one undo step.
 
 use axcenity_core::spline::TangentMode;
 use axcenity_core::{ClassName, InstanceId, World};
@@ -29,6 +45,18 @@ use axcenity_render::glam::{DVec2, Quat, Vec3};
 use eframe::egui;
 
 use crate::screen::Screen;
+
+mod draw;
+mod surface;
+#[cfg(test)]
+mod tests;
+
+use draw::{Guides, arc_points, bulge, infer, typed_lengths};
+pub use draw::{Hint, Snap};
+pub use surface::{Surface, surface_under};
+
+use super::pull;
+use super::section::{self, SectionCut};
 
 /// How near the mouse must be to a point to take it, in points.
 pub const POINT_POINTS: f32 = 10.0;
@@ -45,6 +73,10 @@ const HANDLE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 140, 200);
 const CUT_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 110, 90);
 const AXIS_X: egui::Color32 = egui::Color32::from_rgb(235, 80, 80);
 const AXIS_Z: egui::Color32 = egui::Color32::from_rgb(80, 140, 255);
+/// What a point snapped to (`hint`).
+const ENDPOINT_COLOR: egui::Color32 = egui::Color32::from_rgb(90, 220, 120);
+const MIDPOINT_COLOR: egui::Color32 = egui::Color32::from_rgb(80, 220, 235);
+const EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(235, 90, 210);
 
 /// The Sketch panel's tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +87,7 @@ pub enum SketchTool {
     Circle,
     Polygon,
     Slot,
+    Arc,
     Hole,
 }
 
@@ -62,15 +95,21 @@ pub enum SketchTool {
 pub const HOLE_TYPES: [&str; 3] = ["Simple", "Counterbore", "Countersink"];
 
 impl SketchTool {
-    pub const ALL: [SketchTool; 7] = [
+    pub const ALL: [SketchTool; 8] = [
         SketchTool::Select,
         SketchTool::Line,
         SketchTool::Rectangle,
         SketchTool::Circle,
         SketchTool::Polygon,
         SketchTool::Slot,
+        SketchTool::Arc,
         SketchTool::Hole,
     ];
+
+    /// Whether it draws a shape (and so can draw on any surface).
+    pub fn draws(self) -> bool {
+        !matches!(self, SketchTool::Select | SketchTool::Hole)
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -80,6 +119,7 @@ impl SketchTool {
             SketchTool::Circle => "Circle",
             SketchTool::Polygon => "Polygon",
             SketchTool::Slot => "Slot",
+            SketchTool::Arc => "Arc",
             SketchTool::Hole => "Hole",
         }
     }
@@ -96,6 +136,9 @@ impl SketchTool {
             SketchTool::Circle => "Drag from the middle out to the edge.",
             SketchTool::Polygon => "Drag from the middle out to a corner.",
             SketchTool::Slot => "Drag from the middle of one round end to the other's.",
+            SketchTool::Arc => {
+                "Drag from one end of the arc to the other (or click both), then click how far it bulges. The line between its ends closes it."
+            }
             SketchTool::Hole => {
                 "Click where to drill a hole down into the face, as wide, deep and shaped as the panel says."
             }
@@ -121,6 +164,16 @@ pub enum SketchAction {
         point: InstanceId,
         in_tangent: DVec2,
         out_tangent: DVec2,
+    },
+    /// A shape drawn on a surface with no sketch being edited: into the
+    /// flat sketch `into`, or a new flat sketch at `origin`, turned by
+    /// `turn`. `name` names the shape when its kind doesn't (an Arc).
+    DrawOn {
+        into: Option<InstanceId>,
+        origin: Vec3,
+        turn: Quat,
+        shape: Shape,
+        name: Option<&'static str>,
     },
     /// A hole drilled at `at` on the sketch.
     AddHole { sketch: InstanceId, at: DVec2 },
@@ -157,10 +210,28 @@ pub struct SketchInput {
     /// typed (with the item it's for).
     pub new_parameter: String,
     pub formulas: Option<(InstanceId, String)>,
-    /// The sketch a Line is being drawn on, and its points so far.
-    path: Option<(InstanceId, Vec<PathPoint>)>,
-    /// Where a shape drag started.
+    /// The drawing tools draw on any surface (the Sketch group's Line,
+    /// Rectangle, Circle and Arc), not on the sketch being edited.
+    pub anywhere: bool,
+    /// A size being typed while a shape is drawn.
+    pub typed: String,
+    /// The sketch a Line is being drawn on (none: on `surface`), and its
+    /// points so far.
+    path: Option<(Option<InstanceId>, Vec<PathPoint>)>,
+    /// Where a shape drag started, and where on the screen.
     from: Option<DVec2>,
+    press_at: Option<egui::Pos2>,
+    /// The shape was started with a click, not a drag: the next click
+    /// ends it.
+    follow: bool,
+    /// An arc's other end, once it's set: the next click sets its bulge.
+    arc_end: Option<DVec2>,
+    /// Drawing anywhere: the surface a shape is being drawn on, and the
+    /// one under the mouse.
+    surface: Option<Surface>,
+    surface_hover: Option<Surface>,
+    /// What the point under the mouse snapped to.
+    snapped: Option<Snap>,
     drag: Option<Drag>,
     /// The mouse on the plane, snapped, for drawing.
     hover: Option<DVec2>,
@@ -183,8 +254,16 @@ impl Default for SketchInput {
             hole_type: 0,
             new_parameter: String::new(),
             formulas: None,
+            anywhere: false,
+            typed: String::new(),
             path: None,
             from: None,
+            press_at: None,
+            follow: false,
+            arc_end: None,
+            surface: None,
+            surface_hover: None,
+            snapped: None,
             drag: None,
             hover: None,
             place_hover: None,
@@ -205,6 +284,13 @@ impl Plane {
     pub fn of(world: &World, sketch: InstanceId) -> Self {
         let (origin, turn) = sketches::frame(world, sketch);
         Self { origin, turn }
+    }
+
+    fn of_surface(surface: &Surface) -> Self {
+        Self {
+            origin: surface.origin,
+            turn: surface.turn,
+        }
     }
 
     pub fn to_world(self, p: DVec2) -> Vec3 {
@@ -308,7 +394,38 @@ impl SketchInput {
     pub fn stop(&mut self) {
         self.path = None;
         self.from = None;
+        self.press_at = None;
+        self.follow = false;
+        self.arc_end = None;
+        self.surface = None;
+        self.snapped = None;
+        self.typed.clear();
         self.drag = None;
+    }
+
+    /// Whether a size is being typed, so Enter and Backspace are the
+    /// sketch's.
+    pub fn typing(&self) -> bool {
+        !self.typed.is_empty()
+    }
+
+    /// Whether the drawing tools draw on any surface now.
+    fn draws_anywhere(&self) -> bool {
+        self.anywhere && self.tool.draws()
+    }
+
+    /// The plane shapes are being drawn on: the surface under the mouse
+    /// (or the one a shape started on) drawing anywhere, else the sketch
+    /// being edited.
+    fn drawing_plane(&self, world: &World, editing: Option<InstanceId>) -> Option<Plane> {
+        if self.draws_anywhere() {
+            return self
+                .surface
+                .as_ref()
+                .or(self.surface_hover.as_ref())
+                .map(Plane::of_surface);
+        }
+        editing.map(|sketch| Plane::of(world, sketch))
     }
 
     /// Whether a drag was let go since the last call.
@@ -321,12 +438,16 @@ impl SketchInput {
         self.path.is_some() || self.from.is_some()
     }
 
+    /// The point on `plane` under `pointer`, snapped: to the first point of
+    /// a path being drawn, then (unless `free`) to what `guides` holds or
+    /// along an axis from `anchor`, then to the grid.
     fn snap(
-        &self,
+        &mut self,
         plane: &Plane,
         screen: &Screen,
         pointer: egui::Pos2,
         free: bool,
+        (guides, anchor): (&Guides, Option<DVec2>),
     ) -> Option<DVec2> {
         let at = plane.under(screen.ray(pointer))?;
         // The first point of a path closes it.
@@ -341,10 +462,474 @@ impl SketchInput {
         if free {
             return Some(at);
         }
+        let place = |p: DVec2| screen.point(plane.to_world(p));
+        if let Some(snap) = infer(
+            guides,
+            anchor,
+            pointer,
+            at,
+            place,
+            (POINT_POINTS, LINE_POINTS),
+        ) {
+            self.snapped = Some(snap);
+            return Some(snap.at);
+        }
         Some(DVec2::new(
             round_to(at.x, self.grid),
             round_to(at.y, self.grid),
         ))
+    }
+
+    /// The point a new one lines up with: a path's last point, or where a
+    /// shape started (not while an arc's bulge is set).
+    fn anchor(&self) -> Option<DVec2> {
+        if let Some((_, points)) = &self.path {
+            return points.last().map(|p| p.position);
+        }
+        self.from.filter(|_| self.arc_end.is_none())
+    }
+
+    /// What a point drawn on `plane` snaps to: the corners and straight
+    /// edges of `sketch`'s shapes, of the face it lies on (`loops`, in the
+    /// world) and of a path's points so far.
+    fn guides(
+        &self,
+        world: &World,
+        sketch: Option<InstanceId>,
+        loops: &[Vec<Vec3>],
+        plane: &Plane,
+    ) -> Guides {
+        let mut guides = Guides::default();
+        for points in loops {
+            let flat: Vec<DVec2> = points
+                .iter()
+                .filter(|&&p| {
+                    let up = plane.turn * Vec3::Y;
+                    (p - plane.origin).dot(up).abs() < 0.02
+                })
+                .map(|&p| plane.to_plane(p))
+                .collect();
+            if flat.len() == points.len() {
+                guides.add_loop(&flat);
+            }
+        }
+        if let Some(sketch) = sketch {
+            for (_, shape) in sketches::profiles(world, sketch) {
+                match shape {
+                    Shape::Rectangle {
+                        corner_radius,
+                        center,
+                        ..
+                    } => {
+                        if corner_radius <= 0.0 {
+                            guides.add_loop(&outline(&shape));
+                        } else {
+                            guides.points.push(center);
+                        }
+                    }
+                    Shape::Polygon { .. } => guides.add_loop(&outline(&shape)),
+                    Shape::Circle { center, .. } | Shape::Slot { center, .. } => {
+                        guides.points.push(center);
+                    }
+                    Shape::Path(points) => {
+                        let n = points.len();
+                        for i in 0..n {
+                            let (a, b) = (&points[i], &points[(i + 1) % n]);
+                            guides.points.push(a.position);
+                            if a.mode == TangentMode::Linear && b.mode == TangentMode::Linear {
+                                guides.edges.push([a.position, b.position]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((_, points)) = &self.path {
+            for pair in points.windows(2) {
+                guides.edges.push([pair[0].position, pair[1].position]);
+            }
+            guides.points.extend(points.iter().map(|p| p.position));
+        }
+        guides
+    }
+
+    /// The face the edited `sketch` lies on, if it's drawn on a part: its
+    /// edges, for snapping to.
+    fn host_loops(world: &World, plane: &Plane, cut: Option<SectionCut>) -> Vec<Vec<Vec3>> {
+        let up = plane.turn * Vec3::Y;
+        let ray = axcenity_scene::Ray {
+            origin: plane.origin + up * 0.05,
+            direction: -up,
+        };
+        // The sketch's own solids are looked through.
+        let made = |id| axcenity_core::spline::generator_of(world, id).is_some();
+        section::pick_kept(world, ray, cut, made)
+            .filter(|hit| hit.distance < 0.1 && hit.normal.dot(up) > 0.99)
+            .and_then(|hit| pull::part_face(world, hit.part, ray.at(hit.distance), hit.normal))
+            .map(|face| face.loops)
+            .unwrap_or_default()
+    }
+
+    /// A shape starts: drawing anywhere, it stays on the surface it
+    /// started on.
+    fn start(&mut self, at: DVec2, pointer: egui::Pos2) {
+        self.from = Some(at);
+        self.press_at = Some(pointer);
+        self.follow = false;
+        self.arc_end = None;
+        if self.draws_anywhere() {
+            self.surface = self.surface_hover.clone();
+        }
+    }
+
+    /// `shape` drawn: on the edited sketch `on`, or on the surface it was
+    /// started on.
+    fn finish(
+        &mut self,
+        on: Option<InstanceId>,
+        shape: Shape,
+        name: Option<&'static str>,
+    ) -> Option<SketchAction> {
+        let surface = self.surface.take();
+        self.stop();
+        if outline(&shape).is_empty() {
+            return None;
+        }
+        Some(match on {
+            Some(sketch) => SketchAction::AddProfile { sketch, shape },
+            None => {
+                let surface = surface?;
+                SketchAction::DrawOn {
+                    into: surface.sketch,
+                    origin: surface.origin,
+                    turn: surface.turn,
+                    shape,
+                    name,
+                }
+            }
+        })
+    }
+
+    /// The keys while a shape is drawn: a size typed (Backspace takes a
+    /// character back), Enter to use it (or close a path), Escape to forget
+    /// it or drop the shape. `Some` when they did something.
+    fn keys(&mut self, ui: &egui::Ui, on: Option<InstanceId>) -> Option<Option<SketchAction>> {
+        if ui.ctx().egui_wants_keyboard_input() {
+            return None;
+        }
+        let typed = &mut self.typed;
+        ui.input_mut(|input| {
+            input.events.retain(|event| match event {
+                egui::Event::Text(text) => {
+                    let starts = |c: char| c.is_ascii_digit() || matches!(c, '.' | '(');
+                    let before = typed.len();
+                    for c in text.chars().filter(|c| !c.is_control()) {
+                        if !typed.is_empty() || starts(c) {
+                            typed.push(c);
+                        }
+                    }
+                    typed.len() == before
+                }
+                egui::Event::Key {
+                    key: egui::Key::Backspace,
+                    pressed: true,
+                    ..
+                } if !typed.is_empty() => {
+                    typed.pop();
+                    false
+                }
+                _ => true,
+            })
+        });
+        let (enter, escape) = ui.input_mut(|input| {
+            (
+                input.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                input.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+            )
+        });
+        if escape {
+            if self.typed.is_empty() {
+                self.stop();
+            } else {
+                self.typed.clear();
+            }
+            return Some(None);
+        }
+        if !enter {
+            return None;
+        }
+        if self.typed.is_empty() {
+            return Some(self.close_path(on));
+        }
+        let text = std::mem::take(&mut self.typed);
+        Some(self.typed_action(on, &text))
+    }
+
+    /// A size typed and entered: the shape being drawn made that big, the
+    /// way the mouse points from where it started.
+    fn typed_action(&mut self, on: Option<InstanceId>, text: &str) -> Option<SketchAction> {
+        let hover = self.hover;
+        let toward = |from: DVec2| {
+            hover
+                .map(|h| h - from)
+                .filter(|d| d.length() > 1e-9)
+                .map_or(DVec2::X, |d| d.normalize())
+        };
+        let one = typed_lengths(text, 1).map(|v| v[0]);
+        if self.tool == SketchTool::Line {
+            let length = one?;
+            let (_, points) = self.path.as_mut()?;
+            let last = points.last()?.position;
+            points.push(PathPoint::corner(last + toward(last) * length));
+            return None;
+        }
+        let from = self.from?;
+        match self.tool {
+            SketchTool::Rectangle => {
+                let sizes = typed_lengths(text, 2)?;
+                let way = hover.map_or(DVec2::ONE, |h| h - from);
+                let sign = |v: f64| if v < 0.0 { -1.0 } else { 1.0 };
+                let to = from + DVec2::new(sign(way.x) * sizes[0], sign(way.y) * sizes[1]);
+                let shape = self.dragged_shape(from, to)?;
+                self.finish(on, shape, None)
+            }
+            SketchTool::Circle | SketchTool::Polygon | SketchTool::Slot => {
+                let to = from + toward(from) * one?;
+                let shape = self.dragged_shape(from, to)?;
+                self.finish(on, shape, None)
+            }
+            SketchTool::Arc => match self.arc_end {
+                None => {
+                    self.arc_end = Some(from + toward(from) * one?);
+                    self.follow = false;
+                    None
+                }
+                Some(end) => {
+                    let side = hover.map_or(1.0, |h| bulge(from, end, h));
+                    let side = if side < 0.0 { -1.0 } else { 1.0 };
+                    let points = arc_points(from, end, side * one?)?;
+                    self.finish(on, Shape::Path(points), Some("Arc"))
+                }
+            },
+            _ => None,
+        }
+    }
+
+    /// What the mouse does to the Sketch `editing` (or, while placing, to
+    /// the scene; drawing anywhere, to the surface under it) this frame,
+    /// and whether the left button is the sketch tools' (so nothing else
+    /// takes it). `cut` is the section cut, if the view is cut open.
+    #[allow(clippy::too_many_arguments)]
+    pub fn input(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        screen: &Screen,
+        world: &World,
+        editing: Option<InstanceId>,
+        cut: Option<SectionCut>,
+    ) -> (Option<SketchAction>, bool) {
+        self.hover = None;
+        self.snapped = None;
+        if self.placing {
+            return self.place_input(ui, response, screen, world);
+        }
+        let (pressed, down, pointer, modifiers) = ui.input(|input| {
+            (
+                input.pointer.primary_pressed(),
+                input.pointer.primary_down(),
+                input.pointer.latest_pos(),
+                input.modifiers,
+            )
+        });
+        let over = pointer.filter(|_| response.contains_pointer());
+        // What's drawn on: the edited sketch, or the surface under the
+        // mouse (the one the shape started on, once it has).
+        let (plane, on, loops) = if self.draws_anywhere() {
+            if self.surface.is_none() {
+                self.surface_hover =
+                    over.and_then(|p| surface_under(world, screen.ray(p), cut, self.grid));
+            }
+            if !self.drawing()
+                && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            {
+                // Nothing being drawn: Escape puts the tool away.
+                self.anywhere = false;
+                self.stop();
+                return (None, true);
+            }
+            let Some(surface) = self.surface.clone().or_else(|| self.surface_hover.clone()) else {
+                return (None, over.is_some());
+            };
+            (Plane::of_surface(&surface), surface.sketch, surface.loops)
+        } else {
+            self.surface = None;
+            self.surface_hover = None;
+            let Some(sketch) = editing else {
+                self.stop();
+                return (None, false);
+            };
+            if self
+                .path
+                .as_ref()
+                .is_some_and(|(id, _)| *id != Some(sketch))
+            {
+                self.path = None;
+            }
+            let plane = Plane::of(world, sketch);
+            (plane, Some(sketch), Self::host_loops(world, &plane, cut))
+        };
+        // A shape drawn anywhere goes on its surface, not into a sketch,
+        // unless the surface is a flat sketch (then into it, `DrawOn`).
+        let target = if self.draws_anywhere() { None } else { on };
+        let guides = self.guides(world, on, &loops, &plane);
+        let anchor = self.anchor();
+        self.hover =
+            over.and_then(|p| self.snap(&plane, screen, p, modifiers.shift, (&guides, anchor)));
+        // Typed sizes go the way the mouse points, so after the mouse.
+        if self.drawing()
+            && let Some(done) = self.keys(ui, target)
+        {
+            return (done, true);
+        }
+        // Alt+left-drag orbits the camera, whatever the tool.
+        if modifiers.alt && self.drag.is_none() && !self.drawing() {
+            return (None, false);
+        }
+        let moved = match (over, self.press_at) {
+            (Some(pointer), Some(at)) => pointer.distance(at) > CLICK_POINTS,
+            _ => false,
+        };
+        match self.tool {
+            SketchTool::Select => {
+                let Some(sketch) = on else {
+                    return (None, false);
+                };
+                self.select_input(screen, world, sketch, &plane, over, pressed, down)
+            }
+            SketchTool::Line => {
+                if response.double_clicked() {
+                    return (self.close_path(target), true);
+                }
+                if pressed && let (Some(pointer), Some(at)) = (over, self.hover) {
+                    if self.path.is_none() {
+                        self.start(at, pointer);
+                        self.from = None;
+                        self.path = Some((target, Vec::new()));
+                    }
+                    self.press_at = Some(pointer);
+                    let points = &mut self.path.as_mut().expect("just made").1;
+                    if points.len() >= 3 && points[0].position.distance(at) < 1e-9 {
+                        return (self.close_path(target), true);
+                    }
+                    if points
+                        .last()
+                        .is_none_or(|last| last.position.distance(at) > 1e-6)
+                    {
+                        points.push(PathPoint::corner(at));
+                    }
+                    return (None, true);
+                }
+                // Dragging after a press pulls the new point's handles.
+                if down
+                    && moved
+                    && let (Some((_, points)), Some(pointer)) = (&mut self.path, over)
+                    && let Some(last) = points.last_mut()
+                    && let Some(at) = plane.under(screen.ray(pointer))
+                {
+                    let out = at - last.position;
+                    if out.length() > 1e-3 {
+                        last.mode = TangentMode::Free;
+                        last.out_tangent = out;
+                        last.in_tangent = -out;
+                    }
+                }
+                (None, over.is_some() || self.path.is_some())
+            }
+            SketchTool::Rectangle | SketchTool::Circle | SketchTool::Polygon | SketchTool::Slot => {
+                let Some(from) = self.from else {
+                    if pressed && let (Some(pointer), Some(at)) = (over, self.hover) {
+                        self.start(at, pointer);
+                        return (None, true);
+                    }
+                    return (None, over.is_some());
+                };
+                if self.follow {
+                    if !(pressed && over.is_some()) {
+                        return (None, true);
+                    }
+                } else if down {
+                    return (None, true);
+                } else if !moved {
+                    // Clicked, not dragged: the next click ends it.
+                    self.follow = true;
+                    return (None, true);
+                }
+                let to = self.hover.unwrap_or(from);
+                match self.dragged_shape(from, to) {
+                    Some(shape) => (self.finish(target, shape, None), true),
+                    None => {
+                        self.stop();
+                        (None, true)
+                    }
+                }
+            }
+            SketchTool::Arc => {
+                let Some(from) = self.from else {
+                    if pressed && let (Some(pointer), Some(at)) = (over, self.hover) {
+                        self.start(at, pointer);
+                        return (None, true);
+                    }
+                    return (None, over.is_some());
+                };
+                let hover = self.hover;
+                let Some(end) = self.arc_end else {
+                    let end = hover.filter(|end| end.distance(from) > 1e-3);
+                    if self.follow {
+                        if pressed && over.is_some() && end.is_some() {
+                            self.arc_end = end;
+                            self.follow = false;
+                        }
+                    } else if !down {
+                        match end.filter(|_| moved) {
+                            Some(end) => self.arc_end = Some(end),
+                            None => self.follow = true,
+                        }
+                    }
+                    return (None, true);
+                };
+                if pressed
+                    && over.is_some()
+                    && let Some(at) = hover
+                    && let Some(points) = arc_points(from, end, bulge(from, end, at))
+                {
+                    return (self.finish(target, Shape::Path(points), Some("Arc")), true);
+                }
+                (None, true)
+            }
+            SketchTool::Hole => {
+                let Some(sketch) = on else {
+                    return (None, false);
+                };
+                if pressed && over.is_some() {
+                    return (
+                        self.hover.map(|at| SketchAction::AddHole { sketch, at }),
+                        true,
+                    );
+                }
+                (None, over.is_some())
+            }
+        }
+    }
+
+    /// The path being drawn closed into a profile, if it has three points.
+    fn close_path(&mut self, on: Option<InstanceId>) -> Option<SketchAction> {
+        let (_, points) = self.path.take()?;
+        if points.len() < 3 {
+            self.stop();
+            return None;
+        }
+        self.finish(on, Shape::Path(points), None)
     }
 
     /// Placing a new sketch: the surface under the mouse, and the action
@@ -412,143 +997,6 @@ impl SketchInput {
         (None, pointer.is_some())
     }
 
-    /// What the mouse does to the Sketch `editing` (or, while placing, to
-    /// the scene) this frame, and whether the left button is the sketch
-    /// tools' (so nothing else takes it).
-    pub fn input(
-        &mut self,
-        ui: &egui::Ui,
-        response: &egui::Response,
-        screen: &Screen,
-        world: &World,
-        editing: Option<InstanceId>,
-    ) -> (Option<SketchAction>, bool) {
-        self.hover = None;
-        if self.placing {
-            return self.place_input(ui, response, screen, world);
-        }
-        let Some(sketch) = editing else {
-            self.stop();
-            return (None, false);
-        };
-        if self.path.as_ref().is_some_and(|(id, _)| *id != sketch) {
-            self.path = None;
-        }
-        let plane = Plane::of(world, sketch);
-        let (pressed, down, pointer, origin, modifiers) = ui.input(|input| {
-            (
-                input.pointer.primary_pressed(),
-                input.pointer.primary_down(),
-                input.pointer.latest_pos(),
-                input.pointer.press_origin(),
-                input.modifiers,
-            )
-        });
-        let over = pointer.filter(|_| response.contains_pointer());
-        // Escape drops a shape being drawn; Enter closes a path.
-        if self.drawing() {
-            let (enter, escape) = ui.input_mut(|input| {
-                (
-                    input.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
-                    input.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
-                )
-            });
-            if escape {
-                self.stop();
-                return (None, true);
-            }
-            if enter {
-                return (self.close_path(), true);
-            }
-        }
-        let moved = match (pointer, origin) {
-            (Some(pointer), Some(origin)) => pointer.distance(origin) > CLICK_POINTS,
-            _ => false,
-        };
-        if pressed && over.is_some() {
-            self.pressed = true;
-        }
-        let was_pressed = self.pressed;
-        if !down {
-            self.pressed = false;
-        }
-        // Alt+left-drag orbits the camera, whatever the tool.
-        if modifiers.alt && self.drag.is_none() && !self.drawing() {
-            return (None, false);
-        }
-        self.hover = over.and_then(|p| self.snap(&plane, screen, p, modifiers.shift));
-        match self.tool {
-            SketchTool::Select => {
-                self.select_input(screen, world, sketch, &plane, over, pressed, down)
-            }
-            SketchTool::Line => {
-                if response.double_clicked() {
-                    return (self.close_path(), true);
-                }
-                if pressed && over.is_some() {
-                    let Some(at) = self.hover else {
-                        return (None, true);
-                    };
-                    let points = &mut self.path.get_or_insert_with(|| (sketch, Vec::new())).1;
-                    if points.len() >= 3 && points[0].position.distance(at) < 1e-9 {
-                        return (self.close_path(), true);
-                    }
-                    if points
-                        .last()
-                        .is_none_or(|last| last.position.distance(at) > 1e-6)
-                    {
-                        points.push(PathPoint::corner(at));
-                    }
-                    return (None, true);
-                }
-                // Dragging after a press pulls the new point's handles.
-                if down
-                    && was_pressed
-                    && moved
-                    && let (Some((_, points)), Some(pointer)) = (&mut self.path, over)
-                    && let Some(last) = points.last_mut()
-                    && let Some(at) = plane.under(screen.ray(pointer))
-                {
-                    let out = at - last.position;
-                    if out.length() > 1e-3 {
-                        last.mode = TangentMode::Free;
-                        last.out_tangent = out;
-                        last.in_tangent = -out;
-                    }
-                }
-                (None, over.is_some() || was_pressed)
-            }
-            SketchTool::Rectangle | SketchTool::Circle | SketchTool::Polygon | SketchTool::Slot => {
-                if pressed && over.is_some() {
-                    self.from = self.hover;
-                    return (None, true);
-                }
-                let Some(from) = self.from else {
-                    return (None, over.is_some());
-                };
-                if down {
-                    return (None, true);
-                }
-                self.from = None;
-                let to = self.hover.unwrap_or(from);
-                let shape = self.dragged_shape(from, to);
-                let Some(shape) = shape.filter(|s| !outline(s).is_empty()) else {
-                    return (None, true);
-                };
-                (Some(SketchAction::AddProfile { sketch, shape }), true)
-            }
-            SketchTool::Hole => {
-                if pressed && over.is_some() {
-                    return (
-                        self.hover.map(|at| SketchAction::AddHole { sketch, at }),
-                        true,
-                    );
-                }
-                (None, over.is_some())
-            }
-        }
-    }
-
     /// The shape a drag from `from` to `to` makes with the tool picked.
     fn dragged_shape(&self, from: DVec2, to: DVec2) -> Option<Shape> {
         let radius = from.distance(to);
@@ -580,15 +1028,6 @@ impl SketchInput {
             }),
             _ => None,
         }
-    }
-
-    /// The path being drawn closed into a profile, if it has three points.
-    fn close_path(&mut self) -> Option<SketchAction> {
-        let (sketch, points) = self.path.take()?;
-        (points.len() >= 3).then_some(SketchAction::AddProfile {
-            sketch,
-            shape: Shape::Path(points),
-        })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -858,9 +1297,251 @@ pub fn paint(
         }
         return;
     }
-    let Some(sketch) = editing else {
+    flat_sketches(painter, screen, world, editing);
+    if let Some(sketch) = editing {
+        paint_sketch(painter, screen, world, sketch, selection);
+    }
+    let Some(plane) = input.drawing_plane(world, editing) else {
         return;
     };
+    let line = |a: DVec2, b: DVec2| screen.line(plane.to_world(a), plane.to_world(b));
+    let ring = |center: DVec2, radius: f64, stroke: egui::Stroke| {
+        let n = 32;
+        for i in 0..n {
+            let t0 = i as f64 / n as f64 * std::f64::consts::TAU;
+            let t1 = (i + 1) as f64 / n as f64 * std::f64::consts::TAU;
+            let a = center + DVec2::new(t0.cos(), t0.sin()) * radius;
+            let b = center + DVec2::new(t1.cos(), t1.sin()) * radius;
+            if let Some(segment) = line(a, b) {
+                painter.line_segment(segment, stroke);
+            }
+        }
+    };
+    // Drawing anywhere: the face under the mouse, before a shape starts.
+    if input.draws_anywhere()
+        && !input.drawing()
+        && let Some(surface) = &input.surface_hover
+    {
+        let edge = egui::Stroke::new(1.5, GHOST_COLOR.gamma_multiply(0.7));
+        for points in &surface.loops {
+            let n = points.len();
+            for i in 0..n {
+                if let Some(segment) = screen.line(points[i], points[(i + 1) % n]) {
+                    painter.line_segment(segment, edge);
+                }
+            }
+        }
+        axes(painter, screen, &plane);
+    }
+    if input.tool == SketchTool::Hole
+        && let Some(hover) = input.hover
+    {
+        ring(
+            hover,
+            input.hole_diameter / 2.0,
+            egui::Stroke::new(2.0, GHOST_COLOR),
+        );
+    }
+    // What's being drawn.
+    let ghost = egui::Stroke::new(2.0, GHOST_COLOR);
+    if let Some((_, points)) = &input.path {
+        let mut preview = points.clone();
+        if let Some(hover) = input.hover
+            && preview
+                .last()
+                .is_none_or(|p| p.position.distance(hover) > 1e-6)
+        {
+            preview.push(PathPoint::corner(hover));
+        }
+        // The path open, as far as it's drawn: its curve through the
+        // points but not back to the first.
+        let shape = outline(&Shape::Path(preview.clone()));
+        if shape.is_empty() || preview.len() < 3 {
+            for w in preview.windows(2) {
+                if let Some(segment) = line(w[0].position, w[1].position) {
+                    painter.line_segment(segment, ghost);
+                }
+            }
+        } else {
+            let n = shape.len();
+            for i in 0..n {
+                let (a, b) = (shape[i], shape[(i + 1) % n]);
+                // The closing stretch faintly: it closes when finished.
+                let stroke = if b.distance(preview[0].position) < 1e-9 {
+                    egui::Stroke::new(1.0, GHOST_COLOR.gamma_multiply(0.5))
+                } else {
+                    ghost
+                };
+                if let Some(segment) = line(a, b) {
+                    painter.line_segment(segment, stroke);
+                }
+            }
+        }
+        for point in points {
+            if let Some(at) = screen.point(plane.to_world(point.position)) {
+                painter.circle_filled(at, 4.0, GHOST_COLOR);
+            }
+            if point.mode == TangentMode::Free {
+                for tangent in [point.in_tangent, point.out_tangent] {
+                    if let Some(segment) = line(point.position, point.position + tangent) {
+                        painter.line_segment(segment, egui::Stroke::new(1.5, HANDLE_COLOR));
+                    }
+                }
+            }
+        }
+        if let (Some(last), Some(hover)) = (points.last(), input.hover)
+            && let Some(at) = screen.point(plane.to_world(hover))
+        {
+            label(painter, at, units(last.position.distance(hover)));
+        }
+    }
+    if let (Some(from), Some(to)) = (input.from, input.hover)
+        && let Some(shape) = input.dragged_shape(from, to)
+    {
+        let points = outline(&shape);
+        let n = points.len();
+        for i in 0..n {
+            if let Some(segment) = line(points[i], points[(i + 1) % n]) {
+                painter.line_segment(segment, ghost);
+            }
+        }
+        let text = match shape {
+            Shape::Rectangle { size, .. } => format!("{} × {}", units(size.x), units(size.y)),
+            Shape::Circle { radius, .. } | Shape::Polygon { radius, .. } => {
+                format!("R {}", units(radius))
+            }
+            Shape::Slot { length, .. } => units(length),
+            Shape::Path(_) => String::new(),
+        };
+        if let Some(at) = screen.point(plane.to_world(to)) {
+            label(painter, at, text);
+        }
+    }
+    if let Some(hover) = input.hover
+        && input.tool != SketchTool::Select
+        && let Some(at) = screen.point(plane.to_world(hover))
+    {
+        painter.circle_stroke(at, 5.0, egui::Stroke::new(1.5, GHOST_COLOR));
+    }
+    // An arc: its first end to the mouse, then the arc through it.
+    if input.tool == SketchTool::Arc
+        && let (Some(from), Some(hover)) = (input.from, input.hover)
+    {
+        match input.arc_end {
+            None => {
+                if let Some(segment) = line(from, hover) {
+                    painter.line_segment(segment, ghost);
+                }
+                if let Some(at) = screen.point(plane.to_world(hover)) {
+                    label(painter, at, units(from.distance(hover)));
+                }
+            }
+            Some(end) => {
+                let bulged = bulge(from, end, hover);
+                if let Some(points) = arc_points(from, end, bulged) {
+                    let shape = outline(&Shape::Path(points));
+                    let n = shape.len();
+                    for i in 0..n {
+                        if let Some(segment) = line(shape[i], shape[(i + 1) % n]) {
+                            painter.line_segment(segment, ghost);
+                        }
+                    }
+                } else if let Some(segment) = line(from, end) {
+                    painter.line_segment(segment, ghost);
+                }
+                if let Some(at) = screen.point(plane.to_world(hover)) {
+                    label(painter, at, units(bulged.abs()));
+                }
+            }
+        }
+    }
+    hint(painter, screen, &plane, input);
+}
+
+/// What the point under the mouse snapped to: a mark (green for an
+/// endpoint, cyan for a middle, magenta on an edge, a line in the axis's
+/// colour along X or Z) and its name, and any size being typed.
+fn hint(painter: &egui::Painter, screen: &Screen, plane: &Plane, input: &SketchInput) {
+    let hover = input.hover.and_then(|h| screen.point(plane.to_world(h)));
+    if let Some(snap) = input.snapped
+        && let Some(at) = screen.point(plane.to_world(snap.at))
+    {
+        let color = match snap.hint {
+            Hint::Endpoint => ENDPOINT_COLOR,
+            Hint::Midpoint => MIDPOINT_COLOR,
+            Hint::OnEdge => EDGE_COLOR,
+            Hint::AlongX => AXIS_X,
+            Hint::AlongZ => AXIS_Z,
+        };
+        if let Some(from) = snap.from
+            && let Some(segment) = screen.line(plane.to_world(from), plane.to_world(snap.at))
+        {
+            painter.line_segment(segment, egui::Stroke::new(1.5, color));
+        }
+        painter.circle_filled(at, 5.0, color);
+        painter.circle_stroke(at, 5.0, egui::Stroke::new(1.0, egui::Color32::BLACK));
+        let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
+        painter.text(
+            at + egui::vec2(10.0, 8.0),
+            egui::Align2::LEFT_TOP,
+            snap.hint.label(),
+            font,
+            color,
+        );
+    }
+    if input.typing()
+        && let Some(at) = hover
+    {
+        label(
+            painter,
+            at + egui::vec2(0.0, 40.0),
+            format!("{} ⏎", input.typed),
+        );
+    }
+}
+
+/// The flat sketches (shapes with nothing made from them yet) other than
+/// the one being edited: their shapes as thin lines, so a face drawn on a
+/// surface stays in sight until it's pulled into a solid.
+fn flat_sketches(
+    painter: &egui::Painter,
+    screen: &Screen,
+    world: &World,
+    editing: Option<InstanceId>,
+) {
+    let stroke = egui::Stroke::new(1.5, LINE_COLOR.gamma_multiply(0.75));
+    for sketch in world.all_below(world.workspace(), |c| c == ClassName::Sketch) {
+        if Some(sketch) == editing
+            || !pull::is_flat_sketch(world, sketch)
+            || axcenity_core::spline::is_generated(world, sketch)
+        {
+            continue;
+        }
+        let plane = Plane::of(world, sketch);
+        for (_, points) in outlines(world, sketch) {
+            let n = points.len();
+            for i in 0..n {
+                let (a, b) = (
+                    plane.to_world(points[i]),
+                    plane.to_world(points[(i + 1) % n]),
+                );
+                if let Some(segment) = screen.line(a, b) {
+                    painter.line_segment(segment, stroke);
+                }
+            }
+        }
+    }
+}
+
+/// The sketch being edited: its plane's axes, every shape, its points and
+/// handles, and its holes.
+fn paint_sketch(
+    painter: &egui::Painter,
+    screen: &Screen,
+    world: &World,
+    sketch: InstanceId,
+    selection: &[InstanceId],
+) {
     let plane = Plane::of(world, sketch);
     axes(painter, screen, &plane);
     let line = |a: DVec2, b: DVec2| screen.line(plane.to_world(a), plane.to_world(b));
@@ -981,96 +1662,6 @@ pub fn paint(
                 label(painter, at, format!("⌀ {}", units(hole.radius * 2.0)));
             }
         }
-    }
-    if input.tool == SketchTool::Hole
-        && let Some(hover) = input.hover
-    {
-        ring(
-            hover,
-            input.hole_diameter / 2.0,
-            egui::Stroke::new(2.0, GHOST_COLOR),
-        );
-    }
-    // What's being drawn.
-    let ghost = egui::Stroke::new(2.0, GHOST_COLOR);
-    if let Some((_, points)) = &input.path {
-        let mut preview = points.clone();
-        if let Some(hover) = input.hover
-            && preview
-                .last()
-                .is_none_or(|p| p.position.distance(hover) > 1e-6)
-        {
-            preview.push(PathPoint::corner(hover));
-        }
-        // The path open, as far as it's drawn: its curve through the
-        // points but not back to the first.
-        let shape = outline(&Shape::Path(preview.clone()));
-        if shape.is_empty() || preview.len() < 3 {
-            for w in preview.windows(2) {
-                if let Some(segment) = line(w[0].position, w[1].position) {
-                    painter.line_segment(segment, ghost);
-                }
-            }
-        } else {
-            let n = shape.len();
-            for i in 0..n {
-                let (a, b) = (shape[i], shape[(i + 1) % n]);
-                // The closing stretch faintly: it closes when finished.
-                let stroke = if b.distance(preview[0].position) < 1e-9 {
-                    egui::Stroke::new(1.0, GHOST_COLOR.gamma_multiply(0.5))
-                } else {
-                    ghost
-                };
-                if let Some(segment) = line(a, b) {
-                    painter.line_segment(segment, stroke);
-                }
-            }
-        }
-        for point in points {
-            if let Some(at) = screen.point(plane.to_world(point.position)) {
-                painter.circle_filled(at, 4.0, GHOST_COLOR);
-            }
-            if point.mode == TangentMode::Free {
-                for tangent in [point.in_tangent, point.out_tangent] {
-                    if let Some(segment) = line(point.position, point.position + tangent) {
-                        painter.line_segment(segment, egui::Stroke::new(1.5, HANDLE_COLOR));
-                    }
-                }
-            }
-        }
-        if let (Some(last), Some(hover)) = (points.last(), input.hover)
-            && let Some(at) = screen.point(plane.to_world(hover))
-        {
-            label(painter, at, units(last.position.distance(hover)));
-        }
-    }
-    if let (Some(from), Some(to)) = (input.from, input.hover)
-        && let Some(shape) = input.dragged_shape(from, to)
-    {
-        let points = outline(&shape);
-        let n = points.len();
-        for i in 0..n {
-            if let Some(segment) = line(points[i], points[(i + 1) % n]) {
-                painter.line_segment(segment, ghost);
-            }
-        }
-        let text = match shape {
-            Shape::Rectangle { size, .. } => format!("{} × {}", units(size.x), units(size.y)),
-            Shape::Circle { radius, .. } | Shape::Polygon { radius, .. } => {
-                format!("R {}", units(radius))
-            }
-            Shape::Slot { length, .. } => units(length),
-            Shape::Path(_) => String::new(),
-        };
-        if let Some(at) = screen.point(plane.to_world(to)) {
-            label(painter, at, text);
-        }
-    }
-    if let Some(hover) = input.hover
-        && input.tool != SketchTool::Select
-        && let Some(at) = screen.point(plane.to_world(hover))
-    {
-        painter.circle_stroke(at, 5.0, egui::Stroke::new(1.5, GHOST_COLOR));
     }
 }
 
