@@ -85,6 +85,42 @@ impl EditorApp {
         }
     }
 
+    /// Asks for a model file, for a Rope's `LinkMesh`, and returns its path
+    /// in the project: a model outside the project is imported into
+    /// `assets/models` first, as Import Model would.
+    pub(in crate::app) fn pick_model(&mut self) -> Option<String> {
+        let project = self.project.as_ref()?;
+        let models = project.folder.join(axcenity_assets::MODELS_FOLDER);
+        let start = if models.is_dir() {
+            models
+        } else {
+            project.folder.clone()
+        };
+        let file = rfd::FileDialog::new()
+            .set_title("Choose a model")
+            .add_filter("Model", &axcenity_assets::MODEL_EXTENSIONS)
+            .set_directory(&start)
+            .pick_file()?;
+        let inside = file.strip_prefix(&project.folder).ok().map(|path| {
+            path.components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/")
+        });
+        if let Some(path) = inside {
+            return Some(path);
+        }
+        match axcenity_assets::import_model(&project.folder, &file) {
+            Ok((path, _)) => Some(path),
+            Err(err) => {
+                let err = chain(&err);
+                self.output
+                    .error(format!("Could not use `{}`: {err}", file.display()));
+                None
+            }
+        }
+    }
+
     /// Asks for a behavior tree file inside the project, and returns its
     /// path there for a NavigationAgent's `BehaviorTree`.
     pub(in crate::app) fn pick_behavior_tree(&mut self) -> Option<String> {

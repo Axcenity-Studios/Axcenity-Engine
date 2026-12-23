@@ -13,3 +13,6 @@ crates/samples/projects/part/assets/textures/
 # Local test projects and outside assets: never committed (docs/project/licensing.md)
 /local/*
 !/local/README.md
+
+# A session hand-over note written by the handoff skill; never committed
+/HANDOFF.md

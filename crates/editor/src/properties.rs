@@ -293,6 +293,9 @@ pub fn show(
                     | ClassName::PlanRoof
                     | ClassName::PlanRailing
                     | ClassName::PlanRamp
+                    | ClassName::PlanColumn
+                    | ClassName::PlanBeam
+                    | ClassName::PlanSkylight
                     | ClassName::Sketch
                     | ClassName::SketchProfile
                     | ClassName::SketchPoint
@@ -1280,6 +1283,7 @@ fn value_control(
         }
         Value::String(path) if is_map(name) => map_control(ui, name, &path, assets),
         Value::String(path) if name == "SoundId" => sound_control(ui, &path, assets),
+        Value::String(path) if name == "LinkMesh" => link_mesh_control(ui, &path, assets),
         Value::String(path) if name == "Image" => image_control(ui, &path),
         Value::String(path) if name == "StateMachine" => controller_control(ui, &path, assets),
         Value::String(path) if name == "Clip" => clip_control(ui, &path, assets),

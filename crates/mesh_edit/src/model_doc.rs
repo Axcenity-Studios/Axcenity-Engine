@@ -22,6 +22,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use axcenity_assets::{
     BoneTransform, Image, Model, ModelError, ModelFormat, ModelMaterial, Pick, Primitive,
@@ -34,6 +35,7 @@ mod collision;
 
 pub use collision::{PIECE_COLOR, PieceMesh, box_piece, capsule_piece};
 
+use crate::detail_levels::DetailLevels;
 use crate::glb::{File, Vertices};
 use crate::half_edge::{EditMesh, Polygon, newell};
 use crate::modifiers::{Modifier, ModifierKind, Purpose, evaluate};
@@ -41,6 +43,7 @@ use crate::paint::PaintSet;
 use crate::primitives::PrimitiveSettings;
 use crate::rig::{Armature, Skin, vertex_skinning};
 use crate::surface::SurfaceProperties;
+use crate::vertex_paint::VertexPaint;
 
 /// The share of triangles Generate LODs keeps in `_LOD1` and `_LOD2`, as
 /// the renderer's own simplified copies do.
@@ -77,6 +80,13 @@ pub struct DocObject {
     /// (masked). Empty when nothing was masked. A `.glb` can't hold it, so
     /// it's kept in the sidecar; see [`DocObject::mask`].
     pub mask: Vec<f32>,
+    /// Its Vertex Paint (color, roughness and metalness per vertex of
+    /// `mesh`, painted in Sculpt mode), kept in the sidecar folder; see
+    /// [`DocObject::vertex_paint`].
+    pub vertex_paint: Option<Arc<VertexPaint>>,
+    /// Its detail levels (sculpted at several subdivisions), if it has
+    /// some that still fit its mesh; see [`DocObject::detail`].
+    pub detail: Option<Arc<DetailLevels>>,
     /// Physical surface properties preset, mass/friction/bounciness overrides,
     /// and impact decal/sound set links (kept in the sidecar).
     pub surface: SurfaceProperties,
@@ -107,6 +117,18 @@ impl DocObject {
             .then_some(self.mask.as_slice())
     }
 
+    /// Its vertex paint, if it has some that still fits its mesh.
+    pub fn vertex_paint(&self) -> Option<&Arc<VertexPaint>> {
+        let mesh = self.mesh.as_ref()?;
+        self.vertex_paint.as_ref().filter(|paint| paint.fits(mesh))
+    }
+
+    /// Its detail levels, if its mesh is still one of them.
+    pub fn detail(&self) -> Option<&Arc<DetailLevels>> {
+        let mesh = self.mesh.as_ref()?;
+        self.detail.as_ref().filter(|levels| levels.fits(mesh))
+    }
+
     /// Its mesh with its shown modifiers on it, for `purpose`; `None` for
     /// a group.
     pub fn evaluated(&self, purpose: Purpose) -> Option<Cow<'_, EditMesh>> {
@@ -135,6 +157,13 @@ impl ModelDoc {
             .map(|object| {
                 object.mesh.as_ref().map_or(0, EditMesh::memory_bytes)
                     + std::mem::size_of_val(object.mask.as_slice())
+                    + object
+                        .vertex_paint
+                        .as_ref()
+                        .map_or(0, |paint| std::mem::size_of_val(paint.values.as_slice()))
+                    + object.detail.as_ref().map_or(0, |levels| {
+                        levels.vertex_counts().iter().sum::<usize>() * std::mem::size_of::<Vec3>()
+                    })
                     + object.skin.as_ref().map_or(0, |skin| {
                         skin.weights
                             .iter()
@@ -165,6 +194,8 @@ impl ModelDoc {
                 paint: Vec::new(),
                 skin: None,
                 mask: Vec::new(),
+                vertex_paint: None,
+                detail: None,
                 surface: SurfaceProperties::default(),
             }],
             armature: None,
@@ -222,6 +253,8 @@ impl ModelDoc {
                 paint: Vec::new(),
                 skin,
                 mask: Vec::new(),
+                vertex_paint: None,
+                detail: None,
                 surface: SurfaceProperties::default(),
             });
         }
@@ -546,6 +579,8 @@ impl ModelDoc {
                     modifiers,
                     paint: Vec::new(),
                     mask: Vec::new(),
+                    vertex_paint: None,
+                    detail: None,
                     ..object.clone()
                 },
             );

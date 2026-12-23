@@ -36,6 +36,8 @@ pub enum Edit {
     PickGradingFile(&'static str),
     /// Asks for an audio file for the Sound's `SoundId`, like [`Edit::PickTexture`].
     PickAudio,
+    /// Asks for a model file for a Rope's `LinkMesh`, like [`Edit::PickTexture`].
+    PickLinkMesh,
     /// Asks for a state machine file for the Animator's `StateMachine`.
     PickController,
     /// Opens the Animator's state machine in the Animation tab.

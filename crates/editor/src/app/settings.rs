@@ -68,6 +68,8 @@ pub(super) enum SettingsPage {
     Accessibility,
     /// Update checks (`app/updates.rs`).
     Updates,
+    /// The Assistant panel's models (`app/assistant_settings.rs`).
+    Assistant,
     /// MCP clients working in this window (`app/mcp/live.rs`).
     Ai,
     /// Name, colour and invite defaults (`app/team_panel.rs`).
@@ -83,7 +85,7 @@ pub(super) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [SettingsPage; 15] = [
+    const ALL: [SettingsPage; 16] = [
         SettingsPage::Appearance,
         SettingsPage::Typography,
         SettingsPage::Layout,
@@ -94,6 +96,7 @@ impl SettingsPage {
         SettingsPage::Shortcuts,
         SettingsPage::Accessibility,
         SettingsPage::Updates,
+        SettingsPage::Assistant,
         SettingsPage::Ai,
         SettingsPage::TeamCreate,
         SettingsPage::Engine,
@@ -113,6 +116,7 @@ impl SettingsPage {
             SettingsPage::Shortcuts => tr("Shortcuts"),
             SettingsPage::Accessibility => tr("Accessibility"),
             SettingsPage::Updates => tr("Updates"),
+            SettingsPage::Assistant => tr("AI assistant"),
             SettingsPage::Ai => tr("AI connections"),
             SettingsPage::TeamCreate => tr("Collaborate"),
             SettingsPage::Engine => tr("Engine"),
@@ -133,6 +137,7 @@ impl SettingsPage {
             SettingsPage::Shortcuts => icons::KEYBOARD,
             SettingsPage::Accessibility => icons::EYE,
             SettingsPage::Updates => icons::ARROW_CIRCLE_UP,
+            SettingsPage::Assistant => icons::CHAT_CIRCLE_DOTS,
             SettingsPage::Ai => icons::ROBOT,
             SettingsPage::TeamCreate => icons::USERS_THREE,
             SettingsPage::Engine => icons::HAMMER,
@@ -271,6 +276,7 @@ impl EditorApp {
                                     accessibility_page(ui, &mut appearance);
                                 }
                                 SettingsPage::Updates => self.updates_page(ui),
+                                SettingsPage::Assistant => self.assistant_settings_page(ui),
                                 SettingsPage::Ai => self.ai_page(ui),
                                 SettingsPage::TeamCreate => self.team_settings_page(ui),
                                 SettingsPage::Engine => self.engine_page(ui),

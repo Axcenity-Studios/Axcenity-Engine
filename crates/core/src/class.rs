@@ -503,6 +503,15 @@ pub enum ClassName {
     RopeConstraint,
     /// Keeps the attachments exactly `Length` apart; they turn freely.
     RodConstraint,
+    /// A rope or cord that physics simulates along its length: it sags,
+    /// swings, wraps over what it touches and blows in the wind, hanging
+    /// between `Attachment0` and `Attachment1` (or from `Attachment0` alone)
+    /// and pulling on unanchored parts at its ends.
+    Rope,
+    /// A sheet of cloth that physics simulates: a flag, banner, curtain,
+    /// cape or sheet hung by its top edge from `Attachment0` to
+    /// `Attachment1`. It drapes over what it touches and flaps in the wind.
+    Cloth,
     /// Couples two joints so one moves `Ratio` times as far as the other:
     /// two meshed gears, a belt, or a rack and pinion.
     GearConstraint,
@@ -535,6 +544,17 @@ pub enum ClassName {
     /// together, hidden or locked in the editor and turned on and off in a
     /// game.
     DataLayer,
+    /// Design options (engineering toolkit M6), inside DataLayerService:
+    /// its Variants are the choices, one active at a time
+    /// (`variants.rs`).
+    VariantSet,
+    /// One choice of a VariantSet: its VariantOverrides set properties, and
+    /// it switches data layers on and off, while it's active.
+    Variant,
+    /// Inside a Variant: sets `Target`'s `Property` to its `Value`
+    /// attribute while the Variant is active (its `Base` attribute keeps
+    /// what it was).
+    VariantOverride,
     /// Inside a Terrain (or a Biome): a rule that places plants, props or
     /// models over the ground by itself, by height, slope, material layer
     /// and noise (procedural worlds PW1). What it places is made on every
@@ -596,6 +616,19 @@ pub enum ClassName {
     /// than its `Slope`, with rest landings. Made again whenever the plan
     /// changes and never saved.
     PlanRamp,
+    /// Inside a FloorPlan: a column standing at `Point` on the plan, from
+    /// `Base` up to `Height` (0: the walls' height), square or round,
+    /// with a base and a cap. Made again whenever the plan changes and
+    /// never saved.
+    PlanColumn,
+    /// Inside a FloorPlan: a beam from `Start` to `End` on the plan, its
+    /// top at `Top` (0: the walls' tops). Made again whenever the plan
+    /// changes and never saved.
+    PlanBeam,
+    /// Inside a FloorPlan: a skylight in the slope of its gable or hip
+    /// roof over `Point` on the plan, `Width` along the eave and `Length`
+    /// up the slope. Made again whenever the plan changes and never saved.
+    PlanSkylight,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -783,6 +816,8 @@ impl ClassName {
         ClassName::SpringConstraint,
         ClassName::RopeConstraint,
         ClassName::RodConstraint,
+        ClassName::Rope,
+        ClassName::Cloth,
         ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
@@ -800,6 +835,9 @@ impl ClassName {
         ClassName::ObjectValue,
         ClassName::DataLayerService,
         ClassName::DataLayer,
+        ClassName::VariantSet,
+        ClassName::Variant,
+        ClassName::VariantOverride,
         ClassName::ScatterRule,
         ClassName::Biome,
         ClassName::TerrainPath,
@@ -813,6 +851,9 @@ impl ClassName {
         ClassName::PlanRoof,
         ClassName::PlanRailing,
         ClassName::PlanRamp,
+        ClassName::PlanColumn,
+        ClassName::PlanBeam,
+        ClassName::PlanSkylight,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -959,6 +1000,8 @@ impl ClassName {
             ClassName::SpringConstraint => "SpringConstraint",
             ClassName::RopeConstraint => "RopeConstraint",
             ClassName::RodConstraint => "RodConstraint",
+            ClassName::Rope => "Rope",
+            ClassName::Cloth => "Cloth",
             ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
@@ -976,6 +1019,9 @@ impl ClassName {
             ClassName::ObjectValue => "ObjectValue",
             ClassName::DataLayerService => "DataLayerService",
             ClassName::DataLayer => "DataLayer",
+            ClassName::VariantSet => "VariantSet",
+            ClassName::Variant => "Variant",
+            ClassName::VariantOverride => "VariantOverride",
             ClassName::ScatterRule => "ScatterRule",
             ClassName::Biome => "Biome",
             ClassName::TerrainPath => "TerrainPath",
@@ -989,6 +1035,9 @@ impl ClassName {
             ClassName::PlanRoof => "PlanRoof",
             ClassName::PlanRailing => "PlanRailing",
             ClassName::PlanRamp => "PlanRamp",
+            ClassName::PlanColumn => "PlanColumn",
+            ClassName::PlanBeam => "PlanBeam",
+            ClassName::PlanSkylight => "PlanSkylight",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -1411,6 +1460,21 @@ impl ClassName {
                 // Read-only for scripts: whether the layer is on in a
                 // running game (`DataLayerService:SetLayerActive`).
                 ("Active", Value::Bool(true)),
+            ],
+            ClassName::VariantSet => vec![
+                // Read-only for scripts: the Name of the Variant now
+                // applied, "" for none (`VariantSet:Activate`).
+                ("ActiveVariant", Value::String(String::new())),
+            ],
+            ClassName::Variant => vec![
+                // Data layers it switches on and off while active, their
+                // names split by commas.
+                ("ShowLayers", Value::String(String::new())),
+                ("HideLayers", Value::String(String::new())),
+            ],
+            ClassName::VariantOverride => vec![
+                ("Target", Value::Instance(None)),
+                ("Property", Value::String(String::new())),
             ],
             ClassName::Team => vec![
                 ("TeamColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
@@ -3586,6 +3650,30 @@ impl ClassName {
                 // ceilings (on top of the walls).
                 ("FloorThickness", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
+                // A layer of its own material (brick, siding, stone) on the
+                // outside faces of the outside walls, CladdingThickness of
+                // their thickness.
+                ("Cladding", Value::Bool(false)),
+                ("CladdingMaterial", Value::Material(Material::Brick)),
+                // A material file drawn instead of CladdingMaterial. "" for
+                // none.
+                ("CladdingMaterialVariant", Value::String(String::new())),
+                ("CladdingColor", Value::Color3(Color3::new(0.56, 0.3, 0.24))),
+                ("CladdingThickness", Value::Number(0.3)),
+                // Units up the outside walls a plinth (a base course) stands,
+                // under the cladding. 0 for none.
+                ("PlinthHeight", Value::Number(0.0)),
+                ("PlinthMaterial", Value::Material(Material::Granite)),
+                ("PlinthColor", Value::Color3(Color3::new(0.45, 0.44, 0.42))),
+                // A stem wall and footing under the outside walls, down
+                // into the ground (only on the ground floor).
+                ("Foundation", Value::Bool(false)),
+                ("FoundationDepth", Value::Number(4.0)),
+                ("FoundationMaterial", Value::Material(Material::Concrete)),
+                (
+                    "FoundationColor",
+                    Value::Color3(Color3::new(0.6, 0.6, 0.58)),
+                ),
                 // In Play, glass shatters, door leaves come off their
                 // hinges and railings break when hit hard enough (its
                 // pieces get Fractures; an aged Weathering weakens wood).
@@ -3772,6 +3860,46 @@ impl ClassName {
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.62, 0.62, 0.6))),
+            ],
+            ClassName::PlanColumn => vec![
+                // The middle of its foot, on the plan.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
+                // How tall it is; 0 for as high as the plan's walls.
+                ("Height", Value::Number(0.0)),
+                ("Width", Value::Number(1.0)),
+                ("Shape", enum_item("PlanColumnShape", "Round")),
+                // A base at its foot and a cap at its top.
+                ("Trim", Value::Bool(true)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.89))),
+            ],
+            ClassName::PlanBeam => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(10.0, 0.0))),
+                // How high its top is; 0 for the walls' tops.
+                ("Top", Value::Number(0.0)),
+                // How tall and how wide it is across.
+                ("Depth", Value::Number(1.0)),
+                ("Width", Value::Number(0.6)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.5, 0.36, 0.24))),
+            ],
+            ClassName::PlanSkylight => vec![
+                // Its middle, seen from above, on the plan.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Along the slope's eave, and up the slope.
+                ("Width", Value::Number(3.0)),
+                ("Length", Value::Number(4.0)),
+                ("Glass", enum_item("PlanGlass", "Clear")),
+                // Its curb's colour (a dark metal frame).
+                ("Color", Value::Color3(Color3::new(0.25, 0.26, 0.28))),
             ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
@@ -4508,6 +4636,80 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::Cloth => vec![
+                // Its top edge runs from one to the other.
+                ("Attachment0", Value::Instance(None)),
+                ("Attachment1", Value::Instance(None)),
+                ("Enabled", Value::Bool(true)),
+                // How far it hangs from its top edge, in units.
+                ("Height", Value::Number(4.0)),
+                // "Edge": held all along its top edge. "Corners": held at
+                // its two top corners only, so it sags between them.
+                ("Pinned", Value::String("Edge".to_owned())),
+                ("Color", Value::Color3(Color3::new(0.62, 0.12, 0.12))),
+                ("Material", Value::Material(Material::Fabric)),
+                ("Transparency", Value::Number(0.0)),
+                // How much it weighs in all, in the same mass as parts.
+                ("Mass", Value::Number(1.0)),
+                // From 0 (stretches like rubber) to 1 (hardly stretches).
+                ("Stiffness", Value::Number(1.0)),
+                // From 0 (silk) to 1 (stiff canvas that keeps its shape).
+                ("BendStiffness", Value::Number(0.02)),
+                // From 0 to 1: how quickly its swinging dies down.
+                ("Damping", Value::Number(0.1)),
+                // Points across its top edge, 2 to 48, or 0 to choose from
+                // its width (about two a unit, at most 16).
+                ("Resolution", Value::Number(0.0)),
+                // How thick it is where it touches things, in units.
+                ("Thickness", Value::Number(0.05)),
+                ("WindAffected", Value::Bool(true)),
+                // On, it drapes over and pushes parts and terrain.
+                ("CanCollide", Value::Bool(true)),
+            ],
+            ClassName::Rope => vec![
+                // Its ends. With only Attachment0 it hangs from there; with
+                // neither it isn't simulated or drawn.
+                ("Attachment0", Value::Instance(None)),
+                ("Attachment1", Value::Instance(None)),
+                // Off, it's left out of the simulation and not drawn.
+                ("Enabled", Value::Bool(true)),
+                // How long it is, in units. Shorter than the gap between its
+                // ends, it's pulled taut and stretches.
+                ("Length", Value::Number(10.0)),
+                // How thick it's drawn and collides, in units.
+                ("Thickness", Value::Number(0.2)),
+                ("Color", Value::Color3(Color3::new(0.6, 0.48, 0.32))),
+                ("Material", Value::Material(Material::Fabric)),
+                // How much it weighs in all, in the same mass as parts.
+                ("Mass", Value::Number(1.0)),
+                // From 0 (stretches like a bungee) to 1 (hardly stretches).
+                ("Stiffness", Value::Number(1.0)),
+                // From 0 (a floppy rope) to 1 (a stiff cable that keeps its
+                // curve).
+                ("BendStiffness", Value::Number(0.05)),
+                // From 0 to 1: how quickly its swinging dies down.
+                ("Damping", Value::Number(0.1)),
+                // How many points it's simulated with, 2 to 200, or 0 to
+                // choose from its Length (about two a unit).
+                ("Segments", Value::Number(0.0)),
+                // On, the Workspace's GlobalWind blows it about.
+                ("WindAffected", Value::Bool(true)),
+                // On, it rests on, wraps over and pushes parts and terrain.
+                ("CanCollide", Value::Bool(true)),
+                // A model drawn along the rope instead of a round tube (a
+                // chain link, a cable, beads), its MeshId; empty for the tube.
+                ("LinkMesh", Value::String(String::new())),
+                // "Links": stiff copies of LinkMesh one after another, like a
+                // chain's. "Bend": copies that bend with the rope, like a
+                // cable's or a braid's.
+                ("LinkStyle", Value::String("Links".to_owned())),
+                // Units from one copy to the next, or 0 for the model's own
+                // length at the rope's Thickness.
+                ("LinkLength", Value::Number(0.0)),
+                // Degrees each link turns about the rope from the one
+                // before: 90 hooks a chain's links into each other.
+                ("LinkTwist", Value::Number(90.0)),
+            ],
             ClassName::GearConstraint => vec![
                 // The joints it couples: hinges, cylindrical or prismatic
                 // constraints (a turning joint and a sliding one make a
@@ -4609,6 +4811,37 @@ impl ClassName {
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 // The vertical field of view, in degrees, from 1 to 120.
                 ("FieldOfView", Value::Number(50.0)),
+                // A real camera's lens (engineering toolkit M5, `optics.rs`):
+                // Physical works the field of view out from the focal
+                // length and sensor and blurs by f-stop and focus.
+                ("LensMode", enum_item("CameraLensMode", "Simple")),
+                // Millimetres.
+                ("FocalLength", Value::Number(35.0)),
+                ("SensorSize", enum_item("CameraSensorSize", "FullFrame")),
+                // Millimetres, for SensorSize Custom.
+                ("SensorWidth", Value::Number(36.0)),
+                ("SensorHeight", Value::Number(24.0)),
+                ("FStop", Value::Number(2.8)),
+                // Units to what's sharp.
+                ("FocusDistance", Value::Number(20.0)),
+                ("ExposureMode", enum_item("CameraExposureMode", "Auto")),
+                // Seconds the shutter is open, for ExposureMode Manual.
+                ("ShutterSpeed", Value::Number(1.0 / 50.0)),
+                ("ISO", Value::Number(100.0)),
+                // Degrees of a frame the shutter is open: motion blur's length.
+                ("ShutterAngle", Value::Number(180.0)),
+                // A rig (`camera_rig.rs`): follow an Instance at an offset
+                // (world axes, units), catching up over FollowDamping
+                // seconds (0 is rigid), and look at another.
+                ("FollowTarget", Value::Instance(None)),
+                ("FollowOffset", Value::Vector3(Vector3::new(0.0, 6.0, 16.0))),
+                ("FollowDamping", Value::Number(0.3)),
+                ("LookAtTarget", Value::Instance(None)),
+                // Shaking the picture, never the Camera: a handheld camera,
+                // a dolly or a drone, by ShakeAmount, varied by ShakeSeed.
+                ("Shake", enum_item("CameraShake", "None")),
+                ("ShakeAmount", Value::Number(1.0)),
+                ("ShakeSeed", Value::Number(0.0)),
             ],
             ClassName::SurfaceAppearance => {
                 let map = |name| (name, Value::String(String::new()));
@@ -4685,6 +4918,9 @@ impl ClassName {
             | ClassName::Teams
             | ClassName::Team
             | ClassName::DataLayer
+            | ClassName::VariantSet
+            | ClassName::Variant
+            | ClassName::VariantOverride
             | ClassName::SoundService
             | ClassName::SoundGroup
             | ClassName::ReverbSoundEffect
@@ -4697,6 +4933,8 @@ impl ClassName {
             | ClassName::HighPassSoundEffect
             | ClassName::ForceField
             | ClassName::GearConstraint
+            | ClassName::Rope
+            | ClassName::Cloth
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript
@@ -4754,6 +4992,9 @@ impl ClassName {
             | ClassName::PlanRoof
             | ClassName::PlanRailing
             | ClassName::PlanRamp
+            | ClassName::PlanColumn
+            | ClassName::PlanBeam
+            | ClassName::PlanSkylight
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint

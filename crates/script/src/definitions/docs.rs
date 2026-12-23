@@ -338,6 +338,172 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).",
     ),
     (
+        ClassName::Rope,
+        "Attachment0",
+        "The Attachment it hangs from. It must be on a part; with none it isn't simulated or drawn.",
+    ),
+    (
+        ClassName::Rope,
+        "Attachment1",
+        "The Attachment its other end is tied to, or nil to let that end hang free, Length below Attachment0.",
+    ),
+    (
+        ClassName::Rope,
+        "Enabled",
+        "When false it's left out of the simulation and not drawn (true by default).",
+    ),
+    (
+        ClassName::Rope,
+        "Length",
+        "How long it is, in units (10 by default). Shorter than the gap between its attachments, it's pulled taut and stretches as its Stiffness lets it.",
+    ),
+    (
+        ClassName::Rope,
+        "Thickness",
+        "How thick it's drawn and collides, in units (0.2 by default).",
+    ),
+    (
+        ClassName::Rope,
+        "Color",
+        "Its color (a rope's tan by default), tinting its Material's look.",
+    ),
+    (
+        ClassName::Rope,
+        "Material",
+        "What it looks like it's made of (`Enum.Material`, Fabric by default), as for a part.",
+    ),
+    (
+        ClassName::Rope,
+        "Mass",
+        "How much the whole rope weighs, in the same mass as parts (1 by default). Heavier ropes sag the same but pull harder on what they hold and swing slower when struck.",
+    ),
+    (
+        ClassName::Rope,
+        "Stiffness",
+        "How little it stretches, from 0 (a bungee cord) to 1 (the default: it hardly stretches, even holding up a part much heavier than itself).",
+    ),
+    (
+        ClassName::Rope,
+        "BendStiffness",
+        "How much it keeps its curve, from 0 (a floppy rope that folds anywhere) to 1 (a stiff cable or hose); 0.05 by default.",
+    ),
+    (
+        ClassName::Rope,
+        "Damping",
+        "How quickly its swinging dies down, from 0 (swings on) to 1 (stops at once); 0.1 by default.",
+    ),
+    (
+        ClassName::Rope,
+        "Segments",
+        "How many pieces it's simulated in, 1 to 199, or 0 (the default) for about two a unit of Length. More is smoother and costs more.",
+    ),
+    (
+        ClassName::Rope,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows it about.",
+    ),
+    (
+        ClassName::Rope,
+        "CanCollide",
+        "When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.",
+    ),
+    (
+        ClassName::Cloth,
+        "Attachment0",
+        "Where its top edge starts. With Attachment1 it's held along the line between them.",
+    ),
+    (
+        ClassName::Cloth,
+        "Attachment1",
+        "Where its top edge ends. A Cloth needs both Attachments.",
+    ),
+    (
+        ClassName::Cloth,
+        "Enabled",
+        "When false it isn't simulated or drawn.",
+    ),
+    (
+        ClassName::Cloth,
+        "Height",
+        "How far it hangs below its top edge, in units, from 0.1 to 500. The default is 4.",
+    ),
+    (
+        ClassName::Cloth,
+        "Pinned",
+        "How its top edge is held. \"Edge\" (the default): all along it, like a curtain, banner, flag or cape. \"Corners\": only at its two top corners, so it's a little wider than the gap and sags between them, like a sheet on two hooks.",
+    ),
+    (ClassName::Cloth, "Color", "Its colour."),
+    (
+        ClassName::Cloth,
+        "Material",
+        "What it's made of, which sets how it looks (Fabric by default).",
+    ),
+    (
+        ClassName::Cloth,
+        "Transparency",
+        "From 0 (solid, the default) to 1 (invisible).",
+    ),
+    (
+        ClassName::Cloth,
+        "Mass",
+        "How much it weighs in all, in the same mass as parts. The default is 1.",
+    ),
+    (
+        ClassName::Cloth,
+        "Stiffness",
+        "From 0 (stretches like rubber) to 1 (the default: hardly stretches).",
+    ),
+    (
+        ClassName::Cloth,
+        "BendStiffness",
+        "From 0 (folds like silk) to 1 (stiff canvas that keeps its shape). The default is 0.02.",
+    ),
+    (
+        ClassName::Cloth,
+        "Damping",
+        "From 0 to 1: how quickly its swinging and flapping die down. The default is 0.1.",
+    ),
+    (
+        ClassName::Cloth,
+        "Resolution",
+        "How many points across its top edge it's simulated with, 2 to 48, or 0 (the default) for about two a unit of its width, at most 16. Points down follow from its Height. More is smoother and costs more: 16 across is about 1 ms a step.",
+    ),
+    (
+        ClassName::Cloth,
+        "Thickness",
+        "How thick it is where it touches things, in units. The default is 0.05.",
+    ),
+    (
+        ClassName::Cloth,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows it and makes it flap.",
+    ),
+    (
+        ClassName::Cloth,
+        "CanCollide",
+        "When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkMesh",
+        "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkStyle",
+        "How LinkMesh is laid along the rope. \"Links\" (the default): stiff copies one after another, each turned LinkTwist further round, like a chain. \"Bend\": the copies bend with the rope, like a cable or a braid.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkLength",
+        "Units from one LinkMesh copy to the next along the rope, or 0 (the default) for the model's own length. Set it shorter than the model for links that hook into each other. The spacing is stretched a little so a whole number of copies fit.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkTwist",
+        "Degrees each LinkMesh link turns about the rope from the one before, with LinkStyle \"Links\". 90 (the default) hooks a chain's links into each other; 0 keeps them all the same way up.",
+    ),
+    (
         ClassName::Season,
         "Season",
         "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",
@@ -4345,6 +4511,62 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FloorPlan,
+        "Cladding",
+        "If true, its outside walls get a layer of CladdingMaterial on their outside faces: CladdingThickness of the wall's thickness (the wall stays WallThickness thick), cut round doors and windows and closed round the outside corners. Off by default.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "CladdingMaterial",
+        "The cladding's material (Brick by default).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "CladdingMaterialVariant",
+        "A material file the cladding is drawn with instead of CladdingMaterial, tinted by CladdingColor. Empty for none.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "CladdingColor",
+        "The cladding's colour.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "CladdingThickness",
+        "Units of the outside walls' thickness the cladding takes (0.3 by default; at most half the wall).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "PlinthHeight",
+        "How high up the outside walls a plinth (a base course of PlinthMaterial, standing a little proud) runs under the cladding, in units from the floor. 0 (the default) for none.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "PlinthMaterial",
+        "The plinth's material (Granite by default).",
+    ),
+    (ClassName::FloorPlan, "PlinthColor", "The plinth's colour."),
+    (
+        ClassName::FloorPlan,
+        "Foundation",
+        "If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationDepth",
+        "How far below the floors' undersides the foundation reaches, in units (4 by default).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationMaterial",
+        "What the foundation is made of (Concrete by default).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationColor",
+        "The foundation's colour.",
+    ),
+    (
+        ClassName::FloorPlan,
         "Breakable",
         "If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.",
     ),
@@ -4630,6 +4852,92 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
     ),
     (ClassName::PlanRamp, "Color", "Its colour."),
+    (
+        ClassName::PlanColumn,
+        "Point",
+        "The middle of its foot, on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Base",
+        "How high on the plan its foot stands: 0 (the default) is the floor.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Height",
+        "How tall it is. 0 (the default) stands it as high as the plan's walls.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Width",
+        "How wide its shaft is across, in units (1 by default); its base and cap are a third wider.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Shape",
+        "Its shaft across: Round (the default, turned, narrowing a little towards its top) or Square.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Trim",
+        "If true (the default), it has a wider base at its foot and a cap at its top, when it's tall enough for them.",
+    ),
+    (ClassName::PlanColumn, "Material", "What it's made of."),
+    (
+        ClassName::PlanColumn,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material. Empty for none.",
+    ),
+    (ClassName::PlanColumn, "Color", "Its colour."),
+    (
+        ClassName::PlanBeam,
+        "Start",
+        "One end, on the plan (X across, Y deep, in units).",
+    ),
+    (ClassName::PlanBeam, "End", "Its other end, on the plan."),
+    (
+        ClassName::PlanBeam,
+        "Top",
+        "How high its top is on the plan. 0 (the default) is the walls' tops.",
+    ),
+    (
+        ClassName::PlanBeam,
+        "Depth",
+        "How tall it is, top to bottom, in units (1 by default).",
+    ),
+    (
+        ClassName::PlanBeam,
+        "Width",
+        "How wide it is across, in units (0.6 by default).",
+    ),
+    (ClassName::PlanBeam, "Material", "What it's made of."),
+    (
+        ClassName::PlanBeam,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material. Empty for none.",
+    ),
+    (ClassName::PlanBeam, "Color", "Its colour."),
+    (
+        ClassName::PlanSkylight,
+        "Point",
+        "Its middle, seen from above, on the plan (X across, Y deep, in units): the slope of the plan's gable or hip roof over it is the one it sits in.",
+    ),
+    (
+        ClassName::PlanSkylight,
+        "Width",
+        "How wide it is along its slope's eave, in units (3 by default).",
+    ),
+    (
+        ClassName::PlanSkylight,
+        "Length",
+        "How long it is up its slope, along the slope itself, in units (4 by default).",
+    ),
+    (
+        ClassName::PlanSkylight,
+        "Glass",
+        "Its glass: Clear (the default), Tinted or Frosted.",
+    ),
+    (ClassName::PlanSkylight, "Color", "Its curb's colour."),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -5254,7 +5562,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoom,
         "PaintWalls",
-        "Paints the walls' faces round it in WallPaint (cut round doors and windows), so each side of a wall can be its own colour; the outside stays the plan's WallColor.",
+        "Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.",
     ),
     (
         ClassName::PlanRoom,
@@ -6497,6 +6805,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "For a script inside an object: the project file its code is in, such as `objects/Door/Open.module.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.",
     ),
     (
+        ClassName::VariantSet,
+        "ActiveVariant",
+        "The Name of the set's active Variant, \"\" for none. Read-only for scripts: set:Activate(name) switches it.",
+    ),
+    (
+        ClassName::Variant,
+        "ShowLayers",
+        "Data layers this Variant switches on while it's active, their names split by commas. In the editor it sets each one's ActiveOnStart.",
+    ),
+    (
+        ClassName::Variant,
+        "HideLayers",
+        "Data layers this Variant switches off while it's active, their names split by commas.",
+    ),
+    (
+        ClassName::VariantOverride,
+        "Target",
+        "The Instance whose property this override sets.",
+    ),
+    (
+        ClassName::VariantOverride,
+        "Property",
+        "The name of the property it sets, such as \"Color\" or \"Material\".",
+    ),
+    (
         ClassName::DataLayer,
         "Color",
         "The colour the editor's Layers panel marks the layer with (roadmap R16).",
@@ -7504,7 +7837,97 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Camera,
         "FieldOfView",
-        "How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.",
+        "How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in. With LensMode Physical it's worked out from FocalLength and the sensor instead.",
+    ),
+    (
+        ClassName::Camera,
+        "LensMode",
+        "Simple uses FieldOfView as it is. Physical is a real camera's lens: the field of view comes from FocalLength and SensorSize (vertical field of view = 2·atan(sensor height / 2·focal length)), and a DepthOfFieldEffect in Lighting blurs by FStop and FocusDistance as a lens would.",
+    ),
+    (
+        ClassName::Camera,
+        "FocalLength",
+        "The lens's focal length in millimetres, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).",
+    ),
+    (
+        ClassName::Camera,
+        "SensorSize",
+        "The sensor or film gate the lens covers: FullFrame 36 × 24 mm, Super35 24.89 × 18.66, ApsC 23.6 × 15.7, MicroFourThirds 17.3 × 13, Imax 70.41 × 52.63, or Custom (SensorWidth × SensorHeight).",
+    ),
+    (
+        ClassName::Camera,
+        "SensorWidth",
+        "The sensor's width in millimetres, for SensorSize Custom.",
+    ),
+    (
+        ClassName::Camera,
+        "SensorHeight",
+        "The sensor's height in millimetres, for SensorSize Custom: with FocalLength it sets the field of view.",
+    ),
+    (
+        ClassName::Camera,
+        "FStop",
+        "The aperture as an f-number (2.8 to start with): smaller lets in more light and blurs what's out of focus more. Used by LensMode Physical's depth of field and ExposureMode Manual.",
+    ),
+    (
+        ClassName::Camera,
+        "FocusDistance",
+        "How far away, in units, what's sharp is, for LensMode Physical.",
+    ),
+    (
+        ClassName::Camera,
+        "ExposureMode",
+        "Auto keeps the scene's own exposure. Manual sets it from ShutterSpeed, ISO and FStop as a camera would (f/16, 1/100 s and ISO 100 look like Auto's starting exposure on a sunny day).",
+    ),
+    (
+        ClassName::Camera,
+        "ShutterSpeed",
+        "Seconds the shutter is open, for ExposureMode Manual (1/50 to start with): twice as long is twice as bright.",
+    ),
+    (
+        ClassName::Camera,
+        "ISO",
+        "The sensor's sensitivity, for ExposureMode Manual (100 to start with): twice the ISO is twice as bright.",
+    ),
+    (
+        ClassName::Camera,
+        "ShutterAngle",
+        "How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.",
+    ),
+    (
+        ClassName::Camera,
+        "FollowTarget",
+        "An Instance this Camera follows while the game runs (a Part, a Model, a character): it moves to the target's place plus FollowOffset. nil follows nothing.",
+    ),
+    (
+        ClassName::Camera,
+        "FollowOffset",
+        "Where the Camera sits from its FollowTarget, in units along the world's axes ((0, 6, 16) to start with: above and behind).",
+    ),
+    (
+        ClassName::Camera,
+        "FollowDamping",
+        "Seconds the Camera takes to catch up about two thirds of the way to where its FollowTarget puts it (0.3 to start with); 0 follows rigidly.",
+    ),
+    (
+        ClassName::Camera,
+        "LookAtTarget",
+        "An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.",
+    ),
+    (
+        ClassName::Camera,
+        "Shake",
+        "How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.",
+    ),
+    (
+        ClassName::Camera,
+        "ShakeAmount",
+        "How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.",
+    ),
+    (
+        ClassName::Camera,
+        "ShakeSeed",
+        "Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.",
     ),
     (
         ClassName::Frame,
@@ -8855,6 +9278,15 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::PlanRamp => {
             "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."
         }
+        ClassName::PlanColumn => {
+            "Inside a FloorPlan: a column standing at Point on the plan, from Base (0: the floor) up to Height (0: as high as the plan's walls), Width across, Round or Square, with a wider base and a cap unless Trim is off. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanBeam => {
+            "Inside a FloorPlan: a beam from Start to End on the plan, its top at Top (0: the walls' tops), Depth tall and Width wide, for a porch's header, a span across an open room or ceiling beams. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanSkylight => {
+            "Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
         }
@@ -8884,6 +9316,15 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::DataLayer => {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
+        }
+        ClassName::VariantSet => {
+            "Design options (engineering toolkit M6), inside DataLayerService: its Variants are the choices, and at most one is active (ActiveVariant). Switch with set:Activate(name) or the editor's Layers panel; switching back puts back everything the last one changed."
+        }
+        ClassName::Variant => {
+            "One option of a VariantSet: while it's active, each VariantOverride inside it sets a property, and the data layers it names in ShowLayers and HideLayers are switched on and off."
+        }
+        ClassName::VariantOverride => {
+            "Inside a Variant: while the Variant is active, sets Target's Property to this override's Value attribute (any value an attribute can hold; not an Instance). Its Base attribute keeps what the property was, to put back."
         }
         ClassName::TextChatService => {
             "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
@@ -9194,7 +9635,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope."
         }
         ClassName::SurfacePaint => {
-            "Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it."
+            "Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. In a floor plan wall (PlanWall) it paints the whole wall, every piece round its doors and windows, and stays as the plan makes them again. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it."
         }
         ClassName::PaintLayer => {
             "Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on."
@@ -9258,6 +9699,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::RopeConstraint => {
             "Keeps its attachments at most Length apart; closer, it's slack. With WinchEnabled, a winch reels it toward WinchTarget at WinchSpeed, lifting loads up to WinchForce. `CurrentLength` (read-only) is how far apart they are."
+        }
+        ClassName::Rope => {
+            "A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. Every device simulates its own, so it looks smooth everywhere; what it pulls is the part owner's. In the editor it's drawn hanging still, as it starts when Play begins. Unlike a RopeConstraint, which only stops its parts getting further apart, it has weight and shape."
+        }
+        ClassName::Cloth => {
+            "A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."

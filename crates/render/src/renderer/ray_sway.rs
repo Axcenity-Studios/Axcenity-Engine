@@ -940,7 +940,7 @@ mod tests {
         let sway = plant().sway.unwrap();
         let moves = |speed: f32| bending(&plant(), [0.0, speed, 0.0, 0.0]).unwrap().1;
         assert!(moves(5.0) < moves(20.0) && moves(20.0) < moves(200.0));
-        assert!((moves(1000.0) - sway.reach()).abs() < 1e-4);
+        assert!((moves(1000.0) - sway.wind_reach()).abs() < 1e-4);
         assert_eq!(sway.reach_in(0.0), 0.0);
     }
 
