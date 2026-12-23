@@ -37,7 +37,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What drives a hinge, prismatic or cylindrical constraint (Phase 36).
     PropertyEnum {
         name: "ActuatorType",
-        items: &["None", "Motor", "Servo"],
+        items: &["None", "Motor", "Servo", "Spring"],
     },
     // The axes a mover's vector is in (Phase 37).
     PropertyEnum {

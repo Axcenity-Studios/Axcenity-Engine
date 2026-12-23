@@ -4706,9 +4706,12 @@ fn fracture_damage_mode(item: &str) -> Value {
 
 /// What turns a hinge, or a cylindrical constraint around its axis:
 /// `actuator` is None, Motor (spins at `AngularVelocity` radians a second,
-/// with at most `MotorMaxTorque`) or Servo (turns to `TargetAngle` degrees
-/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`).
-fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
+/// with at most `MotorMaxTorque`), Servo (turns to `TargetAngle` degrees
+/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`)
+/// or Spring (pulls back toward `TargetAngle` with `AngularStiffness`,
+/// slowed by `AngularDamping`). With None, `AngularFriction` is the torque
+/// it takes to turn it at all.
+fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 9] {
     [
         (actuator, actuator_type("None")),
         ("AngularVelocity", Value::Number(0.0)),
@@ -4716,14 +4719,19 @@ fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
         ("TargetAngle", Value::Number(0.0)),
         ("AngularSpeed", Value::Number(2.0)),
         ("ServoMaxTorque", Value::Number(100_000.0)),
+        ("AngularStiffness", Value::Number(200.0)),
+        ("AngularDamping", Value::Number(100.0)),
+        ("AngularFriction", Value::Number(0.0)),
     ]
 }
 
 /// What slides a prismatic or cylindrical constraint along its axis: limits
 /// in units along `Attachment0`'s X axis, and a motor (`Velocity` units a
 /// second, with at most `MotorMaxForce`) or a servo (to `TargetPosition` at
-/// up to `Speed`, with at most `ServoMaxForce`).
-fn slide_actuator() -> [(&'static str, Value); 9] {
+/// up to `Speed`, with at most `ServoMaxForce`), or a spring (pulled back
+/// toward `TargetPosition` with `Stiffness`, slowed by `Damping`). With
+/// None, `Friction` is the force it takes to slide it at all.
+fn slide_actuator() -> [(&'static str, Value); 12] {
     [
         ("LimitsEnabled", Value::Bool(false)),
         ("LowerLimit", Value::Number(-5.0)),
@@ -4734,6 +4742,9 @@ fn slide_actuator() -> [(&'static str, Value); 9] {
         ("TargetPosition", Value::Number(0.0)),
         ("Speed", Value::Number(5.0)),
         ("ServoMaxForce", Value::Number(100_000.0)),
+        ("Stiffness", Value::Number(200.0)),
+        ("Damping", Value::Number(20.0)),
+        ("Friction", Value::Number(0.0)),
     ]
 }
 
@@ -4745,7 +4756,7 @@ fn enum_item(enum_name: &str, item: &str) -> Value {
     })
 }
 
-/// An `ActuatorType` item: None, Motor or Servo.
+/// An `ActuatorType` item: None, Motor, Servo or Spring.
 fn actuator_type(item: &str) -> Value {
     Value::EnumItem(EnumItem {
         enum_name: "ActuatorType".to_owned(),

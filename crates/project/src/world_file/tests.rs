@@ -804,7 +804,7 @@ fn an_enum_item_must_belong_to_the_property_enum() {
     assert_eq!(
         message,
         "World.HingeConstraint.ActuatorType: ActuatorType has no item `Rocket`; \
-         it has None, Motor, Servo"
+         it has None, Motor, Servo, Spring"
     );
     let message = parse_err(
         r#"{ "format_version": 1, "workspace": { "children": [

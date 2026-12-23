@@ -76,7 +76,7 @@ fn check_item_refuses_other_enums_and_unknown_items() {
     let error = check_item("ActuatorType", &rocket).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "ActuatorType has no item `Rocket`; it has None, Motor, Servo"
+        "ActuatorType has no item `Rocket`; it has None, Motor, Servo, Spring"
     );
     // An enum the registry doesn't know is taken as it is.
     let other = EnumItem {
@@ -138,7 +138,10 @@ fn property_info_describes_each_default_once() {
     assert!(!property(ClassName::Attachment, "Position").unwrap().motion);
 
     let hinge = property(ClassName::HingeConstraint, "ActuatorType").unwrap();
-    assert_eq!(hinge.enum_items, Some(&["None", "Motor", "Servo"][..]));
+    assert_eq!(
+        hinge.enum_items,
+        Some(&["None", "Motor", "Servo", "Spring"][..])
+    );
 
     let equipped = property(ClassName::Inventory, "Equipped").unwrap();
     assert!(equipped.read_only.unwrap().contains("inventory:Equip"));
