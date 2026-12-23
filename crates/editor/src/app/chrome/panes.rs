@@ -1573,6 +1573,7 @@ impl EditorApp {
                                 .as_ref()
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
+                            pull: self.pull_tool.is_some(),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
@@ -1593,6 +1594,7 @@ impl EditorApp {
                                     },
                                     holds: true,
                                     through: shot.camera,
+                                    shake_at: sequence.and_then(|p| p.shown_at()),
                                 }),
                                 None => self.play.as_ref().map(|session| {
                                     let (position, orientation) = self.viewport.camera_view();
@@ -1603,6 +1605,7 @@ impl EditorApp {
                                         }),
                                         holds: session.holds_camera(),
                                         through: session.looks_through(),
+                                        shake_at: Some(session.clock()),
                                     }
                                 }),
                             },

@@ -390,6 +390,12 @@ The choices of `Enum.CameraExposureMode`.
 
 Items: `Auto`, `Manual`
 
+## Enum.CameraShake
+
+The choices of `Enum.CameraShake`.
+
+Items: `None`, `Handheld`, `Dolly`, `Drone`
+
 ## Enum.ExtrudeEdges
 
 The choices of `Enum.ExtrudeEdges`.

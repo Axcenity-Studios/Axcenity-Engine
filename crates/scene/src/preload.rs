@@ -96,6 +96,11 @@ pub fn asset_files(world: &World) -> Vec<AssetFile> {
                     add(AssetFile::Material(path));
                 }
             }
+            ClassName::Rope => {
+                if let Some(mesh) = text("LinkMesh").filter(|mesh| !mesh.is_empty()) {
+                    add(AssetFile::Model(mesh));
+                }
+            }
             ClassName::Part
             | ClassName::NegateOperation
             | ClassName::Seat

@@ -314,6 +314,10 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "CameraExposureMode",
         items: &["Auto", "Manual"],
     },
+    PropertyEnum {
+        name: "CameraShake",
+        items: &crate::camera_rig::ShakeProfile::NAMES,
+    },
 ];
 
 /// `PositionAlignmentMode`'s and `OrientationAlignmentMode`'s items.
