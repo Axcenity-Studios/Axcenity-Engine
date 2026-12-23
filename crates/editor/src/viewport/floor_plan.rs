@@ -27,6 +27,9 @@ use axcenity_procedural::floor_plan::{
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
 
+#[cfg(test)]
+use super::typed_line::length_of as typed_length_of;
+use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
 mod arrows;
@@ -528,18 +531,22 @@ impl PlanInput {
         self.chain = Some((plan, at));
     }
 
-    /// Puts the hover `length` from `from` towards where the mouse is (or
-    /// along X), for a typed length: whether it did.
-    fn place_typed(&mut self, from: Option<Vec2>, length: Option<f32>) -> bool {
-        let (Some(from), Some(length)) = (from, length) else {
+    /// Puts the hover a typed `line`'s length from `from`: towards where
+    /// the mouse is, or at its angle to the line before (`reference`),
+    /// turned towards the mouse's side. Whether it did.
+    fn place_typed(
+        &mut self,
+        from: Option<Vec2>,
+        line: Option<TypedLine>,
+        reference: Vec2,
+    ) -> bool {
+        let (Some(from), Some(line)) = (from, line) else {
             return false;
         };
-        let way = self
-            .hover
-            .and_then(|hover| (hover.at - from).try_normalize())
-            .unwrap_or(Vec2::X);
+        let toward = self.hover.map(|hover| hover.at - from);
+        let way = line.direction(reference, toward);
         self.hover = Some(Snapped {
-            at: from + way * length,
+            at: from + way * line.length,
             kind: SnapKind::Free,
         });
         true
@@ -809,26 +816,10 @@ impl PlanInput {
         });
         // While a run is drawn, typing is a length; Enter places the next
         // corner that far towards the mouse, Escape forgets it.
+        // Only what a length takes: the camera keys stay the camera's.
         let mut typed_length = None;
         if self.takes_keys() {
-            let typed = &mut self.typed;
-            ui.input_mut(|input| {
-                input.events.retain(|event| match event {
-                    egui::Event::Text(text) => {
-                        typed.extend(text.chars().filter(|c| !c.is_control()));
-                        false
-                    }
-                    egui::Event::Key {
-                        key: egui::Key::Backspace,
-                        pressed: true,
-                        ..
-                    } => {
-                        typed.pop();
-                        false
-                    }
-                    _ => true,
-                })
-            });
+            typed_line::take_typing(ui, &mut self.typed);
             if !self.typed.is_empty() {
                 if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
                 {
@@ -837,7 +828,7 @@ impl PlanInput {
                 }
                 if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
                 {
-                    typed_length = typed_length_of(&self.typed);
+                    typed_length = TypedLine::of(&self.typed);
                     self.typed.clear();
                     if typed_length.is_none() {
                         return (None, true);
@@ -887,7 +878,9 @@ impl PlanInput {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover =
                     over.and_then(|p| self.snap(screen, &plan, p, from, &[], modifiers.shift));
-                let clicked = clicked || self.place_typed(from, typed_length);
+                let reference =
+                    from.map_or(Vec2::X, |from| line_before(&plan, PlanTool::Wall, from));
+                let clicked = clicked || self.place_typed(from, typed_length, reference);
                 if response.double_clicked() {
                     self.stop();
                     return (None, true);
@@ -1106,7 +1099,9 @@ impl PlanInput {
                         })
                         .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
                 });
-                let clicked = clicked || self.place_typed(from, typed_length);
+                let reference =
+                    from.map_or(Vec2::X, |from| line_before(&plan, PlanTool::Railing, from));
+                let clicked = clicked || self.place_typed(from, typed_length, reference);
                 if response.double_clicked() {
                     self.stop();
                     return (None, true);
@@ -1304,8 +1299,11 @@ impl PlanInput {
                     return (None, true);
                 };
                 let along = (ground - wall.start).dot(wall.direction());
-                let half = item.width.min(wall.length()) / 2.0;
-                let offset = round_to(along, self.grid / 2.0).clamp(half, wall.length() - half);
+                // Within the room its wall has for it, so it follows the
+                // mouse back at once from past a corner.
+                let (first, last) = plan.opening_room(item).unwrap_or((0.0, wall.length()));
+                let half = item.width.min(last - first) / 2.0;
+                let offset = round_to(along, self.grid / 2.0).clamp(first + half, last - half);
                 (Some(PlanAction::MoveOpening { opening, offset }), true)
             }
             Drag::Edge { opening, edge } => {
@@ -1476,18 +1474,27 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .chain(skylights)
 }
 
-/// A typed length in units: math with lengths in any unit (`3.5m`,
-/// `12ft 6in`, `2*4`), a bare number in the unit lengths are shown in
-/// (Settings > Units). `None` unless it works out to more than 0.
-pub fn typed_length_of(text: &str) -> Option<f32> {
-    let has_unit = text
-        .chars()
-        .any(|c| c.is_alphabetic() || matches!(c, '\'' | '"' | '′' | '″'));
-    let mut value = axcenity_core::formula::evaluate(text)?;
-    if !has_unit {
-        value *= axcenity_editor_kit::lengths::shown().in_units();
-    }
-    (value > 0.0 && value < 100_000.0).then_some(value as f32)
+/// The way back along the wall (or railing, for that tool) last drawn
+/// to `corner`, for the angle a new one makes there; the plan's X axis
+/// where none ends there.
+fn line_before(plan: &Plan, tool: PlanTool, corner: Vec2) -> Vec2 {
+    let ends: Vec<(Vec2, Vec2)> = match tool {
+        PlanTool::Railing => plan.railings.iter().map(|r| (r.start, r.end)).collect(),
+        _ => plan.walls.iter().map(|w| (w.start, w.end)).collect(),
+    };
+    ends.iter()
+        .rev()
+        .find_map(|&(start, end)| {
+            let back = if end.distance(corner) < 1e-3 {
+                start - end
+            } else if start.distance(corner) < 1e-3 {
+                end - start
+            } else {
+                return None;
+            };
+            back.try_normalize()
+        })
+        .unwrap_or(Vec2::X)
 }
 
 /// Where the wall ends `ends` are.
@@ -1554,8 +1561,12 @@ fn risen(plan: &Plan, id: InstanceId, ray: axcenity_scene::Ray, step: f32) -> Op
 
 /// `opening` with its `edge` moved to where `ray` meets its wall's
 /// upright middle plane, rounded to `step` (0 for none), the other edges
-/// staying put; kept inside the wall and no smaller than
-/// [`SMALLEST_OPENING`].
+/// staying put; kept where its wall has room for it (clear of the walls
+/// at its corners, as [`Plan::opening_room`] says) and no smaller than
+/// [`SMALLEST_OPENING`]. Kept to that room, the hole is just where the
+/// handle put it, so the other edge stays put from one frame of the drag
+/// to the next: kept only inside the wall, the plan moved the hole back
+/// off the corner, its far edge with it, and it crept along the wall.
 fn resized(
     plan: &Plan,
     opening: InstanceId,
@@ -1588,9 +1599,10 @@ fn resized(
         round((hit - origin).dot(up)),
     );
     let (mut from, mut to, mut sill, mut top) = (hole.from, hole.to, hole.sill, hole.top);
+    let (first, last) = plan.opening_room(item)?;
     match edge {
-        Edge::Start => from = x.clamp(0.0, to - SMALLEST_OPENING),
-        Edge::End => to = x.clamp(from + SMALLEST_OPENING, wall.length()),
+        Edge::Start => from = x.clamp(first, (to - SMALLEST_OPENING).max(first)),
+        Edge::End => to = x.clamp((from + SMALLEST_OPENING).min(last), last),
         Edge::Top => top = y.clamp(sill + SMALLEST_OPENING, wall.height),
         Edge::Sill => sill = y.clamp(0.0, top - SMALLEST_OPENING),
     }
@@ -2063,12 +2075,10 @@ pub fn paint(
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
-            // What's being typed, or how long it is.
-            let text = if input.typed.is_empty() {
-                length_text(from.distance(hover.at))
-            } else {
-                format!("{}▏ ⏎", input.typed)
-            };
+            // What's being typed, or how long it is and its angle to the
+            // line before.
+            let reference = line_before(&plan, input.tool, from);
+            let text = typed_line::label(&input.typed, (from, hover.at), reference);
             label(painter, segment[0].lerp(segment[1], 0.5), text);
         }
         if let (Some(from), PlanTool::Room) = (input.room_from, input.tool) {
@@ -2686,6 +2696,112 @@ mod tests {
             !matches!(made, Some(PlanAction::SetStairRise { .. })),
             "{made:?}"
         );
+    }
+
+    /// Dragging an end of a window out past a corner (on walls facing
+    /// every way) stops at the corner's clearance, and the window's other
+    /// end stays put however many frames the drag lasts. Before, it was
+    /// kept only inside the wall: the plan moved the hole back off the
+    /// corner each frame, its far end with it, so the window crept along.
+    #[test]
+    fn a_window_end_dragged_past_a_corner_stops_there_and_its_other_end_stays() {
+        let (_, mut world, plan) = setup();
+        let corners = [
+            Vec2::ZERO,
+            Vec2::new(12.0, 0.0),
+            Vec2::new(12.0, 12.0),
+            Vec2::new(0.0, 12.0),
+        ];
+        let walls: Vec<InstanceId> = (0..4)
+            .map(|i| add_wall(&mut world, plan, corners[i], corners[(i + 1) % 4]))
+            .collect();
+        for (k, &wall) in walls.iter().enumerate() {
+            let window = world.create(ClassName::PlanOpening).unwrap();
+            world
+                .set_property(window, "Wall", Value::Instance(Some(wall)))
+                .unwrap();
+            for (name, value) in [
+                ("Offset", 6.0),
+                ("Width", 3.0),
+                ("Height", 3.0),
+                ("Sill", 3.0),
+            ] {
+                world
+                    .set_property(window, name, Value::Number(value))
+                    .unwrap();
+            }
+            world.set_parent(window, Some(plan)).unwrap();
+            for edge in [Edge::Start, Edge::End] {
+                let start = Plan::of(&world, plan).unwrap();
+                let hole = start.hole(start.openings.iter().find(|o| o.id == window).unwrap());
+                let hole = hole.unwrap();
+                let (a, b) = (corners[k], corners[(k + 1) % 4]);
+                let d = (b - a).normalize();
+                // 4 past the wall's end, seen square on from outside.
+                let past = match edge {
+                    Edge::Start => a - d * 4.0,
+                    _ => b + d * 4.0,
+                };
+                let at = start.to_world(past, 4.5);
+                let normal = Vec3::new(d.y, 0.0, -d.x);
+                let ray = axcenity_scene::Ray {
+                    origin: at + normal * 20.0,
+                    direction: -normal,
+                };
+                let mut last = None;
+                for _ in 0..5 {
+                    let now = Plan::of(&world, plan).unwrap();
+                    let made = resized(&now, window, edge, ray, 0.0).unwrap();
+                    let PlanAction::ResizeOpening {
+                        offset,
+                        width,
+                        sill,
+                        height,
+                        ..
+                    } = made
+                    else {
+                        unreachable!()
+                    };
+                    for (name, value) in [
+                        ("Offset", offset),
+                        ("Width", width),
+                        ("Sill", sill),
+                        ("Height", height),
+                    ] {
+                        world
+                            .set_property(window, name, Value::Number(value as f64))
+                            .unwrap();
+                    }
+                    assert!(
+                        last.is_none_or(|last| last == (offset, width)),
+                        "{edge:?} on wall {k}: crept"
+                    );
+                    last = Some((offset, width));
+                }
+                let end = Plan::of(&world, plan).unwrap();
+                let opening = end.openings.iter().find(|o| o.id == window).unwrap();
+                let now = end.hole(opening).unwrap();
+                let (first, end_room) = end.opening_room(opening).unwrap();
+                match edge {
+                    Edge::Start => {
+                        assert!(
+                            (now.to - hole.to).abs() < 1e-4,
+                            "wall {k}: {hole:?} -> {now:?}"
+                        );
+                        assert!((now.from - first).abs() < 1e-4, "wall {k}: {now:?}");
+                    }
+                    _ => {
+                        assert!(
+                            (now.from - hole.from).abs() < 1e-4,
+                            "wall {k}: {hole:?} -> {now:?}"
+                        );
+                        assert!((now.to - end_room).abs() < 1e-4, "wall {k}: {now:?}");
+                    }
+                }
+                // Its stored width is what shows: no more than the room.
+                assert!((opening.width - (now.to - now.from)).abs() < 1e-4);
+            }
+        }
     }
 
     #[test]

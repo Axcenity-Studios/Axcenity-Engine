@@ -808,23 +808,9 @@ impl Plan {
     /// its wall isn't in the plan.
     pub fn hole(&self, opening: &Opening) -> Option<Hole> {
         let wall = &self.walls[self.wall_index(opening.wall?)?];
-        let length = wall.length();
-        if length < SHORTEST {
-            return None;
-        }
-        // Clear of the walls meeting it at its ends, unless that leaves
-        // no room at all.
-        let (mut a, mut b) = (
-            self.corner_clear(wall, wall.start),
-            self.corner_clear(wall, wall.end),
-        );
-        if length - a - b < SHORTEST {
-            (a, b) = (0.0, 0.0);
-        }
-        let width = opening.width.min(length - a - b);
-        let middle = opening
-            .offset
-            .clamp(a + width / 2.0, length - b - width / 2.0);
+        let (a, b) = self.opening_room(opening)?;
+        let width = opening.width.min(b - a);
+        let middle = opening.offset.clamp(a + width / 2.0, b - width / 2.0);
         let (from, to) = (middle - width / 2.0, middle + width / 2.0);
         // Under the wall's top all the way across, where it slopes.
         let lowest = wall.top_at(from).min(wall.top_at(to));
@@ -841,6 +827,27 @@ impl Plan {
             sill,
             top,
             trim,
+        })
+    }
+
+    /// Where along its wall `opening`'s hole may be, from its start: clear
+    /// of the walls meeting it at its ends (with room for a door's
+    /// casing), unless that leaves no room at all. `None` on a wall too
+    /// short for any.
+    pub fn opening_room(&self, opening: &Opening) -> Option<(f32, f32)> {
+        let wall = &self.walls[self.wall_index(opening.wall?)?];
+        let length = wall.length();
+        if length < SHORTEST {
+            return None;
+        }
+        let (a, b) = (
+            self.corner_clear(wall, wall.start),
+            self.corner_clear(wall, wall.end),
+        );
+        Some(if length - a - b < SHORTEST {
+            (0.0, length)
+        } else {
+            (a, length - b)
         })
     }
 
