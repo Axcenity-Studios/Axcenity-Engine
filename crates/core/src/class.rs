@@ -1545,6 +1545,20 @@ impl ClassName {
                 // it was before the time of day could be set.
                 ("ClockTime", Value::Number(DEFAULT_CLOCK_TIME)),
                 ("GeographicLatitude", Value::Number(DEFAULT_LATITUDE)),
+                // How the sun is placed (`Enum.SunMode`): Simple, an
+                // equinox day from the two above, as worlds saved before
+                // had; or Geographic, the real sun for the Date, the place
+                // (latitude, GeographicLongitude) and the clock's TimeZone,
+                // with the world's north NorthOffset degrees from -Z.
+                ("SunMode", enum_item("SunMode", "Simple")),
+                // Degrees east of Greenwich (west is negative).
+                ("GeographicLongitude", Value::Number(0.0)),
+                // The day, as "YYYY-MM-DD".
+                ("Date", Value::String(crate::sun::DEFAULT_DATE.to_owned())),
+                // Hours ClockTime is ahead of UTC (New York in winter: -5).
+                ("TimeZone", Value::Number(0.0)),
+                // Degrees north is turned from -Z, clockwise seen from above.
+                ("NorthOffset", Value::Number(0.0)),
             ],
             ClassName::PointLight => [
                 vec![

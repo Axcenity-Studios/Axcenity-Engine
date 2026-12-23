@@ -5060,6 +5060,7 @@
   "The cube in the viewport's corner that turns the camera to a face, edge or corner.": "뷰포트 모서리에서 카메라를 면, 모서리, 꼭짓점으로 돌리는 큐브.",
   "The cube in the viewport's corner that turns the camera to a face.": "뷰포트 모서리에 있는, 카메라를 한 면으로 돌리는 큐브.",
   "The cube in the viewport's corner: click a face, edge or corner to look from there.": "뷰포트 모서리의 큐브: 면, 모서리, 꼭짓점을 클릭하면 그곳에서 봅니다.",
+  "The day the sun is worked out for when Sun Mode is Geographic. Drag through the year, or type a date such as 2026-06-21.": "Sun Mode가 Geographic일 때 태양 위치를 계산하는 날짜. 드래그해 한 해를 이동하거나 2026-06-21처럼 날짜를 입력하세요.",
   "The decal brush follows Terrain: make one first.": "데칼 브러시는 Terrain을 따릅니다: 먼저 하나 만드세요.",
   "The default state: the animator starts here.": "기본 상태: Animator는 여기서 시작합니다.",
   "The dial under the view cube that shows and sets the world's wind.": "뷰 큐브 아래에 있는, 월드의 바람을 보여 주고 조절하는 다이얼.",
