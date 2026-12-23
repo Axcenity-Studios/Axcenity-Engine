@@ -249,6 +249,8 @@
     * [PlanRoof](api/classes/PlanRoof.md)
     * [PlanRailing](api/classes/PlanRailing.md)
     * [PlanRamp](api/classes/PlanRamp.md)
+    * [PlanColumn](api/classes/PlanColumn.md)
+    * [PlanBeam](api/classes/PlanBeam.md)
     * [Sketch](api/classes/Sketch.md)
     * [SketchProfile](api/classes/SketchProfile.md)
     * [SketchPoint](api/classes/SketchPoint.md)

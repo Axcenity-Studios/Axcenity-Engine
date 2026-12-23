@@ -39,6 +39,7 @@ mod roof_creases;
 mod roof_edges;
 mod roofs;
 mod stairs;
+mod structure;
 mod styles;
 mod sweeps;
 mod trims;
@@ -50,6 +51,7 @@ pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slo
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
+pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
 pub use styles::{STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 
@@ -380,6 +382,8 @@ pub struct Plan {
     pub roofs: Vec<Roof>,
     pub railings: Vec<Railing>,
     pub ramps: Vec<Ramp>,
+    pub columns: Vec<Column>,
+    pub beams: Vec<Beam>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -506,6 +510,8 @@ impl Plan {
         let mut roofs = Vec::new();
         let mut railings = Vec::new();
         let mut ramps = Vec::new();
+        let mut columns = Vec::new();
+        let mut beams = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -623,6 +629,29 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.62, 0.62, 0.6)),
                 }),
+                ClassName::PlanColumn => columns.push(Column {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
+                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+                    width: number(item, "Width", 1.0).clamp(0.1, 50.0),
+                    shape: ColumnShape::of(item.property("Shape")),
+                    trim: flag(item, "Trim", true),
+                    material: material(item, "Material", Material::SmoothPlastic),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.93, 0.92, 0.89)),
+                }),
+                ClassName::PlanBeam => beams.push(Beam {
+                    id: child,
+                    start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
+                    end: vector2(item, "End").unwrap_or(Vec2::new(10.0, 0.0)),
+                    top: number(item, "Top", 0.0).clamp(0.0, 1000.0),
+                    depth: number(item, "Depth", 1.0).clamp(0.05, 50.0),
+                    width: number(item, "Width", 0.6).clamp(0.05, 50.0),
+                    material: material(item, "Material", Material::Wood),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.5, 0.36, 0.24)),
+                }),
                 ClassName::PlanRailing => railings.push(Railing {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -693,6 +722,8 @@ impl Plan {
             roofs,
             railings,
             ramps,
+            columns,
+            beams,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             ground: 0.0,

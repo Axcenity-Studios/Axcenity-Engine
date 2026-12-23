@@ -272,6 +272,45 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanColumn,
+        sections: &[
+            (
+                tr_key("Column"),
+                &[
+                    ("Shape", tr_key("Shape")),
+                    ("Width", tr_key("Width")),
+                    ("Height", tr_key("Height (0: the walls')")),
+                    ("Trim", tr_key("Base and cap")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Base", tr_key("Foot stands at")),
+            ("Point", tr_key("Stands at")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::PlanBeam,
+        sections: &[
+            (
+                tr_key("Beam"),
+                &[
+                    ("Top", tr_key("Top at (0: the walls')")),
+                    ("Depth", tr_key("Depth")),
+                    ("Width", tr_key("Width")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Start", tr_key("Start point")),
+            ("End", tr_key("End point")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
         class: ClassName::PlanRoof,
         sections: &[
             (

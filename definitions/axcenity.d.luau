@@ -8658,6 +8658,50 @@ declare extern type PlanRamp extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a column standing at Point on the plan, from Base (0: the floor) up to Height (0: as high as the plan's walls), Width across, Round or Square, with a wider base and a cap unless Trim is off. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanColumn extends Instance with
+	--- The middle of its foot, on the plan (X across, Y deep, in units).
+	Point: Vector2
+	--- How high on the plan its foot stands: 0 (the default) is the floor.
+	Base: number
+	--- How tall it is. 0 (the default) stands it as high as the plan's walls.
+	Height: number
+	--- How wide its shaft is across, in units (1 by default); its base and cap are a third wider.
+	Width: number
+	--- Its shaft across: Round (the default, turned, narrowing a little towards its top) or Square.
+	Shape: any
+	--- If true (the default), it has a wider base at its foot and a cap at its top, when it's tall enough for them.
+	Trim: boolean
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a beam from Start to End on the plan, its top at Top (0: the walls' tops), Depth tall and Width wide, for a porch's header, a span across an open room or ceiling beams. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBeam extends Instance with
+	--- One end, on the plan (X across, Y deep, in units).
+	Start: Vector2
+	--- Its other end, on the plan.
+	End: Vector2
+	--- How high its top is on the plan. 0 (the default) is the walls' tops.
+	Top: number
+	--- How tall it is, top to bottom, in units (1 by default).
+	Depth: number
+	--- How wide it is across, in units (0.6 by default).
+	Width: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
 --- A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files.
 declare extern type Sketch extends Instance with
 	--- Where its plane's origin is, in world units.
@@ -9106,6 +9150,8 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanRoof") -> PlanRoof)
 		& ((className: "PlanRailing") -> PlanRailing)
 		& ((className: "PlanRamp") -> PlanRamp)
+		& ((className: "PlanColumn") -> PlanColumn)
+		& ((className: "PlanBeam") -> PlanBeam)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

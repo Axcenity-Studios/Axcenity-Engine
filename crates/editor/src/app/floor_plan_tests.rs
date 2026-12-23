@@ -829,3 +829,44 @@ fn a_style_dresses_every_level_roof_window_and_room_in_one_undo_step() {
     assert_eq!(item(&app, upper_window, "WindowType"), "Fixed");
     assert_ne!(item(&app, roof, "Shape"), "Hip");
 }
+
+#[test]
+fn columns_and_beams_are_added_and_moved_on_the_plan_one_step_each() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    app.plan_action(PlanAction::AddColumn {
+        plan,
+        at: Vec2::new(2.0, 3.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Column"));
+    let column = children_of(&app, plan, ClassName::PlanColumn)[0];
+    assert_eq!(app.selected, Some(column));
+    // Its parts are made: a round column, one turned piece.
+    assert_eq!(app.world.get(column).unwrap().children().len(), 1);
+    app.plan_action(PlanAction::AddBeam {
+        plan,
+        start: Vec2::new(2.0, 3.0),
+        end: Vec2::new(12.0, 3.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Beam"));
+    let beam = children_of(&app, plan, ClassName::PlanBeam)[0];
+    assert_eq!(app.world.get(beam).unwrap().children().len(), 1);
+    // Dragging the column's point and the beam's end with it.
+    app.plan_action(PlanAction::SetStairPoints(vec![
+        ((column, true), Vec2::new(3.0, 3.0)),
+        ((beam, true), Vec2::new(3.0, 3.0)),
+    ]));
+    app.history.seal();
+    let point = |id: InstanceId, name: &str| app.world.get(id).unwrap().property(name).cloned();
+    assert_eq!(
+        point(column, "Point"),
+        Some(Value::Vector2(axcenity_core::Vector2::new(3.0, 3.0)))
+    );
+    assert_eq!(
+        point(beam, "Start"),
+        Some(Value::Vector2(axcenity_core::Vector2::new(3.0, 3.0)))
+    );
+    assert_eq!(point(column, "Start"), None);
+}

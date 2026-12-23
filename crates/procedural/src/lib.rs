@@ -45,6 +45,8 @@ mod floor_plan_roof_tests;
 #[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
+mod floor_plan_structure_tests;
+#[cfg(test)]
 mod floor_plan_style_tests;
 #[cfg(test)]
 mod floor_plan_tests;
@@ -336,6 +338,8 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanRoof
             | ClassName::PlanRailing
             | ClassName::PlanRamp
+            | ClassName::PlanColumn
+            | ClassName::PlanBeam
     )
 }
 
@@ -400,9 +404,8 @@ fn plan_entry(
         .clone()
 }
 
-/// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing
-/// or PlanRamp
-/// makes from its plan.
+/// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing,
+/// PlanRamp, PlanColumn or PlanBeam makes from its plan.
 fn make_plan_item(
     world: &mut World,
     assets: &Assets,
@@ -445,6 +448,12 @@ fn make_plan_item(
             }
             ClassName::PlanRamp => {
                 floor_plan::ramp_blocks(plan.ramps.iter().find(|r| r.id == item)?)
+            }
+            ClassName::PlanColumn => {
+                floor_plan::column_blocks(&plan, plan.columns.iter().find(|c| c.id == item)?)
+            }
+            ClassName::PlanBeam => {
+                floor_plan::beam_blocks(&plan, plan.beams.iter().find(|b| b.id == item)?)
             }
             _ => return None,
         };
