@@ -481,3 +481,39 @@ fn baking_saves_the_models_trim_sheet_trims_are_drawn_with() {
     }
     let _ = std::fs::remove_dir_all(&parent);
 }
+
+#[test]
+fn a_material_dropped_on_a_floor_or_wall_goes_to_the_plan_and_stays_after_remaking() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    app.history.seal();
+    square(&mut app, plan);
+    let room = children_of(&app, plan, ClassName::PlanRoom)[0];
+    let wall = children_of(&app, plan, ClassName::PlanWall)[0];
+    let floor = app.world.get(room).unwrap().children()[0];
+    let piece = app.world.get(wall).unwrap().children()[0];
+    let oak = "assets/materials/Oak.material.json";
+    let brick = "assets/materials/Brick.material.json";
+    app.use_material(oak, "Oak", vec![floor]);
+    assert_eq!(app.history.undo_label(), Some("Material Oak"));
+    app.use_material(brick, "Brick", vec![piece]);
+    let text = |app: &EditorApp, id: InstanceId, name: &str| {
+        app.world
+            .get(id)
+            .unwrap()
+            .property(name)
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(text(&app, room, "FloorMaterialVariant"), oak);
+    assert_eq!(text(&app, plan, "WallMaterialVariant"), brick);
+    // The parts the plan makes again draw them.
+    app.generate_frame();
+    let floor = app.world.get(room).unwrap().children()[0];
+    assert_eq!(text(&app, floor, "MaterialVariant"), oak);
+    let piece = app.world.get(wall).unwrap().children()[0];
+    assert_eq!(text(&app, piece, "MaterialVariant"), brick);
+    app.undo();
+    assert_eq!(text(&app, plan, "WallMaterialVariant"), "");
+}

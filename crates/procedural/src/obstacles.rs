@@ -90,6 +90,13 @@ impl Obstacle {
     /// [`CLEARANCE`] units above it at world `at` (X, Z) passes through the
     /// box grown by `margin` units across (not up or down).
     pub fn blocks(&self, at: Vec2, ground: f32, margin: f32) -> bool {
+        self.covers(at, (ground - BELOW, ground + CLEARANCE), margin)
+    }
+
+    /// Whether the upright column at world `at` (X, Z) from world Y `low`
+    /// to `high` passes through the box grown by `margin` units across
+    /// (not up or down).
+    pub fn covers(&self, at: Vec2, (low_y, high_y): (f32, f32), margin: f32) -> bool {
         if at.x < self.min.x - margin
             || at.y < self.min.y - margin
             || at.x > self.max.x + margin
@@ -100,8 +107,8 @@ impl Obstacle {
         // The column in the box's own space, against the box grown
         // sideways by the margin (a slab test).
         let inverse = self.rotation.inverse();
-        let from = inverse * (Vec3::new(at.x, ground - BELOW, at.y) - self.center);
-        let along = inverse * Vec3::new(0.0, CLEARANCE + BELOW, 0.0);
+        let from = inverse * (Vec3::new(at.x, low_y, at.y) - self.center);
+        let along = inverse * Vec3::new(0.0, high_y - low_y, 0.0);
         let half = self.half + Vec3::new(margin, 0.0, margin);
         let (mut low, mut high) = (0.0_f32, 1.0_f32);
         for axis in 0..3 {

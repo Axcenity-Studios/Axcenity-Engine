@@ -15,6 +15,10 @@ use axcenity_procedural::floor_plan::{
 };
 use axcenity_render::glam::Vec2;
 
+/// Units a new floor plan's floors stand above the ground it's put on: a
+/// floor level with the ground would flicker with it.
+pub(crate) const GROUND_LIFT: f32 = 0.25;
+
 impl EditorApp {
     /// The FloorPlan the selection edits, outside Play.
     pub(super) fn floor_plan_editing(&self) -> Option<InstanceId> {
@@ -24,13 +28,15 @@ impl EditorApp {
         crate::viewport::floor_plan::editing(&self.world, self.selected)
     }
 
-    /// Insert > Floor Plan: an empty plan on what the view looks at,
-    /// selected, with the Wall tool picked so the first click starts a wall.
+    /// Insert > Floor Plan: an empty plan on what the view looks at, its
+    /// floors lifted a step off the ground ([`GROUND_LIFT`]) so the ground
+    /// doesn't flicker through them, selected, with the Wall tool picked so
+    /// the first click starts a wall.
     pub(super) fn insert_floor_plan(&mut self) {
         let spot = self.viewport.spawn_spot(&self.world);
         let at = Vector3::new(
             tidy(self.snap.units(spot.point.x)),
-            tidy(spot.point.y),
+            tidy(spot.point.y + GROUND_LIFT),
             tidy(self.snap.units(spot.point.z)),
         );
         self.insert_named(
@@ -90,6 +96,28 @@ impl EditorApp {
                         "Offset",
                         Value::Number(f64::from(tidy(offset))),
                     )],
+                );
+                self.generate_frame();
+            }
+            PlanAction::ResizeOpening {
+                opening,
+                offset,
+                width,
+                sill,
+                height,
+            } => {
+                let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
+                let number = |value: f32| Value::Number(f64::from(tidy(value)));
+                self.change(
+                    opening,
+                    Field::Property("Width"),
+                    format!("Resize {name}"),
+                    vec![
+                        Edit::Property("Offset", number(offset)),
+                        Edit::Property("Width", number(width)),
+                        Edit::Property("Sill", number(sill)),
+                        Edit::Property("Height", number(height)),
+                    ],
                 );
                 self.generate_frame();
             }

@@ -433,6 +433,8 @@ impl Leaf {
             material: Material::Metal,
             color: Color3::new(0.25, 0.25, 0.27),
             transparency: 0.0,
+            place: None,
+            variant: None,
         };
         let glazed = self.glazed
             && w > STILE * 2.0 + SMALLEST_PANE

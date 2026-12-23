@@ -174,6 +174,14 @@ ReverbZone.TextureRotation: number
 
 Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 
+#### TextureOffset
+
+```luau
+ReverbZone.TextureOffset: Vector2
+```
+
+Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+
 #### CollisionGroup
 
 ```luau

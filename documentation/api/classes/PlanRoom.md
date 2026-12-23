@@ -38,6 +38,14 @@ PlanRoom.FloorMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "W
 
 What its floor is made of.
 
+#### FloorMaterialVariant
+
+```luau
+PlanRoom.FloorMaterialVariant: string
+```
+
+A material file its floor is drawn with instead of FloorMaterial, tinted by FloorColor. Empty for none. Dropping a material on the floor in the editor sets it.
+
 #### FloorColor
 
 ```luau

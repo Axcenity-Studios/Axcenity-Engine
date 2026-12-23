@@ -469,6 +469,23 @@ pub(crate) fn part_source(
             turn_placement(&mut look.material, degrees as f32);
         }
     }
+    // And its TextureOffset (a Part's) slides them, in units, as the scene
+    // draws it.
+    if let Some(offset) = instance
+        .property("TextureOffset")
+        .and_then(Value::as_vector2)
+    {
+        let tile = number("TileSize").unwrap_or(8.0) as f32;
+        let scale = if tile.is_finite() && tile > 0.0 {
+            tile
+        } else {
+            1.0
+        };
+        for look in &mut looks {
+            look.material.uv_offset[0] += offset.x / scale;
+            look.material.uv_offset[1] += offset.y / scale;
+        }
+    }
     if instance
         .children()
         .iter()

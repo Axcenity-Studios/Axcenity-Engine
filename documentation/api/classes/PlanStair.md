@@ -78,6 +78,14 @@ PlanStair.Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodP
 
 What its steps are made of.
 
+#### MaterialVariant
+
+```luau
+PlanStair.MaterialVariant: string
+```
+
+A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+
 #### Color
 
 ```luau
