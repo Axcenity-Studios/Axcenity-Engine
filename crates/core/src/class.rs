@@ -563,6 +563,10 @@ pub enum ClassName {
     /// their shape: flat, shed, gable or hip, standing on the walls'
     /// tops. Made again whenever the plan changes and never saved.
     PlanRoof,
+    /// Inside a FloorPlan: a railing from `Start` to `End` on the plan (a
+    /// balcony's, a porch's, round a stairwell): posts, balusters and a
+    /// handrail. Made again whenever the plan changes and never saved.
+    PlanRailing,
 }
 
 impl ClassName {
@@ -738,6 +742,7 @@ impl ClassName {
         ClassName::PlanRoom,
         ClassName::PlanStair,
         ClassName::PlanRoof,
+        ClassName::PlanRailing,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -899,6 +904,7 @@ impl ClassName {
             ClassName::PlanRoom => "PlanRoom",
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
+            ClassName::PlanRailing => "PlanRailing",
         }
     }
 
@@ -3517,6 +3523,21 @@ impl ClassName {
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
             ],
+            ClassName::PlanRailing => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(10.0, 0.0))),
+                // How high on the plan it stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
+                // Its handrail's height above what it stands on.
+                ("Height", Value::Number(3.0)),
+                // The most units between balusters.
+                ("Spacing", Value::Number(0.5)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
+            ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
                 // Degrees its slopes rise.
@@ -4263,6 +4284,7 @@ impl ClassName {
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
+            | ClassName::PlanRailing
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

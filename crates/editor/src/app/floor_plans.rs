@@ -86,6 +86,17 @@ impl EditorApp {
                 offset,
             } => self.add_plan_opening(plan, wall, kind, offset),
             PlanAction::AddStair { plan, start, end } => self.add_plan_stair(plan, start, end),
+            PlanAction::AddRailing { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Railing");
+                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                let railing = self.new_plan_item(
+                    ClassName::PlanRailing,
+                    &name,
+                    vec![("Start", point(start)), ("End", point(end))],
+                );
+                self.place_in_plan(plan, vec![railing], format!("Add {name}"));
+                self.select_from_viewport(Some(railing));
+            }
             PlanAction::SetStairPoints(moves) => {
                 let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
                 for ((stair, start), at) in moves {
@@ -96,11 +107,15 @@ impl EditorApp {
                         None => edits.push((stair, vec![Edit::Property(name, value)])),
                     }
                 }
-                self.change_many(
-                    Field::Property("Start"),
-                    "Move Stairs Point".to_owned(),
-                    edits,
-                );
+                let railings = edits.iter().all(|(id, _)| {
+                    self.world.get(*id).map(|i| i.class()) == Some(ClassName::PlanRailing)
+                });
+                let label = if railings {
+                    "Move Railing Point"
+                } else {
+                    "Move Stairs Point"
+                };
+                self.change_many(Field::Property("Start"), label.to_owned(), edits);
                 self.generate_frame();
             }
             PlanAction::SetStairRise { stair, rise } => {
@@ -718,6 +733,7 @@ impl EditorApp {
                                     PlanTool::Window => icons::FRAME_CORNERS,
                                     PlanTool::Opening => icons::DOOR_OPEN,
                                     PlanTool::Stairs => icons::LADDER,
+                                    PlanTool::Railing => icons::COLUMNS,
                                 };
                                 if ui
                                     .selectable_label(

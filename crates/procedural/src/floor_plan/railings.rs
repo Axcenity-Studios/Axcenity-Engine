@@ -8,6 +8,11 @@
 //! do an L's and a U's two flights; a landing's open edges (those no
 //! flight leaves from) get a level rail on the side they're on. A spiral
 //! gets one round its outside, the side away from its post.
+//!
+//! A **PlanRailing** is one of its own from `Start` to `End` on the plan,
+//! standing `Base` up (0: the floor), `Height` tall with balusters at
+//! most `Spacing` apart and a post at each end; railings that meet share
+//! the post there (the one whose `Start` it is stands it).
 
 use super::stairs::{Flight, Stair};
 use super::*;
@@ -53,6 +58,8 @@ pub(super) struct Rails<'a> {
     pub out: &'a mut Vec<Block>,
     pub look: &'a Look,
     pub height: f32,
+    /// The most units between balusters along a level rail.
+    pub spacing: f32,
     /// Where posts are already, not to stand two in one place.
     posts: Vec<Vec2>,
 }
@@ -63,6 +70,7 @@ impl<'a> Rails<'a> {
             out,
             look,
             height,
+            spacing: SPACING,
             posts: Vec::new(),
         }
     }
@@ -149,7 +157,7 @@ impl<'a> Rails<'a> {
         if length < 0.05 {
             return;
         }
-        let gaps = (length / SPACING).ceil().max(1.0) as u32;
+        let gaps = (length / self.spacing).ceil().max(1.0) as u32;
         for k in 1..gaps {
             let at = a.lerp(b, k as f32 / gaps as f32);
             self.upright("Baluster", at, (floor, floor + self.height), BALUSTER);
@@ -189,6 +197,45 @@ impl<'a> Rails<'a> {
             self.level(a, b, floor);
         }
     }
+}
+
+/// One PlanRailing, on the plan.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Railing {
+    pub id: InstanceId,
+    pub start: Vec2,
+    pub end: Vec2,
+    /// Units up it stands, on the plan.
+    pub base: f32,
+    pub height: f32,
+    pub spacing: f32,
+    pub material: Material,
+    /// A material file it's drawn with instead, if any.
+    pub variant: Option<String>,
+    pub color: Color3,
+}
+
+/// What `railing` makes, on the plan: a post at its `Start` (and at its
+/// `End`, unless another of `plan`'s railings starts there), balusters
+/// between and a level handrail.
+pub fn railing_blocks(plan: &Plan, railing: &Railing) -> Vec<Block> {
+    let look = part(railing.material, railing.color, 0.0).with_variant(railing.variant.as_deref());
+    let mut out = Vec::new();
+    if railing.start.distance(railing.end) < 0.1 {
+        return out;
+    }
+    let mut rails = Rails::new(&mut out, &look, railing.height);
+    rails.spacing = railing.spacing;
+    let shared = plan
+        .railings
+        .iter()
+        .any(|other| other.id != railing.id && other.start.distance(railing.end) <= JOIN);
+    rails.post(railing.start, railing.base);
+    if !shared {
+        rails.post(railing.end, railing.base);
+    }
+    rails.level(railing.start, railing.end, railing.base);
+    out
 }
 
 /// The railings of straight stairs placed as `f` says, from `from` going

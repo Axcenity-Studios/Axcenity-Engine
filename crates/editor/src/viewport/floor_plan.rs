@@ -45,6 +45,7 @@ const CORNER_COLOR: egui::Color32 = egui::Color32::WHITE;
 const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
 const STAIR_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 170, 255);
+const RAILING_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 200, 140);
 const PART_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 120, 200);
 const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
@@ -59,10 +60,11 @@ pub enum PlanTool {
     Window,
     Opening,
     Stairs,
+    Railing,
 }
 
 impl PlanTool {
-    pub const ALL: [PlanTool; 7] = [
+    pub const ALL: [PlanTool; 8] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -70,6 +72,7 @@ impl PlanTool {
         PlanTool::Window,
         PlanTool::Opening,
         PlanTool::Stairs,
+        PlanTool::Railing,
     ];
 
     pub fn label(self) -> &'static str {
@@ -81,6 +84,7 @@ impl PlanTool {
             PlanTool::Window => "Window",
             PlanTool::Opening => "Opening",
             PlanTool::Stairs => "Stairs",
+            PlanTool::Railing => "Railing",
         }
     }
 
@@ -99,6 +103,9 @@ impl PlanTool {
             PlanTool::Opening => "Click a wall to cut a plain opening in it.",
             PlanTool::Stairs => {
                 "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. Straight stairs: click on to add another flight from the top, with a landing between; Enter or Escape stops."
+            }
+            PlanTool::Railing => {
+                "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Shift: free angles."
             }
         }
     }
@@ -159,6 +166,12 @@ pub enum PlanAction {
     /// Move ends of stairs (a drag: one step): each stair, whether it's
     /// its Start (else its End), and where it goes.
     SetStairPoints(Vec<((InstanceId, bool), Vec2)>),
+    /// A railing from `start` to `end` on the plan, as one step.
+    AddRailing {
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+    },
     /// How high a flight of stairs climbs, its own `Rise` (a drag of its
     /// top: one step).
     SetStairRise { stair: InstanceId, rise: f32 },
@@ -444,14 +457,7 @@ impl PlanInput {
         pointer: egui::Pos2,
         skip: &[(InstanceId, bool)],
     ) -> Option<Vec2> {
-        plan.stairs
-            .iter()
-            .flat_map(|stair| {
-                [
-                    ((stair.id, true), stair.start),
-                    ((stair.id, false), stair.end),
-                ]
-            })
+        points_of(plan)
             .filter(|(end, _)| !skip.contains(end))
             .filter_map(|(_, at)| {
                 let away = screen.point(plan.to_world(at, 0.0))?.distance(pointer);
@@ -817,6 +823,39 @@ impl PlanInput {
                     true,
                 )
             }
+            PlanTool::Railing => {
+                let from = self.chain.map(|(_, at)| at);
+                self.hover = over.and_then(|p| {
+                    self.stair_point_under(screen, &plan, p, &[])
+                        .map(|at| Snapped {
+                            at,
+                            kind: SnapKind::Corner,
+                        })
+                        .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
+                });
+                if response.double_clicked() {
+                    self.stop();
+                    return (None, true);
+                }
+                if !clicked {
+                    return (None, over.is_some() || was_pressed);
+                }
+                let Some(hover) = self.hover else {
+                    return (None, true);
+                };
+                self.chain = Some((plan_id, hover.at));
+                match from {
+                    Some(from) if from.distance(hover.at) >= 0.1 => (
+                        Some(PlanAction::AddRailing {
+                            plan: plan_id,
+                            start: from,
+                            end: hover.at,
+                        }),
+                        true,
+                    ),
+                    _ => (None, true),
+                }
+            }
             PlanTool::Door | PlanTool::Window | PlanTool::Opening => {
                 let kind = self.tool.opening().unwrap_or(OpeningKind::Window);
                 self.hover_opening = over.and_then(|p| self.opening_spot(screen, world, &plan, p));
@@ -1054,16 +1093,26 @@ fn edge_handles(plan: &Plan, opening: &Opening) -> Vec<(Edge, Vec3)> {
     handles
 }
 
-/// The ends of stairs at `at`: each stair and whether it's its Start.
-fn stair_ends_at(plan: &Plan, at: Vec2) -> Vec<(InstanceId, bool)> {
-    plan.stairs
+/// The ends of `plan`'s stairs and railings: each one, whether it's its
+/// Start, and where it is.
+fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + '_ {
+    let stairs = plan.stairs.iter().flat_map(|stair| {
+        [
+            ((stair.id, true), stair.start),
+            ((stair.id, false), stair.end),
+        ]
+    });
+    let railings = plan
+        .railings
         .iter()
-        .flat_map(|stair| {
-            [
-                ((stair.id, true), stair.start),
-                ((stair.id, false), stair.end),
-            ]
-        })
+        .flat_map(|rail| [((rail.id, true), rail.start), ((rail.id, false), rail.end)]);
+    stairs.chain(railings)
+}
+
+/// The ends of stairs and railings at `at`: each one and whether it's
+/// its Start.
+fn stair_ends_at(plan: &Plan, at: Vec2) -> Vec<(InstanceId, bool)> {
+    points_of(plan)
         .filter(|(_, p)| p.distance(at) <= JOIN)
         .map(|(end, _)| end)
         .collect()
@@ -1443,6 +1492,27 @@ pub fn paint(
             );
         }
     }
+    // Railings: a line, with their posts.
+    for railing in &plan.railings {
+        let (color, width) = if selection.contains(&railing.id) {
+            (SELECTED_COLOR, 3.0)
+        } else {
+            (RAILING_COLOR, 2.0)
+        };
+        if let Some(segment) = line(railing.start, railing.end) {
+            painter.line_segment(segment, egui::Stroke::new(width, color));
+            for at in segment {
+                painter.circle_filled(at, 3.5, color);
+            }
+            if selection.contains(&railing.id) {
+                label(
+                    painter,
+                    segment[0].lerp(segment[1], 0.5),
+                    length_text(railing.start.distance(railing.end)),
+                );
+            }
+        }
+    }
     // Doors: each leaf's swing, as on a drawn plan.
     let layout = Layout::of(&plan);
     for opening in &plan.openings {
@@ -1490,7 +1560,7 @@ pub fn paint(
     }
     // What the tool would do.
     if let Some(hover) = input.hover {
-        if let (Some((_, from)), PlanTool::Wall) = (input.chain, input.tool)
+        if let (Some((_, from)), PlanTool::Wall | PlanTool::Railing) = (input.chain, input.tool)
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
@@ -1888,6 +1958,27 @@ mod tests {
             }],
         );
         assert!(click(&ctx, &mut input, &world, plan, (8.0, 6.0)).is_empty());
+    }
+
+    #[test]
+    fn the_railing_tool_adds_a_railing_from_each_post_to_the_next_click() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Railing,
+            ..PlanInput::default()
+        };
+        assert!(click(&ctx, &mut input, &world, plan, (0.0, 0.0)).is_empty());
+        let mut made = click(&ctx, &mut input, &world, plan, (6.0, 0.0));
+        made.extend(click(&ctx, &mut input, &world, plan, (6.0, 4.0)));
+        let wanted = [((0.0, 0.0), (6.0, 0.0)), ((6.0, 0.0), (6.0, 4.0))];
+        assert_eq!(made.len(), 2, "{made:?}");
+        for (action, (a, b)) in made.iter().zip(wanted) {
+            let PlanAction::AddRailing { start, end, .. } = action else {
+                panic!("{action:?}");
+            };
+            assert!(start.distance(Vec2::new(a.0, a.1)) < 1e-3, "{start}");
+            assert!(end.distance(Vec2::new(b.0, b.1)) < 1e-3, "{end}");
+        }
     }
 
     #[test]

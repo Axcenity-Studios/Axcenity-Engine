@@ -8152,6 +8152,27 @@ declare extern type PlanRoof extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRailing extends Instance with
+	--- One end, on the plan.
+	Start: Vector2
+	--- The other end, on the plan.
+	End: Vector2
+	--- How high on the plan it stands, in units: 0 is the floor.
+	Base: number
+	--- Units its handrail is above what it stands on (3).
+	Height: number
+	--- The most units between balusters (0.5).
+	Spacing: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- The colour of its posts, balusters and handrail.
+	Color: Color
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -8321,6 +8342,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanRoom") -> PlanRoom)
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
+		& ((className: "PlanRailing") -> PlanRailing)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

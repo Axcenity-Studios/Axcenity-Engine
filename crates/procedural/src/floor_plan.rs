@@ -38,7 +38,7 @@ mod stairs;
 mod trims;
 pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
-pub use railings::Sides as RailingSides;
+pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
 pub use stairs::{Flight, HEADROOM, Stair, StairShape, stair_blocks, well};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
@@ -206,6 +206,7 @@ pub struct Plan {
     pub rooms: Vec<Room>,
     pub stairs: Vec<Stair>,
     pub roofs: Vec<Roof>,
+    pub railings: Vec<Railing>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -305,6 +306,7 @@ impl Plan {
         let mut rooms = Vec::new();
         let mut stairs = Vec::new();
         let mut roofs = Vec::new();
+        let mut railings = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -387,6 +389,17 @@ impl Plan {
                     color: color(item, "Color", Color3::new(0.32, 0.3, 0.32)),
                     base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
                 }),
+                ClassName::PlanRailing => railings.push(Railing {
+                    id: child,
+                    start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
+                    end: vector2(item, "End").unwrap_or(Vec2::new(10.0, 0.0)),
+                    base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
+                    height: number(item, "Height", 3.0).clamp(0.5, 20.0),
+                    spacing: number(item, "Spacing", 0.5).clamp(0.1, 20.0),
+                    material: material(item, "Material", Material::Wood),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
+                }),
                 ClassName::PlanStair => stairs.push(Stair {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -421,6 +434,7 @@ impl Plan {
             rooms,
             stairs,
             roofs,
+            railings,
             wells_below: Vec::new(),
         };
         // A level above: the level below's stairs come up through it.

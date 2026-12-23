@@ -541,3 +541,37 @@ fn l_u_and_spiral_stairs_get_railings_too() {
         }
     }
 }
+
+#[test]
+fn a_railing_of_its_own_stands_on_the_floor_and_shares_posts_where_railings_meet() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let railing = |world: &mut World, a: (f32, f32), b: (f32, f32)| {
+        let id = world.create(ClassName::PlanRailing).unwrap();
+        world.set_parent(id, Some(plan)).unwrap();
+        set(
+            world,
+            id,
+            &[("Start", point(a.0, a.1)), ("End", point(b.0, b.1))],
+        );
+        id
+    };
+    let first = railing(&mut world, (0.0, 0.0), (10.0, 0.0));
+    let second = railing(&mut world, (10.0, 0.0), (10.0, 6.0));
+    make(&mut world);
+    let made = parts(&world, &[first]);
+    // A level handrail 3 up, 10 long; balusters at most 0.5 apart.
+    let rails = named(&made, "Handrail");
+    assert_eq!(rails.len(), 1);
+    assert!((rails[0].1.y - 3.0).abs() < 1e-3, "{}", rails[0].1);
+    assert!((rails[0].2.x - 10.0).abs() < 1e-3, "{}", rails[0].2);
+    assert_eq!(named(&made, "Baluster").len(), 19);
+    // Its own post at its Start; the corner's post is the second's.
+    assert_eq!(named(&made, "Post").len(), 1);
+    assert_eq!(named(&parts(&world, &[second]), "Post").len(), 2);
+    // Up on a balcony, 4 up.
+    set(&mut world, first, &[("Base", Value::Number(4.0))]);
+    make(&mut world);
+    let rails = named(&parts(&world, &[first]), "Handrail");
+    assert!((rails[0].1.y - 7.0).abs() < 1e-3, "{}", rails[0].1);
+}
