@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn the_start_scripts_serve_the_game_folder_on_the_default_port() {
-        for target in ExportTarget::ALL {
+        for target in ExportTarget::DESKTOP {
             let (name, text) = start_script(target);
             assert!(
                 text.contains(&format!("{GAME_FOLDER} --port")),

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Build Game makes a web version of a game"
+details = "File > Build Game has a Web box: it makes a folder any web host serves, with the game's name on its loading screen, and a zip to upload to itch.io as an HTML game. Players open the page in a browser with WebGPU (Chrome or Edge, Safari 26, Firefox on Windows), watch a progress bar while it downloads, and press Play. README.txt in the folder says how to try it on this computer and where to put it online. From the engine's source it compiles the web player first; it needs Rust's wasm32-unknown-unknown target and wasm-bindgen, and downloads wasi-sdk once."
+features = ["project.build-game"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
