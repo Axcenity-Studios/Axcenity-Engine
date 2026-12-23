@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Properties shows lengths in metres or feet"
+details = "When Settings > Viewport > Units is set to metres, feet or another unit, Properties shows lengths in it: a part's Position and Size, a wall's height, a stair's climb, a hole's diameter, a light's range. The Transform panel and the move step do too. Type a plain number into one of these boxes and it's taken in that unit, so 2 is two metres; 6' or 30cm still work. Saved values don't change."
+features = ["editor.properties", "editor.units"]
+prs = []

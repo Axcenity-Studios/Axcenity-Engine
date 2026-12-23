@@ -660,15 +660,15 @@ impl EditorApp {
                                 &mut snap.move_on,
                                 theme::menu_item(ui.ctx(), icons::GRID_FOUR, tr("Move")),
                             )
-                            .tip(tr("Move and scale in steps of this many units."));
+                            .tip(tr("Move and scale in steps of this length."));
                             // Typed math such as 0.25*2 (`number_math`).
                             let current = f64::from(snap.move_step);
                             let drag = egui::DragValue::new(&mut snap.move_step)
                                 .range(Snap::MIN_MOVE_STEP..=1000.0)
                                 .speed(0.05)
                                 .max_decimals(3)
-                                .suffix(" units");
-                            axcenity_editor_kit::number_math::add_enabled(
+                                .suffix(axcenity_editor_kit::lengths::box_suffix());
+                            axcenity_editor_kit::number_math::add_length_enabled(
                                 ui,
                                 snap.move_on,
                                 drag,

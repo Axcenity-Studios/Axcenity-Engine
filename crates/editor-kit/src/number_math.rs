@@ -7,9 +7,14 @@
 //! on Enter or a click away, not at each key, so half-typed math (`10+`)
 //! never reaches the value, and `+=5` is worked out from the value the box
 //! had when typing began, however often egui parses the text.
+//!
+//! [`add_length`] does the same for a length: the box shows the value in
+//! the unit chosen for lengths ([`crate::lengths`]), and a number typed
+//! without a unit is in that unit.
 
 use std::cell::Cell;
 
+use axcenity_core::units::LengthUnit;
 use eframe::egui;
 
 /// A value typed into a number box: a new value, or a change to the one
@@ -67,6 +72,32 @@ pub fn parse(text: &str) -> Option<Change> {
     })
 }
 
+/// [`parse`] for a box that shows a length in `unit`: a number typed
+/// without a unit is in `unit` (`2` is 2 m with Metres shown, `+=1` adds a
+/// metre), and one typed with a unit is in that unit, as in any box. `*=`
+/// and `/=` scale, so their number is never a length.
+pub fn parse_length(text: &str, unit: LengthUnit) -> Option<Change> {
+    let change = parse(text)?;
+    if has_unit(text) {
+        return Some(change);
+    }
+    let per = unit.in_units();
+    Some(match change {
+        Change::Set(value) => Change::Set(value * per),
+        Change::Add(amount) => Change::Add(amount * per),
+        scale => scale,
+    })
+}
+
+/// Whether `text` (typed math, perhaps after `+=`) names a length unit.
+fn has_unit(text: &str) -> bool {
+    let math = text
+        .trim()
+        .trim_start_matches(['+', '-', '−', '*', '/', '×', '÷'])
+        .trim_start_matches('=');
+    tokens(math).is_some_and(|tokens| tokens.iter().any(|t| matches!(t, Token::Unit(_))))
+}
+
 /// Works out typed math: numbers (`1.5`, `2,5`, `1e3`), `+ - * / ^`
 /// (also `×`, `÷` and `−`), brackets, `pi`, and `sqrt abs round floor ceil
 /// sin cos tan` (in degrees, as the editor's angles are). Spaces, a
@@ -109,6 +140,44 @@ pub fn add_enabled(
     enabled: bool,
     drag: egui::DragValue<'_>,
     current: f64,
+) -> (egui::Response, Option<Change>) {
+    add_parsed(ui, enabled, drag, current, parse)
+}
+
+/// [`add`] for a length in world units: the box shows it in the unit
+/// chosen for lengths (`1.75 m`, `5' 9"`), and a number typed without a
+/// unit is in that unit ([`parse_length`]). With Units chosen it is
+/// [`add`]. What it changes stays in units.
+pub fn add_length(
+    ui: &mut egui::Ui,
+    drag: egui::DragValue<'_>,
+    current: f64,
+) -> (egui::Response, Option<Change>) {
+    add_length_enabled(ui, true, drag, current)
+}
+
+/// [`add_length`], greyed out and left alone unless `enabled`.
+pub fn add_length_enabled(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    drag: egui::DragValue<'_>,
+    current: f64,
+) -> (egui::Response, Option<Change>) {
+    let unit = crate::lengths::shown();
+    if unit == LengthUnit::Units {
+        return add_enabled(ui, enabled, drag, current);
+    }
+    let drag = drag.custom_formatter(|value, _| crate::lengths::text(value));
+    add_parsed(ui, enabled, drag, current, |text| parse_length(text, unit))
+}
+
+/// [`add_enabled`], reading what's typed with `parse`.
+fn add_parsed(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    drag: egui::DragValue<'_>,
+    current: f64,
+    parse: impl Fn(&str) -> Option<Change>,
 ) -> (egui::Response, Option<Change>) {
     // A `DragValue` takes the next automatic ID (egui's `drag_value.rs`).
     let id = ui.next_auto_id();
@@ -340,20 +409,22 @@ impl Parser<'_> {
 
     fn sum(&mut self) -> Option<f64> {
         let mut value = self.product()?;
+        // What the last term added, so a length right after it takes its
+        // sign: `-3' 5"` is minus 3 feet 5 inches, as lengths are written.
+        let mut last = value;
         loop {
             match self.peek() {
                 Some(Token::Op(op @ ('+' | '-'))) => {
                     self.at += 1;
                     let right = self.product()?;
-                    value = if op == '+' {
-                        value + right
-                    } else {
-                        value - right
-                    };
+                    last = if op == '+' { right } else { -right };
+                    value += last;
                 }
                 // `5' 6"`: lengths one after another add up.
                 Some(Token::Number(_) | Token::Open) if self.after_unit => {
-                    value += self.product()?;
+                    let next = self.product()?;
+                    last = if last < 0.0 { -next } else { next };
+                    value += last;
                 }
                 _ => return Some(value),
             }
@@ -491,12 +562,58 @@ mod tests {
         close("5' 6 1/2\"", 66.5 * inch);
         close("1/2\"", 0.5 * inch);
         close("1m 20cm", 1.2 * metre);
+        close("-3' 5\"", -41.0 * inch);
+        close("2 - 1' 6\"", 2.0 - 18.0 * inch);
         close("1m + 20cm", 1.2 * metre);
         close("2*1.5m", 3.0 * metre);
         close("1m*2", 2.0 * metre);
         close("(1+2)m", 3.0 * metre);
         close("2 3/4", 2.75);
         assert_eq!(parse("+=1m"), Some(Change::Add(metre)));
+    }
+
+    /// In a length box showing metres or feet, a bare number is in that
+    /// unit, a typed unit wins, and `*=` still scales.
+    #[test]
+    fn a_bare_number_in_a_length_box_is_in_the_shown_unit() {
+        use axcenity_core::units::{LengthUnit, format_length};
+        let metre = axcenity_core::units::UNITS_PER_METRE;
+        let foot = LengthUnit::Feet.in_units();
+        let set = |text: &str, unit| match parse_length(text, unit) {
+            Some(Change::Set(value)) => value,
+            other => panic!("{text}: {other:?}"),
+        };
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-6, "{a} != {b}");
+        near(set("2", LengthUnit::Metres), 2.0 * metre);
+        near(set("2*3", LengthUnit::Metres), 6.0 * metre);
+        near(set("6ft", LengthUnit::Metres), 6.0 * foot);
+        near(set("3u", LengthUnit::Metres), 3.0);
+        near(set("2", LengthUnit::Units), 2.0);
+        near(set("8", LengthUnit::FeetAndInches), 8.0 * foot);
+        assert_eq!(
+            parse_length("+=1", LengthUnit::Metres),
+            Some(Change::Add(metre))
+        );
+        assert_eq!(
+            parse_length("-=1", LengthUnit::Metres),
+            Some(Change::Add(-metre))
+        );
+        assert_eq!(
+            parse_length("*=2", LengthUnit::Metres),
+            Some(Change::Multiply(2.0))
+        );
+        // What a length box shows reads back as the same length, so
+        // clicking in and away changes nothing.
+        for unit in LengthUnit::ALL {
+            for units in [0.0, 1.0, 5.0, 12.5, -3.0] {
+                let shown = format_length(units, unit);
+                let back = set(&shown, unit);
+                assert!(
+                    (back - units).abs() < 0.005,
+                    "{unit:?}: {units} shows as {shown}, reads as {back}"
+                );
+            }
+        }
     }
 
     #[test]
