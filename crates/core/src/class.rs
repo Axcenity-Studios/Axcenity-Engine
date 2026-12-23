@@ -512,6 +512,10 @@ pub enum ClassName {
     /// cape or sheet hung by its top edge from `Attachment0` to
     /// `Attachment1`. It drapes over what it touches and flaps in the wind.
     Cloth,
+    /// Inside a worn clothing MeshPart: its loose parts (a skirt's hem, a
+    /// coat's tails, a cape) swing, sway and settle as the character
+    /// moves, while what fits close stays on the body.
+    ClothSimulation,
     /// Couples two joints so one moves `Ratio` times as far as the other:
     /// two meshed gears, a belt, or a rack and pinion.
     GearConstraint,
@@ -818,6 +822,7 @@ impl ClassName {
         ClassName::RodConstraint,
         ClassName::Rope,
         ClassName::Cloth,
+        ClassName::ClothSimulation,
         ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
@@ -1002,6 +1007,7 @@ impl ClassName {
             ClassName::RodConstraint => "RodConstraint",
             ClassName::Rope => "Rope",
             ClassName::Cloth => "Cloth",
+            ClassName::ClothSimulation => "ClothSimulation",
             ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
@@ -4636,6 +4642,17 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::ClothSimulation => vec![
+                ("Enabled", Value::Bool(true)),
+                // From 0 (it all stays on the body, as without this) to 1:
+                // how far the parts that hang away from the body may swing.
+                ("Looseness", Value::Number(0.5)),
+                // From 0 (stretches like jersey) to 1 (keeps its size).
+                ("Stiffness", Value::Number(0.8)),
+                // From 0 to 1: how quickly its swinging dies down.
+                ("Damping", Value::Number(0.15)),
+                ("WindAffected", Value::Bool(true)),
+            ],
             ClassName::Cloth => vec![
                 // Its top edge runs from one to the other.
                 ("Attachment0", Value::Instance(None)),
@@ -4935,6 +4952,7 @@ impl ClassName {
             | ClassName::GearConstraint
             | ClassName::Rope
             | ClassName::Cloth
+            | ClassName::ClothSimulation
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript

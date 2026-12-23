@@ -222,6 +222,7 @@
     * [RodConstraint](api/classes/RodConstraint.md)
     * [Rope](api/classes/Rope.md)
     * [Cloth](api/classes/Cloth.md)
+    * [ClothSimulation](api/classes/ClothSimulation.md)
     * [GearConstraint](api/classes/GearConstraint.md)
     * [LinearVelocity](api/classes/LinearVelocity.md)
     * [AngularVelocity](api/classes/AngularVelocity.md)

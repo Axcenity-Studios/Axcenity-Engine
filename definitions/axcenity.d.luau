@@ -8088,6 +8088,21 @@ declare extern type Cloth extends Instance with
 	[string]: any
 end
 
+--- Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs.
+declare extern type ClothSimulation extends Instance with
+	--- When false the garment is drawn moving with the body only, as it is without a ClothSimulation.
+	Enabled: boolean
+	--- From 0 to 1: how far the cloth may swing from where it's worn, for each unit it hangs off the body. At 0 nothing swings. The default is 0.5. Parts of the garment that sit on the skin, such as a waistband or cuffs, stay on it whatever this is.
+	Looseness: number
+	--- From 0 (stretches like jersey) to 1 (hardly stretches). The default is 0.8.
+	Stiffness: number
+	--- From 0 to 1: how quickly its swinging dies down. The default is 0.15.
+	Damping: number
+	--- When true (the default) the Workspace's GlobalWind blows the loose cloth.
+	WindAffected: boolean
+	[string]: any
+end
+
 --- Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated.
 declare extern type GearConstraint extends Instance with
 	--- The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.
@@ -9345,6 +9360,7 @@ declare extern type InstanceLibrary with
 		& ((className: "RodConstraint") -> RodConstraint)
 		& ((className: "Rope") -> Rope)
 		& ((className: "Cloth") -> Cloth)
+		& ((className: "ClothSimulation") -> ClothSimulation)
 		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)
