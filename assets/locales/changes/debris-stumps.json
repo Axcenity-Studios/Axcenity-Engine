@@ -1,0 +1,57 @@
+{
+  "de": {
+    "Few": "Wenige",
+    "How many roots spread from its foot over the ground.": "Wie viele Wurzeln sich von seinem Fuß über den Boden ausbreiten.",
+    "Roots": "Wurzeln"
+  },
+  "es": {
+    "Few": "Pocas",
+    "How many roots spread from its foot over the ground.": "Cuántas raíces se extienden desde su base por el suelo.",
+    "Roots": "Raíces"
+  },
+  "fr": {
+    "Few": "Peu",
+    "How many roots spread from its foot over the ground.": "Combien de racines s'étalent depuis sa base sur le sol.",
+    "Roots": "Racines"
+  },
+  "it": {
+    "Few": "Poche",
+    "How many roots spread from its foot over the ground.": "Quante radici si allargano dalla base sul terreno.",
+    "Roots": "Radici"
+  },
+  "ja": {
+    "Few": "少ない",
+    "How many roots spread from its foot over the ground.": "根元から地面に広がる根の数。",
+    "Roots": "根"
+  },
+  "ko": {
+    "Few": "적게",
+    "How many roots spread from its foot over the ground.": "밑동에서 땅 위로 뻗는 뿌리의 수.",
+    "Roots": "뿌리"
+  },
+  "pl": {
+    "Few": "Mało",
+    "How many roots spread from its foot over the ground.": "Ile korzeni rozchodzi się od podstawy po ziemi.",
+    "Roots": "Korzenie"
+  },
+  "pt-BR": {
+    "Few": "Poucas",
+    "How many roots spread from its foot over the ground.": "Quantas raízes se espalham da base pelo chão.",
+    "Roots": "Raízes"
+  },
+  "ru": {
+    "Few": "Мало",
+    "How many roots spread from its foot over the ground.": "Сколько корней расходится от основания по земле.",
+    "Roots": "Корни"
+  },
+  "tr": {
+    "Few": "Az",
+    "How many roots spread from its foot over the ground.": "Dibinden yere kaç kök yayıldığı.",
+    "Roots": "Kökler"
+  },
+  "zh-Hans": {
+    "Few": "少",
+    "How many roots spread from its foot over the ground.": "从根部向地面伸展的根的数量。",
+    "Roots": "根"
+  }
+}

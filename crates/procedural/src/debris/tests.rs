@@ -160,8 +160,52 @@ fn a_branch_has_side_limbs_and_a_log_shows_its_ends() {
 }
 
 #[test]
+fn wood_collides_as_pieces_round_its_limbs_and_rocks_as_their_hull() {
+    let stump = generate(&DebrisRecipe::new(Kind::Stump, Environment::Forest));
+    let pieces = stump.collision();
+    // The trunk and each root, in a piece or more.
+    assert!(pieces.len() > 5, "{}", pieces.len());
+    let (low, high) = bounds(&stump.levels[0]);
+    for piece in &pieces {
+        assert_eq!(piece.positions.len(), 16);
+        for p in &piece.positions {
+            let p = Vec3::from(*p);
+            // Close to the wood, never far outside it.
+            let slack = Vec3::splat(0.5);
+            assert!(
+                p.cmpge(low - slack).all() && p.cmple(high + slack).all(),
+                "{p}"
+            );
+        }
+    }
+    let objects = stump.objects(&DebrisRecipe::new(Kind::Stump, Environment::Forest));
+    assert!(objects.iter().any(|(name, _)| name == "Debris_COL1"));
+    let model = stump
+        .to_model(&DebrisRecipe::new(Kind::Stump, Environment::Forest))
+        .expect("model");
+    assert_eq!(model.collision.len(), pieces.len());
+    let boulder = generate(&DebrisRecipe::new(Kind::Boulder, Environment::Forest));
+    assert!(boulder.collision().is_empty());
+}
+
+#[test]
+fn a_stump_stands_up_with_roots_spread_low_round_its_foot() {
+    let recipe = DebrisRecipe::new(Kind::Stump, Environment::Forest);
+    let debris = generate(&recipe);
+    let size = debris.size();
+    // Wider than tall: the roots reach out.
+    assert!(size.x > size.y * 0.8 && size.z > size.y * 0.8, "{size}");
+    let Form::Wood { layout, .. } = &debris.form else {
+        panic!("wood");
+    };
+    // The trunk, each root and a side root or two off each.
+    let roots = recipe.shape.forks as usize;
+    assert!((1 + roots * 2..=1 + roots * 3).contains(&layout.tubes.len()));
+}
+
+#[test]
 fn wood_charts_dont_overlap_and_fit_the_texture() {
-    for kind in [Kind::Stick, Kind::Branch, Kind::Log] {
+    for kind in [Kind::Stick, Kind::Branch, Kind::Log, Kind::Stump] {
         for seed in 0..4 {
             let debris = generate(&DebrisRecipe {
                 seed,
@@ -249,6 +293,9 @@ fn a_recipe_reads_back_as_written_and_out_of_range_settings_are_clamped() {
     assert!(read.size > 0.0);
     assert_eq!(read.cover, 1.0);
     assert_eq!(read.shape.length, 1.0);
-    assert_eq!(read.shape.forks, 6);
+    assert_eq!(read.shape.forks, 8);
     assert!(DebrisRecipe::from_json(r#"{"format":99}"#).is_err());
+    // A recipe says which generator wrote it; one from before says nothing.
+    assert_eq!(made_with(&recipe.to_json()), DEBRIS_GENERATOR_VERSION);
+    assert_eq!(made_with(wild), 1);
 }

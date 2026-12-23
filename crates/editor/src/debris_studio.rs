@@ -546,6 +546,7 @@ pub fn kind_icon(kind: Kind) -> &'static str {
         Kind::Stick => icons::LINE_SEGMENT,
         Kind::Branch => icons::LINE_SEGMENTS,
         Kind::Log => icons::CIRCLES_THREE,
+        Kind::Stump => icons::TREE_EVERGREEN,
     }
 }
 
@@ -698,13 +699,26 @@ fn shape(ui: &mut egui::Ui, recipe: &mut DebrisRecipe) {
                 hint: tr_key("How much it bends and wanders along its length."),
             }
             .share(ui, &mut s.bend, 1.0);
+            let (name, hint, low) = if recipe.kind == Kind::Stump {
+                (
+                    tr_key("Roots"),
+                    tr_key("How many roots spread from its foot over the ground."),
+                    tr_key("Few"),
+                )
+            } else {
+                (
+                    tr_key("Side limbs"),
+                    tr_key("A branch's side limbs, a stick's twigs, a log's stubs."),
+                    tr_key("None"),
+                )
+            };
             Setting {
                 icon: icons::LINE_SEGMENTS,
-                name: tr_key("Side limbs"),
-                ends: (tr_key("None"), tr_key("Many")),
-                hint: tr_key("A branch's side limbs, a stick's twigs, a log's stubs."),
+                name,
+                ends: (low, tr_key("Many")),
+                hint,
             }
-            .row(ui, |ui| ui.add(egui::Slider::new(&mut s.forks, 0..=6)));
+            .row(ui, |ui| ui.add(egui::Slider::new(&mut s.forks, 0..=8)));
         } else {
             Setting {
                 icon: icons::ARROWS_HORIZONTAL,
