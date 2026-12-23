@@ -1556,6 +1556,74 @@ mod tests {
         assert!(mean < 3.0, "decoded pixels are close to the source: {mean}");
     }
 
+    /// P2.3: a model's embedded images ship once, as their cooked copies:
+    /// the game's `.glb` names them by hash, and it loads with them. Its
+    /// cooked whole model, written when the editor loaded it, stays
+    /// current for the smaller file.
+    #[test]
+    fn a_build_ships_a_models_embedded_images_only_as_cooked_copies() {
+        let scratch = Scratch::new("model-images");
+        let project = scratch.root.join("project");
+        let model = "assets/models/Shoes01.glb";
+        fs::create_dir_all(project.join("assets/models")).unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/characters/human/wardrobe/shoes01/Shoes01.glb");
+        fs::copy(&source, project.join(model)).unwrap();
+        let load = |folder: &Path| {
+            let assets = axcenity_assets::Assets::new(folder);
+            let loaded = assets.model_blocking(model).expect("loads");
+            let errors = assets.take_errors();
+            assert!(errors.is_empty(), "{errors:?}");
+            loaded
+        };
+        // As the editor does: a model is cooked once it's loaded, when its
+        // images have been (by this first build).
+        scratch.build(ExportTarget::Linux, false);
+        let whole = load(&project);
+        let cooked = axcenity_assets::cooked_models(&project, model);
+        assert_eq!(cooked.len(), 1, "{cooked:?}");
+        scratch.build(ExportTarget::Linux, false);
+
+        let game = fs::read(scratch.out(ExportTarget::Linux, "data/game.axgame")).unwrap();
+        let unpacked = scratch.root.join("unpacked");
+        project::unpack_game(&game, &unpacked).unwrap();
+        let shipped = fs::read(unpacked.join(model)).unwrap();
+        let original = fs::read(&source).unwrap();
+        assert!(
+            shipped.len() + 300_000 < original.len(),
+            "{} of {} bytes",
+            shipped.len(),
+            original.len()
+        );
+        let text = String::from_utf8_lossy(&shipped);
+        assert_eq!(
+            text.matches(axcenity_assets::COOKED_IMAGE_SCHEME).count(),
+            2
+        );
+
+        assert_eq!(axcenity_assets::cooked_models(&unpacked, model), cooked);
+        let built = load(&unpacked);
+        assert_eq!(built.primitives.len(), whole.primitives.len());
+        for (a, b) in built.primitives.iter().zip(&whole.primitives) {
+            let (a, b) = (&a.material, &b.material);
+            for (built, whole) in [
+                (&a.base_color_texture, &b.base_color_texture),
+                (&a.normal_texture, &b.normal_texture),
+            ] {
+                assert_eq!(built.is_some(), whole.is_some());
+                if let (Some(built), Some(whole)) = (built, whole) {
+                    assert!(built.cooked().is_some(), "from the cooked copy");
+                    assert_eq!((built.width, built.height), (whole.width, whole.height));
+                    // Pixels come from the cooked copy when something asks.
+                    assert_eq!(
+                        built.rgba().len(),
+                        (built.width * built.height * 4) as usize
+                    );
+                }
+            }
+        }
+    }
+
     /// R13: a profile's settings reach the game, the report names what went
     /// in, and a profile that stops on problems refuses a project Asset
     /// Check finds broken.

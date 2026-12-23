@@ -5077,6 +5077,42 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
         ClassName::Sketch,
         Function {
+            name: "AddMoulding",
+            doc: "Draws one of the built-in moulding profiles as a Path SketchProfile, its points editable, `offset` from the sketch's origin (none if left out), and returns it: HandrailRound, HandrailOgee, Baseboard, Crown, Cornice, Fascia, Gutter, StringCourse or Plinth. Each is drawn as a Sweep carries it: X out from the wall or post it runs along, Y up from the path.",
+            params: &[("name", "string"), ("offset", "Vector2?")],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Sweep",
+            doc: "Adds a Sweep that carries every outermost shape of the sketch along `path` (a Spline), and returns it. The sketch's X is the path's right and its Y is up. Set its Joins, Flip, Material and Color as for any Sweep.",
+            params: &[("path", "Spline")],
+            returns: "Sweep",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Revolve",
+            doc: "Adds a Revolve that turns the sketch's shapes `angle` degrees (360 if left out) round its `axis`, \"X\" or \"Y\" (\"Y\" if left out), through its origin, and returns it.",
+            params: &[("axis", "string?"), ("angle", "number?")],
+            returns: "Revolve",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Loft",
+            doc: "Adds a Loft that makes a solid from this sketch's biggest shape to `to`'s (another Sketch), and returns it.",
+            params: &[("to", "Sketch")],
+            returns: "Loft",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
             name: "ToWorld",
             doc: "Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).",
             params: &[("point", "Vector2"), ("up", "number?")],

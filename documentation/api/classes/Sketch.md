@@ -118,6 +118,70 @@ local cut = pocket:Extrude(-0.25)
 cut.Operation = Enum.ExtrudeOperation.Cut
 ```
 
+#### AddMoulding
+
+```luau
+Sketch:AddMoulding(name: string, offset: Vector2?): SketchProfile
+```
+
+Draws one of the built-in moulding profiles as a Path SketchProfile, its points editable, `offset` from the sketch's origin (none if left out), and returns it: HandrailRound, HandrailOgee, Baseboard, Crown, Cornice, Fascia, Gutter, StringCourse or Plinth. Each is drawn as a Sweep carries it: X out from the wall or post it runs along, Y up from the path.
+
+#### Sweep
+
+```luau
+Sketch:Sweep(path: Spline): Sweep
+```
+
+Adds a Sweep that carries every outermost shape of the sketch along `path` (a Spline), and returns it. The sketch's X is the path's right and its Y is up. Set its Joins, Flip, Material and Color as for any Sweep.
+
+```lua
+-- A handrail along a Spline whose points run up a stair and round a landing.
+local rail = Instance.new("Sketch")
+rail.Parent = world
+rail:AddMoulding("HandrailOgee")
+local sweep = rail:Sweep(world.StairRail)
+sweep.Joins = Enum.SweepJoins.Round
+sweep.JoinRadius = 0.5
+sweep.Material = Enum.Material.Wood
+```
+
+#### Revolve
+
+```luau
+Sketch:Revolve(axis: string?, angle: number?): Revolve
+```
+
+Adds a Revolve that turns the sketch's shapes `angle` degrees (360 if left out) round its `axis`, "X" or "Y" ("Y" if left out), through its origin, and returns it.
+
+```lua
+-- A column: a strip beside the sketch's Y axis, turned all the way round.
+local column = Instance.new("Sketch")
+column.Orientation = Vector3.new(-90, 0, 0) -- stand the plane up, its Y axis vertical
+column.Parent = world
+column:AddRectangle(Vector2.new(0.4, 5), Vector2.new(0.8, 10))
+local turned = column:Revolve("Y")
+turned.Material = Enum.Material.Marble
+```
+
+#### Loft
+
+```luau
+Sketch:Loft(to: Sketch): Loft
+```
+
+Adds a Loft that makes a solid from this sketch's biggest shape to `to`'s (another Sketch), and returns it.
+
+```lua
+local base = Instance.new("Sketch")
+base.Parent = world
+base:AddRectangle(Vector2.new(0, 0), Vector2.new(4, 4))
+local top = Instance.new("Sketch")
+top.Position = Vector3.new(0, 6, 0)
+top.Parent = world
+top:AddCircle(Vector2.new(0, 0), 1)
+base:Loft(top)
+```
+
 #### ToWorld
 
 ```luau

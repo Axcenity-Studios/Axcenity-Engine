@@ -150,6 +150,10 @@ impl Generators {
             match plan {
                 Some(plan) => plan_entry(&mut plans, world, plan).0.hash(&mut hasher),
                 None if class == ClassName::Extrude => sketch::inputs(world, id, &mut hasher),
+                None if class == ClassName::Sweep => sketch::sweep_inputs(world, id, &mut hasher),
+                None if matches!(class, ClassName::Revolve | ClassName::Loft) => {
+                    sketch::turned_inputs(world, id, &mut hasher)
+                }
                 None => inputs(world, assets, id, &mut hasher),
             }
             if class == ClassName::SplineScatter {
@@ -177,6 +181,8 @@ impl Generators {
                 }
                 ClassName::BuildingGenerator => make_building(world, assets, id),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
+                ClassName::Sweep => sketch::make_sweep(world, assets, id),
+                ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
                 _ if plan.is_some() => {
                     let layout = plan.map(|plan| plan_entry(&mut plans, world, plan).1);
                     make_plan_item(world, assets, id, layout.as_deref())
