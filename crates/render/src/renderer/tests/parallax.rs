@@ -80,6 +80,7 @@ fn banded_ground(
                     Arc::new(Weights(key + 3, [255, 0, 0, 0])),
                     Arc::new(Weights(key + 4, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },

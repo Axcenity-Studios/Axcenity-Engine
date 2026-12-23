@@ -2912,6 +2912,11 @@ impl ClassName {
                     // Whether rain and snow reach its surface: Auto as the
                     // sky over it says, Interior never, Exterior always.
                     ("WeatherSurface", weather_surface()),
+                    // Units up from the ground over which a Terrain it
+                    // stands in blends its own look over it, so a rock or
+                    // a wall seems to grow out of the ground. 0 blends
+                    // nothing.
+                    ("TerrainBlend", Value::Number(0.0)),
                     // 0 is as solid as the material, 1 invisible.
                     ("Transparency", Value::Number(0.0)),
                     // Off, other parts pass through it (it still fires Touched).
@@ -2946,7 +2951,8 @@ impl ClassName {
                         | ClassName::WaterVolume
                 ) {
                     // A box to be in, not a surface the weather lands on.
-                    properties.retain(|(name, _)| *name != "WeatherSurface");
+                    properties
+                        .retain(|(name, _)| !matches!(*name, "WeatherSurface" | "TerrainBlend"));
                 }
                 if self == ClassName::NegateOperation {
                     // Negated from a MeshPart or a union: the model it's
@@ -3202,6 +3208,7 @@ impl ClassName {
                     ("PivotOffset", Value::CFrame(CFrame::IDENTITY)),
                     ("CastShadow", Value::Bool(true)),
                     ("WeatherSurface", weather_surface()),
+                    ("TerrainBlend", Value::Number(0.0)),
                     ("Transparency", Value::Number(0.0)),
                     // How much farther it keeps its model's finer levels of
                     // detail: 2 keeps each twice as far (weapons POC E6).
@@ -3238,6 +3245,7 @@ impl ClassName {
                     ("CollisionFidelity", collision_fidelity("Hull")),
                     ("CastShadow", Value::Bool(true)),
                     ("WeatherSurface", weather_surface()),
+                    ("TerrainBlend", Value::Number(0.0)),
                     ("Transparency", Value::Number(0.0)),
                     ("CanCollide", Value::Bool(true)),
                     ("WindAffected", Value::Bool(false)),
@@ -5448,11 +5456,13 @@ mod tests {
             Some(Value::Color3(Color3::new(0.35, 0.75, 0.9)))
         );
         assert_ne!(color(class), color(ClassName::GraphicsVolume));
-        // Everything else a Part has but `WeatherSurface` (it's a box to
-        // be in, not a surface the weather lands on), with no property
+        // Everything else a Part has but `WeatherSurface` and
+        // `TerrainBlend` (it's a box to be in, not a surface the weather
+        // lands on or that grows out of the ground), with no property
         // named twice.
         for (name, _) in ClassName::Part.default_properties() {
-            assert_eq!(value(name).is_some(), name != "WeatherSurface", "{name}");
+            let surface_only = matches!(name, "WeatherSurface" | "TerrainBlend");
+            assert_eq!(value(name).is_some(), !surface_only, "{name}");
         }
         let mut names: Vec<_> = properties.iter().map(|(name, _)| *name).collect();
         names.sort_unstable();

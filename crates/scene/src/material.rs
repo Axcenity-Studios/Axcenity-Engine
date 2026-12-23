@@ -140,6 +140,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
             ..Water::default()
         }),
         water_ground: None,
+        terrain_blend: 0.0,
         shading: match standard.shading {
             FileShading::Standard => Shading::Standard,
             FileShading::Unlit => Shading::Unlit,

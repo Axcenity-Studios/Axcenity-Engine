@@ -170,7 +170,11 @@ pub(crate) fn paint_part(
         item.uv_tile = 0.0;
         item.sway = None;
         item.material = Material {
-            terrain: Some(TerrainSurface { layers, weights }),
+            terrain: Some(TerrainSurface {
+                layers,
+                weights,
+                ground: None,
+            }),
             ..Material::default()
         };
     }

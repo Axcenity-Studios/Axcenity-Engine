@@ -42,6 +42,7 @@ fn patchiness(device: &wgpu::Device, queue: &wgpu::Queue, macro_variation: f32) 
                     Arc::new(Weights(key, [255, 0, 0, 0])),
                     Arc::new(Weights(key + 1, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },
@@ -167,6 +168,7 @@ fn stochastic_anti_tiling_breaks_periodic_grid_repeats() {
                         Arc::new(Weights(key * 2, [255, 0, 0, 0])),
                         Arc::new(Weights(key * 2 + 1, [0; 4])),
                     ],
+                    ground: None,
                 }),
                 ..Material::default()
             },
@@ -235,6 +237,7 @@ fn field_colour(
                     Arc::new(Weights(key * 2, [255, 0, 0, 0])),
                     Arc::new(Weights(key * 2 + 1, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },

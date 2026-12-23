@@ -63,6 +63,7 @@ fn thicket() -> DrawList {
                     Arc::new(Weights(7100, [255, 0, 0, 0])),
                     Arc::new(Weights(7101, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },

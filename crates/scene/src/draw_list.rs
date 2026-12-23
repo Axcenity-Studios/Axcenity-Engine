@@ -552,6 +552,16 @@ fn weather_surface(instance: &Instance) -> WeatherSurface {
     }
 }
 
+/// How far up from the ground a terrain a part stands in blends over it,
+/// in units: its `TerrainBlend`, 0 (none) unless it's a positive number.
+fn terrain_blend(instance: &Instance) -> f32 {
+    instance
+        .property("TerrainBlend")
+        .and_then(Value::as_number)
+        .filter(|height| height.is_finite() && *height > 0.0)
+        .map_or(0.0, |height| height as f32)
+}
+
 /// The draw item for a Part, or `None` for any other class. `glow` is how
 /// much brighter than its color a glowing part is drawn. A SurfaceAppearance
 /// inside the part replaces its flat color with that appearance's maps;
@@ -614,6 +624,7 @@ fn part_draw_item(
     };
     let mut material = material;
     materials::turn_by_property(&mut material, instance);
+    material.terrain_blend = terrain_blend(instance);
     if negated {
         material.opacity *= NEGATE_OPACITY;
     }
@@ -815,7 +826,9 @@ fn mesh_part_draw_items(
     // A negated MeshPart or union shows pink and see-through, as a
     // negated Part does (Phase 50).
     let negated = instance.class() == ClassName::NegateOperation;
+    let blend = terrain_blend(instance);
     for item in &mut items[first..] {
+        item.material.terrain_blend = blend;
         if negated {
             item.material = Material {
                 base_color: NEGATE_COLOR,

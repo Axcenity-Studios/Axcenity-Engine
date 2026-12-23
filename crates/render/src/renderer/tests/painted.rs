@@ -131,6 +131,7 @@ fn painted_wall(gpu: (&wgpu::Device, &wgpu::Queue), key: u64, turn: f32) -> Vec<
             terrain: Some(crate::TerrainSurface {
                 layers,
                 weights: [Arc::new(low), Arc::new(high)],
+                ground: None,
             }),
             ..Material::default()
         },

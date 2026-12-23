@@ -2578,6 +2578,7 @@ mod global_illumination {
                     std::sync::Arc::new(Weights(u64::from(weights[0]) + 900, weights)),
                     std::sync::Arc::new(Weights(899, [0; 4])),
                 ],
+                ground: None,
             }),
             ..crate::Material::default()
         };

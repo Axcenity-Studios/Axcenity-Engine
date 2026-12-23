@@ -286,6 +286,7 @@ fn a_terrain_chunk_switching_level_is_drawn_in_the_frame_it_switches() {
             terrain: Some(crate::TerrainSurface {
                 layers: layers.clone(),
                 weights: weights.clone(),
+                ground: None,
             }),
             ..Material::default()
         };

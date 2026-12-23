@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Rocks and walls blend softly into the terrain they stand in"
+details = "A Part or MeshPart now has a Terrain Blend (in Appearance): how far up from the ground the terrain's own look reaches over it. Where a rock, a wall or a post meets the ground it takes the ground's grass, soil, snow and puddles, fading back to its own surface along a ragged edge, so it seems to grow out of the ground rather than stand on it. Blend into Terrain sets 0.75 on the parts it levels the ground under, and scripts can set TerrainBlend like any property."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
