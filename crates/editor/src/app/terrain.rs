@@ -49,8 +49,8 @@ pub(super) use world_presets::WorldPresets;
 
 pub(super) use disk::terrain_revisions;
 use disk::*;
-pub(super) use layers::refresh_old_ground_textures;
 use layers::*;
+pub(super) use layers::{ground_texture_bytes, refresh_old_ground_textures};
 pub(in crate::app) use strokes::stroke_active;
 use strokes::*;
 

@@ -33,6 +33,7 @@ axcenity-gameplay.workspace = true
 # Character Data: the descriptions, manifests and catalogue Character Studio edits.
 axcenity-avatar.workspace = true
 axcenity-mcp.workspace = true
+axcenity-assistant.workspace = true
 axcenity-mesh-edit.workspace = true
 axcenity-nav.workspace = true
 axcenity-physics.workspace = true

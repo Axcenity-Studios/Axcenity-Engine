@@ -17,6 +17,10 @@
 //! - Masks: painted by the Mask brush; [`Sculpt::invert_mask`],
 //!   [`Sculpt::clear_mask`], and [`Sculpt::hide_masked`] (which brushes
 //!   and the view then pass over until [`Sculpt::reveal`]).
+//! - Vertex Paint (`paint.rs`, `../vertex_paint.rs`): with a
+//!   [`VertexBrush`] that paints, the same dabs (stamps too) paint color,
+//!   roughness and metalness onto the vertices, with or without moving
+//!   them; [`Sculpt::painted_chunk`] is a chunk to draw with its paint.
 //! - Detail (`../remesh.rs`): [`voxel_remesh`] rebuilds the surface as even
 //!   quads a voxel apart, and [`subdivide`] splits every face into four.
 //!
@@ -25,10 +29,12 @@
 
 mod brush;
 mod filter;
+mod paint;
 
 pub use crate::remesh::{MAX_VOXELS, subdivide, voxel_remesh};
 pub use brush::{SculptBrush, SculptDab, SculptTool};
 pub use filter::MeshFilter;
+pub use paint::PaintedChunk;
 
 use std::collections::HashMap;
 
@@ -37,6 +43,7 @@ use glam::Vec3;
 use crate::bvh::Bvh;
 use crate::half_edge::EditMesh;
 use crate::stamp::StampSettings;
+use crate::vertex_paint::{VertexBrush, VertexPaint};
 
 /// Triangles in a chunk drawn as one mesh, at most.
 pub const CHUNK_TRIANGLES: usize = 4096;
@@ -105,6 +112,13 @@ pub struct Sculpt {
     layer: HashMap<u32, f32>,
     /// The stamp the brushes take ([`Sculpt::set_stamp`]).
     stamp: StampSettings,
+    /// The vertex paint the brushes paint, if the object has any
+    /// ([`Sculpt::set_vertex_paint`]).
+    paint: Option<VertexPaint>,
+    /// What a dab changes: the shape, the paint ([`Sculpt::set_vertex_brush`]).
+    vertex_brush: VertexBrush,
+    /// Painted since the last [`Sculpt::take_painted`].
+    painted: bool,
 }
 
 /// What one copy of a Grab dab holds: vertices and their weights, and the

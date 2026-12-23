@@ -6830,6 +6830,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "For a script inside an object: the project file its code is in, such as `objects/Door/Open.module.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.",
     ),
     (
+        ClassName::VariantSet,
+        "ActiveVariant",
+        "The Name of the set's active Variant, \"\" for none. Read-only for scripts: set:Activate(name) switches it.",
+    ),
+    (
+        ClassName::Variant,
+        "ShowLayers",
+        "Data layers this Variant switches on while it's active, their names split by commas. In the editor it sets each one's ActiveOnStart.",
+    ),
+    (
+        ClassName::Variant,
+        "HideLayers",
+        "Data layers this Variant switches off while it's active, their names split by commas.",
+    ),
+    (
+        ClassName::VariantOverride,
+        "Target",
+        "The Instance whose property this override sets.",
+    ),
+    (
+        ClassName::VariantOverride,
+        "Property",
+        "The name of the property it sets, such as \"Color\" or \"Material\".",
+    ),
+    (
         ClassName::DataLayer,
         "Color",
         "The colour the editor's Layers panel marks the layer with (roadmap R16).",
@@ -9316,6 +9341,15 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::DataLayer => {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
+        }
+        ClassName::VariantSet => {
+            "Design options (engineering toolkit M6), inside DataLayerService: its Variants are the choices, and at most one is active (ActiveVariant). Switch with set:Activate(name) or the editor's Layers panel; switching back puts back everything the last one changed."
+        }
+        ClassName::Variant => {
+            "One option of a VariantSet: while it's active, each VariantOverride inside it sets a property, and the data layers it names in ShowLayers and HideLayers are switched on and off."
+        }
+        ClassName::VariantOverride => {
+            "Inside a Variant: while the Variant is active, sets Target's Property to this override's Value attribute (any value an attribute can hold; not an Instance). Its Base attribute keeps what the property was, to put back."
         }
         ClassName::TextChatService => {
             "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."

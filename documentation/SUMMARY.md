@@ -24,6 +24,7 @@
 * [Ray tracing: the best look, simply](learn/ray-tracing.md)
 * [Terrain tools](learn/terrain.md)
 * [Old and breakable buildings](learn/weathering-and-breakage.md)
+* [Rocks and wood](learn/rocks-and-wood.md)
 
 ## Learn: Bringing it to life
 
@@ -239,6 +240,9 @@
     * [ObjectValue](api/classes/ObjectValue.md)
     * [DataLayerService](api/classes/DataLayerService.md)
     * [DataLayer](api/classes/DataLayer.md)
+    * [VariantSet](api/classes/VariantSet.md)
+    * [Variant](api/classes/Variant.md)
+    * [VariantOverride](api/classes/VariantOverride.md)
     * [ScatterRule](api/classes/ScatterRule.md)
     * [Biome](api/classes/Biome.md)
     * [TerrainPath](api/classes/TerrainPath.md)

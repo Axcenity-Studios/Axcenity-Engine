@@ -10,6 +10,7 @@ use crate::layers::{self, LayerAction, LayerView};
 impl EditorApp {
     pub(in crate::app) fn layers_pane(&mut self, ui: &mut egui::Ui) {
         let editable = !self.playing();
+        self.variants_section(ui, editable);
         let rows = layers::rows(&self.world, &self.layer_view);
         let regions = layers::regions(&self.world, &self.layer_view);
         let selected = if editable { self.selection.len() } else { 0 };
