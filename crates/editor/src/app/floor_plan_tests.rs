@@ -870,3 +870,37 @@ fn columns_and_beams_are_added_and_moved_on_the_plan_one_step_each() {
     );
     assert_eq!(point(column, "Start"), None);
 }
+
+#[test]
+fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    // Hip, so every side slopes.
+    let roof = children_of(&app, plan, ClassName::PlanRoof)[0];
+    app.change_roof_shape(roof, axcenity_procedural::floor_plan::RoofShape::Hip);
+    app.history.seal();
+    app.plan_action(PlanAction::AddSkylight {
+        plan,
+        at: Vec2::new(10.0, 4.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Skylight"));
+    let light = children_of(&app, plan, ClassName::PlanSkylight)[0];
+    assert_eq!(app.selected, Some(light));
+    // A curb of four sides and its glass.
+    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+    app.plan_action(PlanAction::SetStairPoints(vec![(
+        (light, true),
+        Vec2::new(10.0, 16.0),
+    )]));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Skylight"));
+    assert_eq!(
+        app.world.get(light).unwrap().property("Point"),
+        Some(&Value::Vector2(axcenity_core::Vector2::new(10.0, 16.0)))
+    );
+    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+}

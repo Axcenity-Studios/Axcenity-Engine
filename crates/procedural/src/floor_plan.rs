@@ -39,6 +39,7 @@ mod ramps;
 mod roof_creases;
 mod roof_edges;
 mod roofs;
+mod skylights;
 mod stairs;
 mod structure;
 mod styles;
@@ -49,6 +50,7 @@ pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes};
+pub use skylights::{Skylight, skylight_blocks, skylight_hole};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
@@ -387,6 +389,7 @@ pub struct Plan {
     pub ramps: Vec<Ramp>,
     pub columns: Vec<Column>,
     pub beams: Vec<Beam>,
+    pub skylights: Vec<Skylight>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -520,6 +523,7 @@ impl Plan {
         let mut ramps = Vec::new();
         let mut columns = Vec::new();
         let mut beams = Vec::new();
+        let mut skylights = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -649,6 +653,14 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.93, 0.92, 0.89)),
                 }),
+                ClassName::PlanSkylight => skylights.push(Skylight {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    width: number(item, "Width", 3.0).clamp(0.5, 100.0),
+                    length: number(item, "Length", 4.0).clamp(0.5, 100.0),
+                    glass: GlassKind::of(item.property("Glass")),
+                    color: color(item, "Color", Color3::new(0.25, 0.26, 0.28)),
+                }),
                 ClassName::PlanBeam => beams.push(Beam {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -732,6 +744,7 @@ impl Plan {
             ramps,
             columns,
             beams,
+            skylights,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             ground: 0.0,

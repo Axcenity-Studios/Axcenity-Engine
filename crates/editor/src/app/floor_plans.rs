@@ -65,6 +65,7 @@ impl EditorApp {
                 PlanTool::Railing,
                 PlanTool::Column,
                 PlanTool::Beam,
+                PlanTool::Skylight,
             ] {
                 let button = RibbonButton::new(tool.icon(), tool.label())
                     .selected(editing.is_some() && self.viewport.plan.tool == tool);
@@ -185,6 +186,19 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![column], format!("Add {name}"));
                 self.select_from_viewport(Some(column));
             }
+            PlanAction::AddSkylight { plan, at } => {
+                let name = tree::unique_name(&self.world, plan, "Skylight");
+                let light = self.new_plan_item(
+                    ClassName::PlanSkylight,
+                    &name,
+                    vec![(
+                        "Point",
+                        Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y))),
+                    )],
+                );
+                self.place_in_plan(plan, vec![light], format!("Add {name}"));
+                self.select_from_viewport(Some(light));
+            }
             PlanAction::AddBeam { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Beam");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
@@ -210,8 +224,10 @@ impl EditorApp {
             PlanAction::SetStairPoints(moves) => {
                 let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
                 for ((stair, start), at) in moves {
-                    let column =
-                        self.world.get(stair).map(|i| i.class()) == Some(ClassName::PlanColumn);
+                    let column = matches!(
+                        self.world.get(stair).map(|i| i.class()),
+                        Some(ClassName::PlanColumn | ClassName::PlanSkylight)
+                    );
                     let name = match (column, start) {
                         (true, _) => "Point",
                         (false, true) => "Start",
@@ -236,6 +252,8 @@ impl EditorApp {
                     "Move Column"
                 } else if all(ClassName::PlanBeam) {
                     "Move Beam Point"
+                } else if all(ClassName::PlanSkylight) {
+                    "Move Skylight"
                 } else {
                     "Move Stairs Point"
                 };

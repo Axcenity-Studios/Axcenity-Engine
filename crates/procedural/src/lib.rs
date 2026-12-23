@@ -45,6 +45,8 @@ mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
 #[cfg(test)]
+mod floor_plan_skylight_tests;
+#[cfg(test)]
 mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_structure_tests;
@@ -342,6 +344,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanRamp
             | ClassName::PlanColumn
             | ClassName::PlanBeam
+            | ClassName::PlanSkylight
     )
 }
 
@@ -407,7 +410,7 @@ fn plan_entry(
 }
 
 /// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing,
-/// PlanRamp, PlanColumn or PlanBeam makes from its plan.
+/// PlanRamp, PlanColumn, PlanBeam or PlanSkylight makes from its plan.
 fn make_plan_item(
     world: &mut World,
     assets: &Assets,
@@ -457,6 +460,11 @@ fn make_plan_item(
             ClassName::PlanBeam => {
                 floor_plan::beam_blocks(&plan, plan.beams.iter().find(|b| b.id == item)?)
             }
+            ClassName::PlanSkylight => floor_plan::skylight_blocks(
+                &plan,
+                layout,
+                plan.skylights.iter().find(|s| s.id == item)?,
+            ),
             _ => return None,
         };
         Some((
