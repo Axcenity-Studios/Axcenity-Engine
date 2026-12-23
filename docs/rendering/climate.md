@@ -10,6 +10,8 @@ A `Climate` inside Lighting runs the year during Play: a calendar through Spring
 
 **ClimateSeason** (in a Climate): one season's `Length`, `MinTemperature`, `MaxTemperature` (mean daily low and high), `PrecipitationChance` (per day), `StormMinHours`, `StormMaxHours`, `DrySpellMinHours`, `DrySpellMaxHours` (0: none) and `IntensityMin`, `IntensityMax`, in place of the biome's for its `Season`. The inspector's Customize Seasons adds all four filled from the biome; `Climate:ApplyBiome` rewrites them.
 
+A `Weathering` with `FollowsClimate` grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one ([weathering.md](weathering.md)).
+
 ## How
 
 `core/src/climate.rs` reads the config (`ClimateConfig::read`); `climate/model.rs` is the maths, every part a pure function of the config, the seed and the time:

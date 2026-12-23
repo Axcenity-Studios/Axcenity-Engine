@@ -29,7 +29,7 @@ pub use atmosphere::Atmosphere;
 pub use axcenity_render_types::{Camera, Projection, View, clusters};
 pub use decal::{Decal, DecalRole, decal_quad};
 pub use draw_list::{
-    AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
+    Aging, AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
     ColorGrading, ColorLookup, Cone, DEFAULT_SNOW_SHARES, DEFAULT_SNOW_THICKNESS, DepthOfField,
     DetailMap, DrawItem, DrawList, Dust, DustBoxes, Edges, FilmGrain, Flipbook, FlipbookFrame,
     FlipbookMode, Fog, GrassField, GrassGround, GrassLook, GridPlane, GridTint, HairShading,
