@@ -278,6 +278,8 @@ pub(super) enum Command {
     Draw(crate::viewport::sketch::SketchTool),
     /// The Offset tool, on or off (the Sketch group's Offset).
     Offset,
+    /// The selection mirrored one way (the Sketch group's Flip).
+    Flip(super::flip::FlipAxis),
     /// The Measure tool, on or off (the Build tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
@@ -1434,6 +1436,24 @@ impl EditorApp {
                 );
             }
         }
+        let has_selection = !self.selection_roots().is_empty();
+        for axis in super::flip::FlipAxis::ALL {
+            add(
+                Command::Flip(axis),
+                tr_key(axis.label()),
+                &ribbon(tr_key("Sketch")),
+                &["mirror", "flip along", "reflect", "turn over"],
+                None,
+                when(
+                    !playing && has_selection,
+                    if playing {
+                        tr_key("Press Stop to edit.")
+                    } else {
+                        tr_key("Select the parts or models to flip first.")
+                    },
+                ),
+            );
+        }
         add(
             Command::Offset,
             tr_key("Offset"),
@@ -2000,6 +2020,7 @@ impl EditorApp {
             Command::Pull if !playing => self.toggle_pull_tool(),
             Command::Draw(tool) if !playing => self.toggle_draw_tool(tool),
             Command::Offset if !playing => self.toggle_offset_tool(),
+            Command::Flip(axis) if !playing => self.flip_selected(axis),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
@@ -2056,6 +2077,7 @@ impl EditorApp {
             | Command::Pull
             | Command::Draw(_)
             | Command::Offset
+            | Command::Flip(_)
             | Command::Measure
             | Command::Section
             | Command::MakeDrivable

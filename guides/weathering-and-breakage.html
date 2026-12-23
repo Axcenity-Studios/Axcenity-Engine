@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Old and breakable buildings · Axcenity Guides</title>
+  <meta name="description" content="Make a building look old in Axcenity, with moss, damp, rust, peeling paint, grime, snow and icicles, and let its windows, doors and railings break when something hits them in Play.">
+  <link rel="stylesheet" href="guides.css">
+</head>
+<body>
+<header class="guide-site">
+  <a href="index.html">Axcenity Guides</a>
+  <span>Axcenity Engine is in alpha: things move fast.</span>
+</header>
+<main class="guide-main">
+  <article id="docs-article" class="docs-article" aria-labelledby="docs-title">
+    <nav class="docs-crumbs" aria-label="Breadcrumbs">
+      <ol>
+        <li><a href="index.html">Guides</a></li>
+        <li>Making worlds</li>
+        <li aria-current="page">Old and breakable buildings</li>
+      </ol>
+    </nav>
+    <h1 id="docs-title" class="headline">Old and breakable buildings</h1>
+    <p class="guide-lede">A new building looks clean and stands for ever. This guide ages one so it looks lived-in or abandoned, then lets its glass, doors and railings break, all without painting a single texture.</p>
+    <ul class="guide-meta">
+      <li>Time: <strong>15 minutes</strong></li>
+      <li>Level: <strong>Beginner</strong></li>
+      <li>Sample to open: <strong>abandoned-house, floor-plans</strong></li>
+    </ul>
+    <nav class="guide-toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">On this page</h2>
+      <ol>
+        <li><a href="#what-youll-use">What you&#x27;ll use</a></li>
+        <li><a href="#age-a-building-with-weathering">Age a building with Weathering</a></li>
+        <li><a href="#snow-and-icicles">Snow and icicles</a></li>
+        <li><a href="#make-a-floor-plan-breakable">Make a floor plan breakable</a></li>
+        <li><a href="#baking-a-breakable-house">Baking a breakable house</a></li>
+      </ol>
+    </nav>
+    <div class="doc-prose">
+<h2 id="what-youll-use">What you'll use<a class="doc-anchor" href="#what-youll-use" aria-label="Link to this section">#</a></h2>
+<dl class="guide-terms">
+  <dt>Weathering</dt><dd>An object that ages everything inside whatever holds it: a Model, a Folder, a Floor Plan or the whole world. Nothing is painted on. The look is worked out from where each surface is, so it follows the building when you move or resize it.</dd>
+  <dt>Weather</dt><dd>Lighting's rain and snow. Its <strong>SnowCover</strong> lays snow on roofs and ledges, and its <strong>Icicles</strong> hang ice from the edges of snowy roofs.</dd>
+  <dt>Breakable</dt><dd>A Floor Plan setting. With it ticked, the plan's glass, door leaves and railings can break in Play.</dd>
+</dl>
+
+<p>Open the <strong>abandoned-house</strong> sample to follow along. Everything this guide shows is already set up in it.</p>
+<figure class="doc-figure guide-wide">
+  <a href="images/weathering-and-breakage/house.webp"><img src="images/weathering-and-breakage/house.webp" alt="The abandoned house in the snow: mossy, damp walls, peeling paint and icicles along the eaves." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> The abandoned-house sample. The walls are aged by one Weathering inside the Floor Plan.</figcaption>
+</figure>
+
+<h2 id="age-a-building-with-weathering">Age a building with Weathering<a class="doc-anchor" href="#age-a-building-with-weathering" aria-label="Link to this section">#</a></h2>
+<ol class="guide-steps">
+  <li>In the <strong>Explorer</strong>, right-click the building's Model or Folder, or a single part, and choose <strong>Insert ▸ Weathering</strong>. For a Floor Plan, right-click it and choose <strong>Insert ▸ All Objects ▸ Weathering</strong>. To age the whole world, insert it in <strong>Lighting</strong> instead. In the sample, the Weathering is already inside the House.
+    <figure class="doc-figure guide-step"><a href="images/weathering-and-breakage/steps/weathering.webp"><img src="images/weathering-and-breakage/steps/weathering.webp" alt="The Weathering inside the House floor plan in the Explorer, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Select the Weathering and set its <strong>Age</strong> in <strong>Properties</strong>. 0 is brand new and 1 is very old. Most of the look only starts as Age climbs, so try 0.5 first and then 0.9.
+    <figure class="doc-figure guide-step"><a href="images/weathering-and-breakage/steps/age.webp"><img src="images/weathering-and-breakage/steps/age.webp" alt="The Weathering&#x27;s Age row in Properties, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Turn each kind of wear up or down to taste.
+    <figure class="doc-figure guide-step"><a href="images/weathering-and-breakage/steps/wear.webp"><img src="images/weathering-and-breakage/steps/wear.webp" alt="The Moss, Damp, Rust, PeelingPaint and Grime rows in Properties, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+</ol>
+
+<div class="doc-table">
+<table>
+  <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td>Moss</td><td>Grows on surfaces that face up and near the ground, most in sheltered hollows. Brick, concrete and stone take the most, and metal hardly any.</td></tr>
+    <tr><td>Damp</td><td>Darkens walls from the ground up to <strong>DampHeight</strong>.</td></tr>
+    <tr><td>Rust</td><td>Spreads on metal: railings, hinges and handles.</td></tr>
+    <tr><td>PeelingPaint</td><td>Flakes the paint off painted parts. Plastic shows plaster under it, and Wood shows grey wood.</td></tr>
+    <tr><td>Grime</td><td>Streaks down walls from their tops, splashes up from the ground and settles in corners and under ledges.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Untick <strong>Enabled</strong> to see the building new again. It's a quick way to check what the Weathering adds.</p>
+<figure class="doc-figure guide-wide">
+  <a href="images/weathering-and-breakage/new.webp"><img src="images/weathering-and-breakage/new.webp" alt="The same house with its Weathering turned off: clean walls and fresh paint." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> The same house with the Weathering's Enabled unticked.</figcaption>
+</figure>
+
+<aside class="guide-note" data-kind="tip">
+  <p class="guide-note-title">Tip: which Weathering counts</p>
+  <p>A Weathering inside a model counts for that model, and one higher up counts for everything below it that has no Weathering of its own. So you can age a whole street from Lighting and keep one new shop clean with its own Weathering at Age 0. With a <strong>Climate</strong> in Lighting and <strong>FollowsClimate</strong> on, a wet, mild climate grows more moss, damp and rust than a dry one.</p>
+</aside>
+
+<h2 id="snow-and-icicles">Snow and icicles<a class="doc-anchor" href="#snow-and-icicles" aria-label="Link to this section">#</a></h2>
+<p>Snow on roofs and ledges comes from Lighting's <strong>Weather</strong>: set <strong>Precipitation</strong> to Snow, or <strong>SnowCover</strong> for snow that's already lying.</p>
+<ol class="guide-steps">
+  <li>In the Explorer, open <strong>Lighting</strong> and select its <strong>Weather</strong>.</li>
+  <li>Set <strong>Icicles</strong> between 0 and 1 to hang icicles from the edges of snowy roofs.
+    <figure class="doc-figure guide-step"><a href="images/weathering-and-breakage/steps/icicles.webp"><img src="images/weathering-and-breakage/steps/icicles.webp" alt="The Weather&#x27;s Icicles row in Properties, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+</ol>
+<figure class="doc-figure guide-wide">
+  <a href="images/weathering-and-breakage/icicles.webp"><img src="images/weathering-and-breakage/icicles.webp" alt="Icicles of different lengths hanging from the snowy eaves of the house." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> Icicles hang only where an edge has a clear drop under it.</figcaption>
+</figure>
+<p>Icicles only hang from an edge with a clear drop under it, so a roof that overhangs its walls gets them and a flat ledge doesn't. A Climate grows them on frosty, sunny days and melts them in a thaw, when they drip.</p>
+
+<h2 id="make-a-floor-plan-breakable">Make a floor plan breakable<a class="doc-anchor" href="#make-a-floor-plan-breakable" aria-label="Link to this section">#</a></h2>
+<p>A house drawn with the <strong>Floor Plan</strong> tools (<strong>Home ▸ Architecture</strong>) can break in Play.</p>
+<ol class="guide-steps">
+  <li>Select the Floor Plan, or anything in it. In the sample, that's <strong>House</strong>.</li>
+  <li>In <strong>Properties</strong>, tick <strong>Breakable</strong>.
+    <figure class="doc-figure guide-step"><a href="images/weathering-and-breakage/steps/breakable.webp"><img src="images/weathering-and-breakage/steps/breakable.webp" alt="The Floor Plan&#x27;s Breakable checkbox in Properties, circled." width="880" height="496" loading="lazy"></a></figure>
+  </li>
+  <li>Press <strong>Play</strong> and hit the house with something heavy: a car, a thrown crate, or <code>world:Blast()</code> from a script. In the sample, a blast goes off in front of the house 4 seconds in.
+    <figure class="doc-figure guide-step"><a href="images/weathering-and-breakage/steps/play.webp"><img src="images/weathering-and-breakage/steps/play.webp" alt="The Play button on the ribbon, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+</ol>
+
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-comment">-- A ServerScript: a blast in front of the house, 4 seconds into Play.</span>
+<span class="luau-builtin">task</span>.wait(<span class="luau-number">4</span>)
+<span class="luau-keyword">local</span> house = <span class="luau-builtin">world</span>.House
+<span class="luau-builtin">world</span>:Blast(house.Position + <span class="luau-builtin">Vector3</span>.new(<span class="luau-number">12</span>, <span class="luau-number">3</span>, -<span class="luau-number">2</span>), <span class="luau-number">9</span>, <span class="luau-number">6000</span>)</code></pre></div>
+
+<p>What breaks:</p>
+<ul>
+  <li><strong>Glass</strong> in windows and doors shatters.</li>
+  <li><strong>Doors</strong> come off their hinges whole: each leaf, with its panels, handle and hinges, falls as one.</li>
+  <li><strong>Railings</strong> on stairs and balconies snap into a few pieces.</li>
+</ul>
+<figure class="doc-figure guide-wide">
+  <a href="images/weathering-and-breakage/broken.webp"><img src="images/weathering-and-breakage/broken.webp" alt="The house in Play after the blast: the front doorway is empty and broken pieces lie in the snow in front of it." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> A few seconds into Play: the blast has knocked the front door off its hinges and broken the glass, and the pieces lie in the snow.</figcaption>
+</figure>
+<p>Walls, floors and roofs stay standing. Whatever breaks stays broken for every player, including players who join later, until Play stops. If a Weathering with a high Age covers the house, its wooden doors and railings are weaker and give way to a smaller push.</p>
+
+<h2 id="baking-a-breakable-house">Baking a breakable house<a class="doc-anchor" href="#baking-a-breakable-house" aria-label="Link to this section">#</a></h2>
+<p><strong>Bake</strong> and <strong>Bake as Meshes</strong> (in the Floor Plan's Properties) turn the plan into ordinary parts or a few meshes. A breakable plan stays breakable after either bake. Its glass, doors and railings stay as separate parts, and their pieces are saved in the project's <code>assets/models</code> folder, so save the project before you bake. Bake as Meshes still merges the walls and floors, so the house stays fast to draw.</p>
+
+<aside class="guide-note" data-kind="careful">
+  <p class="guide-note-title">Known limits</p>
+  <p>Breakable is off by default, and it covers glass, doors and railings only: walls don't come apart. A plan's Age is read when the plan is made, so changing Age in Play changes the look at once but not how strong the wood is until the plan is made again. Broken pieces come back when Play stops.</p>
+</aside>
+    </div>
+    <nav class="docs-pager" aria-label="Previous and next guide">
+    <a class="docs-pager-link docs-pager-prev" href="terrain.html"><span>Previous</span><strong>Terrain Studio</strong></a>
+    <a class="docs-pager-link docs-pager-next" href="ui-designer.html"><span>Next</span><strong>UI Designer, themes and CSS</strong></a>
+    </nav>
+    <p class="guide-footer">Screenshots are real captures of the Axcenity editor, drawn by its own renderer. Menu names and buttons are written as they appear in the editor. Found something out of date? The guide lives in the engine repository at <code>guides/weathering-and-breakage.html</code>.</p>
+  </article>
+</main>
+</body>
+</html>

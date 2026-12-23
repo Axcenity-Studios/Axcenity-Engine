@@ -14,6 +14,7 @@ use super::*;
 use crate::layout::Pane;
 use crate::scripts::ScriptView;
 use crate::terrain_studio::TerrainTool;
+use axcenity_render::glam::Vec3;
 
 pub(super) fn copy_example(name: &str) -> PathBuf {
     let from = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -59,6 +60,25 @@ pub(super) fn tall(app: &mut EditorApp) {
             app.layout.toggle(pane);
         }
     }
+}
+
+/// The abandoned-house sample's house from out in front: its front wall,
+/// west end and snowy roof.
+pub(super) fn house_view(app: &mut EditorApp) {
+    app.viewport
+        .look_at(Vec3::new(-16.0, 15.0, -55.0), Vec3::new(0.0, 9.0, -4.0));
+}
+
+/// The house's Weathering, or Lighting's Weather.
+pub(super) fn house_weathering(app: &EditorApp) -> InstanceId {
+    find(app, "Weathering")
+}
+
+pub(super) fn lighting_weather(app: &EditorApp) -> InstanceId {
+    let lighting = app.world.lighting();
+    app.world
+        .find_first_child(lighting, "Weather")
+        .expect("Weather")
 }
 
 pub(super) fn folder_of(app: &EditorApp) -> PathBuf {
@@ -398,6 +418,30 @@ fn guide_snapshots() {
         app.apply_board_actions(saves);
         app.team_board.panel.open = None;
         app.team_board.panel.view = View::Columns;
+    });
+
+    // Old and breakable buildings.
+    run("weathering-house", Some("abandoned-house"), &house_view);
+    run("weathering-new", Some("abandoned-house"), &|app| {
+        house_view(app);
+        let id = house_weathering(app);
+        app.world
+            .set_property(id, "Enabled", Value::Bool(false))
+            .unwrap();
+    });
+    run("weathering-icicles", Some("abandoned-house"), &|app| {
+        app.viewport
+            .look_at(Vec3::new(8.0, 18.0, -19.0), Vec3::new(2.0, 21.5, -11.0));
+        let id = lighting_weather(app);
+        select(app, id);
+    });
+    run("weathering-broken", Some("abandoned-house"), &|app| {
+        // In Play the sample's camera script frames the front.
+        app.play();
+        // The sample's blast goes off 4 seconds in; the pieces settle by 7.
+        for _ in 0..7 * 60 {
+            app.play_frame(1.0 / 60.0, &[], None, None);
+        }
     });
     let _ = std::fs::remove_dir_all(
         std::env::temp_dir().join(format!("axcenity-guide-{}", std::process::id())),
