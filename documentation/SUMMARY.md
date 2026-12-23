@@ -23,6 +23,7 @@
 * [Lighting and rendering](learn/lighting-and-rendering.md)
 * [Ray tracing: the best look, simply](learn/ray-tracing.md)
 * [Terrain tools](learn/terrain.md)
+* [Old and breakable buildings](learn/weathering-and-breakage.md)
 
 ## Learn: Bringing it to life
 

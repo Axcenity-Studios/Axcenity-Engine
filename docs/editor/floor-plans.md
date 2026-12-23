@@ -67,6 +67,8 @@ A FloorPlan's `Breakable` (false by default; weathering stage 3, `procedural/src
 
 - **Baked, it still breaks** (weathering stage 4, `app/bake_breakable.rs`). Bake and Bake as Meshes save each in-memory pieces file in the project as `assets/models/breakable-<hash>.pieces.glb` (once, however many panes share it) and point the Fractures at it, so a breakable plan must be in a saved project. In one Model the doors' groups would meet, so each opening's groups get its name and number first (`FrontDoor 3/Leaf0`): physics breaks a part with the parts beside it, in its generator or its Model, whose `BreaksWith` is the same. Bake as Meshes leaves every part with a Fracture as a part (it keeps what holds anything), so the glass, doors and railings stay breakable while the walls and floors merge.
 
+The **abandoned-house** sample (weathering stage 5) is the floor-plans house with `Breakable` on, an old Weathering inside the plan and snow with icicles; `scripts/break-in.server.lua` sets off `world:Blast` in front of it at 4 s (player test `the_blast_breaks_the_front_door_and_glass_of_the_abandoned_house_and_they_stay_broken`). User guide: `documentation/learn/weathering-and-breakage.md`.
+
 Tests: `procedural/src/breakable_tests.rs`, physics `a_generated_door_leaf_breaks_off_whole_and_its_maker_remembers` and `a_baked_door_leaf_breaks_off_whole_and_leaves_the_other_door`, editor `a_breakable_house_bakes_with_its_pieces_saved_and_its_doors_in_their_own_groups`.
 
 ## From scripts
