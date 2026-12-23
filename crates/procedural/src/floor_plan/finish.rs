@@ -1,13 +1,14 @@
-//! A room's finish (world building stage 5): paint on the walls' faces
-//! round it, so each side of a wall can be its own colour, and baseboards
-//! along their feet and crown mouldings along their tops, in the plan's
-//! TrimColor. Each runs along the room's outline brought in to the walls'
-//! faces and is cut round the doors and windows in those faces.
+//! A room's finish (world building stage 5): baseboards along its walls'
+//! feet and crown mouldings along their tops, in the plan's TrimColor,
+//! each run along the room's outline brought in to the walls' faces and
+//! cut round the doors and windows in those faces; and where its paint
+//! goes on the walls' faces round it ([`room_paint`]), so each side of a
+//! wall can be its own colour. The paint isn't a part: it's drawn as the
+//! lowest of the wall's surface paint layers (`paint_frame`), so it lies on
+//! the wall itself and what's brushed on shows over it.
 
 use super::*;
 
-/// How far paint stands off a wall's face.
-pub const PAINT: f32 = 0.04;
 /// A baseboard's height and depth.
 pub const BASEBOARD: (f32, f32) = (0.6, 0.15);
 /// A crown moulding's height and depth.
@@ -115,27 +116,62 @@ fn strip(
     out
 }
 
-/// The paint, baseboards and crown mouldings `room` (whose outline at
-/// the walls' faces is `inner`) has.
-pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
-    if room.paint.is_none() && !room.baseboard && !room.crown {
-        return Vec::new();
-    }
+/// How high a room's finish reaches: up to its ceiling, or the walls'
+/// tops.
+fn finish_top(plan: &Plan, room: &Room) -> f32 {
     let s = &plan.settings;
-    // Up to the ceiling, or the walls' tops.
-    let top = s.wall_height
+    s.wall_height
         - if room.ceiling {
             s.floor_thickness.max(0.0)
         } else {
             0.0
+        }
+}
+
+/// A stretch of wall face a room's paint covers: from `a` to `b` on the
+/// plan (the room on its left), from the floor up to `top`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaintedFace {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub top: f32,
+    pub color: Color3,
+}
+
+/// Where the paint of `plan`'s rooms (those with PaintWalls on) goes: the
+/// walls' faces round each, in its WallPaint.
+pub fn room_paint(plan: &Plan, layout: &Layout) -> Vec<PaintedFace> {
+    let mut out = Vec::new();
+    for room in &plan.rooms {
+        let Some(color) = room.paint else {
+            continue;
         };
+        let Some(outline) = layout.room(plan, room.point) else {
+            continue;
+        };
+        let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
+        let top = finish_top(plan, room);
+        out.extend(faces(plan, &inner).into_iter().map(|face| PaintedFace {
+            a: face.a,
+            b: face.b,
+            top,
+            color,
+        }));
+    }
+    out
+}
+
+/// The baseboards and crown mouldings `room` (whose outline at the walls'
+/// faces is `inner`) has.
+pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
+    if !room.baseboard && !room.crown {
+        return Vec::new();
+    }
+    let s = &plan.settings;
+    let top = finish_top(plan, room);
     let trim = part(Material::SmoothPlastic, s.trim_color, 0.0);
     let mut out = Vec::new();
     for face in faces(plan, inner) {
-        if let Some(color) = room.paint {
-            let look = part(Material::SmoothPlastic, color, 0.0);
-            out.extend(strip(&face, "Paint", (0.0, top), PAINT, &look));
-        }
         if room.baseboard {
             let (tall, deep) = BASEBOARD;
             out.extend(strip(&face, "Baseboard", (0.0, tall.min(top)), deep, &trim));

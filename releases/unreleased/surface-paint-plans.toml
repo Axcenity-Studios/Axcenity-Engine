@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Paint Surfaces works on floor plan walls, and the paint stays through edits and Bake"
+details = "Select a floor plan wall and paint it with Paint Surfaces (or a script's PaintAt): the whole wall is painted as one, round its doors and windows, and the paint stays when the plan rebuilds the wall, is saved with it and is carried onto the parts when the plan is baked. A room's Paint Walls colour is now drawn on the walls themselves, under anything brushed on, instead of as thin painted boards."
+features = ["materials.surface-paint"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -36,7 +36,7 @@ mod railings;
 mod roofs;
 mod stairs;
 mod trims;
-pub use finish::finish_blocks;
+pub use finish::{PaintedFace, finish_blocks, room_paint};
 pub use openings::{PRESETS, Preset, aperture, inside_side, opening_blocks};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};

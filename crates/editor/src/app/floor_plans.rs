@@ -13,6 +13,7 @@ use axcenity_procedural::floor_plan::{
     Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, StairShape, inner_point,
     smallest_round,
 };
+use axcenity_procedural::paint_frame;
 use axcenity_render::glam::Vec2;
 
 /// Units a new floor plan's floors stand above the ground it's put on: a
@@ -737,7 +738,10 @@ impl EditorApp {
                 let _ = self.world.set_name(level, name);
                 let _ = self.world.set_parent(level, Some(model));
             } else {
-                for part in instance.children().to_vec() {
+                // Only what the item made: its own paint is carried onto
+                // each baked piece, in the piece's own frame.
+                for part in axcenity_core::spline::made_children(&self.world, item) {
+                    paint_frame::carry(&mut self.world, item, part);
                     let _ = self.world.set_parent(part, Some(model));
                 }
             }

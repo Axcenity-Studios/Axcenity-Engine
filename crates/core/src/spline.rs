@@ -461,14 +461,52 @@ pub fn is_generator(class: ClassName) -> bool {
     )
 }
 
+/// What a generator holds that it didn't make: a SurfacePaint (scene
+/// paint), which is the user's paint on what it makes, so it's kept when
+/// the generator makes its pieces again, and saved and sent like anything
+/// else (it and everything in it).
+pub fn kept_in_generator(class: ClassName) -> bool {
+    class == ClassName::SurfacePaint
+}
+
+/// The children of the generator `id` that it made: all of them but those
+/// it keeps ([`kept_in_generator`]).
+pub fn made_children(world: &World, id: InstanceId) -> Vec<InstanceId> {
+    children_where(world, id, |class| !kept_in_generator(class))
+}
+
+/// The children of the generator `id` that it didn't make
+/// ([`kept_in_generator`]).
+pub fn kept_children(world: &World, id: InstanceId) -> Vec<InstanceId> {
+    children_where(world, id, kept_in_generator)
+}
+
+fn children_where(
+    world: &World,
+    id: InstanceId,
+    keep: impl Fn(ClassName) -> bool,
+) -> Vec<InstanceId> {
+    world.get(id).map_or_else(Vec::new, |instance| {
+        instance
+            .children()
+            .iter()
+            .copied()
+            .filter(|&child| world.get(child).is_some_and(|c| keep(c.class())))
+            .collect()
+    })
+}
+
 /// The generator (see [`is_generator`]) that made `id`, if it's inside one.
+/// What's inside a kept child of one (its SurfacePaint) wasn't made by it.
 pub fn generator_of(world: &World, id: InstanceId) -> Option<InstanceId> {
-    let mut at = world.get(id)?.parent();
+    let mut from = world.get(id)?;
+    let mut at = from.parent();
     while let Some(current) = at {
         let instance = world.get(current)?;
         if is_generator(instance.class()) {
-            return Some(current);
+            return (!kept_in_generator(from.class())).then_some(current);
         }
+        from = instance;
         at = instance.parent();
     }
     None

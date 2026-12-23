@@ -415,11 +415,14 @@ fn a_rooms_paint_and_trims_are_switched_on_in_one_step() {
             .count()
     };
     assert_eq!(count(&app, "Baseboard"), 4);
-    assert_eq!(count(&app, "Paint"), 4);
+    // The paint is drawn on the walls themselves, as their lowest layer.
+    let wall = children_of(&app, plan, ClassName::PlanWall)[0];
+    let fills = |app: &EditorApp| axcenity_procedural::paint_frame::room_fills(&app.world, wall);
+    assert_eq!(fills(&app).len(), 1);
     assert!(rooms(&app)[0].paint.is_some());
     app.undo();
     app.generate_frame();
-    assert_eq!(count(&app, "Paint"), 0);
+    assert!(fills(&app).is_empty());
     assert!(rooms(&app)[0].baseboard);
 }
 
