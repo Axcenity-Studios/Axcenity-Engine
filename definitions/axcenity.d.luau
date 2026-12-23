@@ -1973,6 +1973,17 @@ declare extern type EnumSweepJoinsItems with
 	function GetEnumItems(self): { EnumSweepJoins }
 end
 
+--- One choice of `Enum.RevolveAxis`.
+declare extern type EnumRevolveAxis extends EnumItem with
+end
+
+--- The choices of `Enum.RevolveAxis`.
+declare extern type EnumRevolveAxisItems with
+	X: EnumRevolveAxis
+	Y: EnumRevolveAxis
+	function GetEnumItems(self): { EnumRevolveAxis }
+end
+
 --- One choice of `Enum.BuildingRoofStyle`.
 declare extern type EnumBuildingRoofStyle extends EnumItem with
 end
@@ -2257,6 +2268,7 @@ declare extern type EnumLibrary with
 	ExtrudeOperation: EnumExtrudeOperationItems
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
+	RevolveAxis: EnumRevolveAxisItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
@@ -8264,6 +8276,10 @@ declare extern type Sketch extends Instance with
 	function AddMoulding(self, name: string, offset: Vector2?): SketchProfile
 	--- Adds a Sweep that carries every outermost shape of the sketch along `path` (a Spline), and returns it. The sketch's X is the path's right and its Y is up. Set its Joins, Flip, Material and Color as for any Sweep.
 	function Sweep(self, path: Spline): Sweep
+	--- Adds a Revolve that turns the sketch's shapes `angle` degrees (360 if left out) round its `axis`, "X" or "Y" ("Y" if left out), through its origin, and returns it.
+	function Revolve(self, axis: string?, angle: number?): Revolve
+	--- Adds a Loft that makes a solid from this sketch's biggest shape to `to`'s (another Sketch), and returns it.
+	function Loft(self, to: Sketch): Loft
 	--- Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).
 	function ToWorld(self, point: Vector2, up: number?): Vector3
 	--- Where `position` in the world is on the sketch, however far off its plane.
@@ -8358,6 +8374,46 @@ declare extern type Sweep extends Instance with
 	JoinRadius: number
 	--- Puts the shapes on the path's left instead of its right.
 	Flip: boolean
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid.
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
+	[string]: any
+end
+
+--- Inside a Sketch: a solid made by turning the sketch's outermost shapes Angle degrees round its X or Y axis (through its origin): a column, a baluster, a vase. A shape must keep to one side of the axis. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved. Add one with Sketch:Revolve.
+declare extern type Revolve extends Instance with
+	--- X or Y: the sketch's axis, through its origin, that it turns round (`RevolveAxis`).
+	Axis: EnumRevolveAxis | "X" | "Y"
+	--- Degrees it turns: 360 all the way round; less leaves flat ends (negative turns the other way).
+	Angle: number
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid.
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
+	[string]: any
+end
+
+--- Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. Each shape is resampled to the same number of points and lined up with the other. It's a MeshPart named Body, made again on every device whenever either sketch changes and never saved. Add one with Sketch:Loft.
+declare extern type Loft extends Instance with
+	--- The Sketch whose biggest shape the solid goes to, from its own sketch's biggest shape.
+	To: Instance?
 	--- What the solid is made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- The solid's colour.
@@ -8549,6 +8605,8 @@ declare extern type InstanceLibrary with
 		& ((className: "Extrude") -> Extrude)
 		& ((className: "SketchHole") -> SketchHole)
 		& ((className: "Sweep") -> Sweep)
+		& ((className: "Revolve") -> Revolve)
+		& ((className: "Loft") -> Loft)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

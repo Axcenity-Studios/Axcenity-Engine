@@ -559,6 +559,7 @@ pub enum EnumType {
     ExtrudeOperation,
     SketchHoleType,
     SweepJoins,
+    RevolveAxis,
     BuildingRoofStyle,
     WeatherSurface,
     EffectOperation,
@@ -652,6 +653,7 @@ impl EnumType {
         EnumType::ExtrudeOperation,
         EnumType::SketchHoleType,
         EnumType::SweepJoins,
+        EnumType::RevolveAxis,
         EnumType::BuildingRoofStyle,
         EnumType::WeatherSurface,
         EnumType::EffectOperation,
@@ -742,6 +744,7 @@ impl EnumType {
             EnumType::ExtrudeOperation => "ExtrudeOperation",
             EnumType::SketchHoleType => "SketchHoleType",
             EnumType::SweepJoins => "SweepJoins",
+            EnumType::RevolveAxis => "RevolveAxis",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
             EnumType::WeatherSurface => "WeatherSurface",
             EnumType::EffectOperation => "EffectOperation",
@@ -826,6 +829,7 @@ impl EnumType {
             | EnumType::ExtrudeOperation
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
+            | EnumType::RevolveAxis
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation
@@ -1000,6 +1004,7 @@ impl LuaEnumItem {
             | EnumType::ExtrudeOperation
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
+            | EnumType::RevolveAxis
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation

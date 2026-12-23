@@ -128,3 +128,37 @@ fn a_script_draws_a_moulding_and_sweeps_it_along_a_spline() {
         .collect();
     assert_eq!(output, ["ok"]);
 }
+
+#[test]
+fn a_script_revolves_a_sketch_and_lofts_it_to_another() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    let source = r#"
+        local column = Instance.new("Sketch")
+        column.Parent = world
+        local turned = column:Revolve()
+        assert(turned.ClassName == "Revolve" and turned.Axis == Enum.RevolveAxis.Y and turned.Angle == 360, "revolve")
+        local half = column:Revolve("X", 180)
+        assert(half.Axis == Enum.RevolveAxis.X and half.Angle == 180 and half.Name ~= turned.Name, "half")
+        local ok, why = pcall(column.Revolve, column, "Z")
+        assert(not ok and string.find(tostring(why), "X"), tostring(why))
+        local top = Instance.new("Sketch")
+        top.Parent = world
+        local loft = column:Loft(top)
+        assert(loft.ClassName == "Loft" and loft.To == top, "loft")
+        local ok2, why2 = pcall(column.Loft, column, column)
+        assert(not ok2 and string.find(tostring(why2), "another Sketch"), tostring(why2))
+        print("ok")
+    "#;
+    runtime.start_script(&mut world, script, "scripts/test.server.lua", source);
+    let output: Vec<String> = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(output, ["ok"]);
+}

@@ -483,3 +483,89 @@ fn a_closed_spline_makes_a_ring_and_round_joins_bend_its_corners() {
         "the corners bend in steps: {round} against {mitred}"
     );
 }
+
+#[test]
+fn a_revolve_turns_its_sketchs_shape_into_a_column_where_the_sketch_is() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    world
+        .set_property(s, "Position", Value::Vector3(Vector3::new(5.0, 0.0, 0.0)))
+        .unwrap();
+    // A 1 × 6 strip beside the sketch's Y axis (world Z), so the column
+    // lies along Z through the sketch's origin.
+    profile(
+        &mut world,
+        s,
+        "Rectangle",
+        &[
+            ("Center", Value::Vector2(Vector2::new(0.5, 3.0))),
+            ("Size", Value::Vector2(Vector2::new(1.0, 6.0))),
+        ],
+    );
+    let revolve = world.create(ClassName::Revolve).unwrap();
+    world.set_parent(revolve, Some(s)).unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let b = body(&world, revolve);
+    let size = vector(&world, b, "Size");
+    assert!((size - Vec3::new(2.0, 2.0, 6.0)).length() < 0.05, "{size}");
+    let at = vector(&world, b, "Position");
+    assert!((at - Vec3::new(5.0, 0.0, 3.0)).length() < 0.05, "{at}");
+    // A half turn stands up off the plane only.
+    world
+        .set_property(revolve, "Angle", Value::Number(180.0))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, revolve), "Size");
+    assert!((size.y - 1.0).abs() < 0.05, "{size}");
+    // A shape across the axis can't be turned, and says so.
+    profile(
+        &mut world,
+        s,
+        "Circle",
+        &[("Center", Value::Vector2(Vector2::new(-3.0, 3.0)))],
+    );
+    let problems = generators.update(&mut world, &assets);
+    assert!(
+        problems.is_empty(),
+        "two shapes, one each side: {problems:?}"
+    );
+}
+
+#[test]
+fn a_loft_joins_its_sketchs_shape_to_another_sketchs_and_follows_both() {
+    let (mut world, assets) = (World::new(), assets());
+    let base = sketch(&mut world);
+    profile(
+        &mut world,
+        base,
+        "Rectangle",
+        &[("Size", Value::Vector2(Vector2::new(4.0, 4.0)))],
+    );
+    let top = sketch(&mut world);
+    world
+        .set_property(top, "Position", Value::Vector3(Vector3::new(0.0, 6.0, 0.0)))
+        .unwrap();
+    let circle = profile(&mut world, top, "Circle", &[("Radius", Value::Number(1.0))]);
+    let loft = world.create(ClassName::Loft).unwrap();
+    world.set_parent(loft, Some(base)).unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(
+        world.get(loft).unwrap().children().is_empty(),
+        "nothing until To is set"
+    );
+    world
+        .set_property(loft, "To", Value::Instance(Some(top)))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, loft), "Size");
+    assert!((size - Vec3::new(4.0, 6.0, 4.0)).length() < 1e-3, "{size}");
+    // Growing the top circle past the base remakes it.
+    world
+        .set_property(circle, "Radius", Value::Number(3.0))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, loft), "Size");
+    assert!(size.x > 5.9, "{size}");
+}
