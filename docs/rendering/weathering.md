@@ -16,7 +16,7 @@ A `Weathering` ages what it's in: moss and lichen on what faces up and near the 
 
 `scene/src/aging.rs` finds each parent's Weathering once (`AgingScopes::of`) and, in `add_instance`, gives each base part's draw items `render::Aging` (`Material::aging`) from `core::weathering::aging`. The retained draw cache's key includes the scopes' signature, so changing a Weathering rebuilds the kept items once (animating `Age` every frame rebuilds them every frame). `scene/src/weather.rs` keeps the weather field when any Weathering exists, so sheltered spots are known in dry weather too.
 
-The renderer packs it into the material uniform (`MapsUniform::aging`, `aging_place`; zero for water, terrain, see-through and non-standard shading) and `aged` in `render/src/aging.wgsl` changes the base colour, metalness, roughness and normal before lighting. Every layer is `aging_layer`: world-space fractal noise thresholded by how likely the layer is at that spot, with a soft edge:
+The renderer packs it into the material uniform (`MapsUniform::aging`, `aging_place`; zero for water, terrain, see-through and non-standard shading) and `aged` in `render/src/aging.wgsl` (`aged_by` takes the two values as arguments, for a pass that isn't one material's, such as painted layers) changes the base colour, metalness, roughness and normal before lighting. Every layer is `aging_layer`: world-space fractal noise thresholded by how likely the layer is at that spot, with a soft edge:
 
 - **Rust** on metal pixels: patches, heavier low down and on tops, with runs streaking down and an orange halo.
 - **Peeling** on painted pixels: flakes with a lighter lip, chalky faded paint around them, plaster or grey weathered wood under.

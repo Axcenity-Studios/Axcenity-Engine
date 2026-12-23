@@ -91,9 +91,36 @@ fn aged(
     cavity: f32,
     foot: f32,
 ) -> Aged {
+    return aged_by(
+        maps.aging,
+        maps.aging_place,
+        world_position,
+        geometric,
+        n,
+        base_color,
+        metalness,
+        roughness,
+        cavity,
+        foot,
+    );
+}
+
+// As `aged`, by the shares and place given (laid out as `maps.aging` and
+// `maps.aging_place`, `renderer/lighting.rs` `aging_uniform`), for a pass
+// whose surface isn't one material's: painted layers, each by its own.
+fn aged_by(
+    shares: vec4<f32>,
+    place: vec4<f32>,
+    world_position: vec3<f32>,
+    geometric: vec3<f32>,
+    n: vec3<f32>,
+    base_color: vec3<f32>,
+    metalness: f32,
+    roughness: f32,
+    cavity: f32,
+    foot: f32,
+) -> Aged {
     var out = Aged(base_color, metalness, roughness, n);
-    let shares = maps.aging;
-    let place = maps.aging_place;
     // Grime's share is never 0 while it ages (`aging_uniform`).
     if place.x <= 0.0 {
         return out;
