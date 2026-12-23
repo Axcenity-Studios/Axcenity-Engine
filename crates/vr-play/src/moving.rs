@@ -1020,7 +1020,13 @@ mod tests {
         };
         // As `Vr::walk` hands the gestures to the mover.
         let frame = |play: &mut Play, moves: &mut BareMoves, gesturing: Gesturing| {
-            let sticks = moves.step(Some(gesturing), None, true, true, HEAD.1, FRAME);
+            let sticks = moves.step(
+                Some(gesturing),
+                None,
+                Some((MoveMode::Teleport, TurnMode::Snap)),
+                HEAD.1,
+                FRAME,
+            );
             if sticks.cancel {
                 play.mover.drop_teleport();
             }

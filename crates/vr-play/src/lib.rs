@@ -194,7 +194,7 @@ mod headset {
     use super::bare_moves::{self, BareMoves, Gesturing};
     use super::controllers::{self, Held, Pad};
     use super::frame_times::FrameTimes;
-    use super::moving::{Hand, Kept, MoveMode, Mover, Settings, Tracked, TurnMode};
+    use super::moving::{Hand, Kept, Mover, Settings, Tracked};
     use super::palm_menu::{self, Palm, PalmMenu};
     use super::panel::{self, Panel, Pointing};
     use super::rig::Rig;
@@ -862,8 +862,7 @@ mod headset {
             self.bare_moves.step(
                 moving,
                 turning,
-                settings.mode == MoveMode::Teleport && !self.menu_open,
-                settings.turn == TurnMode::Snap && !self.menu_open,
+                (!self.menu_open).then_some((settings.mode, settings.turn)),
                 head,
                 seconds,
             )

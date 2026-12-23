@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: walk and turn smoothly with bare hands"
+details = "With the controllers put down and Movement on Smooth, pinch with your move hand and push it the way you want to walk, like a stick: about 10 cm is full speed, and letting go stops. With Turning on Smooth, pinch with your other hand and move it sideways to turn."
+features = ["player.standalone"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
