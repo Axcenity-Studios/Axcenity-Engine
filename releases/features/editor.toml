@@ -178,7 +178,7 @@ docs = "docs/editor/assistant.md"
 [feature.introduced]
 version = "unreleased"
 evidence = "verified"
-source = "PR #TBD (Assistant panel)"
+source = "PR #1181"
 
 [[feature]]
 id = "editor.render-movie"
