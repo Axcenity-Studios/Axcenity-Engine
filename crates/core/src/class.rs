@@ -4628,6 +4628,19 @@ impl ClassName {
                 ("WindAffected", Value::Bool(true)),
                 // On, it rests on, wraps over and pushes parts and terrain.
                 ("CanCollide", Value::Bool(true)),
+                // A model drawn along the rope instead of a round tube (a
+                // chain link, a cable, beads), its MeshId; empty for the tube.
+                ("LinkMesh", Value::String(String::new())),
+                // "Links": stiff copies of LinkMesh one after another, like a
+                // chain's. "Bend": copies that bend with the rope, like a
+                // cable's or a braid's.
+                ("LinkStyle", Value::String("Links".to_owned())),
+                // Units from one copy to the next, or 0 for the model's own
+                // length at the rope's Thickness.
+                ("LinkLength", Value::Number(0.0)),
+                // Degrees each link turns about the rope from the one
+                // before: 90 hooks a chain's links into each other.
+                ("LinkTwist", Value::Number(90.0)),
             ],
             ClassName::GearConstraint => vec![
                 // The joints it couples: hinges, cylindrical or prismatic
@@ -4749,6 +4762,18 @@ impl ClassName {
                 ("ISO", Value::Number(100.0)),
                 // Degrees of a frame the shutter is open: motion blur's length.
                 ("ShutterAngle", Value::Number(180.0)),
+                // A rig (`camera_rig.rs`): follow an Instance at an offset
+                // (world axes, units), catching up over FollowDamping
+                // seconds (0 is rigid), and look at another.
+                ("FollowTarget", Value::Instance(None)),
+                ("FollowOffset", Value::Vector3(Vector3::new(0.0, 6.0, 16.0))),
+                ("FollowDamping", Value::Number(0.3)),
+                ("LookAtTarget", Value::Instance(None)),
+                // Shaking the picture, never the Camera: a handheld camera,
+                // a dolly or a drone, by ShakeAmount, varied by ShakeSeed.
+                ("Shake", enum_item("CameraShake", "None")),
+                ("ShakeAmount", Value::Number(1.0)),
+                ("ShakeSeed", Value::Number(0.0)),
             ],
             ClassName::SurfaceAppearance => {
                 let map = |name| (name, Value::String(String::new()));

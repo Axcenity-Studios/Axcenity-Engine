@@ -455,6 +455,37 @@ impl EditorApp {
                 .warning("Open or save a project first: the cut parts are saved in it.");
             return;
         };
+        let before = self.world.clone();
+        let (made, problems) = self.cut_reached_parts(&tools, &folder);
+        for problem in problems {
+            self.output
+                .warning(format!("Could not cut a part: {problem}."));
+        }
+        if made.is_empty() {
+            self.output
+                .info("Cut Parts: the sketch's cuts don't reach any part, so nothing was changed.");
+            return;
+        }
+        let label = format!(
+            "Cut {} part{}",
+            made.len(),
+            if made.len() == 1 { "" } else { "s" }
+        );
+        self.history.record_world(&mut self.world, label, before);
+        for (_, path) in &made {
+            self.output.info(format!("Saved the cut part in {path}."));
+        }
+    }
+
+    /// Cuts `tools` out of every ordinary part they reach, each made a
+    /// UnionOperation saved in `folder` holding the part as it was, without
+    /// an undo step: the unions made (with their files) and what went
+    /// wrong.
+    pub(super) fn cut_reached_parts(
+        &mut self,
+        tools: &[axcenity_mesh_edit::Mesh],
+        folder: &std::path::Path,
+    ) -> (Vec<(InstanceId, String)>, Vec<String>) {
         let reach: Vec<(Vec3, Vec3)> = tools.iter().map(|tool| tool.bounds()).collect();
         let targets: Vec<InstanceId> = self
             .world
@@ -468,7 +499,6 @@ impl EditorApp {
                 })
             })
             .collect();
-        let before = self.world.clone();
         let mut made = Vec::new();
         let mut problems = Vec::new();
         for part in targets {
@@ -534,29 +564,12 @@ impl EditorApp {
                 continue;
             };
             let base = format!("{} Cut", solid.name);
-            match self.make_union(&folder, place, &base, &combined, &[part]) {
+            match self.make_union(folder, place, &base, &combined, &[part]) {
                 Ok((union, path)) => made.push((union, path)),
                 Err(problem) => problems.push(problem),
             }
         }
-        for problem in problems {
-            self.output
-                .warning(format!("Could not cut a part: {problem}."));
-        }
-        if made.is_empty() {
-            self.output
-                .info("Cut Parts: the sketch's cuts don't reach any part, so nothing was changed.");
-            return;
-        }
-        let label = format!(
-            "Cut {} part{}",
-            made.len(),
-            if made.len() == 1 { "" } else { "s" }
-        );
-        self.history.record_world(&mut self.world, label, before);
-        for (_, path) in &made {
-            self.output.info(format!("Saved the cut part in {path}."));
-        }
+        (made, problems)
     }
 
     /// Adds a Sweep, Revolve or Loft (`class`) to `sketch`, selected, as
@@ -1496,7 +1509,7 @@ fn formula_settings(
 
 /// The axes (0 X, 1 Y, 2 Z) of a Vector2 or Vector3 setting that `new`
 /// changes from `old`.
-fn changed_axes(old: Option<&Value>, new: &Value) -> Vec<usize> {
+pub(super) fn changed_axes(old: Option<&Value>, new: &Value) -> Vec<usize> {
     let axes = |v: &Value| -> Vec<f32> {
         match v {
             Value::Vector2(v) => vec![v.x, v.y],

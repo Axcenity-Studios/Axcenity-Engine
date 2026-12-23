@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Camera rigs: follow, look at and shake"
+details = "A Camera can follow any part or model at an offset, catching up smoothly, and turn to look at another, in Play, built games, the Sequencer and Render Movie. Its Shake setting makes the picture move like a handheld camera, a dolly or a drone, by an amount a Sequence can key, and it looks the same in every render. Sequences can now also key a Camera's focal length, f-stop and focus distance for zooms and focus pulls."
+features = ["editor.sequencer"]
+prs = [1171]
