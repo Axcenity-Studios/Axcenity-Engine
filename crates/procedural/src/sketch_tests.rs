@@ -342,6 +342,9 @@ fn path_profile(
         world
             .set_property(p, "OutTangent", v(point.out_tangent))
             .unwrap();
+        world
+            .set_property(p, "CornerRadius", Value::Number(point.radius))
+            .unwrap();
         world.set_parent(p, Some(id)).unwrap();
     }
     id
@@ -568,4 +571,122 @@ fn a_loft_joins_its_sketchs_shape_to_another_sketchs_and_follows_both() {
     assert!(generators.update(&mut world, &assets).is_empty());
     let size = vector(&world, body(&world, loft), "Size");
     assert!(size.x > 5.9, "{size}");
+}
+
+#[test]
+fn an_extrudes_edges_shell_and_pattern_settings_change_its_solid() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    profile(
+        &mut world,
+        s,
+        "Rectangle",
+        &[("Size", Value::Vector2(Vector2::new(4.0, 4.0)))],
+    );
+    let e = extrude(&mut world, s, 2.0);
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    assert!((volume(&world, &assets, body(&world, e)) - 32.0).abs() < 1e-3);
+
+    // A chamfer round the top only.
+    set_item(&mut world, e, "Edges", "ExtrudeEdges", "Chamfer");
+    world
+        .set_property(e, "EdgeSize", Value::Number(0.5))
+        .unwrap();
+    set_item(&mut world, e, "EdgesOn", "ExtrudeEdgeEnds", "Top");
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let chamfered = 32.0 - (16.0 * 0.125 - 4.0 * 0.125 / 3.0);
+    let got = volume(&world, &assets, body(&world, e));
+    assert!((got - chamfered).abs() < 1e-3, "{got}");
+
+    // Hollowed to a box open at the top (its open end stays sharp).
+    world
+        .set_property(e, "ShellThickness", Value::Number(0.25))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let got = volume(&world, &assets, body(&world, e));
+    assert!((got - (32.0 - 3.5 * 3.5 * 1.75)).abs() < 1e-3, "{got}");
+    // Too thick a wall says why.
+    world
+        .set_property(e, "ShellThickness", Value::Number(3.0))
+        .unwrap();
+    let problems = generators.update(&mut world, &assets);
+    assert!(
+        problems.iter().any(|p| p.contains("wall thickness")),
+        "{problems:?}"
+    );
+    world
+        .set_property(e, "ShellThickness", Value::Number(0.0))
+        .unwrap();
+    set_item(&mut world, e, "Edges", "ExtrudeEdges", "Sharp");
+
+    // Three in a row, 5 apart: one Body as wide as all three.
+    set_item(&mut world, e, "Pattern", "SketchPattern", "Row");
+    world
+        .set_property(e, "PatternSpacing", Value::Vector2(Vector2::new(5.0, 0.0)))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let b = body(&world, e);
+    assert!((volume(&world, &assets, b) - 96.0).abs() < 1e-3);
+    let size = vector(&world, b, "Size");
+    assert!((size - Vec3::new(14.0, 2.0, 4.0)).length() < 1e-4, "{size}");
+    let at = vector(&world, b, "Position");
+    assert!((at - Vec3::new(5.0, 1.0, 0.0)).length() < 1e-4, "{at}");
+    let mesh_id = world.get(b).unwrap().property("MeshId").unwrap().clone();
+    let model = assets.model_blocking(mesh_id.as_str().unwrap()).unwrap();
+    assert_eq!(model.collision.len(), 3);
+}
+
+#[test]
+fn a_patterned_hole_drills_every_copy_and_rounded_corners_round_the_plate() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    let corner =
+        |x, y| axcenity_mesh_edit::profile::PathPoint::rounded(glam::DVec2::new(x, y), 1.0);
+    path_profile(
+        &mut world,
+        s,
+        &[
+            corner(-4.0, -3.0),
+            corner(4.0, -3.0),
+            corner(4.0, 3.0),
+            corner(-4.0, 3.0),
+        ],
+    );
+    let e = extrude(&mut world, s, -2.0);
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    // Each corner loses what lies outside its quarter circle.
+    let rounded = (48.0 - 4.0 * (1.0 - std::f64::consts::FRAC_PI_4)) * 2.0;
+    let plate = volume(&world, &assets, body(&world, e));
+    assert!((plate - rounded).abs() < 0.1, "{plate} vs {rounded}");
+
+    // Four holes round the middle, a quarter turn apart.
+    let hole = world.create(ClassName::SketchHole).unwrap();
+    world
+        .set_property(hole, "Position", Value::Vector2(Vector2::new(2.0, 0.0)))
+        .unwrap();
+    world
+        .set_property(hole, "Depth", Value::Number(5.0))
+        .unwrap();
+    set_item(&mut world, hole, "Pattern", "SketchPattern", "Circle");
+    world
+        .set_property(hole, "PatternCount", Value::Number(4.0))
+        .unwrap();
+    world.set_parent(hole, Some(s)).unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let drilled = volume(&world, &assets, body(&world, e));
+    let through = std::f64::consts::PI * 0.25 * 2.0;
+    // (A drill is a polygon inside its circle: a little less comes out.)
+    let expected = plate - 4.0 * through;
+    assert!(
+        drilled > expected && drilled < expected + 0.2,
+        "{drilled} vs {expected}"
+    );
+    let copies = crate::sketch::hole_copies(&world, hole);
+    assert_eq!(copies.len(), 3);
+    assert!(
+        copies[0].distance(glam::DVec2::new(0.0, 2.0)) < 1e-6,
+        "{copies:?}"
+    );
 }

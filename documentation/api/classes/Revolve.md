@@ -78,3 +78,51 @@ Revolve.CastShadow: boolean
 
 Whether the solid casts a shadow.
 
+#### Pattern
+
+```luau
+Revolve.Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+```
+
+None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+
+#### PatternCount
+
+```luau
+Revolve.PatternCount: number
+```
+
+How many copies, the original included (a Grid's count across the sketch's X).
+
+#### PatternRows
+
+```luau
+Revolve.PatternRows: number
+```
+
+A Grid's rows, along the sketch's Y.
+
+#### PatternSpacing
+
+```luau
+Revolve.PatternSpacing: Vector2
+```
+
+A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+
+#### PatternCenter
+
+```luau
+Revolve.PatternCenter: Vector2
+```
+
+The point on the sketch a Circle's copies turn round.
+
+#### PatternAngle
+
+```luau
+Revolve.PatternAngle: number
+```
+
+Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+

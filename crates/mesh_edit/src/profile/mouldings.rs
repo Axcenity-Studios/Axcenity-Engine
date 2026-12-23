@@ -190,6 +190,7 @@ fn curve(x: f64, y: f64, in_tangent: (f64, f64), out_tangent: (f64, f64)) -> Pat
         mode: TangentMode::Free,
         in_tangent: DVec2::new(in_tangent.0, in_tangent.1),
         out_tangent: DVec2::new(out_tangent.0, out_tangent.1),
+        radius: 0.0,
     }
 }
 
@@ -207,6 +208,7 @@ fn circle(center: DVec2, radius: f64) -> Vec<PathPoint> {
                 mode: TangentMode::Free,
                 in_tangent: -leaving,
                 out_tangent: leaving,
+                radius: 0.0,
             }
         })
         .collect()
