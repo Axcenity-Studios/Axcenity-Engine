@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Moulded baseboards, crowns and door casing in floor plans"
+details = "A room's baseboard and crown are now real moulding profiles running round the room in one piece, mitred neatly at every corner, and baseboards stop at the door casing instead of running into it. Each door's casing is one moulding up, over and down, mitred at the top corners, on both sides of the wall."
+features = ["editor.floor-plans"]
+prs = []

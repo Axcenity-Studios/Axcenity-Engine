@@ -14,15 +14,29 @@ use crate::building::Swept;
 /// Two path points closer than this are one.
 const SAME: f32 = 0.01;
 
-/// `moulding` swept along `path` (on the plan, its heights in Y; round
-/// and back to its start when `closed`), drawn as `look` says, as a block
-/// named `name`. None when `look` isn't a plain part or the path can't
-/// be swept.
+/// The profile of `moulding`, as [`swept`] takes it.
+pub(super) fn profile_of(moulding: Moulding) -> Vec<DVec2> {
+    profile::outline(&moulding.shape())
+}
+
+/// An open path's sweep, mitred at its turns, the profile's Y up as near
+/// as it can be.
+pub(super) fn open() -> Sweep {
+    Sweep {
+        joins: Joins::Mitre,
+        ..Sweep::default()
+    }
+}
+
+/// `outline` (a profile, see `profile::sweep`) swept along `path` (on the
+/// plan, its heights in Y) as `how` says, drawn as `look` says, as a
+/// block named `name`. None when `look` isn't a plain part or the path
+/// can't be swept.
 pub(super) fn swept(
     name: &'static str,
-    moulding: Moulding,
+    outline: &[DVec2],
     path: &[Vec3],
-    closed: bool,
+    how: &Sweep,
     look: &Look,
 ) -> Option<Block> {
     let Look::Part {
@@ -34,14 +48,8 @@ pub(super) fn swept(
     else {
         return None;
     };
-    let outline: Vec<DVec2> = profile::outline(&moulding.shape());
     let points: Vec<DVec3> = path.iter().map(|p| p.as_dvec3()).collect();
-    let how = Sweep {
-        closed,
-        joins: Joins::Mitre,
-        ..Sweep::default()
-    };
-    let mut body = profile::sweep(&outline, &points, &how).ok()?;
+    let mut body = profile::sweep(outline, &points, how).ok()?;
     // Round its box's centre, as a MeshPart's model is.
     let (low, high) = body.positions.iter().fold(
         (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
@@ -62,6 +70,7 @@ pub(super) fn swept(
         look: Look::Swept(Arc::new(Swept {
             body,
             path: path.iter().map(|&p| p - center).collect(),
+            closed: how.closed,
             material: *material,
             color: *color,
             variant: variant.clone(),
