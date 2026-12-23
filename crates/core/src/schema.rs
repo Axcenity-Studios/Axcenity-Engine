@@ -142,6 +142,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanOpeningHinge",
         items: &["Left", "Right"],
     },
+    // How a PlanOpening's door opens (world building).
+    PropertyEnum {
+        name: "PlanDoorOperation",
+        items: &["Hinged", "Sliding", "RollUp"],
+    },
     // The shape of a FloorPlan's PlanStair (world building).
     PropertyEnum {
         name: "PlanStairShape",
