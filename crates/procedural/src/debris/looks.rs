@@ -152,6 +152,11 @@ pub struct Look {
     pub bark_tint: [f32; 3],
     /// The colour of cut and broken wood, linear.
     pub heartwood: [f32; 3],
+    /// How much of dead wood's bark has fallen away, 0 to 1 (driftwood is
+    /// bare all over).
+    pub peeled: f32,
+    /// The colour of wood left bare and weathered, linear.
+    pub bare_wood: [f32; 3],
     pub cover: Cover,
     /// How much water and sand have worn the stone round, 0 to 1 (added to
     /// the recipe's own rounding).
@@ -166,21 +171,25 @@ impl Environment {
     pub fn look(self) -> Look {
         let moss = Cover {
             maps: Some(MapSet::Moss),
-            // The scan is a bright, sunlit moss; forest moss is darker.
-            tint: [0.45, 0.3, 0.9],
-            amount: 0.45,
-            on_top: 0.75,
+            // Made in `bake.rs` (`moss_at`), already its own colour.
+            tint: [1.0, 1.0, 1.0],
+            amount: 0.5,
+            on_top: 0.7,
             softness: 0.35,
-            patchiness: 0.7,
+            patchiness: 0.6,
         };
         match self {
             Environment::Forest => Look {
                 stone: MapSet::Granite,
-                stone_tint: [0.92, 0.92, 0.95],
+                // The scan is a warm brown; forest boulders are grey.
+                stone_tint: [1.0, 1.25, 1.6],
                 stone_roughness: 0.9,
-                bark: MapSet::BarkMossy,
-                bark_tint: [0.85, 0.85, 0.85],
+                bark: MapSet::BarkOak,
+                // Grey-brown dead wood; moss settles on it like on the rocks.
+                bark_tint: [0.8, 0.78, 0.74],
                 heartwood: [0.32, 0.22, 0.13],
+                peeled: 0.45,
+                bare_wood: [0.26, 0.22, 0.17],
                 cover: moss,
                 worn: 0.1,
                 layered: 0.0,
@@ -194,6 +203,8 @@ impl Environment {
                 // Sun-bleached, grey.
                 bark_tint: [1.05, 1.0, 0.95],
                 heartwood: [0.55, 0.47, 0.37],
+                peeled: 0.8,
+                bare_wood: [0.5, 0.45, 0.38],
                 cover: Cover {
                     maps: Some(MapSet::Sand),
                     // The ground's sand, warmed to the sandstone's.
@@ -209,11 +220,13 @@ impl Environment {
             },
             Environment::Snow => Look {
                 stone: MapSet::Granite,
-                stone_tint: [0.85, 0.87, 0.92],
+                stone_tint: [0.95, 1.2, 1.55],
                 stone_roughness: 0.85,
                 bark: MapSet::BarkPine,
                 bark_tint: [0.7, 0.7, 0.72],
                 heartwood: [0.3, 0.22, 0.15],
+                peeled: 0.2,
+                bare_wood: [0.3, 0.28, 0.25],
                 cover: Cover {
                     maps: Some(MapSet::Snow),
                     tint: [1.0, 1.0, 1.0],
@@ -235,9 +248,11 @@ impl Environment {
                 // Driftwood: pale grey.
                 bark_tint: [1.15, 1.12, 1.1],
                 heartwood: [0.6, 0.57, 0.52],
+                peeled: 1.0,
+                bare_wood: [0.6, 0.58, 0.53],
                 cover: Cover {
                     maps: Some(MapSet::Moss),
-                    tint: [0.4, 0.27, 0.8],
+                    tint: [1.0, 1.0, 1.0],
                     amount: 0.06,
                     on_top: 0.2,
                     softness: 0.4,
@@ -254,6 +269,8 @@ impl Environment {
                 bark: MapSet::BarkPine,
                 bark_tint: [0.9, 0.88, 0.86],
                 heartwood: [0.42, 0.34, 0.25],
+                peeled: 0.5,
+                bare_wood: [0.33, 0.3, 0.26],
                 cover: Cover {
                     maps: Some(MapSet::Snow),
                     tint: [1.0, 1.0, 1.0],
@@ -268,12 +285,15 @@ impl Environment {
             },
             Environment::Volcanic => Look {
                 stone: MapSet::Basalt,
-                stone_tint: [0.7, 0.72, 0.78],
+                // Near black.
+                stone_tint: [0.42, 0.43, 0.47],
                 stone_roughness: 1.0,
                 bark: MapSet::BarkOak,
                 // Charred.
                 bark_tint: [0.3, 0.28, 0.27],
                 heartwood: [0.08, 0.07, 0.065],
+                peeled: 0.15,
+                bare_wood: [0.05, 0.045, 0.04],
                 cover: Cover {
                     maps: None,
                     tint: [0.05, 0.048, 0.046],
