@@ -6,4 +6,6 @@ return {
 	Title = "Multiplayer Arena",
 	Actions = { "Jump", "Run", "Primary" },
 	Slot = 1,
+	-- The Multiplayer card: host, join and find games on the network.
+	Multiplayer = true,
 }

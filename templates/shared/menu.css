@@ -360,6 +360,21 @@
     color: var(--gm-text-strong);
 }
 
+/* The Multiplayer card's boxes: a name, a port, a password, an address. */
+.gm-input {
+    background-color: var(--gm-control);
+    color: var(--gm-text);
+    font-family: var(--gm-font);
+    font-size: 14px;
+    border: 1px solid var(--gm-border);
+    border-radius: 8px;
+    padding: 0 12px;
+}
+
+.gm-input:focus {
+    border: 1px solid var(--gm-accent-text);
+}
+
 /* The Players card. */
 .gm-avatar {
     background-color: var(--gm-accent);

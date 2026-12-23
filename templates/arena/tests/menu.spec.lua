@@ -133,6 +133,49 @@ describe("Game menu", function()
 		expect(row.Tag.Text).toBe("You")
 	end)
 
+	it("opens Multiplayer with your name, Host, Join and the local network", function()
+		Test.press("Menu")
+		Test.click(menu.Pause.Buttons.Multiplayer)
+		local card = menu.Multiplayer
+		expect(card.Visible).toBe(true)
+		local list = card.List
+		expect(list.YourName.Control.Text).toBe(game.Players:GetPlayers()[1].Name)
+		expect(list.Host.Visible).toBe(true)
+		expect(list.Join.Visible).toBe(true)
+		expect(list.Hosting.Visible).toBe(false)
+		expect(list.Connected.Visible).toBe(false)
+		-- Menu closes the card first.
+		Test.press("Menu")
+		expect(card.Visible).toBe(false)
+		expect(menu.Pause.Visible).toBe(true)
+	end)
+
+	it("says what's wrong before hosting or joining", function()
+		Test.press("Menu")
+		Test.click(menu.Pause.Buttons.Multiplayer)
+		local card = menu.Multiplayer
+		card.List.Host.Port.Text = "port"
+		Test.click(card.List.Host.Start)
+		expect(card.Status.Text).toBe("The port is a whole number from 1 to 65535.")
+		card.List.Join.Address.Text = "  "
+		Test.click(card.List.Join.Start)
+		expect(card.Status.Text).toBe("Type the host's address, join link or code first.")
+		card.List.Host.Port.Text = ""
+	end)
+
+	it("looks for games on the local network", function()
+		Test.press("Menu")
+		Test.click(menu.Pause.Buttons.Multiplayer)
+		local card = menu.Multiplayer
+		Test.click(card.List.Lan.Find)
+		Test.wait(function()
+			return card.List.Lan.Find.Interactable
+		end)
+		-- A test has no network, so nothing answers.
+		expect(card.Status.Text).toBe("No games answered on your network.")
+		expect(card.List:FindFirstChild("Found")).toBe(nil)
+	end)
+
 	it("asks before leaving", function()
 		Test.press("Menu")
 		Test.click(menu.Pause.Leave)

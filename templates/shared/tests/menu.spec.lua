@@ -133,6 +133,12 @@ describe("Game menu", function()
 		expect(row.Tag.Text).toBe("You")
 	end)
 
+	it("leaves Multiplayer out unless MenuSettings turns it on", function()
+		Test.press("Menu")
+		expect(menu.Pause.Buttons.Multiplayer.Visible).toBe(false)
+		expect(menu.Multiplayer.Visible).toBe(false)
+	end)
+
 	it("asks before leaving", function()
 		Test.press("Menu")
 		Test.click(menu.Pause.Leave)
