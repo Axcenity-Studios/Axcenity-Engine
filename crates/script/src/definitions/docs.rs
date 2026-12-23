@@ -28,6 +28,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
     ),
     (
+        ClassName::Annotation,
+        "Locked",
+        "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
+    ),
+    (
         ClassName::PointLight,
         "Locked",
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
@@ -4782,6 +4787,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanOpening,
+        "HandleModel",
+        "A model file in the project used as a door leaf's handle, one on each face at the lock side, its spindle at its origin, in place of the built-in lever. A file with `Right` and `Left` objects (seen from the front, the side its lever points to) is turned so each face's lever points to the hinges; any other file is used whole. Empty (the default) for the built-in lever.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "DeadboltModel",
+        "A model file in the project put 0.45 units over each leaf's handle, at its spindle: its `Outside` object on the outside face and its `Inside` object on the inside face, or the whole file on both. Empty (the default) for none.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "KickplateModel",
+        "A model file in the project stretched across the foot of each leaf's outside face, 0.12 units in from its edges and 0.03 above its foot, as tall as the model (at most a quarter of the leaf). Its `Kickplate` object is used if it has one. Empty (the default) for none.",
+    ),
+    (
+        ClassName::PlanOpening,
         "WindowType",
         "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.",
     ),
@@ -4794,6 +4814,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "Stool",
         "If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Shutters",
+        "A model file in the project hung on each side of a window, outside, as tall as the window and half as wide, 0.04 units off its edge and just off the wall's face: the model's `Left` and `Right` objects (as seen from the front) if it has them, else the whole file on both sides. It faces out along its -Z with its back on +Z and Y up. A shutter that would run off its wall is left off. Empty (the default) for none.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "ShutterColor",
+        "The shutters' paint: multiplies the colour of their model's `Paint` material, keeping its grain.",
     ),
     (
         ClassName::PlanStair,
@@ -5023,6 +5053,91 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Its glass: Clear (the default), Tinted or Frosted.",
     ),
     (ClassName::PlanSkylight, "Color", "Its curb's colour."),
+    (
+        ClassName::PlanPorch,
+        "Start",
+        "One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "End",
+        "Its other end, along the same wall, on the plan.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "Depth",
+        "How far it reaches out from the wall's face to its posts' outside, in units (6 by default).",
+    ),
+    (
+        ClassName::PlanPorch,
+        "Deck",
+        "A deck at the floor (its top level with the rooms' floors), its boards running out from the wall.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "DeckMaterial",
+        "What the deck and steps are made of (WoodPlanks by default).",
+    ),
+    (
+        ClassName::PlanPorch,
+        "DeckMaterialVariant",
+        "A material file the deck is drawn with instead of DeckMaterial. Empty for none.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "DeckColor",
+        "The deck's and steps' colour.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "Skirt",
+        "Closes in under the deck's three open edges, down into the ground, in the plinth's or foundation's material. Off, the deck stands on a pier under each post.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "Steps",
+        "Steps down from the middle of its front to the ground, each no taller than 0.6, where the deck stands higher than that over the ground there.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "PostSpacing",
+        "The most units between its posts' middles (8 by default). With steps, the bays are an odd number so the steps meet the middle one.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "PostWidth",
+        "How wide its posts and beam are, in units.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "PostShape",
+        "Its posts' shape: Square (the default) or Round, each with a base and a cap.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "PostMaterial",
+        "What its posts and beam are made of (painted Wood by default).",
+    ),
+    (
+        ClassName::PlanPorch,
+        "PostMaterialVariant",
+        "A material file its posts and beam are drawn with instead of PostMaterial. Empty for none.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "PostColor",
+        "Its posts' and beam's colour.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "Roof",
+        "A shed roof from under the main roof's eaves out over its beam, in the main roof's material, with flashing up the wall, boards up its sides and the main roof's fascia, gutter and soffit along its eave. Its downspouts come down past the deck's ends; the main roof's downspouts over it stop on it.",
+    ),
+    (
+        ClassName::PlanPorch,
+        "RoofPitch",
+        "Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.",
+    ),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -6305,6 +6420,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How strongly the character flinches from a Hit while the ragdoll is off: 1 as a body of its weight would, 0 not at all, 2 twice as far.",
     ),
     (
+        ClassName::Ragdoll,
+        "Strength",
+        "While Enabled, how hard its joints pull toward the pose the Animator is playing under it (a powered ragdoll): 0 limp, 1 holding the pose against gravity, as stiff as the heavier side of each joint needs. Set it high as a character is hit and back to 0 as it gives way, so it falls stiffly, then slumps.",
+    ),
+    (
         ClassName::FaceControls,
         "Enabled",
         "If false, the face rests: the model's own blend shape values, and the eyes and jaw as the body's pose has them.",
@@ -6453,6 +6573,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::IKControl,
         "Pole",
         "A Part or Attachment that the elbow or knee of a Position or Transform chain bends toward. With none, the limb bends the way it already bends.",
+    ),
+    (
+        ClassName::IKControl,
+        "ReachWithBody",
+        "For a humanoid's hand or foot with no ChainRoot: when its arm or leg can't reach the Target alone, the spine bends and turns toward it within a back's limits and the hips move for the rest, while feet with no reach of their own stay where they stand (a body reaching low crouches). Off, the limb reaches alone and stops short.",
     ),
     (
         ClassName::IKControl,
@@ -6963,6 +7088,69 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::VariantOverride,
         "Property",
         "The name of the property it sets, such as \"Color\" or \"Material\".",
+    ),
+    (
+        ClassName::Annotation,
+        "Position",
+        "Where the pin is, in the world, wherever the Annotation sits in the tree.",
+    ),
+    (
+        ClassName::Annotation,
+        "Orientation",
+        "The pin's turn, for the editor's Move handles; it doesn't change how the pin looks.",
+    ),
+    (
+        ClassName::Annotation,
+        "Adornee",
+        "What the note is about, if anything: selecting the pin's object in the editor shows it.",
+    ),
+    (
+        ClassName::Annotation,
+        "Label",
+        "A short title drawn beside the pin in the Scene View.",
+    ),
+    (ClassName::Annotation, "Text", "The note itself."),
+    (
+        ClassName::Annotation,
+        "Status",
+        "Where the review stands: Open, InProgress or Resolved. A resolved pin is drawn faded.",
+    ),
+    (ClassName::Annotation, "Color", "The pin's colour."),
+    (
+        ClassName::Annotation,
+        "Metadata",
+        "Free text for tools and scripts, usually JSON, kept with the pin.",
+    ),
+    (ClassName::Annotation, "Author", "Who made the pin."),
+    (
+        ClassName::Annotation,
+        "Created",
+        "When the pin was made, as YYYY-MM-DDTHH:MM:SSZ in UTC.",
+    ),
+    (
+        ClassName::Dimension,
+        "Start",
+        "Where the measured line starts, in the world.",
+    ),
+    (
+        ClassName::Dimension,
+        "End",
+        "Where the measured line ends, in the world.",
+    ),
+    (
+        ClassName::Dimension,
+        "Offset",
+        "How far the drawn line stands off the points it measures, in the world, so it doesn't sit on the surface.",
+    ),
+    (
+        ClassName::Dimension,
+        "Text",
+        "Drawn in place of the length when set.",
+    ),
+    (
+        ClassName::Dimension,
+        "Color",
+        "The line's and label's colour.",
     ),
     (
         ClassName::DataLayer,
@@ -7607,7 +7795,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::BallSocketConstraint,
         "AngularStiffness",
-        "Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.",
+        "Pulls Attachment1's frame toward TargetOrientation from Attachment0's (lined up, unless that's set): torque per radian it's off. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "TargetOrientation",
+        "The turn (degrees, YXZ as Orientation) of Attachment1's frame from Attachment0's that AngularStiffness pulls toward: zero is lined up. Each way is read as the limits read it, so with the cone on only its twist counts. A powered Ragdoll sets it every frame to its animated pose.",
     ),
     (
         ClassName::PrismaticConstraint,
@@ -9457,6 +9650,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::PlanSkylight => {
             "Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved."
         }
+        ClassName::PlanPorch => {
+            "Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
         }
@@ -9498,6 +9694,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::VariantOverride => {
             "Inside a Variant: while the Variant is active, sets Target's Property to this override's Value attribute (any value an attribute can hold; not an Instance). Its Base attribute keeps what the property was, to put back."
+        }
+        ClassName::Annotation => {
+            "A review pin: a note at Position, about Adornee when it's set, with a Label drawn beside it, its Text, a Status (Open, InProgress, Resolved), a Color, free Metadata and who made it when. The editor's Pin tool makes them in an Annotations folder in the Workspace. Saved with the world and shared in Collaborate like any Instance; shown only while editing, never in a game."
+        }
+        ClassName::Dimension => {
+            "A measured line from Start to End, drawn Offset away from them and labelled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game."
         }
         ClassName::TextChatService => {
             "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."

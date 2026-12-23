@@ -307,8 +307,12 @@ impl ScenePipeline {
         });
 
         let mut font_system = FontSystem::new();
-        for data in crate::fonts::built_in_data() {
-            font_system.db_mut().load_font_data(data.to_vec());
+        let mut loaded_fonts = HashSet::new();
+        for face in crate::fonts::built_in_faces() {
+            if let Some(data) = face.bytes() {
+                font_system.db_mut().load_font_data(data.to_vec());
+                loaded_fonts.insert(crate::fonts::built_in_key(face));
+            }
         }
         let swash_cache = SwashCache::new();
         let glyph_cache = GlyphCache::new(&device);
@@ -397,7 +401,8 @@ impl ScenePipeline {
             ui_buffer,
             ui_capacity,
             font_system,
-            loaded_fonts: HashSet::new(),
+            loaded_fonts,
+            streamed_generation: axcenity_platform::streamed::generation(),
             fitted_sizes: HashMap::new(),
             swash_cache,
             text_viewport,

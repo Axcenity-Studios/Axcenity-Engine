@@ -56,7 +56,7 @@ mod streaming;
 mod surface_paint;
 mod surface_pick;
 mod surfaces;
-pub use surfaces::{BuiltInMaps, built_in_maps};
+pub use surfaces::{BuiltInMaps, built_in_maps, streamed_files as streamed_surface_files};
 mod season;
 mod terrain;
 mod terrain_water;

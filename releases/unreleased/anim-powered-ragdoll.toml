@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Powered ragdolls: a ragdoll's Strength keeps its muscles pulling toward the animation as it falls"
+details = "Ragdoll.Strength (0 to 1, while Enabled) makes each joint pull toward the pose the Animator plays under it, as stiff as the heavier side of the joint needs: at 1 a pushed character keeps its legs straight and topples whole instead of folding at the knees. Set it high as a character is hit and back to 0 as it gives way. BallSocketConstraint gains TargetOrientation, the turn its AngularStiffness pulls toward. Angular motors now read and push along the angle the same way as joint limits, so a cone joint's twist motor reads the twist itself."
+features = ["physics.ragdolls", "physics.constraints"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

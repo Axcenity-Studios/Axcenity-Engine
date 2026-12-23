@@ -38,7 +38,9 @@ impl Kind {
     pub(crate) fn of(name: &str) -> Option<Kind> {
         match name {
             "Glass" => Some(Kind::Glass),
-            "Leaf" | "Panel" | "Handle" | "Hinge" | "Astragal" => Some(Kind::Leaf),
+            "Leaf" | "Panel" | "Handle" | "Hinge" | "Astragal" | "Deadbolt" | "Kickplate" => {
+                Some(Kind::Leaf)
+            }
             "Handrail" | "Baluster" | "Post" => Some(Kind::Railing),
             _ => None,
         }

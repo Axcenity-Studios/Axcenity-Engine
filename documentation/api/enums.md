@@ -378,6 +378,12 @@ The choices of `Enum.LightUnits`.
 
 Items: `Artistic`, `Physical`
 
+## Enum.AnnotationStatus
+
+The choices of `Enum.AnnotationStatus`.
+
+Items: `Open`, `InProgress`, `Resolved`
+
 ## Enum.CameraLensMode
 
 The choices of `Enum.CameraLensMode`.

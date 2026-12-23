@@ -3,6 +3,7 @@
 //! Text between backticks is shown in the code font.
 
 use super::pictures::Picture;
+use crate::ribbon_tabs::BuiltInTab;
 use crate::theme::icons;
 
 /// One task, followed step by step in a sample project.
@@ -55,6 +56,24 @@ const SCRIPT_BUTTONS: &[(&str, &str)] = &[
     (icons::PACKAGE, "ModuleScript"),
 ];
 
+const ARCHITECTURE: &[(&str, &str)] = &[
+    (icons::BLUEPRINT, "Floor Plan"),
+    (icons::LINE_SEGMENTS, "Wall"),
+    (icons::SQUARE, "Room"),
+    (icons::DOOR, "Door"),
+    (icons::FRAME_CORNERS, "Window"),
+    (icons::LADDER, "Stairs"),
+    (icons::HOUSE_LINE, "Roof"),
+];
+
+const NATURE: &[(&str, &str)] = &[(icons::TREE, "Nature"), (icons::TREE, "Tree Studio")];
+
+const STUDIOS: &[(&str, &str)] = &[
+    (icons::PERSON_SIMPLE_RUN, "Animation"),
+    (icons::FILM_SLATE, "Sequencer"),
+    (icons::USER_FOCUS, "Character Studio"),
+];
+
 pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
     Tutorial {
         title: "Place and move a part",
@@ -83,23 +102,23 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                        appears where the camera is looking and is selected: the Explorer \
                        highlights it and Properties shows its values.",
                 picture: Some(Picture::Ribbon {
-                    tab: "Home",
+                    tab: BuiltInTab::Home,
                     buttons: HOME_TOOLS,
                     pressed: 4,
                 }),
             },
             Step {
                 title: "Move it",
-                text: "Pick Move (1). Drag the red, green or blue arrow to slide the \
+                text: "Pick Move (2). Drag the red, green or blue arrow to slide the \
                        part along X, Y or Z, one unit at a time while Snap is on. You can \
                        also drag the part by its body to drop it onto another surface.",
                 picture: Some(Picture::MoveHandles),
             },
             Step {
                 title: "Resize and rotate it",
-                text: "Resize (2) drags one face and keeps the opposite face still. \
-                       Rotate (3) turns the part around a ring in 15° steps, and Transform \
-                       (4) has all three. For exact values, type into its panel, or into \
+                text: "Resize (3) drags one face and keeps the opposite face still. \
+                       Rotate (4) turns the part around a ring in 15° steps, and Transform \
+                       (5) has all three. For exact values, type into its panel, or into \
                        `Position`, `Orientation` and `Size` under Part in Properties.",
                 picture: None,
             },
@@ -154,7 +173,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                        `scripts/Script.server.lua` with `print(\"Hello world!\")` in it and \
                        opens it.",
                 picture: Some(Picture::Ribbon {
-                    tab: "Script",
+                    tab: BuiltInTab::Script,
                     buttons: SCRIPT_BUTTONS,
                     pressed: 0,
                 }),
@@ -212,7 +231,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 text: "Press Play on the Create tab, or F5. The editor saves first, then runs \
                        the scripts and the physics in the viewport. The header shows Playing.",
                 picture: Some(Picture::Ribbon {
-                    tab: "Home",
+                    tab: BuiltInTab::Home,
                     buttons: HOME_PLAY,
                     pressed: 0,
                 }),
@@ -318,6 +337,257 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             },
         ],
         look_up: &["Part.Anchored", "Part.CanCollide"],
+    },
+    Tutorial {
+        title: "Build a room",
+        icon: icons::BLUEPRINT,
+        summary: "Draw walls from above, cut a door and a window, and put a roof on.",
+        sample: "floor-plans",
+        sample_name: "Hello Floor Plans",
+        steps: &[
+            Step {
+                title: "Open the sample",
+                text: "Press Open sample above. Hello Floor Plans is a house drawn as one \
+                       floor plan: its walls, doors, windows, stairs and roof are all made from \
+                       the plan, so changing the plan changes the house. Click a wall to see \
+                       the plan drawn over the ground.",
+                picture: Some(Picture::Tree {
+                    title: "Explorer",
+                    rows: &[
+                        (0, icons::GLOBE_HEMISPHERE_WEST, "World"),
+                        (1, icons::BLUEPRINT, "House"),
+                        (2, icons::LINE_SEGMENTS, "Front"),
+                        (2, icons::DOOR, "FrontDoor"),
+                        (2, icons::SQUARE, "Living"),
+                        (2, icons::LADDER, "Stairs"),
+                    ],
+                    selected: 1,
+                }),
+            },
+            Step {
+                title: "Start a plan",
+                text: "Look at an empty patch of ground. On the Create tab, press Floor Plan \
+                       in the Architecture group. An empty plan appears where you look, the \
+                       Floor Plan panel shows at the top of the view, and the Wall tool is \
+                       picked. The panel's Top button looks straight down, which makes \
+                       drawing easier.",
+                picture: Some(Picture::Ribbon {
+                    tab: BuiltInTab::Home,
+                    buttons: ARCHITECTURE,
+                    pressed: 0,
+                }),
+            },
+            Step {
+                title: "Draw a room",
+                text: "Pick Room and drag a rectangle on the ground: four walls, and the room \
+                       inside them. To draw walls one at a time, pick Wall and click each \
+                       corner; type a length such as `12` and press Enter to put the next \
+                       corner exactly that far away. Enter, Escape or a double-click ends the \
+                       run.",
+                picture: Some(Picture::Ribbon {
+                    tab: BuiltInTab::Home,
+                    buttons: ARCHITECTURE,
+                    pressed: 2,
+                }),
+            },
+            Step {
+                title: "Add a door and a window",
+                text: "Pick Door and point at a wall: an outline shows where it will go. Click \
+                       to cut it. The row of presets under the tools picks the kind of door. \
+                       Window works the same way.",
+                picture: Some(Picture::Ribbon {
+                    tab: BuiltInTab::Home,
+                    buttons: ARCHITECTURE,
+                    pressed: 3,
+                }),
+            },
+            Step {
+                title: "Put a roof on",
+                text: "With the plan selected, press Roof. Select the roof to pick Flat, Shed, \
+                       Gable or Hip in the Floor Plan panel, and its pitch.",
+                picture: None,
+            },
+            Step {
+                title: "Change it",
+                text: "Pick Select and drag a corner: every wall that meets there follows, and \
+                       the doors, floors and roof are made again. With the plan selected, \
+                       Properties shows its settings, such as Wall height and the walls' \
+                       material. Each change is one step that Ctrl+Z undoes.",
+                picture: None,
+            },
+        ],
+        look_up: &[
+            "FloorPlan",
+            "FloorPlan.WallHeight",
+            "PlanWall",
+            "PlanOpening",
+        ],
+    },
+    Tutorial {
+        title: "Plant a tree",
+        icon: icons::TREE,
+        summary: "Insert a tree, shape it in Tree Studio, and plant more of its kind.",
+        sample: "part",
+        sample_name: "Hello Part",
+        steps: &[
+            Step {
+                title: "Open the sample",
+                text: "Press Open sample above. Hello Part has a patch of terrain to plant on.",
+                picture: None,
+            },
+            Step {
+                title: "Insert a tree",
+                text: "Look at the ground where the tree should stand. On the World tab, open \
+                       Nature in the Nature group and pick a species, such as Oak. The tree \
+                       is grown and inserted where you look, and selected.",
+                picture: Some(Picture::Ribbon {
+                    tab: BuiltInTab::World,
+                    buttons: NATURE,
+                    pressed: 0,
+                }),
+            },
+            Step {
+                title: "Open Tree Studio",
+                text: "With the tree selected, press Edit in Tree Studio in Properties (or \
+                       Tree Studio in the Nature group). The tab shows the tree's recipe: its \
+                       species, its size and trunk, its branches and its leaves, with a \
+                       preview that grows as you change them.",
+                picture: Some(Picture::Ribbon {
+                    tab: BuiltInTab::World,
+                    buttons: NATURE,
+                    pressed: 1,
+                }),
+            },
+            Step {
+                title: "Shape it",
+                text: "Drag Height to make it taller; the leaves keep the crown full. Under \
+                       Branches, Natural growth grows the crown so that no two seeds are \
+                       alike. The dice button grows another tree from the same recipe.",
+                picture: None,
+            },
+            Step {
+                title: "One recipe, every tree of its kind",
+                text: "A recipe is a kind of tree, kept in `assets/trees/`. As you change it, \
+                       every tree of that kind in the scene changes with it. To change only \
+                       some, press Save as new and name the new kind: the selected trees \
+                       switch to it.",
+                picture: None,
+            },
+            Step {
+                title: "Plant more",
+                text: "Press Insert in Tree Studio to add another tree of this kind where the \
+                       camera looks, then move it with Move (2) like any other part.",
+                picture: None,
+            },
+        ],
+        look_up: &["MeshPart"],
+    },
+    Tutorial {
+        title: "Tweak a material",
+        icon: icons::SPHERE,
+        summary: "Pick a part's material, then change the material itself in the Material tab.",
+        sample: "material-graph",
+        sample_name: "Hello Material Graph",
+        steps: &[
+            Step {
+                title: "Open the sample",
+                text: "Press Open sample above. Hello Material Graph has two walls, each drawn \
+                       with a material file from `assets/materials`: MossyWall with \
+                       MossyStone and AutumnWall with AutumnStone.",
+                picture: Some(Picture::Tree {
+                    title: "Explorer",
+                    rows: &[
+                        (0, icons::GLOBE_HEMISPHERE_WEST, "World"),
+                        (1, icons::CUBE, "Floor"),
+                        (1, icons::CUBE, "MossyWall"),
+                        (1, icons::CUBE, "AutumnWall"),
+                    ],
+                    selected: 2,
+                }),
+            },
+            Step {
+                title: "Pick a material",
+                text: "Select MossyWall. The Material row in Properties lists the project's \
+                       material files first, then the built-in materials. Pick Brick, then \
+                       pick MossyStone again. Each pick is one step that Ctrl+Z undoes.",
+                picture: None,
+            },
+            Step {
+                title: "Open its file",
+                text: "Press the pencil beside the Material row. MossyStone opens in the \
+                       Material tab, with a preview of it on a sphere.",
+                picture: None,
+            },
+            Step {
+                title: "Change it",
+                text: "In the tab's Values view, change the color or the roughness. Every part \
+                       that uses MossyStone changes as you drag, in the viewport and in Play. \
+                       Values the file doesn't set come from the material it builds on, shown \
+                       dimmed.",
+                picture: None,
+            },
+            Step {
+                title: "Undo in the right place",
+                text: "The menu bar now shows Material next to an undo arrow: Ctrl+Z undoes \
+                       the material's last change, wherever the mouse is. Click the Scene or \
+                       the Explorer and it says Scene again.",
+                picture: None,
+            },
+            Step {
+                title: "Make your own",
+                text: "Pick New material in the Material tab's list. Select a part and press \
+                       Apply to selected parts. Ctrl+S saves the material with the project.",
+                picture: None,
+            },
+        ],
+        look_up: &["Part.Material", "Part.MaterialVariant"],
+    },
+    Tutorial {
+        title: "Animate a part",
+        icon: icons::PERSON_SIMPLE_RUN,
+        summary: "Key a block rising and turning, preview it, and play it in the game.",
+        sample: "part",
+        sample_name: "Hello Part",
+        steps: &[
+            Step {
+                title: "Open the Animation tab",
+                text: "Open the sample, then on the Animate tab press Animation in the Studios \
+                       group. The tab opens beside the Scene and follows what is selected.",
+                picture: Some(Picture::Ribbon {
+                    tab: BuiltInTab::Animate,
+                    buttons: STUDIOS,
+                    pressed: 0,
+                }),
+            },
+            Step {
+                title: "Animate the Block",
+                text: "Select the Block and press Animate Block in the tab. That gives it an \
+                       Animator and a clip in one step, opens the clip and turns Auto Key on. \
+                       The tab's preview shows a copy of the Block; the scene isn't changed.",
+                picture: None,
+            },
+            Step {
+                title: "Key the start",
+                text: "With the playhead at 0 s, move the Block a little in the preview. Auto \
+                       Key keys it there: the row above the timeline says so in red.",
+                picture: None,
+            },
+            Step {
+                title: "Key the end",
+                text: "Click the timeline at 1 s, then move the Block up and turn it with Move \
+                       (2) and Rotate (4). That's a second key. Press ▶ to watch it, and Loop \
+                       to play it over and over.",
+                picture: None,
+            },
+            Step {
+                title: "Play it in the game",
+                text: "Select the Animation inside the Block's Animator and tick `AutoPlay` in \
+                       Properties. Press Play (F5): the Block rises and turns. Press Stop \
+                       (Shift+F5) to go back to editing.",
+                picture: None,
+            },
+        ],
+        look_up: &["Animator", "Animation.AutoPlay"],
     },
     Tutorial {
         title: "Build with blocks",
@@ -432,7 +702,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 text: "The Interface tab inserts a Screen, then Frames, Text and Buttons into it. \
                        Drag an element's handles in the viewport to place and size it.",
                 picture: Some(Picture::Ribbon {
-                    tab: "UI",
+                    tab: BuiltInTab::Ui,
                     buttons: &[
                         (icons::DESKTOP, "Screen"),
                         (icons::SQUARE, "Panel"),
@@ -499,7 +769,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                        nothing selected, it stands on its own where the camera looks, shown as \
                        an icon: drag the icon, or use Move and Rotate, to place it.",
                 picture: Some(Picture::Ribbon {
-                    tab: "World",
+                    tab: BuiltInTab::World,
                     buttons: &[
                         (icons::LIGHTBULB, "Point Light"),
                         (icons::FLASHLIGHT, "Spot Light"),

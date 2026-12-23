@@ -1,0 +1,90 @@
+{
+  "de": {
+    "Deadbolt model": "Riegelschlossmodell",
+    "Door hardware": "Türbeschläge",
+    "Handle model": "Griffmodell",
+    "Kickplate model": "Trittschutzmodell",
+    "Shutter color": "Fensterladenfarbe",
+    "Shutter model": "Fensterladenmodell"
+  },
+  "es": {
+    "Deadbolt model": "Modelo de cerrojo",
+    "Door hardware": "Herrajes de puerta",
+    "Handle model": "Modelo de manija",
+    "Kickplate model": "Modelo de placa protectora",
+    "Shutter color": "Color de contraventana",
+    "Shutter model": "Modelo de contraventana"
+  },
+  "fr": {
+    "Deadbolt model": "Modèle de verrou",
+    "Door hardware": "Quincaillerie de porte",
+    "Handle model": "Modèle de poignée",
+    "Kickplate model": "Modèle de plaque de propreté",
+    "Shutter color": "Couleur des volets",
+    "Shutter model": "Modèle de volet"
+  },
+  "it": {
+    "Deadbolt model": "Modello di chiavistello",
+    "Door hardware": "Ferramenta della porta",
+    "Handle model": "Modello di maniglia",
+    "Kickplate model": "Modello di battiscopa per porta",
+    "Shutter color": "Colore delle persiane",
+    "Shutter model": "Modello di persiana"
+  },
+  "ja": {
+    "Deadbolt model": "デッドボルトのモデル",
+    "Door hardware": "ドア金具",
+    "Handle model": "ハンドルのモデル",
+    "Kickplate model": "キックプレートのモデル",
+    "Shutter color": "雨戸の色",
+    "Shutter model": "雨戸のモデル"
+  },
+  "ko": {
+    "Deadbolt model": "데드볼트 모델",
+    "Door hardware": "문 철물",
+    "Handle model": "손잡이 모델",
+    "Kickplate model": "킥플레이트 모델",
+    "Shutter color": "덧문 색",
+    "Shutter model": "덧문 모델"
+  },
+  "pl": {
+    "Deadbolt model": "Model zasuwy",
+    "Door hardware": "Okucia drzwiowe",
+    "Handle model": "Model klamki",
+    "Kickplate model": "Model listwy ochronnej",
+    "Shutter color": "Kolor okiennic",
+    "Shutter model": "Model okiennicy"
+  },
+  "pt-BR": {
+    "Deadbolt model": "Modelo de trinco",
+    "Door hardware": "Ferragens da porta",
+    "Handle model": "Modelo de maçaneta",
+    "Kickplate model": "Modelo de chapa de proteção",
+    "Shutter color": "Cor da veneziana",
+    "Shutter model": "Modelo de veneziana"
+  },
+  "ru": {
+    "Deadbolt model": "Модель засова",
+    "Door hardware": "Дверная фурнитура",
+    "Handle model": "Модель ручки",
+    "Kickplate model": "Модель защитной накладки",
+    "Shutter color": "Цвет ставней",
+    "Shutter model": "Модель ставней"
+  },
+  "tr": {
+    "Deadbolt model": "Sürgü kilit modeli",
+    "Door hardware": "Kapı donanımı",
+    "Handle model": "Kol modeli",
+    "Kickplate model": "Tekmelik modeli",
+    "Shutter color": "Panjur rengi",
+    "Shutter model": "Panjur modeli"
+  },
+  "zh-Hans": {
+    "Deadbolt model": "插芯锁模型",
+    "Door hardware": "门五金",
+    "Handle model": "把手模型",
+    "Kickplate model": "踢脚板模型",
+    "Shutter color": "百叶窗颜色",
+    "Shutter model": "百叶窗模型"
+  }
+}

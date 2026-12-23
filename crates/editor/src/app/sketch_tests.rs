@@ -26,6 +26,7 @@ fn placed(app: &mut EditorApp) -> InstanceId {
     app.sketch_action(SketchAction::Place {
         origin: Vec3::new(4.0, 0.0, 2.0),
         turn: Quat::IDENTITY,
+        reach: 8.0,
     });
     app.history.seal();
     app.selected.expect("placing selects the sketch")
@@ -70,6 +71,40 @@ fn new_sketch_waits_for_a_click_and_placing_one_edits_it_with_the_rectangle_tool
     assert_eq!(app.sketch_editing(), Some(sketch));
     assert!(!app.viewport.sketch.placing);
     assert_eq!(app.viewport.sketch.tool, SketchTool::Rectangle);
+}
+
+#[test]
+fn placing_a_sketch_turns_the_camera_to_face_it_and_finish_turns_it_back() {
+    let mut app = EditorApp::new(None);
+    app.viewport
+        .look_at(Vec3::new(20.0, 10.0, 30.0), Vec3::new(0.0, 0.0, 0.0));
+    let before = app.viewport.fly_camera();
+    // A sketch on a wall facing +Z, 10 across.
+    let wall = Quat::from_rotation_arc(Vec3::Y, Vec3::Z);
+    app.sketch_action(SketchAction::Place {
+        origin: Vec3::new(0.0, 5.0, 1.0),
+        turn: wall,
+        reach: 5.0,
+    });
+    let sketch = app.selected.unwrap();
+    let facing = app.viewport.swinging_to().expect("the camera swings round");
+    assert!(
+        facing.forward().dot(-Vec3::Z) > 0.99,
+        "{:?}",
+        facing.forward()
+    );
+    let middle =
+        facing.position + facing.forward() * facing.position.distance(Vec3::new(0.0, 5.0, 1.0));
+    assert!(middle.distance(Vec3::new(0.0, 5.0, 1.0)) < 0.01, "{middle}");
+    // Finish swings back to where the camera was.
+    app.finish_sketch(sketch);
+    let back = app.viewport.swinging_to().expect("the camera swings back");
+    assert!(back.position.distance(before.position) < 1e-4);
+    assert!(back.forward().dot(before.forward()) > 0.9999);
+    // Finishing again leaves the camera alone.
+    app.viewport.look_at(Vec3::new(1.0, 2.0, 3.0), Vec3::ZERO);
+    app.finish_sketch(sketch);
+    assert!(app.viewport.swinging_to().is_none());
 }
 
 #[test]
@@ -291,6 +326,7 @@ fn cut_parts_cuts_a_sketchs_holes_out_of_parts_it_reaches_as_one_step() {
     app.sketch_action(SketchAction::Place {
         origin: Vec3::new(4.0, 1.0, 2.0),
         turn: Quat::IDENTITY,
+        reach: 8.0,
     });
     let sketch = app.selected.unwrap();
     app.viewport.sketch.hole_depth = 0.9;
@@ -408,6 +444,7 @@ fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
     app.sketch_action(SketchAction::Place {
         origin: Vec3::new(4.0, 5.0, 2.0),
         turn: Quat::IDENTITY,
+        reach: 8.0,
     });
     let top = app.selected.unwrap();
     app.sketch_action(SketchAction::AddProfile {

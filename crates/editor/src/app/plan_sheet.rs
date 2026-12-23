@@ -1,0 +1,598 @@
+//! What the Floor Plan panel's drawing shows of one level, worked out
+//! from the plan alone (no egui), in plan units seen from above: the
+//! walls cut through as solid shapes with gaps where doors and windows
+//! are, each door's leaf and the arc it swings through, windows as a
+//! pane line across their gap, stairs with their treads and an arrow up,
+//! ramps, railings, columns, beams and skylights, each room's name and
+//! floor area, and dimensions round the outside faces. `plan_drawing.rs`
+//! paints it and picks from it.
+
+use axcenity_core::{InstanceId, World};
+use axcenity_procedural::floor_plan::{
+    ColumnShape, DoorOperation, Layout, OpeningKind, Plan, StairShape, inner_point, swings,
+};
+use axcenity_procedural::quantities::PlanQuantities;
+use axcenity_render::glam::Vec2;
+
+/// What a line in the drawing is, which sets how it's drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ink {
+    /// A door leaf or a window's pane: a firm line.
+    Leaf,
+    /// A thin line: treads, a window's frame faces, sliding leaves.
+    Thin,
+    /// A railing or a column's edge.
+    Railing,
+    /// Above the cut (beams, skylights): dashed.
+    Above,
+}
+
+/// A line of the drawing that belongs to `id`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Line {
+    pub id: InstanceId,
+    pub a: Vec2,
+    pub b: Vec2,
+    pub ink: Ink,
+}
+
+/// A door's swing: a quarter circle about `centre` from `from` to `to`
+/// (both directions from it), `radius` across.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Swing {
+    pub id: InstanceId,
+    pub centre: Vec2,
+    pub radius: f32,
+    pub from: Vec2,
+    pub to: Vec2,
+}
+
+/// A closed shape belonging to `id`: stairs, a ramp, a column, a
+/// skylight.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Shape {
+    pub id: InstanceId,
+    pub corners: Vec<Vec2>,
+    pub ink: Ink,
+}
+
+/// A room: its name, floor area (square units), where its label goes and
+/// the space it fills.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RoomLabel {
+    pub id: InstanceId,
+    pub name: String,
+    pub area: f64,
+    pub at: Vec2,
+    pub outline: Vec<Vec2>,
+}
+
+/// A dimension: the length from `a` to `b`, drawn `out` (a unit
+/// direction) from them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Dimension {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub out: Vec2,
+    /// Plan units out from `a` and `b` the line runs.
+    pub offset: f32,
+}
+
+impl Dimension {
+    pub(crate) fn length(&self) -> f32 {
+        self.a.distance(self.b)
+    }
+}
+
+/// One level of a floor plan, ready to draw.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Sheet {
+    /// Each wall's pieces (and the corners three walls share), solid.
+    pub walls: Vec<(InstanceId, Vec<Vec2>)>,
+    /// Where an opening cuts through its wall: drawn over the walls.
+    pub gaps: Vec<(InstanceId, [Vec2; 4])>,
+    pub lines: Vec<Line>,
+    pub swings: Vec<Swing>,
+    pub shapes: Vec<Shape>,
+    /// Round columns: their middle and radius.
+    pub circles: Vec<(InstanceId, Vec2, f32)>,
+    /// The way up stairs and ramps go, foot to top.
+    pub arrows: Vec<(InstanceId, Vec2, Vec2)>,
+    pub rooms: Vec<RoomLabel>,
+    pub dimensions: Vec<Dimension>,
+    /// The level below's walls, faint, so the levels line up.
+    pub below: Vec<Vec<Vec2>>,
+}
+
+/// Plan units a dimension line stands off the outside face.
+const DIMENSION_GAP: f32 = 2.5;
+/// And the overall dimensions further out.
+const OVERALL_GAP: f32 = 5.0;
+/// Shorter outside edges than this get no dimension of their own.
+const SHORTEST_DIMENSION: f32 = 1.0;
+
+impl Sheet {
+    /// The drawing of the level `plan`, `None` if it isn't a FloorPlan.
+    pub(crate) fn of(world: &World, plan: InstanceId) -> Option<Sheet> {
+        let read = Plan::of(world, plan)?;
+        let layout = Layout::of(&read);
+        let mut sheet = Sheet {
+            walls: wall_shapes(&read, &layout),
+            ..Sheet::default()
+        };
+        sheet.add_openings(&read, &layout);
+        sheet.add_stairs_and_more(&read);
+        sheet.add_rooms(world, plan, &read, &layout);
+        sheet.dimensions = dimensions(&read, &layout);
+        // The level below, when this plan stands on another.
+        if let Some(below) = world
+            .get(plan)
+            .and_then(|i| i.parent())
+            .and_then(|parent| Plan::of(world, parent))
+        {
+            let layout = Layout::of(&below);
+            sheet.below = wall_shapes(&below, &layout)
+                .into_iter()
+                .map(|(_, corners)| corners)
+                .collect();
+        }
+        Some(sheet)
+    }
+
+    /// The smallest box round everything drawn, `None` if it's empty.
+    pub(crate) fn bounds(&self) -> Option<(Vec2, Vec2)> {
+        let mut points = self
+            .walls
+            .iter()
+            .flat_map(|(_, c)| c.iter().copied())
+            .chain(self.shapes.iter().flat_map(|s| s.corners.iter().copied()))
+            .chain(self.lines.iter().flat_map(|l| [l.a, l.b]))
+            .chain(self.circles.iter().flat_map(|&(_, at, r)| [at - r, at + r]))
+            .chain(self.below.iter().flatten().copied())
+            .chain(
+                self.dimensions
+                    .iter()
+                    .flat_map(|d| [d.a + d.out * d.offset, d.b + d.out * d.offset]),
+            )
+            .peekable();
+        points.peek()?;
+        Some(points.fold(
+            (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
+            |(low, high), p| (low.min(p), high.max(p)),
+        ))
+    }
+
+    /// What's under `at` (plan units), within `reach`: an opening first,
+    /// then stairs and the like, a wall, then the room it's in.
+    pub(crate) fn pick(&self, at: Vec2, reach: f32) -> Option<InstanceId> {
+        if let Some((id, _)) = self.gaps.iter().find(|(_, c)| inside(c, at)) {
+            return Some(*id);
+        }
+        let near_line = self
+            .lines
+            .iter()
+            .filter(|l| l.ink != Ink::Thin || self.shapes.iter().all(|s| s.id != l.id))
+            .map(|l| (l.id, distance_to_segment(at, l.a, l.b)))
+            .chain(self.swings.iter().map(|s| {
+                let leaf = s.centre + s.to * s.radius;
+                (s.id, distance_to_segment(at, s.centre, leaf))
+            }))
+            .filter(|&(_, d)| d <= reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((id, _)) = near_line {
+            return Some(id);
+        }
+        if let Some(shape) = self.shapes.iter().rev().find(|s| inside(&s.corners, at)) {
+            return Some(shape.id);
+        }
+        if let Some(&(id, ..)) = self
+            .circles
+            .iter()
+            .find(|&&(_, centre, r)| centre.distance(at) <= r + reach)
+        {
+            return Some(id);
+        }
+        if let Some((id, _)) = self.walls.iter().find(|(_, c)| inside(c, at)) {
+            return Some(*id);
+        }
+        // The smallest room round it (a room inside a room wins).
+        self.rooms
+            .iter()
+            .filter(|room| inside(&room.outline, at))
+            .min_by(|a, b| area(&a.outline).abs().total_cmp(&area(&b.outline).abs()))
+            .map(|room| room.id)
+    }
+
+    fn add_openings(&mut self, plan: &Plan, layout: &Layout) {
+        for opening in &plan.openings {
+            let Some(hole) = plan.hole(opening) else {
+                continue;
+            };
+            let Some(index) = opening.wall.and_then(|id| plan.wall_index(id)) else {
+                continue;
+            };
+            let wall = &plan.walls[index];
+            let d = wall.direction();
+            let n = d.perp();
+            // A hair past the faces, so no edge of the wall shows across
+            // the gap.
+            let half = wall.thickness / 2.0 + 0.02;
+            let at = |along: f32, side: f32| wall.start + d * along + n * side;
+            self.gaps.push((
+                opening.id,
+                [
+                    at(hole.from, half),
+                    at(hole.to, half),
+                    at(hole.to, -half),
+                    at(hole.from, -half),
+                ],
+            ));
+            let half = wall.thickness / 2.0;
+            let line = |a: Vec2, b: Vec2, ink| Line {
+                id: opening.id,
+                a,
+                b,
+                ink,
+            };
+            match opening.kind {
+                OpeningKind::Window => {
+                    // Its frame's faces, and the glass between.
+                    for side in [half, -half] {
+                        self.lines
+                            .push(line(at(hole.from, side), at(hole.to, side), Ink::Thin));
+                    }
+                    for side in [half * 0.2, -half * 0.2] {
+                        self.lines
+                            .push(line(at(hole.from, side), at(hole.to, side), Ink::Leaf));
+                    }
+                }
+                OpeningKind::Door => {
+                    let hung = swings(plan, layout, opening);
+                    if hung.is_empty() {
+                        // Sliding or rolling: the leaf along the wall.
+                        let side = match opening.operation {
+                            DoorOperation::Sliding => half * 0.6,
+                            _ => 0.0,
+                        };
+                        self.lines
+                            .push(line(at(hole.from, side), at(hole.to, side), Ink::Leaf));
+                    }
+                    for swing in hung {
+                        let leaf = swing.hinge + swing.n * swing.width;
+                        self.lines.push(line(swing.hinge, leaf, Ink::Leaf));
+                        self.swings.push(Swing {
+                            id: opening.id,
+                            centre: swing.hinge,
+                            radius: swing.width,
+                            from: swing.shut,
+                            to: swing.n,
+                        });
+                    }
+                }
+                OpeningKind::Opening => {}
+            }
+        }
+    }
+
+    fn add_stairs_and_more(&mut self, plan: &Plan) {
+        for stair in &plan.stairs {
+            let outlines = stair.outlines();
+            for corners in &outlines {
+                self.shapes.push(Shape {
+                    id: stair.id,
+                    corners: corners.clone(),
+                    ink: Ink::Leaf,
+                });
+            }
+            // Straight stairs show each tread across their run.
+            if stair.shape == StairShape::Straight
+                && let Some(run) = outlines.first()
+                && run.len() == 4
+            {
+                let risers = stair.flight.risers.max(1);
+                // The run's two long sides, foot to top.
+                let along = (run[1] - run[0]).dot(stair.end - stair.start) > 0.0;
+                let (a0, a1, b0, b1) = if along {
+                    (run[0], run[1], run[3], run[2])
+                } else {
+                    (run[1], run[0], run[2], run[3])
+                };
+                for i in 1..risers {
+                    let t = i as f32 / risers as f32;
+                    self.lines.push(Line {
+                        id: stair.id,
+                        a: a0.lerp(a1, t),
+                        b: b0.lerp(b1, t),
+                        ink: Ink::Thin,
+                    });
+                }
+            }
+            if stair.start.distance(stair.end) > 0.1 {
+                self.arrows.push((stair.id, stair.start, stair.end));
+            }
+        }
+        for ramp in &plan.ramps {
+            let run = ramp.end - ramp.start;
+            if run.length() < 0.1 {
+                continue;
+            }
+            let side = run.normalize().perp() * ramp.width / 2.0;
+            self.shapes.push(Shape {
+                id: ramp.id,
+                corners: vec![
+                    ramp.start - side,
+                    ramp.end - side,
+                    ramp.end + side,
+                    ramp.start + side,
+                ],
+                ink: Ink::Leaf,
+            });
+            self.arrows.push((ramp.id, ramp.start, ramp.end));
+        }
+        for railing in &plan.railings {
+            self.lines.push(Line {
+                id: railing.id,
+                a: railing.start,
+                b: railing.end,
+                ink: Ink::Railing,
+            });
+        }
+        for column in &plan.columns {
+            let half = column.width / 2.0;
+            match column.shape {
+                ColumnShape::Round => self.circles.push((column.id, column.at, half)),
+                ColumnShape::Square => self.shapes.push(Shape {
+                    id: column.id,
+                    corners: square(column.at, half),
+                    ink: Ink::Railing,
+                }),
+            }
+        }
+        for beam in &plan.beams {
+            self.lines.push(Line {
+                id: beam.id,
+                a: beam.start,
+                b: beam.end,
+                ink: Ink::Above,
+            });
+        }
+        for skylight in &plan.skylights {
+            let (w, l) = (skylight.width / 2.0, skylight.length / 2.0);
+            let at = skylight.at;
+            self.shapes.push(Shape {
+                id: skylight.id,
+                corners: vec![
+                    at + Vec2::new(-w, -l),
+                    at + Vec2::new(w, -l),
+                    at + Vec2::new(w, l),
+                    at + Vec2::new(-w, l),
+                ],
+                ink: Ink::Above,
+            });
+        }
+    }
+
+    fn add_rooms(&mut self, world: &World, plan_id: InstanceId, plan: &Plan, layout: &Layout) {
+        let areas = PlanQuantities::of(world, plan_id)
+            .map(|q| q.rooms)
+            .unwrap_or_default();
+        for room in &plan.rooms {
+            let Some(outline) = layout.room(plan, room.point) else {
+                continue;
+            };
+            let name = world
+                .get(room.id)
+                .map_or(String::new(), |i| i.name().to_owned());
+            let area = areas
+                .iter()
+                .find(|t| t.id == room.id)
+                .map_or(0.0, |t| t.floor_area);
+            self.rooms.push(RoomLabel {
+                id: room.id,
+                name,
+                area,
+                at: inner_point(&outline),
+                outline,
+            });
+        }
+    }
+}
+
+/// Each wall's pieces between corners, mitred as they're built, and the
+/// corners three or more walls share.
+fn wall_shapes(plan: &Plan, layout: &Layout) -> Vec<(InstanceId, Vec<Vec2>)> {
+    let mut out = Vec::new();
+    for segment in &layout.segments {
+        let wall = &plan.walls[segment.wall];
+        let d = wall.direction();
+        let n = d.perp();
+        let half = wall.thickness / 2.0;
+        let face = |along: f32, side: f32| wall.start + d * along + n * half * side;
+        out.push((
+            wall.id,
+            vec![
+                face(segment.start_a, 1.0),
+                face(segment.end_a, 1.0),
+                face(segment.end_b, -1.0),
+                face(segment.start_b, -1.0),
+            ],
+        ));
+    }
+    for hub in &layout.hubs {
+        out.push((plan.walls[hub.wall].id, hub.corners.clone()));
+    }
+    out
+}
+
+/// Dimensions round each building's outside faces: one per side, and
+/// the whole width and depth further out.
+fn dimensions(plan: &Plan, layout: &Layout) -> Vec<Dimension> {
+    let half = plan.settings.wall_thickness / 2.0;
+    let mut out = Vec::new();
+    let mut low = Vec2::splat(f32::INFINITY);
+    let mut high = Vec2::splat(f32::NEG_INFINITY);
+    for outline in layout.outlines(plan) {
+        let faces = grown(&outline, half);
+        let count = faces.len();
+        if count < 3 {
+            continue;
+        }
+        let turn = area(&faces).signum();
+        for i in 0..count {
+            let (a, b) = (faces[i], faces[(i + 1) % count]);
+            low = low.min(a);
+            high = high.max(a);
+            if a.distance(b) < SHORTEST_DIMENSION {
+                continue;
+            }
+            // Out of the building: right of the way round when it runs
+            // anticlockwise.
+            let out_of = -(b - a).normalize().perp() * turn;
+            out.push(Dimension {
+                a,
+                b,
+                out: out_of,
+                offset: DIMENSION_GAP,
+            });
+        }
+    }
+    if low.x.is_finite() && high.x - low.x > SHORTEST_DIMENSION {
+        // Across the top and down the left, seen from above, unless one
+        // side's own dimension already says it.
+        let said = |out: &[Dimension], a: Vec2, b: Vec2, out_of: Vec2| {
+            out.iter().any(|d| {
+                d.out.dot(out_of) > 0.99
+                    && ((d.a.distance(a) < 0.05 && d.b.distance(b) < 0.05)
+                        || (d.a.distance(b) < 0.05 && d.b.distance(a) < 0.05))
+            })
+        };
+        for (a, b, out_of) in [
+            (low, Vec2::new(high.x, low.y), Vec2::new(0.0, -1.0)),
+            (low, Vec2::new(low.x, high.y), Vec2::new(-1.0, 0.0)),
+        ] {
+            if !said(&out, a, b, out_of) {
+                out.push(Dimension {
+                    a,
+                    b,
+                    out: out_of,
+                    offset: OVERALL_GAP,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// `outline` with each side moved `by` out of it, corners where the moved
+/// sides meet.
+fn grown(outline: &[Vec2], by: f32) -> Vec<Vec2> {
+    let count = outline.len();
+    if count < 3 {
+        return outline.to_vec();
+    }
+    let turn = area(outline).signum();
+    let out_of = |a: Vec2, b: Vec2| -(b - a).normalize_or_zero().perp() * turn;
+    (0..count)
+        .map(|i| {
+            let prev = outline[(i + count - 1) % count];
+            let here = outline[i];
+            let next = outline[(i + 1) % count];
+            let (n1, n2) = (out_of(prev, here), out_of(here, next));
+            let sum = n1 + n2;
+            let cos = n1.dot(sum.normalize_or_zero());
+            if sum.length_squared() < 1e-6 || cos < 0.2 {
+                here + n2 * by
+            } else {
+                here + sum.normalize() * (by / cos)
+            }
+        })
+        .collect()
+}
+
+fn square(at: Vec2, half: f32) -> Vec<Vec2> {
+    vec![
+        at + Vec2::new(-half, -half),
+        at + Vec2::new(half, -half),
+        at + Vec2::new(half, half),
+        at + Vec2::new(-half, half),
+    ]
+}
+
+/// Twice the signed area inside `outline` (anticlockwise with Y up is
+/// positive).
+pub(crate) fn area(outline: &[Vec2]) -> f32 {
+    let count = outline.len();
+    (0..count)
+        .map(|i| outline[i].perp_dot(outline[(i + 1) % count]))
+        .sum()
+}
+
+/// Whether `point` is inside `outline` (even-odd).
+pub(crate) fn inside(outline: &[Vec2], point: Vec2) -> bool {
+    let count = outline.len();
+    let mut within = false;
+    for i in 0..count {
+        let (a, b) = (outline[i], outline[(i + 1) % count]);
+        if (a.y > point.y) != (b.y > point.y) {
+            let x = a.x + (point.y - a.y) / (b.y - a.y) * (b.x - a.x);
+            if point.x < x {
+                within = !within;
+            }
+        }
+    }
+    within
+}
+
+fn distance_to_segment(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let ab = b - a;
+    let t = if ab.length_squared() < 1e-9 {
+        0.0
+    } else {
+        ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
+    };
+    p.distance(a + ab * t)
+}
+
+/// `outline` cut into triangles (ear clipping), for filling a room that
+/// isn't convex.
+pub(crate) fn triangles(outline: &[Vec2]) -> Vec<[Vec2; 3]> {
+    let mut ring: Vec<Vec2> = outline.to_vec();
+    if area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    let mut out = Vec::new();
+    let mut guard = 0;
+    while ring.len() > 3 && guard < 10_000 {
+        guard += 1;
+        let count = ring.len();
+        let ear = (0..count).find(|&i| {
+            let (a, b, c) = (
+                ring[(i + count - 1) % count],
+                ring[i],
+                ring[(i + 1) % count],
+            );
+            if (b - a).perp_dot(c - b) <= 1e-6 {
+                return false;
+            }
+            !ring
+                .iter()
+                .any(|&p| p != a && p != b && p != c && inside(&[a, b, c], p))
+        });
+        match ear {
+            Some(i) => {
+                let count = ring.len();
+                out.push([
+                    ring[(i + count - 1) % count],
+                    ring[i],
+                    ring[(i + 1) % count],
+                ]);
+                ring.remove(i);
+            }
+            None => break,
+        }
+    }
+    if ring.len() == 3 {
+        out.push([ring[0], ring[1], ring[2]]);
+    }
+    out
+}

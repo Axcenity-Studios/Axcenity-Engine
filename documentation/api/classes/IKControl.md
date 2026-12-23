@@ -62,6 +62,14 @@ IKControl.Pole: Instance?
 
 A Part or Attachment that the elbow or knee of a Position or Transform chain bends toward. With none, the limb bends the way it already bends.
 
+#### ReachWithBody
+
+```luau
+IKControl.ReachWithBody: boolean
+```
+
+For a humanoid's hand or foot with no ChainRoot: when its arm or leg can't reach the Target alone, the spine bends and turns toward it within a back's limits and the hips move for the rest, while feet with no reach of their own stay where they stand (a body reaching low crouches). Off, the limb reaches alone and stops short.
+
 #### Weight
 
 ```luau

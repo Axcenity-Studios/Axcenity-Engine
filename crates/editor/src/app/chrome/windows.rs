@@ -539,12 +539,14 @@ impl EditorApp {
             || self.face_tool.is_some()
             || self.guide_tool.is_some()
             || self.viewport.sketch.drawing()
+            || self.viewport.sketch.arrow_busy()
             || array_typing;
         let pull_typing = (self.pull_tool.is_some() && !self.viewport.pull.typed.is_empty())
             || (self.face_tool.is_some() && self.viewport.face_tool.typing())
             || (self.guide_tool.is_some() && self.viewport.guide_tool.typing())
             || self.viewport.sketch.typing()
             || self.viewport.sketch.drawing()
+            || self.viewport.sketch.arrow_busy()
             || array_typing;
         let tool_key = |input: &mut egui::InputState| {
             if playing || animating || !scene || pulling {
