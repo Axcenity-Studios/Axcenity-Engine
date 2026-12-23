@@ -8561,10 +8561,16 @@ declare extern type PlanRoof extends Instance with
 	Thickness: number
 	--- The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
 	Base: number
-	--- If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), in the plan's TrimColor. Eaves need an Overhang.
+	--- If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
 	Fascia: boolean
 	--- If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).
 	Gutters: boolean
+	--- What's under a gable or hip roof's eaves (`PlanRoofEaves`): Boxed (the default) is a level soffit board from the fascia back to the wall, Open shows a rafter's tail every 2 units, Plain leaves the slope's underside. Eaves need an Overhang.
+	Eaves: any
+	--- If true (the default), a cap runs along each ridge and hip of a gable or hip roof, in the roof's own material.
+	RidgeCaps: boolean
+	--- If true (the default), a strip of metal flashing lies down each valley, where two slopes meet in an inside corner.
+	ValleyFlashing: boolean
 	--- What it's covered with; walled-up gable ends are the walls' material.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.

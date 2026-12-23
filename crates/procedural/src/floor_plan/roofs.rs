@@ -66,6 +66,40 @@ impl RoofShape {
     }
 }
 
+/// What's under a roof's eaves (`PlanRoofEaves`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnderEaves {
+    /// A level soffit board from the fascia back to the wall.
+    Boxed,
+    /// The rafters' tails showing under the slope, 2 units apart.
+    Open,
+    /// Only the slope's underside.
+    Plain,
+}
+
+impl UnderEaves {
+    pub const ALL: [UnderEaves; 3] = [UnderEaves::Boxed, UnderEaves::Open, UnderEaves::Plain];
+
+    /// Its name, as `PlanRoofEaves` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            UnderEaves::Boxed => "Boxed",
+            UnderEaves::Open => "Open",
+            UnderEaves::Plain => "Plain",
+        }
+    }
+
+    pub(super) fn of(value: Option<&Value>) -> UnderEaves {
+        match value {
+            Some(Value::EnumItem(item)) => UnderEaves::ALL
+                .into_iter()
+                .find(|under| under.name() == item.item)
+                .unwrap_or(UnderEaves::Boxed),
+            _ => UnderEaves::Boxed,
+        }
+    }
+}
+
 /// One PlanRoof, on the plan.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Roof {
@@ -86,6 +120,12 @@ pub struct Roof {
     pub fascia: bool,
     /// Gutters along its eaves, with downspouts down the walls.
     pub gutters: bool,
+    /// What's under its eaves.
+    pub under_eaves: UnderEaves,
+    /// Caps along its ridges and hips.
+    pub ridge_caps: bool,
+    /// Metal flashing down its valleys.
+    pub flashing: bool,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -562,7 +602,8 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     .map(|&end| if end { half + rake } else { half })
                     .collect();
                 let outer = grown(&outline, &amounts);
-                for (corners, edge) in slopes(&outer, &speeds) {
+                let faces = slopes(&outer, &speeds);
+                for &(corners, edge) in &faces {
                     if ends[edge] {
                         // A gable end: wall from the walls' tops up to the
                         // roof's underside, over the wall's middle line.
@@ -579,6 +620,17 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     let at = |(p, inwards): (Vec2, f32)| lift(p, height(inwards));
                     triangle(&mut out, "Roof", corners.map(at), thickness, &look);
                 }
+                // Caps on its ridges and hips, flashing down its valleys
+                // and boards up its rakes.
+                let creases = super::roof_creases::Creases {
+                    outer: &outer,
+                    ends: &ends,
+                    faces: &faces,
+                    rise,
+                    top: height(0.0) + lift_off,
+                    overhang: roof.overhang.max(0.0),
+                };
+                creases.blocks(&mut out, plan, roof, &look);
                 // Eaves: each slope run on down past the walls by the
                 // overhang, mitred at the corners between two slopes.
                 if roof.overhang > 0.01 {
@@ -643,6 +695,8 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         ends: &ends,
                         overhang: o,
                         top: height(-o) + lift_off,
+                        base: top,
+                        pitch: roof.pitch,
                     };
                     eaves.blocks(&mut out, plan, roof);
                 }
