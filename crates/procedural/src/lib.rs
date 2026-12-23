@@ -34,6 +34,8 @@ mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
+mod floor_plan_dormer_tests;
+#[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
 mod floor_plan_foundation_tests;
@@ -335,6 +337,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanDormer
     )
 }
 
@@ -400,7 +403,8 @@ fn plan_entry(
 }
 
 /// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing,
-/// PlanRamp, PlanColumn, PlanBeam or PlanSkylight makes from its plan.
+/// PlanRamp, PlanColumn, PlanBeam, PlanSkylight or PlanDormer makes from its
+/// plan.
 fn make_plan_item(
     world: &mut World,
     assets: &Assets,
@@ -450,6 +454,11 @@ fn make_plan_item(
             ClassName::PlanBeam => {
                 floor_plan::beam_blocks(&plan, plan.beams.iter().find(|b| b.id == item)?)
             }
+            ClassName::PlanDormer => floor_plan::dormer_blocks(
+                &plan,
+                layout,
+                plan.dormers.iter().find(|d| d.id == item)?,
+            ),
             ClassName::PlanSkylight => floor_plan::skylight_blocks(
                 &plan,
                 layout,

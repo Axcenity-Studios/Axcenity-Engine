@@ -620,13 +620,17 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
             RoofShape::Gable | RoofShape::Hip => {
                 let pitch = pitched(&outline, roof, half);
                 let rake = roof.overhang.max(0.0);
-                // The skylights' holes in each slope.
-                let holes: Vec<(usize, [Vec2; 4])> = plan
+                // The skylights' and dormers' holes in each slope.
+                let mut holes: Vec<(usize, Vec<Vec2>)> = plan
                     .skylights
                     .iter()
                     .filter_map(|skylight| skylight.place(&pitch, roof))
-                    .map(|placed| (placed.edge, placed.hole))
+                    .map(|placed| (placed.edge, placed.hole.to_vec()))
                     .collect();
+                holes.extend(plan.dormers.iter().filter_map(|dormer| {
+                    let placed = dormer.place(&pitch, roof)?;
+                    Some((placed.slot.edge, dormer.hole(&placed)))
+                }));
                 let Pitched { outer, ends, faces } = pitch;
                 for &(corners, edge) in &faces {
                     if ends[edge] {
@@ -643,7 +647,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         continue;
                     }
                     let at = |(p, inwards): (Vec2, f32)| lift(p, height(inwards));
-                    let cut: Vec<&[Vec2; 4]> = holes
+                    let cut: Vec<&Vec<Vec2>> = holes
                         .iter()
                         .filter(|(e, _)| *e == edge)
                         .map(|(_, hole)| hole)

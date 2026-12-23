@@ -597,6 +597,11 @@ pub enum ClassName {
     /// roof over `Point` on the plan, `Width` along the eave and `Length`
     /// up the slope. Made again whenever the plan changes and never saved.
     PlanSkylight,
+    /// Inside a FloorPlan: a gabled dormer standing out of the slope of
+    /// its gable or hip roof, its front wall's middle over `Point` on the
+    /// plan, with a window. Made again whenever the plan changes and never
+    /// saved.
+    PlanDormer,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -814,6 +819,7 @@ impl ClassName {
         ClassName::PlanColumn,
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
+        ClassName::PlanDormer,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -990,6 +996,7 @@ impl ClassName {
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
+            ClassName::PlanDormer => "PlanDormer",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -3796,6 +3803,18 @@ impl ClassName {
                 // Its curb's colour (a dark metal frame).
                 ("Color", Value::Color3(Color3::new(0.25, 0.26, 0.28))),
             ],
+            ClassName::PlanDormer => vec![
+                // Its front wall's middle, seen from above, on the plan.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Across, along the slope's eave.
+                ("Width", Value::Number(6.0)),
+                // Its front wall's height above the slope.
+                ("Height", Value::Number(5.0)),
+                // Its own little roof's pitch, in degrees.
+                ("Pitch", Value::Number(45.0)),
+                ("Window", Value::Bool(true)),
+                ("Glass", enum_item("PlanGlass", "Clear")),
+            ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
                 // Degrees its slopes rise.
@@ -4764,6 +4783,7 @@ impl ClassName {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanDormer
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint

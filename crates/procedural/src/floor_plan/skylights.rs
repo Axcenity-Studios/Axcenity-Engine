@@ -48,21 +48,68 @@ fn inside(t: [Vec2; 3], p: Vec2) -> bool {
     s.iter().all(|&x| x >= -1e-4) || s.iter().all(|&x| x <= 1e-4)
 }
 
+/// The slope of `roof` (its slopes `pitched`) whose face is under `at`
+/// on the plan, if any: a gable or hip roof's, not a gable end.
+pub(super) fn slope_under(pitched: &Pitched, roof: &Roof, at: Vec2) -> Option<Slot> {
+    if !matches!(roof.shape, RoofShape::Gable | RoofShape::Hip) {
+        return None;
+    }
+    let Pitched { outer, ends, faces } = pitched;
+    let n = outer.len();
+    let &(_, edge) = faces
+        .iter()
+        .find(|(corners, edge)| !ends[*edge] && inside(corners.map(|(p, _)| p), at))?;
+    let (a, b) = (outer[edge], outer[(edge + 1) % n]);
+    let along = (b - a).try_normalize()?;
+    // Anticlockwise, in is each edge's left.
+    Some(Slot {
+        edge,
+        eave: a,
+        along,
+        inward: along.perp(),
+    })
+}
+
+/// A slope something sits in: its edge, its eave line's start, and its
+/// directions along the eave and in (up the slope) on the plan.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Slot {
+    pub edge: usize,
+    pub eave: Vec2,
+    pub along: Vec2,
+    pub inward: Vec2,
+}
+
+/// The first of `plan`'s roofs and outlines where `find` gives something:
+/// with the roof, where its slopes start and its slopes over the outline.
+pub(super) fn on_roofs<'a, T>(
+    plan: &'a Plan,
+    layout: &Layout,
+    find: impl Fn(&'a Roof, f32, &Pitched) -> Option<T>,
+) -> Option<T> {
+    let half = plan.settings.wall_thickness / 2.0;
+    plan.roofs.iter().find_map(|roof| {
+        let outlines = layout.roof_outlines(plan, roof);
+        let top = roofs::roof_base(plan, &outlines, roof);
+        outlines.iter().find_map(|outline| {
+            let outline = roofs::straightened(outline);
+            if outline.len() < 3 {
+                return None;
+            }
+            find(roof, top, &pitched(&outline, roof, half))
+        })
+    })
+}
+
 impl Skylight {
     /// Where it sits on `roof`'s slopes `pitched`, if it's over one.
     pub(super) fn place(&self, pitched: &Pitched, roof: &Roof) -> Option<Placed> {
-        if !matches!(roof.shape, RoofShape::Gable | RoofShape::Hip) {
-            return None;
-        }
-        let Pitched { outer, ends, faces } = pitched;
-        let n = outer.len();
-        let &(_, edge) = faces
-            .iter()
-            .find(|(corners, edge)| !ends[*edge] && inside(corners.map(|(p, _)| p), self.at))?;
-        let (a, b) = (outer[edge], outer[(edge + 1) % n]);
-        let along = (b - a).try_normalize()?;
-        // Anticlockwise, in is each edge's left.
-        let inward = along.perp();
+        let Slot {
+            edge,
+            eave,
+            along,
+            inward,
+        } = slope_under(pitched, roof, self.at)?;
         // Seen from above, its length up the slope is shorter.
         let (w, l) = (self.width / 2.0, self.length * roof.pitch.cos() / 2.0);
         let c = self.at;
@@ -74,7 +121,7 @@ impl Skylight {
                 c + along * w + inward * l,
                 c - along * w + inward * l,
             ],
-            eave: a,
+            eave,
             along,
             inward,
         })
@@ -88,18 +135,8 @@ fn placed<'a>(
     layout: &Layout,
     skylight: &Skylight,
 ) -> Option<(&'a Roof, f32, Placed)> {
-    let half = plan.settings.wall_thickness / 2.0;
-    plan.roofs.iter().find_map(|roof| {
-        let outlines = layout.roof_outlines(plan, roof);
-        let top = roofs::roof_base(plan, &outlines, roof);
-        outlines.iter().find_map(|outline| {
-            let outline = roofs::straightened(outline);
-            if outline.len() < 3 {
-                return None;
-            }
-            let placed = skylight.place(&pitched(&outline, roof, half), roof)?;
-            Some((roof, top, placed))
-        })
+    on_roofs(plan, layout, |roof, top, pitched| {
+        Some((roof, top, skylight.place(pitched, roof)?))
     })
 }
 

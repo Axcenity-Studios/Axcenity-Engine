@@ -31,6 +31,7 @@ use crate::rotation_from_orientation;
 use crate::v3;
 
 mod cladding;
+mod dormers;
 mod finish;
 mod foundation;
 mod openings;
@@ -45,6 +46,7 @@ mod structure;
 mod styles;
 mod sweeps;
 mod trims;
+pub use dormers::{Dormer, dormer_blocks, dormer_hole};
 pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
@@ -390,6 +392,7 @@ pub struct Plan {
     pub columns: Vec<Column>,
     pub beams: Vec<Beam>,
     pub skylights: Vec<Skylight>,
+    pub dormers: Vec<Dormer>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -524,6 +527,7 @@ impl Plan {
         let mut columns = Vec::new();
         let mut beams = Vec::new();
         let mut skylights = Vec::new();
+        let mut dormers = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -653,6 +657,15 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.93, 0.92, 0.89)),
                 }),
+                ClassName::PlanDormer => dormers.push(Dormer {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    width: number(item, "Width", 6.0).clamp(1.0, 100.0),
+                    height: number(item, "Height", 5.0).clamp(1.0, 100.0),
+                    pitch: number(item, "Pitch", 45.0).clamp(5.0, 80.0).to_radians(),
+                    window: flag(item, "Window", true),
+                    glass: GlassKind::of(item.property("Glass")),
+                }),
                 ClassName::PlanSkylight => skylights.push(Skylight {
                     id: child,
                     at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
@@ -745,6 +758,7 @@ impl Plan {
             columns,
             beams,
             skylights,
+            dormers,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             ground: 0.0,
