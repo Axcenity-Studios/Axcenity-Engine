@@ -239,6 +239,43 @@ fn a_position_ikcontrol_puts_the_hand_on_its_target_bending_toward_its_pole() {
 }
 
 #[test]
+fn a_hand_ikcontrol_without_a_pole_keeps_the_arm_bending_as_an_arm_does() {
+    // Targets the animation never meant: low across the body, high out to
+    // the side and close in front. The arm finds its own elbow (hanging,
+    // never pointing up) and folds no further than an elbow can.
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let hand = bone(&rig, "RightHand");
+    let forearm = bone(&rig, "RightLowerArm");
+    let upper_arm = bone(&rig, "RightUpperArm");
+    for goal in [
+        Vector3::new(0.3, 0.9, 0.6),
+        Vector3::new(-1.4, 2.6, 0.4),
+        Vector3::new(-0.3, 1.5, 0.5),
+    ] {
+        let mut world = World::new();
+        let part = character(&mut world);
+        let target = marker(&mut world, goal);
+        control(&mut world, part, "Position", "RightHand", "", target);
+        let mut animators = Animators::new();
+        step(&mut animators, &mut world, &assets, 3);
+        assert!(animators.take_errors().is_empty());
+        let (at, _) = head_of(&world, &animators, &rig, part, hand);
+        let (elbow, _) = head_of(&world, &animators, &rig, part, forearm);
+        let (shoulder, _) = head_of(&world, &animators, &rig, part, upper_arm);
+        assert!(
+            elbow.y < at.y.max(shoulder.y),
+            "the elbow hangs: {elbow} for {at}"
+        );
+        let fold = (elbow - shoulder).angle_between(at - elbow).to_degrees();
+        assert!(
+            (0.0..=152.0).contains(&fold),
+            "the elbow folded {fold}° for {goal:?}"
+        );
+    }
+}
+
+#[test]
 fn rotation_and_transform_turn_the_bone_as_the_target_is_turned() {
     let assets = assets();
     let rig = rig_of(&assets);
