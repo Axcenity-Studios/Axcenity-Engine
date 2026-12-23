@@ -311,6 +311,7 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::EditPivot => icons::CROSSHAIR_SIMPLE,
         Command::ResetPivot => icons::ARROW_COUNTER_CLOCKWISE,
         Command::PhysicsDrop => icons::ARROW_LINE_DOWN,
+        Command::PaintSurfaces => icons::PAINT_ROLLER,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
         _ => icons::COMMAND,
@@ -459,6 +460,10 @@ fn command_description(command: &Command) -> String {
             "Drop the selected parts with physics: they fall and settle without Play, then \
              Apply keeps where they landed or Discard puts them back.",
         ),
+        Command::PaintSurfaces => tr_key(
+            "Paint other materials onto the selected parts with a brush, blended over their own \
+             look. Its layers and settings are in Properties.",
+        ),
         Command::NewProject => tr_key("Start a project from a template."),
         Command::OpenProject => tr_key("Open a project folder."),
         Command::Save => tr_key("Save the world, scripts and project files."),
@@ -545,6 +550,7 @@ fn command_description(command: &Command) -> String {
             tr_key("Keep where the panels are now, by name, to switch back to later.")
         }
         Command::LightCones => tr_key("Show every light's cone, not only the selected one's."),
+        Command::GameUi => tr_key("Show the game's HUD and menus over the scene while editing."),
         Command::StreamEditing => tr_key(
             "With World streaming on, leave out what's far from the camera while editing, as in Play.",
         ),
@@ -614,6 +620,9 @@ fn command_description(command: &Command) -> String {
         ),
         Command::Measure => tr_key(
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
+        ),
+        Command::Section => tr_key(
+            "Cut the Scene View open to see inside: everything above a height is cut away, like a plan drawing, or only what's inside a box is kept. Walls and floors the cut goes through are filled solid, and clicks go through what's cut away.",
         ),
         Command::MakeDrivable => tr_key(
             "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",

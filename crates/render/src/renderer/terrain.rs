@@ -64,6 +64,9 @@ struct TerrainUniform {
     info: [f32; 4],
     /// The grid's corner (world X, Z) and the units between samples.
     grid: [f32; 4],
+    /// 1 when the layers are placed in the mesh's own space
+    /// ([`TerrainLayers::on_mesh`]), then nothing.
+    place: [f32; 4],
 }
 
 /// The layers' textures, one slice per layer.
@@ -205,7 +208,9 @@ impl TerrainPass {
                 texture(6, wgpu::TextureViewDimension::D2Array),
                 wgpu::BindGroupLayoutEntry {
                     binding: 7,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    // The vertex stage reads `place` (no snow lift on a
+                    // painted part).
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -475,7 +480,7 @@ fn uniform(layers: &TerrainLayers) -> TerrainUniform {
                     layer.macro_variation.clamp(0.0, 1.0)
                 },
                 layer.parallax_depth.max(0.0),
-                0.0,
+                f32::from(layer.mesh_uv),
                 0.0,
             ],
         };
@@ -501,6 +506,7 @@ fn uniform(layers: &TerrainLayers) -> TerrainUniform {
             layers.grid_cell[0],
             layers.grid_cell[1],
         ],
+        place: [f32::from(layers.on_mesh), 0.0, 0.0, 0.0],
     }
 }
 
@@ -768,6 +774,7 @@ pub(super) mod tests {
             height_blend: 0.0,
             parallax_depth: 0.0,
             debug_color: [1.0, 0.0, 0.0],
+            mesh_uv: false,
         }
     }
 
@@ -803,6 +810,7 @@ pub(super) mod tests {
             height_range: [0.0, 1.0],
             grid_origin: [0.0; 2],
             grid_cell: [1.0; 2],
+            on_mesh: false,
         };
         let before = arrays_key(&layers);
         layers.layers[0].color = [0.2, 0.5, 0.1];

@@ -2411,6 +2411,8 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Model => icons::PACKAGE,
         ClassName::Folder => icons::FOLDER,
         ClassName::SurfaceAppearance => icons::IMAGE,
+        ClassName::SurfacePaint => icons::PAINT_ROLLER,
+        ClassName::PaintLayer => icons::PAINT_BRUSH,
         ClassName::ScreenGui => icons::GAME_CONTROLLER,
         ClassName::Frame => icons::CUBE,
         ClassName::TextLabel => icons::FILE_CODE,
@@ -2492,6 +2494,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Attachment => icons::CROSSHAIR_SIMPLE,
         ClassName::WeldConstraint => icons::LINK_SIMPLE,
         ClassName::HingeConstraint => icons::DOOR_OPEN,
+        ClassName::GearConstraint => icons::GEAR_FINE,
         ClassName::BallSocketConstraint => icons::CIRCLE_NOTCH,
         ClassName::PrismaticConstraint => icons::ARROWS_HORIZONTAL,
         ClassName::CylindricalConstraint => icons::CYLINDER,
@@ -2548,7 +2551,9 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::WaterVolume
         | ClassName::Model => pick((120, 160, 240), (40, 90, 190)),
         ClassName::Folder => pick((222, 182, 92), (160, 115, 10)),
-        ClassName::SurfaceAppearance => pick((214, 130, 204), (150, 50, 140)),
+        ClassName::SurfaceAppearance | ClassName::SurfacePaint | ClassName::PaintLayer => {
+            pick((214, 130, 204), (150, 50, 140))
+        }
         ClassName::ScreenGui
         | ClassName::Frame
         | ClassName::TextLabel

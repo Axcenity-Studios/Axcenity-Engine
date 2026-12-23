@@ -155,6 +155,12 @@ impl UiDesigner {
         }
     }
 
+    /// Whether the Event Graph tab shows, so the designer's Ctrl+Z is the
+    /// graph's (EA03-1).
+    pub fn event_graph_shown(&self) -> bool {
+        self.tab == DesignerTab::EventGraph
+    }
+
     /// The ScreenGui the designer shows.
     pub fn current_gui(&self) -> Option<InstanceId> {
         self.gui

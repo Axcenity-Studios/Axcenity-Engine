@@ -348,11 +348,29 @@ The choices of `Enum.SweepJoins`.
 
 Items: `Mitre`, `Round`
 
+## Enum.MechanismMotion
+
+The choices of `Enum.MechanismMotion`.
+
+Items: `Hinge`, `Slide`
+
+## Enum.GearDirection
+
+The choices of `Enum.GearDirection`.
+
+Items: `Opposite`, `Same`
+
 ## Enum.RevolveAxis
 
 The choices of `Enum.RevolveAxis`.
 
 Items: `X`, `Y`
+
+## Enum.SunMode
+
+The choices of `Enum.SunMode`.
+
+Items: `Simple`, `Geographic`
 
 ## Enum.ExtrudeEdges
 
