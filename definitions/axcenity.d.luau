@@ -1974,6 +1974,17 @@ declare extern type EnumSweepJoinsItems with
 	function GetEnumItems(self): { EnumSweepJoins }
 end
 
+--- One choice of `Enum.GearDirection`.
+declare extern type EnumGearDirection extends EnumItem with
+end
+
+--- The choices of `Enum.GearDirection`.
+declare extern type EnumGearDirectionItems with
+	Opposite: EnumGearDirection
+	Same: EnumGearDirection
+	function GetEnumItems(self): { EnumGearDirection }
+end
+
 --- One choice of `Enum.RevolveAxis`.
 declare extern type EnumRevolveAxis extends EnumItem with
 end
@@ -2330,6 +2341,7 @@ declare extern type EnumLibrary with
 	ExtrudeOperation: EnumExtrudeOperationItems
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
+	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
@@ -7806,6 +7818,21 @@ declare extern type RodConstraint extends Instance with
 	[string]: any
 end
 
+--- Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated.
+declare extern type GearConstraint extends Instance with
+	--- The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.
+	Joint0: Instance?
+	--- The joint that follows Joint0, moving Ratio times as far. Either can drive the other.
+	Joint1: Instance?
+	--- How far Joint1 moves for each of Joint0's: turns for each turn between two turning joints (the first gear's teeth over the second's), units for each turn between a turning joint and a sliding one (a rack and pinion), or units for each unit between two slides.
+	Ratio: number
+	--- `Enum.GearDirection.Opposite` (like two gears that mesh: one turns left, the other right) or `Same` (like a belt or chain). If it runs the wrong way, swap it.
+	Direction: EnumGearDirection | "Opposite" | "Same"
+	--- Off, the joints move on their own again.
+	Enabled: boolean
+	[string]: any
+end
+
 --- Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. It holds the part up against gravity too, so a zero VectorVelocity holds it still in the air.
 declare extern type LinearVelocity extends Instance with
 	--- The Attachment it pushes or turns, on the part it moves (with everything welded to it).
@@ -8865,6 +8892,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SpringConstraint") -> SpringConstraint)
 		& ((className: "RopeConstraint") -> RopeConstraint)
 		& ((className: "RodConstraint") -> RodConstraint)
+		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)
 		& ((className: "VectorForce") -> VectorForce)

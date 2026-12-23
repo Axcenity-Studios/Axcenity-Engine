@@ -71,9 +71,13 @@ const DEAD_ZONE: f32 = 8.0;
 const SMALL: f32 = 0.06;
 /// How long framing a feature takes.
 const FOCUS_SECONDS: f32 = 0.25;
-/// A ray that meets another part first (an eyeball, the underwear) still
-/// picks the skin behind it within this many metres.
-const THROUGH: f32 = 0.03;
+/// A ray that meets another of the base's parts first (a brow, the lashes)
+/// still picks the skin behind it within this many metres. Less than an
+/// eyeball is deep (about 2.4 cm), so the back of the socket behind an eye
+/// is never taken for it: at 3 cm a ray through the eye's middle met the
+/// socket's back about 3.1 cm in and picked the face, not the eyes, as soon
+/// as the base's eyes changed by a millimetre.
+const THROUGH: f32 = 0.015;
 /// How far from a feature's anchors (times its radius) a point still
 /// picks it.
 const REACH: f32 = 1.2;
