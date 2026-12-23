@@ -1502,6 +1502,9 @@ impl ClassName {
                 ),
                 ("GroundColor", Value::Color3(Color3::new(0.35, 0.33, 0.3))),
                 ("EnvironmentIntensity", Value::Number(0.6)),
+                // Under a roof, the sky's light (and the flat ambient light)
+                // is dimmed, so rooms aren't lit as if they stood in the open.
+                ("SkyOcclusion", Value::Bool(true)),
                 // A project path to an HDR picture of the whole sky, drawn
                 // and reflected in place of the colors above. Empty for none.
                 ("SkyImage", Value::String(String::new())),
