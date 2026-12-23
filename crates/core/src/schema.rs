@@ -39,6 +39,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "ActuatorType",
         items: &["None", "Motor", "Servo"],
     },
+    // Which way a GearConstraint's Joint1 moves: against Joint0, like
+    // meshed gears, or with it, like a belt.
+    PropertyEnum {
+        name: "GearDirection",
+        items: &["Opposite", "Same"],
+    },
     // The axes a mover's vector is in (Phase 37).
     PropertyEnum {
         name: "ActuatorRelativeTo",

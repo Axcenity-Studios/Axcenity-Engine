@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "physics"
+title = "Gears, belts and racks and pinions"
+details = "A new GearConstraint couples two joints so the second moves Ratio times as far as the first: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint, where Ratio is how far the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other and holding one holds the other."
+features = ["physics.constraints"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -2489,6 +2489,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Attachment => icons::CROSSHAIR_SIMPLE,
         ClassName::WeldConstraint => icons::LINK_SIMPLE,
         ClassName::HingeConstraint => icons::DOOR_OPEN,
+        ClassName::GearConstraint => icons::GEAR_FINE,
         ClassName::BallSocketConstraint => icons::CIRCLE_NOTCH,
         ClassName::PrismaticConstraint => icons::ARROWS_HORIZONTAL,
         ClassName::CylindricalConstraint => icons::CYLINDER,

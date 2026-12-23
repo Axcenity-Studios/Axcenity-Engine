@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [physics]
-source: [crates/physics/src/lib.rs, crates/physics/src/load.rs, crates/physics/src/carry.rs, crates/physics/src/blast.rs, crates/physics/src/sync.rs, crates/physics/src/assembly.rs, crates/physics/src/joints.rs, crates/physics/src/movers.rs, crates/physics/src/vehicles.rs, crates/physics/src/fracture.rs, crates/physics/src/progressive.rs, crates/physics/src/query.rs, crates/physics/src/shapes.rs, crates/physics/src/material.rs, crates/physics/src/mass.rs, crates/physics/src/api.rs, crates/physics/src/drag.rs]
+source: [crates/physics/src/lib.rs, crates/physics/src/load.rs, crates/physics/src/carry.rs, crates/physics/src/blast.rs, crates/physics/src/sync.rs, crates/physics/src/assembly.rs, crates/physics/src/joints.rs, crates/physics/src/gears.rs, crates/physics/src/movers.rs, crates/physics/src/vehicles.rs, crates/physics/src/fracture.rs, crates/physics/src/progressive.rs, crates/physics/src/query.rs, crates/physics/src/shapes.rs, crates/physics/src/material.rs, crates/physics/src/mass.rs, crates/physics/src/api.rs, crates/physics/src/drag.rs]
 docs: [docs/architecture/physics.md, docs/architecture/fracture.md, docs/architecture/solid-modeling.md, crates/physics/CLAUDE.md]
 verified: 2026-11-11
 verified_commit: 19c7179d
@@ -34,6 +34,7 @@ flowchart LR
 - **Shapes**: built-ins; MeshParts by `CollisionFidelity` (R15.2): Default is the model's own `_COL` collision pieces when it has any (`shapes::own_pieces`), else the convex hull of their model (kept by model and size, `shapes::hull`); already-convex small models as their own triangles; UnionOperations by `CollisionFidelity`; terrain heightfields; colliding foliage.
 - **Touches**: a pair with a solver contact after a step, newly, is queued; it ends after 3 steps apart. Resting contacts at the start aren't reported. Two anchored parts never touch.
 - **Rest** (weapons POC E4, `rest.rs`): after each step, an awake dynamic body that has stayed within 0.025 units (half rapier's sleep speed over that time) of where it last moved for 1 s is marked still for rapier, and its sleep speed is held at 1 unit a second until it leaves that place, so one rocking in place (a MeshPart of several `_COL` pieces did, L-POC-3; the weapons blockout pistol was fast at every other step, finding 6) sleeps. Bodies still moving are left to rapier's own rule.
+- **Gears** (mechanisms M3, `gears.rs`): GearConstraint couples two joints' motion by a ratio (gears, belts, rack and pinion). rapier has no gear joint, so before each step `gears::apply` pushes the joints' bodies with equal and opposite impulses along each joint's axis to match the speeds, plus a fifth of the position drift a step. It applies once a step, outside rapier's solver: a heavy load lags a step and is caught up by the drift term.
 - **Characters are not bodies** ([ADR-0007](../Architecture/Architecture-Decisions/ADR-0007-Fixed-Step-Physics-And-Kinematic-Characters.md)): the host holds their parts kinematic before each step.
 - **Determinism**: body order is deterministic (`BTreeMap`), the step is fixed; cross-machine determinism is not a goal ([ADR-0014](../Architecture/Architecture-Decisions/ADR-0014-Determinism-Not-Required.md)).
 

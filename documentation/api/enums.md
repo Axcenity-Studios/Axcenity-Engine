@@ -348,6 +348,12 @@ The choices of `Enum.SweepJoins`.
 
 Items: `Mitre`, `Round`
 
+## Enum.GearDirection
+
+The choices of `Enum.GearDirection`.
+
+Items: `Opposite`, `Same`
+
 ## Enum.RevolveAxis
 
 The choices of `Enum.RevolveAxis`.
