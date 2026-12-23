@@ -32,6 +32,13 @@ pub fn evaluate(text: &str) -> Option<f64> {
     evaluate_with(text, &|_| None).ok()
 }
 
+/// Whether `text` names a length unit anywhere (`2m`, `6'`, `3u`), so a
+/// box that shows lengths in a unit knows a bare number from a typed one.
+pub fn names_a_unit(text: &str) -> bool {
+    tokens(text, &|_| None)
+        .is_ok_and(|tokens| tokens.iter().any(|token| matches!(token, Token::Unit(_))))
+}
+
 /// Works out `text`, looking any other name up with `lookup`.
 pub fn evaluate_with(text: &str, lookup: &dyn Fn(&str) -> Option<f64>) -> Result<f64, Problem> {
     let tokens = tokens(text, lookup)?;
@@ -258,20 +265,22 @@ impl Parser<'_> {
 
     fn sum(&mut self) -> Option<f64> {
         let mut value = self.product()?;
+        // What the last term added, so a length right after it takes its
+        // sign: `-3' 5"` is minus 3 feet 5 inches, as lengths are written.
+        let mut last = value;
         loop {
             match self.peek() {
                 Some(Token::Op(op @ ('+' | '-'))) => {
                     self.at += 1;
                     let right = self.product()?;
-                    value = if op == '+' {
-                        value + right
-                    } else {
-                        value - right
-                    };
+                    last = if op == '+' { right } else { -right };
+                    value += last;
                 }
                 // `5' 6"`: lengths one after another add up.
                 Some(Token::Number(_) | Token::Open) if self.after_unit => {
-                    value += self.product()?;
+                    let next = self.product()?;
+                    last = if last < 0.0 { -next } else { next };
+                    value += last;
                 }
                 _ => return Some(value),
             }

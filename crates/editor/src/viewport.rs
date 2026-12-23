@@ -403,6 +403,10 @@ pub struct ViewportScene<'a> {
     pub console: Vec<axcenity_render::UiDrawItem>,
     /// Show every light's reach, not just the selected ones' (View > Light Cones).
     pub light_cones: bool,
+    /// Whether the game's Screens (its HUD and menus) are drawn and take
+    /// clicks: always in Play; while editing, with Viewport > Game UI on or
+    /// an element of a Screen selected (`EditorApp::game_ui_shown`).
+    pub game_ui: bool,
     /// Whether the view cube is drawn in the corner while editing.
     pub view_cube: bool,
     /// Whether the wind dial (the Workspace's `GlobalWind`, to see and
@@ -1418,6 +1422,7 @@ impl Viewport {
             click_cursor,
             console,
             light_cones,
+            game_ui,
             view_cube: show_cube,
             wind_dial: show_wind_dial,
             ray_badge: show_ray_badge,
@@ -1558,6 +1563,7 @@ impl Viewport {
             )
         });
         if tool.is_none()
+            && game_ui
             && let Some(at) = pointer_pixels
         {
             let scroll = if primary_pressed {
@@ -1597,15 +1603,16 @@ impl Viewport {
             area.input(
                 &events,
                 |[x, y]| {
-                    took || base_layout.hit_button(x, y).is_some()
-                        || base_layout.hit_text_box(x, y).is_some()
+                    took || (game_ui
+                        && (base_layout.hit_button(x, y).is_some()
+                            || base_layout.hit_text_box(x, y).is_some()))
                 },
                 &mut self.ui_mouse_taken,
             )
         } else {
             Vec::new()
         };
-        let held_button = (primary_down && !scrolling)
+        let held_button = (primary_down && !scrolling && game_ui)
             .then(|| pointer_pixels.and_then(|[x, y]| base_layout.hit_button(x, y)))
             .flatten();
         let seconds = ui.input(|input| input.unstable_dt).min(MAX_FRAME_SECONDS);
@@ -1712,6 +1719,7 @@ impl Viewport {
             && !handle_taken
             && !box_taken
         {
+            self.plan.move_step = snap.move_on.then_some(snap.move_step);
             self.plan
                 .input(ui, &response, &screen, world, floor_plan, selection)
         } else {
@@ -1803,7 +1811,7 @@ impl Viewport {
         let playing = tool.is_none() && response.clicked_by(egui::PointerButton::Primary);
         let took_press = self.ui_took_press;
         let clicked_ui = |hit: fn(&axcenity_ui::UiLayout, f32, f32) -> Option<InstanceId>| {
-            (playing && !took_press).then(|| {
+            (playing && game_ui && !took_press).then(|| {
                 response.interact_pointer_pos().and_then(|pointer| {
                     let position = (pointer - rect.min) * pixels_per_point;
                     hit(&ui_layout, position.x, position.y)
@@ -1933,7 +1941,11 @@ impl Viewport {
             grid::plane(spec, camera.position, grid_strength, tint)
         });
         move_overlay::ghost_moving(&mut draw_list, &moving_parts(self.drag.as_ref(), world));
-        draw_list.ui = ui_layout.draw_items.clone();
+        // The game's Screens: hidden while editing unless asked for, so
+        // its HUD isn't over the scene being built (P3.2).
+        if game_ui {
+            draw_list.ui = ui_layout.draw_items.clone();
+        }
         // ProximityPrompts beneath the game's Screens, then the hotbar, the
         // ability bar, the quest tracker and dialogue box, the leaderboard
         // and the chat window over them, drawn as the player draws them.

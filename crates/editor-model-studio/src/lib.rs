@@ -473,6 +473,27 @@ impl StudioDoc {
         self.redo.last().map(|(label, _)| label.as_str())
     }
 
+    /// About how many bytes its undo and redo steps keep: each is a copy
+    /// of the whole model (production readiness P3.1, audit EA03-2).
+    pub fn undo_bytes(&self) -> usize {
+        self.undo
+            .iter()
+            .chain(&self.redo)
+            .map(|(_, snapshot)| snapshot.model.memory_bytes())
+            .sum()
+    }
+
+    /// Lets go of the oldest undo step, to keep within the editor's undo
+    /// budget. The newest step always stays; false when there's no older
+    /// one.
+    pub fn drop_oldest_step(&mut self) -> bool {
+        if self.undo.len() < 2 {
+            return false;
+        }
+        self.undo.remove(0);
+        true
+    }
+
     /// Every step Undo can undo, newest first, then every step Redo can
     /// redo, the next first (EA03-1: Edit ▸ Undo History).
     pub fn step_labels(&self) -> (Vec<&str>, Vec<&str>) {

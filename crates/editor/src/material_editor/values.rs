@@ -206,6 +206,58 @@ pub(super) fn values(
             |file, value| file.offset = value,
         );
         rotation_row(ui, file.rotation, base.rotation, changes);
+        let label = value_label(ui, tr("Hide repeats"), file.hide_repeats.is_some());
+        label.on_hover_text(tr(
+            "Mixes up the copies of the texture and adds soft light and dark patches, so a big surface doesn't show a grid.",
+        ));
+        ui.horizontal(|ui| {
+            let mut value = file.hide_repeats.unwrap_or(base.hide_repeats);
+            if ui.add(egui::Slider::new(&mut value, 0.0..=1.0)).changed() {
+                changes.push((
+                    "hide repeats",
+                    Box::new(move |file| file.hide_repeats = Some(value)),
+                ));
+            }
+            reset_button(
+                ui,
+                file.hide_repeats.is_some(),
+                "hide repeats",
+                changes,
+                |file| {
+                    file.hide_repeats = None;
+                },
+            );
+        });
+        ui.end_row();
+        let label = value_label(
+            ui,
+            tr("Keep joints lined up"),
+            file.keep_joints_lined_up.is_some(),
+        );
+        label.on_hover_text(tr(
+            "For tiles, bricks and planks: Hide repeats only varies the shade, so the joints still meet.",
+        ));
+        ui.horizontal(|ui| {
+            let mut on = file
+                .keep_joints_lined_up
+                .unwrap_or(base.keep_joints_lined_up);
+            if ui.checkbox(&mut on, "").changed() {
+                changes.push((
+                    "keep joints lined up",
+                    Box::new(move |file| file.keep_joints_lined_up = Some(on)),
+                ));
+            }
+            reset_button(
+                ui,
+                file.keep_joints_lined_up.is_some(),
+                "keep joints lined up",
+                changes,
+                |file| {
+                    file.keep_joints_lined_up = None;
+                },
+            );
+        });
+        ui.end_row();
     });
 
     acoustics_rows(ui, file, &base, changes);
