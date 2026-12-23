@@ -50,6 +50,7 @@ mod modal;
 mod modifiers;
 pub mod paint;
 mod proportional;
+mod regions;
 pub mod rig;
 pub mod sculpt;
 mod stamps;
@@ -68,6 +69,7 @@ pub use materials::{MaterialDropTarget, MaterialState};
 pub use modal::{Modal, ModalKind};
 pub use paint::PaintState;
 pub use proportional::{Falloff, Pivot, Proportional};
+pub use regions::{AreaAction, AreaShape, AreaTool};
 pub use rig::RigState;
 pub use sculpt::SculptState;
 pub use uv_editor::UvEditor;
@@ -2597,6 +2599,8 @@ pub mod modifiers_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod paint_tests;
+#[cfg(test)]
+mod regions_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod rig_tests;

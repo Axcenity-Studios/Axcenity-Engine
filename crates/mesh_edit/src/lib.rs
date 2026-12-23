@@ -93,6 +93,8 @@ mod profile_finish_tests;
 #[cfg(test)]
 mod profile_tests;
 mod reference;
+#[cfg(test)]
+mod regions_tests;
 mod remesh;
 pub mod rig;
 #[cfg(test)]

@@ -128,6 +128,7 @@ impl ModelStudio {
             mask,
             paint,
             hidden,
+            regions,
         } = live.finish();
         let paint = paint
             .zip(cache.sculpt.vertex_paint())
@@ -135,6 +136,9 @@ impl ModelStudio {
         let mut sculpt = Sculpt::new(&mesh);
         sculpt.set_mask(&mask);
         sculpt.set_hidden(&hidden);
+        // Each face is one triangle: the faces' regions are the triangles'.
+        sculpt.set_regions(&regions);
+        sculpt.set_show_regions(cache.sculpt.shows_regions());
         sculpt.set_vertex_paint(paint.clone());
         sculpt.set_stamp(&self.sculpt.brush.stamp);
         sculpt.set_vertex_brush(&self.sculpt.paint.brush());
@@ -144,6 +148,11 @@ impl ModelStudio {
         object.vertex_paint = paint.map(Arc::new);
         object.mask = if mask.iter().any(|&m| m > 0.0) {
             mask
+        } else {
+            Vec::new()
+        };
+        object.regions = if regions.iter().any(|&r| r > 0) {
+            regions
         } else {
             Vec::new()
         };
