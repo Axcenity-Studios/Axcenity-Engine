@@ -289,6 +289,8 @@ pub(super) enum Command {
     TerrainStudio,
     ModelStudio,
     TreeStudio,
+    /// Insert ▸ Nature ▸ Rocks and wood ▸ Debris Studio.
+    DebrisStudio,
     /// Insert ▸ Nature's species: a tree grown from that species' recipe.
     InsertTree(axcenity_procedural::tree::Preset),
     /// Insert ▸ Nature ▸ Rocks and wood: a piece of that kind for the
@@ -1544,6 +1546,22 @@ impl EditorApp {
             None,
             when(project, tr_key("Open a project first.")),
         );
+        add(
+            Command::DebrisStudio,
+            tr_key("Debris Studio"),
+            &ribbon(tr_key("Nature")),
+            &[
+                "Debris Studio",
+                "Debris Studio…",
+                "rock generator",
+                "stone",
+                "stick",
+                "log",
+                "rocks and wood",
+            ],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
         for species in axcenity_procedural::tree::Preset::ALL {
             add(
                 Command::InsertTree(species),
@@ -1989,6 +2007,7 @@ impl EditorApp {
             Command::TerrainStudio => self.layout.open(Pane::Terrain),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
+            Command::DebrisStudio => self.open_debris_studio(),
             Command::CharacterStudio => {
                 if let Some(id) = self.selected {
                     // A failure is said in the Output.
