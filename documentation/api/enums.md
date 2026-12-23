@@ -342,6 +342,12 @@ The choices of `Enum.SketchHoleType`.
 
 Items: `Simple`, `Counterbore`, `Countersink`
 
+## Enum.SweepJoins
+
+The choices of `Enum.SweepJoins`.
+
+Items: `Mitre`, `Round`
+
 ## Enum.BuildingRoofStyle
 
 The choices of `Enum.BuildingRoofStyle`.

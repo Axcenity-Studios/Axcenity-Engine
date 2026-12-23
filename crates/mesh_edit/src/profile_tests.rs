@@ -301,3 +301,161 @@ fn a_hole_cut_into_a_plate_takes_its_drill_out() {
     );
     assert!(cut_plate.pieces.is_empty());
 }
+
+fn square_profile(side: f64) -> Vec<DVec2> {
+    let h = side / 2.0;
+    [(-h, -h), (h, -h), (h, h), (-h, h)]
+        .map(|(x, y)| DVec2::new(x, y))
+        .to_vec()
+}
+
+#[test]
+fn a_square_swept_along_a_straight_line_is_a_closed_bar_of_its_volume() {
+    use crate::profile::{Sweep, sweep};
+    use glam::DVec3;
+    let path = [DVec3::ZERO, DVec3::new(10.0, 0.0, 0.0)];
+    let body = sweep(&square_profile(0.5), &path, &Sweep::default()).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    assert!(
+        (body.volume() - 0.25 * 10.0).abs() < 1e-4,
+        "{}",
+        body.volume()
+    );
+    // The profile's Y is up and its X to the path's right (+Z walking +X).
+    let high = body.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+    assert!((high - 0.25).abs() < 1e-5);
+    assert_eq!(
+        body.pieces.len(),
+        1,
+        "a convex profile is one piece a stretch"
+    );
+}
+
+#[test]
+fn a_handrail_round_an_l_landing_is_one_closed_mesh_with_no_gaps() {
+    use crate::profile::{Joins, Moulding, Sweep, body_mesh, outline, sweep};
+    use glam::DVec3;
+    // Up a flight, along a landing, round its corner and up the next.
+    let path = [
+        DVec3::new(0.0, 3.0, 0.0),
+        DVec3::new(8.0, 8.0, 0.0),
+        DVec3::new(11.0, 8.0, 0.0),
+        DVec3::new(11.0, 8.0, 3.0),
+        DVec3::new(11.0, 13.0, 11.0),
+    ];
+    let profile = outline(&Moulding::HandrailRound.shape());
+    for joins in [Joins::Mitre, Joins::Round { radius: 0.6 }] {
+        let how = Sweep {
+            joins,
+            ..Sweep::default()
+        };
+        let body = sweep(&profile, &path, &how).unwrap();
+        assert!(closed(&body.indices, &body.positions), "{joins:?}");
+        let mesh = body_mesh(&body, glam::Vec3::ZERO, glam::Quat::IDENTITY);
+        assert_eq!(mesh.open_edges(), 0, "{joins:?}");
+        assert!(body.volume() > 0.0, "it faces out");
+        // About the rail's cross-section times its length (a little less
+        // with round joins, which cut the corners).
+        let length: f64 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let area = crate::profile::signed_area(&profile);
+        let expected = area * length;
+        let slack = if joins == Joins::Mitre { 0.01 } else { 0.08 };
+        assert!(
+            (body.volume() - expected).abs() < expected * slack,
+            "{joins:?}: {} against {expected}",
+            body.volume()
+        );
+    }
+}
+
+#[test]
+fn a_baseboard_round_a_room_is_a_ring_and_flips_to_the_other_side() {
+    use crate::profile::{Moulding, Sweep, outline, signed_area, sweep};
+    use glam::DVec3;
+    // Round a 10 × 6 room with the walls on the path's left and the room
+    // on its right (walking +X, the right is +Z).
+    let room = [
+        DVec3::new(0.0, 0.0, 0.0),
+        DVec3::new(10.0, 0.0, 0.0),
+        DVec3::new(10.0, 0.0, 6.0),
+        DVec3::new(0.0, 0.0, 6.0),
+    ];
+    let profile = outline(&Moulding::Baseboard.shape());
+    let area = signed_area(&profile);
+    let how = Sweep {
+        closed: true,
+        ..Sweep::default()
+    };
+    let inside = sweep(&profile, &room, &how).unwrap();
+    assert!(closed(&inside.indices, &inside.positions));
+    let within = |body: &crate::profile::Body| {
+        body.positions
+            .iter()
+            .all(|p| (-1e-4..=10.0001).contains(&p[0]) && (-1e-4..=6.0001).contains(&p[2]))
+    };
+    assert!(within(&inside), "it stands into the room");
+    // Its volume: the cross-section along the room's inner outline.
+    let inner = 2.0 * ((10.0 - 0.15) + (6.0 - 0.15));
+    assert!(inside.volume() > area * inner * 0.97 && inside.volume() < area * 32.0);
+    let outside = sweep(&profile, &room, &Sweep { flip: true, ..how }).unwrap();
+    assert!(!within(&outside), "flipped, it stands out of the walls");
+    assert!(outside.volume() > 0.0);
+}
+
+#[test]
+fn every_built_in_moulding_is_a_closed_profile_that_sweeps() {
+    use crate::profile::{Moulding, Sweep, outline, signed_area, sweep};
+    use glam::DVec3;
+    let path = [
+        DVec3::ZERO,
+        DVec3::new(5.0, 0.0, 0.0),
+        DVec3::new(5.0, 0.0, -5.0),
+    ];
+    for moulding in Moulding::ALL {
+        assert_eq!(Moulding::from_name(moulding.name()), Some(moulding));
+        let profile = outline(&moulding.shape());
+        assert!(signed_area(&profile) > 0.0, "{moulding:?} has an area");
+        let body = sweep(&profile, &path, &Sweep::default()).unwrap();
+        assert!(closed(&body.indices, &body.positions), "{moulding:?}");
+        assert!(body.volume() > 0.0, "{moulding:?} faces out");
+        assert!(!body.pieces.is_empty(), "{moulding:?} collides");
+    }
+}
+
+#[test]
+fn a_path_that_doubles_back_is_refused() {
+    use crate::profile::{Sweep, sweep};
+    use glam::DVec3;
+    let path = [
+        DVec3::ZERO,
+        DVec3::new(5.0, 0.0, 0.0),
+        DVec3::new(0.0, 0.0, 0.1),
+    ];
+    let why = sweep(&square_profile(0.5), &path, &Sweep::default()).unwrap_err();
+    assert!(why.contains("turns back"), "{why}");
+    assert!(sweep(&square_profile(0.5), &[DVec3::ZERO], &Sweep::default()).is_err());
+}
+
+#[test]
+fn a_spline_s_stretches_flatten_keeping_straight_ones_exact() {
+    use crate::profile::flatten;
+    use glam::DVec3;
+    let a = DVec3::ZERO;
+    let b = DVec3::new(6.0, 0.0, 0.0);
+    let straight = [a, a + (b - a) / 3.0, b - (b - a) / 3.0, b];
+    let c = DVec3::new(6.0, 0.0, 6.0);
+    let bent = [
+        b,
+        b + DVec3::new(3.0, 0.0, 0.0),
+        c + DVec3::new(0.0, 0.0, -3.0),
+        c,
+    ];
+    let points = flatten(&[straight, bent]);
+    assert_eq!(points[0], a);
+    assert_eq!(
+        points[1], b,
+        "a straight stretch has no points between its ends"
+    );
+    assert_eq!(*points.last().unwrap(), c);
+    assert!(points.len() > 4, "a curve has steps");
+}

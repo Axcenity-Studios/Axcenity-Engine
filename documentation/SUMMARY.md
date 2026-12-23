@@ -246,6 +246,7 @@
     * [SketchPoint](api/classes/SketchPoint.md)
     * [Extrude](api/classes/Extrude.md)
     * [SketchHole](api/classes/SketchHole.md)
+    * [Sweep](api/classes/Sweep.md)
   * [Data types](api/types.md)
     * [Vector3](api/types/Vector3.md)
     * [Vector2](api/types/Vector2.md)

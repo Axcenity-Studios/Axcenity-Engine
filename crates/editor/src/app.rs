@@ -97,6 +97,7 @@ mod status_bar;
 mod studios;
 mod update_scripts;
 
+mod bake_meshes;
 mod breakable;
 mod buildings;
 mod cloud_account;
@@ -2708,6 +2709,8 @@ mod asset_refs_tests;
 mod attribute_tests;
 #[cfg(test)]
 mod autorecover_tests;
+#[cfg(test)]
+mod bake_meshes_tests;
 #[cfg(test)]
 mod behavior_tree_tests;
 #[cfg(test)]

@@ -182,6 +182,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SketchHoleType",
         items: &["Simple", "Counterbore", "Countersink"],
     },
+    // How a Sweep goes round its path's corners (sketch modeling).
+    PropertyEnum {
+        name: "SweepJoins",
+        items: &["Mitre", "Round"],
+    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",

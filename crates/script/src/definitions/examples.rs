@@ -1046,6 +1046,17 @@ local cut = pocket:Extrude(-0.25)
 cut.Operation = Enum.ExtrudeOperation.Cut"#,
     ),
     (
+        "Sketch.Sweep",
+        r#"-- A handrail along a Spline whose points run up a stair and round a landing.
+local rail = Instance.new("Sketch")
+rail.Parent = world
+rail:AddMoulding("HandrailOgee")
+local sweep = rail:Sweep(world.StairRail)
+sweep.Joins = Enum.SweepJoins.Round
+sweep.JoinRadius = 0.5
+sweep.Material = Enum.Material.Wood"#,
+    ),
+    (
         "Spline.GetPositionAt",
         r#"local track = world.Track
 local cart = world.Cart

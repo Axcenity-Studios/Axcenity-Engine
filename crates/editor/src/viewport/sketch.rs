@@ -241,6 +241,7 @@ pub fn editing(world: &World, selected: Option<InstanceId>) -> Option<InstanceId
                 | ClassName::SketchPoint
                 | ClassName::Extrude
                 | ClassName::SketchHole
+                | ClassName::Sweep
         ) {
             return None;
         }

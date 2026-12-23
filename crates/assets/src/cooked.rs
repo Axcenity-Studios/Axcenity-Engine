@@ -259,6 +259,23 @@ pub fn encode_cooked(stamp: SourceStamp, texture: &CookedTexture) -> Vec<u8> {
     out
 }
 
+/// [`encode_cooked`]'s `bytes` with no level wider or taller than `size`:
+/// the largest levels are dropped, so the next one down is the texture
+/// (a build profile's texture size cap, P2.3). The stamp stays, so the
+/// copy is still current for its source. `None` when it's already small
+/// enough or isn't a cooked texture.
+pub fn cooked_at_most(bytes: &[u8], size: u32) -> Option<Vec<u8>> {
+    let (stamp, mut texture) = decode_cooked(bytes).ok()?;
+    let mut dropped = 0;
+    while texture.width.max(texture.height) > size.max(1) && texture.levels.len() > 1 {
+        texture.levels.remove(0);
+        texture.width = (texture.width >> 1).max(1);
+        texture.height = (texture.height >> 1).max(1);
+        dropped += 1;
+    }
+    (dropped > 0).then(|| encode_cooked(stamp, &texture))
+}
+
 /// Reads [`encode_cooked`]'s bytes back, or says why they're not a whole
 /// cooked texture.
 pub fn decode_cooked(bytes: &[u8]) -> Result<(SourceStamp, CookedTexture), String> {
@@ -482,6 +499,23 @@ fn freshness(project: &Path, relative: &str, stamp: SourceStamp) -> Freshness {
 /// (textures, [`encode_cooked`]; embedded-image notes; and the model
 /// caches, `model::stamped::Cache::header`).
 const MODIFIED_AT: u64 = 8 + 8;
+
+/// Writes `stamp` over the stamp in a cooked file's `bytes` (any of them:
+/// see [`MODIFIED_AT`]), for a source the file stays current for although
+/// its bytes changed: a built game's model without its embedded images
+/// (P2.3), whose cached copies don't hold them. Too short bytes are left
+/// alone.
+pub fn restamp_cached(bytes: &mut [u8], stamp: SourceStamp) {
+    let Some(words) = bytes.get_mut(8..32) else {
+        return;
+    };
+    for (word, value) in words
+        .chunks_exact_mut(8)
+        .zip([stamp.len, stamp.modified, stamp.hash])
+    {
+        word.copy_from_slice(&value.to_le_bytes());
+    }
+}
 
 /// Writes `modified` over the stamp's modified time in the cooked file at
 /// `path`, in place: 8 bytes. A reader that meets it half written finds
@@ -935,6 +969,26 @@ pub(crate) mod tests {
         assert_eq!(read.levels.len(), 7, "64, 32, 16, 8, 4, 2, 1 wide");
         assert!(read.has_alpha);
         assert_eq!(read.average, [1, 2, 3, 4]);
+    }
+
+    /// P2.3: a size cap drops the largest levels and keeps the rest and
+    /// the stamp; a texture already small enough is left alone.
+    #[test]
+    fn a_size_cap_drops_the_largest_levels() {
+        let texture = checker(64, 16);
+        let stamp = SourceStamp {
+            len: 10,
+            modified: 20,
+            hash: 30,
+        };
+        let bytes = encode_cooked(stamp, &texture);
+        let capped = cooked_at_most(&bytes, 16).expect("smaller");
+        let (read_stamp, read) = decode_cooked(&capped).unwrap();
+        assert_eq!(read_stamp, stamp);
+        assert_eq!((read.width, read.height), (16, 4));
+        assert_eq!(read.levels, texture.levels[2..]);
+        assert_eq!(cooked_at_most(&bytes, 64), None);
+        assert_eq!(cooked_at_most(b"not a texture", 16), None);
     }
 
     #[test]
