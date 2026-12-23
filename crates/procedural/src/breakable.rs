@@ -6,11 +6,13 @@
 //! its Material (`core::breakable`), but every one shatters: a door leaf in
 //! one piece (it falls off whole) and all of a door's leaf pieces together
 //! (`BreaksWith`), glass and wood in a few. The pieces are cut here, in
-//! memory (`mesh_edit::pieces_of_part`, `Assets::insert_model_file`), under
+//! memory (`mesh_edit::pieces_of_part`, or `pieces_of_mesh_part` for a
+//! swept handrail, `Assets::insert_model_file`), under
 //! a name made from what they're cut from, so every device cuts the same
 //! file under the same name and panes alike share one. A piece that breaks
 //! is noted on what made it (`core::breakable::BROKEN_PIECES`), which is
-//! sent to every device, so it isn't made again (`left_out`). An aged
+//! sent to every device, so it isn't made again (`left_out`), though its
+//! pieces are still cut, for devices that join after it broke. An aged
 //! Weathering over the plan weakens its wood.
 
 use std::collections::HashMap;
@@ -64,26 +66,35 @@ pub(crate) fn keys(blocks: &[Block]) -> Vec<String> {
         .collect()
 }
 
-/// Leaves out of `blocks` (and their `keys`) the ones `item` has noted
-/// broke.
+/// Takes out of `results` (made from blocks with `keys`, in order) the
+/// parts `item` has noted broke, and returns the rest. They're made and
+/// marked first, so their pieces are cut on this device too: a player
+/// who joins after a pane broke loads its pieces from that cut.
 pub(crate) fn left_out(
-    world: &World,
+    world: &mut World,
     item: InstanceId,
-    blocks: Vec<Block>,
-    keys: Vec<String>,
-) -> (Vec<Block>, Vec<String>) {
+    results: Vec<InstanceId>,
+    keys: &[String],
+) -> Vec<InstanceId> {
     let broken = world
         .get(item)
         .map(core_breakable::broken_pieces)
         .unwrap_or_default();
-    if broken.is_empty() {
-        return (blocks, keys);
+    if broken.is_empty() || results.len() != keys.len() {
+        return results;
     }
-    blocks
+    results
         .into_iter()
         .zip(keys)
-        .filter(|(_, key)| !broken.contains(key))
-        .unzip()
+        .filter_map(|(part, key)| {
+            if broken.contains(key) {
+                let _ = world.destroy(part);
+                None
+            } else {
+                Some(part)
+            }
+        })
+        .collect()
 }
 
 /// Gives the breakable pieces among `results` (made from blocks with
@@ -120,7 +131,8 @@ pub(crate) fn mark(
         let Some(kind) = Kind::of(instance.name()) else {
             continue;
         };
-        if instance.class() != ClassName::Part {
+        // Blocks are Parts; swept pieces (handrails) MeshParts.
+        if !matches!(instance.class(), ClassName::Part | ClassName::MeshPart) {
             continue;
         }
         let group = (kind == Kind::Leaf).then(|| {
@@ -237,9 +249,24 @@ fn cut(world: &World, assets: &Assets, part: InstanceId, fracture: InstanceId) -
         }
     }
     // Sizes to a thousandth, as two devices may differ in the last bits.
+    let thousandths = |side: f32| (side * 1000.0).round() as i64;
     if let Some(size) = instance.property("Size").and_then(Value::as_vector3) {
         for side in [size.x, size.y, size.z] {
-            ((side * 1000.0).round() as i64).hash(&mut hasher);
+            thousandths(side).hash(&mut hasher);
+        }
+    }
+    // A swept piece's model is named by a count that differs between
+    // devices, so its shape is hashed instead.
+    let mesh_part = instance.class() == ClassName::MeshPart;
+    if mesh_part {
+        let mesh_id = instance.property("MeshId").and_then(Value::as_str)?;
+        let model = assets.model_blocking(mesh_id)?;
+        for primitive in &model.primitives {
+            for corner in &primitive.positions {
+                corner.map(thousandths).hash(&mut hasher);
+            }
+            primitive.indices.hash(&mut hasher);
+            format!("{:?}", primitive.material.base_color).hash(&mut hasher);
         }
     }
     format!(
@@ -249,7 +276,12 @@ fn cut(world: &World, assets: &Assets, part: InstanceId, fracture: InstanceId) -
     .hash(&mut hasher);
     let path = format!(":runtime/breakable-{:016x}.glb", hasher.finish());
     if !assets.has_model_file(&path) {
-        let bytes = axcenity_mesh_edit::pieces_of_part(instance, &settings).ok()?;
+        let bytes = if mesh_part {
+            axcenity_mesh_edit::pieces_of_mesh_part(instance, assets, &settings)
+        } else {
+            axcenity_mesh_edit::pieces_of_part(instance, &settings)
+        }
+        .ok()?;
         assets.insert_model_file(&path, bytes).ok()?;
     }
     Some(path)

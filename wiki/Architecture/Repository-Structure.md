@@ -2,45 +2,97 @@
 title: Repository structure
 type: architecture
 status: current
-verified: 2026-11-11
-verified_commit: 19c7179d
-source: [Cargo.toml, rust-toolchain.toml, .config/nextest.toml, .config/hakari.toml]
+verified: 2026-12-23
+verified_commit: a8e7af97
+source: [Cargo.toml, rust-toolchain.toml, .config/nextest.toml, .config/hakari.toml, .gitignore]
 docs: [docs/README.md, docs/architecture/crates.md]
 tags: [architecture, repository]
 ---
 
 # Repository structure
 
-What each top-level folder holds and who reads it. Crate responsibilities are in [System inventory](System-Inventory.md); the file-splitting convention inside big crates is in [Coding standards](../Development/Coding-Standards.md#big-files).
+What each top-level folder and file holds, what reads it, and whether a person reviewing the engine needs to open it. Crate responsibilities in detail are in [System inventory](System-Inventory.md); the file-splitting convention inside big crates is in [Coding standards](../Development/Coding-Standards.md#big-files).
 
-## Top level
+"Review" in the tables below means:
 
-| Path | Holds | Notes |
+- **Read**: the engine's own code or rules; a reviewer reads it.
+- **Skim**: hand-written, but data, history or reference; open it when a change needs it.
+- **Skip**: generated, vendored or evidence; check it with its tool instead of reading it.
+
+## Code
+
+| Path | Holds | Review |
 |---|---|---|
-| `crates/` | The 28 workspace crates (`members = ["crates/*"]`) | Each has a `CLAUDE.md` under 10 lines |
-| `docs/` | Topic files: one short file per kind of change, plus `research/` | Map: `docs/README.md`. The reference for behavior |
-| `docs/research/` | The 2026-11-10 modernization report and its working notes; the usability and design-system audits; the native-vector check | Evidence for the roadmap, not behavior docs |
-| `plans/` | Phased roadmaps with acceptance checkboxes: `v1`, `v2`, `v3`, `graphics`, `unified` (current) | Open one phase by heading; never read whole |
+| `crates/` | The 63 workspace crates (`members = ["crates/*"]`), grouped [below](#the-crates). Each has a short `CLAUDE.md` naming its topic file | Read |
+| `crates/samples/projects/` | The engine's own sample projects (80), loaded, rendered and run by tests and opened by the editor's Learn page. Most of the repo's Luau is here | Skim |
+| `templates/` | Genre templates for New Project (`arena`, `first-person`, `third-person`, `top-down`, `vehicle`, `vr-starter`, `shared`), embedded by `crates/project/build.rs` | Skim |
+| `definitions/` | luau-lsp definitions `axcenity.d.luau` and `axcenity-plugin.d.luau`. Regenerate with `cargo run -p axcenity-script --bin lua-definitions` | Skip (generated) |
+| `vendor/` | Copies of rapier3d, wgpu-hal and egui-wgpu with small marked fixes, used through `[patch.crates-io]` (`vendor/README.md`) | Skip, except the marked changes |
+| `Cargo.toml`, `Cargo.lock` | The workspace, every pinned dependency, build profiles | Read `Cargo.toml`; skip the lock |
+| `rust-toolchain.toml` | Rust 1.97.0. Raise with the workflow pins and fix new lints together | Skim |
+| `.config/` | `nextest.toml` (timeouts, GPU test group), `hakari.toml` (the `workspace-hack` crate) | Skim |
+
+### The crates
+
+| Group | Crates |
+|---|---|
+| Data model and frame | `core` (Instances, the generational arena, properties, events), `sim` (the frame every host runs), `platform` (data, cache and temp folders), `locale` (interface translations), `bench` (frame-stage timing) |
+| Files and assets | `project` (load and save project folders), `assets` (models, textures, sounds), `cook` (texture mips and compression), `convert` (other model formats to `.glb`), `save` (game saves), `release` (version, provenance, `releases/` files) |
+| Drawing | `render` (wgpu), `render-types` (its plain data, for hosts without a GPU), `scene` (world to draw list, camera, picking), `ui` (game UI), `terrain`, `procedural` (splines, trees, generators), `mesh_edit` (CPU mesh editing) |
+| Simulation | `physics` (Rapier), `character` (character controllers), `anim` (clips, state machines, IK), `avatar` (character descriptions), `nav` (navigation mesh), `audio` (Kira) |
+| Scripting | `script` (the Luau runtime and API), `blocks-runtime` (block scripts and graphs to Luau), `blocks` (the block editor's side), `gameplay` (game systems out of script), `plugins` (editor plugins in Luau), `testing` (game tests) |
+| Multiplayer and online | `net` (transport and game protocol), `server` (dedicated server), `relay` (join codes), `shield` (multiplayer security), `steam`, `hub` (servers talking to each other), `store` (game databases), `fetch` (scripts' outbound HTTP), `cloud` (axcenity.com sign-in and sync), `updater` |
+| Collaboration | `collab` and `collab-server` (Collaborate), `repo` (its Git side), `teamwork` (the shared board) |
+| Hosts | `player` (the runtime shipped with games), `player-mobile` (Android and iOS), `vr-play` and `xr` (headsets and tracking) |
+| Editor | `editor` (the app), `editor-kit` (shared UI base), `editor-tools` (viewport tools shared with panel crates), and one crate per big panel: `editor-model-studio`, `editor-ui-designer`, `editor-node-graph`, `editor-toolbox`, `editor-benchmark`, `editor-advisor`; plus `toolbox` (asset sources), `mcp` (the editor's MCP server), `usage` (the Profiler's Usage tab), `perf-report` |
+| Build only | `workspace-hack` (generated by cargo-hakari, no code), `samples` (finds the sample projects) |
+
+## Documentation
+
+There are four documentation trees. Each has one audience:
+
+| Path | Audience and contents | Review |
+|---|---|---|
+| `docs/` | Developers: one short topic file per kind of change, the reference for behaviour. Map: `docs/README.md` | Read the topic you change |
+| `docs/research/` | Research reports, audits and plans that led to features. Evidence, not behaviour | Skim |
+| `docs/development/character-studio/` | Character Studio's design documents and the notes and scratch scripts of its November rounds (their pictures are in git history) | Skim |
+| `docs/engineering/` | The 2026-11-22 engineering audit and its remediation plan; the 2026-12-01 audit is in `docs/research/engineering-audit/` | Skim |
+| `docs/security/` | The trust-boundary map (`attack-surface.md`) and the findings ledger | Read |
+| `documentation/` | Users: the Learn chapters, reference pages and generated API pages. The same files are the editor's Learn and Documentation pages and the GitBook site (`gitbook-docs.yaml`) | Skim; `api/` is generated |
+| `guides/` | Users: illustrated HTML guides to the bigger tools, with their pictures, videos and the `source/` scripts that film them | Skip |
+| `wiki/` | Engineers: this wiki (an Obsidian vault): architecture, traced workflows, ADRs, performance history, limitations. How to use it: `AGENTS.md` | Read the ADRs |
+| `plans/` | Phased roadmaps with acceptance checkboxes: `v1`, `v2`, `v3`, `graphics`, `unified` (current), `character-studio` | Open one phase by heading |
 | `prd/` | Product stories for v1 and v2 | One story at a time |
-| `crates/samples/projects/` | The engine's own sample projects (71: `part`, `touched`, ... and `primitives`), in the `samples` crate | Loaded, rendered and run by tests; opened by the editor's Learn page; `graphics/reference.png` is the look reference. Until 2026-11-23 they were `examples/hello-*` at the top of the repository (`docs/project/samples.md`) |
-| `templates/` | Genre templates for New Project (`arena`, `first-person`, `third-person`, `top-down`, `vehicle`, `shared`) | Embedded by `crates/project/build.rs` |
-| `definitions/` | Generated luau-lsp definitions: `axcenity.d.luau`, `axcenity-plugin.d.luau` | Regenerate with `cargo run -p axcenity-script --bin lua-definitions` |
-| `benchmarks/` | `baselines.json` (per-machine numbers for `axcenity-bench-check`) and `results/` (raw JSONL runs) | Commit with the change that moved them |
-| `assets/` | The engine's own branding, fonts and textures | Not a project's `assets/` |
-| `local/` | Test projects and outside assets being tried out | Ignored by git except its `README.md`; nothing in it is committed (`docs/project/licensing.md`) |
-| `packaging/` | Installers and packages per OS, `stage.py`, release-notes template | Checked by `scripts/check-packages.py` |
-| `scripts/` | `check-platform.sh`, `check-platform.ps1`, `check-packages.py` | The local stand-in for CI |
-| `documentation/`, `gitbook-docs.yaml` | User documentation: the Learn chapters (`learn/`), reference pages (`reference/`) and the generated API pages (`api/`); the same files are the editor's Learn and Documentation pages and the GitBook site | Checked by the editor's `start::docs::tests`; `api/` regenerated with `cargo run -p axcenity-script --bin lua-definitions` (`docs/editor/learn-and-docs.md`) |
-| `.claude/skills/` | Repo skills for agents: `implement`, `organize`, `research` | See [Contribution workflow](../Development/Contribution-Workflow.md) |
-| `.config/` | `nextest.toml` (timeouts, GPU test group), `hakari.toml` | |
-| `.github/workflows/` | `ci.yml`, `release.yml` | Disabled in repo settings on purpose |
-| `.vscode/` | luau-lsp set-up for `crates/samples/projects/`, separate rust-analyzer target dir | |
-| `Cargo.toml` | Workspace, every pinned dependency, build profiles | |
-| `rust-toolchain.toml` | Rust 1.97.0 | Raise with the workflow pins and fix new lints together |
-| `selene.toml`, `axcenity.yml` | selene lint config with the engine's globals | |
-| `CLAUDE.md` | Agent instructions: docs map, invariants, commands | |
-| `LICENSE`, `NOTICE` | Apache-2.0; notices for code, fonts and assets that aren't Rust libraries | Shipped with every package and in every built game's `LICENSES.txt` |
-| `THIRD_PARTY_LICENSES.txt`, `.html`, `about.toml`, `about*.hbs` | The Rust libraries' licenses, generated by cargo-about | Regenerate after a dependency change (`docs/project/licensing.md`) |
+
+## Releases, packages and checks
+
+| Path | Holds | Review |
+|---|---|---|
+| `releases/` | One file per unreleased change (`unreleased/`), one per release (`history/`), the feature registry, known issues and file formats. Release notes, the manifest and the Version Explorer are generated from them (`releases/README.md`) | Skim |
+| `packaging/` | Installers and packages per OS, `stage.py`, the release-notes template, the signing public key and the luau-lsp download (`fetch_luau_lsp.py`) | Read when changing a release |
+| `scripts/` | The local stand-in for CI (`check-platform.sh`, `check-platform.ps1`, `check-packages.py`, `check-wiki.py`, `check-crates.py`, ...), `changelog.py` and `i18n/strings.py` (fold per-change files), `security-check.py`, mobile build scripts, the font build and the README pictures | Skim |
+| `benchmarks/` | `baselines.json` for `axcenity-bench-check`, `results/` runs, the cross-engine comparison (`cross-engine/`: the same scenes in Unity, Unreal, Godot, Roblox and s&box) and feature benchmarks | Skip, except `cross-engine/results.md` |
+| `.github/` | `ci.yml` and `release.yml` (disabled in repo settings on purpose; run by hand or on release tags), issue templates | Skim |
+
+## Assets
+
+| Path | Holds | Review |
+|---|---|---|
+| `assets/` | The engine's own files, not a project's: `characters/` (the default human, clothes, hair), `fonts/` (Axcenity Sans and others), `textures/`, `surfaces/`, `terrain/`, `trees/`, `sounds/`, `branding/`, `readme/` (README pictures) and `locales/` (translation catalogs and per-change `changes/` files) | Skip; licences in `NOTICE` |
+| `local/` | Test projects and outside assets being tried out. Ignored by git except its `README.md` (`docs/project/licensing.md`) | Never committed |
+
+## Files at the top
+
+| File | What | Review |
+|---|---|---|
+| `README.md` | How to build and run the engine | Read |
+| `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md` | How to contribute, behaviour, how to report a vulnerability | Read |
+| `LICENSE`, `NOTICE` | Apache-2.0; notices for code, fonts and assets that aren't Rust libraries, generated by `scripts/asset-credits.py` | Skim |
+| `THIRD_PARTY_LICENSES.txt`, `.html`, `about.toml`, `about.hbs`, `about-text.hbs` | The Rust libraries' licences, generated by cargo-about; `about.toml` lists the accepted licences. Shipped in packages and built games | Skip (generated) |
+| `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/skills/`, `.agents/` | Instructions for AI coding agents: invariants, commands, the wiki workflow, and the repo skills (`implement`, `organize`, `research`, `security-hunt`, `handoff`) | Read `CLAUDE.md` for the invariants |
+| `selene.toml`, `axcenity.yml` | selene lint settings for Luau with the engine's globals | Skip |
+| `gitbook-docs.yaml` | The GitBook site's layout over `documentation/` | Skip |
+| `.gitattributes`, `.gitignore`, `.vscode/` | Git settings; luau-lsp set-up for the sample projects and a separate rust-analyzer target folder | Skip |
 
 ## Inside a crate
 

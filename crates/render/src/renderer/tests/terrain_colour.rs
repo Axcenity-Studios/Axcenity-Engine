@@ -28,6 +28,7 @@ fn patchiness(device: &wgpu::Device, queue: &wgpu::Queue, macro_variation: f32) 
         grid_origin: [-200.0, -200.0],
         grid_cell: [400.0, 400.0],
         on_mesh: false,
+        aging: Vec::new(),
     });
     let key = 4100 + (macro_variation * 10.0) as u64 * 2;
     let mut list = list_of(vec![DrawItem {
@@ -42,6 +43,7 @@ fn patchiness(device: &wgpu::Device, queue: &wgpu::Queue, macro_variation: f32) 
                     Arc::new(Weights(key, [255, 0, 0, 0])),
                     Arc::new(Weights(key + 1, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },
@@ -155,6 +157,7 @@ fn stochastic_anti_tiling_breaks_periodic_grid_repeats() {
             grid_origin: [-200.0, -200.0],
             grid_cell: [400.0, 400.0],
             on_mesh: false,
+            aging: Vec::new(),
         });
         let mut list = list_of(vec![DrawItem {
             lod_bias: 1.0,
@@ -167,6 +170,7 @@ fn stochastic_anti_tiling_breaks_periodic_grid_repeats() {
                         Arc::new(Weights(key * 2, [255, 0, 0, 0])),
                         Arc::new(Weights(key * 2 + 1, [0; 4])),
                     ],
+                    ground: None,
                 }),
                 ..Material::default()
             },
@@ -223,6 +227,7 @@ fn field_colour(
         grid_origin: [-200.0, -200.0],
         grid_cell: [400.0, 400.0],
         on_mesh: false,
+        aging: Vec::new(),
     });
     let mut list = list_of(vec![DrawItem {
         lod_bias: 1.0,
@@ -235,6 +240,7 @@ fn field_colour(
                     Arc::new(Weights(key * 2, [255, 0, 0, 0])),
                     Arc::new(Weights(key * 2 + 1, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },

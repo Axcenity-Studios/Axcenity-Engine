@@ -7,6 +7,9 @@
 //! where it is while they look about it, and comes round in front of them
 //! again once they have turned or walked away from it. While the game
 //! menu is open it holds still for longer, so a pointer isn't chasing it.
+//! While the game is loading behind its loading screen or the splash, the
+//! panel is twice the size and nothing in the world hides it, and the host
+//! fades the world out around it, so the loading screen fills the view.
 
 use axcenity_render::glam::{Quat, Vec3};
 use axcenity_render::{Camera, DrawItem, EyePanel};
@@ -26,6 +29,9 @@ const BELOW: f32 = 0.1;
 /// What is nearer the eye than this, in metres, passes in front of the
 /// panel: the wearer's hands, and what they hold.
 const WITHIN_REACH: f32 = 1.1;
+/// How much bigger the panel is while a loading screen covers the game:
+/// at [`AWAY`] it spans some 93 degrees across and 62 up and down.
+const COVERING: f32 = 2.0;
 
 /// How far the wearer turns from the panel, in radians, before it comes
 /// round: with only the game's own UI on it, and with the menu open.
@@ -72,15 +78,16 @@ impl Stand {
         }
     }
 
-    /// The panel in the room's own metres.
-    fn in_room(&self) -> EyePanel {
+    /// The panel in the room's own metres, the size `size` and hidden by
+    /// what is `within_reach` of the eye.
+    fn in_room(&self, size: [f32; 2], within_reach: f32) -> EyePanel {
         EyePanel {
             centre: self.centre,
             orientation: Quat::from_rotation_y(self.yaw),
-            size: SIZE,
+            size,
             pixels: PIXELS,
             pointer: None,
-            within_reach: WITHIN_REACH,
+            within_reach,
             opacity: 1.0,
         }
     }
@@ -107,6 +114,8 @@ pub(crate) struct Panel {
     coming: bool,
     /// The game menu was open at the last step.
     open: bool,
+    /// A loading screen covers the game ([`Panel::set_covering`]).
+    covering: bool,
 }
 
 impl Panel {
@@ -114,6 +123,28 @@ impl Panel {
     #[cfg(test)]
     pub(crate) fn stand(&self) -> Option<Stand> {
         self.stand
+    }
+
+    /// Whether a loading screen (the game's own, or the splash) covers
+    /// the game. As one starts the panel stands straight in front of the
+    /// wearer, as an opening menu does.
+    pub(crate) fn set_covering(&mut self, covering: bool) {
+        if covering && !self.covering {
+            self.stand = None;
+            self.coming = false;
+        }
+        self.covering = covering;
+    }
+
+    /// Its size in metres, bigger while a loading screen covers the game.
+    fn size(&self) -> [f32; 2] {
+        let scale = if self.covering { COVERING } else { 1.0 };
+        SIZE.map(|metres| metres * scale)
+    }
+
+    /// In metres: nothing in the world hides a loading screen.
+    fn within_reach(&self) -> f32 {
+        if self.covering { 0.0 } else { WITHIN_REACH }
     }
 
     /// Moves on `seconds` with the wearer's head at `position`, turned
@@ -168,7 +199,10 @@ impl Panel {
     /// on the panel.
     pub(crate) fn pointed(&self, from: Vec3, orientation: Quat) -> Option<Pointing> {
         let aim = orientation * Vec3::NEG_Z;
-        let (pixel, along) = self.stand?.in_room().hit(from, aim)?;
+        let (pixel, along) = self
+            .stand?
+            .in_room(self.size(), self.within_reach())
+            .hit(from, aim)?;
         Some(Pointing {
             pixel,
             from,
@@ -184,10 +218,10 @@ impl Panel {
         Some(EyePanel {
             centre: room.place(stand.centre),
             orientation: room.facing(Quat::from_rotation_y(stand.yaw)),
-            size: SIZE.map(|metres| metres * UNITS_PER_METRE),
+            size: self.size().map(|metres| metres * UNITS_PER_METRE),
             pixels: PIXELS,
             pointer,
-            within_reach: WITHIN_REACH * UNITS_PER_METRE,
+            within_reach: self.within_reach() * UNITS_PER_METRE,
             opacity: 1.0,
         })
     }
@@ -267,6 +301,42 @@ mod tests {
         // A hand pointing away, or past its edge, points at nothing.
         assert!(panel.pointed(EYES, look(0.4 + 3.0)).is_none());
         assert!(panel.pointed(EYES, look(0.4 + 0.7)).is_none());
+    }
+
+    #[test]
+    fn a_loading_screen_stands_in_front_twice_the_size_and_nothing_hides_it() {
+        let near = |a: Stand, b: Stand| {
+            (a.centre - b.centre).length() < 1e-5 && turn_between(a.yaw, b.yaw).abs() < 1e-5
+        };
+        let mut panel = Panel::default();
+        panel.step(EYES, look(0.0), false, 0.011);
+        let room = Room {
+            ground: Vec3::ZERO,
+            turn: Quat::IDENTITY,
+            floor: Vec3::ZERO,
+            lift: 0.0,
+        };
+        let flat = panel.in_world(&room, None).unwrap();
+        // Looked away from, then covering: it's put in front at once.
+        panel.step(EYES, look(0.4), false, 0.011);
+        panel.set_covering(true);
+        panel.step(EYES, look(0.4), false, 0.011);
+        assert!(near(panel.stand().unwrap(), Stand::before(EYES, 0.4)));
+        let covering = panel.in_world(&room, None).unwrap();
+        assert_eq!(covering.size, flat.size.map(|side| side * COVERING));
+        assert_eq!(covering.within_reach, 0.0);
+        // Its middle is still the screen's, and a hand reaches further
+        // across it.
+        let middle = panel.pointed(EYES - Vec3::Y * BELOW, look(0.4)).unwrap();
+        assert!((middle.pixel[0] - 640.0).abs() < 0.5 && (middle.pixel[1] - 360.0).abs() < 0.5);
+        assert!(panel.pointed(EYES, look(0.4 + 0.7)).is_some());
+        // Loaded, it's the game's screen again, where it was.
+        panel.set_covering(false);
+        panel.step(EYES, look(0.4), false, 0.011);
+        let after = panel.in_world(&room, None).unwrap();
+        assert_eq!(after.size, flat.size);
+        assert_eq!(after.within_reach, flat.within_reach);
+        assert!(near(panel.stand().unwrap(), Stand::before(EYES, 0.4)));
     }
 
     #[test]

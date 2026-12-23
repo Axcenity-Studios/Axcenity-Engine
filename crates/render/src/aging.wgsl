@@ -1,8 +1,11 @@
 // Weathering (2026-12-23, docs/rendering/weathering.md): moss, damp,
 // rust, peeling paint and grime laid over a Standard surface by where it
 // is, in the material's `maps.aging` and `maps.aging_place` (renderer/
-// lighting.rs's `aging_uniform`). Read by shader.wgsl's `lit_pixel` before
-// the weather (`weathered`), so rain wets the moss and snow covers it.
+// lighting.rs's `aging_uniform`). Read by shader.wgsl's `lit_pixel` (its
+// `aged`) before the weather (`weathered`), so rain wets the moss and snow
+// covers it, and by terrain.wgsl for a painted part (`aged_by`, with each
+// layer's shares blended as its paint is). It needs only clouds.wgsl and
+// lighting.wgsl, so the terrain shader can take it.
 //
 // Each layer covers the share of the surface its `maps.aging` value says
 // where it's most likely, in patches from world-space noise (so it runs
@@ -77,32 +80,18 @@ fn aging_luminance(color: vec3<f32>) -> f32 {
     return dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
 }
 
-// The surface at `world_position` (its own normal `geometric`, its shading
-// normal `n`) aged as the material's Weathering says. `cavity` is how low
-// its maps say it lies (0 to 1; below 0 not known), `foot` the bottom of
-// its item.
-fn aged(
-    world_position: vec3<f32>,
-    geometric: vec3<f32>,
-    n: vec3<f32>,
-    base_color: vec3<f32>,
-    metalness: f32,
-    roughness: f32,
-    cavity: f32,
-    foot: f32,
-) -> Aged {
-    return aged_by(
-        maps.aging,
-        maps.aging_place,
-        world_position,
-        geometric,
-        n,
-        base_color,
-        metalness,
-        roughness,
-        cavity,
-        foot,
-    );
+// How far bark with a weathering mask of 1 goes toward silver-grey wood
+// (`weathered_wood`), and how much paler that is than the bark's own
+// brightness.
+const WOOD_WEATHERING: f32 = 0.65;
+const WEATHERED_WOOD_LIFT: f32 = 1.35;
+
+// Bark's colour where it's weathered by `amount` (0 to 1, a tree's
+// foliage mask): stripped and greyed, as dead wood bleaches in the sun.
+fn weathered_wood(color: vec3<f32>, amount: f32) -> vec3<f32> {
+    let grey = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let silver = vec3<f32>(grey * WEATHERED_WOOD_LIFT + 0.04) * vec3<f32>(1.0, 0.98, 0.94);
+    return mix(color, min(silver, vec3<f32>(1.0)), clamp(amount, 0.0, 1.0) * WOOD_WEATHERING);
 }
 
 // As `aged`, by the shares and place given (laid out as `maps.aging` and

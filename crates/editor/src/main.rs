@@ -51,6 +51,7 @@ mod console;
 mod constraints;
 mod cooking;
 mod data_table;
+mod debris_studio;
 mod dialog;
 mod dialogue_editor;
 mod effect_editor;

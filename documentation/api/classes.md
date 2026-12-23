@@ -143,6 +143,9 @@ Instance classes: everything that can be in the tree.
 | [SpringConstraint](classes/SpringConstraint.md) | Pulls or pushes its attachments toward FreeLength apart with Stiffness, slowed by Damping, never shorter than MinLength or longer than MaxLength. |
 | [RopeConstraint](classes/RopeConstraint.md) | Keeps its attachments at most Length apart; closer, it's slack. |
 | [RodConstraint](classes/RodConstraint.md) | Keeps its attachments exactly Length apart, letting them turn freely. |
+| [Rope](classes/Rope.md) | A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. |
+| [Cloth](classes/Cloth.md) | A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. |
+| [ClothSimulation](classes/ClothSimulation.md) | Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. |
 | [GearConstraint](classes/GearConstraint.md) | Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). |
 | [LinearVelocity](classes/LinearVelocity.md) | Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. |
 | [AngularVelocity](classes/AngularVelocity.md) | Keeps Attachment0's part spinning at AngularVelocity (radians a second), turning it with at most MaxTorque. |
@@ -178,6 +181,9 @@ Instance classes: everything that can be in the tree.
 | [PlanRoof](classes/PlanRoof.md) | Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. |
 | [PlanRailing](classes/PlanRailing.md) | Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). |
 | [PlanRamp](classes/PlanRamp.md) | Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. |
+| [PlanColumn](classes/PlanColumn.md) | Inside a FloorPlan: a column standing at Point on the plan, from Base (0: the floor) up to Height (0: as high as the plan's walls), Width across, Round or Square, with a wider base and a cap unless Trim is off. |
+| [PlanBeam](classes/PlanBeam.md) | Inside a FloorPlan: a beam from Start to End on the plan, its top at Top (0: the walls' tops), Depth tall and Width wide, for a porch's header, a span across an open room or ceiling beams. |
+| [PlanSkylight](classes/PlanSkylight.md) | Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. |
 | [Sketch](classes/Sketch.md) | A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. |
 | [SketchProfile](classes/SketchProfile.md) | Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. |
 | [SketchPoint](classes/SketchPoint.md) | Inside a Path SketchProfile: one corner of the path, in order. |

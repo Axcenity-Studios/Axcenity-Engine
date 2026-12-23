@@ -1,0 +1,90 @@
+{
+  "de": {
+    "% of brush": "% des Pinsels",
+    "Detail size": "Detailgröße",
+    "How long the edges under the brush become, as a share of its size": "Wie lang die Kanten unter dem Pinsel werden, als Anteil seiner Größe",
+    "Live detail": "Live-Detail",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "Striche teilen große Dreiecke unter dem Pinsel und verbinden kleine, sodass die Oberfläche dort Details hat, wo du modellierst (Flächen werden zu Dreiecken; UVs gehen verloren)",
+    "This model is big: detail is added when each stroke ends": "Dieses Modell ist groß: Details kommen hinzu, wenn ein Strich endet"
+  },
+  "es": {
+    "% of brush": "% del pincel",
+    "Detail size": "Tamaño del detalle",
+    "How long the edges under the brush become, as a share of its size": "Qué tan largas quedan las aristas bajo el pincel, como parte de su tamaño",
+    "Live detail": "Detalle en vivo",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "Los trazos dividen los triángulos grandes y unen los pequeños bajo el pincel, para que la superficie tenga detalle donde esculpes (las caras pasan a ser triángulos; se pierden las UV)",
+    "This model is big: detail is added when each stroke ends": "Este modelo es grande: el detalle se añade al terminar cada trazo"
+  },
+  "fr": {
+    "% of brush": "% du pinceau",
+    "Detail size": "Taille du détail",
+    "How long the edges under the brush become, as a share of its size": "Longueur des arêtes sous le pinceau, en part de sa taille",
+    "Live detail": "Détail en direct",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "Les traits divisent les grands triangles et fusionnent les petits sous le pinceau, pour que la surface ait du détail là où vous sculptez (les faces deviennent des triangles ; les UV disparaissent)",
+    "This model is big: detail is added when each stroke ends": "Ce modèle est grand : le détail est ajouté à la fin de chaque trait"
+  },
+  "it": {
+    "% of brush": "% del pennello",
+    "Detail size": "Dimensione del dettaglio",
+    "How long the edges under the brush become, as a share of its size": "Quanto diventano lunghi gli spigoli sotto il pennello, come quota della sua dimensione",
+    "Live detail": "Dettaglio dal vivo",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "I tratti dividono i triangoli grandi e uniscono quelli piccoli sotto il pennello, così la superficie ha dettaglio dove scolpisci (le facce diventano triangoli; le UV si perdono)",
+    "This model is big: detail is added when each stroke ends": "Questo modello è grande: il dettaglio viene aggiunto alla fine di ogni tratto"
+  },
+  "ja": {
+    "% of brush": "%（ブラシ比）",
+    "Detail size": "ディテールサイズ",
+    "How long the edges under the brush become, as a share of its size": "ブラシの下のエッジの長さ（ブラシサイズに対する割合）",
+    "Live detail": "ライブディテール",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "ストロークがブラシの下の大きな三角形を分割し、小さな三角形を結合するので、スカルプトした場所にディテールが付きます（面は三角形になり、UV は失われます）",
+    "This model is big: detail is added when each stroke ends": "このモデルは大きいため、ディテールは各ストロークの終わりに追加されます"
+  },
+  "ko": {
+    "% of brush": "% (브러시 대비)",
+    "Detail size": "디테일 크기",
+    "How long the edges under the brush become, as a share of its size": "브러시 아래 에지의 길이 (브러시 크기에 대한 비율)",
+    "Live detail": "라이브 디테일",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "스트로크가 브러시 아래의 큰 삼각형을 나누고 작은 삼각형을 합쳐, 조각하는 곳에 디테일이 생깁니다 (면은 삼각형이 되고 UV는 사라집니다)",
+    "This model is big: detail is added when each stroke ends": "이 모델은 커서 각 스트로크가 끝날 때 디테일이 추가됩니다"
+  },
+  "pl": {
+    "% of brush": "% pędzla",
+    "Detail size": "Rozmiar szczegółów",
+    "How long the edges under the brush become, as a share of its size": "Jak długie stają się krawędzie pod pędzlem, jako część jego rozmiaru",
+    "Live detail": "Szczegóły na żywo",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "Pociągnięcia dzielą duże trójkąty i łączą małe pod pędzlem, więc powierzchnia ma szczegóły tam, gdzie rzeźbisz (ściany stają się trójkątami; UV znikają)",
+    "This model is big: detail is added when each stroke ends": "Ten model jest duży: szczegóły są dodawane po zakończeniu każdego pociągnięcia"
+  },
+  "pt-BR": {
+    "% of brush": "% do pincel",
+    "Detail size": "Tamanho do detalhe",
+    "How long the edges under the brush become, as a share of its size": "Quão longas ficam as arestas sob o pincel, como parte do seu tamanho",
+    "Live detail": "Detalhe ao vivo",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "Os traços dividem triângulos grandes e unem os pequenos sob o pincel, para que a superfície tenha detalhe onde você esculpe (as faces viram triângulos; as UVs se perdem)",
+    "This model is big: detail is added when each stroke ends": "Este modelo é grande: o detalhe é adicionado ao fim de cada traço"
+  },
+  "ru": {
+    "% of brush": "% кисти",
+    "Detail size": "Размер детали",
+    "How long the edges under the brush become, as a share of its size": "Какой длины становятся рёбра под кистью, в доле от её размера",
+    "Live detail": "Живая детализация",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "Мазки делят большие треугольники и сливают мелкие под кистью, так что поверхность детализируется там, где вы лепите (грани становятся треугольниками; UV теряются)",
+    "This model is big: detail is added when each stroke ends": "Модель большая: детализация добавляется в конце каждого мазка"
+  },
+  "tr": {
+    "% of brush": "% (fırça)",
+    "Detail size": "Ayrıntı boyutu",
+    "How long the edges under the brush become, as a share of its size": "Fırçanın altındaki kenarların ne kadar uzun olacağı, boyutunun payı olarak",
+    "Live detail": "Canlı ayrıntı",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "Darbeler fırçanın altındaki büyük üçgenleri böler, küçükleri birleştirir; böylece yüzey yonttuğunuz yerde ayrıntı kazanır (yüzler üçgene dönüşür; UV'ler gider)",
+    "This model is big: detail is added when each stroke ends": "Bu model büyük: ayrıntı her darbe bittiğinde eklenir"
+  },
+  "zh-Hans": {
+    "% of brush": "%（笔刷）",
+    "Detail size": "细节大小",
+    "How long the edges under the brush become, as a share of its size": "笔刷下的边变成多长，按笔刷大小的比例",
+    "Live detail": "实时细节",
+    "Strokes split big triangles and merge small ones under the brush, so the surface has detail where you sculpt (faces become triangles; uvs go)": "笔画会拆分笔刷下的大三角形并合并小三角形，让你雕刻的地方有细节（面会变成三角形；UV 会丢失）",
+    "This model is big: detail is added when each stroke ends": "此模型较大：细节会在每个笔画结束时添加"
+  }
+}

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Assistant panel: chat with an AI model that builds in the editor"
+details = "The new Assistant panel (the chat button beside Settings) talks to Claude, GPT, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, a model on this computer through Ollama or LM Studio, or any OpenAI-compatible server, and switches between them mid-chat. The model uses the same tools as outside AI apps over MCP, so each change it makes is a step in Undo, and it asks before deleting many things, saving or replacing terrain. Add models in Settings > AI assistant; keys go into the system's credential store, never into a project. Small local models get the Basic tools (about 2,000 tokens with the prompt), so they keep room to think."
+features = ["editor.assistant", "editor.mcp"]
+fixes = []
+introduces_issues = []
+prs = [1181]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
