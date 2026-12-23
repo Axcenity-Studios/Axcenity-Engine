@@ -15,7 +15,8 @@ use std::hash::Hash;
 use axcenity_assets::{AlphaMode, Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::spline::TangentMode;
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, Vector2, World};
-use axcenity_mesh_edit::profile::{self, Extrusion, PathPoint, Shape};
+use axcenity_mesh_edit::Mesh;
+use axcenity_mesh_edit::profile::{self, Extrusion, HoleKind, PathPoint, Shape};
 use glam::{DVec2, Vec3};
 
 use super::*;
@@ -154,23 +155,56 @@ pub fn outlines(world: &World, sketch: InstanceId) -> Vec<(InstanceId, Vec<DVec2
 }
 
 /// Feeds what an Extrude makes its solid from into `hasher`: its own
-/// properties, its Sketch's, and every profile and point in the sketch.
+/// properties, its Sketch's, every profile and point in the sketch, and
+/// (for a NewBody one) every cut in the world that could cut it: each
+/// Cut Extrude with its sketch, and each SketchHole with its sketch.
 pub(crate) fn inputs(world: &World, extrude: InstanceId, hasher: &mut DefaultHasher) {
-    let mut feed = |instance: &axcenity_core::Instance| {
-        instance.class().hash(hasher);
-        for (name, value) in instance.properties() {
-            name.hash(hasher);
-            format!("{value:?}").hash(hasher);
-        }
-    };
     let Some(instance) = world.get(extrude) else {
         return;
     };
-    feed(instance);
-    let Some(sketch) = sketch_of(world, extrude).and_then(|id| world.get(id)) else {
+    feed(instance, hasher);
+    if let Some(sketch) = sketch_of(world, extrude) {
+        feed_sketch(world, sketch, hasher);
+    }
+    if is_cut(instance) {
+        return;
+    }
+    for tool in world.all_of(ClassName::Extrude) {
+        let Some(other) = world.get(tool).filter(|i| is_cut(i)) else {
+            continue;
+        };
+        tool.hash(hasher);
+        feed(other, hasher);
+        if let Some(sketch) = sketch_of(world, tool) {
+            feed_sketch(world, sketch, hasher);
+        }
+    }
+    for hole in world.all_of(ClassName::SketchHole) {
+        let Some(instance) = world.get(hole) else {
+            continue;
+        };
+        hole.hash(hasher);
+        feed(instance, hasher);
+        if let Some(sketch) = sketch_of(world, hole).and_then(|id| world.get(id)) {
+            feed(sketch, hasher);
+        }
+    }
+}
+
+fn feed(instance: &axcenity_core::Instance, hasher: &mut DefaultHasher) {
+    instance.class().hash(hasher);
+    for (name, value) in instance.properties() {
+        name.hash(hasher);
+        format!("{value:?}").hash(hasher);
+    }
+}
+
+/// Feeds a Sketch, its profiles and their points into `hasher`.
+fn feed_sketch(world: &World, sketch: InstanceId, hasher: &mut DefaultHasher) {
+    let Some(sketch) = world.get(sketch) else {
         return;
     };
-    feed(sketch);
+    feed(sketch, hasher);
     for &child in sketch.children() {
         let Some(profile) = world
             .get(child)
@@ -178,13 +212,78 @@ pub(crate) fn inputs(world: &World, extrude: InstanceId, hasher: &mut DefaultHas
         else {
             continue;
         };
-        feed(profile);
+        feed(profile, hasher);
         for &point in profile.children() {
             if let Some(point) = world.get(point) {
-                feed(point);
+                feed(point, hasher);
             }
         }
     }
+}
+
+/// Whether the Extrude `instance` cuts rather than makes a solid.
+pub fn is_cut(instance: &axcenity_core::Instance) -> bool {
+    item(instance, "Operation") == "Cut"
+}
+
+/// The solid the Extrude `extrude`'s shapes make pushed as it says, in
+/// its sketch's frame, before any cut.
+fn pushed(world: &World, extrude: InstanceId) -> Result<profile::Body, String> {
+    let instance = world.get(extrude).ok_or("it's gone")?;
+    let sketch = sketch_of(world, extrude).ok_or("it isn't in a Sketch")?;
+    let shapes: Vec<Vec<DVec2>> = profiles(world, sketch)
+        .iter()
+        .map(|(_, shape)| profile::outline(shape))
+        .collect();
+    if shapes.iter().all(Vec::is_empty) {
+        return Err("its Sketch has no closed shape yet".to_owned());
+    }
+    profile::extrude(&profile::arrange(shapes), &extrusion_of(instance))
+}
+
+/// How the SketchHole `instance` is shaped.
+pub fn hole_kind(instance: &axcenity_core::Instance) -> HoleKind {
+    match item(instance, "HoleType") {
+        "Counterbore" => HoleKind::Counterbore {
+            diameter: number(instance, "HeadDiameter", 2.0),
+            depth: number(instance, "HeadDepth", 0.5),
+        },
+        "Countersink" => HoleKind::Countersink {
+            diameter: number(instance, "HeadDiameter", 2.0),
+            angle: number(instance, "CountersinkAngle", 90.0),
+        },
+        _ => HoleKind::Simple,
+    }
+}
+
+/// The drill the SketchHole `hole` cuts with, in its sketch's frame:
+/// down from the plane at its Position.
+pub fn drill(world: &World, hole: InstanceId) -> Option<(profile::Body, DVec2)> {
+    let instance = world.get(hole)?;
+    let section = profile::hole_section(
+        number(instance, "Diameter", 1.0),
+        number(instance, "Depth", 2.0),
+        hole_kind(instance),
+    );
+    let body = profile::revolve(&section, 8.0).ok()?;
+    Some((body, vector2(instance, "Position")))
+}
+
+/// Every cutting tool in the world, as a mesh in the world: each Cut
+/// Extrude's pushed shapes and each SketchHole's drill.
+pub fn cut_tools(world: &World) -> Vec<Mesh> {
+    let mut sketches: Vec<InstanceId> = world
+        .all_of(ClassName::Extrude)
+        .filter(|&id| world.get(id).is_some_and(is_cut))
+        .chain(world.all_of(ClassName::SketchHole))
+        .filter_map(|id| sketch_of(world, id))
+        .collect();
+    sketches.sort();
+    sketches.dedup();
+    sketches
+        .into_iter()
+        .flat_map(|sketch| tools_of(world, sketch))
+        .collect()
 }
 
 /// How the Extrude `instance` pushes its sketch's shapes off the plane.
@@ -209,15 +308,14 @@ pub fn extrusion_of(instance: &axcenity_core::Instance) -> Extrusion {
 pub fn extrude_model(world: &World, extrude: InstanceId) -> Result<Model, String> {
     let instance = world.get(extrude).ok_or("it's gone")?;
     let sketch = sketch_of(world, extrude).ok_or("it isn't in a Sketch")?;
-    let shapes: Vec<Vec<DVec2>> = profiles(world, sketch)
-        .iter()
-        .map(|(_, shape)| profile::outline(shape))
-        .collect();
-    if shapes.iter().all(Vec::is_empty) {
-        return Err("its Sketch has no closed shape yet".to_owned());
+    let mut body = pushed(world, extrude)?;
+    if !is_cut(instance) {
+        let (origin, turn) = frame(world, sketch);
+        let tile = number(instance, "TileSize", 8.0);
+        if let Some(cut) = profile::cut(&body, origin, turn, &cut_tools(world), tile)? {
+            body = cut;
+        }
     }
-    let sides = profile::arrange(shapes);
-    let body = profile::extrude(&sides, &extrusion_of(instance))?;
     let material = instance
         .property("Material")
         .and_then(Value::as_material)
@@ -262,6 +360,10 @@ pub(crate) fn make_extrude(world: &mut World, assets: &Assets, extrude: Instance
         .into_iter()
         .filter_map(|key| Some((key, instance.property(key)?.clone())))
         .collect();
+    // A Cut makes nothing of its own: it cuts the solids it reaches.
+    if is_cut(instance) {
+        return (Vec::new(), Vec::new(), None);
+    }
     let model = match extrude_model(world, extrude) {
         Ok(model) => model,
         // No shape yet isn't a problem worth a warning: it's being drawn.
@@ -281,6 +383,7 @@ pub(crate) fn make_extrude(world: &mut World, assets: &Assets, extrude: Instance
         ":runtime/sketch{}.glb",
         NEXT_MODEL.fetch_add(1, Ordering::Relaxed)
     );
+    let uncut = !model.collision.is_empty();
     assets.insert(&model_id, model);
     let mut properties = vec![
         ("Anchored", Value::Bool(true)),
@@ -293,6 +396,17 @@ pub(crate) fn make_extrude(world: &mut World, assets: &Assets, extrude: Instance
         ("Size", Value::Vector3(vector3(size))),
     ];
     properties.extend(look);
+    // A cut solid has no convex pieces of its own: it collides as its
+    // precise decomposition, holes open.
+    if !uncut {
+        properties.push((
+            "CollisionFidelity",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "CollisionFidelity".to_owned(),
+                item: "PreciseConvexDecomposition".to_owned(),
+            }),
+        ));
+    }
     let results = add_result(world, extrude, "Body", properties)
         .into_iter()
         .collect();
@@ -302,4 +416,74 @@ pub(crate) fn make_extrude(world: &mut World, assets: &Assets, extrude: Instance
 /// A Vector2 of `p`, for setting a profile's or point's place.
 pub fn vector2_of(p: DVec2) -> Value {
     Value::Vector2(Vector2::new(p.x as f32, p.y as f32))
+}
+
+/// A SketchHole as it's drawn on its sketch: where it is, its radius, and
+/// its counterbore's or countersink's radius at the face (its own radius
+/// for a plain hole).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HoleMark {
+    pub id: InstanceId,
+    pub position: DVec2,
+    pub radius: f64,
+    pub head_radius: f64,
+}
+
+/// `sketch`'s SketchHoles, in order, for drawing and picking.
+pub fn holes(world: &World, sketch: InstanceId) -> Vec<HoleMark> {
+    world
+        .get(sketch)
+        .map(|s| s.children().to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|id| {
+            let instance = world
+                .get(id)
+                .filter(|i| i.class() == ClassName::SketchHole)?;
+            let radius = number(instance, "Diameter", 1.0) / 2.0;
+            let head_radius = match hole_kind(instance) {
+                HoleKind::Simple => radius,
+                HoleKind::Counterbore { diameter, .. } | HoleKind::Countersink { diameter, .. } => {
+                    (diameter / 2.0).max(radius)
+                }
+            };
+            Some(HoleMark {
+                id,
+                position: vector2(instance, "Position"),
+                radius,
+                head_radius,
+            })
+        })
+        .collect()
+}
+
+/// The cutting tools of `sketch` alone (its Cut Extrudes' shapes and its
+/// holes' drills), in the world: what Cut Parts cuts parts with.
+pub fn tools_of(world: &World, sketch: InstanceId) -> Vec<Mesh> {
+    let children = world
+        .get(sketch)
+        .map(|s| s.children().to_vec())
+        .unwrap_or_default();
+    let (origin, turn) = frame(world, sketch);
+    let mut tools = Vec::new();
+    for id in children {
+        let Some(instance) = world.get(id) else {
+            continue;
+        };
+        match instance.class() {
+            ClassName::Extrude if is_cut(instance) => {
+                if let Ok(body) = pushed(world, id) {
+                    tools.push(profile::body_mesh(&body, origin, turn));
+                }
+            }
+            ClassName::SketchHole => {
+                if let Some((body, at)) = drill(world, id) {
+                    let center = origin + turn * Vec3::new(at.x as f32, 0.0, at.y as f32);
+                    tools.push(profile::body_mesh(&body, center, turn));
+                }
+            }
+            _ => {}
+        }
+    }
+    tools
 }

@@ -50,3 +50,43 @@ fn a_script_draws_a_plate_with_a_hole_and_extrudes_it() {
         .collect();
     assert_eq!(output, ["ok"]);
 }
+
+#[test]
+fn a_script_drills_holes_and_sets_an_extrude_to_cut() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let sketch = world.create(ClassName::Sketch).unwrap();
+    world.set_name(sketch, "Plate").unwrap();
+    world.set_parent(sketch, Some(world.workspace())).unwrap();
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    let source = r#"
+        local plate = world.Plate
+        plate:AddRectangle(Vector2.new(0, 0), Vector2.new(8, 6))
+        plate:Extrude(-1)
+        local hole = plate:AddHole(Vector2.new(2, 1), 0.5, 1.5)
+        assert(hole.ClassName == "SketchHole" and hole.Parent == plate, "hole")
+        assert(hole.Position == Vector2.new(2, 1) and hole.Diameter == 0.5 and hole.Depth == 1.5, "sizes")
+        assert(hole.HoleType == Enum.SketchHoleType.Simple, "simple")
+        hole.HoleType = Enum.SketchHoleType.Counterbore
+        assert(hole.HoleType == Enum.SketchHoleType.Counterbore, "counterbore")
+        local second = plate:AddHole(Vector2.new(-2, 1), 0.5, 1.5)
+        assert(second.Name ~= hole.Name, "own names")
+        local ok, why = pcall(plate.AddHole, plate, Vector2.new(0, 0), 0, 1)
+        assert(not ok and string.find(tostring(why), "diameter"), tostring(why))
+        local cut = plate:Extrude(-0.5)
+        assert(cut.Operation == Enum.ExtrudeOperation.NewBody, "new body")
+        cut.Operation = Enum.ExtrudeOperation.Cut
+        assert(cut.Operation == Enum.ExtrudeOperation.Cut, "cut")
+        print("ok")
+    "#;
+    runtime.start_script(&mut world, script, "scripts/test.server.lua", source);
+    let output: Vec<String> = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(output, ["ok"]);
+}

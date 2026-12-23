@@ -21,6 +21,12 @@
 
 use std::collections::HashMap;
 
+mod cut;
+mod revolve;
+
+pub use cut::{body_mesh, boxes_meet, cut};
+pub use revolve::{DRILL_LIFT, HoleKind, hole_section, revolve};
+
 use axcenity_core::Vector3;
 use axcenity_core::spline::{ControlPoint, TangentMode, bezier_controls};
 use glam::{DVec2, DVec3};

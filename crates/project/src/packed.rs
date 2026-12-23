@@ -60,7 +60,7 @@ pub(crate) struct PackFile {
     /// translated block script). Unpacking gives the file this time back,
     /// so a cooked copy's check against its source's length and time
     /// passes without hashing the source (`assets::cooked`).
-    modified: u64,
+    pub(crate) modified: u64,
 }
 
 impl PackFile {
@@ -116,6 +116,9 @@ pub struct PackOptions {
     /// The Game Console setting the game's manifest gets (a build
     /// profile's, R13), or `None` for the project's own.
     pub developer_console: Option<bool>,
+    /// Leave out the character library's skins and items that no look in
+    /// the game uses (production readiness P2.3, `character_trim.rs`).
+    pub used_character_parts_only: bool,
 }
 
 /// One file in a packed game, for a build report (R13).
@@ -138,6 +141,9 @@ pub struct PackReport {
     /// Texture sources left out for their cooked copies (G12), with the
     /// bytes each would have been.
     pub left_out: Vec<(String, u64)>,
+    /// Character skins and items no look uses (P2.3), left out with the
+    /// cooked copies they'd have had, and the bytes of each source.
+    pub unused_character_parts: Vec<(String, u64)>,
 }
 
 /// [`pack_game`], with `options`.
@@ -164,6 +170,10 @@ pub fn pack_game_with_progress(
     let mut report = PackReport::default();
     let mut files = Vec::new();
     collect_runtime_files(folder, folder, &mut files)?;
+    if options.used_character_parts_only {
+        report.unused_character_parts =
+            crate::character_trim::leave_out_unused_character_parts(folder, &mut files);
+    }
     add_cooked_textures(folder, &mut files)?;
     if options.cooked_only {
         report.left_out = leave_out_cooked_sources(folder, &mut files);

@@ -238,9 +238,38 @@ def corner_normals(points, triangles, welded, count):
 # ---------------------------------------------------------------- the shapes
 
 
+def mesh_edges(triangles, welded):
+    """The mesh's edges between places (corners welded), each once."""
+    pairs = welded[np.r_[triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]]
+    pairs = np.unique(np.sort(pairs, axis=1), axis=0)
+    return pairs[pairs[:, 0] != pairs[:, 1]]
+
+
+def averaged_once(normals, edges, welded, count):
+    """`normals` (per corner) each added to its neighbours' once: so where
+    the body's coarse mesh folds at a deep bend (a knee at 135 degrees
+    turns 77 degrees between neighbours) the fold doesn't shade as a dark
+    crease. It halves the worst turn between neighbours and keeps the
+    normals within about 5 degrees of the faces' at the middle."""
+    place = np.zeros((count, 3))
+    np.add.at(place, welded, normals)
+    summed = place.copy()
+    np.add.at(summed, edges[:, 0], place[edges[:, 1]])
+    np.add.at(summed, edges[:, 1], place[edges[:, 0]])
+    summed /= np.maximum(np.linalg.norm(summed, axis=1, keepdims=True), 1e-12)
+    return summed[welded]
+
+
 def smooth(t):
     t = np.clip(t, 0.0, 1.0)
     return t * t * (3 - 2 * t)
+
+
+def made_of(made, rules, bone, axis, start):
+    """What the shapes already `made` give that are full where a shape of
+    `bone` about `axis` starting at `start` starts (its chain)."""
+    return [made[other] for other, (o_bone, o_axis, _, o_full) in rules.items()
+            if other in made and o_bone == bone and np.allclose(o_axis, axis) and o_full == start]
 
 
 def make(model):
@@ -259,9 +288,10 @@ def make(model):
                                  return_index=True, return_inverse=True)
     welded = welded.ravel()
     normals = corner_normals(rest, triangles, welded, len(first))
+    edges = mesh_edges(triangles, welded)
     shapes, rules = {}, {}
     for side in SIDES:
-        made = {}
+        made, turned = {}, {}
         for name, bone, toward, way, start, full, near, far, kept in SHAPES:
             bone, toward = side + bone, side + toward
             axis = rig.axis(bone, toward, way)
@@ -278,16 +308,36 @@ def make(model):
             moves = back - rest
             # A shape that starts where another of the same bone and way is
             # full takes only what that one doesn't already give.
-            for other, (o_bone, o_axis, _, o_full) in rules.items():
-                if other in made and o_bone == bone and np.allclose(o_axis, axis) and o_full == start:
-                    moves = moves - made[other]
+            for before in made_of(made, rules, bone, axis, start):
+                moves = moves - before
             moves[np.linalg.norm(moves, axis=1) < LEAST] = 0.0
-            shaped = rest + moves
-            turns = corner_normals(shaped, triangles, welded, len(first)) - normals
-            turns[~np.any(moves != 0.0, axis=1)] = 0.0
+            # The normals the shaped skin has in the pose it is full at,
+            # carried back to rest through each corner's blended turn (the
+            # engine turns a shaped normal by it, as it does the corner):
+            # the rest mesh's own normals with the moves would be wrong
+            # there, since neighbouring corners are turned differently.
+            # Every corner the moves reach gets them, and the ring round
+            # them (its faces moved too); a shape that starts where
+            # another is full takes only what that one doesn't give.
+            posed = linear(rest + moves + sum(made_of(made, rules, bone, axis, start)), joints, weights, mats)[0]
+            seen = averaged_once(corner_normals(posed, triangles, welded, len(first)), edges, welded, len(first))
+            wanted = np.einsum("vij,vj->vi", np.linalg.inv(blended[:, :3, :3]), seen)
+            wanted /= np.maximum(np.linalg.norm(wanted, axis=1, keepdims=True), 1e-12)
+            earlier = sum(made_of(turned, rules, bone, axis, start))
+            turns = wanted - normals - earlier
+            reached = np.any(moves != 0.0, axis=1)
+            for before in made_of(made, rules, bone, axis, start):
+                reached |= np.any(before != 0.0, axis=1)
+            near = np.zeros(len(rest), dtype=bool)
+            near[triangles[reached[triangles].any(axis=1)].ravel()] = True
+            shared = np.zeros(len(first), dtype=bool)
+            np.logical_or.at(shared, welded, near | reached)
+            near = shared[welded]
+            turns[~near] = 0.0
             shape = f"{PREFIX}{name}_{side}"
             shapes[shape] = (moves, turns)
             made[shape] = moves
+            turned[shape] = turns
             rules[shape] = (bone, axis, start, full)
     return shapes, rules
 

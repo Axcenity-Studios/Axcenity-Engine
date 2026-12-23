@@ -577,8 +577,14 @@ pub enum ClassName {
     SketchPoint,
     /// Inside a Sketch: a solid made by pushing the sketch's shapes up
     /// off its plane, `Distance` units, holes and all. Made again whenever
-    /// the sketch changes and never saved.
+    /// the sketch changes and never saved. With `Operation` Cut it makes
+    /// nothing itself and cuts its shape out of the solids it overlaps.
     Extrude,
+    /// Inside a Sketch: a hole drilled down into the sketch's face at
+    /// `Position` on it, `Diameter` across and `Depth` deep, plain,
+    /// counterbored or countersunk. It cuts the Extrudes' solids it
+    /// overlaps, and parts with the editor's Cut Parts.
+    SketchHole,
 }
 
 impl ClassName {
@@ -758,6 +764,7 @@ impl ClassName {
         ClassName::SketchProfile,
         ClassName::SketchPoint,
         ClassName::Extrude,
+        ClassName::SketchHole,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -923,6 +930,7 @@ impl ClassName {
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
             ClassName::Extrude => "Extrude",
+            ClassName::SketchHole => "SketchHole",
         }
     }
 
@@ -3609,6 +3617,25 @@ impl ClassName {
                 ("TileSize", Value::Number(8.0)),
                 ("CanCollide", Value::Bool(true)),
                 ("CastShadow", Value::Bool(true)),
+                // NewBody makes a solid; Cut makes none and cuts its shape
+                // out of the solids it overlaps (and parts, by Cut Parts).
+                ("Operation", enum_item("ExtrudeOperation", "NewBody")),
+            ],
+            ClassName::SketchHole => vec![
+                // Where its middle is on the sketch, in units.
+                ("Position", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("Diameter", Value::Number(1.0)),
+                // How far down into the face it goes, in units.
+                ("Depth", Value::Number(2.0)),
+                // Simple, Counterbore (a wider, shallow step at the top)
+                // or Countersink (a cone at the top).
+                ("HoleType", enum_item("SketchHoleType", "Simple")),
+                // The counterbore's or countersink's width at the face.
+                ("HeadDiameter", Value::Number(2.0)),
+                // How deep a counterbore is.
+                ("HeadDepth", Value::Number(0.5)),
+                // The countersink cone's angle, in degrees.
+                ("CountersinkAngle", Value::Number(90.0)),
             ],
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
@@ -4344,6 +4371,7 @@ impl ClassName {
             | ClassName::SketchProfile
             | ClassName::SketchPoint
             | ClassName::Extrude
+            | ClassName::SketchHole
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

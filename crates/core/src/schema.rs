@@ -172,6 +172,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "ExtrudeDirection",
         items: &["OneSide", "Symmetric"],
     },
+    // Whether an Extrude makes a solid or cuts one (sketch modeling).
+    PropertyEnum {
+        name: "ExtrudeOperation",
+        items: &["NewBody", "Cut"],
+    },
+    // How a SketchHole is shaped at the top (sketch modeling).
+    PropertyEnum {
+        name: "SketchHoleType",
+        items: &["Simple", "Counterbore", "Countersink"],
+    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",
