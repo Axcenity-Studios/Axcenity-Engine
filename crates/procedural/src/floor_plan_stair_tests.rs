@@ -687,3 +687,64 @@ fn open_stairs_are_treads_on_stringers_with_landings_on_posts() {
     );
     assert_eq!(named(&made, "Support").len(), 4);
 }
+
+#[test]
+fn a_railing_sloping_up_to_its_end_keeps_its_balusters_upright_under_the_rail() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let id = world.create(ClassName::PlanRailing).unwrap();
+    world.set_parent(id, Some(plan)).unwrap();
+    set(
+        &mut world,
+        id,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(10.0, 0.0)),
+            ("Rise", Value::Number(5.0)),
+        ],
+    );
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    // Its rail's middle is half way up, 3 over the slope there.
+    let rail = &named(&made, "Handrail")[0];
+    assert!((rail.1.y - (2.5 + 3.0)).abs() < 1e-3, "{}", rail.1);
+    // Each baluster stands on the slope under it and reaches the rail.
+    for (_, at, size, _) in named(&made, "Baluster") {
+        let floor = at.x / 10.0 * 5.0;
+        assert!((at.y - size.y / 2.0 - floor).abs() < 1e-3, "{at} {size}");
+        assert!((size.y - 3.0).abs() < 1e-3);
+    }
+    // Its End's post stands 5 up.
+    let posts = named(&made, "Post");
+    let end = posts.iter().find(|(_, at, ..)| at.x > 5.0).unwrap();
+    assert!((end.1.y - end.2.y / 2.0 - 5.0).abs() < 1e-3, "{:?}", end);
+}
+
+#[test]
+fn stairs_on_a_base_start_up_there_and_climb_the_rest_to_the_floor_above() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let id = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 8.0)),
+            ("Base", Value::Number(3.0)),
+        ],
+    );
+    make(&mut world);
+    let steps = tops(&named(&parts(&world, &[id]), "Step"));
+    // From 3 up to the floor above at 11: 8 in risers of at most 0.75 is
+    // 11 risers, the last onto the floor.
+    let riser = 8.0 / 11.0;
+    assert_eq!(steps.len(), 10);
+    assert!((steps[0] - (3.0 + riser)).abs() < 1e-3, "{steps:?}");
+    assert!((steps[9] - (11.0 - riser)).abs() < 1e-3, "{steps:?}");
+    // A spiral stands on its base too.
+    set(&mut world, id, &[("Shape", shape("Spiral"))]);
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    let post = &named(&made, "Post")[0];
+    assert!((post.1.y - post.2.y / 2.0 - 3.0).abs() < 1e-3, "{:?}", post);
+}

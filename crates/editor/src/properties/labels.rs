@@ -77,6 +77,7 @@ pub const LAYOUTS: &[Layout] = &[
             &[
                 ("Height", tr_key("Height")),
                 ("Thickness", tr_key("Thickness")),
+                ("Rise", tr_key("Top rises by")),
             ],
         )],
         advanced: &[
@@ -182,6 +183,7 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[
             ("StepHeight", tr_key("Max step height")),
+            ("Base", tr_key("Foot stands at")),
             ("Nosing", tr_key("Nosing")),
             ("RailingHeight", tr_key("Railing height")),
             ("HandrailReturn", tr_key("Handrail return")),
@@ -200,6 +202,7 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Height", tr_key("Height")),
                     ("Spacing", tr_key("Baluster spacing")),
+                    ("Rise", tr_key("Rises by")),
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),

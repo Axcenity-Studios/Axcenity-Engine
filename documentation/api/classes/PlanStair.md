@@ -54,6 +54,14 @@ PlanStair.Width: number
 
 How wide its flights and landing are, in units. A spiral's size comes from End.
 
+#### Base
+
+```luau
+PlanStair.Base: number
+```
+
+How high on the plan its foot stands, in units: 0 (the default) is the floor. Stairs climbing to the floor above climb that much less. Straight stairs carrying on from another start at its top.
+
 #### Rise
 
 ```luau

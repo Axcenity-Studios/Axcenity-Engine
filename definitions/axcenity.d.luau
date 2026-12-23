@@ -8319,6 +8319,8 @@ declare extern type PlanWall extends Instance with
 	Height: number
 	--- How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.
 	Thickness: number
+	--- How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.
+	Rise: number
 	[string]: any
 end
 
@@ -8426,6 +8428,8 @@ declare extern type PlanStair extends Instance with
 	Turn: any
 	--- How wide its flights and landing are, in units. A spiral's size comes from End.
 	Width: number
+	--- How high on the plan its foot stands, in units: 0 (the default) is the floor. Stairs climbing to the floor above climb that much less. Straight stairs carrying on from another start at its top.
+	Base: number
 	--- How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness. Straight stairs whose Start is another's End carry on from it with a landing between; the flights with Rise 0 share what's left of the climb by their length.
 	Rise: number
 	--- The tallest a step may be, in units; Rise is split into as few equal risers as that allows.
@@ -8474,6 +8478,8 @@ declare extern type PlanRailing extends Instance with
 	End: Vector2
 	--- How high on the plan it stands, in units: 0 is the floor.
 	Base: number
+	--- How much higher its End stands than its Start, in units: a sloping railing, its balusters upright. 0 (the default) is level.
+	Rise: number
 	--- Units its handrail is above what it stands on (3).
 	Height: number
 	--- The most units between balusters (0.5).

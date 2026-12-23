@@ -158,6 +158,9 @@ pub struct Wall {
     pub end: Vec2,
     pub height: f32,
     pub thickness: f32,
+    /// Units its top at `end` is above its top at `start` (`height`): a
+    /// sloping top.
+    pub rise: f32,
 }
 
 impl Wall {
@@ -168,6 +171,15 @@ impl Wall {
     /// One unit along it, from `start` to `end`.
     pub fn direction(&self) -> Vec2 {
         (self.end - self.start).normalize_or_zero()
+    }
+
+    /// How high its top is `along` it from `start`.
+    pub fn top_at(&self, along: f32) -> f32 {
+        let length = self.length();
+        if length < 1e-4 {
+            return self.height;
+        }
+        (self.height + self.rise * (along / length).clamp(0.0, 1.0)).max(0.1)
     }
 }
 
@@ -366,6 +378,7 @@ impl Plan {
                         end,
                         height: own("Height", wall_height, 1000.0),
                         thickness: own("Thickness", wall_thickness, 50.0),
+                        rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     });
                 }
                 ClassName::PlanOpening => openings.push(Opening {
@@ -443,6 +456,7 @@ impl Plan {
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
                     end: vector2(item, "End").unwrap_or(Vec2::new(10.0, 0.0)),
                     base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
+                    rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
                     height: number(item, "Height", 3.0).clamp(0.5, 20.0),
                     spacing: number(item, "Spacing", 0.5).clamp(0.1, 20.0),
                     material: material(item, "Material", Material::Wood),
@@ -459,9 +473,14 @@ impl Plan {
                         Some(Value::EnumItem(turn)) if turn.item == "Right"
                     ),
                     width: number(item, "Width", 4.0).clamp(0.5, 100.0),
+                    base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
+                    // To the floor above from its foot, unless it has its
+                    // own.
                     rise: match number(item, "Rise", 0.0) {
                         rise if rise > 0.0 => rise.min(1000.0),
-                        _ => wall_height + settings.floor_thickness,
+                        _ => (wall_height + settings.floor_thickness
+                            - number(item, "Base", 0.0).clamp(-1000.0, 1000.0))
+                        .max(0.5),
                     },
                     own_rise: number(item, "Rise", 0.0) > 0.0,
                     railing: railings::Sides::of(item.property("Railing")),
@@ -533,11 +552,14 @@ impl Plan {
         let middle = opening
             .offset
             .clamp(a + width / 2.0, length - b - width / 2.0);
-        let sill = opening.sill.min(wall.height - 0.1).max(0.0);
-        let top = (sill + opening.height).min(wall.height);
+        let (from, to) = (middle - width / 2.0, middle + width / 2.0);
+        // Under the wall's top all the way across, where it slopes.
+        let lowest = wall.top_at(from).min(wall.top_at(to));
+        let sill = opening.sill.min(lowest - 0.1).max(0.0);
+        let top = (sill + opening.height).min(lowest);
         (top - sill > 0.05).then_some(Hole {
-            from: middle - width / 2.0,
-            to: middle + width / 2.0,
+            from,
+            to,
             sill,
             top,
         })
@@ -1192,6 +1214,36 @@ fn wall_box(
     })
 }
 
+/// The wedge on top of a sloping wall over `span`, from `low` to `high`,
+/// high at the span's end if `up` (else at its start).
+fn wall_slope(
+    plan: &Plan,
+    index: usize,
+    span: (f32, f32),
+    (low, high): (f32, f32),
+    up: bool,
+    look: &Look,
+) -> Option<Block> {
+    let (from, to) = span;
+    if to - from < 0.01 || high - low < 0.01 {
+        return None;
+    }
+    let wall = &plan.walls[index];
+    let d = wall.direction();
+    let (center, _) = plan.on_wall(index, (from + to) / 2.0, (low + high) / 2.0);
+    // A wedge is tall at its +Z end: along the wall towards the high end,
+    // with X across so the axes stay right-handed.
+    let along = Vec3::new(d.x, 0.0, d.y) * if up { 1.0 } else { -1.0 };
+    let across = Vec3::Y.cross(along);
+    Some(Block {
+        name: "Wall",
+        center,
+        rotation: Quat::from_mat3(&glam::Mat3::from_cols(across, Vec3::Y, along)),
+        size: Vec3::new(wall.thickness, high - low, to - from),
+        look: as_wedge(look),
+    })
+}
+
 /// A prism over the flat triangle `corners` (on the plan), from `bottom`
 /// to `top`.
 fn prism(
@@ -1222,7 +1274,6 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let wall = &plan.walls[index];
     let look = plan.wall_look();
     let holes = plan.holes(index);
-    let height = wall.height;
     // Walls run down through the floor, so the walls of a level above
     // meet these under its floor.
     let base = -plan.settings.floor_thickness;
@@ -1231,6 +1282,14 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let half = wall.thickness / 2.0;
     // A point `along` the wall on face `a` (+1) or `b` (-1).
     let face = |along: f32, side: f32| wall.start + d * along + n * half * side;
+    // The wall from `bottom` up to its top over `span`: a box, and a
+    // wedge on it where the top slopes.
+    let column = |out: &mut Vec<Block>, span: (f32, f32), bottom: f32| {
+        let (a, b) = (wall.top_at(span.0), wall.top_at(span.1));
+        let low = a.min(b);
+        out.extend(wall_box(plan, index, span, (bottom, low), &look));
+        out.extend(wall_slope(plan, index, span, (low, a.max(b)), a < b, &look));
+    };
     let mut out = Vec::new();
     for segment in layout.segments.iter().filter(|s| s.wall == index) {
         let mut core_from = segment.start_a.max(segment.start_b);
@@ -1282,8 +1341,9 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
                 face(segment.end_b, -1.0),
                 face(segment.start_b, -1.0),
             ];
+            let top = wall.top_at(segment.start_a.min(segment.end_a));
             for triangle in triangulate(&quad) {
-                out.extend(prism("Wall", triangle, (base, height), &look));
+                out.extend(prism("Wall", triangle, (base, top), &look));
             }
             continue;
         }
@@ -1303,7 +1363,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             out.extend(prism(
                 "Wall",
                 [face(a, 1.0), face(b, -1.0), short],
-                (base, height),
+                (base, wall.top_at(core)),
                 &look,
             ));
         }
@@ -1314,18 +1374,12 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             if to <= from {
                 continue;
             }
-            out.extend(wall_box(plan, index, (cursor, from), (base, height), &look));
+            column(&mut out, (cursor, from), base);
             out.extend(wall_box(plan, index, (from, to), (base, hole.sill), &look));
-            out.extend(wall_box(plan, index, (from, to), (hole.top, height), &look));
+            column(&mut out, (from, to), hole.top);
             cursor = to;
         }
-        out.extend(wall_box(
-            plan,
-            index,
-            (cursor, core_to),
-            (base, height),
-            &look,
-        ));
+        column(&mut out, (cursor, core_to), base);
     }
     for hub in layout.hubs.iter().filter(|hub| hub.wall == index) {
         for triangle in triangulate(&hub.corners) {

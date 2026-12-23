@@ -1711,6 +1711,7 @@ impl Viewport {
             && !handle_taken
             && !box_taken
         {
+            self.plan.move_step = snap.move_on.then_some(snap.move_step);
             self.plan
                 .input(ui, &response, &screen, world, floor_plan, selection)
         } else {

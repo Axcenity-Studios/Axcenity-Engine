@@ -4219,6 +4219,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.",
     ),
     (
+        ClassName::PlanWall,
+        "Rise",
+        "How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.",
+    ),
+    (
         ClassName::PlanOpening,
         "Wall",
         "The PlanWall it's cut into, in the same FloorPlan. With none, it cuts nothing.",
@@ -4345,6 +4350,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "Base",
+        "How high on the plan its foot stands, in units: 0 (the default) is the floor. Stairs climbing to the floor above climb that much less. Straight stairs carrying on from another start at its top.",
+    ),
+    (
+        ClassName::PlanStair,
         "Rise",
         "How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness. Straight stairs whose Start is another's End carry on from it with a landing between; the flights with Rise 0 share what's left of the climb by their length.",
     ),
@@ -4374,6 +4384,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRailing,
         "Base",
         "How high on the plan it stands, in units: 0 is the floor.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Rise",
+        "How much higher its End stands than its Start, in units: a sloping railing, its balusters upright. 0 (the default) is level.",
     ),
     (
         ClassName::PlanRailing,

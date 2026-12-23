@@ -3548,6 +3548,9 @@ impl ClassName {
                 // 0 takes the FloorPlan's WallHeight and WallThickness.
                 ("Height", Value::Number(0.0)),
                 ("Thickness", Value::Number(0.0)),
+                // How much higher its top is at End than at Start: a
+                // sloping top (negative slopes down).
+                ("Rise", Value::Number(0.0)),
             ],
             ClassName::PlanOpening => vec![
                 // The PlanWall it's cut into.
@@ -3630,6 +3633,8 @@ impl ClassName {
                 // Which way L and U stairs turn, and a spiral winds.
                 ("Turn", enum_item("PlanStairTurn", "Left")),
                 ("Width", Value::Number(4.0)),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
                 // How high they climb; 0 is up to the floor above (the
                 // plan's WallHeight and FloorThickness). Straight stairs
                 // starting where others end carry on from them, a landing
@@ -3655,6 +3660,9 @@ impl ClassName {
                 ("End", Value::Vector2(Vector2::new(10.0, 0.0))),
                 // How high on the plan it stands: 0 is the floor.
                 ("Base", Value::Number(0.0)),
+                // How much higher its End stands than its Start: a
+                // sloping railing.
+                ("Rise", Value::Number(0.0)),
                 // Its handrail's height above what it stands on.
                 ("Height", Value::Number(3.0)),
                 // The most units between balusters.
