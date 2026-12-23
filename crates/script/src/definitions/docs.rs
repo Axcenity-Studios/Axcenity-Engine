@@ -4656,6 +4656,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.",
     ),
     (
+        ClassName::FloorPlan,
+        "OutsideFinish",
+        "The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "OutsideFinishColor",
+        "The colour the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "InsideFinish",
+        "The finish on the inside faces of its walls (every face round a space the walls close, both sides of a wall between rooms): one of the PlanWallFinish items, as OutsideFinish. A PlanRoom's WallFinish and a PlanWall's InsideFinish win over it; Default and Plain leave the wall's own material and the rooms' paint.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "InsideFinishColor",
+        "The colour the inside finish is tinted; white (the default) shows it as pictured.",
+    ),
+    (
         ClassName::PlanWall,
         "Start",
         "One end of the wall on its FloorPlan, in units: X across, Y deep. Walls whose ends are at the same place share a corner.",
@@ -4679,6 +4699,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanWall,
         "Rise",
         "How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.",
+    ),
+    (
+        ClassName::PlanWall,
+        "OutsideFinish",
+        "Its own outside finish (`PlanWallFinish`), over the plan's OutsideFinish; Default (the default) takes the plan's, Plain leaves this wall bare. Only a wall on the outside of the building has an outside face.",
+    ),
+    (
+        ClassName::PlanWall,
+        "OutsideFinishColor",
+        "The colour its own outside finish is tinted; white shows it as pictured.",
+    ),
+    (
+        ClassName::PlanWall,
+        "InsideFinish",
+        "Its own inside finish (`PlanWallFinish`) on every face it has round a space, over its rooms' WallFinish and the plan's InsideFinish; Default (the default) takes theirs, Plain leaves it bare.",
+    ),
+    (
+        ClassName::PlanWall,
+        "InsideFinishColor",
+        "The colour its own inside finish is tinted; white shows it as pictured.",
     ),
     (
         ClassName::PlanOpening,
@@ -5676,6 +5716,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoom,
         "Roof",
         "The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.",
+    ),
+    (
+        ClassName::PlanRoom,
+        "WallFinish",
+        "The finish on its side of the walls round it (`PlanWallFinish`), so each side of a wall between two rooms can differ; Default (the default) takes the plan's InsideFinish, Plain leaves the walls bare. A wall's own InsideFinish wins over it. A finish covers the room's wall paint.",
+    ),
+    (
+        ClassName::PlanRoom,
+        "WallFinishColor",
+        "The colour its wall finish is tinted; white (the default) shows it as pictured.",
     ),
     (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
     (

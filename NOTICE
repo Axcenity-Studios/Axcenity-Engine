@@ -241,6 +241,17 @@ CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
 - Moss Wood by Rob Tuytel (https://polyhaven.com/a/moss_wood):
   moss_color.jpg, moss_height_rough_ao.jpg, moss_normal.jpg.
 
+Wall finishes
+-------------
+assets/finishes/ (built into the editor and written into a project when a
+floor plan uses one) are baked by bake.py: eleven from ambientCG's 1K and 2K
+JPEG photo sets by Lennart Demes (https://ambientcg.com), the colour, OpenGL
+normal, roughness and ambient occlusion maps; the wood shingles, subway
+tile, both wallpapers and the wainscoting drawn by the script itself, and
+the concrete's form joints and tie holes drawn over its photo. Licence of
+every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+
 Footstep sounds
 ---------------
 assets/sounds/footsteps/ (built into the editor and the player, played as

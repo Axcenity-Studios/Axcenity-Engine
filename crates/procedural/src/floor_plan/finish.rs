@@ -169,12 +169,22 @@ pub fn room_paint(plan: &Plan, layout: &Layout) -> Vec<PaintedFace> {
         };
         let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
         let top = finish_top(plan, room);
-        out.extend(faces(plan, &inner).into_iter().map(|face| PaintedFace {
-            a: face.a,
-            b: face.b,
-            top,
-            color,
-        }));
+        // A finish (`wall_sides`) covers the paint: none goes under it.
+        out.extend(
+            faces(plan, &inner)
+                .into_iter()
+                .filter(|face| {
+                    face.wall.is_none_or(|wall| {
+                        super::wall_sides::inside_finish(plan, wall, Some(room)).is_none()
+                    })
+                })
+                .map(|face| PaintedFace {
+                    a: face.a,
+                    b: face.b,
+                    top,
+                    color,
+                }),
+        );
     }
     out
 }
