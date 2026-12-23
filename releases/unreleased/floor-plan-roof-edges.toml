@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Fascia, gutters and downspouts on floor plan roofs"
+details = "Floor plan roofs now get a fascia board along their eaves with a half-round gutter on it, mitred round the corners, and downspouts that bend back to the wall and run down to the ground. Flat roofs get a fascia round their edge. Both can be turned off on the roof (Fascia board, Gutters and downspouts)."
+features = ["editor.floor-plans"]
+prs = []

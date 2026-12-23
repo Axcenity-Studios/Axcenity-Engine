@@ -256,6 +256,8 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Shape", tr_key("Shape")),
                     ("Pitch", tr_key("Pitch")),
                     ("Overhang", tr_key("Eave overhang")),
+                    ("Fascia", tr_key("Fascia board")),
+                    ("Gutters", tr_key("Gutters and downspouts")),
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),

@@ -212,9 +212,10 @@ fn every_roof_shape_stands_on_the_walls_and_reaches_past_them() {
         let made = parts(&world, &[id]);
         assert!(made.iter().any(|(name, ..)| name == "Roof"), "{shape}");
         // Nothing lower than the eaves, an overhang (1) below the walls'
-        // tops, nor higher than the ridge.
+        // tops, nor higher than the ridge (the roof itself: downspouts
+        // run down the walls).
         let lowest = 10.0 - if shape == "Flat" { 0.0 } else { rise } - 0.6;
-        for (name, center, ..) in &made {
+        for (name, center, ..) in made.iter().filter(|(n, ..)| n == "Roof" || n == "Gable") {
             assert!(
                 center.y > lowest && center.y < top + 0.5,
                 "{shape} {name}: {center}"
@@ -333,7 +334,15 @@ fn a_lower_wing_has_its_own_roof_on_its_lower_walls() {
     let main = parts(&world, &[main_roof]);
     let side = parts(&world, &[wing_roof]);
     assert!(!main.is_empty() && !side.is_empty());
-    // The main roof covers the house alone, from its 10 high walls.
+    // The main roof covers the house alone, from its 10 high walls (its
+    // slopes: downspouts run down the walls).
+    let slopes = |made: &Vec<(String, glam::Vec3, glam::Vec3, bool)>| -> Vec<_> {
+        made.iter()
+            .filter(|(n, ..)| n == "Roof" || n == "Gable")
+            .cloned()
+            .collect()
+    };
+    let (main, side) = (slopes(&main), slopes(&side));
     for (name, center, ..) in &main {
         assert!(center.z > -2.0, "main {name}: {center}");
         assert!(center.y > 10.0 - rise - 0.6, "main {name}: {center}");
@@ -369,4 +378,116 @@ fn joined_spaces_lose_the_side_they_share() {
     assert_eq!(joined.len(), 1);
     let area = crate::building::area(&joined[0]) / 2.0;
     assert!((area - 200.0).abs() < 1e-3, "{area}");
+}
+
+/// The swept pieces named `name` `roof` makes: each one's points (its
+/// solid's corners) and path, on the plan.
+fn swept_named(
+    world: &World,
+    plan: InstanceId,
+    roof: InstanceId,
+    name: &str,
+) -> Vec<(Vec<glam::Vec3>, Vec<glam::Vec3>, bool)> {
+    let read = crate::floor_plan::Plan::of(world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let roof = read.roofs.iter().find(|r| r.id == roof).unwrap();
+    crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, roof), roof)
+        .into_iter()
+        .filter(|b| b.name == name)
+        .map(|b| {
+            let crate::building::Look::Swept(swept) = &b.look else {
+                panic!("{name} is swept: {b:?}");
+            };
+            let at = |p: &glam::Vec3| b.center + *p;
+            let points = swept
+                .body
+                .positions
+                .iter()
+                .map(|&p| at(&glam::Vec3::from(p)))
+                .collect();
+            (points, swept.path.iter().map(at).collect(), swept.closed)
+        })
+        .collect()
+}
+
+#[test]
+fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
+    // 20 x 20 to the walls' middles, 1 thick: the walls' outer faces are
+    // at -0.5 and 20.5, the eaves 1 further out.
+    // How far past the walls' middles a point is (seen from above).
+    let past_faces = |p: glam::Vec3| (-p.x).max(-p.z).max(p.x - 20.0).max(p.z - 20.0);
+    // Hip: one fascia and one gutter all the way round, a downspout by
+    // each corner.
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let hip = roof(&mut world, plan, "Hip");
+    let fascia = swept_named(&world, plan, hip, "Fascia");
+    assert_eq!(fascia.len(), 1);
+    let (points, path, closed) = &fascia[0];
+    assert!(*closed && path.len() == 4, "{path:?}");
+    // Its path is the eaves' edge, 1.5 past the walls' middles; the board
+    // is out past it, never back under the roof.
+    for p in path {
+        assert!((past_faces(*p) - 1.5).abs() < 1e-3, "{p}");
+    }
+    for p in points {
+        assert!(
+            past_faces(*p) > 1.5 - 1e-3 && past_faces(*p) < 1.5 + 0.21,
+            "{p}"
+        );
+    }
+    let gutters = swept_named(&world, plan, hip, "Gutter");
+    assert_eq!(gutters.len(), 1);
+    for p in &gutters[0].0 {
+        assert!(
+            past_faces(*p) > 1.65 - 1e-3 && past_faces(*p) < 1.65 + 0.61,
+            "{p}"
+        );
+    }
+    let spouts = swept_named(&world, plan, hip, "Downspout");
+    assert_eq!(spouts.len(), 4);
+    for (points, path, _) in &spouts {
+        // From the gutter's bottom down to the ground beside the wall.
+        let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        assert!(low < 0.5 && low > 0.0, "{low}");
+        let foot = path[path.len() - 2];
+        assert!((past_faces(foot) - 0.7).abs() < 1e-3, "{foot}");
+    }
+    // Gable: no eaves over the gable ends, so a fascia and gutter along
+    // each of the two long sides, a downspout at each end of each.
+    let gable = roof(&mut world, plan, "Gable");
+    world.destroy(hip).unwrap();
+    let fascia = swept_named(&world, plan, gable, "Fascia");
+    assert_eq!(fascia.len(), 2);
+    assert!(
+        fascia
+            .iter()
+            .all(|(_, path, closed)| !closed && path.len() == 2)
+    );
+    assert_eq!(swept_named(&world, plan, gable, "Gutter").len(), 2);
+    assert_eq!(swept_named(&world, plan, gable, "Downspout").len(), 4);
+    // Off: none. A flat roof has a fascia round its edge.
+    world
+        .set_property(gable, "Gutters", Value::Bool(false))
+        .unwrap();
+    assert!(swept_named(&world, plan, gable, "Gutter").is_empty());
+    assert!(swept_named(&world, plan, gable, "Downspout").is_empty());
+    world
+        .set_property(gable, "Fascia", Value::Bool(false))
+        .unwrap();
+    assert!(swept_named(&world, plan, gable, "Fascia").is_empty());
+    let flat = roof(&mut world, plan, "Flat");
+    world.destroy(gable).unwrap();
+    let fascia = swept_named(&world, plan, flat, "Fascia");
+    assert_eq!(fascia.len(), 1);
+    assert!(fascia[0].2);
+    make(&mut world);
+    assert_eq!(
+        parts(&world, &[flat])
+            .iter()
+            .filter(|(n, ..)| n == "Fascia")
+            .count(),
+        1
+    );
 }

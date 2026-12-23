@@ -34,6 +34,7 @@ mod finish;
 mod openings;
 mod railings;
 mod ramps;
+mod roof_edges;
 mod roofs;
 mod stairs;
 mod sweeps;
@@ -273,6 +274,9 @@ pub struct Plan {
     pub wells_below: Vec<Vec<Vec2>>,
     /// The railings round those stairwells (see [`guards`]), on this plan.
     pub guards_below: Vec<Guard>,
+    /// How high the ground under the whole house is, on this plan: 0, or
+    /// below it for a level above (where downspouts reach down to).
+    pub ground: f32,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -462,6 +466,8 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.32, 0.3, 0.32)),
                     base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
+                    fascia: !matches!(item.property("Fascia"), Some(Value::Bool(false))),
+                    gutters: !matches!(item.property("Gutters"), Some(Value::Bool(false))),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
@@ -551,6 +557,7 @@ impl Plan {
             ramps,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
+            ground: 0.0,
         };
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
@@ -568,6 +575,7 @@ impl Plan {
                         .collect()
                 })
                 .collect();
+            plan.ground = below.to_world(Vec2::ZERO, below.ground).y - plan.settings.origin.y;
             let onto = |p: Vec2| plan.to_plan(below.to_world(p, 0.0));
             plan.guards_below = guards(&below.stairs)
                 .into_iter()

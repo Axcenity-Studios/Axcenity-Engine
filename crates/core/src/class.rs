@@ -3715,6 +3715,11 @@ impl ClassName {
                 // top of the lowest wall round what it covers (a lower
                 // wing's roof sits on its lower walls).
                 ("Base", Value::Number(0.0)),
+                // A fascia board along its eaves (round a flat roof's edge),
+                // in the plan's TrimColor.
+                ("Fascia", Value::Bool(true)),
+                // Gutters along its eaves with downspouts down the walls.
+                ("Gutters", Value::Bool(true)),
                 ("Material", Value::Material(Material::Slate)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
