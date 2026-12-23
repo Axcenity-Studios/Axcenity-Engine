@@ -1001,7 +1001,9 @@ fn stairs_ramps_columns_and_railings_outside_the_walls_stand_on_the_ground_under
     });
     let inside = children_of(&app, plan, ClassName::PlanColumn)[1];
     assert!(near(number(&app, inside, "Base"), 0.0));
+}
 
+#[test]
 fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
     let mut app = EditorApp::new(None);
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
