@@ -49,7 +49,7 @@ mod styles;
 mod sweeps;
 mod trims;
 pub use brackets::Brackets;
-pub use finish::{PaintedFace, finish_blocks, room_paint};
+pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
