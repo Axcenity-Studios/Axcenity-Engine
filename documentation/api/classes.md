@@ -106,6 +106,8 @@ Instance classes: everything that can be in the tree.
 | [ProjectedDecal](classes/ProjectedDecal.md) | A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. |
 | [Terrain](classes/Terrain.md) | A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. |
 | [TerrainLayer](classes/TerrainLayer.md) | Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope. |
+| [SurfacePaint](classes/SurfacePaint.md) | Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. |
+| [PaintLayer](classes/PaintLayer.md) | Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). |
 | [ThirdPersonController](classes/ThirdPersonController.md) | Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. |
 | [FirstPersonController](classes/FirstPersonController.md) | Moves the character model it is parented to just like a ThirdPersonController, with the camera at the character's eyes during Play, looking where the player looks. |
 | [NavigationAgent](classes/NavigationAgent.md) | Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. |
@@ -171,6 +173,7 @@ Instance classes: everything that can be in the tree.
 | [PlanStair](classes/PlanStair.md) | Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. |
 | [PlanRoof](classes/PlanRoof.md) | Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. |
 | [PlanRailing](classes/PlanRailing.md) | Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). |
+| [PlanRamp](classes/PlanRamp.md) | Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. |
 | [Sketch](classes/Sketch.md) | A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. |
 | [SketchProfile](classes/SketchProfile.md) | Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. |
 | [SketchPoint](classes/SketchPoint.md) | Inside a Path SketchProfile: one corner of the path, in order. |

@@ -650,6 +650,24 @@ impl EditorApp {
                 {
                     self.start_physics_drop();
                 }
+                let paint = RibbonButton::new(icons::PAINT_ROLLER, tr("Paint Surfaces"))
+                    .selected(self.surface_brush.painting);
+                if ui
+                    .add_enabled(!playing && !self.surface_brush_parts().is_empty(), paint)
+                    .tip(tr(
+                        "Paint other materials (brick, plaster, moss...) onto the selected parts \
+                         with a brush, blended over their own look. Its layers and settings are \
+                         in Properties.",
+                    ))
+                    .on_disabled_hover_text(if playing {
+                        tr("Press Stop to edit.")
+                    } else {
+                        tr("Select a part to paint first.")
+                    })
+                    .clicked()
+                {
+                    self.toggle_surface_brush();
+                }
             }),
             RibbonGroup::Snapping => {
                 ribbon::group_tinted(ui, tr("Snapping"), Some(group.hue()), |ui| {
@@ -663,15 +681,15 @@ impl EditorApp {
                                 &mut snap.move_on,
                                 theme::menu_item(ui.ctx(), icons::GRID_FOUR, tr("Move")),
                             )
-                            .tip(tr("Move and scale in steps of this many units."));
+                            .tip(tr("Move and scale in steps of this length."));
                             // Typed math such as 0.25*2 (`number_math`).
                             let current = f64::from(snap.move_step);
                             let drag = egui::DragValue::new(&mut snap.move_step)
                                 .range(Snap::MIN_MOVE_STEP..=1000.0)
                                 .speed(0.05)
                                 .max_decimals(3)
-                                .suffix(" units");
-                            axcenity_editor_kit::number_math::add_enabled(
+                                .suffix(axcenity_editor_kit::lengths::box_suffix());
+                            axcenity_editor_kit::number_math::add_length_enabled(
                                 ui,
                                 snap.move_on,
                                 drag,
@@ -1409,7 +1427,7 @@ impl EditorApp {
                 {
                     self.grid = !self.grid;
                 }
-                    let any = self.overlays.any() || self.light_cones;
+                    let any = self.overlays.any() || self.light_cones || self.game_ui;
                     let button = RibbonButton::new(icons::STACK_SIMPLE, tr("Overlays"))
                         .selected(any)
                         .dropdown();
@@ -1550,6 +1568,15 @@ impl EditorApp {
             tr("Light Cones"),
             tr(
                 "Show where every light shines. Off, only the selected light (or the part it's in) shows its cone.",
+            ),
+        );
+        overlay_menu_item(
+            ui,
+            &mut self.game_ui,
+            icons::BROWSER,
+            tr("Game UI"),
+            tr(
+                "The game's Screens (its HUD and menus) over the scene while editing. Off, they show only in Play, or while one of their elements is selected.",
             ),
         );
         overlay_menu_item(

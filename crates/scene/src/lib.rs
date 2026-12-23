@@ -49,6 +49,7 @@ mod retained;
 mod ropes;
 mod skin_tone;
 mod streaming;
+mod surface_paint;
 mod surface_pick;
 mod surfaces;
 pub use surfaces::{BuiltInMaps, built_in_maps};

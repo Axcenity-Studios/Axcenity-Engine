@@ -366,6 +366,12 @@ The choices of `Enum.RevolveAxis`.
 
 Items: `X`, `Y`
 
+## Enum.SunMode
+
+The choices of `Enum.SunMode`.
+
+Items: `Simple`, `Geographic`
+
 ## Enum.ExtrudeEdges
 
 The choices of `Enum.ExtrudeEdges`.

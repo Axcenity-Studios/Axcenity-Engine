@@ -212,6 +212,8 @@ pub(super) enum Command {
     SavedLayout(String),
     SaveLayout,
     LightCones,
+    /// Viewport > Game UI: the game's Screens while editing (P3.2).
+    GameUi,
     /// Stream While Editing (roadmap R16.3).
     StreamEditing,
     ViewCube,
@@ -253,6 +255,8 @@ pub(super) enum Command {
     ResetPivot,
     /// The ribbon's Physics Drop: drop the selected parts under physics.
     PhysicsDrop,
+    /// The ribbon's Paint Surfaces: the scene paint brush on or off.
+    PaintSurfaces,
     Snap(SnapSwitch),
     CollisionGroups,
     Insert(Insertable),
@@ -927,6 +931,14 @@ impl EditorApp {
             when(project, tr_key("Open a project first.")),
         );
         add(
+            Command::GameUi,
+            tr_key("Game UI"),
+            tr_key("Viewport"),
+            &["HUD", "Screens", "Show UI", "Hide UI", "Development GUI"],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        add(
             Command::StreamEditing,
             tr_key("Stream While Editing"),
             tr_key("Viewport"),
@@ -1213,6 +1225,27 @@ impl EditorApp {
             ),
         );
         add(
+            Command::PaintSurfaces,
+            tr_key("Paint Surfaces"),
+            &ribbon(tr_key("Build")),
+            &[
+                "Surface Paint",
+                "Vertex Paint",
+                "Texture Paint",
+                "Blend Materials",
+                "Paint Layers",
+            ],
+            None,
+            when(
+                !playing && !self.surface_brush_parts().is_empty(),
+                if playing {
+                    tr_key("Press Stop to edit.")
+                } else {
+                    tr_key("Select a part to paint first.")
+                },
+            ),
+        );
+        add(
             Command::EditPivot,
             tr_key("Edit Pivot"),
             &ribbon(tr_key("Tools")),
@@ -1453,6 +1486,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Door,
             crate::viewport::floor_plan::PlanTool::Window,
             crate::viewport::floor_plan::PlanTool::Stairs,
+            crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
         ] {
             let label = tool.label();
@@ -1685,6 +1719,7 @@ impl EditorApp {
             Command::SavedLayout(name) => self.use_saved_layout(&name),
             Command::SaveLayout => self.layout_name = Some(Default::default()),
             Command::LightCones => self.light_cones = !self.light_cones,
+            Command::GameUi => self.game_ui = !self.game_ui,
             Command::StreamEditing => {
                 self.overlays.stream_editing = !self.overlays.stream_editing;
             }
@@ -1746,6 +1781,7 @@ impl EditorApp {
             Command::Tool(tool) => self.toggle_tool(tool),
             Command::PhysicsDrop if !playing => self.start_physics_drop(),
             Command::PhysicsDrop => {}
+            Command::PaintSurfaces => self.toggle_surface_brush(),
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),
             Command::EditPivot | Command::ResetPivot => {}
