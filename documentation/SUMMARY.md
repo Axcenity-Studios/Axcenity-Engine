@@ -43,6 +43,7 @@
 * [Debugging and performance](learn/debugging-and-performance.md)
 * [Publishing your game](learn/publishing.md)
 * [Multiplayer: host on a player's computer](learn/multiplayer.md)
+* [Make a multiplayer game, start to finish](learn/make-a-multiplayer-game.md)
 
 ## Architecture
 

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "A Learn chapter walks through making, testing, building and hosting a multiplayer game"
+details = "Learn has a new chapter, Make a multiplayer game, start to finish: start from the Multiplayer Arena, test with several clients in Play and with game tests, build the game and its dedicated server, host the server on a computer, game panel, systemd or Docker, and have friends join from the game menu. Publishing your game now explains build profiles, including the new max_texture_size setting, and points to the dedicated server build."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
