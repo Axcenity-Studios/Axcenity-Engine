@@ -321,6 +321,7 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanRamp
     )
 }
 
@@ -385,7 +386,8 @@ fn plan_entry(
         .clone()
 }
 
-/// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof or PlanRailing
+/// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing
+/// or PlanRamp
 /// makes from its plan.
 fn make_plan_item(
     world: &mut World,
@@ -426,6 +428,9 @@ fn make_plan_item(
             }
             ClassName::PlanRailing => {
                 floor_plan::railing_blocks(&plan, plan.railings.iter().find(|r| r.id == item)?)
+            }
+            ClassName::PlanRamp => {
+                floor_plan::ramp_blocks(plan.ramps.iter().find(|r| r.id == item)?)
             }
             _ => return None,
         };

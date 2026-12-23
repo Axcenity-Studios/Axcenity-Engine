@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Ramps in floor plans"
+details = "A Ramp tool in the Floor Plan panel: drag from a ramp's foot to its top. Ramps are never steeper than 1 in 12 (set Slope to change it), get a flat rest landing after each 2.2 of climb, and have railings on both sides."
+features = ["editor.floor-plans"]
+prs = []

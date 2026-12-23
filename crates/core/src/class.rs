@@ -580,6 +580,10 @@ pub enum ClassName {
     /// balcony's, a porch's, round a stairwell): posts, balusters and a
     /// handrail. Made again whenever the plan changes and never saved.
     PlanRailing,
+    /// Inside a FloorPlan: a ramp from `Start` up to `End`, never steeper
+    /// than its `Slope`, with rest landings. Made again whenever the plan
+    /// changes and never saved.
+    PlanRamp,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -793,6 +797,7 @@ impl ClassName {
         ClassName::PlanStair,
         ClassName::PlanRoof,
         ClassName::PlanRailing,
+        ClassName::PlanRamp,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -965,6 +970,7 @@ impl ClassName {
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
             ClassName::PlanRailing => "PlanRailing",
+            ClassName::PlanRamp => "PlanRamp",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -3671,6 +3677,30 @@ impl ClassName {
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
             ],
+            ClassName::PlanRamp => vec![
+                // The middle of its foot and of its top, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(0.0, 30.0))),
+                ("Width", Value::Number(4.0)),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
+                // How high it climbs; less if its line is too short for
+                // that at its Slope.
+                ("Rise", Value::Number(2.0)),
+                // The steepest it may be: 1 up for this many along.
+                ("Slope", Value::Number(12.0)),
+                // The most it climbs before a flat rest landing, and how
+                // long those are.
+                ("MostRise", Value::Number(2.2)),
+                ("LandingLength", Value::Number(4.4)),
+                // Which sides have a railing, seen going up, and how high.
+                ("Railing", enum_item("PlanStairRailing", "Both")),
+                ("RailingHeight", Value::Number(2.6)),
+                ("Material", Value::Material(Material::Concrete)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.62, 0.62, 0.6))),
+            ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
                 // Degrees its slopes rise.
@@ -4623,6 +4653,7 @@ impl ClassName {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::PlanRamp
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint

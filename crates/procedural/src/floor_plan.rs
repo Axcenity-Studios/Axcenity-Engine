@@ -33,12 +33,14 @@ use crate::v3;
 mod finish;
 mod openings;
 mod railings;
+mod ramps;
 mod roofs;
 mod stairs;
 mod trims;
 pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
+pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
@@ -260,6 +262,7 @@ pub struct Plan {
     pub stairs: Vec<Stair>,
     pub roofs: Vec<Roof>,
     pub railings: Vec<Railing>,
+    pub ramps: Vec<Ramp>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -362,6 +365,7 @@ impl Plan {
         let mut stairs = Vec::new();
         let mut roofs = Vec::new();
         let mut railings = Vec::new();
+        let mut ramps = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -455,6 +459,22 @@ impl Plan {
                     color: color(item, "Color", Color3::new(0.32, 0.3, 0.32)),
                     base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
                 }),
+                ClassName::PlanRamp => ramps.push(Ramp {
+                    id: child,
+                    start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
+                    end: vector2(item, "End").unwrap_or(Vec2::new(0.0, 30.0)),
+                    width: number(item, "Width", 4.0).clamp(0.5, 100.0),
+                    base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
+                    rise: number(item, "Rise", 2.0).clamp(0.0, 1000.0),
+                    slope: number(item, "Slope", 12.0).clamp(1.0, 100.0),
+                    most_rise: number(item, "MostRise", 2.2).clamp(0.1, 1000.0),
+                    landing: number(item, "LandingLength", 4.4).clamp(0.5, 100.0),
+                    railing: railings::Sides::of(item.property("Railing")),
+                    railing_height: number(item, "RailingHeight", 2.6).clamp(0.5, 20.0),
+                    material: material(item, "Material", Material::Concrete),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.62, 0.62, 0.6)),
+                }),
                 ClassName::PlanRailing => railings.push(Railing {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -513,6 +533,7 @@ impl Plan {
             stairs,
             roofs,
             railings,
+            ramps,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
         };

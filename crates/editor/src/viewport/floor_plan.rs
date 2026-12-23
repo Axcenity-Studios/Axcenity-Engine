@@ -63,11 +63,12 @@ pub enum PlanTool {
     Window,
     Opening,
     Stairs,
+    Ramp,
     Railing,
 }
 
 impl PlanTool {
-    pub const ALL: [PlanTool; 8] = [
+    pub const ALL: [PlanTool; 9] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -75,6 +76,7 @@ impl PlanTool {
         PlanTool::Window,
         PlanTool::Opening,
         PlanTool::Stairs,
+        PlanTool::Ramp,
         PlanTool::Railing,
     ];
 
@@ -87,6 +89,7 @@ impl PlanTool {
             PlanTool::Window => "Window",
             PlanTool::Opening => "Opening",
             PlanTool::Stairs => "Stairs",
+            PlanTool::Ramp => "Ramp",
             PlanTool::Railing => "Railing",
         }
     }
@@ -107,6 +110,9 @@ impl PlanTool {
             PlanTool::Stairs => {
                 "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
             }
+            PlanTool::Ramp => {
+                "Drag from the foot of a ramp to its top. It climbs no steeper than 1 in 12, with a flat rest landing every 2.2 up; set Rise and Slope in Properties."
+            }
             PlanTool::Railing => {
                 "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Shift: free angles."
             }
@@ -124,6 +130,7 @@ impl PlanTool {
             PlanTool::Window => icons::FRAME_CORNERS,
             PlanTool::Opening => icons::DOOR_OPEN,
             PlanTool::Stairs => icons::LADDER,
+            PlanTool::Ramp => icons::TREND_UP,
             PlanTool::Railing => icons::COLUMNS,
         }
     }
@@ -177,6 +184,13 @@ pub enum PlanAction {
     /// New stairs from `start` (the foot) to `end` (the end of their first
     /// flight), shaped as the Stairs tool says.
     AddStair {
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+    },
+    /// A ramp from `start` (its foot) up to `end` (a drag with the Ramp
+    /// tool).
+    AddRamp {
         plan: InstanceId,
         start: Vec2,
         end: Vec2,
@@ -864,6 +878,40 @@ impl PlanInput {
                     true,
                 )
             }
+            PlanTool::Ramp => {
+                let from = self.room_from;
+                self.hover = over.and_then(|p| {
+                    self.stair_point_under(screen, &plan, p, &[])
+                        .map(|at| Snapped {
+                            at,
+                            kind: SnapKind::Corner,
+                        })
+                        .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
+                });
+                if pressed && over.is_some() {
+                    self.room_from = self.hover.map(|h| h.at);
+                    return (None, true);
+                }
+                let Some(from) = from else {
+                    return (None, over.is_some());
+                };
+                if down {
+                    return (None, true);
+                }
+                self.room_from = None;
+                let to = self.hover.map_or(from, |h| h.at);
+                if from.distance(to) < 1.0 {
+                    return (None, true);
+                }
+                (
+                    Some(PlanAction::AddRamp {
+                        plan: plan_id,
+                        start: from,
+                        end: to,
+                    }),
+                    true,
+                )
+            }
             PlanTool::Railing => {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover = over.and_then(|p| {
@@ -1219,7 +1267,11 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .railings
         .iter()
         .flat_map(|rail| [((rail.id, true), rail.start), ((rail.id, false), rail.end)]);
-    stairs.chain(railings)
+    let ramps = plan
+        .ramps
+        .iter()
+        .flat_map(|ramp| [((ramp.id, true), ramp.start), ((ramp.id, false), ramp.end)]);
+    stairs.chain(railings).chain(ramps)
 }
 
 /// Where the wall ends `ends` are.
@@ -1534,6 +1586,56 @@ pub fn paint(
             }
         }
     }
+    // Ramps: their outline, an arrow up them, a line across at each rest
+    // landing's ends and, selected, how high and how steeply they climb.
+    for ramp in &plan.ramps {
+        let color = if selection.contains(&ramp.id) {
+            SELECTED_COLOR
+        } else {
+            STAIR_COLOR
+        };
+        outline_on(
+            painter,
+            &line,
+            &ramp.outline(),
+            egui::Stroke::new(1.5, color),
+        );
+        arrow(painter, &line, ramp.start, ramp.end, color);
+        let d = (ramp.end - ramp.start).normalize_or_zero();
+        let side = d.perp() * ramp.width / 2.0;
+        let stretches = ramp.stretches();
+        for stretch in stretches.iter().filter(|s| s.high == s.low) {
+            for at in [stretch.from, stretch.to] {
+                let middle = ramp.start + d * at;
+                if let Some(segment) = line(middle - side, middle + side) {
+                    painter.line_segment(segment, egui::Stroke::new(1.0, color));
+                }
+            }
+        }
+        if matches!(input.tool, PlanTool::Select | PlanTool::Ramp) {
+            for at in [ramp.start, ramp.end] {
+                if let Some(at) = screen.point(plan.to_world(at, lift)) {
+                    painter.circle_filled(at, 3.5, color);
+                }
+            }
+        }
+        if selection.contains(&ramp.id)
+            && let Some(at) = screen.point(plan.to_world((ramp.start + ramp.end) / 2.0, lift))
+        {
+            let climb = ramp.climb();
+            let sloped: f32 = stretches
+                .iter()
+                .filter(|s| s.high > s.low)
+                .map(|s| s.to - s.from)
+                .sum();
+            let text = if climb > 0.0 {
+                format!("up {} · 1 in {:.0}", length_text(climb), sloped / climb)
+            } else {
+                "flat".to_owned()
+            };
+            label(painter, at, text);
+        }
+    }
     // Stairs: their outline, and an arrow up their first flight.
     for stair in &plan.stairs {
         let color = if selection.contains(&stair.id) {
@@ -1697,6 +1799,17 @@ pub fn paint(
                     format!("{} × {}", length_text(size.x), length_text(size.y)),
                 );
             }
+        }
+        if let (Some(from), PlanTool::Ramp) = (input.room_from, input.tool) {
+            let side = (hover.at - from).normalize_or_zero().perp() * 2.0;
+            let outline = [from - side, hover.at - side, hover.at + side, from + side];
+            outline_on(
+                painter,
+                &line,
+                &outline,
+                egui::Stroke::new(2.5, GHOST_COLOR),
+            );
+            arrow(painter, &line, from, hover.at, GHOST_COLOR);
         }
         if let (Some(from), PlanTool::Stairs) = (
             input.room_from.or(input.chain.map(|(_, at)| at)),
@@ -1992,6 +2105,31 @@ mod tests {
         // Snapped to the grid (and the angle from the foot).
         assert!(start.distance(Vec2::new(2.0, -6.0)) < 1e-3, "{start}");
         assert!(end.distance(Vec2::new(2.0, 6.0)) < 1e-3, "{end}");
+    }
+
+    #[test]
+    fn dragging_with_the_ramp_tool_adds_a_ramp_from_its_foot_to_its_top() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Ramp,
+            ..PlanInput::default()
+        };
+        let (from, to) = (spot((0.0, -12.0)), spot((0.0, 12.0)));
+        let mut actions = Vec::new();
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![button(to, false)],
+        ] {
+            actions.extend(frame(&ctx, &mut input, &world, plan, events).0);
+        }
+        let [PlanAction::AddRamp { start, end, .. }] = actions.as_slice() else {
+            panic!("{actions:?}");
+        };
+        assert!(start.distance(Vec2::new(0.0, -12.0)) < 1e-3, "{start}");
+        assert!(end.distance(Vec2::new(0.0, 12.0)) < 1e-3, "{end}");
     }
 
     fn add_stair(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {

@@ -4393,6 +4393,63 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "SmoothCollision",
         "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
     ),
+    (
+        ClassName::PlanRamp,
+        "Start",
+        "The middle of its foot, on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "End",
+        "The middle of its top, on the plan.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Width",
+        "How wide it is, in units (4).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Base",
+        "How high on the plan its foot stands, in units: 0 is the floor.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Rise",
+        "How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Slope",
+        "The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "MostRise",
+        "The most it climbs before a flat rest landing, in units (2.2).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "LandingLength",
+        "How long each rest landing is, in units (4.4).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Railing",
+        "Which sides have a railing, seen going up: None, Left, Right or Both (the default).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "RailingHeight",
+        "How high its handrail is above the ramp, in units (2.6).",
+    ),
+    (ClassName::PlanRamp, "Material", "What it's made of."),
+    (
+        ClassName::PlanRamp,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (ClassName::PlanRamp, "Color", "Its colour."),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -8564,6 +8621,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanRailing => {
             "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanRamp => {
+            "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
