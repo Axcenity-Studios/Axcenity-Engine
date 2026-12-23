@@ -179,6 +179,22 @@ impl EditorApp {
                 self.set_mechanism_pivot(id, place);
                 return;
             }
+            &Edit::MechanismOpenness(mechanism, openness) => {
+                self.drag_mechanism(mechanism, openness);
+                return;
+            }
+            &Edit::MechanismLocked(mechanism, locked) => {
+                self.lock_mechanism(mechanism, locked);
+                return;
+            }
+            &Edit::MechanismsAll(open) => {
+                self.place_mechanisms_inside(id, open);
+                return;
+            }
+            &Edit::Select(other) => {
+                self.select_from_viewport(Some(other));
+                return;
+            }
             Edit::RevertOverride(property) => {
                 let property = property.clone();
                 self.prefab_action(PrefabAction::RevertProperty { id, property });
@@ -1359,6 +1375,87 @@ impl EditorApp {
         }
     }
 
+    /// Places the Mechanism `id` `openness` open, from the assembly
+    /// inspector's slider. Every frame of one drag merges into one undo
+    /// step: it changes the same fields of the same Instances (the
+    /// Mechanism's Openness and IsOpen, and its parts' CFrames).
+    pub(super) fn drag_mechanism(&mut self, id: InstanceId, openness: f64) {
+        let mut ids = vec![id];
+        ids.extend(axcenity_gameplay::mechanism::moved(&self.world, id));
+        let before: Vec<_> = ids
+            .iter()
+            .map(|&id| crate::history::snapshot(&self.world, id))
+            .collect();
+        if axcenity_gameplay::mechanism::place(&mut self.world, id, openness).is_none() {
+            self.output
+                .warning("Put the Mechanism inside the part or Model that moves, then try again.");
+            return;
+        }
+        let changed = ids
+            .iter()
+            .zip(before)
+            .map(|(&id, before)| crate::history::Changed {
+                id,
+                before,
+                after: crate::history::snapshot(&self.world, id),
+            })
+            .collect();
+        let what = mechanism_label(&self.world, id);
+        self.history.record_many(
+            &mut self.world,
+            Field::Property("Openness"),
+            format!("Move {what}"),
+            changed,
+        );
+    }
+
+    /// Locks or unlocks the Mechanism `id`, as one undo step.
+    pub(super) fn lock_mechanism(&mut self, id: InstanceId, locked: bool) {
+        let before = crate::history::snapshot(&self.world, id);
+        if self
+            .world
+            .set_property(id, "IsLocked", Value::Bool(locked))
+            .is_err()
+        {
+            return;
+        }
+        let after = crate::history::snapshot(&self.world, id);
+        let what = mechanism_label(&self.world, id);
+        let done = if locked { "Lock" } else { "Unlock" };
+        self.history.record(
+            &mut self.world,
+            id,
+            Field::Property("IsLocked"),
+            format!("{done} {what}"),
+            before,
+            after,
+        );
+    }
+
+    /// Opens (or closes) every Mechanism inside `root`, outer ones first,
+    /// as one undo step.
+    pub(super) fn place_mechanisms_inside(&mut self, root: InstanceId, open: bool) {
+        let inside = axcenity_gameplay::mechanism::inside(&self.world, root);
+        let before = self.world.clone();
+        let openness = if open { 1.0 } else { 0.0 };
+        let moved = inside
+            .iter()
+            .filter(|&&id| {
+                axcenity_gameplay::mechanism::place(&mut self.world, id, openness).is_some()
+            })
+            .count();
+        if moved == 0 {
+            return;
+        }
+        let what = self.world.get(root).map_or("", |r| r.name()).to_owned();
+        let done = if open { "Open" } else { "Close" };
+        self.history.record_world(
+            &mut self.world,
+            format!("{done} everything in {what}"),
+            before,
+        );
+    }
+
     /// Gives the Mechanism `id` a Pivot at `place` on its part, as one undo
     /// step.
     pub(super) fn set_mechanism_pivot(&mut self, id: InstanceId, place: &str) {
@@ -1807,6 +1904,10 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::BuildRagdoll
         | Edit::MechanismOpen(_)
         | Edit::MechanismPivot(_)
+        | Edit::MechanismOpenness(..)
+        | Edit::MechanismLocked(..)
+        | Edit::MechanismsAll(_)
+        | Edit::Select(_)
         | Edit::RevertOverride(_)
         | Edit::ApplyOverride(_)
         | Edit::GenerateFracture
@@ -1830,9 +1931,5 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
 
 /// What a Mechanism's undo step names: the part or Model it moves.
 fn mechanism_label(world: &World, id: InstanceId) -> String {
-    let parent = world.get(id).and_then(|m| m.parent());
-    parent
-        .and_then(|p| world.get(p))
-        .map_or("Mechanism", |p| p.name())
-        .to_owned()
+    axcenity_gameplay::mechanism::label(world, id)
 }

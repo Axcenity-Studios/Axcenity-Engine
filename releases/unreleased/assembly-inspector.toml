@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Assembly inspector: try every moving part of a model from Properties"
+details = "Select a cabinet, a car or any model with Mechanisms inside, and Properties lists its moving parts. Drag a slider to see a door or drawer part way open right in the editor, tick Locked, or Open all and Close all at once. Each drag is one undo step, and what you leave is how it starts in Play, so you can set up and show a product's configurations without writing a script."
+features = ["gameplay.mechanisms"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

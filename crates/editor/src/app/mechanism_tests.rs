@@ -1,6 +1,7 @@
-//! Mechanisms M4 in the editor: a Mechanism shown open or closed and its
-//! pivot set from Properties, each one undo step, and a Gear inserted
-//! between the two joints selected.
+//! Mechanisms M4 and M5 in the editor: a Mechanism shown open or closed and
+//! its pivot set from Properties, each one undo step; a Gear inserted
+//! between the two joints selected; and the assembly inspector on what
+//! holds Mechanisms.
 
 use axcenity_core::Vector3;
 
@@ -102,4 +103,141 @@ fn a_gear_inserted_with_two_joints_selected_joins_them() {
         app.world.get(lone).unwrap().property("Joint0"),
         Some(&Value::Instance(None))
     );
+}
+
+/// A cabinet Model with two doors, each a part holding a Mechanism
+/// hinged on its own left edge.
+fn cabinet(app: &mut EditorApp) -> (InstanceId, [InstanceId; 2], [InstanceId; 2]) {
+    let workspace = app.world.workspace();
+    let model = app.world.create(ClassName::Model).unwrap();
+    app.world.set_name(model, "Cabinet").unwrap();
+    app.world.set_parent(model, Some(workspace)).unwrap();
+    let mut doors = [model; 2];
+    let mut mechanisms = [model; 2];
+    for (i, (name, x)) in [("Left Door", 1.0), ("Right Door", 3.0)]
+        .into_iter()
+        .enumerate()
+    {
+        let door = app.world.create(ClassName::Part).unwrap();
+        app.world.set_name(door, name).unwrap();
+        for (property, value) in [
+            ("Position", Value::Vector3(Vector3::new(x, 2.0, 0.0))),
+            ("Size", Value::Vector3(Vector3::new(2.0, 4.0, 0.2))),
+            ("Anchored", Value::Bool(true)),
+        ] {
+            app.world.set_property(door, property, value).unwrap();
+        }
+        app.world.set_parent(door, Some(model)).unwrap();
+        let m = app.world.create(ClassName::Mechanism).unwrap();
+        app.world.set_parent(m, Some(door)).unwrap();
+        doors[i] = door;
+        mechanisms[i] = m;
+    }
+    (model, doors, mechanisms)
+}
+
+#[test]
+fn the_assembly_inspector_drags_a_door_part_way_as_one_undo_step() {
+    let mut app = EditorApp::new(None);
+    let (model, [left, right], [m_left, m_right]) = cabinet(&mut app);
+    assert_eq!(
+        axcenity_gameplay::mechanism::inside(&app.world, model),
+        [m_left, m_right]
+    );
+    let shut = position(&app.world, left);
+
+    // One drag, three frames, is one step.
+    app.history.seal();
+    for openness in [0.2, 0.4, 0.5] {
+        app.apply(model, Edit::MechanismOpenness(m_left, openness));
+    }
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Left Door"));
+    assert_eq!(
+        app.world.get(m_left).unwrap().property("Openness"),
+        Some(&Value::Number(0.5))
+    );
+    assert!(!near(position(&app.world, left), shut));
+    assert!(near(
+        position(&app.world, right),
+        Vector3::new(3.0, 2.0, 0.0)
+    ));
+    app.undo();
+    assert!(near(position(&app.world, left), shut));
+    assert_eq!(
+        app.world.get(m_left).unwrap().property("Openness"),
+        Some(&Value::Number(0.0))
+    );
+    assert_eq!(app.history.undo_label(), None);
+
+    // Open all, then Close all.
+    app.apply(model, Edit::MechanismsAll(true));
+    assert_eq!(app.history.undo_label(), Some("Open everything in Cabinet"));
+    for m in [m_left, m_right] {
+        assert_eq!(
+            app.world.get(m).unwrap().property("IsOpen"),
+            Some(&Value::Bool(true))
+        );
+    }
+    // Swung 90° around its left edge (x 0), toward -Z.
+    assert!(near(
+        position(&app.world, left),
+        Vector3::new(0.0, 2.0, -1.0)
+    ));
+    app.apply(model, Edit::MechanismsAll(false));
+    assert!(near(position(&app.world, left), shut));
+    app.undo();
+    assert!(near(
+        position(&app.world, left),
+        Vector3::new(0.0, 2.0, -1.0)
+    ));
+
+    // Locking is a step of its own, and a name selects its Mechanism.
+    app.apply(model, Edit::MechanismLocked(m_right, true));
+    assert_eq!(app.history.undo_label(), Some("Lock Right Door"));
+    assert_eq!(
+        app.world.get(m_right).unwrap().property("IsLocked"),
+        Some(&Value::Bool(true))
+    );
+    app.apply(model, Edit::Select(m_right));
+    assert_eq!(app.selected, Some(m_right));
+    assert_eq!(app.selection, [m_right]);
+}
+
+#[test]
+fn the_assembly_inspector_draws_for_a_model_with_mechanisms_and_edits_nothing_alone() {
+    let mut app = EditorApp::new(None);
+    let (model, _, _) = cabinet(&mut app);
+    let world = app.world.clone();
+    let mut edits = Vec::new();
+    let mut draw = |ui: &mut egui::Ui| {
+        egui::Panel::right("properties")
+            .default_size(320.0)
+            .show(ui, |ui| {
+                edits.extend(crate::properties::show(
+                    ui,
+                    &world,
+                    &Default::default(),
+                    Some(model),
+                    false,
+                    &[],
+                    |_| {},
+                ));
+            });
+    };
+    match std::env::var_os("AXCENITY_SNAPSHOTS") {
+        Some(folder) => crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("assembly-inspector.png"),
+            egui::vec2(340.0, 600.0),
+            vec![Vec::new(); 3],
+            &mut draw,
+        ),
+        None => {
+            let ctx = crate::theme::test_context();
+            for _ in 0..3 {
+                let _ = crate::theme::run(&ctx, Default::default(), |ui| draw(ui));
+            }
+        }
+    }
+    assert!(edits.is_empty(), "drawing alone edits nothing: {edits:?}");
 }

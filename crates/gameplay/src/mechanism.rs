@@ -903,6 +903,38 @@ pub fn place(world: &mut World, id: InstanceId, openness: f64) -> Option<()> {
         .ok()
 }
 
+/// The Mechanisms inside `root` (not `root` itself), outer ones before
+/// those inside them: an assembly's moving pieces, for the editor's
+/// assembly inspector.
+pub fn inside(world: &World, root: InstanceId) -> Vec<InstanceId> {
+    world.all_below(root, |class| class == ClassName::Mechanism)
+}
+
+/// The parts the Mechanism `id` moves: its part and what's welded to it,
+/// or every part in its Model. Empty if it isn't in anything.
+pub fn moved(world: &World, id: InstanceId) -> Vec<InstanceId> {
+    world
+        .get(id)
+        .and_then(|m| m.parent())
+        .map_or_else(Vec::new, |parent| moved_parts(world, parent))
+}
+
+/// What the editor calls a Mechanism: its own name, or what it's in
+/// while it keeps the name Mechanism ("Door").
+pub fn label(world: &World, id: InstanceId) -> String {
+    let Some(mechanism) = world.get(id) else {
+        return "Mechanism".to_owned();
+    };
+    if mechanism.name() != "Mechanism" {
+        return mechanism.name().to_owned();
+    }
+    mechanism
+        .parent()
+        .and_then(|p| world.get(p))
+        .map_or("Mechanism", |p| p.name())
+        .to_owned()
+}
+
 /// Where a Mechanism's Pivot goes, from the editor's buttons: an edge of
 /// the part it hinges on, or the way it slides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
