@@ -113,6 +113,10 @@ pub enum Pane {
     /// foliage T5b). Starts closed; Edit in Tree Studio and Insert > Nature
     /// open it.
     TreeStudio,
+    /// Shaping one rock's or piece of wood's recipe with a live preview
+    /// (`debris_studio.rs`). Starts closed; Insert > Nature > Rocks and
+    /// wood > Debris Studio opens it.
+    DebrisStudio,
     /// One object or model alone, to look at from every side (cohesion
     /// pass CW5, `object_viewer` in `editor-tools`). Starts closed; View on
     /// an Explorer row or an Assets model or prefab opens it.
@@ -193,6 +197,7 @@ impl Pane {
             panes: &[
                 Pane::ModelStudio,
                 Pane::TreeStudio,
+                Pane::DebrisStudio,
                 Pane::Material,
                 Pane::ObjectViewer,
                 Pane::Toolbox,
@@ -234,7 +239,7 @@ impl Pane {
     ];
 
     /// The panels that can be closed and opened again, in menu order.
-    pub const CLOSABLE: [Pane; 34] = [
+    pub const CLOSABLE: [Pane; 35] = [
         Pane::Explorer,
         Pane::Properties,
         Pane::Console,
@@ -261,6 +266,7 @@ impl Pane {
         Pane::Plugins,
         Pane::ModelStudio,
         Pane::TreeStudio,
+        Pane::DebrisStudio,
         Pane::ObjectViewer,
         Pane::Effect,
         Pane::CharacterStudio,
@@ -301,6 +307,7 @@ impl Pane {
             Pane::Plugins => tr("Plugins"),
             Pane::ModelStudio => tr("Model Studio"),
             Pane::TreeStudio => tr("Tree Studio"),
+            Pane::DebrisStudio => tr("Debris Studio"),
             Pane::ObjectViewer => tr("Object Viewer"),
             Pane::Effect => tr("Effect"),
             // The face tab; Character Studio is the body workspace.
@@ -345,6 +352,7 @@ impl Pane {
             Pane::Plugins => icons::PUZZLE_PIECE,
             Pane::ModelStudio => icons::POLYGON,
             Pane::TreeStudio => icons::TREE,
+            Pane::DebrisStudio => icons::MOUNTAINS,
             Pane::ObjectViewer => icons::CUBE,
             Pane::Effect => icons::SPARKLE,
             Pane::CharacterStudio => icons::USER_FOCUS,
@@ -373,6 +381,7 @@ impl Pane {
                 | Pane::Sequencer
                 | Pane::ModelStudio
                 | Pane::TreeStudio
+                | Pane::DebrisStudio
         )
     }
 
@@ -560,6 +569,7 @@ impl Layout {
             | Pane::Sequencer
             | Pane::ModelStudio
             | Pane::TreeStudio
+            | Pane::DebrisStudio
             | Pane::ObjectViewer
             | Pane::Effect
             | Pane::CharacterStudio
@@ -1071,6 +1081,7 @@ mod tests {
                     | Pane::Plugins
                     | Pane::ModelStudio
                     | Pane::TreeStudio
+                    | Pane::DebrisStudio
                     | Pane::ObjectViewer
                     | Pane::Effect
                     | Pane::CharacterStudio

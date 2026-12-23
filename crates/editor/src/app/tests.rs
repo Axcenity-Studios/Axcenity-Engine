@@ -727,6 +727,7 @@ fn every_panel_fits_a_narrow_column_and_a_short_strip() {
                         Pane::Plugins => app.plugins_pane(ui),
                         Pane::ModelStudio => app.model_studio_pane(ui, None),
                         Pane::TreeStudio => app.tree_studio_pane(ui, None),
+                        Pane::DebrisStudio => app.debris_studio_pane(ui, None),
                         Pane::ObjectViewer => app.object_viewer.ui(ui, None, &app.assets),
                         Pane::Effect => app.effect_pane(ui, None),
                         Pane::CharacterStudio => app.character_studio_pane(ui, None),

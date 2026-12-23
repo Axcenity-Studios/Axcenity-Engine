@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Debris Studio: shape a rock or piece of wood with a live preview"
+details = "Insert > Nature > Rocks and wood > Debris Studio... opens the selected rock or stick, or a card for each kind. A few grouped settings, each with an icon, a line on what it does and words for its two ends (Worn smooth to Freshly broken, Thin to Thick), change its size, proportions, surface, cracks, layers, moss or snow and detail. Each change is made when the slider is let go and written into the project at once, and every copy in the scene changes with it. Picking another environment opens the same piece made for it."
+features = ["editor.building-tools"]
+prs = []
