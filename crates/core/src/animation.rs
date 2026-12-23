@@ -80,6 +80,26 @@ pub struct AnimatorState {
     pub matched: Option<Trajectory>,
 }
 
+/// One Ragdoll's live state: the hits scripts gave it with `Hit` that the
+/// host hasn't taken yet.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RagdollState {
+    /// Oldest first; the host takes them all at its next update.
+    pub hits: Vec<RagdollHit>,
+}
+
+/// A blow to one of a Ragdoll's bodies (`ragdoll:Hit`): while the ragdoll is
+/// off, the character flinches from it; while it's on, it's an impulse.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RagdollHit {
+    /// The body hit.
+    pub body: crate::InstanceId,
+    /// Mass times velocity, in the world.
+    pub impulse: crate::Vector3,
+    /// Where it landed, in the world; `None` for the body's middle.
+    pub point: Option<crate::Vector3>,
+}
+
 /// Where a character means to go: across the ground, and which way to face.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TrajectoryIntent {

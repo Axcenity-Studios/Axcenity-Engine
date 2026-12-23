@@ -255,3 +255,58 @@ fn linear_momentum_is_mass_times_velocity() {
     let (_, lines) = run(&mut world, "print(world.Box.AssemblyLinearMomentum)");
     assert_eq!(lines, ["24, 0, 0"]);
 }
+
+/// A Ragdoll (named `Ragdoll`, off) in the workspace with one body, `Head`.
+fn ragdoll_with_a_head() -> (World, InstanceId, InstanceId, Physics) {
+    let (mut world, head, physics) = floating("Head", Vector3::new(1.0, 1.0, 1.0));
+    let ragdoll = world.create(ClassName::Ragdoll).unwrap();
+    world.set_name(ragdoll, "Ragdoll").unwrap();
+    world.set_parent(ragdoll, Some(world.workspace())).unwrap();
+    world.set_parent(head, Some(ragdoll)).unwrap();
+    (world, ragdoll, head, physics)
+}
+
+#[test]
+fn a_hit_on_a_ragdoll_thats_off_is_kept_for_the_animators_and_pushes_nothing() {
+    let (mut world, ragdoll, head, _physics) = ragdoll_with_a_head();
+    let (_runtime, lines) = run(
+        &mut world,
+        "world.Ragdoll:Hit(\"Head\", Vector3.new(2, 0, 0), Vector3.new(0, 500.5, 0))",
+    );
+    assert!(lines.is_empty(), "{lines:?}");
+    let hits = &world.ragdoll_mut(ragdoll).unwrap().hits;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].body, head);
+    assert_eq!(hits[0].impulse, Vector3::new(2.0, 0.0, 0.0));
+    assert_eq!(hits[0].point, Some(Vector3::new(0.0, 500.5, 0.0)));
+    assert_eq!(
+        vector(&world, head, "AssemblyLinearVelocity").x,
+        0.0,
+        "falling, not pushed"
+    );
+}
+
+#[test]
+fn a_hit_on_a_ragdoll_thats_on_pushes_its_body() {
+    let (mut world, ragdoll, head, _physics) = ragdoll_with_a_head();
+    world
+        .set_property(ragdoll, "Enabled", Value::Bool(true))
+        .unwrap();
+    let (_runtime, lines) = run(
+        &mut world,
+        "world.Ragdoll:Hit(\"Head\", Vector3.new(3, 0, 0))",
+    );
+    assert!(lines.is_empty(), "{lines:?}");
+    assert!(world.ragdoll_mut(ragdoll).unwrap().hits.is_empty());
+    assert!(vector(&world, head, "AssemblyLinearVelocity").x > 0.0);
+    let (_runtime, lines) = run(
+        &mut world,
+        "world.Ragdoll:Hit(\"Tail\", Vector3.new(3, 0, 0))",
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("no body for the bone `Tail`")),
+        "{lines:?}"
+    );
+}
