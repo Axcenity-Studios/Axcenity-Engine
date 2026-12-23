@@ -283,6 +283,8 @@ pub(crate) fn add_instance(
         // Water to its top, whatever its Shape (advanced physics AP1a).
         ClassName::WaterVolume => items.extend(crate::terrain_water::volume_item(instance)),
         class if class.is_joint() => items.extend(crate::constraints::draw_items(world, instance)),
+        // Its points from physics, or its curve at rest (AP6).
+        ClassName::Rope => items.extend(crate::ropes::draw_items(world, id, instance)),
         _ => {
             if let Some(mut item) = part_draw_item(world, instance, assets, glow) {
                 if let Some(extra) = fixture_glow(world, instance) {
