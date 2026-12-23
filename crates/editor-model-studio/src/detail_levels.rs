@@ -8,10 +8,12 @@ use axcenity_locale::{tr, tr_args};
 use std::sync::Arc;
 
 use axcenity_mesh_edit::detail_levels::{DetailLevels, Level, MAX_DETAIL_LEVELS};
+use axcenity_mesh_edit::sculpt::regions_at_level;
 use axcenity_mesh_edit::{EditMesh, vertex_paint::VertexPaint};
 use eframe::egui;
 
 use super::ModelStudio;
+use super::sculpt_layers::{drop_layers, merged_note};
 use crate::responsive;
 use crate::theme::{self, icons};
 
@@ -96,6 +98,7 @@ impl ModelStudio {
             .as_ref()
             .ok_or_else(|| tr("Pick an object with a mesh to sculpt.").to_owned())?;
         let mut levels = object.detail().map(|levels| (**levels).clone());
+        let from = levels.as_ref().map_or(0, DetailLevels::current);
         let paint = object.vertex_paint().map(|paint| (**paint).clone());
         let (started, level) = change(levels.as_mut(), mesh, paint.as_ref())?;
         let levels = started.or(levels).expect("there are levels now");
@@ -103,6 +106,14 @@ impl ModelStudio {
             "Detail Level {level}",
             &[("level", &(levels.current() + 1))],
         );
+        // Each face's region goes to the faces it splits into, or back to
+        // the face they came from.
+        let regions = object
+            .regions()
+            .and_then(|regions| regions_at_level(levels.base(), regions, from, levels.current()))
+            .unwrap_or_default();
+        object.regions = regions;
+        let merged = drop_layers(object);
         object.mesh = Some(level.mesh);
         object.vertex_paint = level.paint.map(Arc::new);
         object.detail = Some(Arc::new(levels));
@@ -110,6 +121,7 @@ impl ModelStudio {
         object.mask.clear();
         doc.selection.clear();
         doc.record(&label, before);
+        self.sculpt.status = merged.then(|| merged_note(&label));
         Ok(())
     }
 
@@ -172,8 +184,8 @@ impl ModelStudio {
                 self.delete_higher_levels();
             }
         });
-        if let Some(result) = result {
-            self.sculpt.status = result.err();
+        if let Some(Err(why)) = result {
+            self.sculpt.status = Some(why);
         }
     }
 }

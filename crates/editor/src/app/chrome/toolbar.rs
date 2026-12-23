@@ -100,6 +100,9 @@ impl EditorApp {
         if clicks.offset {
             self.toggle_offset_tool();
         }
+        if let Some(axis) = clicks.flip {
+            self.flip_selected(axis);
+        }
         if clicks.measure {
             self.toggle_measure_tool();
         }
@@ -1178,6 +1181,28 @@ impl EditorApp {
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
+                    let has_selection = !self.selection_roots().is_empty();
+                    let flip = ui
+                        .add_enabled(
+                            !playing && has_selection,
+                            RibbonButton::new(icons::FLIP_HORIZONTAL, tr("Flip")).dropdown(),
+                        )
+                        .tip(tr(
+                            "Mirror the selected parts left to right, upside down or front to \
+                             back, about the middle of the selection.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Select the parts or models to flip first.")
+                        });
+                    egui::Popup::menu(&flip).show(|ui| {
+                        for axis in super::super::flip::FlipAxis::ALL {
+                            if ui.button(tr(axis.label())).clicked() {
+                                clicks.flip = Some(axis);
+                            }
+                        }
+                    });
                 })
             }
             RibbonGroup::Measure => {

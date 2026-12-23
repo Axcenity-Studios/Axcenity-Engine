@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Illuminance view and light units** (`render` `DebugView::Illuminance`, `Illuminance`, lighting.wgsl `surface_irradiance`; `core` `photometry.rs` `LUX_PER_LIGHT_UNIT`, `LightUnits`, Lighting `LightUnits` and `SunIlluminance`, lamps' `Lumens`; editor `viewport/legend.rs` `illuminance_lines`; engineering toolkit M7). A debug view colours each surface by the light reaching it, in lux on the shared heat ramp, with a legend. The renderer's light stays unitless: one constant makes the default sun of 3 equal 100,000 lux. **Decision:** physical units are opt-in on Lighting (`LightUnits` Physical: lamps by lumens, the sun by lux), because true-to-life lamps are about a thousand times dimmer than the engine's and would darken every saved world; `Artistic` stays the default and the legend says when lamp lux aren't real. `docs/rendering/lights.md`, `docs/rendering/performance.md`.

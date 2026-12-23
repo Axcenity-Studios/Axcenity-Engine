@@ -341,7 +341,7 @@ pub(super) fn command_category(command: &Command) -> Category {
 
 /// The panels that are tools of their own (editors, studios, monitors),
 /// rather than the Explorer, Properties, Console and Assets.
-const TOOL_PANES: [Pane; 30] = [
+const TOOL_PANES: [Pane; 31] = [
     Pane::Animation,
     Pane::Assistant,
     Pane::UiDesigner,
@@ -646,6 +646,9 @@ fn command_description(command: &Command) -> String {
                 ),
             }
         }
+        Command::Flip(_) => tr_key(
+            "Mirror the selected parts left to right, upside down or front to back, about the middle of the selection.",
+        ),
         Command::Offset => tr_key(
             "Draw a face's outline moved in or out by the same distance all round: a frame round a window, a border on a floor. Drag on the face, or type a distance and press Enter.",
         ),
