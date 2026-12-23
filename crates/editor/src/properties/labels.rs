@@ -646,7 +646,10 @@ pub const LAYOUTS: &[Layout] = &[
                     ("ShakeAmount", tr_key("Shake amount")),
                 ],
             ),
-            (PLACEMENT, &[POSITION, ORIENTATION]),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Locked", tr_key("Locked"))],
+            ),
         ],
         advanced: &[
             ("SensorWidth", tr_key("Sensor width")),
