@@ -36,6 +36,7 @@ mod railings;
 mod ramps;
 mod roofs;
 mod stairs;
+mod sweeps;
 mod trims;
 pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
@@ -514,6 +515,11 @@ impl Plan {
                     open_risers: !matches!(item.property("OpenRisers"), Some(Value::Bool(false))),
                     landing_depth: number(item, "LandingDepth", 0.0).clamp(0.0, 100.0),
                     well_railing: !matches!(item.property("WellRailing"), Some(Value::Bool(false))),
+                    wall_handrail: !matches!(
+                        item.property("WallHandrail"),
+                        Some(Value::Bool(false))
+                    ),
+                    walls: Vec::new(),
                     smooth: !matches!(item.property("SmoothCollision"), Some(Value::Bool(false))),
                     step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
                     material: material(item, "Material", Material::Wood),
@@ -525,6 +531,12 @@ impl Plan {
             }
         }
         stairs::join_flights(&mut stairs, wall_height + settings.floor_thickness);
+        for stair in &mut stairs {
+            stair.walls = walls
+                .iter()
+                .map(|w| (w.start, w.end, w.thickness))
+                .collect();
+        }
         let mut plan = Plan {
             settings,
             walls,

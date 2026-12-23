@@ -183,6 +183,7 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Railing", tr_key("Railing")),
                     ("WellRailing", tr_key("Railing round the stairwell")),
+                    ("WallHandrail", tr_key("Handrail on the wall")),
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),

@@ -16,6 +16,8 @@
 //! sides are a right triangle, and any triangle is two right triangles
 //! split at the foot of its tallest height.
 
+use std::sync::Arc;
+
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, World};
 use glam::{Mat3, Quat, Vec2, Vec3};
 
@@ -234,6 +236,21 @@ pub enum Look {
     },
     /// A module model, stretched to the block.
     Model(String),
+    /// A solid swept along a path (a handrail, a moulding): its triangles
+    /// round the block's centre, drawn with `material` and `color` (or the
+    /// material file `variant`). The block's size is the solid's.
+    Swept(Arc<Swept>),
+}
+
+/// A [`Look::Swept`] solid.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Swept {
+    pub body: axcenity_mesh_edit::profile::Body,
+    /// The path it was swept along, round the block's centre.
+    pub path: Vec<Vec3>,
+    pub material: Material,
+    pub color: Color3,
+    pub variant: Option<String>,
 }
 
 impl Look {

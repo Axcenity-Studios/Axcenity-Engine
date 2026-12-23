@@ -8536,6 +8536,8 @@ declare extern type PlanStair extends Instance with
 	LandingDepth: number
 	--- If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
 	WellRailing: boolean
+	--- If true (the default), each side of a flight with no railing but a wall beside it gets a handrail on the wall, on brackets, reaching on past the steps where they meet a floor, its ends returning into the wall.
+	WallHandrail: boolean
 	--- If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
 	SmoothCollision: boolean
 	--- What its steps are made of.
