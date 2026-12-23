@@ -410,6 +410,47 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanPorch,
+        sections: &[
+            (
+                tr_key("Porch"),
+                &[
+                    ("Depth", tr_key("Depth")),
+                    ("Steps", tr_key("Steps down to the ground")),
+                ],
+            ),
+            (
+                tr_key("Deck"),
+                &[
+                    ("Deck", tr_key("Deck")),
+                    ("Skirt", tr_key("Skirt (off: piers)")),
+                    ("DeckMaterial", tr_key("Material")),
+                    ("DeckColor", tr_key("Color")),
+                ],
+            ),
+            (
+                tr_key("Posts"),
+                &[
+                    ("PostShape", tr_key("Shape")),
+                    ("PostWidth", tr_key("Width")),
+                    ("PostSpacing", tr_key("Most apart")),
+                    ("PostMaterial", tr_key("Material")),
+                    ("PostColor", tr_key("Color")),
+                ],
+            ),
+            (
+                tr_key("Roof"),
+                &[("Roof", tr_key("Roof")), ("RoofPitch", tr_key("Pitch"))],
+            ),
+        ],
+        advanced: &[
+            ("Start", tr_key("Start point")),
+            ("End", tr_key("End point")),
+            ("DeckMaterialVariant", tr_key("Deck material file")),
+            ("PostMaterialVariant", tr_key("Post material file")),
+        ],
+    },
+    Layout {
         class: ClassName::PlanRoof,
         sections: &[
             (

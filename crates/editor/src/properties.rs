@@ -296,6 +296,7 @@ pub fn show(
                     | ClassName::PlanColumn
                     | ClassName::PlanBeam
                     | ClassName::PlanSkylight
+                    | ClassName::PlanPorch
                     | ClassName::Sketch
                     | ClassName::SketchProfile
                     | ClassName::SketchPoint

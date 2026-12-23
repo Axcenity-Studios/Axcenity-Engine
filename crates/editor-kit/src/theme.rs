@@ -2484,6 +2484,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::PlanColumn => icons::CYLINDER,
         ClassName::PlanBeam => icons::ROWS,
         ClassName::PlanSkylight => icons::SUN,
+        ClassName::PlanPorch => icons::HOUSE_SIMPLE,
         ClassName::Sketch => icons::PENCIL_RULER,
         ClassName::SketchProfile => icons::SHAPES,
         ClassName::SketchPoint => icons::BEZIER_CURVE,
@@ -2640,6 +2641,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::PlanColumn
         | ClassName::PlanBeam
         | ClassName::PlanSkylight
+        | ClassName::PlanPorch
         | ClassName::Sketch
         | ClassName::SketchProfile
         | ClassName::SketchPoint
