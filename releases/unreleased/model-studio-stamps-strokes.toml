@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio brushes take stamps, and strokes can spray, stamp, draw lines and steady themselves"
+details = "Sculpt and Paint brushes in the Model Studio can take a stamp: a grey shape each dab takes, from ten built-ins (dots, pores, noise, cracks, stones, scales, weave, lines, rings and a square) or any image in your project. Stamps can stay upright, follow the stroke or turn at random. In Sculpt mode a zero level lets dark parts of a stamp press in while light parts raise. Strokes can now be Freehand, Spray (dabs scattered and varied), Drag a stamp (press, drag to size and turn it, let go) or Line, and Steady keeps the brush on a string behind the mouse for smooth lines."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1162]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

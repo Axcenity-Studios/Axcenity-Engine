@@ -340,8 +340,9 @@ pub(super) fn command_category(command: &Command) -> Category {
 
 /// The panels that are tools of their own (editors, studios, monitors),
 /// rather than the Explorer, Properties, Console and Assets.
-const TOOL_PANES: [Pane; 29] = [
+const TOOL_PANES: [Pane; 30] = [
     Pane::Animation,
+    Pane::Assistant,
     Pane::UiDesigner,
     Pane::Terrain,
     Pane::Scatter,
@@ -672,6 +673,11 @@ fn command_description(command: &Command) -> String {
             tr_key("Make and edit models: meshes, UVs, painting, sculpting and rigs.")
         }
         Command::InsertTree(species) => return species.description().to_owned(),
+        Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
+        Command::DebrisPalette(environment) => return tr(environment.description()).to_owned(),
+        Command::SwitchDebris(_) => tr_key(
+            "Turn every rock and stick in the scene, on the terrain and in your scatter palettes into the same piece made for this environment. Undo puts them back.",
+        ),
         Command::TreeStudio => tr_key(
             "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview.",
         ),

@@ -168,3 +168,55 @@ fn packing_round_trips_runs_and_literals() {
         assert_eq!(base64_decode(&base64_encode(&data)).unwrap(), data);
     }
 }
+
+#[test]
+fn a_models_paint_is_sliced_so_surfaces_behind_each_other_keep_their_own() {
+    // A statue's nose at Z 0 and, three units behind, the wall of a niche
+    // facing the same way: one grid a side would paint both.
+    let mut mask = PaintMask::default();
+    let mut nose = dab([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1);
+    nose.radius = 0.3;
+    for _ in 0..4 {
+        assert!(mask.dab(&nose, None));
+    }
+    assert!(mask.is_sliced(), "a model's first paint slices it");
+    assert!(mask.shares_at([0.0, 0.0, 0.0], [0.0, 0.0, 1.0])[1] > 0.9);
+    assert_eq!(mask.shares_at([0.0, 0.0, -3.0], [0.0, 0.0, 1.0])[1], 0.0);
+    // Close behind, within the dab's reach, it's painted too.
+    assert!(mask.shares_at([0.0, 0.0, -0.2], [0.0, 0.0, 1.0])[1] > 0.9);
+    // The slices are kept in the text.
+    let text = mask.encode();
+    assert!(text.starts_with("SP2:"), "{text}");
+    let again = PaintMask::decode(&text, DEFAULT_DETAIL).unwrap();
+    assert_eq!(again, mask);
+    // At another detail too.
+    let coarse = PaintMask::decode(&text, 8.0).unwrap();
+    assert!(coarse.is_sliced());
+    assert_eq!(coarse.shares_at([0.0, 0.0, -3.0], [0.0, 0.0, 1.0])[1], 0.0);
+    // Filling covers every slice through the box.
+    let mut filled = PaintMask::default();
+    filled.dab(&nose, None);
+    let model = Bounds {
+        min: [-1.0, -1.0, -4.0],
+        max: [1.0, 1.0, 1.0],
+    };
+    assert!(filled.fill_all(&model, 2, 1.0, false));
+    for z in [0.5, -1.2, -3.7] {
+        assert_eq!(
+            filled.shares_at([0.5, 0.5, z], [0.0, 0.0, 1.0])[2],
+            1.0,
+            "{z}"
+        );
+    }
+}
+
+#[test]
+fn a_part_painted_with_its_box_keeps_one_grid_a_side() {
+    let mut mask = PaintMask::default();
+    mask.dab(&dab([0.0, 0.0, 0.2], [0.0, 0.0, 1.0], 1), Some(&wall()));
+    assert!(!mask.is_sliced());
+    assert!(mask.encode().starts_with("SP1:"));
+    // A model painted before slices keeps its one grid.
+    mask.dab(&dab([1.0, 0.0, 0.2], [0.0, 0.0, 1.0], 1), None);
+    assert!(!mask.is_sliced());
+}

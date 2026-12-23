@@ -221,6 +221,9 @@ impl ScriptRuntime {
             for (id, event, args) in self.followers.step(world, seconds) {
                 self.fire_instance_event(world, id, event, &args);
             }
+            // Camera rigs follow and look at what moved, before Sequences
+            // read the Cameras they cut to.
+            axcenity_core::camera_rig::step(world, Some(seconds));
         }
         // A preset transition (`Lighting:TransitionToPreset`) moves on
         // before the Sequences, so what a playing sequence keys wins.

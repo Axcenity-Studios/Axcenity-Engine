@@ -161,6 +161,10 @@ pub struct GameCamera {
     /// The shake this frame: units added to the position, and degrees to
     /// the orientation.
     pub shake: CameraState,
+    /// The Camera Instance the view looks through (a Sequence's cut, or
+    /// the viewpoint): the host draws with its lens
+    /// (`scene::look_through_camera`).
+    pub through: Option<InstanceId>,
 }
 
 impl Default for GameCamera {
@@ -169,6 +173,7 @@ impl Default for GameCamera {
             scripted: None,
             field_of_view: DEFAULT_FIELD_OF_VIEW,
             shake: CameraState::default(),
+            through: None,
         }
     }
 }
@@ -248,6 +253,8 @@ pub struct Camera {
     pub viewpoint: Option<InstanceId>,
     /// A Sequence's camera cut is in charge: it wins over the viewpoint.
     pub(crate) cut: bool,
+    /// The Camera Instance that cut looks through, if it names one.
+    pub(crate) cut_camera: Option<InstanceId>,
 }
 
 impl Default for Camera {
@@ -265,6 +272,7 @@ impl Default for Camera {
             shakes: Vec::new(),
             viewpoint: None,
             cut: false,
+            cut_camera: None,
         }
     }
 }
@@ -337,6 +345,11 @@ impl Camera {
         GameCamera {
             scripted: (self.camera_type != CameraType::Custom).then_some(self.state),
             field_of_view: self.field_of_view,
+            through: if self.cut {
+                self.cut_camera
+            } else {
+                self.viewpoint
+            },
             shake: CameraState {
                 position: shake,
                 orientation: turn,
@@ -387,9 +400,9 @@ impl Camera {
                 orientation,
             };
         }
-        if let Some(Value::Number(degrees)) = viewpoint.property("FieldOfView") {
-            self.field_of_view = (*degrees as f32).clamp(MIN_FIELD_OF_VIEW, MAX_FIELD_OF_VIEW);
-        }
+        // A physical lens's comes from its focal length and sensor.
+        self.field_of_view = axcenity_core::optics::field_of_view_of(viewpoint)
+            .clamp(MIN_FIELD_OF_VIEW, MAX_FIELD_OF_VIEW);
     }
 
     fn view(&self) -> CameraView {

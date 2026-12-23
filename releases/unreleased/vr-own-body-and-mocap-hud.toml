@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "player"
+title = "VR: a character made of plain parts no longer shows its own body during a dash, and the mocap headset menu no longer crashes the editor"
+details = "Playing in a VR headset, a character built from plain Parts (not a model) showed its own body as a block in front of you while a Dash teleport glided you to it. Now you never see your own body, whatever it is made of. Separately, ticking Show status in the headset in the editor's Mocap view could crash the editor the moment a palm menu button began filling; it no longer does."
+features = ["player.standalone", "editor.play-mode"]
+fixes = []
+introduces_issues = []
+prs = [1169]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

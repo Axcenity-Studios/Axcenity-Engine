@@ -2,7 +2,7 @@
 
 Stage R2 of the refinement (plan 11.5, brief §3.4, §4.3, §5.3; milestone CO21): picking on the posed, skinned, live-morphed character, hover highlight, click to select and frame a feature, handles that write the sliders' own intents, Symmetry, camera and editing kept apart, and a switch to turn it off. This branch does RA1's interface part and the lead's two parts delegated to it: the shared ray test in `scene` and the handle data written by `manifests.py`.
 
-Red run: [r2-handles-red-run.txt](r2-handles-red-run.txt). Pictures: [r2-handles/](r2-handles/).
+Red run: [r2-handles-red-run.txt](r2-handles-red-run.txt). Pictures: `r2-handles/`.
 
 ## What was built
 
@@ -164,7 +164,7 @@ None added.
 
 ## Review fixes 1
 
-The review (fix-needed) found three blocking problems. All three are fixed, test first where the problem is behaviour, and five of its non-blocking notes are fixed too. Red runs are appended to [r2-handles-red-run.txt](r2-handles-red-run.txt). Pictures: [r2-handles/handles-close-ups.jpg](r2-handles/handles-close-ups.jpg) sets the old crops beside the new.
+The review (fix-needed) found three blocking problems. All three are fixed, test first where the problem is behaviour, and five of its non-blocking notes are fixed too. Red runs are appended to [r2-handles-red-run.txt](r2-handles-red-run.txt). Pictures: `r2-handles/handles-close-ups.jpg` sets the old crops beside the new.
 
 ### 1. The "within 2 mm" test couldn't fail
 
@@ -322,7 +322,7 @@ The second review (fix-needed) found two blocking problems in the overlay, both 
 **Pictures:**
 
 - The snapshots now cover all seven features, each selected and hovered in its working view, plus the views where one side is behind the other: the eyes at 45 and 70 degrees, the jaw and the lips at 45, and the shoulders at three-quarter. That is 12 new PNGs, `character-studio-handles-feature-*.png`, beside the four earlier ones, which were retaken.
-- [r2-handles/review-2-before-after.jpg](r2-handles/review-2-before-after.jpg) sets the reviewer's cases before and after. I looked at every snapshot at full size and as enlarged crops.
+- `r2-handles/review-2-before-after.jpg` sets the reviewer's cases before and after. I looked at every snapshot at full size and as enlarged crops.
 
 ### 1. Handles and tint were drawn for hidden skin
 

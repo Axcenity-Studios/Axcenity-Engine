@@ -74,8 +74,9 @@ impl PreloadJobs {
 /// The files `id` and its descendants use, each as a project path. A
 /// sky image goes through as `sky`, since by its name it could be a texture.
 fn files_of(world: &World, id: InstanceId, files: &mut Vec<(String, bool)>) {
-    const PROPERTIES: [&str; 7] = [
+    const PROPERTIES: [&str; 8] = [
         "MeshId",
+        "LinkMesh",
         "MaterialVariant",
         "Texture",
         "TextureId",
