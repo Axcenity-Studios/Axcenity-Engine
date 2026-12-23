@@ -4426,6 +4426,31 @@ fn shade_surface(
         environment, solid);
 }
 
+// The light reaching a surface facing `n` at `world_position`, before its
+// own colour takes any: its illuminance, in the renderer's light units
+// (the Illuminance debug view, debug_views.wgsl, turns it into lux). The
+// sun's and each lamp's light times their shadow and n·l, as
+// `shade_surface` lights a surface, then the sky's, the light probes' and
+// the flat ambient light (`surroundings`, which gives them divided by pi,
+// as a white surface gives them back) and screen-space GI's bounce where
+// it's on. `pixel` is at the scene's size. Lightning is left out.
+fn surface_irradiance(world_position: vec3<f32>, geometric: vec3<f32>, n: vec3<f32>,
+    pixel: vec2<f32>, solid: bool) -> vec3<f32> {
+    let sun = sun_arrival_parts(world_position, geometric, pixel, solid).arrival;
+    var direct = sun.radiance * sun.visible * max(dot(n, sun.l), 0.0);
+    let lamps = tile_lamps(pixel);
+    var slot = 0u;
+    for (var i = 0u; i < lamps.count; i++) {
+        let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
+        slot += lamp_slots(lamps, i);
+        direct += lamp.radiance * lamp.visible * max(dot(n, lamp.l), 0.0);
+    }
+    let around = surroundings(world_position, n, n, 1.0, frame.sky_top.w);
+    let gathered = solid && frame.screen_gi.x > 0.0;
+    let near_light = select(vec3<f32>(0.0), screen_bounce(pixel), gathered);
+    return direct + PI * (around.light + near_light);
+}
+
 // `ambient`, the sky's and the probes' light a surface gives back, with
 // its clear coat's reflection of them on top, when it has one: on the
 // coat's own smooth normal `n`, so a bumpy base still shows a clean

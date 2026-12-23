@@ -55,6 +55,7 @@ impl ViewMode {
                 DebugView::LodLevels => tr("LOD Levels"),
                 DebugView::RayHits => tr("Ray Hits"),
                 DebugView::PathTraced => tr("Path Traced"),
+                DebugView::Illuminance => tr("Illuminance"),
             },
             ViewMode::CullingBounds => tr("Culling Bounds"),
             ViewMode::Acoustics => tr("Acoustics"),
@@ -95,6 +96,10 @@ impl ViewMode {
                      more each frame, and the picture clears up while the camera and scene stay \
                      still. Matte surfaces only; see-through items, water and fog are left out. \
                      Needs a GPU that can ray trace.",
+                ),
+                DebugView::Illuminance => tr(
+                    "How much light reaches each surface, in lux, before its own color: from \
+                     dark blue (1 lux) through green to dark red (100,000 lux, full sun).",
                 ),
             },
             ViewMode::CullingBounds => tr(

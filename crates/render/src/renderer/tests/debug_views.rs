@@ -190,3 +190,97 @@ fn switching_back_to_lit_restores_the_frame_and_keeps_nothing() {
         .unwrap();
     assert!(most <= 1, "the lit frame changed by up to {most}");
 }
+
+/// The ramp nearest `seen` (sRGB bytes): where along it, and how far off.
+fn on_the_ramp(seen: [u8; 3]) -> (f32, f32) {
+    (0..=200)
+        .map(|step| {
+            let t = step as f32 / 200.0;
+            let color = crate::heat_ramp::HeatRamp::Turbo.sample(t);
+            let off = (0..3)
+                .map(|i| (color[i] * 255.0 - f32::from(seen[i])).abs())
+                .fold(0.0, f32::max);
+            (t, off)
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .unwrap()
+}
+
+#[test]
+fn the_illuminance_view_colors_lux_by_the_shared_ramp_hotter_for_more_light() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    // The surface's own color doesn't count: only the light reaching it.
+    // Ambient light a gives pi * a light units of irradiance, a light unit
+    // being 100,000 / 3 lux: 0.02 is about 2,100 lux and 0.16 about
+    // 16,800, both inside the 1 to 100,000 lux ramp (0.5, the scenes'
+    // usual, is 52,000 and near its top).
+    let mut dark = front_face(Material {
+        base_color: [0.05, 0.05, 0.05],
+        ..Material::default()
+    });
+    dark.ambient.intensity = 0.02;
+    let mut bright = front_face(Material::default());
+    bright.ambient.intensity = 0.16;
+    let mut place = |list: &DrawList| {
+        renderer.set_debug_view(Some(DebugView::Illuminance));
+        renderer.set_illuminance(crate::Illuminance::default());
+        on_the_ramp(pixel(
+            &shown(&mut renderer, list, DebugView::Illuminance),
+            20,
+            32,
+        ))
+    };
+    let (dim_t, dim_off) = place(&dark);
+    let (bright_t, bright_off) = place(&bright);
+    assert!(
+        dim_off < 6.0 && bright_off < 6.0,
+        "off the ramp by {dim_off} and {bright_off}"
+    );
+    assert!(bright_t > dim_t + 0.05, "{dim_t} then {bright_t}");
+    // Eight times the light is log10(8) / 5 further along the 1 to
+    // 100,000 lux ramp, whatever the surface's color.
+    let mut low_light = front_face(Material::default());
+    low_light.ambient.intensity = 0.02;
+    let (low, _) = place(&low_light);
+    assert!(
+        (low - dim_t).abs() < 0.02,
+        "{low} and {dim_t}: the color counted"
+    );
+    let expected = (std::f32::consts::PI * 0.02 * 100_000.0 / 3.0).log10() / 5.0;
+    assert!((low - expected).abs() < 0.03, "{low}, not {expected}");
+    assert!(
+        ((bright_t - low) - 8f32.log10() / 5.0).abs() < 0.03,
+        "{low} to {bright_t}"
+    );
+    // A host that says a light unit is more lux moves it all up the ramp.
+    renderer.set_illuminance(crate::Illuminance {
+        lux_per_light_unit: 1e9,
+        ..Default::default()
+    });
+    renderer.render(&bright).unwrap();
+    let (top, _) = on_the_ramp(pixel(&renderer.read_pixels(), 20, 32));
+    assert!(top > 0.97, "{top}");
+}
+
+#[test]
+fn the_illuminance_ramp_in_the_shader_is_the_shared_heat_ramp() {
+    let source = include_str!("../../debug_views.wgsl");
+    let start = source.find("const HEAT_STOPS").unwrap();
+    let block = &source[start..source[start..].find(");").unwrap() + start];
+    let stops: Vec<[f32; 3]> = block
+        .match_indices("vec3<f32>(")
+        .map(|(at, found)| {
+            let rest = &block[at + found.len()..];
+            let numbers: Vec<f32> = rest[..rest.find(')').unwrap()]
+                .split(',')
+                .map(|n| n.trim().parse().unwrap())
+                .collect();
+            [numbers[0], numbers[1], numbers[2]]
+        })
+        .collect();
+    assert_eq!(stops, crate::heat_ramp::TURBO);
+}

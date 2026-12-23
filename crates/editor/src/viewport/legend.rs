@@ -5,9 +5,13 @@
 //! `OverdrawStats`), and Ray Hits (what the ray traced scene holds); the
 //! Acoustics view draws its own through [`show`]. What they measure: `docs/rendering/performance.md`.
 
+use axcenity_core::World;
+use axcenity_core::photometry::{self, LightUnits};
+use axcenity_core::units::LengthUnit;
 use axcenity_locale::{tr, tr_args};
+use axcenity_render::heat_ramp::HeatRamp;
 use axcenity_render::{
-    DebugView, LOD_LEVELS, LOD_SCREEN_SIZES, OVERDRAW_STEP, OverdrawStats, RenderStats,
+    DebugView, Illuminance, LOD_LEVELS, LOD_SCREEN_SIZES, OVERDRAW_STEP, OverdrawStats, RenderStats,
 };
 use eframe::egui::{self, Color32, RichText};
 
@@ -224,16 +228,106 @@ pub fn path_traced_lines(stats: &RenderStats) -> Vec<(Option<Color32>, String)> 
     ]
 }
 
+/// How the editor's Illuminance view reads lux: the engine's
+/// `core::photometry` scale on the default ramp.
+pub fn illuminance() -> Illuminance {
+    Illuminance {
+        lux_per_light_unit: photometry::LUX_PER_LIGHT_UNIT as f32,
+        ..Illuminance::default()
+    }
+}
+
+/// Whether lux are shown as foot-candles: while lengths are in feet or
+/// inches.
+fn in_foot_candles(unit: LengthUnit) -> bool {
+    matches!(
+        unit,
+        LengthUnit::Inches | LengthUnit::Feet | LengthUnit::FeetAndInches
+    )
+}
+
+/// `lux` as the legend writes it: "500 lux", or foot-candles.
+pub fn light_level(lux: f64, foot_candles: bool) -> String {
+    let (value, unit) = if foot_candles {
+        (photometry::foot_candles(lux), tr("fc"))
+    } else {
+        (lux, tr("lux"))
+    };
+    let rounded = if value >= 100.0 {
+        thousands(value.round() as u64)
+    } else if value >= 1.0 {
+        format!("{value:.0}")
+    } else {
+        format!("{value:.2}")
+    };
+    format!("{rounded} {unit}")
+}
+
+/// The Illuminance view's lines: a swatch at each power of ten of lux,
+/// what such light is like, and a note when the lamps' lux aren't real
+/// (`LightUnits` Artistic with lamps in the world).
+pub fn illuminance_lines(
+    units: LightUnits,
+    has_lamps: bool,
+    foot_candles: bool,
+) -> Vec<(Option<Color32>, String)> {
+    let scale = illuminance().scale();
+    let kinds = [
+        tr("a dim street at night"),
+        tr("a dark room"),
+        tr("a living room"),
+        tr("an office desk"),
+        tr("shade on a clear day"),
+        tr("full sun"),
+    ];
+    let mut lines: Vec<(Option<Color32>, String)> = (0..6)
+        .rev()
+        .map(|power| {
+            let lux = 10f64.powi(power);
+            let t = scale.t(lux as f32);
+            (
+                Some(shown(HeatRamp::Turbo.sample_linear(t))),
+                format!(
+                    "{} · {}",
+                    light_level(lux, foot_candles),
+                    kinds[power as usize]
+                ),
+            )
+        })
+        .collect();
+    if units == LightUnits::Artistic && has_lamps {
+        lines.push((
+            None,
+            tr(
+                "Lamps are set by Brightness, so their light isn't true to life. For real \
+                 lux, set Lighting's LightUnits to Physical and give each lamp its Lumens.",
+            )
+            .to_owned(),
+        ));
+    }
+    lines
+}
+
 /// Draws the legend for `view_mode` at the top left of `rect`, if it
 /// has one. True when Measure was clicked (Overdraw only).
 pub fn paint(
     ui: &egui::Ui,
     rect: egui::Rect,
-    view_mode: ViewMode,
+    (view_mode, world): (ViewMode, &World),
     stats: &RenderStats,
     overdraw: Option<&OverdrawStats>,
 ) -> bool {
     let (title, lines) = match view_mode {
+        ViewMode::Debug(DebugView::Illuminance) => (
+            tr("Illuminance"),
+            illuminance_lines(
+                LightUnits::of(world),
+                world
+                    .descendants_iter(world.workspace())
+                    .any(|id| world.get(id).is_some_and(|lamp| lamp.class().is_light())),
+                in_foot_candles(axcenity_editor_kit::lengths::shown()),
+            ),
+        ),
         ViewMode::Debug(DebugView::LodLevels) => (tr("LOD Levels"), lod_lines(stats)),
         ViewMode::Debug(DebugView::Overdraw) => (tr("Overdraw"), overdraw_lines(overdraw)),
         ViewMode::Debug(DebugView::RayHits) => (tr("Ray Hits"), ray_hits_lines(stats)),
@@ -367,12 +461,13 @@ mod tests {
             lod_items: [12, 5, 3, 0],
             ..RenderStats::default()
         };
+        let world = World::new();
         let draw = |mode: ViewMode| {
             let ctx = crate::theme::test_context();
             let run = || {
                 crate::theme::run(&ctx, Default::default(), |ui| {
                     egui::CentralPanel::default().show(ui, |ui| {
-                        paint(ui, ui.max_rect(), mode, &stats, None);
+                        paint(ui, ui.max_rect(), (mode, &world), &stats, None);
                     });
                 })
             };
@@ -396,6 +491,12 @@ mod tests {
         let overdraw = draw(ViewMode::Debug(DebugView::Overdraw));
         assert!(overdraw.iter().any(|t| t == "8 surfaces"), "{overdraw:?}");
         assert!(overdraw.iter().any(|t| t == "Measure"), "{overdraw:?}");
+        let lux = draw(ViewMode::Debug(DebugView::Illuminance));
+        assert!(
+            lux.iter()
+                .any(|t| t == "500 lux · an office desk" || t.starts_with("1,000 lux")),
+            "{lux:?}"
+        );
         assert!(draw(ViewMode::Lit).is_empty());
         if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
             for (mode, name) in [
@@ -408,11 +509,41 @@ mod tests {
                     vec![Vec::new(); 2],
                     |ui| {
                         egui::CentralPanel::default().show(ui, |ui| {
-                            paint(ui, ui.max_rect(), mode, &stats, None);
+                            paint(ui, ui.max_rect(), (mode, &world), &stats, None);
                         });
                     },
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_illuminance_legend_marks_each_power_of_ten_and_says_when_lamps_arent_real() {
+        let lines = illuminance_lines(LightUnits::Physical, true, false);
+        assert_eq!(lines.len(), 6, "no note in physical units");
+        assert!(lines[0].1.starts_with("100,000 lux"), "{:?}", lines[0]);
+        assert!(lines[5].1.starts_with("1 lux"), "{:?}", lines[5]);
+        // Each its own colour from the ramp, the brightest first.
+        let first = shown(HeatRamp::Turbo.sample_linear(1.0));
+        assert_eq!(lines[0].0, Some(first));
+        assert!(lines.windows(2).all(|pair| pair[0].0 != pair[1].0));
+        let artistic = illuminance_lines(LightUnits::Artistic, true, false);
+        assert_eq!(artistic.len(), 7);
+        assert!(artistic[6].0.is_none() && artistic[6].1.contains("Lumens"));
+        assert_eq!(
+            illuminance_lines(LightUnits::Artistic, false, false).len(),
+            6
+        );
+        // In feet, foot-candles: 100,000 lux is about 9,290.
+        let feet = illuminance_lines(LightUnits::Physical, false, true);
+        assert!(feet[0].1.starts_with("9,290 fc"), "{:?}", feet[0]);
+        assert_eq!(light_level(0.5, false), "0.50 lux");
+        assert!(in_foot_candles(LengthUnit::FeetAndInches));
+        assert!(!in_foot_candles(LengthUnit::Metres));
+        // The renderer is told the engine's lux.
+        assert_eq!(
+            illuminance().lux_per_light_unit,
+            photometry::LUX_PER_LIGHT_UNIT as f32
+        );
     }
 }

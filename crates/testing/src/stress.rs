@@ -14,6 +14,7 @@
 //! | `grass`: a Wild Meadow GrassLayer over 1,024 units of rolling terrain, drawn this far (units) | 80 | 150 | 300 |
 //! | `terrain`: the same terrain bare, the grass scenes' baseline (units across) | 1,024 | 1,024 | 1,024 |
 //! | `rocks`: copies of one 250,000-triangle rock on a grid, for virtualized geometry | 100 | 400 | 1,600 |
+//! | `textured`: 8K texture sets (color, normal, roughness), each on four of those rocks, for textures by need | 4 | 8 | 16 |
 //!
 //! High is the brief's number. Particles reach their count only where
 //! they move on the GPU (each emitter keeps at most
@@ -37,10 +38,11 @@ pub enum Workload {
     Grass,
     Terrain,
     Rocks,
+    Textured,
 }
 
 impl Workload {
-    pub const ALL: [Workload; 8] = [
+    pub const ALL: [Workload; 9] = [
         Workload::Parts,
         Workload::Lights,
         Workload::Bodies,
@@ -49,6 +51,7 @@ impl Workload {
         Workload::Grass,
         Workload::Terrain,
         Workload::Rocks,
+        Workload::Textured,
     ];
 
     pub fn name(self) -> &'static str {
@@ -61,6 +64,7 @@ impl Workload {
             Workload::Grass => "grass",
             Workload::Terrain => "terrain",
             Workload::Rocks => "rocks",
+            Workload::Textured => "textured",
         }
     }
 
@@ -81,6 +85,7 @@ impl Workload {
             Workload::Grass => [80, 150, 300],
             Workload::Terrain => [GROUND_SIDE as usize; 3],
             Workload::Rocks => [100, 400, 1_600],
+            Workload::Textured => [4, 8, 16],
         };
         match level {
             Level::Low => low,
@@ -99,6 +104,7 @@ impl Workload {
             Workload::Grass => "units of Wild Meadow grass reach over rolling terrain",
             Workload::Terrain => "units square of bare rolling terrain",
             Workload::Rocks => "copies of a 250,000-triangle rock",
+            Workload::Textured => "8K texture sets on rocks",
         }
     }
 }
@@ -147,6 +153,16 @@ const GROUND_RANGE: f32 = 16.0;
 /// saved.
 const ROCK_SPACING: f32 = 8.0;
 const ROCK_FILE: &str = "assets/models/rock.glb";
+/// The `textured` workload's rocks for each texture set, the pixels
+/// across each map, and where the maps are saved.
+const ROCKS_PER_SET: usize = 4;
+const TEXTURE_SIZE: u32 = 8192;
+const TEXTURE_FOLDER: &str = "assets/textures/rocks";
+
+/// Where the `textured` workload saves texture set `set`'s `map`.
+fn texture_file(set: usize, map: crate::rock::Map) -> String {
+    format!("{TEXTURE_FOLDER}/Rock{set}_{}.jpg", map.name())
+}
 
 /// The scene's project name.
 pub fn name(workload: Workload, level: Level) -> String {
@@ -177,10 +193,13 @@ pub fn write(folder: &Path, workload: Workload, level: Level) -> io::Result<()> 
             axcenity_project::FORMAT_VERSION
         ),
     )?;
-    if workload == Workload::Rocks {
+    if matches!(workload, Workload::Rocks | Workload::Textured) {
         let path = folder.join(ROCK_FILE);
         fs::create_dir_all(path.parent().expect("in a folder"))?;
         fs::write(path, crate::rock::glb())?;
+    }
+    if workload == Workload::Textured {
+        write_textures(folder, workload.count(level), TEXTURE_SIZE)?;
     }
     if workload == Workload::Characters {
         for (path, bytes) in crate::s10k::NOODLE_ASSETS {
@@ -202,6 +221,23 @@ pub fn write(folder: &Path, workload: Workload, level: Level) -> io::Result<()> 
     }
     if workload == Workload::Bodies {
         fs::write(scripts.join("lift.server.lua"), LIFT_SCRIPT)?;
+    }
+    Ok(())
+}
+
+/// Writes the `textured` workload's `sets` texture sets, `size` pixels
+/// across, skipping maps already there at that size (making 8K maps takes
+/// a few seconds each).
+fn write_textures(folder: &Path, sets: usize, size: u32) -> io::Result<()> {
+    fs::create_dir_all(folder.join(TEXTURE_FOLDER))?;
+    for set in 0..sets {
+        for map in crate::rock::Map::ALL {
+            let path = folder.join(texture_file(set, map));
+            let made = image::image_dimensions(&path).is_ok_and(|found| found == (size, size));
+            if !made {
+                fs::write(path, crate::rock::texture(set, map, size))?;
+            }
+        }
     }
     Ok(())
 }
@@ -243,6 +279,7 @@ pub fn world(workload: Workload, level: Level) -> World {
         Workload::Particles => 200.0,
         Workload::Characters => side(count) as f32 * 8.0 + 8.0,
         Workload::Rocks => side(count) as f32 * ROCK_SPACING + 8.0,
+        Workload::Textured => side(count * ROCKS_PER_SET) as f32 * ROCK_SPACING + 8.0,
         Workload::Grass | Workload::Terrain => GROUND_SIDE,
     };
     let on_ground = matches!(workload, Workload::Grass | Workload::Terrain);
@@ -463,6 +500,44 @@ pub fn world(workload: Workload, level: Level) -> World {
                 );
             }
         }
+        Workload::Textured => {
+            let folder = add(&mut world, ClassName::Folder, workspace, "Rocks", &[]);
+            let rocks = count * ROCKS_PER_SET;
+            let side = side(rocks);
+            for index in 0..rocks {
+                let (x, z) = place(index, side, ROCK_SPACING);
+                // Neighbours wear different sets, so every set is seen
+                // both near and far.
+                let set = index % count;
+                let turn = (index * 137 % 360) as f32;
+                let rock = add(
+                    &mut world,
+                    ClassName::MeshPart,
+                    folder,
+                    &format!("Rock{index}"),
+                    &[
+                        ("Anchored", Value::Bool(true)),
+                        ("MeshId", Value::String(ROCK_FILE.into())),
+                        ("Position", vector(x, 1.6, z)),
+                        ("Orientation", vector(0.0, turn, 0.0)),
+                        ("Size", vector(4.0, 3.2, 4.0)),
+                    ],
+                );
+                let [color, normal, roughness] =
+                    crate::rock::Map::ALL.map(|map| Value::String(texture_file(set, map)));
+                add(
+                    &mut world,
+                    ClassName::SurfaceAppearance,
+                    rock,
+                    "Stone",
+                    &[
+                        ("ColorMap", color),
+                        ("NormalMap", normal),
+                        ("RoughnessMap", roughness),
+                    ],
+                );
+            }
+        }
         Workload::Grass | Workload::Terrain => {
             let terrain = add(
                 &mut world,
@@ -675,6 +750,25 @@ mod tests {
             Workload::Rocks.count(Level::Low)
         );
         assert!(folder.join(ROCK_FILE).exists());
+        // The textured scene's sets, made small here (8K maps take seconds).
+        write_textures(&folder, 2, 64).unwrap();
+        let textured = super::world(Workload::Textured, Level::Low);
+        let rocks = textured
+            .find_first_child(textured.workspace(), "Rocks")
+            .unwrap();
+        let rocks = textured.get(rocks).unwrap().children();
+        assert_eq!(rocks.len(), 4 * ROCKS_PER_SET);
+        let stone = textured.find_first_child(rocks[1], "Stone").unwrap();
+        let color = textured.get(stone).unwrap().property("ColorMap").cloned();
+        assert_eq!(
+            color,
+            Some(Value::String(texture_file(1, crate::rock::Map::Color)))
+        );
+        assert!(
+            folder
+                .join(texture_file(1, crate::rock::Map::Roughness))
+                .exists()
+        );
         // Each write replaces the scripts: the bodies' lifter went.
         assert!(!folder.join("scripts/lift.server.lua").exists());
         let _ = fs::remove_dir_all(&folder);

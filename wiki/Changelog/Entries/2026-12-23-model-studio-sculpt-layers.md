@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Model Studio sculpt layers and Restore brush** (new `mesh_edit` `sculpt_layers.rs` `SculptLayers`, `SculptLayer`, `RestoreTo`, `DocObject::sculpt_layers`, `sidecar::sculpt_layers_file`; `SculptTool::Restore`, `Sculpt::set_restore`, `Sculpt::move_all_to`; `editor-model-studio` `sculpt_layers.rs`, `StudioDoc::layer_edit`; Paul 2026-12-23, ZBrush-style sculpting and painting stage 7 of 8; `docs/editor/model-studio.md` Sculpt layers and Restore): a Layers section in the Sculpt panel. Strokes go into the picked layer (or the Base), each layer has an eye and an amount from -1 to 2, and Merge Down and Delete Layer are one undo step each (a drag of an amount is one). The Restore brush pulls the surface back to the shape without the picked layer, or to the shape Keep Shape kept. Layers and the kept shape are saved in the sidecar folder; Voxel Remesh, Subdivide, Live detail and detail level steps merge them into the shape and say so.

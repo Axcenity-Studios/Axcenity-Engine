@@ -42,6 +42,7 @@ use crate::modifiers::{Modifier, ModifierKind, Purpose, evaluate};
 use crate::paint::PaintSet;
 use crate::primitives::PrimitiveSettings;
 use crate::rig::{Armature, Skin, vertex_skinning};
+use crate::sculpt_layers::SculptLayers;
 use crate::surface::SurfaceProperties;
 use crate::vertex_paint::VertexPaint;
 
@@ -87,6 +88,13 @@ pub struct DocObject {
     /// Its detail levels (sculpted at several subdivisions), if it has
     /// some that still fit its mesh; see [`DocObject::detail`].
     pub detail: Option<Arc<DetailLevels>>,
+    /// Its sculpt layers and kept shape, if it has some that still fit its
+    /// mesh; see [`DocObject::sculpt_layers`].
+    pub sculpt_layers: Option<Arc<SculptLayers>>,
+    /// Its sculpt regions: per face of `mesh`, a region number (0 unless
+    /// given another). Empty when it has none. Kept in the sidecar; see
+    /// [`DocObject::regions`].
+    pub regions: Vec<u32>,
     /// Physical surface properties preset, mass/friction/bounciness overrides,
     /// and impact decal/sound set links (kept in the sidecar).
     pub surface: SurfaceProperties,
@@ -123,6 +131,23 @@ impl DocObject {
         self.vertex_paint.as_ref().filter(|paint| paint.fits(mesh))
     }
 
+    /// Its regions, one per face, if it has some (not all 0) that still
+    /// fit its mesh.
+    pub fn regions(&self) -> Option<&[u32]> {
+        let count = self.mesh.as_ref()?.face_count();
+        (self.regions.len() == count && self.regions.iter().any(|&region| region > 0))
+            .then_some(self.regions.as_slice())
+    }
+
+    /// Its sculpt layers (or kept shape), if it has some that still fit
+    /// its mesh.
+    pub fn sculpt_layers(&self) -> Option<&Arc<SculptLayers>> {
+        let mesh = self.mesh.as_ref()?;
+        self.sculpt_layers
+            .as_ref()
+            .filter(|layers| !layers.is_empty() && layers.fits(mesh))
+    }
+
     /// Its detail levels, if its mesh is still one of them.
     pub fn detail(&self) -> Option<&Arc<DetailLevels>> {
         let mesh = self.mesh.as_ref()?;
@@ -157,6 +182,7 @@ impl ModelDoc {
             .map(|object| {
                 object.mesh.as_ref().map_or(0, EditMesh::memory_bytes)
                     + std::mem::size_of_val(object.mask.as_slice())
+                    + std::mem::size_of_val(object.regions.as_slice())
                     + object
                         .vertex_paint
                         .as_ref()
@@ -164,6 +190,10 @@ impl ModelDoc {
                     + object.detail.as_ref().map_or(0, |levels| {
                         levels.vertex_counts().iter().sum::<usize>() * std::mem::size_of::<Vec3>()
                     })
+                    + object
+                        .sculpt_layers
+                        .as_ref()
+                        .map_or(0, |layers| layers.memory_bytes())
                     + object.skin.as_ref().map_or(0, |skin| {
                         skin.weights
                             .iter()
@@ -196,6 +226,8 @@ impl ModelDoc {
                 mask: Vec::new(),
                 vertex_paint: None,
                 detail: None,
+                sculpt_layers: None,
+                regions: Vec::new(),
                 surface: SurfaceProperties::default(),
             }],
             armature: None,
@@ -255,6 +287,8 @@ impl ModelDoc {
                 mask: Vec::new(),
                 vertex_paint: None,
                 detail: None,
+                sculpt_layers: None,
+                regions: Vec::new(),
                 surface: SurfaceProperties::default(),
             });
         }
@@ -581,6 +615,8 @@ impl ModelDoc {
                     mask: Vec::new(),
                     vertex_paint: None,
                     detail: None,
+                    sculpt_layers: None,
+                    regions: Vec::new(),
                     ..object.clone()
                 },
             );
