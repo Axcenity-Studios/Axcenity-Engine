@@ -292,7 +292,15 @@ fn stairs_are_drawn_as_the_stairs_tool_says_in_one_step() {
 
 #[test]
 fn a_level_above_copies_the_walls_rooms_and_windows_and_bakes_with_the_house() {
-    let mut app = EditorApp::new(None);
+    // In a project: its swept pieces' models are saved as it bakes.
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-floor-plan-level-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Level Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
     square(&mut app, plan);
     let walls = children_of(&app, plan, ClassName::PlanWall);
@@ -354,6 +362,7 @@ fn a_level_above_copies_the_walls_rooms_and_windows_and_bakes_with_the_house() {
     assert!(app.world.get(plan).is_none());
     app.undo();
     assert!(app.world.get(plan).is_some());
+    let _ = std::fs::remove_dir_all(&parent);
 }
 
 #[test]
