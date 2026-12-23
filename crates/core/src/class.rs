@@ -2008,6 +2008,9 @@ impl ClassName {
                 // lens's blade count (3 to 12), and their turn in degrees.
                 ("ApertureBlades", Value::Number(0.0)),
                 ("BladeRotation", Value::Number(0.0)),
+                // Focus on what's in the middle of the view by itself, in
+                // place of FocusDistance. Off, so worlds look as they did.
+                ("AutoFocus", Value::Bool(false)),
             ],
             ClassName::VignetteEffect => vec![
                 ("Enabled", Value::Bool(true)),

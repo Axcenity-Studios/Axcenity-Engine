@@ -331,6 +331,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         tr_key("Lens"),
         &[
             "Enabled",
+            "AutoFocus",
             "FocusDistance",
             "InFocusRadius",
             "NearIntensity",

@@ -28,6 +28,7 @@ pub(crate) fn lens_of(world: &World) -> LensEffects {
             in_focus_radius: number(effect, "InFocusRadius", 10.0),
             near_intensity: number(effect, "NearIntensity", 0.75),
             far_intensity: number(effect, "FarIntensity", 0.75),
+            auto_focus: effect.property("AutoFocus") == Some(&Value::Bool(true)),
             blades: number(effect, "ApertureBlades", 0.0)
                 .round()
                 .clamp(0.0, 12.0) as u32,
@@ -111,6 +112,7 @@ mod tests {
                     in_focus_radius: 10.0,
                     near_intensity: 0.75,
                     far_intensity: 0.75,
+                    auto_focus: false,
                     blades: 0,
                     blade_rotation: 0.0,
                 }),

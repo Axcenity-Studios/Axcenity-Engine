@@ -1,13 +1,24 @@
 // Depth of field (a DepthOfFieldEffect): the scene blurred by how far each
 // pixel's surface lies outside the in-focus range, judged from the
-// prepass's depth. Drawn after the scene pass, before bloom, into a target
-// that bloom and the composite pass read in the scene's place.
+// prepass's depth. Drawn after the scene pass, before TAA (which averages
+// its per-pixel noise) and bloom, into a target that TAA (or without it,
+// bloom and the composite pass) reads in the scene's place.
 //
 // Each pixel averages the pixels under points on a disc as wide as its own
 // blur (a spiral, evenly spread). A pixel counts only as much as its own
 // blur reaches back to this one, so a sharp surface never smears into the
 // blurred one beside it. Color and depth are read from the same whole
 // pixel, never blended with a neighbor.
+//
+// Something blurred nearer than the focus spreads over what's behind it,
+// as a lens draws it: a pixel looks out as far as the widest such blur
+// near it (`near_spread`), and what's nearer and more blurred than it
+// covers it by the share of its disc they reach (`fs_depth_of_field`'s
+// near layer), so a fence post close to the camera has a soft edge over
+// the sharp field behind, and its own edge lets that field show through.
+//
+// With auto focus, `focus.x` is the distance `cs_auto_focus`
+// (auto_focus.wgsl) settled on, copied in just before this pass.
 
 // Must match `DepthOfFieldUniform` in renderer/lens.rs.
 struct DepthOfField {
@@ -87,32 +98,97 @@ fn blur_at(distance: f32) -> f32 {
     return amount * dof.settings.x;
 }
 
+// Whether a surface `distance` units away is blurred for being nearer
+// than the focus.
+fn is_near(distance: f32) -> bool {
+    return distance < dof.focus.x && blur_at(distance) > 0.0;
+}
+
+// How far over the pixel at `position` (`distance` units away) something
+// blurred nearer than it reaches: the widest blur among probes on two rings
+// round it whose surface is nearer than the focus and than this one, and
+// whose blur reaches back here. 0 when nothing near is blurred.
+fn near_spread(position: vec2<f32>, distance: f32, turn: f32) -> f32 {
+    // The blur of something at the camera: the most anything near has.
+    let widest_blur = blur_at(0.0);
+    if widest_blur < 0.5 {
+        return 0.0;
+    }
+    let last = vec2<i32>(textureDimensions(scene)) - 1;
+    var widest = 0.0;
+    for (var i = 0u; i < 8u; i += 1u) {
+        let angle = f32(i) * 0.78539816 + turn;
+        let way = vec2<f32>(cos(angle), sin(angle));
+        for (var ring = 1u; ring <= 2u; ring += 1u) {
+            let along = widest_blur * f32(ring) * 0.5;
+            let at = clamp(vec2<i32>(floor(position + way * along)), vec2<i32>(0), last);
+            let theirs = distance_at(at);
+            if theirs < distance && is_near(theirs) {
+                let blur = blur_at(theirs);
+                if blur >= along {
+                    widest = max(widest, blur);
+                }
+            }
+        }
+    }
+    return widest;
+}
+
 @fragment
 fn fs_depth_of_field(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let pixel = vec2<i32>(position.xy);
     let last = vec2<i32>(textureDimensions(scene)) - 1;
     let center = textureLoad(scene, pixel, 0).rgb;
-    let reach = blur_at(distance_at(pixel));
-    if reach < 0.5 {
-        return vec4<f32>(center, 1.0);
-    }
-    let samples = u32(dof.settings.y);
+    let distance = distance_at(pixel);
+    let reach = blur_at(distance);
     // Each pixel turns the spiral its own way and shifts it outward by its
     // own share of a step, so a small bright light far out of focus fills
     // its disc (or polygon) evenly instead of showing the same few dots
     // the spiral's points make (interleaved gradient noise, Jimenez 2014).
     let jitter = pixel_noise(position.xy + dof.noise.x * vec2<f32>(5.588238, 5.588238));
     let turn = jitter * 6.28318530718;
+    let radius = max(reach, near_spread(position.xy, distance, turn));
+    if radius < 0.5 {
+        return vec4<f32>(center, 1.0);
+    }
+    // Seen past its own blur, what's behind a pixel nearer than the focus
+    // shows through its soft edge.
+    let near = is_near(distance);
+    let samples = u32(dof.settings.y);
     var sum = center;
     var weight = 1.0;
+    var near_sum = vec3<f32>(0.0);
+    var near_cover = 0.0;
     for (var i = 0u; i < samples; i += 1u) {
-        let along = sqrt((f32(i) + jitter) / f32(samples)) * reach;
+        let along = sqrt((f32(i) + jitter) / f32(samples)) * radius;
         let angle = f32(i) * GOLDEN_ANGLE + turn;
         let at = position.xy + vec2<f32>(cos(angle), sin(angle)) * along * aperture_edge(angle);
         let theirs = clamp(vec2<i32>(floor(at)), vec2<i32>(0), last);
-        let counts = saturate(blur_at(distance_at(theirs)) - along + 1.0);
-        sum += textureLoad(scene, theirs, 0).rgb * counts;
-        weight += counts;
+        let their_distance = distance_at(theirs);
+        let their_blur = blur_at(their_distance);
+        let color = textureLoad(scene, theirs, 0).rgb;
+        if their_distance < distance * 0.98 && their_blur > reach + 0.5 {
+            // Nearer and more blurred: it covers this pixel as far as its
+            // blur reaches.
+            let covers = saturate(their_blur - along + 1.0);
+            near_sum += color * covers;
+            near_cover += covers;
+        } else {
+            // As far as this pixel's own blur reaches (behind a near pixel,
+            // all of it), or theirs if that's less.
+            var spread = min(their_blur, reach);
+            if near && their_distance > distance * 1.02 {
+                spread = reach;
+            }
+            let counts = saturate(spread - along + 1.0);
+            sum += color * counts;
+            weight += counts;
+        }
     }
-    return vec4<f32>(sum / weight, 1.0);
+    let own = sum / weight;
+    if near_cover <= 0.0 {
+        return vec4<f32>(own, 1.0);
+    }
+    let covered = saturate(near_cover / f32(samples));
+    return vec4<f32>(mix(own, near_sum / near_cover, covered), 1.0);
 }

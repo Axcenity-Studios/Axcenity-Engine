@@ -13,8 +13,10 @@
 //! it keeps in one of two history targets (each frame reads the other).
 //! Motion blur streaks the scene by the motion. Each writes into a target of
 //! its own, which is then copied over the scene's HDR texture, so what comes
-//! after (depth of field, bloom, the composite pass) reads the scene as
-//! before. Every target here exists only while it's used.
+//! after (bloom, the composite pass; depth of field without TAA) reads the
+//! scene as before. Depth of field comes before TAA, which reads its
+//! blurred copy, so TAA averages the blur's per-pixel noise. Every target
+//! here exists only while it's used.
 //!
 //! Below 100% render scale, TAA upscales too (roadmap G9 stage 2,
 //! `fs_taau`): its history is at the output's size, each output pixel

@@ -33,9 +33,8 @@ flowchart TB
     VF --> GP[GPU particles compute]
     GP --> CL["Clouds: the sky's, traced at half size,<br/>then pixel by pixel where texels disagree"]
     CL --> SC["Scene: solids (cut-out depth fill),<br/>sky, terrain, water, see-through, outlines, decals, sprites"]
-    SC --> TMP[Motion vectors, TAA, motion blur]
-    TMP --> DOF[Depth of field]
-    DOF --> POST[Bloom, tone map, grading, lens, FXAA]
+    SC --> TMP["Depth of field, TAA, motion blur<br/>(no TAA: motion blur, depth of field;<br/>TAA upscaling: motion blur, depth of field, TAA)"]
+    TMP --> POST[Bloom, tone map, grading, lens, FXAA]
     POST --> UI[UI layers: rects, images, text]
   end
 ```
@@ -72,6 +71,7 @@ flowchart TB
 - **Grounding (RP1 of the realism pass)** (2026-11-29, `ssao.wgsl`, `lighting.wgsl`'s `screen_bent_normal`, `multi_bounce` and `contact_visibility`, `docs/rendering/shadows.md`): screen-space ambient occlusion is horizon-based (GTAO, as XeGTAO) out to 4 units (at most 25% of the screen's height up close), 12 depth reads a pixel at Low and 24 at High; its target is `Rgba8Unorm` and carries the bent normal, which solid surfaces take sky light along, and the diffuse share of all occlusion (screen, map, baked) is raised by Jimenez's coloured multi-bounce, so pale corners don't go grey. Contact shadows march 4 units in 16 steps packed toward the surface, the blocker's thickness growing 0.15 units per unit. `AXCENITY_NO_GROUNDING` draws both as before, and `AXCENITY_NO_AO_BOUNCE` leaves out only the bounce, for A/B runs. Reflections still take the plain occlusion until RP3. GPU cost: see the PR (measured on the PC).
 - **Bokeh** (realism roadmap, 2026-12-06, `docs/rendering/post.md` Depth of field): `DepthOfFieldEffect.ApertureBlades` (0 round, 3 to 12) and `BladeRotation` pull the gather spiral's points in to a regular polygon's edge (`depth_of_field.wgsl` `aperture_edge`), so a blurred small light takes the iris's shape. The spiral is also turned and shifted per pixel (interleaved gradient noise; moving per frame only under upscaling TAA, which follows it), so a small light fills its disc with grain rather than repeating the spiral's 32 dots. No extra samples or targets.
 - **Surface paint** (2026-12-23, `docs/rendering/surface-paint.md`): a part with a `SurfacePaint` is drawn on the terrain pipeline, not the item shader (which has no texture binding to spare): `TerrainLayers::on_mesh` places the PaintLayers triplanar in the mesh's own space, and layer 0, the part's own look, has `TerrainLayer::mesh_uv` and reads its own UVs from the tangent. The paint is a unit mask on the part's box projection (`core::surface_paint`), turned by `scene` into an atlas of weights the rebuilt mesh's UVs point into.
+- **Depth of field: near-field spread, auto focus, before TAA** (2026-12-23, `depth_of_field.wgsl` `near_spread`, `auto_focus.wgsl`, `docs/rendering/post.md` Depth of field): a blurred foreground now spreads softly over the sharp field behind it (a near layer gathered as far as the widest near blur covering the pixel, mixed in by its coverage), as a lens does; before, near blur stopped at its silhouette. `DepthOfFieldEffect.AutoFocus` focuses on the nearest surface in the view's middle, eased in diopters over 0.15 s of real time by a one-thread compute pass whose result stays on the GPU (no readback). At full size under TAA, depth of field now runs before TAA, so TAA averages its per-frame spiral turn (the realism roadmap's open follow-up).
 
 ## Source code
 

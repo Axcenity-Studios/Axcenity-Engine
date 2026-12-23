@@ -2902,6 +2902,7 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
             in_focus_radius: 1.0,
             near_intensity: 1.0,
             far_intensity: 1.0,
+            auto_focus: false,
             blades: 0,
             blade_rotation: 0.0,
         }),
