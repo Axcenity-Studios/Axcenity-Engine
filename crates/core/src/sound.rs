@@ -12,12 +12,15 @@
 
 use std::collections::HashSet;
 
+pub mod acoustic_presets;
 pub mod footsteps;
 mod spatial;
 
+pub use acoustic_presets::{ACOUSTIC_PRESETS, AcousticPreset};
 pub use spatial::{
-    MAX_WALLS, OPEN_CUTOFF, ROLL_OFF_MODES, RollOff, SPEED_OF_SOUND, UNITS_PER_METRE, absorption,
-    air_cutoff, emitter_part, emitter_position, impact_weight, muffle, travel_time, wall_weight,
+    MAX_WALLS, OPEN_CUTOFF, PLAIN_WALL_DB, ROLL_OFF_MODES, RollOff, SPEED_OF_SOUND,
+    UNITS_PER_METRE, absorption, air_cutoff, emitter_part, emitter_position, impact_share,
+    impact_weight, insulation_walls, muffle, travel_time, wall_weight,
 };
 
 use crate::{ClassName, Instance, InstanceId, Value, Vector3, World};
