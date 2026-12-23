@@ -774,6 +774,9 @@ struct RibbonClicks {
     new_sketch: bool,
     /// Build ▸ Sketch ▸ Pull.
     pull: bool,
+    /// Build ▸ Sketch ▸ Line, Rectangle, Circle or Arc: draw on any
+    /// surface.
+    draw: Option<crate::viewport::sketch::SketchTool>,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
     /// Shape ▸ Measure ▸ Section.

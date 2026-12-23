@@ -26,6 +26,7 @@ impl EditorApp {
             // One tool that takes the left button at a time.
             self.measure_tool = None;
             self.pull_tool = None;
+            self.viewport.sketch.anywhere = false;
             let clicks = if crate::constraints::takes_two_surfaces(class) {
                 "click a surface on one part, then a surface on another"
             } else {

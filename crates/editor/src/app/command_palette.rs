@@ -273,6 +273,9 @@ pub(super) enum Command {
     NewSketch,
     /// The Pull tool, on or off (the Sketch group's Pull).
     Pull,
+    /// Drawing on any surface with this tool, on or off (the Sketch
+    /// group's Line, Rectangle, Circle and Arc).
+    Draw(crate::viewport::sketch::SketchTool),
     /// The Measure tool, on or off (the Build tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
@@ -1386,6 +1389,40 @@ impl EditorApp {
             None,
             when(!playing, tr_key("Press Stop to edit.")),
         );
+        {
+            use crate::viewport::sketch::SketchTool;
+            for (tool, label, words) in [
+                (
+                    SketchTool::Line,
+                    tr_key("Line"),
+                    &["draw", "path", "polyline", "shape", "face"][..],
+                ),
+                (
+                    SketchTool::Rectangle,
+                    tr_key("Rectangle"),
+                    &["draw", "square", "box", "shape", "face"][..],
+                ),
+                (
+                    SketchTool::Circle,
+                    tr_key("Circle"),
+                    &["draw", "round", "disc", "shape", "face"][..],
+                ),
+                (
+                    SketchTool::Arc,
+                    tr_key("Arc"),
+                    &["draw", "arch", "curve", "shape", "face"][..],
+                ),
+            ] {
+                add(
+                    Command::Draw(tool),
+                    label,
+                    &ribbon(tr_key("Sketch")),
+                    words,
+                    None,
+                    when(!playing, tr_key("Press Stop to edit.")),
+                );
+            }
+        }
         add(
             Command::Measure,
             tr_key("Measure"),
@@ -1872,6 +1909,7 @@ impl EditorApp {
             Command::Weld if !playing => self.weld_selected(),
             Command::NewSketch if !playing => self.start_sketch(),
             Command::Pull if !playing => self.toggle_pull_tool(),
+            Command::Draw(tool) if !playing => self.toggle_draw_tool(tool),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
@@ -1922,6 +1960,7 @@ impl EditorApp {
             | Command::Weld
             | Command::NewSketch
             | Command::Pull
+            | Command::Draw(_)
             | Command::Measure
             | Command::Section
             | Command::MakeDrivable

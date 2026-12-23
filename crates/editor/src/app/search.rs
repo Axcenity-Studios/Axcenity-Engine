@@ -626,6 +626,23 @@ fn command_description(command: &Command) -> String {
         Command::Pull => tr_key(
             "Pull a flat face out or push it in: a part's side, the top or a side of a sketch solid, or a flat sketch shape. Drag it, or click it and click again where it should go; type a distance and press Enter for an exact one. Ctrl makes a new solid from the face instead. A shape drawn on a part, pushed in, cuts into it.",
         ),
+        Command::Draw(tool) => {
+            use crate::viewport::sketch::SketchTool;
+            match tool {
+                SketchTool::Line => tr_key(
+                    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.",
+                ),
+                SketchTool::Rectangle => tr_key(
+                    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.",
+                ),
+                SketchTool::Circle => tr_key(
+                    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.",
+                ),
+                _ => tr_key(
+                    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.",
+                ),
+            }
+        }
         Command::Measure => tr_key(
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
         ),

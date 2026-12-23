@@ -1,0 +1,101 @@
+{
+  "de": {
+    "Arc": "Bogen",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "Zeichne einen Kreis auf eine beliebige Fläche oder den Boden, von der Mitte nach außen. Gib einen Radius ein und drücke Enter für einen genauen Wert.",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "Zeichne ein Rechteck auf eine beliebige Fläche oder den Boden, von Ecke zu Ecke. Gib 3,4 ein und drücke Enter für eine genaue Größe.",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "Zeichne eine Form Punkt für Punkt auf eine beliebige Fläche oder den Boden. Klicke erneut auf den ersten Punkt, doppelklicke oder drücke Enter, um sie zu schließen.",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "Zeichne einen Bogen auf eine beliebige Fläche oder den Boden: von einem Ende zum anderen, dann klicke, wie weit er sich wölbt.",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "Zeichne auf eine beliebige Fläche oder den Boden: Die Form liegt flach auf der Fläche unter der Maus. Ziehe sie, oder klicke, wo sie beginnt, und erneut, wo sie endet; gib eine Größe ein und drücke Enter für einen genauen Wert (3,4 für ein Rechteck). Punkte rasten an Ecken, Mitten und Kanten ein und gerade entlang X oder Z. Ziehe die Form dann mit Ziehen zu einem Körper heraus oder drücke sie zu einem Loch hinein. Esc legt das Werkzeug weg.",
+    "Rectangle": "Rechteck"
+  },
+  "es": {
+    "Arc": "Arco",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "Dibuja un círculo sobre cualquier cara o el suelo, desde el centro hacia fuera. Escribe un radio y pulsa Intro para uno exacto.",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "Dibuja un rectángulo sobre cualquier cara o el suelo, de esquina a esquina. Escribe 3,4 y pulsa Intro para un tamaño exacto.",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "Dibuja una forma punto a punto sobre cualquier cara o el suelo. Haz clic de nuevo en el primer punto, haz doble clic o pulsa Intro para cerrarla.",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "Dibuja un arco sobre cualquier cara o el suelo: de un extremo al otro, y luego haz clic en cuánto se curva.",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "Dibuja sobre cualquier cara o el suelo: la forma queda plana sobre la cara bajo el ratón. Arrástrala, o haz clic donde empieza y de nuevo donde termina; escribe un tamaño y pulsa Intro para uno exacto (3,4 para un rectángulo). Los puntos se ajustan a esquinas, puntos medios y bordes, y en línea recta por X o Z. Después usa Tirar para sacar la forma como un sólido o meterla como un agujero. Esc guarda la herramienta.",
+    "Rectangle": "Rectángulo"
+  },
+  "fr": {
+    "Arc": "Arc",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "Dessinez un cercle sur n'importe quelle face ou le sol, du centre vers l'extérieur. Tapez un rayon et appuyez sur Entrée pour une valeur exacte.",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "Dessinez un rectangle sur n'importe quelle face ou le sol, d'un coin à l'autre. Tapez 3,4 et appuyez sur Entrée pour une taille exacte.",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "Dessinez une forme point par point sur n'importe quelle face ou le sol. Cliquez de nouveau sur le premier point, double-cliquez ou appuyez sur Entrée pour la fermer.",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "Dessinez un arc sur n'importe quelle face ou le sol : d'une extrémité à l'autre, puis cliquez pour choisir sa courbure.",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "Dessinez sur n'importe quelle face ou le sol : la forme est posée à plat sur la face sous la souris. Faites-la glisser, ou cliquez là où elle commence puis là où elle finit ; tapez une taille et appuyez sur Entrée pour une valeur exacte (3,4 pour un rectangle). Les points s'accrochent aux coins, aux milieux et aux arêtes, et en ligne droite le long de X ou Z. Utilisez ensuite Tirer pour en faire un solide ou la pousser en trou. Échap range l'outil.",
+    "Rectangle": "Rectangle"
+  },
+  "it": {
+    "Arc": "Arco",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "Disegna un cerchio su qualsiasi faccia o sul terreno, dal centro verso l'esterno. Scrivi un raggio e premi Invio per un valore esatto.",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "Disegna un rettangolo su qualsiasi faccia o sul terreno, da angolo ad angolo. Scrivi 3,4 e premi Invio per una dimensione esatta.",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "Disegna una forma punto per punto su qualsiasi faccia o sul terreno. Clicca di nuovo sul primo punto, fai doppio clic o premi Invio per chiuderla.",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "Disegna un arco su qualsiasi faccia o sul terreno: da un'estremità all'altra, poi clicca per scegliere quanto si incurva.",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "Disegna su qualsiasi faccia o sul terreno: la forma resta piatta sulla faccia sotto il mouse. Trascinala, oppure clicca dove inizia e di nuovo dove finisce; scrivi una dimensione e premi Invio per un valore esatto (3,4 per un rettangolo). I punti si agganciano ad angoli, punti medi e spigoli, e in linea retta lungo X o Z. Poi usa Tira per tirarla fuori come solido o spingerla dentro come foro. Esc mette via lo strumento.",
+    "Rectangle": "Rettangolo"
+  },
+  "ja": {
+    "Arc": "円弧",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "任意の面や地面に、中心から外へ円を描きます。半径を入力して Enter を押すと正確な大きさになります。",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "任意の面や地面に、角から角へ長方形を描きます。3,4 と入力して Enter を押すと正確な大きさになります。",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "任意の面や地面に、点を順にクリックして図形を描きます。最初の点をもう一度クリックするか、ダブルクリックするか、Enter を押すと閉じます。",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "任意の面や地面にアーチを描きます。端から端まで描いてから、ふくらみの位置をクリックします。",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "任意の面や地面に描けます。図形はマウスの下の面に平らに置かれます。ドラッグするか、始点と終点をクリックします。サイズを入力して Enter を押すと正確な大きさになります（長方形は 3,4）。点は角、中点、辺、そして X や Z に沿った直線にスナップします。描いた後はプルで図形を引き出してソリッドにしたり、押し込んで穴にしたりできます。Esc でツールを閉じます。",
+    "Rectangle": "長方形"
+  },
+  "ko": {
+    "Arc": "호",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "아무 면이나 바닥에 가운데에서 바깥으로 원을 그립니다. 반지름을 입력하고 Enter를 누르면 정확한 크기가 됩니다.",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "아무 면이나 바닥에 모서리에서 모서리로 직사각형을 그립니다. 3,4를 입력하고 Enter를 누르면 정확한 크기가 됩니다.",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "아무 면이나 바닥에 점을 하나씩 찍어 도형을 그립니다. 첫 점을 다시 클릭하거나, 더블클릭하거나, Enter를 누르면 닫힙니다.",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "아무 면이나 바닥에 아치를 그립니다. 한쪽 끝에서 다른 쪽 끝까지 그린 다음, 얼마나 휘어질지 클릭하세요.",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "아무 면이나 바닥에 그릴 수 있습니다. 도형은 마우스 아래 면에 평평하게 놓입니다. 드래그하거나, 시작점과 끝점을 클릭하세요. 크기를 입력하고 Enter를 누르면 정확한 크기가 됩니다(직사각형은 3,4). 점은 모서리, 중점, 가장자리, 그리고 X나 Z를 따라 곧게 맞춰집니다. 그다음 당기기로 도형을 솔리드로 끌어내거나 밀어 넣어 구멍을 만드세요. Esc를 누르면 도구를 닫습니다.",
+    "Rectangle": "직사각형"
+  },
+  "pl": {
+    "Arc": "Łuk",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "Rysuj okrąg na dowolnej ścianie lub na ziemi, od środka na zewnątrz. Wpisz promień i naciśnij Enter, aby podać dokładny.",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "Rysuj prostokąt na dowolnej ścianie lub na ziemi, od rogu do rogu. Wpisz 3,4 i naciśnij Enter, aby podać dokładny rozmiar.",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "Rysuj kształt punkt po punkcie na dowolnej ścianie lub na ziemi. Kliknij ponownie pierwszy punkt, kliknij dwukrotnie lub naciśnij Enter, aby go zamknąć.",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "Rysuj łuk na dowolnej ścianie lub na ziemi: od jednego końca do drugiego, a potem kliknij, jak bardzo ma się wybrzuszać.",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "Rysuj na dowolnej ścianie lub na ziemi: kształt leży płasko na ścianie pod kursorem. Przeciągnij go albo kliknij, gdzie się zaczyna, i ponownie, gdzie się kończy; wpisz rozmiar i naciśnij Enter, aby podać dokładny (3,4 dla prostokąta). Punkty przyciągają się do rogów, środków i krawędzi oraz prosto wzdłuż X lub Z. Potem użyj Wyciągnij, aby zrobić z kształtu bryłę albo wcisnąć go w otwór. Esc odkłada narzędzie.",
+    "Rectangle": "Prostokąt"
+  },
+  "pt-BR": {
+    "Arc": "Arco",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "Desenhe um círculo em qualquer face ou no chão, do centro para fora. Digite um raio e pressione Enter para um exato.",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "Desenhe um retângulo em qualquer face ou no chão, de canto a canto. Digite 3,4 e pressione Enter para um tamanho exato.",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "Desenhe uma forma ponto a ponto em qualquer face ou no chão. Clique de novo no primeiro ponto, clique duas vezes ou pressione Enter para fechá-la.",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "Desenhe um arco em qualquer face ou no chão: de uma ponta à outra, depois clique em quanto ele se curva.",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "Desenhe em qualquer face ou no chão: a forma fica plana na face sob o mouse. Arraste-a, ou clique onde ela começa e de novo onde termina; digite um tamanho e pressione Enter para um exato (3,4 para um retângulo). Os pontos se encaixam em cantos, pontos médios e arestas, e em linha reta ao longo de X ou Z. Depois use Puxar para transformar a forma em um sólido ou empurrá-la para fazer um furo. Esc guarda a ferramenta.",
+    "Rectangle": "Retângulo"
+  },
+  "ru": {
+    "Arc": "Дуга",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "Рисуйте круг на любой грани или на земле, от центра наружу. Введите радиус и нажмите Enter для точного значения.",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "Рисуйте прямоугольник на любой грани или на земле, от угла до угла. Введите 3,4 и нажмите Enter для точного размера.",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "Рисуйте фигуру по точкам на любой грани или на земле. Щёлкните снова по первой точке, дважды щёлкните или нажмите Enter, чтобы замкнуть её.",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "Рисуйте арку на любой грани или на земле: от одного конца до другого, затем щёлкните, насколько она выгибается.",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "Рисуйте на любой грани или на земле: фигура ложится плоско на грань под мышью. Перетащите её или щёлкните там, где она начинается, и ещё раз там, где заканчивается; введите размер и нажмите Enter для точного значения (3,4 для прямоугольника). Точки привязываются к углам, серединам и рёбрам, а также прямо вдоль X или Z. Затем инструментом «Вытянуть» вытяните фигуру в тело или вдавите её в отверстие. Esc убирает инструмент.",
+    "Rectangle": "Прямоугольник"
+  },
+  "tr": {
+    "Arc": "Yay",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "Herhangi bir yüze ya da zemine ortadan dışa doğru bir daire çiz. Tam bir değer için bir yarıçap yazıp Enter'a bas.",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "Herhangi bir yüze ya da zemine köşeden köşeye bir dikdörtgen çiz. Tam bir boyut için 3,4 yazıp Enter'a bas.",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "Herhangi bir yüze ya da zemine noktadan noktaya bir şekil çiz. Kapatmak için ilk noktaya yeniden tıkla, çift tıkla ya da Enter'a bas.",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "Herhangi bir yüze ya da zemine bir kemer çiz: bir uçtan diğerine, sonra ne kadar kavisleneceğini tıkla.",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "Herhangi bir yüze ya da zemine çiz: şekil farenin altındaki yüze düz yatar. Sürükle ya da başladığı yere ve bittiği yere tıkla; tam bir değer için bir boyut yazıp Enter'a bas (dikdörtgen için 3,4). Noktalar köşelere, orta noktalara ve kenarlara, ayrıca X ya da Z boyunca düz hizalanır. Sonra Çek ile şekli bir katıya çek ya da bir deliğe it. Esc aracı kaldırır.",
+    "Rectangle": "Dikdörtgen"
+  },
+  "zh-Hans": {
+    "Arc": "圆弧",
+    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.": "在任意面或地面上从中心向外绘制圆。输入半径并按 Enter 可得到精确尺寸。",
+    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.": "在任意面或地面上从一角到对角绘制矩形。输入 3,4 并按 Enter 可得到精确尺寸。",
+    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.": "在任意面或地面上逐点绘制形状。再次点击第一个点、双击或按 Enter 即可闭合。",
+    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.": "在任意面或地面上绘制拱形：从一端画到另一端，然后点击确定拱起的高度。",
+    "Draw on any face or the ground: the shape lies flat on the face under the mouse. Drag it, or click where it starts and again where it ends; type a size and press Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and edges, and straight along X or Z. Then use Pull to pull the shape into a solid or push it into a hole. Esc puts the tool away.": "可在任意面或地面上绘制：形状平铺在鼠标下的面上。拖动绘制，或点击起点再点击终点；输入尺寸并按 Enter 可得到精确尺寸（矩形为 3,4）。点会吸附到角点、中点和边，以及沿 X 或 Z 的直线。之后用推拉把形状拉成实体或推入成孔。按 Esc 收起工具。",
+    "Rectangle": "矩形"
+  }
+}
