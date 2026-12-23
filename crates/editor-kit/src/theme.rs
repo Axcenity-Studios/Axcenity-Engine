@@ -2479,6 +2479,8 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Extrude => icons::ARROW_FAT_LINE_UP,
         ClassName::SketchHole => icons::CIRCLE_DASHED,
         ClassName::Sweep => icons::PATH,
+        ClassName::Revolve => icons::ARROWS_CLOCKWISE,
+        ClassName::Loft => icons::STACK,
         ClassName::ThirdPersonController => icons::PERSON_SIMPLE_WALK,
         ClassName::FirstPersonController => icons::EYE,
         ClassName::NavigationAgent => icons::ROBOT,
@@ -2622,7 +2624,9 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::SketchPoint
         | ClassName::Extrude
         | ClassName::SketchHole
-        | ClassName::Sweep => pick((90, 200, 160), (20, 130, 100)),
+        | ClassName::Sweep
+        | ClassName::Revolve
+        | ClassName::Loft => pick((90, 200, 160), (20, 130, 100)),
         class
             if class == ClassName::Attachment
                 || class == ClassName::WeldConstraint

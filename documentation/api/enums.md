@@ -348,6 +348,12 @@ The choices of `Enum.SweepJoins`.
 
 Items: `Mitre`, `Round`
 
+## Enum.RevolveAxis
+
+The choices of `Enum.RevolveAxis`.
+
+Items: `X`, `Y`
+
 ## Enum.BuildingRoofStyle
 
 The choices of `Enum.BuildingRoofStyle`.

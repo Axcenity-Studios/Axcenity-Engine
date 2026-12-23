@@ -376,3 +376,55 @@ fn a_moulding_comes_with_a_sweep_that_follows_the_spline_picked_and_bakes() {
     assert!(folder.join(&file).is_file(), "{file} is saved");
     let _ = std::fs::remove_dir_all(&parent);
 }
+
+#[test]
+fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: Shape::Rectangle {
+            center: DVec2::new(1.0, 0.0),
+            size: DVec2::new(1.0, 2.0),
+            corner_radius: 0.0,
+            rotation: 0.0,
+        },
+    });
+    app.history.seal();
+    app.add_sketch_feature(sketch, ClassName::Revolve);
+    let revolve = children_of(&app, sketch, ClassName::Revolve)[0];
+    assert_eq!(app.selected, Some(revolve));
+    assert_eq!(app.sketch_editing(), Some(sketch));
+    assert_eq!(app.history.undo_label(), Some("Add Revolve"));
+    app.generate_frame();
+    assert_eq!(
+        app.world.get(revolve).unwrap().children().len(),
+        1,
+        "a Body"
+    );
+    app.history.seal();
+    // A second sketch above, and a Loft up to it.
+    app.sketch_action(SketchAction::Place {
+        origin: Vec3::new(4.0, 5.0, 2.0),
+        turn: Quat::IDENTITY,
+    });
+    let top = app.selected.unwrap();
+    app.sketch_action(SketchAction::AddProfile {
+        sketch: top,
+        shape: Shape::Circle {
+            center: DVec2::ZERO,
+            radius: 1.0,
+        },
+    });
+    app.history.seal();
+    app.add_sketch_feature(sketch, ClassName::Loft);
+    let loft = children_of(&app, sketch, ClassName::Loft)[0];
+    app.set_sketch_property(loft, "To", Value::Instance(Some(top)));
+    app.generate_frame();
+    assert_eq!(app.world.get(loft).unwrap().children().len(), 1, "a Body");
+    app.history.seal();
+    app.undo();
+    app.undo();
+    app.generate_frame();
+    assert!(children_of(&app, sketch, ClassName::Loft).is_empty());
+}

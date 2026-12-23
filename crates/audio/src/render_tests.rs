@@ -585,6 +585,8 @@ fn play_at(rig: &mut Rig, x: f32, volume: f64, group: Option<InstanceId>) {
         min_distance: 5.0,
         max_distance: 60.0,
         group,
+        walls: 0.0,
+        struck: None,
     };
     let (world, assets) = (&rig.world, &rig.assets);
     rig.engine.apply(action, world, assets).unwrap();
@@ -635,6 +637,50 @@ fn a_sound_played_at_a_place_fades_with_distance_follows_its_group_and_ends() {
     assert!(rms(&rig.play(0.25)) < 1e-4);
 }
 
+/// A step behind a wall (`SoundAction::PlayAt`'s `walls`, which the host's
+/// `sim::hear_one_shots` fills in) is quieter and duller, as a spatial
+/// Sound behind one is.
+#[test]
+fn a_sound_played_behind_walls_is_quieter_and_duller() {
+    let mut rig = Rig::new();
+    rig.engine
+        .set_listener(Listener::from_view(Vector3::default(), Vector3::default()));
+    let step = |rig: &mut Rig, walls: f32| {
+        let action = SoundAction::PlayAt {
+            sound_id: NOISE.to_owned(),
+            position: Vector3::new(0.0, 0.0, -2.0),
+            volume: 1.0,
+            speed: 1.0,
+            min_distance: 5.0,
+            max_distance: 60.0,
+            group: None,
+            walls,
+            struck: None,
+        };
+        let (world, assets) = (&rig.world, &rig.assets);
+        rig.engine.apply(action, world, assets).unwrap();
+        let heard = rig.play(0.25);
+        let _ = rig.play(1.0);
+        heard
+    };
+    let open = step(&mut rig, 0.0);
+    let walled = step(&mut rig, 1.0);
+    let (open_rms, walled_rms) = (rms(&open), rms(&walled));
+    assert!(
+        walled_rms < open_rms * 0.6,
+        "a wall halves it: {walled_rms} vs {open_rms}"
+    );
+    // Brightness for its loudness: the highs it keeps.
+    let (open_highs, walled_highs) = (
+        brightness(&open) / open_rms,
+        brightness(&walled) / walled_rms,
+    );
+    assert!(
+        walled_highs < open_highs * 0.7,
+        "and takes off the highs: {walled_highs} vs {open_highs}"
+    );
+}
+
 /// A gunshot 100 m off (`FirearmService:PlayShot`) is heard about 0.29 s
 /// after it's fired, and duller than one close by: the air takes the highs.
 #[test]
@@ -652,6 +698,8 @@ fn a_far_sound_arrives_late_and_dulled_by_the_air() {
             min_distance: 5.0,
             max_distance: 10_000.0,
             group: None,
+            walls: 0.0,
+            struck: None,
         };
         let (world, assets) = (&rig.world, &rig.assets);
         rig.engine.apply(action, world, assets).unwrap();

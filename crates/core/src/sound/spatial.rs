@@ -121,6 +121,30 @@ pub fn wall_weight(material: Option<Material>, thickness: f32) -> f32 {
     dense * thickness.sqrt()
 }
 
+/// How many plain walls the part an impact rang from (a footstep's floor,
+/// `SoundAction::PlayAt`'s `struck`) counts as for that knock, heard on
+/// its other side. A floor stops a knock on itself less well than talk
+/// through it, and a light one far less: floorboards on joists drum, so
+/// steps upstairs come through a wooden ceiling as dull thuds a concrete
+/// slab mostly keeps back (impact sound, ISO 717-2: a bare timber floor
+/// lets through about 15 dB more than a concrete one). Carpet takes the
+/// blow, so a carpeted floor passes less of it than talk.
+pub fn impact_weight(material: Option<Material>, thickness: f32) -> f32 {
+    let carried = match material {
+        // The ground has nothing under it to drum into.
+        None => 1.0,
+        Some(material) => match material {
+            Material::Wood | Material::WoodPlanks => 0.35,
+            Material::Metal => 0.5,
+            Material::Plastic | Material::SmoothPlastic | Material::Glass | Material::Neon => 0.7,
+            Material::Rubber => 1.1,
+            Material::Fabric => 1.3,
+            _ => 0.85,
+        },
+    };
+    carried * wall_weight(material, thickness)
+}
+
 /// How much of the sound reaching a surface of `material` (`None` for
 /// terrain) it takes in rather than reflects, 0 to 1 (a room's reverb is
 /// longer the less its walls take in): hard stone, metal and glass a few

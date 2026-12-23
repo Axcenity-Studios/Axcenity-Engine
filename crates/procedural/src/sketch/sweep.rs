@@ -14,7 +14,7 @@ use axcenity_assets::{Assets, Model, Primitive};
 use axcenity_core::spline::{ControlPoint, bezier_controls};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use axcenity_mesh_edit::profile::{self, Joins, Sweep};
-use glam::{DVec2, DVec3, Vec3};
+use glam::{DVec2, DVec3, Quat, Vec3};
 
 use super::{
     NEXT_MODEL, Ordering, Outcome, add_result, feed, feed_sketch, item, look_of, number, sketch_of,
@@ -107,6 +107,7 @@ pub fn sweep_model(world: &World, sweep: InstanceId) -> Result<Model, String> {
         up: DVec3::Y,
         flip: instance.property("Flip") == Some(&Value::Bool(true)),
         tile: number(instance, "TileSize", 8.0),
+        ends: None,
     };
     let mut body = profile::Body::default();
     for shape in outer {
@@ -119,15 +120,7 @@ pub fn sweep_model(world: &World, sweep: InstanceId) -> Result<Model, String> {
             .extend(part.indices.into_iter().map(|i| i + base));
         body.pieces.extend(part.pieces);
     }
-    let primitive = Primitive::new(
-        body.positions,
-        body.normals,
-        body.uvs,
-        body.indices,
-        look_of(instance),
-    );
-    Model::from_primitives_with_collision(vec![primitive], body.pieces)
-        .map_err(|err| format!("its solid can't be made: {err:?}"))
+    body_model(instance, body)
 }
 
 /// A Sweep's solid: a MeshPart named Body along its Spline.
@@ -136,10 +129,7 @@ pub(crate) fn make_sweep(world: &mut World, assets: &Assets, sweep: InstanceId) 
         return (Vec::new(), Vec::new(), None);
     };
     let name = instance.name().to_owned();
-    let look: Vec<(&str, Value)> = ["MaterialVariant", "CanCollide", "CastShadow"]
-        .into_iter()
-        .filter_map(|key| Some((key, instance.property(key)?.clone())))
-        .collect();
+    let look = look_settings(instance);
     let model = match sweep_model(world, sweep) {
         Ok(model) => model,
         // Not set up yet (no Spline picked, no shape drawn): nothing to
@@ -155,7 +145,31 @@ pub(crate) fn make_sweep(world: &mut World, assets: &Assets, sweep: InstanceId) 
             );
         }
     };
-    let center = Vec3::from(model.center);
+    body_part(
+        world,
+        assets,
+        sweep,
+        model,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+        look,
+    )
+}
+
+/// A sketch solid's `model` as a MeshPart named Body in `generator`, in
+/// the frame at `origin` turned by `turn` (the world's for a Sweep or a
+/// Loft, its sketch's for a Revolve), with the generator's `look`
+/// settings.
+pub(crate) fn body_part(
+    world: &mut World,
+    assets: &Assets,
+    generator: InstanceId,
+    model: Model,
+    origin: Vec3,
+    turn: Quat,
+    look: Vec<(&str, Value)>,
+) -> Outcome {
+    let center = origin + turn * Vec3::from(model.center);
     let size = Vec3::from(model.size);
     let model_id = format!(
         ":runtime/sketch{}.glb",
@@ -166,11 +180,39 @@ pub(crate) fn make_sweep(world: &mut World, assets: &Assets, sweep: InstanceId) 
         ("Anchored", Value::Bool(true)),
         ("MeshId", Value::String(model_id.clone())),
         ("Position", Value::Vector3(vector3(center))),
+        (
+            "Orientation",
+            Value::Vector3(super::orientation_from_rotation(turn)),
+        ),
         ("Size", Value::Vector3(vector3(size))),
     ];
     properties.extend(look);
-    let results = add_result(world, sweep, "Body", properties)
+    let results = add_result(world, generator, "Body", properties)
         .into_iter()
         .collect();
     (results, vec![model_id], None)
+}
+
+/// The look settings a sketch solid's Body copies from its generator.
+pub(crate) fn look_settings(instance: &axcenity_core::Instance) -> Vec<(&'static str, Value)> {
+    ["MaterialVariant", "CanCollide", "CastShadow"]
+        .into_iter()
+        .filter_map(|key| Some((key, instance.property(key)?.clone())))
+        .collect()
+}
+
+/// `body` as a model drawn with `instance`'s Material and Color.
+pub(crate) fn body_model(
+    instance: &axcenity_core::Instance,
+    body: profile::Body,
+) -> Result<Model, String> {
+    let primitive = Primitive::new(
+        body.positions,
+        body.normals,
+        body.uvs,
+        body.indices,
+        look_of(instance),
+    );
+    Model::from_primitives_with_collision(vec![primitive], body.pieces)
+        .map_err(|err| format!("its solid can't be made: {err:?}"))
 }
