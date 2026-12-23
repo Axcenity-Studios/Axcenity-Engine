@@ -44,6 +44,7 @@ pub mod spline;
 pub mod streaming;
 mod strings;
 pub mod sun;
+pub mod surface_paint;
 mod terrain;
 pub mod tool;
 pub mod touch;

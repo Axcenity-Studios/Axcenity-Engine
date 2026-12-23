@@ -272,6 +272,7 @@ fn a_terrain_chunk_switching_level_is_drawn_in_the_frame_it_switches() {
         height_range: [0.0, 1.0],
         grid_origin: [-10.0, -10.0],
         grid_cell: [1.0, 1.0],
+        on_mesh: false,
     });
     let weights: [Arc<dyn TextureSource>; 2] = [
         Arc::new(Picture(911, [255, 0, 0, 0].repeat(16))),

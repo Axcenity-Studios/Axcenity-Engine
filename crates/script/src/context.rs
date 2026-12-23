@@ -201,6 +201,10 @@ impl Context {
                 .expect("creating Spline methods only fails when out of memory"),
         );
         methods.extend(
+            crate::surface_paint::methods(&lua)
+                .expect("creating SurfacePaint methods only fails when out of memory"),
+        );
+        methods.extend(
             crate::terrain::methods(&lua)
                 .expect("creating Terrain methods only fails when out of memory"),
         );

@@ -3,6 +3,13 @@
 //! along their feet and crown mouldings along their tops, in the plan's
 //! TrimColor. Each runs along the room's outline brought in to the walls'
 //! faces and is cut round the doors and windows in those faces.
+//!
+//! Baseboards and crowns are their mouldings' profiles swept along the
+//! outline (`sweeps.rs`), mitred at every corner, one piece from cut to
+//! cut, or round the whole room where nothing cuts them. With a trim
+//! sheet they're strips, which a sheet's band can be drawn on.
+
+use axcenity_mesh_edit::profile::{Moulding, Sweep};
 
 use super::*;
 
@@ -19,7 +26,9 @@ pub const CROWN: (f32, f32) = (0.4, 0.25);
 struct Face {
     a: Vec2,
     b: Vec2,
-    holes: Vec<(f32, f32, f32, f32)>,
+    /// Each hole's from and to along it, sill, top and how far its trim
+    /// reaches past its sides.
+    holes: Vec<(f32, f32, f32, f32, f32)>,
     /// Whether the room's corner at `a` (and at `b`) turns away from the
     /// room (reflex), where pieces run on past the corner to close it.
     reflex: (bool, bool),
@@ -56,7 +65,7 @@ fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                     let (from, to) = (along(hole.from), along(hole.to));
                     let (from, to) = (from.min(to).max(0.0), from.max(to).min(length));
                     if to - from > 0.01 {
-                        holes.push((from, to, hole.sill, hole.top));
+                        holes.push((from, to, hole.sill, hole.top, hole.trim));
                     }
                 }
             }
@@ -101,7 +110,7 @@ fn strip(
         });
     };
     let mut at = start;
-    for &(from, to, sill, head) in &face.holes {
+    for &(from, to, sill, head, _) in &face.holes {
         let cuts = sill < top && head > bottom;
         if !cuts {
             continue;
@@ -113,6 +122,81 @@ fn strip(
     }
     piece(at, end, bottom, top);
     out
+}
+
+/// The runs of a trim from `bottom` to `top` up round `faces` (a room's
+/// outline, in order), stopping where a hole reaches into that height
+/// (and `trim` past its sides, for a baseboard beside a door's casing):
+/// each its points on the plan, and whether it goes all the way round.
+fn trim_runs(faces: &[Face], (bottom, top): (f32, f32), trim: bool) -> Vec<(Vec<Vec2>, bool)> {
+    // The outline's corners with the cuts between them.
+    let mut items: Vec<Option<Vec2>> = Vec::new();
+    for face in faces {
+        let length = face.a.distance(face.b);
+        let d = (face.b - face.a) / length;
+        items.push(Some(face.a));
+        for &(from, to, sill, head, reach) in &face.holes {
+            if !(sill < top && head > bottom) {
+                continue;
+            }
+            let reach = if trim { reach } else { 0.0 };
+            let (from, to) = ((from - reach).max(0.0), (to + reach).min(length));
+            items.push(Some(face.a + d * from));
+            items.push(None);
+            items.push(Some(face.a + d * to));
+        }
+    }
+    let Some(first_cut) = items.iter().position(Option::is_none) else {
+        return vec![(items.into_iter().flatten().collect(), true)];
+    };
+    // From just after a cut round to it, split at every cut.
+    items.rotate_left(first_cut + 1);
+    let mut runs = Vec::new();
+    let mut run: Vec<Vec2> = Vec::new();
+    for item in items.into_iter().chain([None]) {
+        match item {
+            Some(p) => {
+                if run.last().is_none_or(|q| q.distance(p) > 0.01) {
+                    run.push(p);
+                }
+            }
+            None => {
+                if run.len() >= 2 {
+                    runs.push((std::mem::take(&mut run), false));
+                }
+                run.clear();
+            }
+        }
+    }
+    runs
+}
+
+/// `moulding` swept round `faces` at `height`, from cut to cut (see
+/// [`trim_runs`] for `band` and `trim`), standing out of the walls into
+/// the room. None if any run can't be swept.
+fn swept_trims(
+    faces: &[Face],
+    (name, moulding): (&'static str, Moulding),
+    height: f32,
+    (band, trim): ((f32, f32), bool),
+    look: &Look,
+) -> Option<Vec<Block>> {
+    let profile = sweeps::profile_of(moulding);
+    trim_runs(faces, band, trim)
+        .into_iter()
+        .map(|(points, closed)| {
+            let path: Vec<Vec3> = points.iter().map(|p| Vec3::new(p.x, height, p.y)).collect();
+            // Round the outline as `faces` go (anticlockwise on the plan,
+            // whose Y is the world's Z: clockwise seen from above), the
+            // walls are on the path's left, so the profile, at its right,
+            // stands out of them into the room.
+            let how = Sweep {
+                closed,
+                ..sweeps::open()
+            };
+            sweeps::swept(name, &profile, &path, &how, look)
+        })
+        .collect()
 }
 
 /// The paint, baseboards and crown mouldings `room` (whose outline at
@@ -130,20 +214,51 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
             0.0
         };
     let trim = part(Material::SmoothPlastic, s.trim_color, 0.0);
+    let faces = faces(plan, inner);
     let mut out = Vec::new();
-    for face in faces(plan, inner) {
+    // Swept, unless a trim sheet draws them.
+    let (mut baseboard, mut crown) = (room.baseboard, room.crown);
+    if s.trim_sheet.is_none() {
+        let (tall, _) = BASEBOARD;
+        if baseboard
+            && let Some(pieces) = swept_trims(
+                &faces,
+                ("Baseboard", Moulding::Baseboard),
+                0.0,
+                ((0.0, tall.min(top)), true),
+                &trim,
+            )
+        {
+            out.extend(pieces);
+            baseboard = false;
+        }
+        let (tall, _) = CROWN;
+        if crown
+            && let Some(pieces) = swept_trims(
+                &faces,
+                ("Crown", Moulding::Crown),
+                top,
+                (((top - tall).max(0.0), top), false),
+                &trim,
+            )
+        {
+            out.extend(pieces);
+            crown = false;
+        }
+    }
+    for face in &faces {
         if let Some(color) = room.paint {
             let look = part(Material::SmoothPlastic, color, 0.0);
-            out.extend(strip(&face, "Paint", (0.0, top), PAINT, &look));
+            out.extend(strip(face, "Paint", (0.0, top), PAINT, &look));
         }
-        if room.baseboard {
+        if baseboard {
             let (tall, deep) = BASEBOARD;
-            out.extend(strip(&face, "Baseboard", (0.0, tall.min(top)), deep, &trim));
+            out.extend(strip(face, "Baseboard", (0.0, tall.min(top)), deep, &trim));
         }
-        if room.crown {
+        if crown {
             let (tall, deep) = CROWN;
             out.extend(strip(
-                &face,
+                face,
                 "Crown",
                 ((top - tall).max(0.0), top),
                 deep,
