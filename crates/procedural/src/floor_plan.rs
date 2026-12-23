@@ -627,6 +627,10 @@ impl Plan {
                     base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
                     fascia: !matches!(item.property("Fascia"), Some(Value::Bool(false))),
                     gutters: !matches!(item.property("Gutters"), Some(Value::Bool(false))),
+                    splash_blocks: !matches!(
+                        item.property("SplashBlocks"),
+                        Some(Value::Bool(false))
+                    ),
                     under_eaves: UnderEaves::of(item.property("Eaves")),
                     ridge_caps: flag(item, "RidgeCaps", true),
                     flashing: flag(item, "ValleyFlashing", true),
@@ -903,6 +907,15 @@ impl Plan {
                 ..block
             })
             .collect()
+    }
+
+    /// The ground's height under `at` (on the plan): the terrain's there
+    /// ([`Plan::grade`]), else the plan's own ground.
+    pub fn ground_at(&self, at: Vec2) -> f32 {
+        self.grade
+            .as_ref()
+            .and_then(|grade| grade.at(at))
+            .unwrap_or(self.ground)
     }
 
     /// A point on the plan (`up` above its ground), in the world.

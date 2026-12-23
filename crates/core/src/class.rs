@@ -3875,6 +3875,9 @@ impl ClassName {
                 ("Fascia", Value::Bool(true)),
                 // Gutters along its eaves with downspouts down the walls.
                 ("Gutters", Value::Bool(true)),
+                // A concrete splash block on the ground under each
+                // downspout's outlet.
+                ("SplashBlocks", Value::Bool(true)),
                 // Under its eaves: a soffit (Boxed), rafter tails (Open) or
                 // nothing (Plain).
                 ("Eaves", enum_item("PlanRoofEaves", "Boxed")),
