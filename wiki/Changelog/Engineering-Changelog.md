@@ -9,7 +9,7 @@ tags: [history]
 
 # Engineering changelog
 
-Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
+Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest. From 2026-12-23 a change adds a file to [Entries/](Entries/README.md) instead of editing this page, and `scripts/changelog.py fold` moves them in here from time to time: the newest changes may still be there.
 
 ## 2026-12-23
 
