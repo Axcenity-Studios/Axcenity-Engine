@@ -13,6 +13,12 @@ crates/samples/projects/part/assets/textures/
 # Local test projects and outside assets: never committed (docs/project/licensing.md)
 /local/*
 !/local/README.md
+# The Arena sample leaves out its players' default character (about 90 MB);
+# opening it in place writes it (`axcenity_project::add_missing_game_character`).
+crates/samples/projects/arena/assets/characters/
+crates/samples/projects/arena/assets/animations/
+crates/samples/projects/arena/assets/models/
+crates/samples/projects/arena/assets/prefabs/Character.prefab.json
 
 # A session hand-over note written by the handoff skill; never committed
 /HANDOFF.md

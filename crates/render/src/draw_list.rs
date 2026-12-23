@@ -2922,6 +2922,13 @@ pub struct Material {
     /// shallow (a WaterVolume's ground map). Without one, the depth is
     /// read from what's on the screen.
     pub water_ground: Option<crate::WaterGround>,
+    /// How far up from the ground a terrain it stands in blends over it,
+    /// in units (a part's `TerrainBlend`): the terrain's own look covers
+    /// it where it meets the ground and fades out over this height, so a
+    /// rock or a wall seems to grow out of the ground rather than stand
+    /// on it. Only a solid, still item of the standard material blends
+    /// (renderer/terrain_blend.rs); 0, the default, blends nothing.
+    pub terrain_blend: f32,
     /// How it's lit. Water and terrain ignore it.
     pub shading: Shading,
     /// How much light from behind passes through it, from 0 (none) to 1,
@@ -3347,6 +3354,7 @@ impl Default for Material {
             surface_parameters: [[0.0; 4]; SURFACE_PARAMETERS],
             water: None,
             water_ground: None,
+            terrain_blend: 0.0,
             shading: Shading::Standard,
             translucency: 0.0,
             glossy_leaf: false,
@@ -3473,6 +3481,32 @@ pub struct TerrainSurface {
     /// The weights of layers 1 to 4 (red, green, blue, alpha) and 5 to 8,
     /// as plain values adding up to 1 at each texel.
     pub weights: [Arc<dyn TextureSource>; 2],
+    /// The chunk's ground heights, which what stands on it blends into it
+    /// by ([`Material::terrain_blend`]). `None` blends nothing into it.
+    pub ground: Option<TerrainGround>,
+}
+
+/// A terrain chunk's ground, sample for sample, for what stands on it to
+/// blend into it ([`Material::terrain_blend`]).
+#[derive(Clone, Debug)]
+pub struct TerrainGround {
+    /// Each sample's height, from 0 at [`TerrainLayers::height_range`]'s
+    /// first to 1 at its second, in 24 bits ([`terrain_ground_texel`]).
+    /// Texel (0, 0) is the chunk's first sample (the one its weights'
+    /// first texel is), rows from the lowest world Z. Read
+    /// [exactly](TextureSource::exact).
+    pub heights: Arc<dyn TextureSource>,
+    /// The world X and Z of texel (0, 0)'s sample, and the units between
+    /// samples along X and Z.
+    pub origin: [f32; 2],
+    pub cell: [f32; 2],
+}
+
+/// A [`TerrainGround::heights`] texel for `height` (0 to 1): red the
+/// highest 8 of its 24 bits, then green, then blue; alpha 255.
+pub fn terrain_ground_texel(height: f32) -> [u8; 4] {
+    let bits = (height.clamp(0.0, 1.0) * 16_777_215.0).round() as u32;
+    [(bits >> 16) as u8, (bits >> 8) as u8, bits as u8, 255]
 }
 
 /// A grass layer (`GrassLayer` in a Terrain, foliage plan G1–G2): ground

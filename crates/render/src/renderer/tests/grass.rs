@@ -73,6 +73,7 @@ fn ground_of(key: u64, color: [f32; 3]) -> DrawItem {
                     Arc::new(Weights(7701, [255, 0, 0, 0])),
                     Arc::new(Weights(7702, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },

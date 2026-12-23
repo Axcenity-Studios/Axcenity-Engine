@@ -247,4 +247,42 @@ mod tests {
         assert!(folder.join("assets/materials/Pad2.material.json").exists());
         let _ = std::fs::remove_dir_all(folder);
     }
+
+    /// Properties' Material row (ease-of-use M5): picking a file draws the
+    /// part with it and picking a built-in takes it away, each one undo
+    /// step; Edit opens the file in the Material tab.
+    #[test]
+    fn the_material_rows_picks_are_one_undo_step_each_and_edit_opens_the_file() {
+        use crate::properties::Edit;
+        let folder = copy_of_example("touched", "material-row");
+        let mut app = EditorApp::new(Some(&folder));
+        let (pad, ball) = (part(&app, "Pad"), part(&app, "Ball"));
+        app.act(Action::SaveMaterial(pad));
+        let path = "assets/materials/Pad.material.json";
+        let steps = app.history.undo_labels().len();
+
+        app.apply(ball, Edit::UseMaterialFile(path.to_owned()));
+        assert_eq!(text(&app, ball, "MaterialVariant"), path);
+        assert_eq!(app.history.undo_labels().len(), steps + 1);
+        app.apply(ball, Edit::BuiltInMaterial(Material::Marble));
+        assert_eq!(text(&app, ball, "MaterialVariant"), "");
+        assert_eq!(
+            app.world.get(ball).unwrap().property("Material"),
+            Some(&Value::Material(Material::Marble))
+        );
+        assert_eq!(app.history.undo_labels().len(), steps + 2);
+        app.undo();
+        assert_eq!(text(&app, ball, "MaterialVariant"), path);
+        app.undo();
+        assert_eq!(text(&app, ball, "MaterialVariant"), "");
+        assert_eq!(app.history.undo_labels().len(), steps);
+
+        app.apply(ball, Edit::OpenMaterial(path.to_owned()));
+        assert!(app.layout.is_open(crate::layout::Pane::Material));
+        assert_eq!(
+            app.materials.current().map(|doc| doc.path.as_str()),
+            Some(path)
+        );
+        let _ = std::fs::remove_dir_all(folder);
+    }
 }

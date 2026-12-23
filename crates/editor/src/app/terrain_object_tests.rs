@@ -87,7 +87,7 @@ fn conform_sets_a_floating_model_on_the_ground_as_one_step() {
 
 #[test]
 fn blend_levels_the_ground_under_a_model_to_its_bottom_as_one_step() {
-    let (mut app, terrain, _, [floor, _]) = house();
+    let (mut app, terrain, _, [floor, roof]) = house();
     app.solid_action(SolidAction::ConformToTerrain);
     app.solid_action(SolidAction::BlendIntoTerrain);
     assert_eq!(app.history.undo_label(), Some("Blend into Terrain"));
@@ -108,6 +108,14 @@ fn blend_levels_the_ground_under_a_model_to_its_bottom_as_one_step() {
     }
     // Well away from it, the slope is as it was.
     assert!((ground(&app, 40.0) - 30.0).abs() < 0.05);
+    // The floor on the ground takes the ground's look a little way up;
+    // the roof, high over it, doesn't.
+    let blend = |app: &EditorApp, id| app.world.get(id).unwrap().property("TerrainBlend").cloned();
+    assert_eq!(
+        blend(&app, floor),
+        Some(Value::Number(super::terrain_objects::BLEND_HEIGHT))
+    );
+    assert_eq!(blend(&app, roof), Some(Value::Number(0.0)));
     app.undo();
     assert!((ground(&app, 4.0) - 21.0).abs() < 0.05);
 }

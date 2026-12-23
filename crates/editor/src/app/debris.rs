@@ -28,6 +28,9 @@ use axcenity_terrain::brush::ScatterItem;
 
 use axcenity_locale::{tr, tr_args};
 
+use crate::debris_studio::{
+    DebrisAction, DebrisDocument, Made, MadeStats, environment_icon, kind_icon,
+};
 use crate::widgets::Tip;
 
 use super::*;
@@ -216,7 +219,7 @@ fn write_piece(
     stem: &str,
     recipe: &DebrisRecipe,
     piece: &debris::Debris,
-) -> Result<(), String> {
+) -> Result<debris::Baked, String> {
     let baked = debris::bake(piece, recipe, &photo);
     let [color, normal, orm] = debris::map_files(stem);
     for (file, pixels) in [
@@ -240,7 +243,71 @@ fn write_piece(
         },
     )];
     let glb = axcenity_mesh_edit::write_objects_glb(&piece.objects(recipe), &maps);
-    std::fs::write(folder.join(format!("{stem}.glb")), glb).map_err(|e| e.to_string())
+    std::fs::write(folder.join(format!("{stem}.glb")), glb).map_err(|e| e.to_string())?;
+    Ok(baked)
+}
+
+/// Makes `recipe` into the project as `assets/debris/<stem>`: writes the
+/// recipe, the model and its maps (the Debris Studio's every edit), and
+/// returns the model with its maps in memory, for `Assets`.
+pub(crate) fn make_into_project(
+    project: &Path,
+    stem: &str,
+    recipe: &DebrisRecipe,
+) -> Result<Made, String> {
+    let started = Instant::now();
+    let folder = project.join(DEBRIS_FOLDER);
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    std::fs::write(
+        folder.join(format!("{stem}.{DEBRIS_EXTENSION}")),
+        recipe.to_json(),
+    )
+    .map_err(|e| e.to_string())?;
+    let piece = debris::generate(recipe);
+    let baked = write_piece(&folder, stem, recipe, &piece)?;
+    let model = model_with_maps(&piece, recipe, &baked)?;
+    let size = model.size;
+    Ok(Made {
+        model,
+        stats: MadeStats {
+            triangles: piece.triangles(),
+            texture: piece.texture_size(),
+            size,
+            seconds: started.elapsed().as_secs_f32(),
+        },
+    })
+}
+
+/// `piece` as a model with `baked` as its material's maps, in memory, as
+/// loading its written `.glb` would give.
+fn model_with_maps(
+    piece: &debris::Debris,
+    recipe: &DebrisRecipe,
+    baked: &debris::Baked,
+) -> Result<axcenity_assets::Model, String> {
+    use axcenity_assets::{Channel, ChannelTexture, Image};
+    let mut model = piece.to_model(recipe).map_err(|e| e.to_string())?;
+    let image = |pixels: &[[u8; 3]]| {
+        let rgba = pixels
+            .iter()
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect();
+        Arc::new(Image::new(baked.width, baked.height, rgba))
+    };
+    let (color, normal, orm) = (image(&baked.color), image(&baked.normal), image(&baked.orm));
+    let dress = |material: &mut axcenity_assets::ModelMaterial| {
+        material.base_color_texture = Some(color.clone());
+        material.normal_texture = Some(normal.clone());
+        material.roughness_texture = Some(ChannelTexture::new(orm.clone(), Channel::Green));
+        material.occlusion_texture = Some(ChannelTexture::new(orm.clone(), Channel::Red));
+    };
+    for primitive in &mut model.primitives {
+        dress(&mut primitive.material);
+        for copy in &mut primitive.lods {
+            dress(&mut copy.material);
+        }
+    }
+    Ok(model)
 }
 
 /// The recipe a debris model was made from, read from
@@ -426,33 +493,8 @@ pub(in crate::app) enum DebrisChoice {
     Palette(Environment),
     /// Turn the scene's rocks and wood into this environment's.
     Switch(Environment),
-}
-
-/// The icon of a kind of debris.
-pub(crate) fn kind_icon(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Boulder => icons::HEXAGON,
-        Kind::Rock => icons::POLYGON,
-        Kind::Stone => icons::OCTAGON,
-        Kind::Pebble => icons::EGG,
-        Kind::Slab => icons::STACK,
-        Kind::Outcrop => icons::MOUNTAINS,
-        Kind::Stick => icons::LINE_SEGMENT,
-        Kind::Branch => icons::LINE_SEGMENTS,
-        Kind::Log => icons::CIRCLES_THREE,
-    }
-}
-
-/// The icon of an environment.
-pub(crate) fn environment_icon(environment: Environment) -> &'static str {
-    match environment {
-        Environment::Forest => icons::TREE,
-        Environment::Desert => icons::CACTUS,
-        Environment::Snow => icons::SNOWFLAKE,
-        Environment::Riverbed => icons::WAVES,
-        Environment::Mountain => icons::MOUNTAINS,
-        Environment::Volcanic => icons::FLAME,
-    }
+    /// Open the Debris Studio tab.
+    Studio,
 }
 
 /// Insert ▸ Nature ▸ Rocks and wood: the environment new pieces are for,
@@ -527,6 +569,22 @@ pub(in crate::app) fn rocks_and_wood_menu(
             choice = Some(DebrisChoice::Switch(environment));
             ui.close();
         }
+        ui.separator();
+        if ui
+            .button(theme::menu_item(
+                ui.ctx(),
+                icons::SLIDERS_HORIZONTAL,
+                tr("Debris Studio…"),
+            ))
+            .tip(tr(
+                "Shape a rock or piece of wood with a few sliders and a live preview. Every \
+                 copy in the scene changes with it.",
+            ))
+            .clicked()
+        {
+            choice = Some(DebrisChoice::Studio);
+            ui.close();
+        }
     });
     choice
 }
@@ -557,6 +615,203 @@ impl EditorApp {
             .map_or(Environment::Forest, |(_, environment)| environment)
     }
 
+    /// The Debris Studio tab: draws it, makes the open recipe again when
+    /// it changed, and hands each piece made to `Assets`.
+    pub(in crate::app) fn debris_studio_pane(
+        &mut self,
+        ui: &mut egui::Ui,
+        render_state: Option<&eframe::egui_wgpu::RenderState>,
+    ) {
+        self.debris_studio_frame();
+        let action = self.debris_studio.show(ui, render_state, &self.assets);
+        if let Some(action) = action {
+            self.debris_action(action);
+        }
+        self.debris_studio_frame();
+    }
+
+    /// Takes in a piece made and starts making the recipe again if it
+    /// changed since.
+    pub(in crate::app) fn debris_studio_frame(&mut self) {
+        if let Some(result) = self.debris_studio.take_made() {
+            self.take_made_debris(result);
+        }
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        let Some(stem) = self.debris_studio.document.as_ref().map(|d| d.stem.clone()) else {
+            return;
+        };
+        if let Some(recipe) = self.debris_studio.needs_making().cloned() {
+            // The size the copies have now, before the file is written over.
+            if self.debris_studio.model_size.is_none()
+                && project
+                    .join(DEBRIS_FOLDER)
+                    .join(format!("{stem}.glb"))
+                    .is_file()
+                && let axcenity_assets::Slot::Ready(model) = self
+                    .assets
+                    .model_slot(&format!("{DEBRIS_FOLDER}/{stem}.glb"))
+            {
+                self.debris_studio.model_size = Some(model.size);
+            }
+            self.debris_studio.start_making(recipe, move |recipe| {
+                make_into_project(&project, &stem, recipe)
+            });
+        }
+    }
+
+    /// Shows a piece made: in the preview, and in every copy in the scene,
+    /// each resized as the model was (keeping its own scale).
+    fn take_made_debris(&mut self, result: Result<Made, String>) {
+        let made = match result {
+            Ok(made) => made,
+            Err(why) => {
+                self.debris_studio.error = Some(why);
+                return;
+            }
+        };
+        let Some(document) = &self.debris_studio.document else {
+            return;
+        };
+        let mesh_id = document.mesh_id();
+        self.debris_studio.error = None;
+        self.debris_studio.stats = Some(made.stats);
+        let new_size = made.model.size;
+        let old_size = self.debris_studio.model_size.replace(new_size);
+        let model = self.assets.insert(&mesh_id, made.model);
+        self.debris_studio.viewer.show_model_again(&mesh_id, &model);
+        if let Some(old_size) = old_size {
+            self.resize_trees(&mesh_id, old_size, new_size);
+        }
+    }
+
+    /// Opens the Debris Studio tab: on the selected piece's recipe when a
+    /// rock or stick is selected, else the picker.
+    pub(in crate::app) fn open_debris_studio(&mut self) {
+        self.layout.open(Pane::DebrisStudio);
+        self.list_debris_recipes();
+        let selected = self
+            .selected
+            .and_then(|id| self.world.get(id))
+            .and_then(|instance| instance.property("MeshId"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        if let Some(mesh_id) = selected
+            && let Some(project) = self.project.as_ref().map(|p| p.folder.clone())
+            && let Some((stem, recipe)) = recipe_of(&project, &mesh_id)
+        {
+            self.debris_studio.open(DebrisDocument::new(stem, recipe));
+        } else if self.debris_studio.document.is_none() {
+            self.debris_studio.environment = self.debris_environment();
+        }
+    }
+
+    /// The project's debris recipes, for the picker.
+    fn list_debris_recipes(&mut self) {
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        let mut recipes: Vec<(String, String)> = std::fs::read_dir(project.join(DEBRIS_FOLDER))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry.path();
+                if path.extension()? != DEBRIS_EXTENSION {
+                    return None;
+                }
+                let stem = path.file_stem()?.to_string_lossy().into_owned();
+                let recipe = DebrisRecipe::from_json(&std::fs::read_to_string(&path).ok()?).ok()?;
+                Some((stem, recipe.title()))
+            })
+            .collect();
+        recipes.sort();
+        self.debris_studio.recipes = recipes;
+    }
+
+    /// Opens `kind` in `environment` in the Debris Studio: the recipe the
+    /// selected piece's twin there would have, else the kind's first.
+    fn open_debris_kind(&mut self, kind: Kind, environment: Environment) {
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            self.output.warning(
+                "A rock's or stick's recipe is saved in the project: save the project first.",
+            );
+            return;
+        };
+        // The open piece's twin keeps its seed, size and shape.
+        let (stem, recipe) = match &self.debris_studio.document {
+            Some(open) if open.recipe.kind == kind => (
+                twin_stem(&open.stem, open.recipe.environment, environment),
+                DebrisRecipe {
+                    environment,
+                    ..open.recipe.clone()
+                },
+            ),
+            _ => (
+                debris_stem(kind, environment, 0),
+                variant_recipe(kind, environment, 0),
+            ),
+        };
+        let path = project
+            .join(DEBRIS_FOLDER)
+            .join(format!("{stem}.{DEBRIS_EXTENSION}"));
+        let recipe = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| DebrisRecipe::from_json(&text).ok())
+            .unwrap_or(recipe);
+        self.debris_environment = Some(environment);
+        self.debris_studio.open(DebrisDocument::new(stem, recipe));
+        self.list_debris_recipes();
+    }
+
+    /// Does what the Debris Studio asked.
+    pub(in crate::app) fn debris_action(&mut self, action: DebrisAction) {
+        match action {
+            DebrisAction::Open(kind, environment) => self.open_debris_kind(kind, environment),
+            DebrisAction::OpenStem(stem) => {
+                let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+                    return;
+                };
+                let mesh_id = format!("{DEBRIS_FOLDER}/{stem}.glb");
+                if let Some((stem, recipe)) = recipe_of(&project, &mesh_id) {
+                    self.debris_studio.open(DebrisDocument::new(stem, recipe));
+                }
+            }
+            DebrisAction::Insert => {
+                let Some(document) = &self.debris_studio.document else {
+                    return;
+                };
+                let (mesh_id, kind) = (document.mesh_id(), document.recipe.kind);
+                let size = match self.assets.model_slot(&mesh_id) {
+                    axcenity_assets::Slot::Ready(model) => model.size,
+                    _ => debris::generate(&document.recipe)
+                        .to_model(&document.recipe)
+                        .map(|model| model.size)
+                        .unwrap_or([1.0; 3]),
+                };
+                let near = self.selected;
+                self.insert_named(
+                    Insertable::MeshPart,
+                    near,
+                    kind.name(),
+                    vec![
+                        ("MeshId", Value::String(mesh_id)),
+                        (
+                            "Size",
+                            Value::Vector3(Vector3::new(size[0], size[1], size[2])),
+                        ),
+                        ("Anchored", Value::Bool(true)),
+                    ],
+                );
+            }
+            DebrisAction::Close => {
+                self.debris_studio.close();
+                self.list_debris_recipes();
+            }
+        }
+    }
+
     /// Does what the Rocks and wood menu asked for.
     pub(in crate::app) fn debris_choice(&mut self, choice: DebrisChoice, near: Option<InstanceId>) {
         match choice {
@@ -566,6 +821,7 @@ impl EditorApp {
             }
             DebrisChoice::Palette(environment) => self.new_debris_palette(environment),
             DebrisChoice::Switch(environment) => self.switch_debris_environment(environment),
+            DebrisChoice::Studio => self.open_debris_studio(),
         }
     }
 

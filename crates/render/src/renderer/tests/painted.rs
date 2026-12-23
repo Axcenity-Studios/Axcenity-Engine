@@ -142,6 +142,7 @@ fn aged_wall(
             terrain: Some(crate::TerrainSurface {
                 layers,
                 weights: [Arc::new(low), Arc::new(high)],
+                ground: None,
             }),
             ..Material::default()
         },
