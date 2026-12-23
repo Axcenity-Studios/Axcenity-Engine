@@ -817,6 +817,7 @@ impl DockViewer<'_> {
             Pane::DataTable => self.app.data_table_pane(ui),
             Pane::Material => self.app.material_pane(ui, self.render_state),
             Pane::Tags => self.app.tags_pane(ui),
+            Pane::FloorPlan => self.app.floor_plan_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
             Pane::Levels => self.app.levels_pane(ui),
             Pane::Sequencer => self.app.sequencer_pane(ui),

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "Materials say how they treat sound: what they soak up and what they stop"
+details = "The material editor has a new Acoustics section. Soaks up is the share of the sound reaching a surface that it absorbs, so carpet and acoustic panels shorten a room's echo. Stops (dB) is how much a piece of it blocks the sound going through, so a drywall wall lets more through than concrete. Presets cover concrete, brick, plaster, drywall, glazing, solid and hollow doors, wood panels, tile, acoustic panels, curtains and carpet. Parts with no acoustic values keep sounding as their Material says."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

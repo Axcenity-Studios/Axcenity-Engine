@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Sketches: parameters, formulas and constraints"
+details = "Sketch settings can be formulas of named parameters, such as Distance = Height * 2, where a parameter is a number attribute of the sketch or a Model it's in. Change a parameter in the Sketch panel, in Properties or from a script, even while the game runs, and everything worked out from it follows. A path's stretches can be held horizontal, vertical or at a set length, with fixed points, and dragging a corner moves the others to fit. A new sample, Hello Sketches, shows a planter, a fence, a table and a bench made this way."
+features = ["editor.sketches"]
+prs = [1104]

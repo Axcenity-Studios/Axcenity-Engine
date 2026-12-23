@@ -6,6 +6,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector2};
 use axcenity_mesh_edit::profile::{PathPoint, Shape};
 use axcenity_render::glam::{DVec2, Quat, Vec3};
 
+use super::tests::copy_of_example;
 use super::*;
 use crate::properties::Edit;
 use crate::viewport::sketch::{SketchAction, SketchTool};
@@ -427,4 +428,213 @@ fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
     app.undo();
     app.generate_frame();
     assert!(children_of(&app, sketch, ClassName::Loft).is_empty());
+}
+
+#[test]
+fn rounding_a_paths_corners_is_one_step_and_a_pattern_widens_the_solid() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    let corner = |x, y| PathPoint::corner(DVec2::new(x, y));
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: Shape::Path(vec![
+            corner(0.0, 0.0),
+            corner(6.0, 0.0),
+            corner(6.0, 4.0),
+            corner(0.0, 4.0),
+        ]),
+    });
+    app.history.seal();
+    let profile = children_of(&app, sketch, ClassName::SketchProfile)[0];
+    app.round_path_corners(profile, 1.0);
+    app.round_path_corners(profile, 1.5);
+    app.history.seal();
+    let radii = |app: &EditorApp| -> Vec<f64> {
+        children_of(app, profile, ClassName::SketchPoint)
+            .into_iter()
+            .map(|p| {
+                app.world
+                    .get(p)
+                    .unwrap()
+                    .property("CornerRadius")
+                    .and_then(Value::as_number)
+                    .unwrap()
+            })
+            .collect()
+    };
+    assert_eq!(radii(&app), vec![1.5; 4]);
+    assert_eq!(app.history.undo_label(), Some("Round the corners of Path"));
+    app.undo();
+    assert_eq!(radii(&app), vec![0.0; 4], "one drag is one step");
+
+    // Three in a row, 10 apart, and a bevel round the top.
+    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    app.generate_frame();
+    let size_of = |app: &EditorApp| {
+        let body = app.world.get(extrude).unwrap().children()[0];
+        app.world
+            .get(body)
+            .unwrap()
+            .property("Size")
+            .and_then(Value::as_vector3)
+            .unwrap()
+    };
+    let one = size_of(&app);
+    let pattern = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "SketchPattern".to_owned(),
+        item: "Row".to_owned(),
+    });
+    app.set_sketch_property(extrude, "Pattern", pattern);
+    app.set_sketch_property(
+        extrude,
+        "PatternSpacing",
+        Value::Vector2(Vector2::new(10.0, 0.0)),
+    );
+    let chamfer = Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: "ExtrudeEdges".to_owned(),
+        item: "Chamfer".to_owned(),
+    });
+    app.set_sketch_property(extrude, "Edges", chamfer);
+    app.generate_frame();
+    let three = size_of(&app);
+    assert!((three.x - (one.x + 20.0)).abs() < 1e-3, "{one:?} {three:?}");
+    assert!((three.y - one.y).abs() < 1e-3);
+}
+
+#[test]
+fn a_parameter_drives_a_formula_and_setting_the_value_by_hand_drops_it() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: plate(),
+    });
+    app.history.seal();
+    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    app.apply(
+        sketch,
+        Edit::Attribute("Height".into(), Some(Value::Number(3.0))),
+    );
+    app.history.seal();
+    app.set_sketch_property(
+        extrude,
+        "Formulas",
+        Value::String("Distance = Height * 2".into()),
+    );
+    app.history.seal();
+    app.generate_frame();
+    let distance = |app: &EditorApp| {
+        app.world
+            .get(extrude)
+            .unwrap()
+            .property("Distance")
+            .and_then(Value::as_number)
+            .unwrap()
+    };
+    assert_eq!(distance(&app), 6.0);
+    app.apply(
+        sketch,
+        Edit::Attribute("Height".into(), Some(Value::Number(5.0))),
+    );
+    app.history.seal();
+    app.generate_frame();
+    assert_eq!(distance(&app), 10.0);
+    // Undoing the parameter puts the distance back with it.
+    app.undo();
+    app.generate_frame();
+    assert_eq!(distance(&app), 6.0);
+
+    // Set by hand, the distance stays and its formula goes, in one step.
+    app.set_sketch_property(extrude, "Distance", Value::Number(1.5));
+    app.history.seal();
+    app.generate_frame();
+    assert_eq!(distance(&app), 1.5);
+    let formulas = |app: &EditorApp| {
+        app.world
+            .get(extrude)
+            .unwrap()
+            .property("Formulas")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(formulas(&app), "");
+    app.undo();
+    app.generate_frame();
+    assert_eq!(formulas(&app), "Distance = Height * 2");
+    assert_eq!(distance(&app), 6.0);
+}
+
+#[test]
+fn the_sketches_sample_opens_with_every_solid_made_and_its_bench_held_square() {
+    let folder = copy_of_example("sketches", "sketch sample");
+    let mut app = EditorApp::new(Some(&folder));
+    app.generate_frame();
+    for id in app.world.all_of(ClassName::Extrude).collect::<Vec<_>>() {
+        let name = app.world.get(id).unwrap().name().to_owned();
+        assert_eq!(
+            app.world.get(id).unwrap().children().len(),
+            1,
+            "{name} makes its solid"
+        );
+    }
+    // The planter is as wide as its Width parameter.
+    let planter = app
+        .world
+        .find_first_child(app.world.workspace(), "Planter")
+        .unwrap();
+    let extrude = app
+        .world
+        .all_of(ClassName::Extrude)
+        .find(|&id| app.world.get(id).unwrap().name() == "Planter")
+        .unwrap();
+    let body = app.world.get(extrude).unwrap().children()[0];
+    let size = |app: &EditorApp| {
+        app.world
+            .get(body)
+            .unwrap()
+            .property("Size")
+            .and_then(Value::as_vector3)
+            .unwrap()
+    };
+    assert!((size(&app).x - 6.0).abs() < 1e-3, "{:?}", size(&app));
+    app.apply(
+        planter,
+        Edit::Attribute("Width".into(), Some(Value::Number(9.0))),
+    );
+    app.generate_frame();
+    let body = app.world.get(extrude).unwrap().children()[0];
+    let wide = app
+        .world
+        .get(body)
+        .unwrap()
+        .property("Size")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    assert!((wide.x - 9.0).abs() < 1e-3, "{wide:?}");
+    // The bench's L keeps its arm 1 across.
+    let seat = app
+        .world
+        .all_of(ClassName::SketchProfile)
+        .find(|&id| app.world.get(id).unwrap().name() == "L Seat")
+        .unwrap();
+    let points = children_of(&app, seat, ClassName::SketchPoint);
+    let at = |k: usize| match app.world.get(points[k]).unwrap().property("Position") {
+        Some(Value::Vector2(v)) => *v,
+        _ => panic!(),
+    };
+    assert!(((at(5).x - at(4).x).abs() - 1.0).abs() < 1e-4);
+    let problems: Vec<String> = app
+        .output
+        .lines()
+        .iter()
+        .filter(|line| {
+            matches!(
+                line.kind,
+                crate::output::OutputKind::Warning | crate::output::OutputKind::Error
+            )
+        })
+        .map(|line| line.text.clone())
+        .collect();
+    assert!(problems.is_empty(), "{problems:?}");
 }

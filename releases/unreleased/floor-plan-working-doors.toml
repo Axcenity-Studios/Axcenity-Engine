@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan doors open in Play"
+details = "Doors in a floor plan now open and close in Play: walk up, press the prompt and the door swings, slides or rolls up for every player. Doors can be hinged, sliding or roll-up (new Sliding Patio Door and Garage Door presets), with a swing angle and a threshold. Scripts set IsOpen and IsLocked; a locked door's prompt says Locked."
+features = ["editor.floor-plans"]
+prs = [1088]

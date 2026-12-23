@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "The human character's fingers keep their shape as they curl"
+details = "Linear skinning thinned the backs of the fingers as they curled, so a closed hand looked pinched at the knuckles. Each joint of the four fingers now has a corrective shape the engine leans on as it bends, filling the back of the finger out by about 2.4 mm in a fist. The palm side, which holds a grip, moves about a millimetre at most, the pads and the web between the fingers stay where they were, and the thumb is unchanged. New projects' default character has the new fingers; characters already in a project keep the model they were made with."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = [1096]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
