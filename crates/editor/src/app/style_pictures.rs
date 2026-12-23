@@ -452,9 +452,11 @@ pub(crate) fn styled_copy(
         ),
         (
             "Size",
-            Value::Vector3(Vector3::new(span.x * 4.0 + 40.0, 1.0, span.y * 4.0 + 40.0)),
+            // Far past the horizon, so its edge never shows.
+            Value::Vector3(Vector3::new(4000.0, 1.0, 4000.0)),
         ),
         ("Anchored", Value::Bool(true)),
+        ("CastShadow", Value::Bool(false)),
         ("Material", Value::Material(Material::Fabric)),
         ("Color", Value::Color3(Color3::new(0.36, 0.5, 0.26))),
     ] {

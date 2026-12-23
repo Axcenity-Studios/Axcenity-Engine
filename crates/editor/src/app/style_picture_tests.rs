@@ -160,12 +160,13 @@ fn the_style_menu_shows_each_style_on_the_house() {
                         super::style_pictures::HEIGHT as usize,
                     ];
                     let image = egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
-                    let _ = image::RgbaImage::from_raw(size[0] as u32, size[1] as u32, pixels)
+                    image::RgbaImage::from_raw(size[0] as u32, size[1] as u32, pixels)
                         .unwrap()
                         .save(std::path::PathBuf::from(&folder).join(format!(
                             "floor-plan-style-{}.png",
                             style.name.to_lowercase().replace(' ', "-")
-                        )));
+                        )))
+                        .expect("couldn't write the style's picture");
                     textures[index] = Some(ui.ctx().load_texture(
                         style.name,
                         image,
