@@ -577,6 +577,28 @@ impl MovieWindow {
                      subtitles are always drawn.",
                 ));
         });
+        ui.horizontal_wrapped(|ui| {
+            let passes = &mut settings.passes;
+            ui.label(tr("Also write"));
+            ui.checkbox(&mut passes.depth, tr("Depth"))
+                .on_hover_text(tr(
+                    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in \
+                     millimetres, or EXR. The sky is 0.",
+                ));
+            ui.checkbox(&mut passes.normals, tr("Normals"))
+                .on_hover_text(tr("Which way each pixel's surface faces, in the world."));
+            ui.checkbox(&mut passes.ids, tr("Object IDs"))
+                .on_hover_text(tr(
+                    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says \
+                     which object each number is, with its box in the picture and in the \
+                     world, and the camera's lens and position.",
+                ));
+            ui.add_enabled(
+                passes.depth || passes.normals,
+                egui::Checkbox::new(&mut passes.exr, tr("As EXR")),
+            )
+            .on_hover_text(tr("Depth and normals as 32-bit float EXR files, not PNG."));
+        });
         ui.weak(tr(
             "Depth of field and the other lens effects come from the world, as in the game.",
         ))

@@ -44,6 +44,7 @@ use axcenity_ui::{Stylesheet, UiInput, UiInteraction};
 
 use super::encode::{Ffmpeg, Sink, blend, ffmpeg_args};
 use super::{Format, MovieSettings, cut_warm_up, frame_count, frame_time};
+use super::ground_truth::{self, Passes};
 
 /// How long the particles and the weather run before the first frame, in
 /// seconds: enough for rain to reach the ground and smoke to rise.
@@ -150,6 +151,12 @@ pub struct MovieJob {
     warm_up: u32,
     motion_blur: Option<f32>,
     output: PathBuf,
+    /// The ground-truth passes written beside each frame, where to, and
+    /// the renderer that draws them (kept on a debug view, so the movie's
+    /// own renderer and its history aren't disturbed).
+    passes: Passes,
+    passes_folder: PathBuf,
+    capture: Option<TextureRenderer>,
 
     world: World,
     run: SequenceRun,
@@ -259,6 +266,15 @@ impl MovieJob {
             }
         };
 
+        let passes = settings.passes;
+        let passes_folder =
+            ground_truth::passes_folder(&settings.output, settings.format == Format::Png);
+        let capture = passes.any().then(|| {
+            let mut renderer = TextureRenderer::new(device, queue, size.0, size.1);
+            renderer.set_debug_view(Some(axcenity_render::DebugView::Unlit));
+            renderer
+        });
+
         Ok(MovieJob {
             device: device.clone(),
             queue: queue.clone(),
@@ -270,6 +286,9 @@ impl MovieJob {
             warm_up: settings.warm_up,
             motion_blur: settings.motion_blur,
             output: settings.output.clone(),
+            passes,
+            passes_folder,
+            capture,
             world,
             run,
             assets,
@@ -636,6 +655,29 @@ impl MovieJob {
             .map_err(|err| format!("could not draw a frame: {err:#}"))?;
         // Wait for the GPU: frames are made one at a time, in order.
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        // The ground truth is of the shot in charge (a dissolve's incoming
+        // shot has none of its own).
+        if kept && incoming.is_none() {
+            if let Some(capturer) = &mut self.capture {
+                let capture = capturer
+                    .render_capture(&list)
+                    .map_err(|err| format!("could not draw a frame's passes: {err:#}"))?;
+                let camera = ground_truth::CameraFrame::of(&camera, up, self.size);
+                let seconds = frame_time(self.start, self.fps, self.frame);
+                ground_truth::write_frame(
+                    &self.passes_folder,
+                    self.passes,
+                    &self.world,
+                    &capture,
+                    &camera,
+                    (self.frame, seconds),
+                )?;
+            }
+        }
+        let view = match (incoming, &mut self.incoming) {
+            (Some(()), Some((_, view))) => view,
+            _ => &mut self.main,
+        };
         Ok(if kept {
             view.renderer.read_pixels()
         } else {
