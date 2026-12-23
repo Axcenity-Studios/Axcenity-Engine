@@ -110,6 +110,131 @@ pub struct DrawList {
     /// The editor's measuring grid. `None` draws none, and costs nothing;
     /// a built game never has one.
     pub grid: Option<GridPlane>,
+    /// Planes that cut the scene open (the editor's section planes and
+    /// box): only what's on the kept side of every one is drawn, and the
+    /// insides of solid items they cut through are filled flat. `None`
+    /// cuts nothing, and costs nothing; a built game never has one.
+    pub section: Option<Section>,
+}
+
+/// The most planes a [`Section`] has: a box's six.
+pub const MAX_SECTION_PLANES: usize = 6;
+
+/// Planes that cut the scene open ([`DrawList::section`]). What lies on
+/// the far side of any of them isn't drawn; shadows and lighting stay as
+/// they are, so the inside is lit as it will be.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Section {
+    /// At most [`MAX_SECTION_PLANES`]; the rest are left out.
+    pub planes: Vec<SectionPlane>,
+}
+
+/// One cut: it keeps the points `p` where `normal · p <= offset`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SectionPlane {
+    /// Points out of what's kept, one unit long.
+    pub normal: Vec3,
+    pub offset: f32,
+}
+
+impl Section {
+    /// Everything below the height `y`.
+    pub fn below(y: f32) -> Section {
+        Section {
+            planes: vec![SectionPlane {
+                normal: Vec3::Y,
+                offset: y,
+            }],
+        }
+    }
+
+    /// Everything inside the box from `min` to `max` (world axes).
+    pub fn inside(min: Vec3, max: Vec3) -> Section {
+        let (min, max) = (min.min(max), min.max(max));
+        let planes = [
+            (Vec3::X, max.x),
+            (Vec3::NEG_X, -min.x),
+            (Vec3::Y, max.y),
+            (Vec3::NEG_Y, -min.y),
+            (Vec3::Z, max.z),
+            (Vec3::NEG_Z, -min.z),
+        ];
+        Section {
+            planes: planes
+                .into_iter()
+                .map(|(normal, offset)| SectionPlane { normal, offset })
+                .collect(),
+        }
+    }
+
+    /// The planes the shaders cut by: the first [`MAX_SECTION_PLANES`],
+    /// each with its normal made one unit long, leaving out any that isn't
+    /// a plane (no direction, or not a finite number).
+    pub fn cuts(&self) -> impl Iterator<Item = SectionPlane> + '_ {
+        self.planes
+            .iter()
+            .filter_map(|plane| {
+                let normal = plane.normal.normalize_or_zero();
+                (normal != Vec3::ZERO && normal.is_finite() && plane.offset.is_finite()).then_some(
+                    SectionPlane {
+                        normal,
+                        offset: plane.offset,
+                    },
+                )
+            })
+            .take(MAX_SECTION_PLANES)
+    }
+
+    /// Whether `point` is drawn: on the kept side of every plane, as the
+    /// shaders test it (`sectioned_out` in lighting.wgsl).
+    pub fn keeps(&self, point: Vec3) -> bool {
+        self.cuts()
+            .all(|plane| plane.normal.dot(point) <= plane.offset)
+    }
+
+    /// Whether the box from `min` to `max`, placed in the world by
+    /// `transform`, is cut away whole: every corner past the same plane.
+    /// What's cut away whole can be left out of the draw list, so it
+    /// casts no shadow either.
+    pub fn hides_box(&self, transform: Mat4, min: Vec3, max: Vec3) -> bool {
+        let corners: [Vec3; 8] = std::array::from_fn(|i| {
+            transform.transform_point3(Vec3::new(
+                if i & 1 == 0 { min.x } else { max.x },
+                if i & 2 == 0 { min.y } else { max.y },
+                if i & 4 == 0 { min.z } else { max.z },
+            ))
+        });
+        self.cuts().any(|plane| {
+            corners
+                .iter()
+                .all(|corner| plane.normal.dot(*corner) > plane.offset)
+        })
+    }
+
+    /// The stretch of the ray from `origin` along `direction` that's kept:
+    /// from how far to how far along it, or `None` if none of it is. With
+    /// no planes, all of it (0 to infinity).
+    pub fn clip(&self, origin: Vec3, direction: Vec3) -> Option<(f32, f32)> {
+        let (mut near, mut far) = (0.0f32, f32::INFINITY);
+        for plane in self.cuts() {
+            let toward = plane.normal.dot(direction);
+            // How far inside the plane the origin is (negative: outside).
+            let inside = plane.offset - plane.normal.dot(origin);
+            if toward.abs() < 1e-6 {
+                if inside < 0.0 {
+                    return None;
+                }
+                continue;
+            }
+            let at = inside / toward;
+            if toward > 0.0 {
+                far = far.min(at);
+            } else {
+                near = near.max(at);
+            }
+        }
+        (near <= far).then_some((near, far))
+    }
 }
 
 /// A flat rectangle of evenly spaced lines, hidden by what stands in front

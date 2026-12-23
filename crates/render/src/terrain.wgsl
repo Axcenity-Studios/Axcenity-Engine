@@ -562,6 +562,9 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         let line = 1.0 - clamp(min(to_line.x, to_line.y), 0.0, 1.0);
         color = mix(color, vec3<f32>(0.02, 0.02, 0.03), line * 0.6);
     }
+    if sectioned_out(in.world_position) {
+        discard;
+    }
     return vec4<f32>(fogged(frame.fog, frame.camera_position.xyz, in.world_position, color), 1.0);
 }
 
@@ -583,5 +586,8 @@ fn fs_terrain_prepass(in: TerrainOut) -> @location(0) vec4<f32> {
     var normal = prepass_normal(weather.normal);
     // A film of water leaves the ground too rough to trace; a puddle doesn't.
     normal.w = 1.0 + select(0.999, weather.roughness, weather.roughness < TERRAIN_MIRRORS);
+    if sectioned_out(in.world_position) {
+        discard;
+    }
     return normal;
 }
