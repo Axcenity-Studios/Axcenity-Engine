@@ -45,6 +45,9 @@ pub enum RibbonGroup {
     Snapping,
     /// Block, Ball, Cylinder and Wedge.
     Parts,
+    /// Floor Plan, its drawing tools (Wall, Room, Door, Window, Stairs,
+    /// Railing) and Roof.
+    Architecture,
     /// Lights, probes, the sky and the looks that go in Lighting.
     Lights,
     /// Sounds, particle emitters, lens effects and Graphics Volumes.
@@ -81,7 +84,10 @@ impl RibbonGroup {
         match self {
             RibbonGroup::Game | RibbonGroup::Clients | RibbonGroup::Check => Hue::Green,
             RibbonGroup::Tools | RibbonGroup::Snapping => Hue::Blue,
-            RibbonGroup::Build | RibbonGroup::Solid | RibbonGroup::Sketch => Hue::Orange,
+            RibbonGroup::Build
+            | RibbonGroup::Solid
+            | RibbonGroup::Sketch
+            | RibbonGroup::Architecture => Hue::Orange,
             RibbonGroup::Parts | RibbonGroup::Import => Hue::Indigo,
             RibbonGroup::Lights => Hue::Amber,
             RibbonGroup::Effects => Hue::Purple,
@@ -94,7 +100,7 @@ impl RibbonGroup {
         }
     }
 
-    pub const ALL: [RibbonGroup; 20] = [
+    pub const ALL: [RibbonGroup; 21] = [
         RibbonGroup::Game,
         RibbonGroup::Clients,
         RibbonGroup::Tools,
@@ -103,6 +109,7 @@ impl RibbonGroup {
         RibbonGroup::Sketch,
         RibbonGroup::Snapping,
         RibbonGroup::Parts,
+        RibbonGroup::Architecture,
         RibbonGroup::Lights,
         RibbonGroup::Effects,
         RibbonGroup::Gameplay,
@@ -129,6 +136,7 @@ impl RibbonGroup {
                 | RibbonGroup::Sketch
                 | RibbonGroup::Snapping
                 | RibbonGroup::Parts
+                | RibbonGroup::Architecture
                 | RibbonGroup::Constraints
         )
     }
@@ -144,6 +152,7 @@ impl RibbonGroup {
             RibbonGroup::Sketch => tr("Sketch"),
             RibbonGroup::Snapping => tr("Snapping"),
             RibbonGroup::Parts => tr("Parts"),
+            RibbonGroup::Architecture => tr("Architecture"),
             RibbonGroup::Lights => tr("Lights & Sky"),
             RibbonGroup::Effects => tr("Effects"),
             RibbonGroup::Gameplay => tr("Gameplay"),
@@ -173,6 +182,9 @@ impl RibbonGroup {
                 "Move and rotate steps, snapping to surfaces, collisions and joining surfaces"
             }
             RibbonGroup::Parts => "Insert blocks, balls, cylinders and wedges",
+            RibbonGroup::Architecture => {
+                "Insert a floor plan and draw walls, rooms, doors, windows, stairs, railings and roofs"
+            }
             RibbonGroup::Lights => "Insert lights, probes, the sky, clouds, weather and outlines",
             RibbonGroup::Effects => {
                 "Insert sounds, particle emitters, lens effects and Graphics Volumes"
@@ -256,7 +268,7 @@ impl BuiltInTab {
         match self {
             // Play, Run and Stop are pinned beside the tabs, on every tab
             // (the Game group is still there for custom tabs).
-            BuiltInTab::Home => &[Tools, Snapping, Parts, Panels],
+            BuiltInTab::Home => &[Tools, Snapping, Parts, Architecture, Panels],
             // Building and joining parts; what lights and fills the world,
             // and what plays in it, are on World.
             BuiltInTab::Model => &[Build, Sketch, Solid, Constraints, Import],
@@ -602,6 +614,7 @@ mod tests {
                 RibbonGroup::Tools,
                 RibbonGroup::Snapping,
                 RibbonGroup::Parts,
+                RibbonGroup::Architecture,
                 RibbonGroup::Panels,
             ]
         );

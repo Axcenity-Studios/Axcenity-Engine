@@ -8174,6 +8174,8 @@ declare extern type PlanStair extends Instance with
 	Railing: any
 	--- Units its handrail is above the steps' front edges and over a landing (3).
 	RailingHeight: number
+	--- Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
+	Solid: boolean
 	--- What its steps are made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
@@ -8200,6 +8202,27 @@ declare extern type PlanRoof extends Instance with
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
 	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRailing extends Instance with
+	--- One end, on the plan.
+	Start: Vector2
+	--- The other end, on the plan.
+	End: Vector2
+	--- How high on the plan it stands, in units: 0 is the floor.
+	Base: number
+	--- Units its handrail is above what it stands on (3).
+	Height: number
+	--- The most units between balusters (0.5).
+	Spacing: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- The colour of its posts, balusters and handrail.
 	Color: Color
 	[string]: any
 end
@@ -8478,6 +8501,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanRoom") -> PlanRoom)
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
+		& ((className: "PlanRailing") -> PlanRailing)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

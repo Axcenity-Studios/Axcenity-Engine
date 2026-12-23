@@ -286,6 +286,7 @@ pub fn show(
                     | ClassName::PlanRoom
                     | ClassName::PlanStair
                     | ClassName::PlanRoof
+                    | ClassName::PlanRailing
                     | ClassName::Sketch
                     | ClassName::SketchProfile
                     | ClassName::SketchPoint
