@@ -79,6 +79,44 @@ pub struct Roof {
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
     pub color: Color3,
+    /// The height it stands on, above the plan's ground; 0 is the top of
+    /// the lowest wall round what it covers.
+    pub base: f32,
+}
+
+/// The height `roof` stands on: its own `base`, or the top of the lowest
+/// wall under the edges of `outlines` (the plan's wall height if none is
+/// found there).
+pub fn roof_base(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> f32 {
+    if roof.base > 0.0 {
+        return roof.base;
+    }
+    let under = |a: Vec2, b: Vec2| {
+        let middle = (a + b) / 2.0;
+        plan.walls
+            .iter()
+            .filter(|wall| {
+                let d = wall.direction();
+                let along = (middle - wall.start).dot(d);
+                along > -JOIN
+                    && along < wall.length() + JOIN
+                    && (middle - wall.start).perp_dot(d).abs() < JOIN
+            })
+            .map(|wall| wall.height)
+            .fold(None, |low: Option<f32>, h| {
+                Some(low.map_or(h, |l| l.min(h)))
+            })
+    };
+    outlines
+        .iter()
+        .flat_map(|outline| {
+            let n = outline.len();
+            (0..n).filter_map(move |i| under(outline[i], outline[(i + 1) % n]))
+        })
+        .fold(None, |low: Option<f32>, h| {
+            Some(low.map_or(h, |l| l.min(h)))
+        })
+        .unwrap_or(plan.settings.wall_height)
 }
 
 /// `outline` without corners where it runs straight on (a T-join on an
@@ -418,7 +456,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
     let wall = plan.wall_look();
     let half = s.wall_thickness / 2.0;
     let rise = roof.pitch.tan();
-    let top = s.wall_height;
+    let top = roof_base(plan, outlines, roof);
     let thickness = roof.thickness.max(0.05);
     // A slope's underside passes over the walls' top outer edges; its
     // middle (where its triangles are) is half its thickness above that.

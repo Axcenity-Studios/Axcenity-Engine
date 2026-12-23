@@ -60,7 +60,7 @@ How wide its flights and landing are, in units. A spiral's size comes from End.
 PlanStair.Rise: number
 ```
 
-How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness.
+How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness. Straight stairs whose Start is another's End carry on from it with a landing between; the flights with Rise 0 share what's left of the climb by their length.
 
 #### StepHeight
 
@@ -69,6 +69,22 @@ PlanStair.StepHeight: number
 ```
 
 The tallest a step may be, in units; Rise is split into as few equal risers as that allows.
+
+#### Railing
+
+```luau
+PlanStair.Railing: any
+```
+
+Which sides have a railing, seen walking up: None (the default), Left, Right or Both (`PlanStairRailing`). A handrail RailingHeight above the steps' front edges, two balusters a step, posts at the ends and round a landing's open edges; a spiral's is round its outside.
+
+#### RailingHeight
+
+```luau
+PlanStair.RailingHeight: number
+```
+
+Units its handrail is above the steps' front edges and over a landing (3).
 
 #### Material
 

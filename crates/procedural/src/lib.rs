@@ -373,7 +373,7 @@ fn make_plan_item(
             }
             ClassName::PlanRoof => {
                 let roof = plan.roofs.iter().find(|r| r.id == item)?;
-                floor_plan::roof_blocks(&plan, &layout.outlines(&plan), roof)
+                floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, roof), roof)
             }
             ClassName::PlanStair => {
                 floor_plan::stair_blocks(plan.stairs.iter().find(|s| s.id == item)?)

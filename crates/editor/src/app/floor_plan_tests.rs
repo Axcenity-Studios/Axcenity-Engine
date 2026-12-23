@@ -280,6 +280,8 @@ fn stairs_are_drawn_as_the_stairs_tool_says_in_one_step() {
     };
     assert_eq!(item(instance.property("Shape").unwrap()), "U");
     assert_eq!(item(instance.property("Turn").unwrap()), "Right");
+    // With railings, as the panel has it by default.
+    assert_eq!(item(instance.property("Railing").unwrap()), "Both");
     // Its steps, a landing, and a floor plan still edited.
     assert!(instance.children().len() > 10);
     assert_eq!(app.floor_plan_editing(), Some(plan));
@@ -516,4 +518,99 @@ fn a_material_dropped_on_a_floor_or_wall_goes_to_the_plan_and_stays_after_remaki
     assert_eq!(text(&app, piece, "MaterialVariant"), brick);
     app.undo();
     assert_eq!(text(&app, plan, "WallMaterialVariant"), "");
+}
+
+#[test]
+fn a_room_gets_a_roof_of_its_own_in_one_step() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    app.history.seal();
+    square(&mut app, plan);
+    app.plan_action(PlanAction::AddWalls {
+        plan,
+        corners: vec![Vec2::new(10.0, 0.0), Vec2::new(10.0, 20.0)],
+        closed: false,
+    });
+    app.history.seal();
+    let rooms = children_of(&app, plan, ClassName::PlanRoom);
+    assert_eq!(rooms.len(), 2);
+    let read = Plan::of(&app.world, plan).unwrap();
+    let wing = read
+        .rooms
+        .iter()
+        .find(|r| r.id == rooms[1])
+        .unwrap()
+        .clone();
+    app.give_rooms_a_roof(plan, &[wing]);
+    app.history.seal();
+    let roofs = children_of(&app, plan, ClassName::PlanRoof);
+    assert_eq!(roofs.len(), 1);
+    assert_eq!(
+        app.world.get(rooms[1]).unwrap().property("Roof"),
+        Some(&Value::Instance(Some(roofs[0])))
+    );
+    assert_eq!(app.selected, Some(roofs[0]));
+    assert!(
+        app.history
+            .undo_label()
+            .unwrap()
+            .starts_with("Add Roof Over")
+    );
+    // It made a roof over that room alone.
+    assert!(!app.world.get(roofs[0]).unwrap().children().is_empty());
+    app.undo();
+    assert!(children_of(&app, plan, ClassName::PlanRoof).is_empty());
+    assert_eq!(
+        app.world.get(rooms[1]).unwrap().property("Roof"),
+        Some(&Value::Instance(None))
+    );
+}
+
+#[test]
+fn flights_drawn_on_from_each_other_get_a_landing_and_their_points_and_height_move_in_one_step() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    for (start, end) in [((0.0, 0.0), (0.0, 8.0)), ((0.0, 8.0), (8.0, 8.0))] {
+        app.plan_action(PlanAction::AddStair {
+            plan,
+            start: Vec2::new(start.0, start.1),
+            end: Vec2::new(end.0, end.1),
+        });
+        app.history.seal();
+    }
+    let flights = children_of(&app, plan, ClassName::PlanStair);
+    let landings = |app: &EditorApp| {
+        app.world
+            .get(flights[0])
+            .unwrap()
+            .children()
+            .iter()
+            .filter(|&&id| app.world.get(id).unwrap().name() == "Landing")
+            .count()
+    };
+    assert!(landings(&app) > 0);
+    // Where they meet moves for both, one step.
+    for x in [1.0, 2.0] {
+        app.plan_action(PlanAction::SetStairPoints(vec![
+            ((flights[0], false), Vec2::new(x, 8.0)),
+            ((flights[1], true), Vec2::new(x, 8.0)),
+        ]));
+    }
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Stairs Point"));
+    let at = Some(Value::Vector2(axcenity_core::Vector2::new(2.0, 8.0)));
+    assert_eq!(end(&app, flights[0], "End"), at);
+    assert_eq!(end(&app, flights[1], "Start"), at);
+    assert!(landings(&app) > 0);
+    // The first flight's top, dragged down: its own Rise.
+    app.plan_action(PlanAction::SetStairRise {
+        stair: flights[0],
+        rise: 4.0,
+    });
+    app.history.seal();
+    assert_eq!(end(&app, flights[0], "Rise"), Some(Value::Number(4.0)));
+    let read = Plan::of(&app.world, plan).unwrap();
+    assert!((read.stairs[1].flight.base - 4.0).abs() < 1e-3);
+    app.undo();
+    assert_eq!(end(&app, flights[0], "Rise"), Some(Value::Number(0.0)));
 }

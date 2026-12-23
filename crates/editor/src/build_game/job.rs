@@ -12,8 +12,10 @@ use std::thread::JoinHandle;
 use axcenity_core::World;
 use axcenity_project::BuildProfile;
 
-use super::player::{self, PlayerSource};
-use super::{BuiltGame, ExportTarget, Profile, Progress, needs_archive, prepare_game, write_game};
+use super::player::{self, PlayerSource, Program};
+use super::{
+    BuiltGame, ExportTarget, Profile, Progress, needs_archive, prepare_game, server, write_game,
+};
 
 /// What a build is asked to make.
 pub struct Request {
@@ -23,6 +25,8 @@ pub struct Request {
     pub destination: PathBuf,
     /// The systems to build for, each once.
     pub targets: Vec<ExportTarget>,
+    /// The systems to build the dedicated server for (P2.1), each once.
+    pub servers: Vec<ExportTarget>,
     /// The build profile's name and settings (R13).
     pub profile_name: String,
     pub settings: BuildProfile,
@@ -36,6 +40,8 @@ pub struct Request {
 /// How one system's build ended.
 pub struct Outcome {
     pub target: ExportTarget,
+    /// The game's player build, or its dedicated server's.
+    pub program: Program,
     pub result: Result<BuiltGame, String>,
     /// Said about the player that went in, such as one from another engine
     /// build.
@@ -68,6 +74,7 @@ enum Message {
 /// A build running on its own thread.
 pub struct BuildJob {
     pub targets: Vec<ExportTarget>,
+    pub servers: Vec<ExportTarget>,
     pub destination: PathBuf,
     /// The newest progress, and when the build started.
     pub progress: Progress,
@@ -83,6 +90,7 @@ impl BuildJob {
         let (send, receive) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let targets = request.targets.clone();
+        let servers = request.servers.clone();
         let destination = request.destination.clone();
         let thread = {
             let stop = Arc::clone(&stop);
@@ -98,6 +106,7 @@ impl BuildJob {
         };
         BuildJob {
             targets,
+            servers,
             destination,
             progress: Progress::new("Starting the build", 0.0),
             started: std::time::Instant::now(),
@@ -134,8 +143,11 @@ impl BuildJob {
                         outcomes: self
                             .targets
                             .iter()
-                            .map(|&target| Outcome {
+                            .map(|&target| (target, Program::Player))
+                            .chain(self.servers.iter().map(|&target| (target, Program::Server)))
+                            .map(|(target, program)| Outcome {
                                 target,
+                                program,
                                 result: Err("the build stopped unexpectedly".to_owned()),
                                 player_note: None,
                             })
@@ -162,6 +174,19 @@ pub fn player_sources(editor: &std::path::Path) -> Vec<(ExportTarget, PlayerSour
         .collect()
 }
 
+/// Where each system's dedicated server would come from (P2.1).
+pub fn server_sources(editor: &std::path::Path) -> Vec<(ExportTarget, PlayerSource)> {
+    ExportTarget::ALL
+        .into_iter()
+        .map(|target| {
+            (
+                target,
+                player::program_source(Program::Server, target, editor),
+            )
+        })
+        .collect()
+}
+
 /// The build: the game packed once (Asset Check, cooking, packing), then
 /// for each system its player (compiled from the source tree if that's
 /// where the editor runs) and its folder. A system that fails doesn't stop
@@ -171,21 +196,29 @@ pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progres
         folder,
         destination,
         targets,
+        servers,
         profile_name,
         settings,
         world,
         steam_sdk,
         editor,
     } = request;
+    // Every system's game, then every server asked for.
+    let builds: Vec<(ExportTarget, Program)> = targets
+        .iter()
+        .map(|&target| (target, Program::Player))
+        .chain(servers.iter().map(|&target| (target, Program::Server)))
+        .collect();
     let finish = |outcomes| Finished {
         profile_name: profile_name.clone(),
         outcomes,
     };
     let fail_all = |err: &str| {
-        targets
+        builds
             .iter()
-            .map(|&target| Outcome {
+            .map(|&(target, program)| Outcome {
                 target,
+                program,
                 result: Err(err.to_owned()),
                 player_note: None,
             })
@@ -197,7 +230,7 @@ pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progres
         world: world.as_ref(),
         steam_sdk: steam_sdk.as_deref(),
     };
-    // The bar: packing takes the first share, then each system an equal
+    // The bar: packing takes the first share, then each build an equal
     // part of the rest (most of it compiling, when that happens).
     const PACKING: f32 = 0.3;
     let prepared = match prepare_game(&folder, &profile, stop, &mut |step| {
@@ -206,14 +239,15 @@ pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progres
         Ok(prepared) => prepared,
         Err(err) => return finish(fail_all(&err)),
     };
-    let share = (1.0 - PACKING) / targets.len().max(1) as f32;
+    let share = (1.0 - PACKING) / builds.len().max(1) as f32;
     let mut outcomes = Vec::new();
-    for (index, &target) in targets.iter().enumerate() {
+    for (index, &(target, program)) in builds.iter().enumerate() {
         let start = PACKING + share * index as f32;
-        let which = if targets.len() > 1 {
-            format!("{} ({} of {})", target.label(), index + 1, targets.len())
+        let label = build_label(target, program);
+        let which = if builds.len() > 1 {
+            format!("{label} ({} of {})", index + 1, builds.len())
         } else {
-            target.label().to_owned()
+            label
         };
         let mut say = |text: String, fraction: f32| {
             progress(Progress::new(
@@ -221,25 +255,30 @@ pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progres
                 start + share * fraction,
             ))
         };
+        let failed = |err: String| Outcome {
+            target,
+            program,
+            result: Err(err),
+            player_note: None,
+        };
         if stop.load(Ordering::Relaxed) {
-            outcomes.push(Outcome {
-                target,
-                result: Err(STOPPED.to_owned()),
-                player_note: None,
-            });
+            outcomes.push(failed(STOPPED.to_owned()));
             continue;
         }
         let mut player_note = None;
-        let (player, compiled_share) = match player::player_source(target, &editor) {
+        let (made, compiled_share) = match player::program_source(program, target, &editor) {
             PlayerSource::Shipped(path) => {
-                player_note = shipped_player_note(target, &path);
+                if program == Program::Player {
+                    player_note = shipped_player_note(target, &path);
+                }
                 (path, 0.0)
             }
             PlayerSource::Compiled {
                 workspace,
                 target_dir,
             } => {
-                let compiled = player::compile_player(
+                let compiled = player::compile_program(
+                    program,
                     &workspace,
                     &target_dir,
                     target,
@@ -249,46 +288,59 @@ pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progres
                 match compiled {
                     Ok(path) => (path, 0.8),
                     Err(err) => {
-                        outcomes.push(Outcome {
-                            target,
-                            result: Err(err),
-                            player_note: None,
-                        });
+                        outcomes.push(failed(err));
                         continue;
                     }
                 }
             }
             PlayerSource::Unavailable(why) => {
-                outcomes.push(Outcome {
-                    target,
-                    result: Err(why),
-                    player_note: None,
-                });
+                outcomes.push(failed(why));
                 continue;
             }
         };
-        let result = write_game(
-            &folder,
-            &destination,
-            target,
-            &player,
-            needs_archive(target),
-            &profile,
-            &prepared,
-            &mut |step| {
-                say(
-                    step.text,
-                    compiled_share + (1.0 - compiled_share) * step.fraction,
-                )
-            },
-        );
+        let mut step = |step: Progress| {
+            say(
+                step.text,
+                compiled_share + (1.0 - compiled_share) * step.fraction,
+            )
+        };
+        let result = match program {
+            Program::Player => write_game(
+                &folder,
+                &destination,
+                target,
+                &made,
+                needs_archive(target),
+                &profile,
+                &prepared,
+                &mut step,
+            ),
+            Program::Server => server::write_server(
+                &folder,
+                &destination,
+                target,
+                &made,
+                &profile,
+                &prepared,
+                &mut step,
+            ),
+        };
         outcomes.push(Outcome {
             target,
+            program,
             result,
             player_note,
         });
     }
     finish(outcomes)
+}
+
+/// A build's name for people: "Linux", or "Linux server".
+pub fn build_label(target: ExportTarget, program: Program) -> String {
+    match program {
+        Program::Player => target.label().to_owned(),
+        Program::Server => format!("{} server", target.label()),
+    }
 }
 
 /// An installed editor's own OS player can say which engine it is; one

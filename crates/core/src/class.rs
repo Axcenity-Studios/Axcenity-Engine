@@ -3510,6 +3510,10 @@ impl ClassName {
                 // under the ceiling.
                 ("Baseboard", Value::Bool(false)),
                 ("Crown", Value::Bool(false)),
+                // The PlanRoof of its own over it (a wing's), or none for
+                // the plan's main roof, which covers every room no other
+                // roof does.
+                ("Roof", Value::Instance(None)),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.
@@ -3522,10 +3526,16 @@ impl ClassName {
                 ("Turn", enum_item("PlanStairTurn", "Left")),
                 ("Width", Value::Number(4.0)),
                 // How high they climb; 0 is up to the floor above (the
-                // plan's WallHeight and FloorThickness).
+                // plan's WallHeight and FloorThickness). Straight stairs
+                // starting where others end carry on from them, a landing
+                // between; those at 0 share what's left of the climb.
                 ("Rise", Value::Number(0.0)),
                 // The tallest a step may be; they're all the same.
                 ("StepHeight", Value::Number(0.75)),
+                // Which sides have a railing, seen going up, and how high
+                // its handrail is above the steps' front edges.
+                ("Railing", enum_item("PlanStairRailing", "None")),
+                ("RailingHeight", Value::Number(3.0)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -3538,6 +3548,10 @@ impl ClassName {
                 // How far its eaves reach past the walls, in units.
                 ("Overhang", Value::Number(1.0)),
                 ("Thickness", Value::Number(0.5)),
+                // The height it stands on above the plan's ground; 0 is the
+                // top of the lowest wall round what it covers (a lower
+                // wing's roof sits on its lower walls).
+                ("Base", Value::Number(0.0)),
                 ("Material", Value::Material(Material::Slate)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),

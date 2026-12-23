@@ -32,13 +32,15 @@ use crate::v3;
 
 mod finish;
 mod openings;
+mod railings;
 mod roofs;
 mod stairs;
 mod trims;
 pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
+pub use railings::Sides as RailingSides;
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
-pub use stairs::{Stair, StairShape, stair_blocks, well};
+pub use stairs::{Flight, HEADROOM, Stair, StairShape, stair_blocks, well};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
@@ -189,6 +191,9 @@ pub struct Room {
     pub paint: Option<Color3>,
     pub baseboard: bool,
     pub crown: bool,
+    /// The PlanRoof over it, if it has its own (a wing's); none is the
+    /// plan's main roof.
+    pub roof: Option<InstanceId>,
 }
 
 /// A FloorPlan read from the world: its settings and what's in it, in
@@ -204,7 +209,7 @@ pub struct Plan {
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
-    pub wells_below: Vec<[Vec2; 4]>,
+    pub wells_below: Vec<Vec<Vec2>>,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -366,6 +371,10 @@ impl Plan {
                         .then(|| color(item, "WallPaint", Color3::new(0.86, 0.82, 0.72))),
                     baseboard: flag(item, "Baseboard", false),
                     crown: flag(item, "Crown", false),
+                    roof: match item.property("Roof") {
+                        Some(Value::Instance(roof)) => *roof,
+                        _ => None,
+                    },
                 }),
                 ClassName::PlanRoof => roofs.push(Roof {
                     id: child,
@@ -376,6 +385,7 @@ impl Plan {
                     material: material(item, "Material", Material::Slate),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.32, 0.3, 0.32)),
+                    base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
                 }),
                 ClassName::PlanStair => stairs.push(Stair {
                     id: child,
@@ -391,14 +401,19 @@ impl Plan {
                         rise if rise > 0.0 => rise.min(1000.0),
                         _ => wall_height + settings.floor_thickness,
                     },
+                    own_rise: number(item, "Rise", 0.0) > 0.0,
+                    railing: railings::Sides::of(item.property("Railing")),
+                    railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
                     step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.55, 0.4, 0.28)),
+                    flight: Flight::default(),
                 }),
                 _ => {}
             }
         }
+        stairs::join_flights(&mut stairs, wall_height + settings.floor_thickness);
         let mut plan = Plan {
             settings,
             walls,
@@ -417,8 +432,12 @@ impl Plan {
             plan.wells_below = below
                 .stairs
                 .iter()
-                .filter_map(Stair::well)
-                .map(|well| well.map(|p| plan.to_plan(below.to_world(p, 0.0))))
+                .flat_map(Stair::wells)
+                .map(|well| {
+                    well.into_iter()
+                        .map(|p| plan.to_plan(below.to_world(p, 0.0)))
+                        .collect()
+                })
                 .collect();
         }
         Some(plan)
@@ -813,6 +832,45 @@ impl Layout {
         smallest_round(&self.spaces(plan), point).cloned()
     }
 
+    /// What `roof` covers, along the walls' middles: the spaces of the
+    /// rooms whose `Roof` is it, joined into one outline where they meet.
+    /// A roof no room names covers the rest: the plan's outlines when no
+    /// room names any roof, else every space but those another roof
+    /// covers.
+    pub fn roof_outlines(&self, plan: &Plan, roof: &Roof) -> Vec<Vec<Vec2>> {
+        let spaces = self.spaces(plan);
+        let space_of = |point: Vec2| smallest_round(&spaces, point).cloned();
+        let own: Vec<Vec<Vec2>> = plan
+            .rooms
+            .iter()
+            .filter(|room| room.roof == Some(roof.id))
+            .filter_map(|room| space_of(room.point))
+            .collect();
+        if !own.is_empty() {
+            return joined(own);
+        }
+        let roofs: Vec<InstanceId> = plan.roofs.iter().map(|r| r.id).collect();
+        let taken: Vec<Vec<Vec2>> = plan
+            .rooms
+            .iter()
+            .filter(|room| {
+                room.roof
+                    .is_some_and(|r| r != roof.id && roofs.contains(&r))
+            })
+            .filter_map(|room| space_of(room.point))
+            .collect();
+        if taken.is_empty() {
+            return self.outlines(plan);
+        }
+        joined(
+            spaces
+                .iter()
+                .filter(|space| !taken.contains(space))
+                .cloned()
+                .collect(),
+        )
+    }
+
     /// The outline of every space the walls close round (their middle
     /// lines), anticlockwise seen with Y up.
     pub fn spaces(&self, plan: &Plan) -> Vec<Vec<Vec2>> {
@@ -890,6 +948,41 @@ impl Layout {
 }
 
 /// The smallest of `spaces` round `point`.
+/// The outlines of `spaces` (anticlockwise, sharing corners where they
+/// meet, as a plan's spaces do) joined: the sides two of them share left
+/// out, the rest followed round. A ring of spaces round a courtyard gives
+/// its outside only.
+pub fn joined(spaces: Vec<Vec<Vec2>>) -> Vec<Vec<Vec2>> {
+    let key = |p: Vec2| ((p.x / JOIN).round() as i64, (p.y / JOIN).round() as i64);
+    let mut sides: Vec<(Vec2, Vec2)> = spaces
+        .iter()
+        .flat_map(|space| {
+            let n = space.len();
+            (0..n).map(move |i| (space[i], space[(i + 1) % n]))
+        })
+        .collect();
+    let all = sides.clone();
+    sides.retain(|&(a, b)| {
+        !all.iter()
+            .any(|&(c, d)| key(c) == key(b) && key(d) == key(a))
+    });
+    let mut out = Vec::new();
+    while let Some((start, mut next)) = sides.pop() {
+        let mut outline = vec![start];
+        while key(next) != key(start) {
+            outline.push(next);
+            let Some(i) = sides.iter().position(|&(a, _)| key(a) == key(next)) else {
+                break;
+            };
+            next = sides.swap_remove(i).1;
+        }
+        if outline.len() >= 3 && area(&outline) > 0.0 {
+            out.push(outline);
+        }
+    }
+    out
+}
+
 pub fn smallest_round(spaces: &[Vec<Vec2>], point: Vec2) -> Option<&Vec<Vec2>> {
     spaces
         .iter()
@@ -1144,7 +1237,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     if room.ceiling {
         let look = part(Material::SmoothPlastic, room.ceiling_color, 0.0);
         let top = plan.settings.wall_height;
-        let wells: Vec<[Vec2; 4]> = plan.stairs.iter().filter_map(Stair::well).collect();
+        let wells: Vec<Vec<Vec2>> = plan.stairs.iter().flat_map(Stair::wells).collect();
         out.extend(stairs::holed_slab(
             "Ceiling",
             &inner,

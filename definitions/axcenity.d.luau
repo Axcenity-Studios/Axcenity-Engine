@@ -8124,6 +8124,8 @@ declare extern type PlanRoom extends Instance with
 	Baseboard: boolean
 	--- A moulding 0.4 tall along the walls' tops round it (under the ceiling), in the plan's TrimColor.
 	Crown: boolean
+	--- The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.
+	Roof: Instance?
 	[string]: any
 end
 
@@ -8139,10 +8141,14 @@ declare extern type PlanStair extends Instance with
 	Turn: any
 	--- How wide its flights and landing are, in units. A spiral's size comes from End.
 	Width: number
-	--- How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness.
+	--- How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness. Straight stairs whose Start is another's End carry on from it with a landing between; the flights with Rise 0 share what's left of the climb by their length.
 	Rise: number
 	--- The tallest a step may be, in units; Rise is split into as few equal risers as that allows.
 	StepHeight: number
+	--- Which sides have a railing, seen walking up: None (the default), Left, Right or Both (`PlanStairRailing`). A handrail RailingHeight above the steps' front edges, two balusters a step, posts at the ends and round a landing's open edges; a spiral's is round its outside.
+	Railing: any
+	--- Units its handrail is above the steps' front edges and over a landing (3).
+	RailingHeight: number
 	--- What its steps are made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
@@ -8162,6 +8168,8 @@ declare extern type PlanRoof extends Instance with
 	Overhang: number
 	--- How thick its slopes are, in units.
 	Thickness: number
+	--- The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
+	Base: number
 	--- What it's covered with; walled-up gable ends are the walls' material.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.

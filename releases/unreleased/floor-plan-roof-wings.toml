@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plans: roofs over wings at their own heights"
+details = "Give a wing of a house its own roof: select its rooms and press Own Roof. That roof covers just those rooms and sits on their walls, so lowering the wing's outside walls lowers its roof, while the main roof covers the rest of the house. Each roof can have its own shape and pitch (hip, gable, shed or flat), and hips and valleys form wherever its outline turns. A roof's Base sets the height it stands on if you want it somewhere else."
+features = ["editor.floor-plans"]
+prs = [1071]
