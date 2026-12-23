@@ -225,7 +225,7 @@ Each variant's list is built once and drawn again and again with three frames in
 
 ## Debug views (graphics Phase 38)
 
-Viewport > View Mode in the editor (`editor/src/viewport/view_mode.rs`) shows the viewport **Lit** (the game's frame), as one of the renderer's debug views, or as **Culling Bounds**: the lit frame with the culling overlay on (culling held where the camera was when it was picked, each item's bounds green where drawn and red where culled). The mode isn't saved between runs. The debug views (`render/src/renderer/debug_views.rs`, `debug_views.wgsl`, `TextureRenderer::set_debug_view`):
+Viewport > View Mode in the editor (`editor/src/viewport/view_mode.rs`) shows the viewport **Lit** (the game's frame), as one of the renderer's debug views, or as **Culling Bounds**: the lit frame with the culling overlay on (culling held where the camera was when it was picked, each item's bounds green where drawn and red where culled), or as **Acoustics**: the lit frame with each floor plan room's floor tinted by its echo time or a selected Sound's loudness (`docs/scripting/api-sound.md`, Acoustics view). The mode isn't saved between runs. The debug views (`render/src/renderer/debug_views.rs`, `debug_views.wgsl`, `TextureRenderer::set_debug_view`):
 
 - **Unlit**: each surface's base color plus its glow. **Base Color**: the base color alone, its color map included. Both are as the color is written (sRGB), with no light, shadow, fog or post-processing.
 - **Wireframe**: each triangle's edges, one pixel wide, over its surface dimmed. The edges come from each corner's place in its triangle, worked out in the shader (line drawing isn't on every backend).

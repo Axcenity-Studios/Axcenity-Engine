@@ -100,6 +100,8 @@ pub struct Generators {
     meshes_made: u64,
     assets: Option<Assets>,
     terrain_scatter: terrain_scatter::TerrainScatter,
+    /// Sketch items' formulas, worked out before anything is made.
+    formulas: sketch::formulas::Formulas,
     doors: doors::Doors,
 }
 
@@ -146,7 +148,7 @@ impl Generators {
         // Each FloorPlan's inputs and graph, worked out once a call for
         // all the walls, openings and rooms in it.
         let mut plans: HashMap<InstanceId, (u64, std::rc::Rc<floor_plan::Layout>)> = HashMap::new();
-        let mut problems = Vec::new();
+        let mut problems = self.formulas.update(world);
         for id in generators {
             let Some(class) = world.get(id).map(|i| i.class()) else {
                 continue;

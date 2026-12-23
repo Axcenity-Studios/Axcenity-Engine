@@ -115,15 +115,6 @@ metadata.
   https://github.com/google/fonts/tree/main/ofl/roboto. Licence:
   assets/fonts/Roboto-OFL.txt.
 
-Default sky
------------
-- assets/sky/partly-cloudy-sky.hdr (built into the editor and written into
-  new projects) is "Kloofendal 48d Partly Cloudy (Pure Sky)" by Greg Zaal
-  (original) and Jarod Guest (sky edits), from Poly Haven
-  (https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), at 2K and
-  otherwise unchanged. Licence: CC0 1.0 Universal
-  (https://creativecommons.org/publicdomain/zero/1.0/).
-
 Prototype textures
 ------------------
 - assets/textures/prototype/ (built into the editor's Material tool):
