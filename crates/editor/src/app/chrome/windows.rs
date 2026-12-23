@@ -532,8 +532,10 @@ impl EditorApp {
         // While the Pull tool is on, number keys type a distance, and
         // Enter and Backspace are its own while one is typed.
         // So do they while a sketch shape is drawn.
-        let pulling = self.pull_tool.is_some() || self.viewport.sketch.drawing();
+        let pulling =
+            self.pull_tool.is_some() || self.face_tool.is_some() || self.viewport.sketch.drawing();
         let pull_typing = (self.pull_tool.is_some() && !self.viewport.pull.typed.is_empty())
+            || (self.face_tool.is_some() && self.viewport.face_tool.typing())
             || self.viewport.sketch.typing()
             || self.viewport.sketch.drawing();
         let tool_key = |input: &mut egui::InputState| {
