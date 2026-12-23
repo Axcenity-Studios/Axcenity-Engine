@@ -8,7 +8,7 @@ description: "Paint on the part it's inside: its PaintLayers (up to 7, such as b
 Instance.new("SurfacePaint")
 ```
 
-Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
+Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. In a floor plan wall (PlanWall) it paints the whole wall, every piece round its doors and windows, and stays as the plan makes them again. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
 
 It also has every member of [Instance](Instance.md).
 
