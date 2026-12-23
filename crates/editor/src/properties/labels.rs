@@ -114,8 +114,16 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Glass"),
                 &[
                     ("Glazed", tr_key("Has glass")),
+                    ("Glass", tr_key("Glass type")),
                     ("PanesAcross", tr_key("Panes across")),
                     ("PanesUp", tr_key("Panes up")),
+                ],
+            ),
+            (
+                tr_key("Window"),
+                &[
+                    ("WindowType", tr_key("Window type")),
+                    ("Stool", tr_key("Inside sill and apron")),
                 ],
             ),
             (
@@ -259,6 +267,11 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Shape", tr_key("Shape")),
                     ("Pitch", tr_key("Pitch")),
                     ("Overhang", tr_key("Eave overhang")),
+                    ("Fascia", tr_key("Fascia board")),
+                    ("Gutters", tr_key("Gutters and downspouts")),
+                    ("Eaves", tr_key("Under the eaves")),
+                    ("RidgeCaps", tr_key("Ridge caps")),
+                    ("ValleyFlashing", tr_key("Valley flashing")),
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),

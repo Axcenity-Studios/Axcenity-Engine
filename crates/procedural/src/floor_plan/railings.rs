@@ -14,7 +14,7 @@
 //! most `Spacing` apart and a post at each end; railings that meet share
 //! the post there (the one whose `Start` it is stands it).
 
-use axcenity_mesh_edit::profile::Moulding;
+use axcenity_mesh_edit::profile::{Moulding, Sweep};
 
 use super::stairs::{Flight, Stair};
 use super::*;
@@ -323,7 +323,8 @@ impl Rails<'_> {
                 self.look,
             ));
         }
-        match sweeps::swept("Handrail", Moulding::HandrailRound, &path, false, self.look) {
+        let rail = sweeps::profile_of(Moulding::HandrailRound);
+        match sweeps::swept("Handrail", &rail, &path, &sweeps::open(), self.look) {
             Some(rail) => self.out.push(rail),
             None => {
                 for w in path.windows(2) {
@@ -405,14 +406,13 @@ impl Drop for Rails<'_> {
                 }
             }
         }
+        let rail = sweeps::profile_of(Moulding::HandrailRound);
         for (path, closed) in sweeps::runs(&self.lines) {
-            match sweeps::swept(
-                "Handrail",
-                Moulding::HandrailRound,
-                &path,
+            let how = Sweep {
                 closed,
-                self.look,
-            ) {
+                ..sweeps::open()
+            };
+            match sweeps::swept("Handrail", &rail, &path, &how, self.look) {
                 Some(rail) => self.out.push(rail),
                 // Not a plain part's look, or it can't be swept: a box
                 // along each stretch.

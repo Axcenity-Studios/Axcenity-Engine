@@ -246,8 +246,10 @@ pub enum Look {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Swept {
     pub body: axcenity_mesh_edit::profile::Body,
-    /// The path it was swept along, round the block's centre.
+    /// The path it was swept along, round the block's centre, and
+    /// whether it went round from its last point to its first.
     pub path: Vec<Vec3>,
+    pub closed: bool,
     pub material: Material,
     pub color: Color3,
     pub variant: Option<String>,
