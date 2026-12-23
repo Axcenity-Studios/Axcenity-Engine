@@ -12,6 +12,7 @@ use crate::theme::ThemeChoice;
 use axcenity_locale::{tr, tr_args, tr_key};
 
 use super::files::ExportTarget;
+use super::quantities::QuantitiesFormat;
 use super::settings;
 use super::solid::SolidAction;
 use super::*;
@@ -177,6 +178,9 @@ pub(super) enum Command {
     Input,
     CloseProject,
     Import,
+    /// File > Export Quantities as CSV… / JSON…: the Quantities panel's
+    /// takeoff written to a file.
+    ExportQuantities(QuantitiesFormat),
     /// `None`: for this OS.
     BuildGame(Option<ExportTarget>),
     /// File ▸ Build Game's build profile, by name (R13).
@@ -581,6 +585,22 @@ impl EditorApp {
             &[],
             None,
             when(editing, not_editing),
+        );
+        add(
+            Command::ExportQuantities(QuantitiesFormat::Csv),
+            tr_key("Export Quantities as CSV…"),
+            tr_key("File"),
+            &["takeoff", "bill of materials", "spreadsheet"],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::ExportQuantities(QuantitiesFormat::Json),
+            tr_key("Export Quantities as JSON…"),
+            tr_key("File"),
+            &["takeoff", "bill of materials"],
+            None,
+            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::BuildGame(None),
@@ -1577,6 +1597,9 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Stairs,
             crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
+            crate::viewport::floor_plan::PlanTool::Column,
+            crate::viewport::floor_plan::PlanTool::Beam,
+            crate::viewport::floor_plan::PlanTool::Skylight,
         ] {
             let label = tool.label();
             add(
@@ -1724,6 +1747,7 @@ impl EditorApp {
             Command::Input => self.input_settings.open = true,
             Command::CloseProject => self.request_and_go_ahead(ctx, Discard::CloseProject),
             Command::Import => self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER),
+            Command::ExportQuantities(format) => self.export_quantities(format),
             Command::BuildGame(None) => self.export_game_with_dialog(),
             Command::BuildGame(Some(target)) => self.export_game_for_with_dialog(target),
             Command::BuildProfile(name) => self.pick_build_profile(&name),
