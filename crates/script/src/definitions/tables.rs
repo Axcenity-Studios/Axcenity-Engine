@@ -2513,7 +2513,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "XRService",
-        doc: "A game played in a VR headset, from `game:GetService(\"XRService\")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller. The engine moves the player itself, by teleport or smoothly on the stick, and turns them with the other stick: `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.",
+        doc: "A game played in a VR headset, from `game:GetService(\"XRService\")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller; `GetPinch` and `Pinched` are each hand's pinch, a bare hand's or a controller trigger's. The engine moves the player itself, by teleport or smoothly on the stick (or by pinching with bare hands), and turns them with the other stick (or a pinched swipe): `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.",
         fields: &[
             Field {
                 name: "Enabled",
@@ -2540,6 +2540,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 ty: "Signal",
                 doc: "Fires when the built-in teleport has moved the player, with where their feet now are: `function(position: Vector3) ... end`.",
             },
+            Field {
+                name: "Pinched",
+                ty: "Signal",
+                doc: "Fires as a hand's pinch closes, with which hand: `function(hand: EnumXRHand) ... end`. A bare hand pinches when its thumb and index tips meet (1.5 cm), and opens again past 3 cm; a controller pinches when its trigger is pulled. A pinch clicking the screen UI doesn't fire it. The built-in moving and turning use pinches too, so a game that gives the pinch its own meaning sets `MovementEnabled = false`.",
+            },
         ],
         operators: &[],
         methods: &[
@@ -2557,9 +2562,15 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "GetAimTransform",
-                doc: "Where `hand`'s controller points this frame: a Transform at the controller looking along its aim (-Z), for pointing at things and shooting. Nil outside a headset, while the controller isn't tracked, and for a bare hand.",
+                doc: "Where `hand` points this frame: a Transform looking along its aim (-Z), for pointing at things and shooting. For a controller it is at the controller; for a bare hand it is the hand's ray, from the shoulder through the hand, the one it points at the screen UI with. Nil outside a headset and while that hand isn't tracked.",
                 params: &[("hand", "EnumXRHand")],
                 returns: "Transform?",
+            },
+            Function {
+                name: "GetPinch",
+                doc: "How closed `hand`'s pinch is this frame, from 0 (open) to 1 (pinched): a bare hand's thumb and index tips (1 when they touch), or how far the controller's trigger is pulled. 0 outside a headset and while that hand isn't tracked.",
+                params: &[("hand", "EnumXRHand")],
+                returns: "number",
             },
             Function {
                 name: "Vibrate",

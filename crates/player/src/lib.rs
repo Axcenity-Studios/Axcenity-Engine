@@ -1611,8 +1611,8 @@ impl App {
             // stepped onto.
             vr.settle(self.sim.characters.standing(&self.sim.world), seconds);
             // What the game's scripts read of the wearer this frame
-            // (`XRService`): their head and hands in the world, and a
-            // teleport that has just stood them somewhere.
+            // (`XRService`): their head and hands in the world, a
+            // teleport that has just stood them somewhere, and pinches.
             let standing = if self.game_camera.scripted.is_none() {
                 self.sim.characters.standing(&self.sim.world)
             } else {
@@ -1624,6 +1624,9 @@ impl App {
                     &mut self.sim.world,
                     axcenity_core::Vector3::new(at.x, at.y, at.z),
                 );
+            }
+            for hand in vr.take_pinched() {
+                self.sim.scripts.xr_pinched(&mut self.sim.world, hand);
             }
         }
         if self.sim.characters.view(&self.sim.world).is_none()
