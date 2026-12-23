@@ -292,7 +292,7 @@ fn stairs_are_drawn_as_the_stairs_tool_says_in_one_step() {
 
 #[test]
 fn a_level_above_copies_the_walls_rooms_and_windows_and_bakes_with_the_house() {
-    // In a project: its door's casing is a swept model, saved as it bakes.
+    // In a project: its swept pieces' models are saved as it bakes.
     let parent = std::env::temp_dir().join(format!(
         "axcenity-editor-floor-plan-level-{}",
         std::process::id()
