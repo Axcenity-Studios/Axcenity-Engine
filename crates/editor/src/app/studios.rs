@@ -284,7 +284,7 @@ impl Studio for crate::character_studio::CharacterStudio {
         let name = lip_sync
             .path
             .clone()
-            .unwrap_or_else(|| "A lip sync in the Character Studio tab".to_owned());
+            .unwrap_or_else(|| "A lip sync in the Face Studio tab".to_owned());
         vec![Modified {
             kind: DocKind::LipSync,
             name,

@@ -928,7 +928,7 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
 fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
     responsive::toolbar(ui, |ui| {
         let grown = recipe.growth.grown();
-        if widgets::chip(ui, tr("Grown"), grown)
+        if widgets::chip(ui, tr("Natural growth"), grown)
             .tip(tr(
                 "Limbs compete for room in the crown's shape, forking where there's space \
                  and shedding shoots in the shade, as a real tree grows. Every seed is its \
@@ -938,7 +938,7 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         {
             recipe.growth.method = GrowthMethod::Grown;
         }
-        if widgets::chip(ui, tr("In levels"), !grown)
+        if widgets::chip(ui, tr("Set by levels"), !grown)
             .tip(tr(
                 "Limbs set out level by level at the angles and counts you give: regular, as trees \
                  saved before grown trees are.",
