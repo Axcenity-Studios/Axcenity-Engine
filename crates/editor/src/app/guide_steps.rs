@@ -12,7 +12,9 @@
 //! draw, so a renamed button shows up as a missing step (listed at the end
 //! and in `missing-<name>.txt`), not a wrong picture.
 
-use super::guide_snapshots::{copy_example, find, folder_of, select, tall};
+use super::guide_snapshots::{
+    copy_example, find, folder_of, house_view, house_weathering, lighting_weather, select, tall,
+};
 use super::*;
 use crate::snapshot::Recorder;
 use egui::{PointerButton, Rect, pos2};
