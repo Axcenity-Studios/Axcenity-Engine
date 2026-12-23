@@ -13,7 +13,7 @@ tags: [system/editor, tools]
 
 # Specialized editors
 
-The editor's tabs beyond the Scene, Explorer and Properties. Each is a module (often a parent file plus a folder) in `crates/editor/src/` with its actions in `app/<name>.rs`; most keep **their own undo** used while the pointer is over the tab. The usability pass of 2026-11-10 (U*, BL*, UD*, AN*, MS* items in `docs/research/usability/`) reworked several of them.
+The editor's tabs beyond the Scene, Explorer and Properties. Each is a module (often a parent file plus a folder) in `crates/editor/src/` with its actions in `app/<name>.rs`; most keep **their own undo**, used while their tab is the one in use (last clicked; `app/undo_target.rs`, P3.1). The usability pass of 2026-11-10 (U*, BL*, UD*, AN*, MS* items in `docs/research/usability/`) reworked several of them.
 
 | Tab | Module | Edits | Saves as | Engine side |
 |---|---|---|---|---|

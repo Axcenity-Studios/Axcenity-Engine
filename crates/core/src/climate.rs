@@ -635,6 +635,7 @@ fn write_state(
         };
         write_number(world, weather, "OpenSnowShare", open, SHARE_STEP);
         write_number(world, weather, "CanopySnowShare", canopy, SHARE_STEP);
+        write_number(world, weather, "Icicles", ground.icicles, SHARE_STEP);
         write_number(world, weather, "TransitionTime", ease, 0.0);
     }
 
