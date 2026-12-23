@@ -56,6 +56,8 @@ axcenity-mesh-edit.workspace = true
 # `bench_project_frame_thread` can draw on wgpu's no-op backend
 # (`AXCENITY_BENCH_NOOP`), to time the frame thread without a GPU.
 wgpu = { workspace = true, features = ["noop"] }
+# Tests start from the Arena sample (`create_project_from_sample`).
+axcenity-samples.workspace = true
 
 [features]
 # Sends profiler spans to Tracy (roadmap I1): `--features profile-tracy`.

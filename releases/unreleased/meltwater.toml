@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "rendering"
+title = "Meltwater stains under the eaves"
+details = "When snow thaws, drops from roofs and icicles now leave a soft line of wet ground and grey, pitted slush under the eaves. It builds up over a minute or two of thaw and dries slowly after."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

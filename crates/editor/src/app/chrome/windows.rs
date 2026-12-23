@@ -531,8 +531,11 @@ impl EditorApp {
         // isn't taken, so it still closes a menu or stops the Constraint tool.
         // While the Pull tool is on, number keys type a distance, and
         // Enter and Backspace are its own while one is typed.
-        let pulling = self.pull_tool.is_some();
-        let pull_typing = pulling && !self.viewport.pull.typed.is_empty();
+        // So do they while a sketch shape is drawn.
+        let pulling = self.pull_tool.is_some() || self.viewport.sketch.drawing();
+        let pull_typing = (self.pull_tool.is_some() && !self.viewport.pull.typed.is_empty())
+            || self.viewport.sketch.typing()
+            || self.viewport.sketch.drawing();
         let tool_key = |input: &mut egui::InputState| {
             if playing || animating || !scene || pulling {
                 return None;

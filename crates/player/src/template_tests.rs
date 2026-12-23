@@ -1,7 +1,7 @@
-//! Phase 69: the genre templates as built games. A project made from each
-//! is built with Build Game, unpacked and opened as the player opens a
-//! game, and plays with no errors or warnings; and the Multiplayer Arena,
-//! hosted as `--host` does on a UDP port with two players joined as
+//! New projects as built games. A project made from each template, and
+//! from the Arena sample, is built with Build Game, unpacked and opened as
+//! the player opens a game, and plays with no errors or warnings; and the
+//! Arena (the genre templates' last, a sample since 2026-12-23), hosted as `--host` does on a UDP port with two players joined as
 //! `--join` does, keeps each player's team, character, menu and stats.
 
 use std::path::{Path, PathBuf};
@@ -28,10 +28,45 @@ fn temp(test: &str, what: &str) -> PathBuf {
     folder
 }
 
-/// A project made from `template`, built with Build Game and unpacked.
-fn built_game(template: Template, test: &str) -> PathBuf {
+/// What a test's game is made from: a New Project template, or one of the
+/// engine's sample projects.
+#[derive(Clone, Copy, Debug)]
+enum Game {
+    Template(Template),
+    Sample(&'static str),
+}
+
+/// The multiplayer acceptance game (production readiness).
+const ARENA: Game = Game::Sample("arena");
+
+/// Every game the tests play: Ground and the Arena. (Empty has nowhere to
+/// spawn, and says so in Output when it plays, as it should.)
+const GAMES: [Game; 2] = [Game::Template(Template::Ground), ARENA];
+
+impl Game {
+    /// Its name in temporary folders and messages.
+    fn name(self) -> &'static str {
+        match self {
+            Game::Template(template) => template.command_name(),
+            Game::Sample(name) => name,
+        }
+    }
+}
+
+/// A project made from `game`, built with Build Game and unpacked.
+fn built_game(game: Game, test: &str) -> PathBuf {
     let parent = temp(test, "source");
-    let source = axcenity_project::create_project_from(&parent, "My Game", template).unwrap();
+    let source = match game {
+        Game::Template(template) => {
+            axcenity_project::create_project_from(&parent, "My Game", template).unwrap()
+        }
+        Game::Sample(name) => axcenity_project::create_project_from_sample(
+            &parent,
+            "My Game",
+            &axcenity_samples::project(name),
+        )
+        .unwrap(),
+    };
     let packed = axcenity_project::pack_game(&source).unwrap();
     let _ = fs::remove_dir_all(&parent);
     let folder = temp(test, "built");
@@ -283,10 +318,10 @@ fn click(pressed: bool) -> InputEvent {
 }
 
 #[test]
-fn every_genre_template_plays_as_a_built_game_without_errors() {
-    for template in Template::GAMES {
-        let test = template.folder().unwrap();
-        let folder = built_game(template, test);
+fn every_new_projects_game_plays_as_a_built_game_without_errors() {
+    for game in GAMES {
+        let test = game.name();
+        let folder = built_game(game, test);
         let saves = temp(test, "saves");
         let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
         // Walk forward, click in the middle, and open and close the menu.
@@ -310,14 +345,10 @@ fn every_genre_template_plays_as_a_built_game_without_errors() {
             };
             problems.extend(app.game_frame(&events, motion));
         }
-        assert!(problems.is_empty(), "{}: {problems:#?}", template.name());
+        assert!(problems.is_empty(), "{test}: {problems:#?}");
         // It ran: the player has a character and the menu is theirs.
         let player = app.sim.scripts.local_player().expect("the player joined");
-        assert!(
-            character_of(&app.sim.world, player).is_some(),
-            "{}",
-            template.name()
-        );
+        assert!(character_of(&app.sim.world, player).is_some(), "{test}");
         let menu = app
             .sim
             .world
@@ -514,7 +545,7 @@ fn text_at(world: &World, menu: InstanceId, path: &str) -> String {
 /// types its name and the host's address and joins; both menus say so.
 #[test]
 fn two_arenas_started_alone_host_and_join_from_the_menus_multiplayer_card() {
-    let folder = built_game(Template::Arena, "arena-menu-join");
+    let folder = built_game(ARENA, "arena-menu-join");
     let saves = temp("arena-menu-join", "saves");
     let (host, _) = App::open_game(&folder, &saves.join("host"), 1.0, Start::Alone);
     let (guest, _) = App::open_game(&folder, &saves.join("guest"), 2.0, Start::Alone);
@@ -629,7 +660,7 @@ fn two_arenas_started_alone_host_and_join_from_the_menus_multiplayer_card() {
 
 #[test]
 fn the_arena_hosted_with_two_players_joined_keeps_each_players_team_menu_and_stats() {
-    let folder = built_game(Template::Arena, "arena-hosted");
+    let folder = built_game(ARENA, "arena-hosted");
     let saves = temp("arena-hosted", "saves");
     let (host, port) = App::open_game(&folder, &saves.join("host"), 1.0, Start::Host);
     let address = format!("127.0.0.1:{}", port.unwrap());
@@ -813,7 +844,7 @@ fn joined_players_swing_their_swords_at_each_other_on_a_host_and_a_dedicated_ser
         } else {
             "arena-joined-host"
         };
-        let folder = built_game(Template::Arena, test);
+        let folder = built_game(ARENA, test);
         let saves = temp(test, "saves");
         let start = if dedicated {
             Start::Dedicated
@@ -995,13 +1026,7 @@ fn joined_players_swing_their_swords_at_each_other_on_a_host_and_a_dedicated_ser
     }
 }
 
-/// Writes each genre template's picture, `templates/<folder>/thumbnail.png`
-/// (320 × 180): a second into the game, from the game's own camera, HUD and
-/// all, drawn at 1280 × 720 and shrunk. Run it after changing a template's
-/// world: `cargo test -p axcenity-player write_template_pictures -- --ignored`.
-/// `AXCENITY_TEMPLATE=<folder>` (such as `vr-starter`) writes that one's
-/// alone, leaving the others as they were drawn.
-/// The templates' HUD reads over a bright sky (production readiness P3.2):
+/// The Arena's HUD reads over a bright sky (production readiness P3.2):
 /// every text drawn over the game, rather than on a filled panel, has a
 /// shadow or an outline. The Arena's "Health 100" in pale pink was hard to
 /// read against the sky on a real screen.
@@ -1009,9 +1034,9 @@ fn joined_players_swing_their_swords_at_each_other_on_a_host_and_a_dedicated_ser
 fn every_templates_hud_text_has_a_shadow_or_a_panel_behind_it() {
     use axcenity_render::UiDrawItem;
     let mut bare = Vec::new();
-    for template in Template::GAMES {
-        let test = template.folder().unwrap();
-        let folder = built_game(template, &format!("hud-{test}"));
+    for game in GAMES {
+        let test = game.name();
+        let folder = built_game(game, &format!("hud-{test}"));
         let saves = temp(test, "hud-saves");
         let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
         for _ in 0..30 {
@@ -1043,7 +1068,9 @@ fn every_templates_hud_text_has_a_shadow_or_a_panel_behind_it() {
                 _ => {}
             }
         }
-        assert!(texts > 0, "{test} draws a HUD");
+        if matches!(game, Game::Sample(_)) {
+            assert!(texts > 0, "{test} draws a HUD");
+        }
         let _ = fs::remove_dir_all(&folder);
         let _ = fs::remove_dir_all(&saves);
     }
@@ -1053,78 +1080,9 @@ fn every_templates_hud_text_has_a_shadow_or_a_panel_behind_it() {
     );
 }
 
-#[test]
-#[ignore = "writes the templates' pictures; run by hand after changing one"]
-fn write_template_pictures() {
-    use axcenity_render::TextureRenderer;
-    let (device, queue) = super::tests::test_gpu().expect("a GPU to draw with");
-    let only = std::env::var("AXCENITY_TEMPLATE").ok();
-    for template in Template::GAMES {
-        let test = template.folder().unwrap();
-        if only.as_deref().is_some_and(|only| only != test) {
-            continue;
-        }
-        let folder = built_game(template, &format!("picture-{test}"));
-        let saves = temp(test, "picture-saves");
-        let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
-        for _ in 0..60 {
-            let problems = app.game_frame(&[], MoveInput::default());
-            assert!(problems.is_empty(), "{problems:#?}");
-        }
-        // The Vehicle, the Arena and the VR Starter show more from above
-        // than from behind the character.
-        let overview = match template {
-            Template::Vehicle => Some((Vec3::new(-34.0, 22.0, 62.0), Vec3::new(10.0, 0.0, 14.0))),
-            Template::Arena => Some((Vec3::new(0.0, 34.0, 52.0), Vec3::new(0.0, 0.0, 0.0))),
-            Template::VrStarter => Some((Vec3::new(-13.0, 9.0, 21.0), Vec3::new(0.0, 2.5, -4.0))),
-            _ => None,
-        };
-        let camera = match overview {
-            Some((from, to)) => FlyCamera::looking_at(from, to).to_render_camera(),
-            None => app.shown_camera(),
-        };
-        let mut renderer = TextureRenderer::new(&device, &queue, VIEW.0, VIEW.1);
-        // Models load the first time they're drawn, so draw twice.
-        for _ in 0..2 {
-            let draw_list = axcenity_scene::build_draw_list_with_ui(
-                &app.sim.world,
-                &app.sim.assets,
-                camera,
-                VIEW,
-                &app.stylesheets,
-            );
-            renderer.render(&draw_list).unwrap();
-        }
-        let pixels = renderer.read_pixels();
-        let (width, height) = (VIEW.0 / 4, VIEW.1 / 4);
-        let mut small = vec![0u8; (width * height * 4) as usize];
-        for y in 0..height {
-            for x in 0..width {
-                for channel in 0..4 {
-                    let mut sum = 0u32;
-                    for dy in 0..4 {
-                        for dx in 0..4 {
-                            let at = (((y * 4 + dy) * VIEW.0 + x * 4 + dx) * 4 + channel) as usize;
-                            sum += u32::from(pixels[at]);
-                        }
-                    }
-                    small[((y * width + x) * 4 + channel) as usize] = (sum / 16) as u8;
-                }
-            }
-        }
-        let out = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../templates")
-            .join(test)
-            .join(axcenity_project::THUMBNAIL_FILE);
-        super::tests::write_png(&out, &small, (width, height));
-        let _ = fs::remove_dir_all(&folder);
-        let _ = fs::remove_dir_all(&saves);
-    }
-}
-
 /// Draws the game menu as players see it, for checking its look by eye:
 /// the rail, each Settings page, Players, Multiplayer and the Leave
-/// dialog, over the Third Person template at 1280 × 720. The pictures go to
+/// dialog, over the Arena at 1280 × 720. The pictures go to
 /// `AXCENITY_SHOTS` (default `target/game-menu-shots`):
 /// `cargo test -p axcenity-player write_game_menu_shots -- --ignored`.
 #[test]
@@ -1137,8 +1095,7 @@ fn write_game_menu_shots() {
         PathBuf::from,
     );
     fs::create_dir_all(&out).unwrap();
-    let template = Template::ThirdPerson;
-    let folder = built_game(template, "menu-shots");
+    let folder = built_game(ARENA, "menu-shots");
     let saves = temp("menu-shots", "saves");
     let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
     let frames = |app: &mut App, events: Vec<InputEvent>, count: usize| {
@@ -1258,8 +1215,6 @@ fn write_game_menu_shots() {
         );
     };
     shoot(&app, "1-paused");
-    // Third Person leaves Multiplayer out (MenuSettings), so its button
-    // is pressed hidden: the card is the Arena's.
     let steps: [(&str, &[&str]); 8] = [
         ("2-settings-graphics", &["Pause", "Buttons", "Settings"]),
         ("3-settings-sound", &["Settings", "Tabs", "Sound"]),

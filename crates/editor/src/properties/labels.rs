@@ -1,6 +1,6 @@
 //! Plain words for some classes' settings (the building tools', a
-//! Rope's): which sections a floor plan's, a sketch's or a rope's objects
-//! show in Properties, the name each setting
+//! Rope's, a Cloth's): which sections a floor plan's, a sketch's, a rope's
+//! or a cloth's objects show in Properties, the name each setting
 //! goes by there, and which are rare enough to wait under Advanced.
 //!
 //! The code name (`StepHeight`) is what scripts use, so it stays in the
@@ -60,6 +60,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WallMaterial", tr_key("Wall material")),
                     ("WallColor", tr_key("Wall color")),
                     ("TrimColor", tr_key("Frame color")),
+                    ("Breakable", tr_key("Breaks when hit")),
                 ],
             ),
             (
@@ -131,6 +132,56 @@ pub const LAYOUTS: &[Layout] = &[
             ),
         ],
         advanced: &[("Segments", tr_key("Simulated pieces"))],
+    },
+    // A simulated cloth (AP6): flags, banners, curtains, capes.
+    Layout {
+        class: ClassName::Cloth,
+        sections: &[
+            (
+                tr_key("Cloth"),
+                &[
+                    ("Attachment0", tr_key("Top edge from")),
+                    ("Attachment1", tr_key("Top edge to")),
+                    ("Height", tr_key("Hangs down")),
+                    ("Pinned", tr_key("Held")),
+                    ("Enabled", tr_key("Enabled")),
+                ],
+            ),
+            (
+                LOOK,
+                &[COLOR, MATERIAL, ("Transparency", tr_key("Transparency"))],
+            ),
+            (
+                tr_key("Physics"),
+                &[
+                    ("Mass", tr_key("Mass")),
+                    ("Stiffness", tr_key("Stretch stiffness")),
+                    ("BendStiffness", tr_key("Bend stiffness")),
+                    ("Damping", tr_key("Swing damping")),
+                    ("WindAffected", tr_key("Blown by wind")),
+                    ("CanCollide", tr_key("Can collide")),
+                ],
+            ),
+        ],
+        advanced: &[
+            ("Resolution", tr_key("Points across")),
+            ("Thickness", tr_key("Thickness")),
+        ],
+    },
+    // A worn garment simulated as cloth (AP6).
+    Layout {
+        class: ClassName::ClothSimulation,
+        sections: &[(
+            tr_key("Cloth"),
+            &[
+                ("Enabled", tr_key("Enabled")),
+                ("Looseness", tr_key("Looseness")),
+                ("Stiffness", tr_key("Stretch stiffness")),
+                ("Damping", tr_key("Swing damping")),
+                ("WindAffected", tr_key("Blown by wind")),
+            ],
+        )],
+        advanced: &[],
     },
     Layout {
         class: ClassName::PlanWall,
