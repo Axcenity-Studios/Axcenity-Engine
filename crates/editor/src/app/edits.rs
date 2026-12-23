@@ -93,7 +93,8 @@ impl EditorApp {
             | Edit::PickController
             | Edit::PickBehaviorTree
             | Edit::PickSourceFile
-            | Edit::PickClip => {
+            | Edit::PickClip
+            | Edit::PickModel(_) => {
                 if let Some(Some((name, value))) = self.pick_file_for(&edit) {
                     self.apply(id, Edit::Property(name, value));
                     // Picking is one whole step, not more typing.
@@ -357,6 +358,7 @@ impl EditorApp {
             Edit::PickBehaviorTree => self.pick_behavior_tree().map(|path| ("BehaviorTree", path)),
             Edit::PickSourceFile => self.pick_source_file().map(|path| ("SourceFile", path)),
             Edit::PickClip => self.pick_property_clip().map(|path| ("Clip", path)),
+            Edit::PickModel(name) => self.pick_model_file().map(|path| (name, path)),
             _ => return None,
         };
         Some(picked.map(|(name, path)| (name, Value::String(path))))
@@ -1898,6 +1900,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::AskSkyImage(_)
         | Edit::UseTimeOfDaySky
         | Edit::PickClip
+        | Edit::PickModel(_)
         | Edit::OpenClip
         | Edit::Animate
         | Edit::BuildRagdoll
