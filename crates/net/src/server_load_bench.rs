@@ -19,7 +19,8 @@
 //! players' characters on the server as Strict does; `Client` lets their
 //! devices move them as Standard does).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_character::MoveInput;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};

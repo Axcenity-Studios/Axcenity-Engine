@@ -169,7 +169,8 @@ pub struct UiInput {
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod headset {
     use std::path::PathBuf;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     use std::collections::HashSet;
 
@@ -1165,7 +1166,7 @@ mod tests {
 
     /// Writes RGBA `pixels` as a PNG, for a test that keeps its picture.
     pub(crate) fn write_png(path: &std::path::Path, pixels: &[u8], (width, height): (u32, u32)) {
-        let file = std::fs::File::create(path).unwrap();
+        let file = axcenity_platform::fs::File::create(path).unwrap();
         let mut encoder = png::Encoder::new(file, width, height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);

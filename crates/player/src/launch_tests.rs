@@ -34,8 +34,10 @@ fn a_folder_and_a_packed_file_open_as_before() {
     drop(folder);
     assert!(sample.is_dir(), "a project folder is never removed");
 
-    let file = axcenity_platform::temp_folder()
-        .join(format!("axcenity-launch-{}.axgame", std::process::id()));
+    let file = axcenity_platform::temp_folder().join(format!(
+        "axcenity-launch-{}.axgame",
+        axcenity_platform::process_id()
+    ));
     fs::write(&file, axcenity_project::pack_game(&sample).unwrap()).unwrap();
     let folder = open_game(None, Some(file.clone())).unwrap();
     assert_ne!(folder.path, file);

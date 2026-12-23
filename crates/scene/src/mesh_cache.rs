@@ -305,12 +305,14 @@ mod tests {
 
     #[test]
     fn a_reloaded_model_is_drawn_with_new_meshes_and_the_old_one_is_let_go() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-mesh-cache-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/models")).unwrap();
-        let file = std::fs::read(examples().join("mesh").join(PYRAMID)).unwrap();
-        std::fs::write(folder.join(PYRAMID), &file).unwrap();
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-mesh-cache-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/models")).unwrap();
+        let file = axcenity_platform::fs::read(examples().join("mesh").join(PYRAMID)).unwrap();
+        axcenity_platform::fs::write(folder.join(PYRAMID), &file).unwrap();
         let mut world = World::new();
         let part = mesh_part(&mut world, PYRAMID);
         let assets = Assets::new(&folder);
@@ -318,7 +320,7 @@ mod tests {
         let before = mesh(&draw(&world, &assets, &Poses::new(), &mut cache)[0]).clone();
 
         // The same model again, a byte longer so it's seen to change.
-        std::fs::write(folder.join(PYRAMID), [&file[..], b"\n"].concat()).unwrap();
+        axcenity_platform::fs::write(folder.join(PYRAMID), [&file[..], b"\n"].concat()).unwrap();
         assert_eq!(assets.reload(PYRAMID), Reload::Reloaded);
         let after = mesh(&draw(&world, &assets, &Poses::new(), &mut cache)[0]).clone();
         assert!(!Arc::ptr_eq(&before, &after));
@@ -330,7 +332,7 @@ mod tests {
         draw(&world, &assets, &Poses::new(), &mut cache);
         assert_eq!(Arc::strong_count(&after), 1);
         assert!(assets.take_errors().is_empty());
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     /// Holds every load until the first sender is sent to, and says on the

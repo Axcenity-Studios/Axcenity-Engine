@@ -1,7 +1,7 @@
 //! The per-part properties that change how a body moves (cohesion pass
 //! CW6.2), and what stepping costs with many bodies.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 

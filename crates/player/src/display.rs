@@ -3,7 +3,7 @@
 //! player's choice for this computer, kept in `display.json` in the game's
 //! player data folder beside `graphics.json`.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::Path;
 
 use axcenity_script::DisplayMode;
@@ -43,7 +43,13 @@ pub fn save(folder: Option<&Path>, mode: DisplayMode) {
 /// monitor that lists no modes) a borderless window over the whole screen.
 pub fn apply(window: &Window, mode: DisplayMode) {
     match mode {
-        DisplayMode::Windowed => window.set_fullscreen(None),
+        // Only leave fullscreen when in it: a browser throws if a page that
+        // isn't fullscreen asks to leave it.
+        DisplayMode::Windowed => {
+            if window.fullscreen().is_some() {
+                window.set_fullscreen(None);
+            }
+        }
         DisplayMode::Borderless => window.set_fullscreen(Some(Fullscreen::Borderless(None))),
         DisplayMode::Fullscreen => {
             let video_mode = window.current_monitor().and_then(|monitor| {
@@ -71,7 +77,10 @@ mod tests {
 
     #[test]
     fn the_display_mode_is_kept_for_the_next_start() {
-        let folder = std::env::temp_dir().join(format!("axcenity-display-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-display-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         assert_eq!(load(Some(&folder)), DisplayMode::Windowed, "none saved");
         save(Some(&folder), DisplayMode::Borderless);

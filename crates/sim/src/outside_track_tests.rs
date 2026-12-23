@@ -29,7 +29,10 @@ impl HostIo for Host {
 /// A project folder with the humanoid model and `clip`.
 fn project(name: &str, clip: &ClipFile) -> PathBuf {
     let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/character");
-    let folder = std::env::temp_dir().join(format!("axcenity-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(folder.join("assets/models/Humanoid")).unwrap();
     fs::create_dir_all(folder.join("assets/animations")).unwrap();

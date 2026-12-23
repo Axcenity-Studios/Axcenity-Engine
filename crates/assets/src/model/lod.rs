@@ -594,12 +594,14 @@ mod tests {
 
     #[test]
     fn a_project_model_keeps_its_copies_in_the_mesh_cache() {
-        let project =
-            std::env::temp_dir().join(format!("axcenity-lod-cache-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&project);
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-lod-cache-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&project);
         let model = project.join("assets/models/grid.glb");
-        std::fs::create_dir_all(model.parent().unwrap()).unwrap();
-        std::fs::write(&model, b"model").unwrap();
+        axcenity_platform::fs::create_dir_all(model.parent().unwrap()).unwrap();
+        axcenity_platform::fs::write(&model, b"model").unwrap();
         let at = InProject {
             project: &project,
             relative: "assets/models/grid.glb",
@@ -618,7 +620,10 @@ mod tests {
         assert_eq!(made.lods.len(), 2);
         assert_eq!(cached().len(), 1, "simplifying writes the cache");
         let file = project.join(&cached()[0]);
-        let written = std::fs::metadata(&file).unwrap().modified().unwrap();
+        let written = axcenity_platform::fs::metadata(&file)
+            .unwrap()
+            .modified()
+            .unwrap();
 
         let [read] = attach(vec![wavy_grid(40)], Some(at))
             .try_into()
@@ -626,7 +631,10 @@ mod tests {
             .unwrap();
         assert_eq!(triangles(&read), triangles(&made), "read back the same");
         assert_eq!(
-            std::fs::metadata(&file).unwrap().modified().unwrap(),
+            axcenity_platform::fs::metadata(&file)
+                .unwrap()
+                .modified()
+                .unwrap(),
             written
         );
 
@@ -634,17 +642,17 @@ mod tests {
         // simplified again and rewritten.
         attach(vec![wavy_grid(30)], Some(at));
         assert_eq!(cached().len(), 2);
-        std::fs::write(&file, b"AXLOD").unwrap();
+        axcenity_platform::fs::write(&file, b"AXLOD").unwrap();
         let [again] = attach(vec![wavy_grid(40)], Some(at))
             .try_into()
             .ok()
             .unwrap();
         assert_eq!(triangles(&again), triangles(&made));
-        assert!(std::fs::read(&file).unwrap().len() > 5);
+        assert!(axcenity_platform::fs::read(&file).unwrap().len() > 5);
 
         // Once the model file changes, its old copies aren't shipped, and
         // the next write clears them away.
-        std::fs::write(&model, b"edited").unwrap();
+        axcenity_platform::fs::write(&model, b"edited").unwrap();
         assert!(cached().is_empty());
         let edited = InProject {
             bytes: b"edited",
@@ -653,12 +661,12 @@ mod tests {
         attach(vec![wavy_grid(20)], Some(edited));
         assert_eq!(cached().len(), 1);
         assert_eq!(
-            std::fs::read_dir(project.join(lod_cache::MESH_CACHE_FOLDER))
+            axcenity_platform::fs::read_dir(project.join(lod_cache::MESH_CACHE_FOLDER))
                 .unwrap()
                 .count(),
             1
         );
-        let _ = std::fs::remove_dir_all(&project);
+        let _ = axcenity_platform::fs::remove_dir_all(&project);
     }
 
     /// A bush of `count` small cut-out cards, each a square of two triangles.

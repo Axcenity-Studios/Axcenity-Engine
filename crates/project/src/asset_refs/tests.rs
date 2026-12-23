@@ -5,8 +5,10 @@ use crate::world_file::write_prefab;
 use axcenity_core::Value;
 
 fn scratch(name: &str) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-asset-refs-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-asset-refs-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
     fs::write(

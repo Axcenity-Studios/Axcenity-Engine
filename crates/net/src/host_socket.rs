@@ -9,7 +9,8 @@
 use std::collections::VecDeque;
 use std::io;
 use std::net::{Ipv6Addr, SocketAddr, SocketAddrV6, UdpSocket};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_relay::protocol::Packet;
 use renet::{ClientId, RenetServer};
@@ -464,7 +465,7 @@ mod tests {
 
     #[test]
     fn a_rest_ends_when_a_packet_comes_and_leaves_the_socket_non_blocking() {
-        use std::time::Instant;
+        use web_time::Instant;
         let mut server = crate::transport::Server::listen(0, 4).unwrap();
         let port = server.port().unwrap();
         let started = Instant::now();

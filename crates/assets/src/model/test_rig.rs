@@ -513,12 +513,12 @@ mod tests {
     fn the_example_project_has_this_noodle() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../samples/projects/animation/assets/models/noodle.fbx");
-        let on_disk = std::fs::read_to_string(&path)
+        let on_disk = axcenity_platform::fs::read_to_string(&path)
             .unwrap_or_default()
             .replace("\r\n", "\n");
         if std::env::var_os("AXCENITY_WRITE_EXAMPLES").is_some() {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, noodle_fbx()).unwrap();
+            axcenity_platform::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            axcenity_platform::fs::write(&path, noodle_fbx()).unwrap();
             return;
         }
         assert!(

@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use crate::handshake::{GameInfo, Message};
 use crate::secure::{Secured, ServerCert, TokenRules};

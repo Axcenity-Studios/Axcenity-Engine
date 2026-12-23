@@ -7,6 +7,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+web-time.workspace = true
 axcenity-anim.workspace = true
 axcenity-assets.workspace = true
 axcenity-audio.workspace = true
@@ -47,6 +48,13 @@ axcenity-workspace-hack.workspace = true
 # dialog on Android and iOS yet.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 rfd.workspace = true
+
+# The web player (`crates/player-web`): the renderer is made on the page's
+# task queue, as WebGPU answers asynchronously.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures.workspace = true
+# Sizing the canvas the game draws on.
+web-sys = { workspace = true, features = ["HtmlCanvasElement"] }
 
 [dev-dependencies]
 # Tests apply character descriptions and capture them (character_capture.rs).

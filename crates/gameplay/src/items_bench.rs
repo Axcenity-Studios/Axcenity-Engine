@@ -7,7 +7,7 @@
 //! A plain test runs the same work, small, for correctness.
 
 use std::collections::BTreeMap;
-use std::time::Instant;
+use web_time::Instant;
 
 use axcenity_assets::{Assets, Cell, ColumnType, DataTable, data_table_path};
 use axcenity_core::{ClassName, InstanceId, Value, World};

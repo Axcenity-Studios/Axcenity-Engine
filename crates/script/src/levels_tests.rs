@@ -182,7 +182,7 @@ fn a_slot_saved_in_another_level_with_one_added_goes_back_to_them() {
     let (mut world, mut runtime) = game();
     let folder = std::env::temp_dir().join(format!(
         "axcenity-script-levels-slot-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     runtime.set_save_folder(Some(folder.clone()));

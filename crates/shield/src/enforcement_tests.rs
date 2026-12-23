@@ -565,7 +565,8 @@ fn a_ban_list_reads_back_what_it_wrote_and_refuses_a_damaged_file() {
         assert!(BanList::from_json(damaged).is_err(), "{damaged}");
     }
     // A missing file is no bans.
-    let folder = std::env::temp_dir().join(format!("shield-bans-{}", std::process::id()));
+    let folder =
+        std::env::temp_dir().join(format!("shield-bans-{}", axcenity_platform::process_id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let path = folder.join(BAN_FILE);
@@ -776,7 +777,10 @@ fn stricter_profiles_warn_cap_and_strict_bans_repeat_offenders() {
 
 #[test]
 fn a_players_history_is_read_back_from_the_evidence_files() {
-    let folder = std::env::temp_dir().join(format!("shield-history-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "shield-history-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let mallory = player(5, Identity::Key);

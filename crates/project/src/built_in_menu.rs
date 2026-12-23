@@ -203,7 +203,7 @@ mod tests {
     fn every_template_has_a_menu_of_its_own() {
         let parent = std::env::temp_dir().join(format!(
             "axcenity-built-in-menu-test-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         for (n, template) in Template::ALL.into_iter().enumerate() {
             let folder = create_project_from(&parent, &format!("Game {n}"), template).unwrap();
@@ -213,6 +213,6 @@ mod tests {
                 "{template:?}"
             );
         }
-        let _ = std::fs::remove_dir_all(&parent);
+        let _ = axcenity_platform::fs::remove_dir_all(&parent);
     }
 }

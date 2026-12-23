@@ -103,7 +103,10 @@ fn degrees(a: Vec3, b: Vec3) -> f32 {
 /// Saves `doc` (and its baked `files`) to a new folder and loads object
 /// `name` from the `.glb` as a MeshPart picking it does.
 fn load_saved(doc: &ModelDoc, files: &[(String, Vec<u8>)], name: &str, tag: &str) -> Model {
-    let folder = std::env::temp_dir().join(format!("axcenity-bake-{tag}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-bake-{tag}-{}",
+        axcenity_platform::process_id()
+    ));
     let models = folder.join("assets/models");
     std::fs::create_dir_all(models.join("textures")).unwrap();
     for (path, bytes) in files {

@@ -8,7 +8,7 @@
 //!
 //! Without `AXCENITY_SHOTS` they go to `target/ui-kit-shots`.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::{Path, PathBuf};
 
 use axcenity_assets::Assets;

@@ -188,9 +188,9 @@ fn exchange(
         socket
             .send(request)
             .map_err(|err| format!("can't ask: {err}"))?;
-        let deadline = std::time::Instant::now() + wait;
+        let deadline = web_time::Instant::now() + wait;
         loop {
-            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let left = deadline.saturating_duration_since(web_time::Instant::now());
             if left.is_zero() {
                 break;
             }

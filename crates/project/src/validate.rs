@@ -4,8 +4,9 @@
 //! says where its reference is written ([`Site`]), so `asset_fix.rs` can
 //! work out a fix.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use axcenity_anim::{
@@ -327,7 +328,7 @@ impl Scan {
                 continue;
             }
             let file = &sidecar[..sidecar.len() - axcenity_assets::IMPORT_SUFFIX.len()];
-            if self.folder.join(file).exists() {
+            if self.folder.join(file).fs_exists() {
                 continue;
             }
             let message = format!(
@@ -596,7 +597,7 @@ impl Scan {
             self.reference(&path, "source", &link.source, AssetKind::Model, site);
             if let Some(file) = safe_path(&link.source) {
                 let file = file.to_string_lossy().replace('\\', "/");
-                if self.folder.join(&file).is_file() {
+                if self.folder.join(&file).fs_is_file() {
                     self.take_exists(&path, &link.source, &link.take);
                 }
             }
@@ -951,8 +952,8 @@ impl Scan {
         }
         let disk = self.folder.join(&relative);
         let present = match kind {
-            AssetKind::Folder => disk.is_dir(),
-            _ => disk.is_file(),
+            AssetKind::Folder => disk.fs_is_dir(),
+            _ => disk.fs_is_file(),
         };
         if !present {
             let kind_name = if from_asset {
@@ -1031,7 +1032,7 @@ impl Scan {
                 FindingKind::InvalidReference,
                 format!("it is a copy of `{path}`, which isn't a prefab"),
             ),
-            Some(relative) if !self.folder.join(&relative).is_file() => {
+            Some(relative) if !self.folder.join(&relative).fs_is_file() => {
                 let what = if from_asset {
                     "its base or nested prefab"
                 } else {
@@ -1480,8 +1481,10 @@ mod tests {
     }
 
     fn temp_folder(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-validate-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-validate-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder

@@ -715,7 +715,7 @@ impl MotionDatabases {
         let load = |clip: &str| crate::load_clip(assets, clip);
         let cache = cache_path(assets, path, model_key);
         if let Some(file) = &cache
-            && let Ok(bytes) = std::fs::read(file)
+            && let Ok(bytes) = axcenity_platform::fs::read(file)
             && let Some(db) = cached::read(&bytes, key, &set, rig, &rigs, load)
         {
             self.reads += 1;
@@ -773,7 +773,7 @@ fn sources_key(assets: &Assets, text: &[u8], set: &MotionSetFile, rig: &Rig) -> 
         {
             link.source.hash(&mut hasher);
             if let Some(folder) = assets.folder()
-                && let Ok(meta) = std::fs::metadata(folder.join(&link.source))
+                && let Ok(meta) = axcenity_platform::fs::metadata(folder.join(&link.source))
             {
                 meta.len().hash(&mut hasher);
                 if let Ok(modified) = meta.modified()
@@ -857,9 +857,9 @@ mod cached {
             out.extend_from_slice(&value.to_le_bytes());
         }
         if let Some(parent) = file.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            let _ = axcenity_platform::fs::create_dir_all(parent);
         }
-        let _ = std::fs::write(file, out);
+        let _ = axcenity_platform::fs::write(file, out);
     }
 
     struct Reader<'a> {

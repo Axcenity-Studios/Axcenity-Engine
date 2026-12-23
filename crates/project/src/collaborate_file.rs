@@ -8,6 +8,7 @@
 //! committed with the project, so a fresh clone knows its ID and remote.
 //! A project without the file works as before.
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -46,7 +47,7 @@ pub struct RepositoryLink {
 /// The project's `collaborate.json`; the default when there's none.
 pub fn load_collaborate_file(folder: &Path) -> Result<CollaborateFile, LoadError> {
     let path = folder.join(COLLABORATE_FILE);
-    if !path.exists() {
+    if !path.fs_exists() {
         return Ok(CollaborateFile::default());
     }
     let text = crate::read(&path)?;
@@ -60,8 +61,8 @@ pub fn load_collaborate_file(folder: &Path) -> Result<CollaborateFile, LoadError
 pub fn save_collaborate_file(folder: &Path, file: &CollaborateFile) -> Result<(), SaveError> {
     let path = folder.join(COLLABORATE_FILE);
     if *file == CollaborateFile::default() {
-        if path.exists() {
-            std::fs::remove_file(&path).map_err(SaveError::new(&path))?;
+        if path.fs_exists() {
+            axcenity_platform::fs::remove_file(&path).map_err(SaveError::new(&path))?;
         }
         return Ok(());
     }
@@ -88,10 +89,10 @@ mod tests {
     fn temp(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "axcenity-collab-file-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let _ = axcenity_platform::fs::remove_dir_all(&dir);
+        axcenity_platform::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
@@ -118,7 +119,7 @@ mod tests {
         };
         save_collaborate_file(&dir, &file).unwrap();
         assert_eq!(load_collaborate_file(&dir).unwrap(), file);
-        let text = std::fs::read_to_string(dir.join(COLLABORATE_FILE)).unwrap();
+        let text = axcenity_platform::fs::read_to_string(dir.join(COLLABORATE_FILE)).unwrap();
         assert!(text.contains("\"branch\": \"main\""), "{text}");
         save_collaborate_file(&dir, &CollaborateFile::default()).unwrap();
         assert!(!dir.join(COLLABORATE_FILE).exists());

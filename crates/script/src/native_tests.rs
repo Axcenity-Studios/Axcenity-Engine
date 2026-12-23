@@ -2,7 +2,8 @@
 //! it, and that a script behaves the same compiled to machine code as in
 //! the interpreter.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_core::{ClassName, InstanceId, World};
 

@@ -739,7 +739,7 @@ fn bench_idle_debugger() {
                 if debugger {
                     runtime.enable_debugger();
                 }
-                let started = std::time::Instant::now();
+                let started = web_time::Instant::now();
                 start(
                     &mut runtime,
                     &mut world,

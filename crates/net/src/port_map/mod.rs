@@ -327,7 +327,7 @@ fn default_gateways() -> Vec<Ipv4Addr> {
 
 #[cfg(target_os = "linux")]
 fn system_gateway() -> Option<Ipv4Addr> {
-    let routes = std::fs::read_to_string("/proc/net/route").ok()?;
+    let routes = axcenity_platform::fs::read_to_string("/proc/net/route").ok()?;
     linux_gateway(&routes)
 }
 

@@ -1,7 +1,8 @@
 //! Copying a model file into a project, so the project has everything it
 //! needs in its own folder.
 
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -100,7 +101,7 @@ pub fn import_picks(
         // and used on their own. The model still draws with its own copies.
         let textures = copy_folder.join(TEXTURES_FOLDER);
         for (texture, content) in embedded {
-            let texture = unique_file_name(&texture, |taken| textures.join(taken).exists());
+            let texture = unique_file_name(&texture, |taken| textures.join(taken).fs_exists());
             write(&textures.join(texture), &content)?;
         }
         // Renamed to match its folder. Nothing in a model refers to its own file.
@@ -218,7 +219,7 @@ fn import_file(
         .and_then(|name| safe_file_name(&name.to_string_lossy()))
         .unwrap_or_else(|| format!("{fallback_name}.{extension}"));
     let folder = project.join(into);
-    let name = unique_file_name(&name, |taken| folder.join(taken).exists());
+    let name = unique_file_name(&name, |taken| folder.join(taken).fs_exists());
     Some(copy(file, &folder.join(&name)).map(|()| format!("{}/{name}", into.trim_end_matches('/'))))
 }
 
@@ -343,7 +344,7 @@ fn free_name(folder: &Path, name: &str, suffix: &str) -> String {
             1 => name.to_owned(),
             n => format!("{name}{n}"),
         })
-        .find(|name| !folder.join(format!("{name}{suffix}")).exists())
+        .find(|name| !folder.join(format!("{name}{suffix}")).fs_exists())
         .expect("some number is always free")
 }
 

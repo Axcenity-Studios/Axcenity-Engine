@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_platform::fs::PathExt as _;
 
 /// What a new project starts with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -254,7 +255,7 @@ pub fn add_game_menu(folder: &Path) -> Result<Vec<&'static str>, SaveError> {
     let mut written = Vec::new();
     for (path, bytes) in game_menu_files() {
         let target = folder.join(path);
-        if path.starts_with("tests/") || target.exists() {
+        if path.starts_with("tests/") || target.fs_exists() {
             continue;
         }
         if let Some(parent) = target.parent() {

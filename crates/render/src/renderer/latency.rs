@@ -16,7 +16,8 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Between two looks at the device. A look doesn't wait: a waiting poll
 /// holds wgpu's device lock, which kept the frame's own thread out of

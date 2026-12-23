@@ -23,8 +23,8 @@
 //! build's notes. The report's settings are a profile, so a build can be
 //! made again the same way.
 
+use axcenity_platform::fs;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -598,7 +598,7 @@ pub fn size_text(bytes: u64) -> String {
 
 /// Now, in UTC, as `2026-11-12T23:10:05Z`.
 fn utc_now() -> String {
-    let seconds = std::time::SystemTime::now()
+    let seconds = axcenity_platform::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
     utc_text(seconds)
@@ -660,7 +660,7 @@ mod tests {
     fn folder(name: &str) -> std::path::PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-build-profiles-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

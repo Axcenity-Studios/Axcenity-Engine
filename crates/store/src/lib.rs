@@ -154,7 +154,7 @@ pub fn check_name(what: &str, name: &str) -> Result<()> {
 
 /// Milliseconds since 1970 by this computer's clock.
 pub fn now() -> u64 {
-    std::time::SystemTime::now()
+    axcenity_platform::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|time| time.as_millis() as u64)
         .unwrap_or(0)

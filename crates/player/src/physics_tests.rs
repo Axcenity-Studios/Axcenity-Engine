@@ -16,7 +16,7 @@ fn simulate_format_3_world() -> (World, Vec<(String, Vector3)>) {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/format-3-physics");
     let folder = std::env::temp_dir().join(format!(
         "axcenity-player-format-3-physics-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     copy_folder(&fixture, &folder);

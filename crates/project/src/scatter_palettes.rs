@@ -525,9 +525,9 @@ pub fn save_scatter_palette(
     folder: &Path,
     palette: &ScatterPalette,
 ) -> Result<PathBuf, ScatterPaletteError> {
-    std::fs::create_dir_all(folder)?;
+    axcenity_platform::fs::create_dir_all(folder)?;
     let file = folder.join(scatter_palette_file_name(&palette.name));
-    std::fs::write(&file, palette.to_json())?;
+    axcenity_platform::fs::write(&file, palette.to_json())?;
     Ok(file)
 }
 
@@ -536,7 +536,7 @@ pub fn save_scatter_palette(
 pub fn list_scatter_palettes(folder: &Path) -> (Vec<FoundPalette>, Vec<PaletteProblem>) {
     let mut found = Vec::new();
     let mut problems = Vec::new();
-    let Ok(entries) = std::fs::read_dir(folder) else {
+    let Ok(entries) = axcenity_platform::fs::read_dir(folder) else {
         return (found, problems);
     };
     for entry in entries.flatten() {
@@ -544,7 +544,7 @@ pub fn list_scatter_palettes(folder: &Path) -> (Vec<FoundPalette>, Vec<PalettePr
         if path.extension().and_then(|e| e.to_str()) != Some(SCATTER_PALETTE_EXTENSION) {
             continue;
         }
-        match std::fs::read_to_string(&path)
+        match axcenity_platform::fs::read_to_string(&path)
             .map_err(ScatterPaletteError::from)
             .and_then(|text| ScatterPalette::from_json(&text))
         {
@@ -784,9 +784,11 @@ mod tests {
 
     #[test]
     fn palettes_save_by_name_and_list_sorted_with_problems_apart() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-scatter-palettes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-scatter-palettes-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
         assert_eq!(list_scatter_palettes(&folder).0.len(), 0);
         let forest = palette();
         let file = save_scatter_palette(&folder, &forest).unwrap();
@@ -797,14 +799,14 @@ mod tests {
             .push(ScatterItem::new(FoliageSource::Prop(FoliageProp::Rock)));
         let beach_file = save_scatter_palette(&folder, &beach).unwrap();
         assert_eq!(beach_file, folder.join("beach- rocks-.axscatter"));
-        std::fs::write(folder.join("Broken.axscatter"), "not json").unwrap();
-        std::fs::write(folder.join("Island.axworld"), "{}").unwrap();
+        axcenity_platform::fs::write(folder.join("Broken.axscatter"), "not json").unwrap();
+        axcenity_platform::fs::write(folder.join("Island.axworld"), "{}").unwrap();
         let (found, problems) = list_scatter_palettes(&folder);
         let names: Vec<&str> = found.iter().map(|(_, p)| p.name.as_str()).collect();
         assert_eq!(names, ["beach: rocks?", "Forest Floor"]);
         assert_eq!(found[1].1, forest);
         assert_eq!(problems.len(), 1);
         assert!(problems[0].0.ends_with("Broken.axscatter"));
-        std::fs::remove_dir_all(&folder).unwrap();
+        axcenity_platform::fs::remove_dir_all(&folder).unwrap();
     }
 }

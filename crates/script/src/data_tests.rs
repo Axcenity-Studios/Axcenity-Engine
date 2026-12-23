@@ -10,7 +10,10 @@ use super::*;
 /// A project folder with a `weapons` table (Damage, Range, Icon, Ammo,
 /// Tint, Offset, Kind) and an `ammo` table.
 fn project(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("axcenity-data-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-data-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     write_weapons(&folder, 10.0);
     let mut ammo = DataTable::default();

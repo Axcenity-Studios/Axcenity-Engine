@@ -5,7 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Sender};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_assets::{Assets, LoadStatus};
 use axcenity_core::{ClassName, Value, World};
@@ -16,8 +17,10 @@ const LIMIT: Duration = Duration::from_secs(30);
 const MODEL: &str = "assets/models/tri.gltf";
 
 fn project(name: &str) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-preload-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-preload-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("assets/models")).unwrap();
     write_triangle(&folder, MODEL);

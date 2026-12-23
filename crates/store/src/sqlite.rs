@@ -45,7 +45,7 @@ impl Sqlite {
     /// Opens (or makes) the file at `path`, and its folder.
     pub fn open(path: &Path) -> Result<Sqlite> {
         if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder)
+            axcenity_platform::fs::create_dir_all(folder)
                 .map_err(|err| StoreError::Backend(format!("{}: {err}", folder.display())))?;
         }
         Self::with(Connection::open(path)?)

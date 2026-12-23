@@ -53,7 +53,11 @@ impl Default for Database {
         Database {
             path: None,
             worker: None,
-            owner: format!("server-{}-{}", std::process::id(), axcenity_store::now()),
+            owner: format!(
+                "server-{}-{}",
+                axcenity_platform::process_id(),
+                axcenity_store::now()
+            ),
             waiting: BTreeMap::new(),
         }
     }

@@ -7,7 +7,7 @@ use super::*;
 fn temp_folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-update-scripts-{name}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();

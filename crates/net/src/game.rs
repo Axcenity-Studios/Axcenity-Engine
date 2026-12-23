@@ -10,7 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_core::streaming::Settings;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
@@ -861,8 +862,11 @@ impl Network {
             ));
         }
         let days = self.shield.policy().evidence.retention_days;
-        let removed =
-            axcenity_shield::remove_expired_evidence(folder, days, std::time::SystemTime::now())?;
+        let removed = axcenity_shield::remove_expired_evidence(
+            folder,
+            days,
+            axcenity_platform::system_now(),
+        )?;
         if removed > 0 {
             self.log.push(format!(
                 "Shield removed {removed} evidence file(s) older than {days} days (evidence.retention_days)."
@@ -1529,7 +1533,7 @@ impl Network {
     /// is (Shield Phase 10: what a stopped server's exports name it by).
     /// Makes none.
     pub fn saved_fingerprint(folder: &std::path::Path) -> Option<String> {
-        let text = std::fs::read_to_string(folder.join(CERT_FILE)).ok()?;
+        let text = axcenity_platform::fs::read_to_string(folder.join(CERT_FILE)).ok()?;
         serde_json::from_str::<ServerCert>(&text)
             .ok()
             .map(|cert| cert.fingerprint())
@@ -3611,7 +3615,7 @@ impl Network {
 
     /// Now, for Shield: the network clock and the wall clock.
     fn moment(&self) -> Moment {
-        let unix_ms = std::time::SystemTime::now()
+        let unix_ms = axcenity_platform::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| {
                 u64::try_from(since.as_millis()).unwrap_or(u64::MAX)

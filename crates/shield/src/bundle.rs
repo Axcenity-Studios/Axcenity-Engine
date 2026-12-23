@@ -255,7 +255,7 @@ impl RuleBundle {
         let unreadable = |what: &std::path::Path, error: std::io::Error| {
             BundleError::Invalid(format!("couldn't read `{}`: {error}", what.display()))
         };
-        let size = std::fs::metadata(path)
+        let size = axcenity_platform::fs::metadata(path)
             .map_err(|e| unreadable(path, e))?
             .len();
         if size > MOST_BUNDLE_BYTES {
@@ -264,11 +264,11 @@ impl RuleBundle {
                 path.display()
             )));
         }
-        let json = std::fs::read(path).map_err(|e| unreadable(path, e))?;
+        let json = axcenity_platform::fs::read(path).map_err(|e| unreadable(path, e))?;
         let mut signature_path = path.as_os_str().to_owned();
         signature_path.push(".minisig");
         let signature_path = std::path::PathBuf::from(signature_path);
-        let signature = std::fs::read_to_string(&signature_path).map_err(|e| {
+        let signature = axcenity_platform::fs::read_to_string(&signature_path).map_err(|e| {
             BundleError::Signature(format!(
                 "its signature `{}` doesn't read: {e}",
                 signature_path.display()
