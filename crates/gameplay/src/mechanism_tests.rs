@@ -568,3 +568,53 @@ fn every_hinge_edge_swings_the_part_toward_its_front() {
         assert!(near(at, to), "{edge:?}: {at:?}");
     }
 }
+
+#[test]
+fn a_floor_plan_door_shares_a_mechanisms_methods_and_events() {
+    let mut world = World::new();
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_name(plan, "House").unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let door = world.create(ClassName::PlanOpening).unwrap();
+    world.set_name(door, "FrontDoor").unwrap();
+    world.set_parent(door, Some(plan)).unwrap();
+    let mut runtime = script_runtime();
+    steps(&mut runtime, &mut world, 1);
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        "local door = world.House.FrontDoor
+        door.Opened:Connect(function() print('opened') end)
+        door.StateChanged:Connect(function(state) print('state', state) end)
+        door:Lock()
+        print('locked toggle', door:Toggle(), door.IsOpen)
+        door:Unlock()
+        print('toggle', door:Toggle(), door.IsOpen)",
+    );
+    // The events come as the system sees the changes: locking and
+    // unlocking again within one script run is no change.
+    assert_eq!(
+        lines,
+        [
+            "locked toggle false false",
+            "toggle true true",
+            "opened",
+            "state Open"
+        ]
+    );
+    set(&mut world, door, "IsLocked", Value::Bool(true));
+    steps(&mut runtime, &mut world, 1);
+    assert_eq!(output(&mut runtime), ["state Locked"]);
+
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        "print(pcall(function() world.House.FrontDoor:Close() end))",
+    );
+    assert!(
+        lines[0].contains("PlanOpening:Close can only be called from a Script"),
+        "{lines:?}"
+    );
+}

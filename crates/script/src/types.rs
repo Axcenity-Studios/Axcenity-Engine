@@ -566,6 +566,7 @@ pub enum EnumType {
     ExtrudeEdgeEnds,
     ShellOpen,
     SketchPattern,
+    SketchLock,
     BuildingRoofStyle,
     WeatherSurface,
     EffectOperation,
@@ -666,6 +667,7 @@ impl EnumType {
         EnumType::ExtrudeEdgeEnds,
         EnumType::ShellOpen,
         EnumType::SketchPattern,
+        EnumType::SketchLock,
         EnumType::BuildingRoofStyle,
         EnumType::WeatherSurface,
         EnumType::EffectOperation,
@@ -763,6 +765,7 @@ impl EnumType {
             EnumType::ExtrudeEdgeEnds => "ExtrudeEdgeEnds",
             EnumType::ShellOpen => "ShellOpen",
             EnumType::SketchPattern => "SketchPattern",
+            EnumType::SketchLock => "SketchLock",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
             EnumType::WeatherSurface => "WeatherSurface",
             EnumType::EffectOperation => "EffectOperation",
@@ -854,6 +857,7 @@ impl EnumType {
             | EnumType::ExtrudeEdgeEnds
             | EnumType::ShellOpen
             | EnumType::SketchPattern
+            | EnumType::SketchLock
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation
@@ -1035,6 +1039,7 @@ impl LuaEnumItem {
             | EnumType::ExtrudeEdgeEnds
             | EnumType::ShellOpen
             | EnumType::SketchPattern
+            | EnumType::SketchLock
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation

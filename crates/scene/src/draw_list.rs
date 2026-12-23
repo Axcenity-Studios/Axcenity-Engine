@@ -82,6 +82,7 @@ pub fn build_draw_list_posed(
     } else {
         1.0
     };
+    let aging = terrain.aging.refresh(world);
     let frame = InstanceFrame {
         world,
         assets,
@@ -89,6 +90,7 @@ pub fn build_draw_list_posed(
         glow,
         blends: &terrain.blends,
         unseen: &terrain.unseen,
+        aging,
     };
     let mut items = Vec::new();
     let mut chunks = Vec::new();
@@ -207,6 +209,8 @@ pub(crate) struct InstanceFrame<'a> {
     /// What the host leaves out of this frame
     /// ([`TerrainCache::set_unseen`]).
     pub(crate) unseen: &'a rustc_hash::FxHashSet<InstanceId>,
+    /// What the world's Weatherings do to the parts they age.
+    pub(crate) aging: &'a crate::aging::AgingScopes,
 }
 
 /// What a frame's Instances add to the draw list besides draw items.
@@ -238,6 +242,7 @@ pub(crate) fn add_instance(
         glow,
         blends,
         unseen: _,
+        aging,
     } = *frame;
     let first_item = items.len();
     match instance.class() {
@@ -298,6 +303,10 @@ pub(crate) fn add_instance(
                 }
             }
         }
+    }
+    // What a Weathering ages gets its moss, rust and grime.
+    if items.len() > first_item && aging.any() {
+        aging.apply(world, id, instance, &mut items[first_item..]);
     }
     // A character's parts are marked, so projected decals that ignore
     // characters leave them bare.

@@ -262,7 +262,7 @@ pub(crate) fn wall_of(world: &World, assets: &Assets, part: InstanceId) -> Wall 
 
 /// What a Sound belongs to: its emitter's top-level object in the
 /// Workspace (a whole Model or a lone part), never a wall in front of it.
-fn own_object(world: &World, sound: InstanceId) -> Option<InstanceId> {
+pub(crate) fn own_object(world: &World, sound: InstanceId) -> Option<InstanceId> {
     let workspace = world.workspace();
     let mut id = emitter_part(world, sound)?;
     while let Some(parent) = world.get(id)?.parent() {

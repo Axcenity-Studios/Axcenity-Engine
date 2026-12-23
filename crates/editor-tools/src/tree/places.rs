@@ -231,6 +231,9 @@ const SERVER_STORAGE: &[Insertable] = &[
     Insertable::Folder,
 ];
 
+/// What ages what it's in (a Weathering): groups and parts take one.
+const AGING: &[Insertable] = &[Insertable::Weathering];
+
 const VALUES: &[Insertable] = &Insertable::VALUES;
 const SOUND_EFFECTS: &[Insertable] = &Insertable::SOUND_EFFECTS;
 
@@ -247,22 +250,22 @@ pub const FITS: &[Fits] = &[
     },
     Fits {
         place: Place::Folder,
-        objects: &[WORLD, LIGHTS, PROBES, VALUES],
+        objects: &[WORLD, LIGHTS, PROBES, AGING, VALUES],
         scripts: OBJECT_SCRIPTS,
     },
     Fits {
         place: Place::Model,
-        objects: &[WORLD, MODEL, LIGHTS, PROBES, VALUES],
+        objects: &[WORLD, MODEL, LIGHTS, PROBES, AGING, VALUES],
         scripts: OBJECT_SCRIPTS,
     },
     Fits {
         place: Place::Part,
-        objects: &[PART, LIGHTS, PROBES, VALUES],
+        objects: &[PART, LIGHTS, PROBES, AGING, VALUES],
         scripts: OBJECT_SCRIPTS,
     },
     Fits {
         place: Place::MeshPart,
-        objects: &[PART, MESH_PART, LIGHTS, PROBES, VALUES],
+        objects: &[PART, MESH_PART, LIGHTS, PROBES, AGING, VALUES],
         scripts: OBJECT_SCRIPTS,
     },
     Fits {
