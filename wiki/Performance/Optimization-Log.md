@@ -22,6 +22,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 
 | Item | PR | Area | Headline (Measured) | Machine |
 |---|---|---|---|---|
+| A dedicated server loads models without their images, and a body's blend shapes one at a time | 2026-12-23 (readiness P5) | Server, assets | Arena server after one bot joined: 577 → 211 MB (60 MB before the join) | Container (debug build) |
 | Editor open never waits for the Scene View's renderer; anti-aliasing set on its thread | 2026-12-18 | Editor startup | Hello Part opened on a software GPU (debug, lavapipe): before, a blank window with only the header, the frame's thread blocked in the renderer's `recv` for over 6 minutes; after, the loading screen says "Setting up the Scene View's shaders" and frames keep coming (the frame's thread sampled every 40 s, always in egui's paint), and the first frame's 56–68 s pipeline rebuild for 1 sample per pixel runs on the renderer's thread | Container |
 | Ray traced shadows: no second query for a solid blocker's distance; the soft edge's width comes from whatever the one query met first | 2026-12-05 (#772) | Render | Overgrown Street RDR2-style Golden look (sun ClockTime 14), `owner-rt-all`, 2560 × 1440, 600 frames, 2 runs a case, GPU otherwise idle: ray traced shadows −0.73 ms (spawn, 9.40 → 8.67), −0.23 (houseA), −0.91 (canopy); stills unchanged | Desktop (Fedora) |
 | Tree Studio leaf cards trimmed to their leaves (a quad round each twig instead of the whole picture cell) | 2026-12-03 | Procedural (trees), render | Overgrown Street with the Tree Studio forest, trimmed against whole cards (same trees, same triangles), owner settings 2560 × 1405, pinned, 2 alternating runs a view: Ultra +10% spawn, +12% houseA, +18% canopy, +16% high (prepass −1.0 to −2.8 ms, shadow maps −0.6 to −2.0); ray traced +6%, +26%, +32%, +16% (canopy RT shadows 26.8 → 17.5 ms, houseA 13.1 → 8.0). No visible difference; leaf pixels within 1–2 levels. Cards cover 0.31–0.80 of their cells (broad, mean 0.52) | Fedora PC, RX 9070 XT |
@@ -772,3 +773,17 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Before → after** | Source reads per touched file: one per load and cook pass → one in all |
 | **Trade-offs** | A reader meeting the word half written finds the time different and hashes once more; a read-only folder keeps hashing as before |
 | **Detail** | `docs/rendering/textures.md` |
+
+### Server memory after the first join (readiness P5)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Production readiness P5 |
+| **Evidence** | Measured (Container, debug build, `axcenity-server --stats 5` on a new Arena with one `axcenity-bots` bot), once each; the PC's release run had shown 55 → 456 MB, never coming down |
+| **Problem** | The first player's character made the server load every model it wears; memory stayed at the peak for good |
+| **Root cause** | Two things. The server decoded every model's images (233 MB here) although it draws nothing. And reading a glTF body collected all its blend shapes, dense, before turning them sparse: about 350 MB at once for the human body, which the allocator kept afterwards |
+| **Solution** | `axcenity_assets::leave_out_model_images()` (`crates/assets/src/headless.rs`), called first by `axcenity-server` and `axcenity-bots`: a model's images are 1 × 1 stand-ins from the model file and from its cooked copy, and no cooked copy is written (it would have them). Blend shapes are read and made sparse one at a time (`model.rs` `morphs`), for every program |
+| **Affected components** | `crates/assets/src/headless.rs`, `crates/assets/src/model.rs`, `crates/assets/src/model/cooked_model.rs`, `crates/server/src/main.rs`, `crates/server/src/bots/main.rs` |
+| **Before → after** | Server memory after the join: 577 → 449 MB without images → 211 MB with blend shapes streamed (before the join 60 MB) |
+| **Trade-offs** | Nothing on the server reads a model's images (no script, physics or network code does). Texture files read on their own (trim sheets that shape floor plans) are read as before. The join frame itself (1.19 s in this debug build, 507 ms in release on the PC) still loads the models it needs while it waits: loading them before the first player comes would be the next step |
+| **Detail** | `docs/architecture/networking.md`, the dedicated server |

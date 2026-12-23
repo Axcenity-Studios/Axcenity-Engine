@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "server"
+title = "A dedicated server uses far less memory once players join"
+details = "The dedicated server no longer loads the images of the models players and props wear, since it draws nothing, and every program now reads a character body's blend shapes one at a time instead of all at once. A new Arena server went from about 577 MB to 211 MB after its first player joined."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

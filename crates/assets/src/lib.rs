@@ -40,6 +40,7 @@ mod face_expression;
 mod face_profile;
 mod fonts;
 mod fracture_graph;
+mod headless;
 mod hidden;
 mod import;
 mod import_presets;
@@ -100,6 +101,7 @@ pub use fonts::{FontFile, is_font_file};
 pub use fracture_graph::{
     FRACTURE_GRAPH_VERSION, FractureGraph, GraphLink, GraphPiece, fracture_graph_path,
 };
+pub use headless::{leave_out_model_images, model_images_left_out};
 pub use hidden::{COVERED, RegionHiding, hidden_mesh_id, split_hidden};
 pub use import::{
     AUDIO_EXTENSIONS, ImportError, MESH_EDIT_FOLDER_SUFFIX, MESH_EDIT_SUFFIX, MODELS_FOLDER,
