@@ -35,6 +35,7 @@ use axcenity_render::{
 };
 use eframe::egui;
 
+use super::live_detail::{LiveDetail, LiveStroke};
 use super::stamps::{StampThumbs, stroke_ui};
 use super::vertex_paint::{PaintChannels, chunk_textures, new_paint};
 use super::{Mode, ModelStudio, Snapshot, StudioAction, StudioDoc};
@@ -67,8 +68,10 @@ pub struct SculptState {
     /// The Mesh Filter picked, and how much it does (R15.1).
     pub filter: MeshFilter,
     pub filter_amount: f32,
-    cache: Option<SculptCache>,
-    stroke: Option<Stroke>,
+    /// Live detail: strokes split and merge the triangles under the brush.
+    pub live: LiveDetail,
+    pub(super) cache: Option<SculptCache>,
+    pub(super) stroke: Option<Stroke>,
     /// The pen's pressure while it's down, if the platform reports it.
     pressure: Option<f32>,
     /// What the last action did or why it didn't, for the hint.
@@ -85,6 +88,7 @@ impl Default for SculptState {
             voxel_size: 0.05,
             filter: MeshFilter::Smooth,
             filter_amount: 0.5,
+            live: LiveDetail::default(),
             cache: None,
             stroke: None,
             pressure: None,
@@ -100,17 +104,17 @@ pub(super) struct SculptCache {
     pub(super) revision: u64,
     pub(super) sculpt: Sculpt,
     /// Each chunk's meshes: its triangles not masked, and masked.
-    meshes: Vec<[Option<Arc<ChunkMesh>>; 2]>,
+    pub(super) meshes: Vec<[Option<Arc<ChunkMesh>>; 2]>,
     /// Each chunk's Vertex Paint textures (color, roughness and
     /// metalness), while the object has Vertex Paint.
-    textures: Vec<Option<[Arc<dyn TextureSource>; 2]>>,
+    pub(super) textures: Vec<Option<[Arc<dyn TextureSource>; 2]>>,
 }
 
 /// A stroke under way.
-struct Stroke {
+pub(super) struct Stroke {
     /// The undo step's state (none for the Mask brush, which isn't one).
     before: Option<Snapshot>,
-    tool: SculptTool,
+    pub(super) tool: SculptTool,
     invert: bool,
     /// Where the last dab was on the view, and in the object.
     last: Option<(egui::Pos2, Vec3)>,
@@ -121,10 +125,12 @@ struct Stroke {
     plane: Option<(Vec3, Vec3, f32)>,
     /// Where the dabs go on the view (not for the brushes that drag).
     path: Option<BrushStroke>,
+    /// The places Live detail has still to refine.
+    pub(super) live: LiveStroke,
 }
 
 /// One chunk's triangles, drawn as a mesh.
-struct ChunkMesh {
+pub(super) struct ChunkMesh {
     key: u64,
     version: u64,
     positions: Vec<[f32; 3]>,
@@ -426,6 +432,7 @@ impl ModelStudio {
             travelled: 0.0,
             plane: None,
             path,
+            live: LiveStroke::default(),
         });
         for dab in dabs {
             self.sculpt_dab(screen, dab);
@@ -520,7 +527,12 @@ impl ModelStudio {
             invert: stroke.invert,
             up: stamp_up(screen, at, radius_points, turn, center, normal),
         };
-        cache.sculpt.dab(stroke.tool, falloff, symmetry, &dab);
+        let tool = stroke.tool;
+        self.live_detail_before(&dab, symmetry);
+        let (Some(cache), Some(stroke)) = (&mut self.sculpt.cache, &mut self.sculpt.stroke) else {
+            return;
+        };
+        cache.sculpt.dab(tool, falloff, symmetry, &dab);
         stroke.last = Some((at, center));
     }
 
@@ -560,6 +572,8 @@ impl ModelStudio {
     /// Ends the stroke: the moved vertices go into the mesh, as one undo
     /// step.
     fn end_sculpt(&mut self) {
+        // The places since the last refine, even on a big model.
+        self.refine_live();
         let Some(stroke) = self.sculpt.stroke.take() else {
             return;
         };
@@ -583,8 +597,8 @@ impl ModelStudio {
         if painted {
             object.vertex_paint = cache.sculpt.vertex_paint().cloned().map(Arc::new);
         }
-        if moved || painted {
-            let label = if moved {
+        if moved || painted || stroke.live.refined {
+            let label = if moved || stroke.live.refined {
                 tr("Sculpt Stroke")
             } else {
                 tr("Vertex Paint Stroke")
@@ -919,6 +933,7 @@ impl ModelStudio {
                 self.sculpt_detail(remesh);
             }
             self.detail_levels_ui(ui);
+            self.live_detail_ui(ui);
         });
         if let Some(status) = &self.sculpt.status {
             ui.weak(status);

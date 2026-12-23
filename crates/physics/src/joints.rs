@@ -316,13 +316,13 @@ pub(crate) fn drive(rapier: &mut PhysicsWorld, joints: &mut BTreeMap<InstanceId,
         if drive == Drive::default() {
             continue;
         }
+        let Some(live) = rapier.impulse_joints.get(joint.handle) else {
+            continue;
+        };
         let (Some(body1), Some(body2)) = (
             rapier.bodies.get(joint.bodies.0),
             rapier.bodies.get(joint.bodies.1),
         ) else {
-            continue;
-        };
-        let Some(live) = rapier.impulse_joints.get(joint.handle) else {
             continue;
         };
         let frame1 = body1.position() * live.data.local_frame1;
@@ -601,7 +601,17 @@ fn describe(constraint: &Instance, (frame0, frame1): (Pose, Pose)) -> Option<Des
 
     match constraint.class() {
         ClassName::BallSocketConstraint => {
-            if flag("LimitsEnabled") {
+            let swing = flag("SwingLimitsEnabled");
+            if swing {
+                // Each way on its own (a hip that swings far forward but
+                // little back): rapier's two other angular axes, unlinked.
+                // Leaning toward +Y is a positive turn about Z; toward +Z
+                // a negative one about Y.
+                let up_down = [-degrees("SwingDownAngle"), degrees("SwingUpAngle")];
+                let right_left = [-degrees("SwingRightAngle"), degrees("SwingLeftAngle")];
+                joint.set_limits(JointAxis::AngZ, ordered(up_down[0], up_down[1]));
+                joint.set_limits(JointAxis::AngY, ordered(right_left[0], right_left[1]));
+            } else if flag("LimitsEnabled") {
                 // A real cone (Phase 41): the angle between the attachments'
                 // X axes, not each of its two ways on its own, which let a
                 // limb stick where both were near their limits.
@@ -609,7 +619,15 @@ fn describe(constraint: &Instance, (frame0, frame1): (Pose, Pose)) -> Option<Des
                 joint.coupled_axes |= JointAxesMask::ANG_Y | JointAxesMask::ANG_Z;
                 joint.set_limits(JointAxis::AngY, [0.0, lean]);
             }
-            if flag("TwistLimitsEnabled") {
+            if flag("TwistLimitsEnabled") && swing {
+                // Unlinked, rapier measures each axis from its range's
+                // middle itself; turning the frame would turn the swing
+                // limits' directions with it.
+                joint.set_limits(
+                    JointAxis::AngX,
+                    ordered(degrees("TwistLowerAngle"), degrees("TwistUpperAngle")),
+                );
+            } else if flag("TwistLimitsEnabled") {
                 // rapier measures the cone's two ways as parts of the whole
                 // turn, so a twist far from 0 (a knee bent 140°) stretches
                 // them and the cone fights it. The twist is measured from
@@ -620,6 +638,25 @@ fn describe(constraint: &Instance, (frame0, frame1): (Pose, Pose)) -> Option<Des
                 let middle = (lower + upper) / 2.0;
                 joint.set_local_frame1(frame0 * Pose::rotation(Vec3::X * middle));
                 joint.set_limits(JointAxis::AngX, [lower - middle, upper - middle]);
+            }
+            // Stiffness and damping: a force-based spring toward the frames
+            // lined up (no turn), on each axis rapier can drive. It can't
+            // drive the cone's two linked ones, so with the cone only the
+            // twist has them.
+            let stiffness = number("AngularStiffness").max(0.0);
+            let damping = number("AngularDamping").max(0.0);
+            if stiffness > 0.0 || damping > 0.0 {
+                for (axis, mask) in [
+                    (JointAxis::AngX, JointAxesMask::ANG_X),
+                    (JointAxis::AngY, JointAxesMask::ANG_Y),
+                    (JointAxis::AngZ, JointAxesMask::ANG_Z),
+                ] {
+                    if !joint.coupled_axes.contains(mask) {
+                        joint
+                            .set_motor(axis, 0.0, 0.0, stiffness, damping)
+                            .set_motor_model(axis, MotorModel::ForceBased);
+                    }
+                }
             }
         }
         ClassName::SpringConstraint => {

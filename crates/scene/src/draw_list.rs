@@ -571,6 +571,16 @@ fn weather_surface(instance: &Instance) -> WeatherSurface {
     }
 }
 
+/// How far up from the ground a terrain a part stands in blends over it,
+/// in units: its `TerrainBlend`, 0 (none) unless it's a positive number.
+fn terrain_blend(instance: &Instance) -> f32 {
+    instance
+        .property("TerrainBlend")
+        .and_then(Value::as_number)
+        .filter(|height| height.is_finite() && *height > 0.0)
+        .map_or(0.0, |height| height as f32)
+}
+
 /// The draw item for a Part, or `None` for any other class. `glow` is how
 /// much brighter than its color a glowing part is drawn. A SurfaceAppearance
 /// inside the part replaces its flat color with that appearance's maps;
@@ -633,6 +643,7 @@ fn part_draw_item(
     };
     let mut material = material;
     materials::turn_by_property(&mut material, instance);
+    material.terrain_blend = terrain_blend(instance);
     if negated {
         material.opacity *= NEGATE_OPACITY;
     }
@@ -831,10 +842,47 @@ fn mesh_part_draw_items(
             weather: weather_surface(instance),
         });
     }
+    // A garment simulated as cloth (`ClothSimulation`) is drawn where the
+    // simulation left its corners, in the world, instead of skinned.
+    if let Some(shape) = world.soft_shape(id)
+        && shape.columns == 0
+        && shape.points.len()
+            == model
+                .primitives
+                .iter()
+                .map(|p| p.positions.len())
+                .sum::<usize>()
+        && items.len() - first == model.primitives.len()
+    {
+        let mut start = 0;
+        for (index, (primitive, item)) in
+            model.primitives.iter().zip(&mut items[first..]).enumerate()
+        {
+            let end = start + primitive.positions.len();
+            let tangents = crate::garment_cloth::posed_tangents(posed.map(|p| &**p), model, index);
+            let mesh = crate::garment_cloth::mesh(
+                primitive,
+                &shape.points[start..end],
+                tangents,
+                transform,
+            );
+            item.shape = Shape::Mesh(Arc::new(crate::ropes::RopeMesh {
+                key: draw_id(("garment-cloth", id.to_bits(), index)),
+                version: shape.version.max(1),
+                mesh,
+            }));
+            item.transform = Mat4::IDENTITY;
+            item.skin = None;
+            item.sway = None;
+            start = end;
+        }
+    }
     // A negated MeshPart or union shows pink and see-through, as a
     // negated Part does (Phase 50).
     let negated = instance.class() == ClassName::NegateOperation;
+    let blend = terrain_blend(instance);
     for item in &mut items[first..] {
+        item.material.terrain_blend = blend;
         if negated {
             item.material = Material {
                 base_color: NEGATE_COLOR,
