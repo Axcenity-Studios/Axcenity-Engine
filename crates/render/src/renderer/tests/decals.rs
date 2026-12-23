@@ -522,7 +522,7 @@ struct Flat {
 }
 
 impl Flat {
-    fn new(key: u64, rgba: [u8; 4]) -> Arc<dyn TextureSource> {
+    fn shared(key: u64, rgba: [u8; 4]) -> Arc<dyn TextureSource> {
         Arc::new(Self {
             key,
             rgba: rgba.repeat(64),
@@ -584,7 +584,7 @@ fn a_decals_normal_map_tips_the_surface_under_it() {
     let flat = decal_middle(&mut renderer, Default::default(), 0.1);
     // Straight out of the picture: (0, 0, 1).
     let level = crate::DecalSurface {
-        normal_map: Some(Flat::new(0xdeca2, [128, 128, 255, 255])),
+        normal_map: Some(Flat::shared(0xdeca2, [128, 128, 255, 255])),
         ..Default::default()
     };
     let level = decal_middle(&mut renderer, level, 0.1);
@@ -594,7 +594,7 @@ fn a_decals_normal_map_tips_the_surface_under_it() {
     );
     // Tipped 60° toward the picture's right: (0.87, 0, 0.5).
     let tipped = || crate::DecalSurface {
-        normal_map: Some(Flat::new(0xdeca3, [238, 128, 191, 255])),
+        normal_map: Some(Flat::shared(0xdeca3, [238, 128, 191, 255])),
         ..Default::default()
     };
     let tipped_bright = decal_middle(&mut renderer, tipped(), 0.1);
@@ -628,7 +628,7 @@ fn a_decals_height_map_shades_its_hollows() {
     let mut renderer = renderer(&device, &queue, Quality::High);
     let plain = decal_middle(&mut renderer, Default::default(), 1.0);
     let with_height = |value: u8, key| crate::DecalSurface {
-        height_map: Some(Flat::new(key, [value, value, value, 255])),
+        height_map: Some(Flat::shared(key, [value, value, value, 255])),
         ..Default::default()
     };
     let high = decal_middle(&mut renderer, with_height(255, 0xdeca4), 1.0);
@@ -663,7 +663,7 @@ fn a_decals_depth_sinks_it_by_parallax_up_close() {
         let mut decal = facing_up(Vec3::ZERO, Vec3::new(8.0, 8.0, 4.0));
         decal.texture = Some(Arc::new(HalfRed::new()));
         decal.surface = crate::DecalSurface {
-            height_map: Some(Flat::new(0xdeca6, [0, 0, 0, 255])),
+            height_map: Some(Flat::shared(0xdeca6, [0, 0, 0, 255])),
             depth,
             ..Default::default()
         };

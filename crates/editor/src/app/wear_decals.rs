@@ -11,10 +11,9 @@
 use std::path::Path;
 
 use axcenity_core::{InstanceId, Value, Vector3};
-use axcenity_procedural::orientation_from_rotation;
-use axcenity_procedural::wear_decals::WearDecal;
+use axcenity_procedural::wear_decals::{WearDecal, orientation_on};
 use axcenity_project::{ScatterDecal, ScatterPalette};
-use axcenity_render::glam::{Mat3, Quat, Vec3};
+use axcenity_render::glam::Vec3;
 
 use crate::app::EditorApp;
 use crate::scatter_pane::{PaletteEntry, unique_name};
@@ -98,16 +97,14 @@ pub(crate) fn lying_orientation(normal: Vec3, forward: Vec3, decal: WearDecal) -
         .try_normalize()
         .unwrap_or_else(|| normal.any_orthonormal_vector());
     let right = along.cross(normal);
-    // A decal's picture faces its -Z (the box's front), and the picture's
-    // right-hand side is its -X (seen from the front, +X is on the left).
-    let x = if decal.runs_along() && !decal.against_curb() {
+    // The picture's right-hand side is its box's -X (seen from the front,
+    // +X is on the left), so -right reads it the right way round.
+    let width_along = if decal.runs_along() && !decal.against_curb() {
         along
     } else {
         -right
     };
-    let z = -normal;
-    let y = z.cross(x);
-    orientation_from_rotation(Quat::from_mat3(&Mat3::from_cols(x, y, z)))
+    orientation_on(normal, width_along)
 }
 
 /// The wear decals the Road Wear palette scatters, each with its weight:
@@ -253,9 +250,11 @@ mod tests {
     use super::*;
 
     /// The rotation `Orientation` (degrees) stands for, as the engine reads it.
-    fn rotation_of(orientation: Vector3) -> Mat3 {
+    fn rotation_of(orientation: Vector3) -> axcenity_render::glam::Mat3 {
         let degrees = Vec3::new(orientation.x, orientation.y, orientation.z);
-        Mat3::from_quat(axcenity_procedural::rotation_from_orientation(degrees))
+        axcenity_render::glam::Mat3::from_quat(axcenity_procedural::rotation_from_orientation(
+            degrees,
+        ))
     }
 
     /// An empty folder of its own for one test.
