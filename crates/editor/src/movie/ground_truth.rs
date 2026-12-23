@@ -40,7 +40,11 @@ impl Passes {
     /// files. Unknown names are an error naming them.
     pub fn parse(list: &str) -> Result<Passes, String> {
         let mut passes = Passes::default();
-        for name in list.split(',').map(str::trim).filter(|name| !name.is_empty()) {
+        for name in list
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+        {
             match name {
                 "depth" => passes.depth = true,
                 "normals" => passes.normals = true,
@@ -63,9 +67,10 @@ pub fn passes_folder(output: &Path, sequence: bool) -> PathBuf {
     if sequence {
         return output.to_path_buf();
     }
-    let stem = output
-        .file_stem()
-        .map_or_else(|| "movie".to_owned(), |stem| stem.to_string_lossy().into_owned());
+    let stem = output.file_stem().map_or_else(
+        || "movie".to_owned(),
+        |stem| stem.to_string_lossy().into_owned(),
+    );
     output.with_file_name(format!("{stem}_passes"))
 }
 
@@ -85,7 +90,8 @@ pub struct CameraFrame {
 impl CameraFrame {
     /// `camera`'s, with `up` (its roll; world up when `None`).
     pub fn of(camera: &Camera, up: Option<Vec3>, (width, height): (u32, u32)) -> Self {
-        let fy = f64::from(height) / 2.0 / (f64::from(camera.fov_y_degrees).to_radians() / 2.0).tan();
+        let fy =
+            f64::from(height) / 2.0 / (f64::from(camera.fov_y_degrees).to_radians() / 2.0).tan();
         let ahead = (camera.look_at - camera.position).normalize_or(Vec3::NEG_Z);
         let up_hint = up.unwrap_or(Vec3::Y);
         let right = ahead.cross(up_hint).normalize_or(Vec3::X);
@@ -273,7 +279,11 @@ pub fn write_frame(
     }
     if passes.normals {
         if passes.exr {
-            write_exr(&name("_normals", "exr"), size, capture.normals.iter().copied())?;
+            write_exr(
+                &name("_normals", "exr"),
+                size,
+                capture.normals.iter().copied(),
+            )?;
         } else {
             let packed = capture.normals.iter().flat_map(|n| {
                 n.map(|axis| ((axis.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0).round() as u16)

@@ -43,8 +43,8 @@ use axcenity_scene::{Particles, TerrainCache};
 use axcenity_ui::{Stylesheet, UiInput, UiInteraction};
 
 use super::encode::{Ffmpeg, Sink, blend, ffmpeg_args};
-use super::{Format, MovieSettings, cut_warm_up, frame_count, frame_time};
 use super::ground_truth::{self, Passes};
+use super::{Format, MovieSettings, cut_warm_up, frame_count, frame_time};
 
 /// How long the particles and the weather run before the first frame, in
 /// seconds: enough for rain to reach the ground and smoke to rise.
@@ -657,22 +657,23 @@ impl MovieJob {
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
         // The ground truth is of the shot in charge (a dissolve's incoming
         // shot has none of its own).
-        if kept && incoming.is_none() {
-            if let Some(capturer) = &mut self.capture {
-                let capture = capturer
-                    .render_capture(&list)
-                    .map_err(|err| format!("could not draw a frame's passes: {err:#}"))?;
-                let camera = ground_truth::CameraFrame::of(&camera, up, self.size);
-                let seconds = frame_time(self.start, self.fps, self.frame);
-                ground_truth::write_frame(
-                    &self.passes_folder,
-                    self.passes,
-                    &self.world,
-                    &capture,
-                    &camera,
-                    (self.frame, seconds),
-                )?;
-            }
+        if kept
+            && incoming.is_none()
+            && let Some(capturer) = &mut self.capture
+        {
+            let capture = capturer
+                .render_capture(&list)
+                .map_err(|err| format!("could not draw a frame's passes: {err:#}"))?;
+            let camera = ground_truth::CameraFrame::of(&camera, up, self.size);
+            let seconds = frame_time(self.start, self.fps, self.frame);
+            ground_truth::write_frame(
+                &self.passes_folder,
+                self.passes,
+                &self.world,
+                &capture,
+                &camera,
+                (self.frame, seconds),
+            )?;
         }
         let view = match (incoming, &mut self.incoming) {
             (Some(()), Some((_, view))) => view,

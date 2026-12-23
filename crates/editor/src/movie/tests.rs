@@ -599,12 +599,16 @@ fn a_movie_writes_each_frames_depth_labels_and_camera_beside_it() {
     }
     // Frame 1 looks from Left, 12 units in front of the red block's middle:
     // its face is 9 units (3.15 m) ahead in the middle of the picture.
-    let depth = image::open(folder.join("frame_0001_depth.png")).unwrap().into_luma16();
+    let depth = image::open(folder.join("frame_0001_depth.png"))
+        .unwrap()
+        .into_luma16();
     let middle = depth.get_pixel(80, 45).0[0];
     assert!((3100..=3200).contains(&middle), "{middle} mm");
     // The middle pixel's label is the red block's, named in the JSON with
     // its box round the middle.
-    let ids = image::open(folder.join("frame_0001_ids.png")).unwrap().into_luma16();
+    let ids = image::open(folder.join("frame_0001_ids.png"))
+        .unwrap()
+        .into_luma16();
     let label = ids.get_pixel(80, 45).0[0];
     assert_ne!(label, 0);
     let json: serde_json::Value =
@@ -615,10 +619,22 @@ fn a_movie_writes_each_frames_depth_labels_and_camera_beside_it() {
         .iter()
         .find(|object| object["label"] == u64::from(label))
         .unwrap();
-    assert!(red["path"].as_str().unwrap().ends_with(".Red"), "{}", red["path"]);
+    assert!(
+        red["path"].as_str().unwrap().ends_with(".Red"),
+        "{}",
+        red["path"]
+    );
     let [left, top, right, bottom] = [0, 1, 2, 3].map(|i| red["box_2d"][i].as_u64().unwrap());
-    assert!(left < 80 && right > 80 && top < 45 && bottom > 45, "{:?}", red["box_2d"]);
-    assert!(objects.iter().any(|object| object["path"].as_str().is_some_and(|path| path.ends_with(".Floor"))));
+    assert!(
+        left < 80 && right > 80 && top < 45 && bottom > 45,
+        "{:?}",
+        red["box_2d"]
+    );
+    assert!(objects.iter().any(|object| {
+        object["path"]
+            .as_str()
+            .is_some_and(|path| path.ends_with(".Floor"))
+    }));
     assert!((json["camera"]["cx"].as_f64().unwrap() - 80.0).abs() < 1e-9);
     // The camera's position, the matrix's last column.
     let pose = &json["camera"]["camera_to_world"];

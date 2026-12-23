@@ -17,11 +17,19 @@ fn capture_of(width: u32, height: u32, labels: Vec<u32>, ids: Vec<u64>) -> Captu
 fn passes_are_named_in_a_list_and_a_wrong_name_says_which() {
     assert_eq!(
         Passes::parse("depth, ids").unwrap(),
-        Passes { depth: true, ids: true, ..Passes::default() }
+        Passes {
+            depth: true,
+            ids: true,
+            ..Passes::default()
+        }
     );
     assert!(Passes::parse("depth,normals,ids,exr").unwrap().exr);
     assert!(!Passes::parse("").unwrap().any());
-    assert!(Passes::parse("depth,colour").unwrap_err().contains("colour"));
+    assert!(
+        Passes::parse("depth,colour")
+            .unwrap_err()
+            .contains("colour")
+    );
 }
 
 #[test]
@@ -30,7 +38,10 @@ fn a_video_keeps_its_passes_in_a_folder_beside_it_and_a_sequence_in_its_own() {
         passes_folder(Path::new("/out/walk.mp4"), false),
         PathBuf::from("/out/walk_passes")
     );
-    assert_eq!(passes_folder(Path::new("/out/frames"), true), PathBuf::from("/out/frames"));
+    assert_eq!(
+        passes_folder(Path::new("/out/frames"), true),
+        PathBuf::from("/out/frames")
+    );
 }
 
 #[test]
@@ -73,7 +84,12 @@ fn each_item_seen_has_its_pixels_box_and_instance() {
         look_at: Vec3::ZERO,
         fov_y_degrees: 60.0,
     };
-    let json = frame_json(&world, &capture, &CameraFrame::of(&camera, None, (4, 3)), (0, 0.0));
+    let json = frame_json(
+        &world,
+        &capture,
+        &CameraFrame::of(&camera, None, (4, 3)),
+        (0, 0.0),
+    );
     assert_eq!(json["frame"], 1);
     let object = &json["objects"][0];
     assert_eq!(object["path"], world.full_name(part).unwrap().as_str());
@@ -91,24 +107,48 @@ fn a_frames_passes_are_written_as_sixteen_bit_pngs_or_float_exr() {
     // 10 units ahead = 3.5 m = 3500 mm.
     capture.depth[1] = 10.0;
     let camera = CameraFrame::of(
-        &Camera { position: Vec3::Z, look_at: Vec3::ZERO, fov_y_degrees: 60.0 },
+        &Camera {
+            position: Vec3::Z,
+            look_at: Vec3::ZERO,
+            fov_y_degrees: 60.0,
+        },
         None,
         (2, 1),
     );
-    let all = Passes { depth: true, normals: true, ids: true, exr: false };
+    let all = Passes {
+        depth: true,
+        normals: true,
+        ids: true,
+        exr: false,
+    };
     write_frame(&folder, all, &world, &capture, &camera, (0, 0.0)).unwrap();
-    let depth = image::open(folder.join("frame_0001_depth.png")).unwrap().into_luma16();
+    let depth = image::open(folder.join("frame_0001_depth.png"))
+        .unwrap()
+        .into_luma16();
     assert_eq!(depth.get_pixel(0, 0).0[0], 0, "sky");
     assert_eq!(depth.get_pixel(1, 0).0[0], 3500);
-    let ids = image::open(folder.join("frame_0001_ids.png")).unwrap().into_luma16();
+    let ids = image::open(folder.join("frame_0001_ids.png"))
+        .unwrap()
+        .into_luma16();
     assert_eq!(ids.get_pixel(1, 0).0[0], 3);
-    let normals = image::open(folder.join("frame_0001_normals.png")).unwrap().into_rgb16();
+    let normals = image::open(folder.join("frame_0001_normals.png"))
+        .unwrap()
+        .into_rgb16();
     assert_eq!(normals.get_pixel(0, 0).0[1], 65535);
     assert!(folder.join("frame_0001.json").exists());
 
-    write_frame(&folder, Passes { exr: true, ..all }, &world, &capture, &camera, (1, 0.04))
-        .unwrap();
-    let depth = image::open(folder.join("frame_0002_depth.exr")).unwrap().into_rgb32f();
+    write_frame(
+        &folder,
+        Passes { exr: true, ..all },
+        &world,
+        &capture,
+        &camera,
+        (1, 0.04),
+    )
+    .unwrap();
+    let depth = image::open(folder.join("frame_0002_depth.exr"))
+        .unwrap()
+        .into_rgb32f();
     assert!((depth.get_pixel(1, 0).0[0] - 3.5).abs() < 1e-5);
     let _ = std::fs::remove_dir_all(&folder);
 }
