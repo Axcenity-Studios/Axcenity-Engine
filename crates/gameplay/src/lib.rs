@@ -74,6 +74,8 @@ mod mechanism_tests;
 #[cfg(test)]
 mod path_tests;
 #[cfg(test)]
+mod stair_walk_tests;
+#[cfg(test)]
 mod system_tests;
 #[cfg(test)]
 mod tool_tests;

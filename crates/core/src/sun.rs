@@ -4,7 +4,8 @@
 //!
 //! The sun follows an equinox day: it rises due east (+X) at 6, is highest
 //! at 12, toward the south (+Z) north of the equator, and sets due west at
-//! 18.
+//! 18. Lighting's `SunMode` Geographic places it by date, time and
+//! place instead ([`solar_position`], NOAA's solar calculator).
 
 /// The direction toward the sun (x, y, z, unit length) at `clock_time`
 /// hours (wrapped into a day) and `latitude` degrees north of the equator.
@@ -52,5 +53,493 @@ mod tests {
         }
         assert_eq!(time_of_day_for([0.0, -1.0, 0.0]), None);
         assert_eq!(time_of_day_for([0.0; 3]), None);
+    }
+}
+
+/// How Lighting places the sun (`Lighting.SunMode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SunMode {
+    /// The equinox day above ([`sun_direction`]): only `ClockTime` and
+    /// `GeographicLatitude` count. Worlds saved before there was a choice
+    /// keep it.
+    #[default]
+    Simple,
+    /// The real sun for a date, time and place ([`solar_position`]), turned
+    /// so the world's north is `NorthOffset` from −Z.
+    Geographic,
+}
+
+impl SunMode {
+    /// The mode an `Enum.SunMode` item names, or `None`.
+    pub fn from_name(name: &str) -> Option<SunMode> {
+        match name {
+            "Simple" => Some(SunMode::Simple),
+            "Geographic" => Some(SunMode::Geographic),
+            _ => None,
+        }
+    }
+}
+
+/// A day of the calendar (the Gregorian one), as Lighting's `Date` holds
+/// it: `"2026-06-21"`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CalendarDate {
+    pub year: i32,
+    /// 1 to 12.
+    pub month: u32,
+    /// 1 to the month's length.
+    pub day: u32,
+}
+
+/// The date `Lighting.Date` starts at: the March equinox, when the
+/// geographic sun is nearest the simple one.
+pub const DEFAULT_DATE: &str = "2026-03-20";
+
+impl CalendarDate {
+    /// Reads `YYYY-MM-DD` (spaces round it are ignored), or `None` for
+    /// anything else, or a day the month doesn't have.
+    pub fn parse(text: &str) -> Option<CalendarDate> {
+        let mut parts = text.trim().splitn(3, '-');
+        let year: i32 = parts.next()?.trim().parse().ok()?;
+        let month: u32 = parts.next()?.trim().parse().ok()?;
+        let day: u32 = parts.next()?.trim().parse().ok()?;
+        let date = CalendarDate { year, month, day };
+        ((1..=12).contains(&month) && (1..=date.days_in_month()).contains(&day)).then_some(date)
+    }
+
+    fn is_leap_year(self) -> bool {
+        (self.year % 4 == 0 && self.year % 100 != 0) || self.year % 400 == 0
+    }
+
+    /// How many days the date's month has.
+    pub fn days_in_month(self) -> u32 {
+        match self.month {
+            2 if self.is_leap_year() => 29,
+            2 => 28,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        }
+    }
+
+    /// The day of the year, 1 to 366.
+    pub fn day_of_year(self) -> u32 {
+        (1..self.month)
+            .map(|month| CalendarDate { month, ..self }.days_in_month())
+            .sum::<u32>()
+            + self.day
+    }
+
+    /// The date `day` (1 to 365 or 366) days into `year`; past the year's
+    /// end, its last day.
+    pub fn from_day_of_year(year: i32, day: u32) -> CalendarDate {
+        let mut date = CalendarDate {
+            year,
+            month: 1,
+            day: 1,
+        };
+        let mut left = day.max(1);
+        while date.month < 12 && left > date.days_in_month() {
+            left -= date.days_in_month();
+            date.month += 1;
+        }
+        date.day = left.min(date.days_in_month());
+        date
+    }
+
+    /// The Julian day at 0:00 UTC of this date (Meeus, Astronomical
+    /// Algorithms, chapter 7).
+    fn julian_day(self) -> f64 {
+        let (mut year, mut month) = (f64::from(self.year), f64::from(self.month));
+        if month <= 2.0 {
+            year -= 1.0;
+            month += 12.0;
+        }
+        let century = (year / 100.0).floor();
+        let leap = 2.0 - century + (century / 4.0).floor();
+        (365.25 * (year + 4716.0)).floor()
+            + (30.6001 * (month + 1.0)).floor()
+            + f64::from(self.day)
+            + leap
+            - 1524.5
+    }
+}
+
+impl std::fmt::Display for CalendarDate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+/// Where in the world, and which way is north: Lighting's
+/// `GeographicLatitude`, `GeographicLongitude`, `TimeZone` and
+/// `NorthOffset`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    /// Degrees north of the equator (south is negative).
+    pub latitude: f64,
+    /// Degrees east of Greenwich (west is negative).
+    pub longitude: f64,
+    /// Hours the clock is ahead of UTC (New York in winter is −5).
+    pub time_zone: f64,
+    /// Degrees north is turned from the world's −Z, clockwise seen from
+    /// above (toward +X).
+    pub north_offset: f64,
+}
+
+/// Where the sun is in the sky ([`solar_position`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SolarPosition {
+    /// Degrees clockwise from north, seen from above: 90 is east.
+    pub azimuth: f64,
+    /// Degrees above the horizon as it's seen, with the air's refraction.
+    pub elevation: f64,
+    /// Degrees above the horizon without refraction.
+    pub true_elevation: f64,
+    /// The sun's declination, in degrees.
+    pub declination: f64,
+    /// How far ahead of mean solar time the sun is, in minutes.
+    pub equation_of_time: f64,
+}
+
+/// The sun's position at `clock_time` hours on the local clock of `place`
+/// on `date`, by NOAA's solar calculator (after Meeus): within about 0.01°
+/// of the NREL SPA for dates near today and places below the polar circles.
+pub fn solar_position(date: CalendarDate, clock_time: f64, place: Place) -> SolarPosition {
+    let utc_hours = clock_time - place.time_zone;
+    let julian_day = date.julian_day() + utc_hours / 24.0;
+    let century = (julian_day - 2_451_545.0) / 36_525.0;
+    let mean_longitude =
+        (280.466_46 + century * (36_000.769_83 + century * 0.000_303_2)).rem_euclid(360.0);
+    let mean_anomaly = 357.529_11 + century * (35_999.050_29 - 0.000_153_7 * century);
+    let eccentricity = 0.016_708_634 - century * (0.000_042_037 + 0.000_000_126_7 * century);
+    let anomaly = mean_anomaly.to_radians();
+    let centre = anomaly.sin() * (1.914_602 - century * (0.004_817 + 0.000_014 * century))
+        + (2.0 * anomaly).sin() * (0.019_993 - 0.000_101 * century)
+        + (3.0 * anomaly).sin() * 0.000_289;
+    let node = (125.04 - 1934.136 * century).to_radians();
+    let apparent_longitude =
+        (mean_longitude + centre - 0.005_69 - 0.004_78 * node.sin()).to_radians();
+    let mean_obliquity = 23.0
+        + (26.0
+            + (21.448 - century * (46.815 + century * (0.000_59 - century * 0.001_813))) / 60.0)
+            / 60.0;
+    let obliquity = (mean_obliquity + 0.002_56 * node.cos()).to_radians();
+    let declination = (obliquity.sin() * apparent_longitude.sin()).asin();
+
+    let y = (obliquity / 2.0).tan().powi(2);
+    let longitude = mean_longitude.to_radians();
+    let equation_of_time = 4.0
+        * (y * (2.0 * longitude).sin() - 2.0 * eccentricity * anomaly.sin()
+            + 4.0 * eccentricity * y * anomaly.sin() * (2.0 * longitude).cos()
+            - 0.5 * y * y * (4.0 * longitude).sin()
+            - 1.25 * eccentricity * eccentricity * (2.0 * anomaly).sin())
+        .to_degrees();
+
+    // Minutes into the day by the sun, then how far it is from noon.
+    let solar_minutes =
+        (utc_hours * 60.0 + equation_of_time + 4.0 * place.longitude).rem_euclid(1440.0);
+    let hour_angle = (solar_minutes / 4.0 - 180.0).to_radians();
+    let latitude = place.latitude.clamp(-90.0, 90.0).to_radians();
+    let cos_zenith = (latitude.sin() * declination.sin()
+        + latitude.cos() * declination.cos() * hour_angle.cos())
+    .clamp(-1.0, 1.0);
+    let zenith = cos_zenith.acos();
+    let true_elevation = 90.0 - zenith.to_degrees();
+
+    // From north, clockwise. At a pole or with the sun overhead it's any
+    // way, so south (or north) does.
+    let across = latitude.cos() * zenith.sin();
+    let azimuth = if across.abs() < 1e-12 {
+        if latitude > 0.0 { 180.0 } else { 0.0 }
+    } else {
+        let from_south = ((latitude.sin() * cos_zenith - declination.sin()) / across)
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees();
+        if hour_angle > 0.0 {
+            (from_south + 180.0).rem_euclid(360.0)
+        } else {
+            (540.0 - from_south).rem_euclid(360.0)
+        }
+    };
+
+    SolarPosition {
+        azimuth,
+        elevation: true_elevation + refraction(true_elevation),
+        true_elevation,
+        declination: declination.to_degrees(),
+        equation_of_time,
+    }
+}
+
+/// How much the air lifts the sun at `elevation` degrees, in degrees
+/// (NOAA's approximation, for average air).
+fn refraction(elevation: f64) -> f64 {
+    let seconds = if elevation > 85.0 {
+        0.0
+    } else if elevation > 5.0 {
+        let tan = elevation.to_radians().tan();
+        58.1 / tan - 0.07 / tan.powi(3) + 0.000_086 / tan.powi(5)
+    } else if elevation > -0.575 {
+        1735.0
+            + elevation * (-518.2 + elevation * (103.5 + elevation * (-12.79 + elevation * 0.711)))
+    } else {
+        -20.772 / elevation.to_radians().tan()
+    };
+    seconds / 3600.0
+}
+
+/// The direction toward the sun (x, y, z, unit length) in a world where
+/// north is `north_offset` degrees clockwise from −Z and east is to its
+/// right: +X with no offset, as [`sun_direction`]'s.
+pub fn direction_of(position: SolarPosition, north_offset: f64) -> [f64; 3] {
+    let heading = (position.azimuth + north_offset).to_radians();
+    let elevation = position.elevation.to_radians();
+    [
+        heading.sin() * elevation.cos(),
+        elevation.sin(),
+        -heading.cos() * elevation.cos(),
+    ]
+}
+
+/// The direction toward the sun for Lighting's settings: [`sun_direction`]
+/// in [`SunMode::Simple`], else the real sun on `date` (the default date
+/// if it doesn't read) at `place`.
+pub fn lighting_sun_direction(
+    mode: SunMode,
+    clock_time: f64,
+    date: &str,
+    place: Place,
+) -> [f64; 3] {
+    match mode {
+        SunMode::Simple => sun_direction(clock_time, place.latitude),
+        SunMode::Geographic => {
+            let date = CalendarDate::parse(date)
+                .or_else(|| CalendarDate::parse(DEFAULT_DATE))
+                .expect("the default date reads");
+            direction_of(
+                solar_position(date, clock_time.rem_euclid(24.0), place),
+                place.north_offset,
+            )
+        }
+    }
+}
+
+/// Points along the sun's path on `date` at `place`, one every `step`
+/// hours from midnight, for drawing it: each the direction toward the sun
+/// and its clock time. Points below the horizon are left out.
+pub fn sun_path(date: CalendarDate, place: Place, step: f64) -> Vec<([f64; 3], f64)> {
+    let step = if step.is_finite() && step > 0.0 {
+        step
+    } else {
+        0.25
+    };
+    let count = (24.0 / step).ceil() as usize;
+    (0..=count)
+        .map(|i| (i as f64 * step).min(24.0))
+        .filter_map(|time| {
+            let position = solar_position(date, time, place);
+            (position.elevation > 0.0).then(|| (direction_of(position, place.north_offset), time))
+        })
+        .collect()
+}
+
+/// The direction toward the sun that `lighting` (a Lighting) sets, from
+/// its `SunMode`, `ClockTime`, `Date` and place; a setting missing or not
+/// a finite number takes its default.
+pub fn lighting_sun(lighting: &crate::Instance) -> [f64; 3] {
+    use crate::Value;
+    let number = |name, default: f64| match lighting.property(name) {
+        Some(Value::Number(value)) if value.is_finite() => *value,
+        _ => default,
+    };
+    let mode = match lighting.property("SunMode") {
+        Some(Value::EnumItem(item)) => SunMode::from_name(&item.item).unwrap_or_default(),
+        _ => SunMode::Simple,
+    };
+    let date = match lighting.property("Date") {
+        Some(Value::String(date)) => date.as_str(),
+        _ => DEFAULT_DATE,
+    };
+    lighting_sun_direction(
+        mode,
+        number("ClockTime", crate::DEFAULT_CLOCK_TIME),
+        date,
+        lighting_place(lighting),
+    )
+}
+
+/// Lighting's place: its latitude, longitude, time zone and north.
+pub fn lighting_place(lighting: &crate::Instance) -> Place {
+    let number = |name, default: f64| match lighting.property(name) {
+        Some(crate::Value::Number(value)) if value.is_finite() => *value,
+        _ => default,
+    };
+    Place {
+        latitude: number("GeographicLatitude", crate::DEFAULT_LATITUDE),
+        longitude: number("GeographicLongitude", 0.0),
+        time_zone: number("TimeZone", 0.0),
+        north_offset: number("NorthOffset", 0.0),
+    }
+}
+
+#[cfg(test)]
+mod geographic_tests {
+    use super::*;
+
+    /// Reference positions from NREL's Solar Position Algorithm (pvlib
+    /// 0.16.2 `spa_python`): local date and time, time zone, latitude,
+    /// longitude, then azimuth, elevation without refraction and the
+    /// equation of time in minutes.
+    /// A date, then seven numbers: see [`REFERENCE`].
+    type Reference = (&'static str, [f64; 7]);
+
+    const REFERENCE: [Reference; 7] = [
+        (
+            "2026-06-21",
+            [12.0, -7.0, 40.0, -105.0, 178.487, 73.432, -1.878],
+        ),
+        ("2026-12-21", [9.5, 0.0, 51.48, 0.0, 146.074, 8.343, 1.990]),
+        (
+            "2026-03-20",
+            [15.75, 10.0, -33.87, 151.21, 290.769, 28.081, -7.510],
+        ),
+        (
+            "2026-09-10",
+            [6.25, 9.0, 35.68, 139.69, 91.209, 10.361, 2.805],
+        ),
+        (
+            "2026-02-11",
+            [12.0, 0.0, 0.0, 0.0, 166.004, 75.637, -14.172],
+        ),
+        (
+            "2024-02-29",
+            [17.0, -5.0, 40.71, -74.01, 253.032, 7.787, -12.310],
+        ),
+        (
+            "2026-07-04",
+            [19.5, -4.0, 64.84, -147.72, 211.663, 45.218, -4.527],
+        ),
+    ];
+
+    #[test]
+    fn the_sun_is_where_the_reference_algorithm_puts_it() {
+        for (
+            date,
+            [
+                time,
+                time_zone,
+                latitude,
+                longitude,
+                azimuth,
+                elevation,
+                minutes,
+            ],
+        ) in REFERENCE
+        {
+            let place = Place {
+                latitude,
+                longitude,
+                time_zone,
+                north_offset: 0.0,
+            };
+            let found = solar_position(CalendarDate::parse(date).unwrap(), time, place);
+            assert!(
+                (found.azimuth - azimuth).abs() < 0.1,
+                "{date} {time}: azimuth {} not {azimuth}",
+                found.azimuth
+            );
+            assert!(
+                (found.true_elevation - elevation).abs() < 0.1,
+                "{date} {time}: elevation {} not {elevation}",
+                found.true_elevation
+            );
+            assert!(
+                (found.equation_of_time - minutes).abs() < 0.2,
+                "{date}: equation of time {} not {minutes}",
+                found.equation_of_time
+            );
+            // The air lifts it a little, most near the horizon.
+            assert!(found.elevation > found.true_elevation);
+        }
+    }
+
+    #[test]
+    fn dates_read_and_count_days() {
+        let date = CalendarDate::parse(" 2024-02-29 ").unwrap();
+        assert_eq!(date.to_string(), "2024-02-29");
+        assert_eq!(date.day_of_year(), 60);
+        assert_eq!(CalendarDate::parse("2026-02-29"), None, "not a leap year");
+        assert_eq!(CalendarDate::parse("2026-13-01"), None);
+        assert_eq!(CalendarDate::parse("June 21"), None);
+        assert_eq!(
+            CalendarDate::from_day_of_year(2026, 172).to_string(),
+            "2026-06-21"
+        );
+        assert_eq!(
+            CalendarDate::from_day_of_year(2026, 400).to_string(),
+            "2026-12-31"
+        );
+        assert_eq!(
+            CalendarDate::parse("2000-01-01").unwrap().julian_day(),
+            2_451_544.5
+        );
+    }
+
+    #[test]
+    fn north_turns_the_sun_round_the_world_and_simple_mode_is_as_before() {
+        let place = Place {
+            latitude: 40.0,
+            longitude: 0.0,
+            time_zone: 0.0,
+            north_offset: 0.0,
+        };
+        // At noon on the equinox, the real sun is south (+Z) as the simple
+        // one, give or take the equation of time (about 7½ minutes, 2°).
+        let noon = lighting_sun_direction(SunMode::Geographic, 12.0, DEFAULT_DATE, place);
+        let simple = sun_direction(12.0, 40.0);
+        let gap: f64 = (0..3)
+            .map(|i| (noon[i] - simple[i]).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        assert!(gap < 0.05, "{noon:?} {simple:?}");
+        // North turned a quarter toward +X: the noon sun is toward −X.
+        let turned = lighting_sun_direction(
+            SunMode::Geographic,
+            12.0,
+            DEFAULT_DATE,
+            Place {
+                north_offset: 90.0,
+                ..place
+            },
+        );
+        assert!(turned[0] < -0.6 && turned[2].abs() < 0.05, "{turned:?}");
+        // A date that doesn't read is the default one.
+        assert_eq!(
+            lighting_sun_direction(SunMode::Geographic, 12.0, "soon", place),
+            noon
+        );
+        assert_eq!(
+            lighting_sun_direction(SunMode::Simple, 9.0, "2026-06-21", place),
+            sun_direction(9.0, 40.0)
+        );
+    }
+
+    #[test]
+    fn the_sun_path_runs_east_to_west_above_the_horizon() {
+        let place = Place {
+            latitude: 51.48,
+            longitude: 0.0,
+            time_zone: 1.0,
+            north_offset: 0.0,
+        };
+        let summer = sun_path(CalendarDate::parse("2026-06-21").unwrap(), place, 0.5);
+        let winter = sun_path(CalendarDate::parse("2026-12-21").unwrap(), place, 0.5);
+        assert!(summer.len() > 2 * winter.len() - 4, "longer days in summer");
+        assert!(summer.iter().all(|(direction, _)| direction[1] > 0.0));
+        let (first, last) = (summer[0].0, summer[summer.len() - 1].0);
+        // London's June sun rises in the north-east and sets in the north-west.
+        assert!(first[0] > 0.0 && first[2] < 0.0, "{first:?}");
+        assert!(last[0] < 0.0 && last[2] < 0.0, "{last:?}");
     }
 }
