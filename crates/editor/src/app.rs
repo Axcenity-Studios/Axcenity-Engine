@@ -66,6 +66,7 @@ mod game_menu_kit;
 mod game_tests;
 mod game_window;
 mod graphics_benchmark;
+mod guides;
 mod headset_play;
 pub(crate) mod import_presets;
 mod input_settings;
@@ -529,6 +530,8 @@ pub struct EditorApp {
     /// A Duplicate whose copies may be moved and made into an array
     /// (`app/copy_array.rs`).
     copy_run: Option<copy_array::CopyRun>,
+    /// The Guide or Angle Guide tool, while one is on (`app/guides.rs`).
+    guide_tool: Option<crate::viewport::guide_tool::GuideToolKind>,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -787,6 +790,10 @@ struct RibbonClicks {
     offset: bool,
     /// Build ▸ Sketch ▸ Flip, the way picked.
     flip: Option<flip::FlipAxis>,
+    /// Build ▸ Sketch ▸ Guides: a guide tool picked.
+    guide: Option<crate::viewport::guide_tool::GuideToolKind>,
+    /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
+    delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
@@ -1359,6 +1366,7 @@ impl EditorApp {
             pull_tool: None,
             face_tool: None,
             copy_run: None,
+            guide_tool: None,
             clearances: None,
             section: None,
             importing: None,
@@ -2616,6 +2624,10 @@ impl EditorApp {
             self.face_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.guide_tool.take() {
+            self.guide_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -2871,6 +2883,8 @@ mod graphics_benchmark_tests;
 mod guide_snapshots;
 #[cfg(test)]
 mod guide_steps;
+#[cfg(test)]
+mod guides_tests;
 #[cfg(test)]
 mod health_tests;
 #[cfg(test)]

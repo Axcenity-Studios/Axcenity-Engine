@@ -209,6 +209,7 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Overlays",
         "View Mode",
         "Flip",
+        "Guides",
         // The Game group's Play menu, at its default (Play in a window).
         "Scene View",
     ];

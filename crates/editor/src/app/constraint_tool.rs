@@ -28,6 +28,7 @@ impl EditorApp {
             self.pull_tool = None;
             self.viewport.sketch.anywhere = false;
             self.face_tool = None;
+            self.guide_tool = None;
             let clicks = if crate::constraints::takes_two_surfaces(class) {
                 "click a surface on one part, then a surface on another"
             } else {

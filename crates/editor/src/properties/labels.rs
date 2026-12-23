@@ -431,6 +431,17 @@ pub const LAYOUTS: &[Layout] = &[
             ("CastShadow", tr_key("Casts a shadow")),
         ],
     },
+    Layout {
+        class: ClassName::Guide,
+        sections: &[(
+            tr_key("Guide"),
+            &[
+                ("Point", tr_key("Through point")),
+                ("Direction", tr_key("Direction")),
+            ],
+        )],
+        advanced: &[],
+    },
 ];
 
 /// The layout of `class`'s settings, if it has one of its own.

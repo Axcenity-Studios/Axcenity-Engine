@@ -639,6 +639,13 @@ fn command_description(command: &Command) -> String {
                 ),
             }
         }
+        Command::Guide(crate::viewport::guide_tool::GuideToolKind::Line) => tr_key(
+            "Drag from an edge for a guide line along it, or from a corner for a guide point. Type a distance and press Enter for an exact one.",
+        ),
+        Command::Guide(crate::viewport::guide_tool::GuideToolKind::Angle) => tr_key(
+            "Click a corner, then click again to set the angle from its edge, or type degrees and press Enter.",
+        ),
+        Command::DeleteGuides => tr_key("Take every guide line and point away, as one undo step."),
         Command::Flip(_) => tr_key(
             "Mirror the selected parts left to right, upside down or front to back, about the middle of the selection.",
         ),

@@ -26,6 +26,7 @@ pub mod data_layers;
 pub mod dialogue;
 mod enums;
 pub mod face;
+pub mod guides;
 mod index;
 pub mod input;
 pub mod items;

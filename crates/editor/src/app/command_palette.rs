@@ -276,6 +276,10 @@ pub(super) enum Command {
     Offset,
     /// The selection mirrored one way (the Sketch group's Flip).
     Flip(super::flip::FlipAxis),
+    /// A guide tool, on or off (the Sketch group's Guides).
+    Guide(crate::viewport::guide_tool::GuideToolKind),
+    /// Every guide taken away (the Sketch group's Guides).
+    DeleteGuides,
     /// The Measure tool, on or off (the Build tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
@@ -1407,6 +1411,43 @@ impl EditorApp {
                 );
             }
         }
+        {
+            use crate::viewport::guide_tool::GuideToolKind;
+            for (kind, label, words) in [
+                (
+                    GuideToolKind::Line,
+                    tr_key("Guide"),
+                    &[
+                        "guide line",
+                        "tape measure",
+                        "construction line",
+                        "guide point",
+                    ][..],
+                ),
+                (
+                    GuideToolKind::Angle,
+                    tr_key("Angle Guide"),
+                    &["protractor", "angle", "guide line", "construction line"][..],
+                ),
+            ] {
+                add(
+                    Command::Guide(kind),
+                    label,
+                    &ribbon(tr_key("Sketch")),
+                    words,
+                    None,
+                    when(!playing, tr_key("Press Stop to edit.")),
+                );
+            }
+            add(
+                Command::DeleteGuides,
+                tr_key("Delete All Guides"),
+                &ribbon(tr_key("Sketch")),
+                &["clear guides", "remove guides", "erase guides"],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
         let has_selection = !self.selection_roots().is_empty();
         for axis in super::flip::FlipAxis::ALL {
             add(
@@ -1918,6 +1959,8 @@ impl EditorApp {
             Command::Draw(tool) if !playing => self.toggle_draw_tool(tool),
             Command::Offset if !playing => self.toggle_offset_tool(),
             Command::Flip(axis) if !playing => self.flip_selected(axis),
+            Command::Guide(kind) if !playing => self.toggle_guide_tool(kind),
+            Command::DeleteGuides if !playing => self.delete_all_guides(),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
@@ -1971,6 +2014,8 @@ impl EditorApp {
             | Command::Draw(_)
             | Command::Offset
             | Command::Flip(_)
+            | Command::Guide(_)
+            | Command::DeleteGuides
             | Command::Measure
             | Command::Section
             | Command::MakeDrivable
