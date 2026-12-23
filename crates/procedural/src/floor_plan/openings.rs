@@ -57,6 +57,7 @@ pub struct Preset {
     pub glazed: bool,
     /// Panes across and up.
     pub panes: (u32, u32),
+    pub operation: DoorOperation,
 }
 
 const fn preset(
@@ -76,6 +77,7 @@ const fn preset(
         leaves,
         glazed,
         panes,
+        operation: DoorOperation::Hinged,
     }
 }
 
@@ -114,6 +116,28 @@ pub const PRESETS: &[Preset] = &[
         true,
         (1, 4),
     ),
+    Preset {
+        operation: DoorOperation::Sliding,
+        ..preset(
+            "Sliding Patio Door",
+            OpeningKind::Door,
+            (8.0, 7.5, 0.0),
+            2,
+            true,
+            (1, 1),
+        )
+    },
+    Preset {
+        operation: DoorOperation::RollUp,
+        ..preset(
+            "Garage Door",
+            OpeningKind::Door,
+            (9.0, 7.5, 0.0),
+            1,
+            false,
+            (1, 1),
+        )
+    },
     preset(
         "Doorway",
         OpeningKind::Door,
@@ -215,6 +239,13 @@ impl Preset {
             ("Glazed", Value::Bool(self.glazed)),
             ("PanesAcross", number(self.panes.0 as f32)),
             ("PanesUp", number(self.panes.1 as f32)),
+            (
+                "Operation",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "PlanDoorOperation".to_owned(),
+                    item: self.operation.name().to_owned(),
+                }),
+            ),
         ]
     }
 
@@ -226,7 +257,9 @@ impl Preset {
             && close(opening.height, self.height)
             && close(opening.sill, self.sill)
             && (self.kind != OpeningKind::Door
-                || (opening.leaves == self.leaves && opening.glazed == self.glazed))
+                || (opening.leaves == self.leaves
+                    && opening.glazed == self.glazed
+                    && opening.operation == self.operation))
             && ((!self.glazed && self.kind != OpeningKind::Window) || opening.panes == self.panes)
     }
 }

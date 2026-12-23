@@ -74,6 +74,15 @@ pub enum DoorOperation {
 }
 
 impl DoorOperation {
+    /// Its name, as `PlanDoorOperation` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            DoorOperation::Hinged => "Hinged",
+            DoorOperation::Sliding => "Sliding",
+            DoorOperation::RollUp => "RollUp",
+        }
+    }
+
     fn of(value: Option<&Value>) -> DoorOperation {
         match value {
             Some(Value::EnumItem(item)) if item.item == "Sliding" => DoorOperation::Sliding,

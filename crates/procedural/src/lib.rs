@@ -342,7 +342,7 @@ fn plan_entry(
                     let opening = item.class() == ClassName::PlanOpening;
                     for (name, value) in item.properties() {
                         // A door opening only moves its parts.
-                        if opening && doors::MOVING.contains(&&*name) {
+                        if opening && doors::MOVING.contains(&name) {
                             continue;
                         }
                         name.hash(&mut hasher);

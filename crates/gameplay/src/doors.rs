@@ -142,18 +142,22 @@ fn in_reach(world: &World, player: InstanceId, door: InstanceId) -> bool {
     })
 }
 
-/// Where `player`'s character stands: its PrimaryPart or root part.
+/// Where `player`'s character stands: the middle of its body's parts.
 fn character_root(world: &World, player: InstanceId) -> Option<axcenity_core::Vector3> {
     let character = world
         .get(player)?
         .property("Character")?
         .as_instance()
         .filter(|&c| world.contains(c))?;
-    let root = world
-        .get(character)?
-        .property("PrimaryPart")
-        .and_then(Value::as_instance)
-        .filter(|&part| world.contains(part))
-        .or_else(|| world.find_first_child(character, "HumanoidRootPart"))?;
-    world.get(root)?.property("Position")?.as_vector3()
+    let at: Vec<axcenity_core::Vector3> = axcenity_character::body_parts(world, character)
+        .into_iter()
+        .filter_map(|part| world.get(part)?.property("Position")?.as_vector3())
+        .collect();
+    let n = at.len() as f32;
+    (n > 0.0).then(|| {
+        let sum = at
+            .iter()
+            .fold((0.0, 0.0, 0.0), |s, p| (s.0 + p.x, s.1 + p.y, s.2 + p.z));
+        axcenity_core::Vector3::new(sum.0 / n, sum.1 / n, sum.2 / n)
+    })
 }
