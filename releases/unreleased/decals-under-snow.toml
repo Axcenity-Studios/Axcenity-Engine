@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Decals on the ground are buried by snow instead of showing as pale blotches"
+details = "Projected decals such as fallen leaves drew a coat of snow of their own, lit differently from the ground's snow around them. Under falling snow they showed as round, pale blotches on the road. A decal now gives way to the snow lying over it, so the ground's own snow shows through unchanged."
+features = ["renderer.decals"]
+fixes = []
+introduces_issues = []
+prs = [1221]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -6,7 +6,7 @@ Usage (from the repository root):
     python .claude/skills/implement/scripts/plan.py [--plan NAME] show <phase number | next>
         One phase's section, plus the full text of the PRD user stories it lists.
 
-NAME is a file in `plans/`, with or without the `axcenity-engine-` prefix and
+NAME is a file in `docs/plans/`, with or without the `axcenity-engine-` prefix and
 `.md` suffix (`unified`, `v2`, ...). It defaults to the unified plan.
 """
 
@@ -14,13 +14,13 @@ import re
 import sys
 from pathlib import Path
 
-PLAN = Path("plans/axcenity-engine-unified.md")
-PRD = Path("prd/axcenity-engine-v2.md")
+PLAN = Path("docs/plans/axcenity-engine-unified.md")
+PRD = Path("docs/prd/axcenity-engine-v2.md")
 
 # A phase is numbered, with a letter for one added between others ("8a").
 PHASE_HEADING = re.compile(r"^## Phase (\d+[a-z]?): (.+)$")
-# The PRD a plan cites in its header, such as "(PRD `prd/axcenity-engine-v2.md`)".
-PRD_REFERENCE = re.compile(r"`(prd/[^`]+\.md)`")
+# The PRD a plan cites in its header, such as "(PRD `docs/prd/axcenity-engine-v2.md`)".
+PRD_REFERENCE = re.compile(r"`(docs/prd/[^`]+\.md)`")
 # Stories are listed as "**User stories**: 60, 58" or "**From**: v2 Phase 13 (stories 16, 20)".
 STORIES = re.compile(r"^\*\*User stories\*\*:(.*)$|\(stor(?:y|ies) ([\d, ]+)\)")
 CHECKBOX = re.compile(r"^- \[( |x|X)\] ")
@@ -120,15 +120,15 @@ def show(which):
 
 
 def select_plan(name):
-    """Point PLAN at `plans/<name>` and PRD at the PRD that plan cites."""
+    """Point PLAN at `docs/plans/<name>` and PRD at the PRD that plan cites."""
     global PLAN, PRD
     stem = name.removesuffix(".md")
     if not stem.startswith("axcenity-engine-"):
         stem = f"axcenity-engine-{stem}"
-    PLAN = Path("plans") / f"{stem}.md"
+    PLAN = Path("docs/plans") / f"{stem}.md"
     header = "\n".join(read(PLAN)[:5])
     cited = PRD_REFERENCE.search(header)
-    PRD = Path(cited.group(1)) if cited else Path("prd") / f"{stem}.md"
+    PRD = Path(cited.group(1)) if cited else Path("docs/prd") / f"{stem}.md"
 
 
 if __name__ == "__main__":

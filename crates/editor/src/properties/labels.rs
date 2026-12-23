@@ -80,10 +80,12 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Foundation", tr_key("Foundation under the walls")),
                     ("FoundationDepth", tr_key("Foundation depth")),
+                    ("FoundationBelowGround", tr_key("Depth below ground")),
                     ("FoundationMaterial", tr_key("Foundation material")),
                     ("FoundationColor", tr_key("Foundation color")),
                 ],
             ),
+            (tr_key("Play"), &[("Breakable", tr_key("Breaks when hit"))]),
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[
@@ -434,6 +436,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Overhang", tr_key("Eave overhang")),
                     ("Fascia", tr_key("Fascia board")),
                     ("Gutters", tr_key("Gutters and downspouts")),
+                    ("SplashBlocks", tr_key("Splash blocks")),
                     ("Eaves", tr_key("Under the eaves")),
                     ("RidgeCaps", tr_key("Ridge caps")),
                     ("ValleyFlashing", tr_key("Valley flashing")),
@@ -606,6 +609,17 @@ pub const LAYOUTS: &[Layout] = &[
             ("CastShadow", tr_key("Casts a shadow")),
         ],
     },
+    Layout {
+        class: ClassName::Guide,
+        sections: &[(
+            tr_key("Guide"),
+            &[
+                ("Point", tr_key("Through point")),
+                ("Direction", tr_key("Direction")),
+            ],
+        )],
+        advanced: &[],
+    },
     // A placeable Camera: simple (a field of view) or a real camera's lens
     // (engineering toolkit M5, `core::optics`).
     Layout {
@@ -642,7 +656,10 @@ pub const LAYOUTS: &[Layout] = &[
                     ("ShakeAmount", tr_key("Shake amount")),
                 ],
             ),
-            (PLACEMENT, &[POSITION, ORIENTATION]),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Locked", tr_key("Locked"))],
+            ),
         ],
         advanced: &[
             ("SensorWidth", tr_key("Sensor width")),

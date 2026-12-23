@@ -69,4 +69,4 @@ Rule of thumb: **anything that reads or writes the World runs on the frame's thr
 ## Planned
 
 - **L4, parallel read / serial write stages** in the frame: open; no 4-core S10k stage is a clear target yet; measure on 8+ cores first ([Current roadmap](../Roadmap/Current-Roadmap.md)).
-- **Phase 93, "A multithreaded frame"**, in `plans/axcenity-engine-unified.md`: posing across threads, the Profiler's per-thread posing time and the crowd benchmark scene (`axcenity-test --make-crowd`) are built; the before/after numbers on a 6-core desktop are still to measure. Merging every pool into one isn't planned: physics, drawing and posing each measured faster on a pool of their own size.
+- **Phase 93, "A multithreaded frame"**, in `docs/plans/axcenity-engine-unified.md`: posing across threads, the Profiler's per-thread posing time and the crowd benchmark scene (`axcenity-test --make-crowd`) are built; the before/after numbers on a 6-core desktop are still to measure. Merging every pool into one isn't planned: physics, drawing and posing each measured faster on a pool of their own size.

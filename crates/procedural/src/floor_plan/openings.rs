@@ -39,6 +39,9 @@ const HANDLE_HEIGHT: f32 = 3.4;
 const SMALLEST_PANE: f32 = 0.4;
 /// Units tall: a door's threshold plate.
 const THRESHOLD: f32 = 0.08;
+/// Units a door's threshold reaches out past an outside wall's face, over
+/// its plinth (`cladding.rs`, 0.06 proud).
+const THRESHOLD_NOSE: f32 = 0.12;
 /// Units square: the box a roll-up door's curtain rolls into.
 const DRUM: f32 = 0.9;
 /// Units of a roll-up door's curtain left showing when it's open.
@@ -501,7 +504,14 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         &trim,
     ));
     out.extend(on_wall.block("Frame", (to - frame, to), (hole.sill, head), across, &trim));
-    out.extend(on_wall.block("Frame", (from, to), (head, hole.top), across, &trim));
+    // The head lies across: its grain runs along it.
+    out.extend(on_wall.block(
+        "Frame",
+        (from, to),
+        (head, hole.top),
+        across,
+        &across_grain(&trim),
+    ));
     let inner = (from + frame, to - frame);
     if door {
         // Casing on both faces: a moulding swept up one side, over the
@@ -539,7 +549,13 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     match opening.kind {
         OpeningKind::Window => {
             let bottom = (hole.sill + frame).min(head);
-            out.extend(on_wall.block("Frame", (from, to), (hole.sill, bottom), across, &trim));
+            out.extend(on_wall.block(
+                "Frame",
+                (from, to),
+                (hole.sill, bottom),
+                across,
+                &across_grain(&trim),
+            ));
             if opening.window == WindowType::Fixed {
                 glazing(
                     &on_wall,
@@ -569,14 +585,14 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     (from - STOOL_EAR, to + STOOL_EAR),
                     (top - STOOL.0, top),
                     (face, depth + STOOL.1),
-                    &trim,
+                    &across_grain(&trim),
                 ));
                 out.extend(on_wall.block(
                     "Apron",
                     (from, to),
                     (top - STOOL.0 - APRON.0, top - STOOL.0),
                     (face, face + APRON.1),
-                    &trim,
+                    &across_grain(&trim),
                 ));
             }
             // A ledge outside, under it, unless it starts at the floor.
@@ -586,7 +602,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     (from - frame / 2.0, to + frame / 2.0),
                     (hole.sill - LEDGE_THICKNESS, hole.sill),
                     (-thickness / 2.0 - LEDGE, -thickness / 2.0),
-                    &trim,
+                    &across_grain(&trim),
                 ));
             }
             shutters::shutter_blocks(&mut out, opening, &hole, wall, side);
@@ -596,13 +612,21 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
             let bottom = hole.sill + (THRESHOLD + CLEAR).min((head - hole.sill) / 4.0);
             let leaves = opening.leaves.min(2);
             if leaves > 0 || opening.operation == DoorOperation::RollUp {
-                // A sill plate across the doorway, under the leaves.
+                // A sill plate across the doorway at the floor, under the
+                // leaves, its grain along it; in an outside wall it
+                // reaches out over the wall's face (and its plinth) a
+                // little, so the doorway's foot is capped outside.
+                let nose = if super::foundation::is_outside(plan, layout, index) {
+                    THRESHOLD_NOSE
+                } else {
+                    0.0
+                };
                 out.extend(on_wall.block(
                     "Threshold",
                     (from, to),
                     (hole.sill, hole.sill + THRESHOLD),
-                    (-thickness / 2.0, thickness / 2.0),
-                    &trim,
+                    (-thickness / 2.0 - nose, thickness / 2.0),
+                    &across_grain(&trim),
                 ));
             }
             let t = opening.opened.clamp(0.0, 1.0);
@@ -1162,8 +1186,6 @@ impl Leaf {
     }
 }
 
-/// `look` with its texture turned a quarter, so wood's grain runs along a
-/// rail lying across instead of up.
 /// A door casing's profile, across it: X from its inner edge (at the
 /// jamb) out onto the wall, Y out of the wall's face. Thinner at the
 /// jamb, with a rounded back band at its outer edge.
@@ -1242,6 +1264,8 @@ fn boxed_casing(
     }
 }
 
+/// `look` with its texture turned a quarter, so wood's grain runs along a
+/// piece lying across (a rail, a head, a sill) instead of up.
 fn across_grain(look: &Look) -> Look {
     let mut look = look.clone();
     if let Look::Part { place, .. } = &mut look {

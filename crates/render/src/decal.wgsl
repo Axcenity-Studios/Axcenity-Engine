@@ -155,9 +155,21 @@ fn fs_decal(in: DecalOut) -> @location(0) vec4<f32> {
             rough, screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false);
     } else {
         // Wet, a film of water only: no puddles or gathered water of its own
-        // (lying in them, its leaves and grime glittered pale).
-        lit = light_surface_low(world, n, n, in.clip_position.xy, base_color, 0.0, DECAL_ROUGHNESS,
-            screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false, -1.0, false);
+        // (lying in them, its leaves and grime glittered pale). Painted on
+        // the surface, so it lies under the snow: where snow lies on it, it
+        // gives way to the surface's own snow, shaded by the surface's own
+        // maps. Until 2026-12-23 a decal drew snow of its own over itself,
+        // lit without the ground's occlusion map, so under falling snow on
+        // Paul's Overgrown Street its fallen-leaf decals showed as round,
+        // pale blotches on the road's greyer, cracked snow.
+        let weather = weathered_lying(world, n, false, false, false, -1.0, n, base_color, 0.0,
+            DECAL_ROUGHNESS);
+        alpha *= 1.0 - weather.snow;
+        if alpha <= 1.0 / 512.0 {
+            discard;
+        }
+        lit = light_weathered(weather, world, n, in.clip_position.xy,
+            screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false);
     }
     let seen = fogged(frame.fog, frame.camera_position.xyz, world, lit);
     // Premultiplied, so the blend paints it over the surface by `alpha`.

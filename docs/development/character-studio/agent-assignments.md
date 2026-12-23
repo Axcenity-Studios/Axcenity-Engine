@@ -1,6 +1,6 @@
 # Character Studio overhaul: agent assignments
 
-Who does what from Stage 3 on, how they work side by side and how work comes back. Section 5 of [the plan](../../../plans/axcenity-engine-character-studio.md) is the summary; this file is the working rule. The contracts every agent builds on are in [architecture.md](architecture.md).
+Who does what from Stage 3 on, how they work side by side and how work comes back. Section 5 of [the plan](../../plans/axcenity-engine-character-studio.md) is the summary; this file is the working rule. The contracts every agent builds on are in [architecture.md](architecture.md).
 
 ## Agents and what each owns
 

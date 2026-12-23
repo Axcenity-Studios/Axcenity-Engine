@@ -180,7 +180,15 @@ If true, a stem wall as thick as each outside wall runs down FoundationDepth bel
 FloorPlan.FoundationDepth: number
 ```
 
-How far below the floors' undersides the foundation reaches, in units (4 by default).
+How far below the floors' undersides the foundation reaches, in units (4 by default), at least: over terrain it reaches further down when the ground is lower (see FoundationBelowGround).
+
+#### FoundationBelowGround
+
+```luau
+FloorPlan.FoundationBelowGround: number
+```
+
+How far below the lowest terrain under the house the foundation's footing goes, in units (2 by default), so on a slope no corner stands over a gap. Over no terrain, FoundationDepth alone counts.
 
 #### FoundationMaterial
 

@@ -121,37 +121,66 @@ impl EditorApp {
         if pressed && in_view && !alt && self.surface_brush.stroke.is_none() {
             self.surface_brush.stroke = Some(Stroke {
                 before: self.world.clone(),
-                last: None,
+                path: None,
+                radius: 1.0,
                 held: 0.0,
                 erase: shift,
                 changed: false,
             });
         }
-        if !down {
-            self.finish_surface_stroke();
-            return;
-        }
-        let (Some(spot), Some(mut stroke)) = (spot, self.surface_brush.stroke.take()) else {
+        let Some(mut stroke) = self.surface_brush.stroke.take() else {
             return;
         };
-        let points = surface_brush::stroke_points(
-            &mut stroke,
-            spot.point,
-            self.surface_brush.radius,
-            seconds,
-        );
-        for point in points {
+        // A stroke starts with its first dab, on a part.
+        let starting = stroke.path.is_none();
+        if starting && !down {
+            // Let go before it started: nothing to keep.
+            return;
+        }
+        // Off the window, the stroke waits where its brush is.
+        let Some(mouse) = over.or(stroke.path.as_ref().map(|path| path.brush())) else {
+            self.surface_brush.stroke = Some(stroke);
+            return;
+        };
+        if starting && spot.is_none() {
+            self.surface_brush.stroke = Some(stroke);
+            return;
+        }
+        // Dabs are laid in points on the view: the brush's size there,
+        // where it's over a part (else as it last was).
+        let camera = self.viewport.render_camera();
+        let screen = axcenity_editor_kit::screen::Screen::new(camera, rect);
+        let at = stroke.path.as_ref().map_or(mouse, |path| path.brush());
+        if let Some(near) =
+            surface_brush::spot_at(&self.world, &self.assets, camera, rect, at, &parts).or(spot)
+        {
+            stroke.radius =
+                self.surface_brush.radius / screen.studs_per_point(near.point).max(1e-6);
+        }
+        let radius = stroke.radius;
+        let style = self.surface_brush.stroke_style;
+        let dabs = surface_brush::stroke_dabs(&mut stroke, style, mouse, radius, seconds, !down);
+        for dab in dabs {
+            let Some(hit) =
+                surface_brush::spot_at(&self.world, &self.assets, camera, rect, dab.at, &parts)
+            else {
+                continue;
+            };
             stroke.changed |= surface_brush::dab(
                 &mut self.world,
-                spot.part,
-                point,
-                spot.normal,
+                hit.part,
+                (hit.point, hit.normal),
+                (dab.size, dab.strength),
                 &self.surface_brush,
                 stroke.erase,
             );
         }
         self.surface_brush.stroke = Some(stroke);
-        ctx.request_repaint();
+        if down {
+            ctx.request_repaint();
+        } else {
+            self.finish_surface_stroke();
+        }
     }
 
     /// Ends the stroke under way, as one undo step if it painted anything.

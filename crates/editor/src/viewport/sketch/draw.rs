@@ -7,6 +7,7 @@
 
 use axcenity_core::spline::TangentMode;
 use axcenity_editor_tools::pull::typed_distance;
+use axcenity_locale::tr_key;
 use axcenity_mesh_edit::profile::PathPoint;
 use axcenity_render::glam::DVec2;
 use eframe::egui;
@@ -24,17 +25,24 @@ pub enum Hint {
     AlongX,
     /// Straight along the plane's Z (the sketch's Y) from it.
     AlongZ,
+    /// Somewhere along a guide line.
+    OnGuide,
+    /// Where two guide lines, or a guide line and an edge, cross; or a
+    /// guide point.
+    Crossing,
 }
 
 impl Hint {
-    /// The word shown by the mouse.
+    /// The word shown by the mouse (an English key: `tr` it to show).
     pub fn label(self) -> &'static str {
         match self {
-            Hint::Endpoint => "Endpoint",
-            Hint::Midpoint => "Midpoint",
-            Hint::OnEdge => "On edge",
-            Hint::AlongX => "Along X",
-            Hint::AlongZ => "Along Z",
+            Hint::Endpoint => tr_key("Endpoint"),
+            Hint::Midpoint => tr_key("Midpoint"),
+            Hint::OnEdge => tr_key("On edge"),
+            Hint::AlongX => tr_key("Along X"),
+            Hint::AlongZ => tr_key("Along Z"),
+            Hint::OnGuide => tr_key("On guide"),
+            Hint::Crossing => tr_key("Crossing"),
         }
     }
 }
@@ -53,9 +61,34 @@ pub struct Snap {
 pub struct Guides {
     pub points: Vec<DVec2>,
     pub edges: Vec<[DVec2; 2]>,
+    /// Guide lines on the plane: a point on each and its way, endless.
+    pub lines: Vec<[DVec2; 2]>,
+    /// Guide points, and where guide lines cross the plane.
+    pub marks: Vec<DVec2>,
 }
 
 impl Guides {
+    /// Where the guide lines cross each other and the edges.
+    pub fn crossings(&self) -> Vec<DVec2> {
+        let mut out = Vec::new();
+        for (i, &[p, u]) in self.lines.iter().enumerate() {
+            for &[q, v] in &self.lines[i + 1..] {
+                if let Some(t) = crossing(p, u, q, v) {
+                    out.push(p + u * t);
+                }
+            }
+            for &[a, b] in &self.edges {
+                let ab = b - a;
+                if let Some(t) = crossing(a, ab, p, u)
+                    && (0.0..=1.0).contains(&t)
+                {
+                    out.push(a + ab * t);
+                }
+            }
+        }
+        out
+    }
+
     /// The corners of a closed loop and the edges between them.
     pub fn add_loop(&mut self, points: &[DVec2]) {
         let n = points.len();
@@ -103,6 +136,15 @@ pub fn infer(
             from: None,
         });
     }
+    let crossings = guides.crossings();
+    let marks = guides.marks.iter().chain(&crossings).map(|&p| (p, None));
+    if let Some((at, _)) = nearest(&mut marks.into_iter(), point_reach) {
+        return Some(Snap {
+            at,
+            hint: Hint::Crossing,
+            from: None,
+        });
+    }
     let middles = guides.edges.iter().map(|[a, b]| ((*a + *b) / 2.0, None));
     if let Some((at, _)) = nearest(&mut middles.into_iter(), point_reach) {
         return Some(Snap {
@@ -122,6 +164,17 @@ pub fn infer(
             from: None,
         });
     }
+    let on_guides = guides
+        .lines
+        .iter()
+        .map(|&[point, way]| (point + way * (raw - point).dot(way), None));
+    if let Some((at, _)) = nearest(&mut on_guides.into_iter(), line_reach) {
+        return Some(Snap {
+            at,
+            hint: Hint::OnGuide,
+            from: None,
+        });
+    }
     let anchor = anchor?;
     if raw.distance(anchor) < 1e-6 {
         return None;
@@ -138,6 +191,16 @@ pub fn infer(
         Hint::AlongZ
     };
     Some(Snap { at, hint, from })
+}
+
+/// How far along `u` from `p` the line through `q` along `v` crosses it,
+/// if they aren't parallel.
+fn crossing(p: DVec2, u: DVec2, q: DVec2, v: DVec2) -> Option<f64> {
+    let across = u.perp_dot(v);
+    if across.abs() < 1e-9 {
+        return None;
+    }
+    Some((q - p).perp_dot(v) / across)
 }
 
 /// The point of the segment `a`-`b` nearest `p`.
@@ -274,6 +337,37 @@ mod tests {
         let snap = at(DVec2::new(3.0, 0.3), None).unwrap();
         assert_eq!(snap.hint, Hint::OnEdge);
         assert!((snap.at - DVec2::new(3.0, 0.0)).length() < 1e-9);
+    }
+
+    #[test]
+    fn guide_lines_are_snapped_along_and_where_they_cross_an_edge() {
+        let mut guides = square();
+        // Across the square at Y = 1, and upright at X = 6 (outside it).
+        guides.lines.push([DVec2::new(-10.0, 1.0), DVec2::X]);
+        guides.lines.push([DVec2::new(6.0, 0.0), DVec2::Y]);
+        let snap_at = |raw: DVec2| {
+            infer(
+                &guides,
+                None,
+                screen(raw).unwrap(),
+                raw,
+                screen,
+                (10.0, 6.0),
+            )
+            .unwrap()
+        };
+        // Where the line at Y = 1 meets the square's left edge.
+        let snap = snap_at(DVec2::new(0.3, 1.2));
+        assert_eq!(snap.hint, Hint::Crossing);
+        assert!((snap.at - DVec2::new(0.0, 1.0)).length() < 1e-9);
+        // The two guide lines cross at (6, 1).
+        let snap = snap_at(DVec2::new(5.8, 1.1));
+        assert_eq!(snap.hint, Hint::Crossing);
+        assert!((snap.at - DVec2::new(6.0, 1.0)).length() < 1e-9);
+        // Along the upright one, away from everything else.
+        let snap = snap_at(DVec2::new(6.4, 8.0));
+        assert_eq!(snap.hint, Hint::OnGuide);
+        assert!((snap.at - DVec2::new(6.0, 8.0)).length() < 1e-9);
     }
 
     #[test]
