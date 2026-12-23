@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Cameras with real lenses"
+details = "A Camera's Lens Mode can be Physical: its field of view comes from a focal length in millimetres and a sensor size (full frame, Super 35, APS-C, Micro Four Thirds, IMAX or your own), its depth of field from the f-stop and focus distance, and with Exposure Mode Manual its brightness from the shutter speed and ISO. Shutter Angle sets how long motion blur is. The lens is used when you look through the Camera, when a game or a Sequence cuts to it, and in Render Movie."
+features = ["editor.sequencer"]
+prs = []

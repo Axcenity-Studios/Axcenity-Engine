@@ -1596,6 +1596,11 @@ pub struct DepthOfField {
     pub blades: u32,
     /// The blades' turn, in degrees.
     pub blade_rotation: f32,
+    /// A physical camera's lens (`core::optics`), in place of the in-focus
+    /// range and intensities: a point `d` units away blurs to `k·|d − s| /
+    /// d` of the picture's height across, `s` being `focus_distance`.
+    /// `None` uses the range.
+    pub lens: Option<f32>,
 }
 
 /// The picture darkened (or tinted) toward its corners.

@@ -2899,6 +2899,7 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
             far_intensity: 1.0,
             blades: 0,
             blade_rotation: 0.0,
+            lens: None,
         }),
         vignette: Some(crate::Vignette {
             intensity: 0.5,

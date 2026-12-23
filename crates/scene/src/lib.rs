@@ -33,6 +33,7 @@ mod foliage;
 mod graphics_volumes;
 mod grass;
 mod lens;
+pub use lens::look_through as look_through_camera;
 mod light_probes;
 mod material;
 #[cfg(test)]

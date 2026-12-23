@@ -4500,6 +4500,25 @@ impl ClassName {
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 // The vertical field of view, in degrees, from 1 to 120.
                 ("FieldOfView", Value::Number(50.0)),
+                // A real camera's lens (engineering toolkit M5, `optics.rs`):
+                // Physical works the field of view out from the focal
+                // length and sensor and blurs by f-stop and focus.
+                ("LensMode", enum_item("CameraLensMode", "Simple")),
+                // Millimetres.
+                ("FocalLength", Value::Number(35.0)),
+                ("SensorSize", enum_item("CameraSensorSize", "FullFrame")),
+                // Millimetres, for SensorSize Custom.
+                ("SensorWidth", Value::Number(36.0)),
+                ("SensorHeight", Value::Number(24.0)),
+                ("FStop", Value::Number(2.8)),
+                // Units to what's sharp.
+                ("FocusDistance", Value::Number(20.0)),
+                ("ExposureMode", enum_item("CameraExposureMode", "Auto")),
+                // Seconds the shutter is open, for ExposureMode Manual.
+                ("ShutterSpeed", Value::Number(1.0 / 50.0)),
+                ("ISO", Value::Number(100.0)),
+                // Degrees of a frame the shutter is open: motion blur's length.
+                ("ShutterAngle", Value::Number(180.0)),
             ],
             ClassName::SurfaceAppearance => {
                 let map = |name| (name, Value::String(String::new()));
