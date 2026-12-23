@@ -153,7 +153,7 @@ impl AnimationStudio {
                 let (wires_icon, wires_hover) = if doc.view.show_all_wires {
                     (
                         icons::EYE,
-                        "Showing all transition wires (click to show only active/hovered)",
+                        "Showing every rule's wire (click to show only active/hovered)",
                     )
                 } else {
                     (
