@@ -304,16 +304,6 @@ fn every_template_makes_a_project_that_loads_cleanly() {
                     "a new ground plate is locked"
                 );
             }
-            // The genre templates' own tests are `axcenity-testing`'s
-            // `templates` tests; here, what they all have.
-            _ => {
-                assert!(parts > 10, "{template:?}");
-                assert!(
-                    paths.iter().any(|path| path.ends_with(".blocks.json")),
-                    "{template:?} has a block script: {paths:?}"
-                );
-                assert!(folder.join(THUMBNAIL_FILE).exists());
-            }
         }
     }
     fs::remove_dir_all(parent).unwrap();
@@ -333,9 +323,6 @@ fn blank_projects_start_under_the_engines_own_sky() {
         let sky = lighting.property("SkyImage").and_then(Value::as_str);
         assert_eq!(sky, Some(""), "{template:?}");
         assert!(!folder.join("assets/sky").exists(), "{template:?}");
-        if !Template::BLANK.contains(&template) {
-            continue;
-        }
         let number = |name| match lighting.property(name) {
             Some(Value::Number(value)) => *value,
             _ => f64::NAN,
@@ -396,38 +383,41 @@ fn a_world_saved_under_the_old_default_sky_keeps_it() {
     }
 }
 
-/// A genre template's own file wins over the shared one of the same path:
-/// the Arena's Save keeps players' stats, not a world slot.
+/// A project from the Arena sample has the sample's files, under its own
+/// name, with the default game character the sample leaves out, and loads
+/// cleanly. The Arena's Save keeps players' stats, not a world slot.
 #[test]
-fn a_genre_templates_own_files_replace_the_shared_ones() {
-    let parent = temp_folder("template-files");
-    let arena = create_project_from(&parent, "Arena", Template::Arena).unwrap();
+fn a_project_from_the_arena_sample_gets_its_files_and_the_default_character() {
+    let parent = temp_folder("from-sample");
+    let sample = axcenity_samples::project("arena");
+    let arena = crate::create_project_from_sample(&parent, "My Arena", &sample).unwrap();
     let saves = fs::read_to_string(arena.join("scripts/GameSaves.server.lua")).unwrap();
     assert!(saves.contains("stats.save(player)"));
-    let first_person = create_project_from(&parent, "Shooter", Template::FirstPerson).unwrap();
-    let saves = fs::read_to_string(first_person.join("scripts/GameSaves.server.lua")).unwrap();
-    assert!(saves.contains("SaveService:SaveSlot(slot)"));
-    // The manifest is the new project's, whatever the template.
+    assert!(arena.join(crate::DEFAULT_CHARACTER_PREFAB_PATH).is_file());
+    assert!(arena.join(crate::DEFAULT_HUMANOID_MODEL_PATH).is_file());
+    assert!(!arena.join(".axcenity").exists());
     let manifest = read_manifest(&arena).unwrap();
-    assert_eq!(manifest.name, "Arena");
+    assert_eq!(manifest.name, "My Arena");
+    let project = load(&arena).unwrap();
+    assert!(project.problems.is_empty(), "{:?}", project.problems);
+    assert!(
+        project
+            .world
+            .find_first_child(project.world.workspace(), "GameMenu")
+            .is_some()
+    );
+    // A second copy of the same name isn't made over the first.
+    let again = crate::create_project_from_sample(&parent, "My Arena", &sample).unwrap_err();
+    assert!(again.already_exists(), "{again}");
+    // Nothing more is added to a project that has its character.
+    assert!(!crate::add_missing_game_character(&arena).unwrap());
     fs::remove_dir_all(parent).unwrap();
 }
 
-/// Each genre template's picture for New Project is a 320 × 180 PNG.
+/// Every template starts with the game menu kit's files and no others.
 #[test]
-fn every_genre_template_has_a_320_by_180_picture() {
-    for template in Template::GAMES {
-        let png = template.picture().unwrap_or_else(|| panic!("{template:?}"));
-        assert_eq!(&png[1..4], b"PNG", "{template:?}");
-        // The IHDR chunk's width and height, big-endian, after the
-        // 8-byte signature and the chunk's length and type.
-        let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
-        let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
-        assert_eq!((width, height), (320, 180), "{template:?}");
-    }
-    for template in Template::BLANK {
-        assert!(template.picture().is_none());
-        // Only the game menu kit.
+fn every_template_starts_with_only_the_game_menu_kit() {
+    for template in Template::ALL {
         assert_eq!(template.files(), game_menu_files(), "{template:?}");
     }
 }
@@ -1422,7 +1412,9 @@ fn every_template_has_a_command_line_name_that_finds_it() {
         let name = template.command_name();
         assert_eq!(Template::from_command_name(name), Some(template), "{name}");
     }
-    assert_eq!(Template::from_command_name("arena"), Some(Template::Arena));
+    // The genre templates were removed on 2026-12-23 (the Arena is a
+    // sample now).
+    assert_eq!(Template::from_command_name("arena"), None);
     assert_eq!(Template::from_command_name("Multiplayer Arena"), None);
 }
 

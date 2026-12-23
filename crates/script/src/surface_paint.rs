@@ -183,11 +183,8 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
             let mut target = Target::of(&world, this.0, "Fill")?;
             let layer = target.layer(lua, layer, "Fill")?;
             let amount = amount.unwrap_or(1.0) as f32;
-            let mut changed = false;
-            for face in Face::ALL {
-                let (min, max) = target.bounds.rect(face);
-                changed |= target.mask.fill(face, min, max, layer, amount, false);
-            }
+            let bounds = target.bounds;
+            let changed = target.mask.fill_all(&bounds, layer, amount, false);
             if changed {
                 target.save(&mut world, this.0)?;
             }

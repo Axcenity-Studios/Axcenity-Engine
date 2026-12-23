@@ -690,3 +690,168 @@ fn slide_friction_stops_a_pushed_block_sooner() {
         "friction slows it: {stiff}"
     );
 }
+
+/// An anchored post and a 5-long arm out along +X on a ball socket at its
+/// side, the joint's frame turned by `turn` (an `Orientation`) on both.
+/// Returns the world, the constraint and the arm.
+fn arm_on_socket(turn: Vector3) -> (World, InstanceId, InstanceId) {
+    let mut world = World::new();
+    let post = part(&mut world, v(0.0, 20.0, 0.0), v(1.0, 1.0, 1.0), true);
+    let arm = part(&mut world, v(3.0, 20.0, 0.0), v(5.0, 0.6, 0.6), false);
+    let a0 = attachment(&mut world, post, v(0.5, 0.0, 0.0), turn);
+    let a1 = attachment(&mut world, arm, v(-2.5, 0.0, 0.0), turn);
+    let socket = constraint(&mut world, ClassName::BallSocketConstraint, a0, a1);
+    (world, socket, arm)
+}
+
+/// How far (degrees) the arm's far end hangs below level, worst over
+/// `seconds`.
+fn droop(world: &mut World, arm: InstanceId, seconds: f64) -> f32 {
+    let mut physics = Physics::new();
+    let mut most = 0.0f32;
+    for _ in 0..(seconds * 60.0) as u32 {
+        run(&mut physics, world, 1.0 / 60.0);
+        let at = vector(world, arm, "Position");
+        let (out, down) = (at.x - 0.5, 20.0 - at.y);
+        most = most.max(down.atan2(out.hypot(at.z)).to_degrees());
+    }
+    most
+}
+
+#[test]
+fn a_ball_socket_swing_limit_holds_each_way_on_its_own() {
+    // The arm falls the way gravity pulls it in the joint's frame: away
+    // from its Y axis, toward it (frame upside down), away from Z and
+    // toward it (frame turned a quarter about X). Each limit is different.
+    let cases = [
+        (v(0.0, 0.0, 0.0), 10.0),
+        (v(180.0, 0.0, 0.0), 60.0),
+        (v(-90.0, 0.0, 0.0), 25.0),
+        (v(90.0, 0.0, 0.0), 40.0),
+    ];
+    for (turn, wanted) in cases {
+        let (mut world, socket, arm) = arm_on_socket(turn);
+        set(&mut world, socket, "SwingLimitsEnabled", Value::Bool(true));
+        number(&mut world, socket, "SwingDownAngle", 10.0);
+        number(&mut world, socket, "SwingUpAngle", 60.0);
+        number(&mut world, socket, "SwingLeftAngle", 25.0);
+        number(&mut world, socket, "SwingRightAngle", 40.0);
+        let hung = droop(&mut world, arm, 2.0);
+        assert!(
+            (hung - wanted).abs() < 3.0,
+            "frame {turn:?}: hangs {hung}°, its limit that way is {wanted}°"
+        );
+    }
+}
+
+#[test]
+fn a_damped_ball_socket_lowers_its_arm_without_swinging_through() {
+    // Released level with only swing limits (wide), a free arm swings down
+    // and up the other side; a damped one sinks slowly to hanging and
+    // stops there.
+    let swing = |damping: f64| {
+        let (mut world, socket, arm) = arm_on_socket(v(0.0, 0.0, 0.0));
+        set(&mut world, socket, "SwingLimitsEnabled", Value::Bool(true));
+        for way in ["Up", "Down", "Left", "Right"] {
+            number(&mut world, socket, &format!("Swing{way}Angle"), 170.0);
+        }
+        number(&mut world, socket, "AngularDamping", damping);
+        let mut physics = Physics::new();
+        let (mut past, mut down_at) = (0.0f32, None);
+        for frame in 0..180 {
+            run(&mut physics, &mut world, 1.0 / 60.0);
+            let at = vector(&world, arm, "Position");
+            // Past straight down, toward -X.
+            past = past.max(0.5 - at.x);
+            if down_at.is_none() && 20.0 - at.y > 2.0 {
+                down_at = Some(frame);
+            }
+        }
+        let end = 20.0 - vector(&world, arm, "Position").y;
+        (past, down_at.unwrap_or(999), end)
+    };
+    let (free_past, free_down, _) = swing(0.0);
+    assert!(free_past > 1.5, "a free arm swings through: {free_past}");
+    let (past, down, end) = swing(400.0);
+    assert!(past < 0.3, "a damped one doesn't: {past}");
+    assert!(
+        down > 2 * free_down,
+        "it comes down slower: frame {down} vs {free_down}"
+    );
+    assert!(end > 2.0, "but still comes down: {end}");
+}
+
+#[test]
+fn a_ball_socket_held_at_two_swing_limits_at_once_stays_within_both() {
+    // Gravity pulls the arm between two ways (the frame turned about X), so
+    // it hangs where both limits stop it. Physics reads each way on the
+    // turn's swing, its twist about X taken out; with the plain axis as
+    // each row's gradient it slid tens of degrees past one of them.
+    let cases = [
+        (v(45.0, 0.0, 0.0), (-40.0, -10.0)),
+        (v(-45.0, 0.0, 0.0), (25.0, -10.0)),
+        (v(135.0, 0.0, 0.0), (-40.0, 60.0)),
+    ];
+    for (turn, (wanted_y, wanted_z)) in cases {
+        let (mut world, socket, arm) = arm_on_socket(turn);
+        set(&mut world, socket, "SwingLimitsEnabled", Value::Bool(true));
+        number(&mut world, socket, "SwingDownAngle", 10.0);
+        number(&mut world, socket, "SwingUpAngle", 60.0);
+        number(&mut world, socket, "SwingLeftAngle", 25.0);
+        number(&mut world, socket, "SwingRightAngle", 40.0);
+        let mut physics = Physics::new();
+        run(&mut physics, &mut world, 3.0);
+        let frame = rotation(vector(&world, arm, "Orientation"));
+        let turned = rotation(turn);
+        let q = turned.inverse() * frame * turned;
+        let q = if q.w < 0.0 { -q } else { q };
+        let (w, x) = (q.w, q.x);
+        let angle = |sin: f32| (2.0 * sin.atan2(w * w + x * x)).to_degrees();
+        let (y, z) = (angle(w * q.y - x * q.z), angle(w * q.z + x * q.y));
+        assert!(
+            (y - wanted_y).abs() < 1.5 && (z - wanted_z).abs() < 1.5,
+            "frame {turn:?}: held at {y}°, {z}°, its limits there {wanted_y}°, {wanted_z}°"
+        );
+    }
+}
+
+/// The turn an `Orientation` (degrees, Y then X then Z) stands for.
+fn rotation(o: Vector3) -> rapier3d::glamx::Quat {
+    use rapier3d::glamx::{EulerRot, Quat};
+    Quat::from_euler(
+        EulerRot::YXZ,
+        o.y.to_radians(),
+        o.x.to_radians(),
+        o.z.to_radians(),
+    )
+}
+
+#[test]
+fn a_ball_socket_twist_limit_holds_while_it_is_swung_to_a_limit() {
+    // The arm droops onto its 10° down limit and is spun about its own
+    // length: the twist must stop at ±10° though the swing rows are busy
+    // too (each axis is read on the swing with the twist taken out).
+    let (mut world, socket, arm) = arm_on_socket(v(0.0, 0.0, 0.0));
+    set(&mut world, socket, "SwingLimitsEnabled", Value::Bool(true));
+    for way in ["Up", "Down", "Left", "Right"] {
+        number(&mut world, socket, &format!("Swing{way}Angle"), 10.0);
+    }
+    set(&mut world, socket, "TwistLimitsEnabled", Value::Bool(true));
+    number(&mut world, socket, "TwistLowerAngle", -10.0);
+    number(&mut world, socket, "TwistUpperAngle", 10.0);
+    set(
+        &mut world,
+        arm,
+        "AssemblyAngularVelocity",
+        Value::Vector3(v(8.0, 0.0, 0.0)),
+    );
+    let mut physics = Physics::new();
+    let mut most = 0.0f32;
+    for _ in 0..120 {
+        run(&mut physics, &mut world, 1.0 / 60.0);
+        let q = rotation(vector(&world, arm, "Orientation"));
+        let q = if q.w < 0.0 { -q } else { q };
+        most = most.max((2.0 * q.x.atan2(q.w)).to_degrees().abs());
+    }
+    assert!(most < 11.0, "twisted {most}°");
+}

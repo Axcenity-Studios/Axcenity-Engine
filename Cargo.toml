@@ -28,6 +28,7 @@ axcenity-cook = { path = "crates/cook" }
 axcenity-core = { path = "crates/core" }
 axcenity-gameplay = { path = "crates/gameplay" }
 axcenity-mcp = { path = "crates/mcp" }
+axcenity-assistant = { path = "crates/assistant" }
 axcenity-mesh-edit = { path = "crates/mesh_edit" }
 axcenity-nav = { path = "crates/nav" }
 axcenity-net = { path = "crates/net" }

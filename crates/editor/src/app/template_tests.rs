@@ -1,6 +1,7 @@
-//! Phase 69: a project made from each genre template plays in the editor
-//! with nothing in Output but what its scripts print, and its game tests
-//! pass in the Tests panel with the results `axcenity-test` gives.
+//! A project made from each template, and from the Arena sample (the genre
+//! templates' last, a sample since 2026-12-23), plays in the editor with
+//! nothing in Output but what its scripts print, and its game tests pass in
+//! the Tests panel with the results `axcenity-test` gives.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -16,16 +17,50 @@ use crate::game_tests::TestState;
 use crate::output::OutputKind;
 use crate::play::PlayView;
 
-/// A new project made from `template` in a fresh temporary folder.
-fn new_project(template: Template, test: &str) -> PathBuf {
+/// What a test's project is made from: a New Project template, or one of
+/// the engine's sample projects.
+#[derive(Clone, Copy, Debug)]
+enum Game {
+    Template(Template),
+    Sample(&'static str),
+}
+
+/// The multiplayer acceptance game (production readiness).
+const ARENA: Game = Game::Sample("arena");
+
+/// Every game the tests play: Ground and the Arena. (Empty has nowhere to
+/// spawn, and says so in Output when it plays, as it should.)
+const GAMES: [Game; 2] = [Game::Template(Template::Ground), ARENA];
+
+impl Game {
+    fn name(self) -> &'static str {
+        match self {
+            Game::Template(template) => template.command_name(),
+            Game::Sample(name) => name,
+        }
+    }
+}
+
+/// A new project made from `game` in a fresh temporary folder.
+fn new_project(game: Game, test: &str) -> PathBuf {
     let parent = std::env::temp_dir().join(format!(
         "axcenity-editor-{test}-{}-{}",
-        template.folder().unwrap_or(template.name()),
+        game.name(),
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&parent);
     std::fs::create_dir_all(&parent).unwrap();
-    axcenity_project::create_project_from(&parent, "My Game", template).unwrap()
+    match game {
+        Game::Template(template) => {
+            axcenity_project::create_project_from(&parent, "My Game", template).unwrap()
+        }
+        Game::Sample(name) => axcenity_project::create_project_from_sample(
+            &parent,
+            "My Game",
+            &axcenity_samples::project(name),
+        )
+        .unwrap(),
+    }
 }
 
 /// Output's warnings and errors.
@@ -48,22 +83,13 @@ fn key(key: KeyCode, pressed: bool) -> InputEvent {
 
 /// Plays for a few seconds: walking, a click in the middle of the view,
 /// and the pause menu opened and closed.
-fn plays_without_problems(template: Template) {
-    let folder = new_project(template, "template-play");
+fn plays_without_problems(game: Game) {
+    let name = game.name();
+    let folder = new_project(game, "template-play");
     let mut app = EditorApp::new(Some(&folder));
-    assert!(
-        problems(&app).is_empty(),
-        "{}: {:#?}",
-        template.name(),
-        problems(&app)
-    );
+    assert!(problems(&app).is_empty(), "{}: {:#?}", name, problems(&app));
     app.play();
-    assert!(
-        app.playing(),
-        "{}: {:#?}",
-        template.name(),
-        app.output.lines()
-    );
+    assert!(app.playing(), "{}: {:#?}", name, app.output.lines());
     play_for(&mut app, 1.0);
     let click = |pressed| {
         InputEvent::new(InputKind::MouseButton {
@@ -85,12 +111,7 @@ fn plays_without_problems(template: Template) {
         play_for(&mut app, 0.5);
     }
     play_for(&mut app, 2.0);
-    assert!(
-        app.playing(),
-        "{}: {:#?}",
-        template.name(),
-        app.output.lines()
-    );
+    assert!(app.playing(), "{}: {:#?}", name, app.output.lines());
     // The game ran: the player has a character, and the menu's LocalScript
     // claimed the menu for them.
     let game = shown(&app.world, &app.play);
@@ -101,36 +122,31 @@ fn plays_without_problems(template: Template) {
             Some(axcenity_core::Value::Instance(Some(_)))
         ),
         "{}",
-        template.name()
+        name
     );
     let menu = game.find_first_child(game.workspace(), "GameMenu").unwrap();
     assert_eq!(
         game.get(menu).unwrap().attribute("Owner"),
         Some(&axcenity_core::Value::String("Player".into())),
         "{}",
-        template.name()
+        name
     );
-    assert!(
-        problems(&app).is_empty(),
-        "{}: {:#?}",
-        template.name(),
-        problems(&app)
-    );
+    assert!(problems(&app).is_empty(), "{}: {:#?}", name, problems(&app));
     app.stop();
     let _ = std::fs::remove_dir_all(folder.parent().unwrap());
 }
 
 #[test]
-fn every_genre_template_plays_in_the_editor_without_errors() {
-    for template in Template::GAMES {
-        plays_without_problems(template);
+fn every_new_projects_game_plays_in_the_editor_without_errors() {
+    for game in GAMES {
+        plays_without_problems(game);
     }
 }
 
 #[test]
-fn every_genre_templates_tests_pass_in_the_tests_panel_as_on_the_command_line() {
-    for template in Template::GAMES {
-        let folder = new_project(template, "template-tests");
+fn every_new_projects_tests_pass_in_the_tests_panel_as_on_the_command_line() {
+    for game in GAMES {
+        let folder = new_project(game, "template-tests");
         let mut app = EditorApp::new(Some(&folder));
         app.run_tests(Selection::All);
         let started = Instant::now();
@@ -153,7 +169,7 @@ fn every_genre_templates_tests_pass_in_the_tests_panel_as_on_the_command_line() 
                     TestState::Failed(failure) => {
                         panic!(
                             "{}: {}: {}",
-                            template.name(),
+                            game.name(),
                             test.case.title(),
                             failure.message
                         )
@@ -169,8 +185,13 @@ fn every_genre_templates_tests_pass_in_the_tests_panel_as_on_the_command_line() 
             .into_iter()
             .map(|result| (result.file.clone(), result.title(), result.passed()))
             .collect();
-        assert_eq!(panel, command_line, "{}", template.name());
-        assert!(panel.len() >= 8, "{}: {panel:?}", template.name());
+        assert_eq!(panel, command_line, "{}", game.name());
+        let wanted = if matches!(game, Game::Sample(_)) {
+            8
+        } else {
+            1
+        };
+        assert!(panel.len() >= wanted, "{}: {panel:?}", game.name());
         let _ = std::fs::remove_dir_all(folder.parent().unwrap());
     }
 }
@@ -180,7 +201,7 @@ fn every_genre_templates_tests_pass_in_the_tests_panel_as_on_the_command_line() 
 /// went too. Neither undoing nor deleting another Screen may touch it.
 #[test]
 fn undoing_and_deleting_a_screen_of_ones_own_keeps_the_game_menu() {
-    let folder = new_project(Template::Ground, "game-menu-kept");
+    let folder = new_project(Game::Template(Template::Ground), "game-menu-kept");
     let mut app = EditorApp::new(Some(&folder));
     let game_menu = |app: &EditorApp| {
         app.world
@@ -310,7 +331,7 @@ fn play_until(app: &mut EditorApp, seconds: f64, what: &str, done: &dyn Fn(&Edit
 /// `joined_players_swing_their_swords_at_each_other_on_a_host_and_a_dedicated_server`).
 #[test]
 fn client_2_in_editor_play_swings_its_sword_and_uses_prompts() {
-    let folder = new_project(Template::Arena, "play-client-2");
+    let folder = new_project(ARENA, "play-client-2");
     std::fs::write(
         folder.join("scripts/PromptProbe.server.lua"),
         "local probe = Instance.new(\"Part\")\n\
