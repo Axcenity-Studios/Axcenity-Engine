@@ -17,6 +17,7 @@ use axcenity_core::sound::SoundAction;
 use axcenity_core::{Value, Vector3, World};
 
 use crate::occlusion::walls_on_the_way;
+use crate::portals::{Legs, Portal, through_portals};
 
 /// The most one-shots checked in one call; past them, the rest play
 /// unmuffled. A frame's steps and shots rarely come near it.
@@ -28,12 +29,15 @@ const LIFT: f32 = 0.2;
 
 /// Writes into each [`SoundAction::PlayAt`] in `actions` the walls between
 /// it and `listener` (up to [`MOST_ONE_SHOTS`] of them), and gives the rays
-/// it cast. Nothing while `SoundService.Occlusion` is off; one out of
-/// earshot is left alone.
+/// it cast. Where a way through one of `portals` (a doorway or window,
+/// `Occlusion::portals`) costs fewer walls, it takes that, and plays from
+/// the opening's side, as far off as the way round is long. Nothing while
+/// `SoundService.Occlusion` is off; one out of earshot is left alone.
 pub fn hear_one_shots(
     world: &World,
     assets: &Assets,
     listener: Vector3,
+    portals: &[Portal],
     actions: &mut [SoundAction],
 ) -> usize {
     let on = world
@@ -45,6 +49,7 @@ pub fn hear_one_shots(
     }
     let mut checked = 0;
     let mut rays = 0;
+    let mut legs = Legs::default();
     for action in actions {
         let SoundAction::PlayAt {
             position,
@@ -66,9 +71,22 @@ pub fn hear_one_shots(
             continue;
         }
         checked += 1;
-        let (found, cast) = walls_on_the_way(world, assets, listener, at, &[], *struck);
-        *walls = found;
-        rays += cast;
+        let (direct, cast) = walls_on_the_way(world, assets, listener, at, &[], *struck);
+        let (way, round) = through_portals(
+            world,
+            assets,
+            portals,
+            &mut legs,
+            (listener, at),
+            (&[], *struck),
+            direct,
+            *max_distance,
+        );
+        *walls = way.walls;
+        if let Some(from) = way.from {
+            *position = Vector3::new(from.x, from.y - LIFT, from.z);
+        }
+        rays += cast + round;
     }
     rays
 }
@@ -117,7 +135,7 @@ mod tests {
 
     fn heard(world: &World, listener: Vector3, action: SoundAction) -> f32 {
         let mut actions = [action];
-        hear_one_shots(world, &Assets::default(), listener, &mut actions);
+        hear_one_shots(world, &Assets::default(), listener, &[], &mut actions);
         walls_of(&actions[0])
     }
 
@@ -194,14 +212,20 @@ mod tests {
         );
         let ear = Vector3::new(0.0, 4.5, 0.0);
         let mut far = [step(Vector3::new(200.0, 0.0, 0.0), None)];
-        assert_eq!(hear_one_shots(&world, &Assets::default(), ear, &mut far), 0);
+        assert_eq!(
+            hear_one_shots(&world, &Assets::default(), ear, &[], &mut far),
+            0
+        );
         assert_eq!(walls_of(&far[0]), 0.0);
         let service = world.sound_service();
         world
             .set_property(service, "Occlusion", Value::Bool(false))
             .unwrap();
         let mut off = [step(Vector3::new(16.0, 0.0, 0.0), None)];
-        assert_eq!(hear_one_shots(&world, &Assets::default(), ear, &mut off), 0);
+        assert_eq!(
+            hear_one_shots(&world, &Assets::default(), ear, &[], &mut off),
+            0
+        );
         assert_eq!(walls_of(&off[0]), 0.0);
     }
 
@@ -221,6 +245,7 @@ mod tests {
             &world,
             &Assets::default(),
             Vector3::new(0.0, 4.5, 0.0),
+            &[],
             &mut actions,
         );
         let muffled = actions.iter().filter(|a| walls_of(a) > 0.0).count();

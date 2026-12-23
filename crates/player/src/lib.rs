@@ -587,6 +587,7 @@ pub fn run(launch: Launch) -> Result<()> {
         &mut audio,
         listener_of(&camera),
         Vec::new(),
+        &[],
     );
     // Models load the first time a MeshPart needs one; physics and drawing
     // share them.
@@ -881,11 +882,12 @@ fn apply_audio(
     audio: &mut GameAudio,
     listener: axcenity_audio::Listener,
     extra: Vec<SoundAction>,
+    portals: &[axcenity_sim::Portal],
 ) {
     let mut actions = scripts.take_sound_actions();
     actions.extend(extra);
     // Steps and shots behind walls and floors are muffled too.
-    axcenity_sim::hear_one_shots(world, assets, listener.position(), &mut actions);
+    axcenity_sim::hear_one_shots(world, assets, listener.position(), portals, &mut actions);
     let update = audio.update(actions, world, assets, listener);
     for err in update.errors {
         log::error!("audio: {err}");

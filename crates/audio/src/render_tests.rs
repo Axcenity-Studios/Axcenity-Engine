@@ -487,6 +487,28 @@ fn each_roll_off_mode_is_heard_at_its_curve_s_volume() {
     }
 }
 
+/// A Sound heard round a corner through a doorway (`sim::Occlusion`'s
+/// `heard_from`) is heard from there: as far off as the way round is.
+#[test]
+fn a_sound_heard_through_a_doorway_is_heard_from_the_way_round() {
+    let mut rig = Rig::new();
+    let sound = noise_ahead(&mut rig, "Inverse");
+    let near = rms(&heard_at(&mut rig, sound, 10.0));
+    // The way round through the door is twice as long (straight ahead,
+    // so both ears hear it alike).
+    rig.engine
+        .heard_from
+        .insert(sound, Vector3::new(0.0, 0.0, -20.0));
+    let round = rms(&heard_at(&mut rig, sound, 10.0));
+    assert!(
+        (round / near - 0.5).abs() < 0.1,
+        "half as loud at twice the way: {round} vs {near}"
+    );
+    rig.engine.heard_from.clear();
+    let back = rms(&heard_at(&mut rig, sound, 10.0));
+    assert!((back / near - 1.0).abs() < 0.1, "{back} vs {near}");
+}
+
 #[test]
 fn a_wall_between_makes_a_sound_quieter_and_duller() {
     let mut rig = Rig::new();
