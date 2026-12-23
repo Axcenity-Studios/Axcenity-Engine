@@ -10,6 +10,7 @@
 //! no script here knows goes to the server, which runs it when the player
 //! is allowed.
 
+use axcenity_platform::fs::PathExt as _;
 use std::collections::VecDeque;
 use std::path::Path;
 
@@ -38,7 +39,7 @@ const SENSOR_COLOR: [f32; 4] = [1.0, 0.7, 0.24, 1.0];
 /// Whether this run has the console: a development run (a project
 /// folder), `--dev`, or a built game whose project turns it on.
 pub fn console_allowed(game: Option<&Path>, dev_flag: bool, developer_console: bool) -> bool {
-    let development = game.is_some_and(Path::is_dir);
+    let development = game.is_some_and(|path| path.fs_is_dir());
     development || dev_flag || developer_console
 }
 

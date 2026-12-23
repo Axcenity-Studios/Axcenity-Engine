@@ -279,12 +279,12 @@ const PHONE_END: &str = "// PHONE END";
 
 /// Whether shaders get their phone cuts: on Android and iOS, and in a web
 /// page, whose browser may be on a phone and compiles every shader through
-/// its own checker (the web player's proof of concept starts with the
-/// smaller set).
+/// its own checker (the web player starts with the smaller set; a desktop
+/// browser's full set is for later, ADR-0068).
 pub(super) const PHONE_SHADERS: bool = axcenity_render_types::PHONE || cfg!(target_arch = "wasm32");
 
-/// `source` as this build's GPU compiles it: on Android and iOS
-/// (`render_types::PHONE`) with its phone cuts made ([`phone_version`]).
+/// `source` as this build's GPU compiles it: on Android, iOS and the web
+/// ([`PHONE_SHADERS`]) with its phone cuts made ([`phone_version`]).
 /// On a desktop, or for a source with no cuts, it's unchanged.
 pub(super) fn for_this_device(source: &str) -> Cow<'_, str> {
     if PHONE_SHADERS && source.contains(PHONE_INSTEAD) {

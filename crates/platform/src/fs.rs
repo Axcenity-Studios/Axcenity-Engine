@@ -1,4 +1,4 @@
-//! Files, on every platform the engine runs on (web player proof).
+//! Files, on every platform the engine runs on.
 //!
 //! On desktop and phones this is `std::fs` itself (re-exported), plus
 //! [`PathExt`], whose `fs_exists`, `fs_is_file` and `fs_is_dir` are
@@ -38,8 +38,9 @@ impl<P: AsRef<std::path::Path> + ?Sized> PathExt for P {
 #[cfg(target_arch = "wasm32")]
 pub use memory::*;
 
-#[cfg(target_arch = "wasm32")]
-mod memory {
+/// The in-memory file system a web page uses. It builds everywhere so its
+/// tests run on desktop; only `wasm32` builds re-export it as this module.
+pub mod memory {
     use std::collections::BTreeMap;
     use std::ffi::OsString;
     use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -166,18 +167,36 @@ mod memory {
 
     pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
         let path = key(path.as_ref());
-        match nodes().remove(&path) {
-            Some(Node::File(_)) => Ok(()),
-            Some(dir) => {
-                nodes().insert(path, dir);
-                Err(io::Error::new(io::ErrorKind::IsADirectory, "is a folder"))
+        let mut nodes = nodes();
+        match nodes.get(&path) {
+            Some(Node::File(_)) => {
+                nodes.remove(&path);
+                Ok(())
             }
+            Some(Node::Dir) => Err(io::Error::new(io::ErrorKind::IsADirectory, "is a folder")),
             None => Err(not_found(&path)),
         }
     }
 
+    /// Removes an empty folder, as `std::fs::remove_dir` does.
     pub fn remove_dir(path: impl AsRef<Path>) -> io::Result<()> {
-        remove_dir_all(path)
+        let path = key(path.as_ref());
+        let mut nodes = nodes();
+        match nodes.get(&path) {
+            Some(Node::Dir) => {}
+            Some(Node::File(_)) => {
+                return Err(io::Error::new(io::ErrorKind::NotADirectory, "not a folder"));
+            }
+            None => return Err(not_found(&path)),
+        }
+        if nodes.keys().any(|at| at != &path && at.starts_with(&path)) {
+            return Err(io::Error::new(
+                io::ErrorKind::DirectoryNotEmpty,
+                "the folder isn't empty",
+            ));
+        }
+        nodes.remove(&path);
+        Ok(())
     }
 
     pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
@@ -259,6 +278,8 @@ mod memory {
         dir: bool,
     }
 
+    // Like std's, which has no `is_empty` either.
+    #[allow(clippy::len_without_is_empty)]
     impl Metadata {
         pub fn len(&self) -> u64 {
             self.len
@@ -569,5 +590,110 @@ mod memory {
                 append: self.append,
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::memory as fs;
+    use std::io::{Read, Seek, SeekFrom, Write};
+    use std::path::Path;
+
+    // The in-memory files are one global set: each test keeps to its own
+    // folder.
+
+    #[test]
+    fn files_written_read_back_and_listed() {
+        fs::create_dir_all("/listed/a/b").unwrap();
+        fs::write("/listed/a/one.txt", "one").unwrap();
+        fs::write("/listed/a/b/two.bin", [2u8, 2]).unwrap();
+        assert_eq!(fs::read_to_string("/listed/a/one.txt").unwrap(), "one");
+        assert_eq!(fs::read("/listed/a/./b/../b/two.bin").unwrap(), vec![2, 2]);
+        let mut names: Vec<_> = fs::read_dir("/listed/a")
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["b", "one.txt"]);
+        let entry = fs::read_dir("listed/a/b").unwrap().next().unwrap().unwrap();
+        assert_eq!(entry.path(), Path::new("listed/a/b/two.bin"));
+        assert_eq!(entry.metadata().unwrap().len(), 2);
+        assert!(fs::metadata("/listed/a/b").unwrap().is_dir());
+    }
+
+    #[test]
+    fn a_file_needs_its_folder() {
+        let err = fs::write("/missing-folder/file.txt", "x").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+        fs::create_dir("/needs").unwrap();
+        assert!(fs::create_dir("/needs").is_err());
+        fs::write("/needs/file.txt", "x").unwrap();
+        assert!(fs::create_dir_all("/needs/file.txt/inside").is_err());
+    }
+
+    #[test]
+    fn removing_files_and_folders() {
+        fs::create_dir_all("/removed/full").unwrap();
+        fs::write("/removed/full/file", "x").unwrap();
+        assert!(fs::remove_file("/removed/full").is_err());
+        assert!(fs::remove_dir("/removed/full").is_err());
+        fs::remove_file("/removed/full/file").unwrap();
+        assert!(fs::metadata("/removed/full/file").is_err());
+        fs::remove_dir("/removed/full").unwrap();
+        fs::write("/removed/again", "x").unwrap();
+        fs::remove_dir_all("/removed").unwrap();
+        assert!(fs::metadata("/removed/again").is_err());
+        assert!(fs::exists("/removed").is_ok_and(|there| !there));
+    }
+
+    #[test]
+    fn renaming_a_folder_moves_what_is_in_it() {
+        fs::create_dir_all("/renamed/from/inner").unwrap();
+        fs::write("/renamed/from/inner/file", "moved").unwrap();
+        fs::rename("/renamed/from", "/renamed/to").unwrap();
+        assert_eq!(
+            fs::read_to_string("/renamed/to/inner/file").unwrap(),
+            "moved"
+        );
+        assert!(fs::metadata("/renamed/from").is_err());
+        assert_eq!(
+            fs::copy("/renamed/to/inner/file", "/renamed/copy").unwrap(),
+            5
+        );
+        assert_eq!(fs::read("/renamed/copy").unwrap(), b"moved");
+    }
+
+    #[test]
+    fn open_files_read_write_seek_and_save() {
+        fs::create_dir("/opened").unwrap();
+        {
+            let mut file = fs::File::create("/opened/log").unwrap();
+            file.write_all(b"hello").unwrap();
+        }
+        assert_eq!(fs::read("/opened/log").unwrap(), b"hello");
+        {
+            let mut file = fs::OpenOptions::new()
+                .append(true)
+                .open("/opened/log")
+                .unwrap();
+            file.write_all(b" world").unwrap();
+            file.flush().unwrap();
+        }
+        let mut file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/opened/log")
+            .unwrap();
+        let mut text = String::new();
+        file.read_to_string(&mut text).unwrap();
+        assert_eq!(text, "hello world");
+        file.seek(SeekFrom::Start(0)).unwrap();
+        file.write_all(b"J").unwrap();
+        drop(file);
+        assert_eq!(fs::read_to_string("/opened/log").unwrap(), "Jello world");
+        assert!(fs::File::create_new("/opened/log").is_err());
+        assert!(fs::File::open("/opened/none").is_err());
+        let mut read_only = fs::File::open("/opened/log").unwrap();
+        assert!(read_only.write(b"x").is_err());
     }
 }

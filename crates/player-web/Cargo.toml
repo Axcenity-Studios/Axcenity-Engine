@@ -1,6 +1,6 @@
 [package]
 name = "axcenity-player-web"
-description = "The Axcenity player in a web page: WebGPU through wgpu, the game fetched as bytes (proof of concept)."
+description = "The Axcenity player in a web page: WebGPU through wgpu, the game fetched as bytes."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -24,16 +24,16 @@ js-sys.workspace = true
 web-sys = { workspace = true, features = ["console"] }
 # Randomness from the browser's `crypto.getRandomValues` for the three
 # `getrandom` releases in the tree.
-getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
-getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
-getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+getrandom02 = { workspace = true, features = ["js"] }
+getrandom03 = { workspace = true, features = ["wasm_js"] }
+getrandom04 = { workspace = true, features = ["wasm_js"] }
 # Only so the TLS and UUID crates the workspace hack turns on build for a
 # browser; the web player makes no TLS connections of its own.
-ring = { version = "0.17", features = ["wasm32_unknown_unknown_js"] }
-rustls-pki-types = { version = "1", features = ["web"] }
-uuid = { version = "1", features = ["js"] }
+ring = { workspace = true, features = ["wasm32_unknown_unknown_js"] }
+rustls-pki-types = { workspace = true, features = ["web"] }
+uuid = { workspace = true, features = ["js"] }
 # SQLite (script DataStores) asks the page for time, sleep and randomness.
-sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
+sqlite-wasm-rs = { workspace = true, features = ["wasm-bindgen"] }
 # The browser's WebGPU. `fragile-send-sync-non-atomic-wasm`: the page has
 # one thread, so wgpu's objects may be Send and Sync there as on desktop;
 # `naga-ir`: the renderer reads shaders' resources with naga.

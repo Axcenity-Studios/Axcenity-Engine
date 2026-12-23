@@ -23,9 +23,10 @@
 
 use std::sync::Arc;
 
-use axcenity_render_types::clusters::{
-    Cluster, ClusterGroup, ClusterMesh, ClusterNode, ErrorSphere, MAX_CLUSTER_TRIANGLES, ORIGINAL,
-};
+use axcenity_render_types::clusters::{ClusterMesh, MAX_CLUSTER_TRIANGLES};
+// Only the builder, which a web page doesn't have, makes these.
+#[cfg(not(target_arch = "wasm32"))]
+use axcenity_render_types::clusters::{Cluster, ClusterGroup, ClusterNode, ErrorSphere, ORIGINAL};
 
 use super::{AlphaMode, InProject, Primitive, cluster_cache};
 use crate::cooked::ContentHasher;

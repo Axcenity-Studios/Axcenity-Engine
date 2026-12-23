@@ -1,3 +1,7 @@
+// AXCENITY PATCH: heap dumps are off in a web page (see heap_dump.rs), which
+// leaves this file's imports and its JSON reader unused there.
+#![cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), allow(unused_imports, dead_code))]
+
 use std::array;
 use std::collections::HashMap;
 use std::iter::Peekable;

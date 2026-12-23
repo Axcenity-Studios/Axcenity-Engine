@@ -1,4 +1,4 @@
-//! The Axcenity player in a web page (proof of concept).
+//! The Axcenity player in a web page.
 //!
 //! The page (`web/index.html`) fetches a packed game (`game.axgame`, as
 //! Build Game makes) and calls [`start`] with its bytes. The player unpacks

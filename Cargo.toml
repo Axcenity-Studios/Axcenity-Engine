@@ -213,6 +213,17 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = "0.3"
 js-sys = "0.3"
+# Web features of crates already in the tree, which the web player turns on
+# so they build for a page: randomness from `crypto.getRandomValues` for the
+# three getrandom releases, ring's and rustls-pki-types' browser builds,
+# uuid's, and SQLite asking the page for time and randomness. getrandom,
+# rustls-pki-types, uuid: MIT OR Apache-2.0. sqlite-wasm-rs: MIT.
+getrandom02 = { package = "getrandom", version = "0.2" }
+getrandom03 = { package = "getrandom", version = "0.3" }
+getrandom04 = { package = "getrandom", version = "0.4" }
+rustls-pki-types = "1"
+uuid = "1"
+sqlite-wasm-rs = "0.6"
 # Profiler spans (roadmap I1): `profiling::scope!` and `finish_frame!` cost
 # nothing unless a host's `profile-tracy` feature picks a backend
 # (MIT OR Apache-2.0; already in the tree through wgpu, egui and rapier).
@@ -365,6 +376,9 @@ unsafe_code = "deny"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+# clippy.toml lists std calls a web page can't make; only the web check
+# (`scripts/check-targets.sh`) can tell them from the platform ones.
+disallowed_methods = "allow"
 
 # Debug builds (`cargo run`) still optimize the libraries the engine uses,
 # such as image decoding, physics and wgpu: unoptimized, one 4K JPEG takes

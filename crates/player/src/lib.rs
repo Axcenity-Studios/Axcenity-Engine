@@ -41,7 +41,7 @@ use std::fmt::Write as _;
 use std::ops;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 use web_time::Instant;
 
 use anyhow::{Context, Result, bail};
@@ -748,7 +748,7 @@ impl PackedProjectFolder {
         #[cfg(not(target_arch = "wasm32"))]
         let unique = {
             let timestamp = axcenity_platform::system_now()
-                .duration_since(UNIX_EPOCH)
+                .duration_since(std::time::UNIX_EPOCH)
                 .context("system clock is before the Unix epoch")?
                 .as_nanos();
             format!(
@@ -2457,7 +2457,7 @@ impl App {
             .finish(real_seconds, &watch, render_stats.as_ref());
         if let Some(line) = self
             .perf_log
-            .frame(std::time::Instant::now(), || self.network.stats())
+            .frame(web_time::Instant::now(), || self.network.stats())
         {
             logs::line(LogLevel::Info, None, &line);
         }

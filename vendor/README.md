@@ -109,7 +109,7 @@ and time two starts of a project on Windows: the second's `graphics
 pipelines ready` should be well under the first's. Drop the copy once
 wgpu keeps DirectX 12 shaders between launches itself.
 
-## mlua 0.12.2 (web player proof)
+## mlua 0.12.2 (web player)
 
 The release as published on crates.io (`.cargo_vcs_info.json` names its
 upstream commit; MIT, `LICENSE`, https://github.com/mlua-rs/mlua), without
@@ -119,3 +119,5 @@ its benches, examples, tests and docs, with one change:
   `crates/player-web`) a heap dump returns `None`. It writes the dump to a C
   `tmpfile()`, and the `libc` crate describes no C library for that target
   (the web player links wasi-libc's), so the release doesn't build there.
+  `heap_dump.rs` and `src/luau/json.rs`, which only heap dumps use, allow
+  their unused imports and code on that target.

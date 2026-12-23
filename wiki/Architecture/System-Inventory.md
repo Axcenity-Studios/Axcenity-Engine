@@ -54,6 +54,7 @@ Four programs run the same frame schedule (`crates/sim`, roadmap M1). See [Execu
 | `axcenity-server` | `server` | Headless dedicated server; links no window, GPU or audio | no | no | host |
 | Android app (`libaxcenity_player_mobile.so`) | `player-mobile` | The player library hosted by NativeActivity, the game read from the APK (AXP2) | yes | yes | host or join |
 | iOS app (`axcenity-ios`) | `player-mobile` | The player library run from the app's program, the game read from the bundle (AXP6) | yes | yes | host or join |
+| Web player (`axcenity_player_web.wasm`) | `player-web` | The player library in a web page on WebGPU, the game fetched beside the page ([ADR-0068](Architecture-Decisions/ADR-0068-Web-Player-On-WebGPU-With-A-Platform-File-Layer.md)) | yes | untested | no |
 | `axcenity-test` | `testing` | Game test runner (`tests/*.spec.lua`) and `--bench` host | no | no | no |
 | `axcenity-bench-check` | `testing` | Regression check against `benchmarks/baselines.json` | | | |
 

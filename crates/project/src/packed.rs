@@ -323,10 +323,9 @@ pub fn unpack_game(bytes: &[u8], folder: &Path) -> Result<(), PackError> {
     // A web page has no threads to share the work with.
     #[cfg(target_arch = "wasm32")]
     {
-        for entry in &entries {
-            write_entry(entry, folder)?;
-        }
-        return Ok(());
+        entries
+            .iter()
+            .try_for_each(|entry| write_entry(entry, folder))
     }
     #[cfg(not(target_arch = "wasm32"))]
     unpack_on_threads(&entries, folder)
