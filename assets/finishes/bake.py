@@ -13,6 +13,12 @@ For each finish it writes three 1024 x 1024 JPEGs:
   <name>_rough_ao.jpg  roughness in red, ambient occlusion in green, and
                        metalness in blue (linear)
 
+Each map is stored upside down (its top row is the picture's bottom): a
+part's sides read their texture with V running up from the bottom edge,
+so row 0 lands at the bottom of the wall and the picture stands upright.
+Normal maps flip with their picture and keep OpenGL's green, which a side
+reads as up the wall. `load` turns a written map back.
+
 One copy of a map covers a part's TileSize: 8 units, 2.8 m. Each set is
 repeated inside it a whole number of times (COPIES) so bricks, boards and
 tiles come out about their real size, and the map still repeats seamlessly.
@@ -143,8 +149,15 @@ def turned_normals(normal: np.ndarray) -> np.ndarray:
 
 
 def save(values: np.ndarray, path: Path, mode: str = "RGB") -> None:
+    """Writes `values` (drawn upright, row 0 the top) upside down, as the
+    module's note says."""
     pixels = np.clip(values * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    Image.fromarray(pixels, mode).save(path, quality=92)
+    Image.fromarray(np.ascontiguousarray(pixels[::-1]), mode).save(path, quality=92)
+
+
+def load(path: Path) -> np.ndarray:
+    """A map `save` wrote, upright again, from 0 to 1."""
+    return np.asarray(Image.open(path), np.float32)[::-1] / 255.0
 
 
 def packed(rough: np.ndarray, mean: float, ao: np.ndarray, metal: float) -> np.ndarray:
@@ -418,8 +431,8 @@ def wainscoting(out: Path) -> None:
 def concrete_marks(out: Path) -> None:
     """Board-formed concrete's form joints (panels 1.4 m square) and tie
     holes, pressed into the baked photo."""
-    color = to_linear(np.asarray(Image.open(out / "concrete_color.jpg"), np.float32) / 255.0)
-    normal = np.asarray(Image.open(out / "concrete_normal.jpg"), np.float32) / 255.0
+    color = to_linear(load(out / "concrete_color.jpg"))
+    normal = load(out / "concrete_normal.jpg")
     yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
     panel = SIZE / 2
     u, v = np.mod(xx, panel), np.mod(yy, panel)
@@ -441,7 +454,7 @@ def concrete_marks(out: Path) -> None:
     combined /= np.linalg.norm(combined, axis=-1, keepdims=True)
     save(to_srgb(color), out / "concrete_color.jpg")
     save((combined + 1) / 2, out / "concrete_normal.jpg")
-    rough_ao = np.asarray(Image.open(out / "concrete_rough_ao.jpg"), np.float32) / 255.0
+    rough_ao = load(out / "concrete_rough_ao.jpg")
     rough_ao = rough_ao.copy()
     rough_ao[..., 1] *= 0.5 + 0.5 * height
     save(rough_ao, out / "concrete_rough_ao.jpg")
