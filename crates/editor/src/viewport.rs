@@ -62,6 +62,7 @@ use crate::snapping;
 use crate::theme::{self, icons};
 use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
+mod acoustics_view;
 mod box_select;
 pub mod floor_plan;
 mod game_input;
@@ -881,6 +882,8 @@ pub struct Viewport {
     frozen_culling: Option<axcenity_render::Camera>,
     /// The Streaming overlay's split of the world (roadmap R16).
     streaming_overlay: streaming_overlay::StreamingOverlay,
+    /// The Acoustics view's rooms and loudness map.
+    acoustics_view: acoustics_view::AcousticsView,
     /// What a click goes through for the data layers: hidden or locked
     /// ones (R16.2; hidden ones aren't drawn either, through
     /// `Streaming::set_also_hidden`).
@@ -1090,6 +1093,7 @@ impl Viewport {
             last_pixels: (0, 0),
             frozen_culling: None,
             streaming_overlay: Default::default(),
+            acoustics_view: Default::default(),
             layer_unpickable: Default::default(),
             overdraw: None,
             measure_overdraw: false,
@@ -2109,6 +2113,12 @@ impl Viewport {
             probe_overlay::paint(ui, rect, &screen, world, assets, stale_light_probes, eye);
         }
         let below_bar = egui::Rect::from_min_max(rect.min + egui::vec2(0.0, top_inset), rect.max);
+        if view_mode == ViewMode::Acoustics {
+            self.acoustics_view
+                .paint(ui, rect, below_bar, &screen, world, assets, selection, eye);
+        } else {
+            self.acoustics_view.clear();
+        }
         if legend::paint(
             ui,
             below_bar,

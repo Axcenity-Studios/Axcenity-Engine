@@ -26,7 +26,7 @@ pub mod video_memory;
 mod water;
 
 pub use atmosphere::Atmosphere;
-pub use axcenity_render_types::{Camera, Projection, View, clusters};
+pub use axcenity_render_types::{Camera, Projection, View, clusters, heat_ramp};
 pub use decal::{Decal, DecalRole, decal_quad};
 pub use draw_list::{
     AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
