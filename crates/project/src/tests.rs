@@ -1425,3 +1425,34 @@ fn every_template_has_a_command_line_name_that_finds_it() {
     assert_eq!(Template::from_command_name("arena"), Some(Template::Arena));
     assert_eq!(Template::from_command_name("Multiplayer Arena"), None);
 }
+
+#[test]
+fn a_floor_plan_walls_paint_is_saved_and_what_it_made_isnt() {
+    let mut world = World::new();
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let wall = world.create(ClassName::PlanWall).unwrap();
+    world.set_parent(wall, Some(plan)).unwrap();
+    // A piece it made, and paint brushed on it with one layer.
+    let piece = world.create(ClassName::Part).unwrap();
+    world.set_parent(piece, Some(wall)).unwrap();
+    let paint = world.create(ClassName::SurfacePaint).unwrap();
+    world
+        .set_property(paint, "Data", Value::String("SP1:painted".into()))
+        .unwrap();
+    world.set_parent(paint, Some(wall)).unwrap();
+    let layer = world.create(ClassName::PaintLayer).unwrap();
+    world.set_parent(layer, Some(paint)).unwrap();
+    let again = parse_world(&write_world(&world)).unwrap();
+    let plan = again.get(again.workspace()).unwrap().children()[0];
+    let wall = again.get(plan).unwrap().children()[0];
+    let kept = again.get(wall).unwrap().children().to_vec();
+    assert_eq!(kept.len(), 1, "only the paint");
+    let paint = again.get(kept[0]).unwrap();
+    assert_eq!(paint.class(), ClassName::SurfacePaint);
+    assert_eq!(
+        paint.property("Data").and_then(Value::as_str),
+        Some("SP1:painted")
+    );
+    assert_eq!(paint.children().len(), 1, "with its layer");
+}
