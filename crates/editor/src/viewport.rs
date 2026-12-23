@@ -64,6 +64,7 @@ use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
 mod acoustics_view;
 mod box_select;
+pub mod clearance;
 pub mod floor_plan;
 mod game_input;
 mod grid;
@@ -77,9 +78,11 @@ mod plugin_drawings;
 mod plugin_handles;
 mod probe_overlay;
 pub(crate) mod ray_badge;
+pub mod section;
 mod skeleton_overlay;
 pub mod sketch;
 mod streaming_overlay;
+pub mod sun_path;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
@@ -400,6 +403,10 @@ pub struct ViewportScene<'a> {
     pub console: Vec<axcenity_render::UiDrawItem>,
     /// Show every light's reach, not just the selected ones' (View > Light Cones).
     pub light_cones: bool,
+    /// Whether the game's Screens (its HUD and menus) are drawn and take
+    /// clicks: always in Play; while editing, with Viewport > Game UI on or
+    /// an element of a Screen selected (`EditorApp::game_ui_shown`).
+    pub game_ui: bool,
     /// Whether the view cube is drawn in the corner while editing.
     pub view_cube: bool,
     /// Whether the wind dial (the Workspace's `GlobalWind`, to see and
@@ -455,6 +462,11 @@ pub struct ViewportScene<'a> {
     /// The Measure tool, when it's on: like the Constraint tool, the left
     /// button puts points instead of selecting or dragging.
     pub measure: Option<measure::MeasureView<'a>>,
+    /// What the Clearances overlay draws, while it's on.
+    pub clearances: Option<&'a clearance::Clearances>,
+    /// How the view is cut open (Model > Measure > Section), if it is:
+    /// only while editing, as a game is never cut.
+    pub section: Option<section::SectionCut>,
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
@@ -528,6 +540,9 @@ pub struct OverlayToggles {
     /// Rigged MeshParts' bones: posed during Play and in the Sequencer's
     /// preview, at rest while editing (AP6).
     pub skeletons: bool,
+    /// Floor plans' door swings and widths, and their stairs' risers,
+    /// treads and headroom against building limits (`clearance.rs`).
+    pub clearances: bool,
 }
 
 impl OverlayToggles {
@@ -546,6 +561,7 @@ impl OverlayToggles {
             || self.light_probes
             || self.culling
             || self.skeletons
+            || self.clearances
     }
 }
 
@@ -895,6 +911,11 @@ pub struct Viewport {
     /// ones (R16.2; hidden ones aren't drawn either, through
     /// `Streaming::set_also_hidden`).
     layer_unpickable: std::collections::HashSet<InstanceId>,
+    /// How the view is cut open, as the app last gave it
+    /// ([`ViewportScene::section`]): clicks pick only what's kept.
+    section: Option<section::SectionCut>,
+    /// Each model's own box, for leaving out what a section cuts away.
+    section_boxes: section::MeshBoxes,
     /// The Overdraw view's numbers, once its legend's Measure was clicked;
     /// cleared when the view changes.
     overdraw: Option<axcenity_render::OverdrawStats>,
@@ -1102,6 +1123,8 @@ impl Viewport {
             streaming_overlay: Default::default(),
             acoustics_view: Default::default(),
             layer_unpickable: Default::default(),
+            section: None,
+            section_boxes: Default::default(),
             overdraw: None,
             measure_overdraw: false,
             restart_requested: false,
@@ -1399,6 +1422,7 @@ impl Viewport {
             click_cursor,
             console,
             light_cones,
+            game_ui,
             view_cube: show_cube,
             wind_dial: show_wind_dial,
             ray_badge: show_ray_badge,
@@ -1419,6 +1443,8 @@ impl Viewport {
             terrain_brush,
             constraint_pick,
             measure: measuring,
+            clearances,
+            section: section_cut,
             spline_editing,
             floor_plan,
             sketch: sketch_editing,
@@ -1429,6 +1455,9 @@ impl Viewport {
             graphics,
             others,
         } = scene;
+        // A game is never cut open, and clicks in it go where they would.
+        let section_cut = section_cut.filter(|_| !game_playing);
+        self.section = section_cut;
         // A brush takes the left button: no handles, dragging or picking.
         let brush = terrain_brush.filter(|_| tool.is_some());
         // So does the Constraint tool, which picks surfaces.
@@ -1456,7 +1485,7 @@ impl Viewport {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 tr("Setting up the Scene View's shaders…"),
-                egui::FontId::proportional(14.0),
+                egui::FontId::proportional(theme::type_scale::BODY),
                 palette.text_secondary,
             );
             ui.ctx()
@@ -1534,6 +1563,7 @@ impl Viewport {
             )
         });
         if tool.is_none()
+            && game_ui
             && let Some(at) = pointer_pixels
         {
             let scroll = if primary_pressed {
@@ -1573,15 +1603,16 @@ impl Viewport {
             area.input(
                 &events,
                 |[x, y]| {
-                    took || base_layout.hit_button(x, y).is_some()
-                        || base_layout.hit_text_box(x, y).is_some()
+                    took || (game_ui
+                        && (base_layout.hit_button(x, y).is_some()
+                            || base_layout.hit_text_box(x, y).is_some()))
                 },
                 &mut self.ui_mouse_taken,
             )
         } else {
             Vec::new()
         };
-        let held_button = (primary_down && !scrolling)
+        let held_button = (primary_down && !scrolling && game_ui)
             .then(|| pointer_pixels.and_then(|[x, y]| base_layout.hit_button(x, y)))
             .flatten();
         let seconds = ui.input(|input| input.unstable_dt).min(MAX_FRAME_SECONDS);
@@ -1780,7 +1811,7 @@ impl Viewport {
         let playing = tool.is_none() && response.clicked_by(egui::PointerButton::Primary);
         let took_press = self.ui_took_press;
         let clicked_ui = |hit: fn(&axcenity_ui::UiLayout, f32, f32) -> Option<InstanceId>| {
-            (playing && !took_press).then(|| {
+            (playing && game_ui && !took_press).then(|| {
                 response.interact_pointer_pos().and_then(|pointer| {
                     let position = (pointer - rect.min) * pixels_per_point;
                     hit(&ui_layout, position.x, position.y)
@@ -1899,6 +1930,9 @@ impl Viewport {
         draw_list.view.up = play_camera.and_then(|play| play.shown.up());
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);
+        if !game_playing && let Some(cut) = self.section {
+            section::cut_open(&mut draw_list, cut, &mut self.section_boxes);
+        }
         let grid_spec = (show_grid && !game_playing).then(|| grid::spec(world, snap.grid_step()));
         draw_list.grid = grid_spec.as_ref().map(|spec| {
             let now = ui.input(|input| input.time);
@@ -1907,7 +1941,11 @@ impl Viewport {
             grid::plane(spec, camera.position, grid_strength, tint)
         });
         move_overlay::ghost_moving(&mut draw_list, &moving_parts(self.drag.as_ref(), world));
-        draw_list.ui = ui_layout.draw_items.clone();
+        // The game's Screens: hidden while editing unless asked for, so
+        // its HUD isn't over the scene being built (P3.2).
+        if game_ui {
+            draw_list.ui = ui_layout.draw_items.clone();
+        }
         // ProximityPrompts beneath the game's Screens, then the hotbar, the
         // ability bar, the quest tracker and dialogue box, the leaderboard
         // and the chat window over them, drawn as the player draws them.
@@ -2092,6 +2130,21 @@ impl Viewport {
         }
         if overlays.agent_paths {
             paint_agent_paths(&ui.painter_at(rect), &screen, agent_paths);
+        }
+        if overlays.clearances
+            && let Some(clearances) = clearances
+        {
+            clearance::paint(&ui.painter_at(rect), &screen, rect, clearances);
+        }
+        if !game_playing && let Some(cut) = section_cut {
+            section::paint(&ui.painter_at(rect), &screen, cut);
+        }
+        // The sun's day, while Lighting is selected (its Time of Day rows).
+        if !game_playing
+            && selected == Some(world.lighting())
+            && let Some(lighting) = world.get(world.lighting())
+        {
+            sun_path::paint(&ui.painter_at(rect), &screen, lighting, self.camera.focus());
         }
         if overlays.skeletons {
             let drawn = skeleton_overlay::skeletons(world, assets, poses, eye);

@@ -87,22 +87,28 @@ impl MeshData {
     }
 }
 
+/// How the built-in block lays its texture on each face: the outward
+/// normal, and the directions `u` and `v` its U and V run, with
+/// u × v = normal. On the four sides U runs to the right as seen from
+/// outside and V runs up, so a texture stands the same way all round (wood
+/// grain and planks along the part, bricks level). On the top U runs
+/// along +X and V towards -Z; the bottom has the same U, so grain runs the
+/// same way through a slab. Copies: `mesh_edit`'s `BLOCK_FACES` (grouped
+/// parts), and `procedural`'s `lined_up` reads that one.
+pub const BLOCK_FACES: [(Vec3, Vec3, Vec3); 6] = [
+    (Vec3::X, Vec3::NEG_Z, Vec3::Y),
+    (Vec3::NEG_X, Vec3::Z, Vec3::Y),
+    (Vec3::Y, Vec3::X, Vec3::NEG_Z),
+    (Vec3::NEG_Y, Vec3::X, Vec3::Z),
+    (Vec3::Z, Vec3::X, Vec3::Y),
+    (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y),
+];
+
 /// A cube. Each face has its own four corners so the edges stay sharp
 /// instead of being smoothed.
 pub fn block() -> MeshData {
-    // For each face: its outward normal, and two edge directions `u` and `v`
-    // with u × v = normal.
-    let faces = [
-        (Vec3::X, Vec3::Y, Vec3::Z),
-        (Vec3::NEG_X, Vec3::Z, Vec3::Y),
-        (Vec3::Y, Vec3::Z, Vec3::X),
-        (Vec3::NEG_Y, Vec3::X, Vec3::Z),
-        (Vec3::Z, Vec3::X, Vec3::Y),
-        (Vec3::NEG_Z, Vec3::Y, Vec3::X),
-    ];
-
     let mut mesh = MeshData::default();
-    for (normal, u, v) in faces {
+    for (normal, u, v) in BLOCK_FACES {
         mesh.push_quad(normal, normal * 0.5, u * 0.5, v * 0.5);
     }
     mesh
@@ -317,6 +323,24 @@ mod tests {
         let mesh = block();
         assert_eq!(mesh.vertices.len(), 24);
         assert_eq!(mesh.indices.len(), 36);
+    }
+
+    #[test]
+    fn a_block_stands_its_texture_the_same_way_on_every_side() {
+        for (normal, u, v) in BLOCK_FACES {
+            assert!(
+                u.cross(v).abs_diff_eq(normal, 1e-6),
+                "{normal}: not mirrored"
+            );
+            if normal.y == 0.0 {
+                // U level and to the right seen from outside, V up.
+                assert_eq!(v, Vec3::Y, "{normal}");
+                assert_eq!(u, Vec3::Y.cross(normal), "{normal}");
+            } else {
+                // Top and bottom: U along X, so grain runs one way.
+                assert_eq!(u, Vec3::X, "{normal}");
+            }
+        }
     }
 
     #[test]

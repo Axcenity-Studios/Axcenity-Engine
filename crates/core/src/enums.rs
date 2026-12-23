@@ -235,6 +235,75 @@ impl Material {
             Material::Rubber => PhysicalProperties::new(1.3, 0.9, 0.85, 2.0, 3.0),
         }
     }
+
+    /// How bright this material's pattern is on average, in linear light
+    /// (scene's `surfaces.rs`): a part of it shows about this much of its
+    /// `Color`. The pattern is grey, so the material never changes the
+    /// part's colour. `None` for a material drawn flat (Plastic,
+    /// SmoothPlastic, Glass, Neon).
+    pub fn pattern_average(self) -> Option<f32> {
+        match self {
+            Material::Plastic | Material::SmoothPlastic | Material::Glass | Material::Neon => None,
+            // Already nearly white before format 7, and kept light.
+            Material::Metal => Some(0.62 * 1.45),
+            Material::Ice | Material::Rubber => Some(0.62 * 1.35),
+            _ => Some(0.62),
+        }
+    }
+
+    /// The average colour of this material's pattern before project format
+    /// 7, in linear light: it was coloured then, and multiplied the part's
+    /// `Color` (Wood's brown, Brick's red). A project upgraded from then
+    /// gives each such part the colour it showed (`axcenity_project`'s
+    /// `migrate_colors.rs`). `None` for a flat material.
+    pub fn pattern_before_format_7(self) -> Option<[f32; 3]> {
+        Some(match self {
+            Material::Plastic | Material::SmoothPlastic | Material::Glass | Material::Neon => {
+                return None;
+            }
+            Material::Wood => [0.3824, 0.1865, 0.0728],
+            Material::WoodPlanks => [0.2856, 0.1375, 0.0528],
+            Material::Marble => [0.7970, 0.7830, 0.7525],
+            Material::Granite => [0.3593, 0.3467, 0.3324],
+            Material::Concrete => [0.3687, 0.3656, 0.3411],
+            Material::Slate => [0.0911, 0.1104, 0.1389],
+            Material::Brick => [0.3345, 0.1153, 0.0786],
+            Material::Fabric => [0.5042, 0.5042, 0.5037],
+            Material::Sand => [0.6610, 0.4994, 0.2649],
+            Material::Metal => [0.9221, 0.9221, 0.9352],
+            Material::Ice => [0.7595, 0.8990, 0.9855],
+            Material::Rubber => [0.8513, 0.8513, 0.8513],
+        })
+    }
+
+    /// The colour (sRGB) a part of this material needs today to look as
+    /// one of `color` did before project format 7, on average: `color`
+    /// times the old pattern's colour over today's grey, in linear light,
+    /// each channel at most 1. `color` itself for a flat material.
+    pub fn colour_kept_from_format_6(self, color: [f32; 3]) -> [f32; 3] {
+        let (Some(old), Some(now)) = (self.pattern_before_format_7(), self.pattern_average())
+        else {
+            return color;
+        };
+        std::array::from_fn(|i| linear_to_srgb((srgb_to_linear(color[i]) * old[i] / now).min(1.0)))
+    }
+}
+
+fn srgb_to_linear(value: f32) -> f32 {
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(value: f32) -> f32 {
+    let value = value.clamp(0.0, 1.0);
+    if value <= 0.003_130_8 {
+        value * 12.92
+    } else {
+        1.055 * value.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 /// Which channel of a texture holds a grey map, such as a

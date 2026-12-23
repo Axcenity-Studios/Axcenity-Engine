@@ -19,6 +19,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 # Our name -> Poly Haven set.
@@ -35,6 +36,11 @@ SETS = {
 KINDS = {"Diffuse": "diff", "nor_gl": "nor_gl", "Rough": "rough", "AO": "ao", "Displacement": "disp"}
 SIZE = 1024
 AGENT = {"User-Agent": "axcenity-terrain-bake/1.0"}
+# How much of a colour map's broad light and dark patches (wider than about
+# a sixteenth of the map) is taken out, 0 to 1: left in, they line up as a grid
+# of stripes where the map repeats across a field. The engine's own
+# variation (MacroVariation, AntiTiling) puts patches back that don't repeat.
+FLATTEN = 0.9
 
 
 def fetch(folder: Path) -> None:
@@ -54,9 +60,28 @@ def load(folder: Path, set_id: str, suffix: str, mode: str) -> Image.Image:
     return image.resize((SIZE, SIZE), Image.LANCZOS) if image.size != (SIZE, SIZE) else image
 
 
+def flattened(image: Image.Image) -> Image.Image:
+    """`image` with its broad patches taken out (FLATTEN), each channel in
+    linear light, its average kept. The blur wraps round, as the map does."""
+    srgb = np.asarray(image, dtype=np.float32) / 255.0
+    linear = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    f = np.fft.fftfreq(SIZE)
+    sigma = SIZE / 16.0
+    kernel = np.exp(-2.0 * (np.pi * sigma) ** 2 * (f[:, None] ** 2 + f[None, :] ** 2))
+    blur = lambda values: np.real(np.fft.ifft2(np.fft.fft2(values) * kernel))
+    flat = np.empty_like(linear)
+    for channel in range(3):
+        values = linear[..., channel]
+        patches = np.maximum(blur(values), 1e-4)
+        flat[..., channel] = values * (values.mean() / patches) ** FLATTEN
+    flat = np.clip(flat, 0.0, 1.0)
+    out = np.where(flat <= 0.0031308, flat * 12.92, 1.055 * flat ** (1 / 2.4) - 0.055)
+    return Image.fromarray(np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGB")
+
+
 def bake(folder: Path, out: Path) -> None:
     for name, set_id in SETS.items():
-        load(folder, set_id, "diff", "RGB").save(out / f"{name}_color.jpg", quality=90)
+        flattened(load(folder, set_id, "diff", "RGB")).save(out / f"{name}_color.jpg", quality=90)
         load(folder, set_id, "nor_gl", "RGB").save(out / f"{name}_normal.jpg", quality=92)
         packed = Image.merge(
             "RGB",

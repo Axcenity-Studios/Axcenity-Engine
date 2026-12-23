@@ -1,8 +1,8 @@
 //! Undo and redo for block scripts, in both the Blocks and the Graph view.
 //!
 //! Each block script keeps its own steps, as the Behavior Tree and Dialogue
-//! tabs do: while the mouse is over a block script's tab, Ctrl+Z and Ctrl+Y
-//! are its, not the world's (`EditorApp::undo`).
+//! tabs do: while a block script's tab is the one in use, Ctrl+Z and Ctrl+Y
+//! are its, not the world's (`undo_target.rs`).
 //!
 //! A step is the whole script before an edit. An edit that takes several
 //! frames (dragging a stack, typing a number into a slot) is one step: it
@@ -11,7 +11,7 @@
 
 use axcenity_blocks::BlockScript;
 
-use super::{BlockDocument, EditorApp};
+use super::EditorApp;
 
 /// How many steps each block script keeps.
 const STEPS: usize = 100;
@@ -53,6 +53,15 @@ impl BlockUndo {
         self.redo.clear();
     }
 
+    /// How many steps Undo and Redo have, an edit still going on counted
+    /// as one (EA03-1).
+    pub(super) fn steps(&self) -> (usize, usize) {
+        (
+            self.undo.len() + usize::from(self.pending.is_some()),
+            self.redo.len(),
+        )
+    }
+
     /// Steps `script` back (or forward, for redo). Returns false when
     /// there's nothing to undo (or redo).
     pub(super) fn step(&mut self, script: &mut BlockScript, undo: bool) -> bool {
@@ -76,38 +85,25 @@ impl BlockUndo {
     pub(super) fn clear(&mut self) {
         *self = Self::default();
     }
-
-    #[cfg(test)]
-    pub(super) fn steps(&self) -> (usize, usize) {
-        (self.undo.len(), self.redo.len())
-    }
 }
 
 impl EditorApp {
-    /// The block script under the mouse when it was last drawn, whose own
-    /// undo Ctrl+Z is.
-    fn hovered_block_document(&mut self) -> Option<&mut BlockDocument> {
-        let path = self.block_tab_pointer.clone()?;
-        self.project
-            .as_mut()?
-            .block_scripts
-            .iter_mut()
-            .find(|document| document.path == path)
-    }
-
-    /// Undoes (or redoes) a step in the block script under the mouse.
-    /// Returns false if the mouse isn't over one, so the world's undo runs
-    /// instead, and true otherwise, even with nothing left to undo: Ctrl+Z
-    /// over blocks never changes the world out of sight.
-    pub(super) fn step_block_script(&mut self, undo: bool) -> bool {
-        let Some(document) = self.hovered_block_document() else {
+    /// Undoes (or redoes) a step in the block script at `path`. False
+    /// when it had nothing to undo (or redo).
+    pub(super) fn step_block_script(&mut self, path: &str, undo: bool) -> bool {
+        let Some(document) = self.project.as_mut().and_then(|project| {
+            project
+                .block_scripts
+                .iter_mut()
+                .find(|document| document.path == path)
+        }) else {
             return false;
         };
-        if document.undo.step(&mut document.script, undo) {
-            document.highlighted = None;
-            let path = document.path.clone();
-            self.update_block_lua(&path);
+        if !document.undo.step(&mut document.script, undo) {
+            return false;
         }
+        document.highlighted = None;
+        self.update_block_lua(path);
         true
     }
 }

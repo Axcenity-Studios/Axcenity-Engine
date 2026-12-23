@@ -420,7 +420,8 @@ mod tests {
     fn a_small_menu_has_no_submenus() {
         let lighting = plan(&Filter::In(Place::Lighting));
         assert!(submenus(&lighting).is_empty());
-        assert_eq!(items(&lighting), 15);
+        // The sky objects (Weathering among them) and the lens effects.
+        assert_eq!(items(&lighting), 16);
         assert_eq!(lighting[0], Line::Object(Insertable::Atmosphere));
         assert!(lighting.contains(&Line::Separator));
         assert_ne!(lighting.last(), Some(&Line::Separator));

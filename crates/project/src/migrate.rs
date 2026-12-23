@@ -121,6 +121,10 @@ fn step(from: u32) -> Option<(&'static str, Migration)> {
             "Old clips and block-script conditions are rewritten in the current shape.",
             migrate_v5_to_v6,
         )),
+        6 => Some((
+            "Materials no longer change a part's colour; parts of Wood, Brick and the other patterned materials get the colour they showed.",
+            migrate_v6_to_v7,
+        )),
         _ => None,
     }
 }
@@ -157,6 +161,12 @@ fn migrate_v4_to_v5(folder: &Path) -> Result<(), String> {
 fn migrate_v5_to_v6(folder: &Path) -> Result<(), String> {
     crate::migrate_shapes::migrate(folder)?;
     write_manifest_version(folder, 6)
+}
+
+/// Materials keep a part's colour: see `migrate_colors.rs`.
+fn migrate_v6_to_v7(folder: &Path) -> Result<(), String> {
+    crate::migrate_colors::migrate(folder)?;
+    write_manifest_version(folder, 7)
 }
 
 fn write_manifest_version(folder: &Path, version: u32) -> Result<(), String> {
