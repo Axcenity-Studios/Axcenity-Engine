@@ -912,6 +912,8 @@ fn section_titled(
         "Sweep" => icons::PATH,
         "Revolve" => icons::ARROWS_CLOCKWISE,
         "Loft" => icons::STACK,
+        "Pattern" => icons::DOTS_NINE,
+        "Hollow" => icons::CUBE_TRANSPARENT,
         "Attributes" => icons::LIST_BULLETS,
         "Tags" => icons::TAG,
         ADVANCED => icons::SLIDERS_HORIZONTAL,

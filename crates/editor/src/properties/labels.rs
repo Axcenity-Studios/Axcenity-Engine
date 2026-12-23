@@ -31,6 +31,18 @@ const COLOR: (&str, &str) = ("Color", tr_key("Color"));
 const MATERIAL_FILE: (&str, &str) = ("MaterialVariant", tr_key("Material file"));
 const POSITION: (&str, &str) = ("Position", tr_key("Position"));
 const ORIENTATION: (&str, &str) = ("Orientation", tr_key("Orientation"));
+/// Copies of a sketch solid or hole in a row, a grid or a circle.
+const PATTERN: LabeledSection = (
+    tr_key("Pattern"),
+    &[
+        ("Pattern", tr_key("Pattern")),
+        ("PatternCount", tr_key("Copies")),
+        ("PatternRows", tr_key("Rows")),
+        ("PatternSpacing", tr_key("Spacing")),
+        ("PatternCenter", tr_key("Center")),
+        ("PatternAngle", tr_key("Angle")),
+    ],
+);
 
 pub const LAYOUTS: &[Layout] = &[
     Layout {
@@ -243,6 +255,7 @@ pub const LAYOUTS: &[Layout] = &[
             &[
                 ("Position", tr_key("Position")),
                 ("TangentMode", tr_key("Corner")),
+                ("CornerRadius", tr_key("Corner radius")),
             ],
         )],
         advanced: &[
@@ -252,18 +265,21 @@ pub const LAYOUTS: &[Layout] = &[
     },
     Layout {
         class: ClassName::SketchHole,
-        sections: &[(
-            tr_key("Hole"),
-            &[
-                ("HoleType", tr_key("Kind")),
-                ("Diameter", tr_key("Diameter")),
-                ("Depth", tr_key("Depth")),
-                ("HeadDiameter", tr_key("Head diameter")),
-                ("HeadDepth", tr_key("Head depth")),
-                ("CountersinkAngle", tr_key("Countersink angle")),
-                ("Position", tr_key("Position")),
-            ],
-        )],
+        sections: &[
+            (
+                tr_key("Hole"),
+                &[
+                    ("HoleType", tr_key("Kind")),
+                    ("Diameter", tr_key("Diameter")),
+                    ("Depth", tr_key("Depth")),
+                    ("HeadDiameter", tr_key("Head diameter")),
+                    ("HeadDepth", tr_key("Head depth")),
+                    ("CountersinkAngle", tr_key("Countersink angle")),
+                    ("Position", tr_key("Position")),
+                ],
+            ),
+            PATTERN,
+        ],
         advanced: &[],
     },
     Layout {
@@ -276,8 +292,19 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Distance", tr_key("Distance")),
                     ("Direction", tr_key("Direction")),
                     ("Taper", tr_key("Taper")),
+                    ("Edges", tr_key("Edges")),
+                    ("EdgeSize", tr_key("Edge size")),
+                    ("EdgesOn", tr_key("Edges on")),
                 ],
             ),
+            (
+                tr_key("Hollow"),
+                &[
+                    ("ShellThickness", tr_key("Hollow wall")),
+                    ("ShellOpen", tr_key("Open side")),
+                ],
+            ),
+            PATTERN,
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
@@ -300,6 +327,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Flip", tr_key("Other side")),
                 ],
             ),
+            PATTERN,
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
@@ -316,6 +344,7 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Revolve"),
                 &[("Axis", tr_key("Turns round")), ("Angle", tr_key("Angle"))],
             ),
+            PATTERN,
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
@@ -329,6 +358,7 @@ pub const LAYOUTS: &[Layout] = &[
         class: ClassName::Loft,
         sections: &[
             (tr_key("Loft"), &[("To", tr_key("Grows into"))]),
+            PATTERN,
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
