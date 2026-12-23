@@ -91,6 +91,9 @@ impl EditorApp {
         if clicks.new_sketch {
             self.start_sketch();
         }
+        if clicks.measure {
+            self.toggle_measure_tool();
+        }
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
         }
@@ -1023,6 +1026,22 @@ impl EditorApp {
                          Bezier curves, rectangles, circles, polygons and slots. Closed shapes \
                          rise into a solid you can push and taper; a shape inside another is a \
                          hole. Everything stays editable until you Bake it.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                })
+            }
+            RibbonGroup::Measure => {
+                ribbon::group_tinted(ui, tr("Measure"), Some(group.hue()), |ui| {
+                    let button = RibbonButton::new(icons::RULER, tr("Measure"))
+                        .selected(self.measure_tool.is_some());
+                    clicks.measure = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Click points in the Scene View to measure the distance between \
+                         them and the length of the path through them; click the first point \
+                         again for the area inside. Also gives the selected parts' volume and \
+                         surface area. Lengths show in the unit chosen in Settings.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();

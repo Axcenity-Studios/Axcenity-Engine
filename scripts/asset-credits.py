@@ -10,7 +10,7 @@ a credit can't be left out or go stale:
 
   * fonts: each family's `<Family>-OFL.txt` (its copyright lines), with the
     OFL's full text once at the end;
-  * the default sky, the prototype textures and the tree textures: the
+  * the prototype textures and the tree textures: the
     `LICENSE.txt` and README beside them, and `TREE_MAPS` below;
   * footstep sounds: `assets/sounds/footsteps/sources.json`, file by file;
   * the human character: the character library's catalogue, every item's
@@ -292,22 +292,7 @@ def fonts(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
-# --------------------------------------------------------- sky and textures
-
-
-def sky(credited: set[str], problems: Problems) -> list[str]:
-    hdr = ASSETS / "sky" / "partly-cloudy-sky.hdr"
-    problems.need(hdr.is_file(), f"`{rel(hdr)}` is gone: update scripts/asset-credits.py")
-    credited.add(rel(hdr))
-    return heading("Default sky") + [
-        item(
-            "assets/sky/partly-cloudy-sky.hdr (built into the editor and written "
-            'into new projects) is "Kloofendal 48d Partly Cloudy (Pure Sky)" by '
-            "Greg Zaal (original) and Jarod Guest (sky edits), from Poly Haven "
-            "(https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), at "
-            f"2K and otherwise unchanged. Licence: {CC0}."
-        )
-    ]
+# ---------------------------------------------------------------- textures
 
 
 def prototype(credited: set[str]) -> list[str]:
@@ -636,7 +621,6 @@ def generate() -> tuple[str, Problems]:
     credited: set[str] = set()
     blocks = [
         fonts(credited, problems),
-        sky(credited, problems),
         prototype(credited),
         trees(credited, problems),
         ground(credited, problems),

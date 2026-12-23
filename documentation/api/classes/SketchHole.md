@@ -70,3 +70,59 @@ SketchHole.CountersinkAngle: number
 
 A Countersink's cone, in degrees across (90 is common for screws).
 
+#### Pattern
+
+```luau
+SketchHole.Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+```
+
+None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+
+#### PatternCount
+
+```luau
+SketchHole.PatternCount: number
+```
+
+How many copies, the original included (a Grid's count across the sketch's X).
+
+#### PatternRows
+
+```luau
+SketchHole.PatternRows: number
+```
+
+A Grid's rows, along the sketch's Y.
+
+#### PatternSpacing
+
+```luau
+SketchHole.PatternSpacing: Vector2
+```
+
+A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+
+#### PatternCenter
+
+```luau
+SketchHole.PatternCenter: Vector2
+```
+
+The point on the sketch a Circle's copies turn round.
+
+#### PatternAngle
+
+```luau
+SketchHole.PatternAngle: number
+```
+
+Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+
+#### Formulas
+
+```luau
+SketchHole.Formulas: string
+```
+
+Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+

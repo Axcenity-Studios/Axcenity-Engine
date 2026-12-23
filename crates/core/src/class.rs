@@ -244,6 +244,11 @@ pub enum ClassName {
     /// Inside a Climate: one season's own length, temperatures and storms,
     /// in place of its biome's.
     ClimateSeason,
+    /// Ages what it's in, as time and the weather do: moss and damp near
+    /// the ground and on what faces up, rust on metal, paint peeling, and
+    /// grime streaked down walls. Inside a Model, Folder, FloorPlan or
+    /// part it ages everything there; inside Lighting, the whole world.
+    Weathering,
     /// Inside Lighting: lines drawn along the edges of everything solid
     /// (silhouettes and creases), found on screen, with no setup per part.
     OutlineEffect,
@@ -413,6 +418,14 @@ pub enum ClassName {
     /// and `RightMouseClick` fire when the mouse clicks it from within
     /// `MaxActivationDistance`, and the cursor turns to `CursorIcon` over it.
     ClickDetector,
+    /// Makes the part or Model it's in a working mechanism: a door, drawer,
+    /// lid, hatch, valve or shutter. It turns around (`Motion` Hinge) or
+    /// slides along (Slide) its `Pivot` Attachment's X axis by `OpenAmount`
+    /// while `IsOpen`, unless `IsLocked` or it `NeedsPower` and isn't
+    /// `IsPowered`. During Play the server moves its parts over `OpenTime`
+    /// seconds from where they're placed (`Openness` open, normally 0), and
+    /// with `Interactive` players open and close it with an InteractPrompt.
+    Mechanism,
     /// Something a character can carry (Phase 45), a Model of parts with
     /// one `Handle`: touching a dropped one puts it in the character's
     /// Inventory, and equipping holds it in the right hand by its `Grip`.
@@ -686,6 +699,7 @@ impl ClassName {
         ClassName::Season,
         ClassName::Climate,
         ClassName::ClimateSeason,
+        ClassName::Weathering,
         ClassName::OutlineEffect,
         ClassName::ColorCorrectionEffect,
         ClassName::DepthOfFieldEffect,
@@ -730,6 +744,7 @@ impl ClassName {
         ClassName::Health,
         ClassName::ProximityPrompt,
         ClassName::ClickDetector,
+        ClassName::Mechanism,
         ClassName::Tool,
         ClassName::Inventory,
         ClassName::ItemContainer,
@@ -860,6 +875,7 @@ impl ClassName {
             ClassName::Season => "Season",
             ClassName::Climate => "Climate",
             ClassName::ClimateSeason => "ClimateSeason",
+            ClassName::Weathering => "Weathering",
             ClassName::OutlineEffect => "OutlineEffect",
             ClassName::ColorCorrectionEffect => "ColorCorrectionEffect",
             ClassName::DepthOfFieldEffect => "DepthOfFieldEffect",
@@ -904,6 +920,7 @@ impl ClassName {
             ClassName::Health => "Health",
             ClassName::ProximityPrompt => "InteractPrompt",
             ClassName::ClickDetector => "Clickable",
+            ClassName::Mechanism => "Mechanism",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
             ClassName::ItemContainer => "ItemContainer",
@@ -1872,6 +1889,28 @@ impl ClassName {
                 // How hard a storm gets at its peak, 0 to 1.
                 ("IntensityMin", Value::Number(0.3)),
                 ("IntensityMax", Value::Number(0.7)),
+            ],
+            ClassName::Weathering => vec![
+                ("Enabled", Value::Bool(true)),
+                // How far along it is, from new (0) to long abandoned (1):
+                // grime comes first, then damp and rust, then moss and
+                // peeling paint. A script can move it on over a game's
+                // years.
+                ("Age", Value::Number(0.5)),
+                // How much of each it can come to at an Age of 1, 0 to 1.
+                ("Moss", Value::Number(0.6)),
+                ("Damp", Value::Number(0.6)),
+                ("Rust", Value::Number(0.6)),
+                ("PeelingPaint", Value::Number(0.5)),
+                ("Grime", Value::Number(0.6)),
+                // How high damp rises up a wall from the ground, in units.
+                ("DampHeight", Value::Number(3.0)),
+                // Lighting's Climate, if it has one, grows more moss, damp
+                // and rust in a wet, mild climate and less in a dry or
+                // frozen one.
+                ("FollowsClimate", Value::Bool(true)),
+                // Moves every patch, so two houses don't age alike.
+                ("Seed", Value::Number(0.0)),
             ],
             ClassName::OutlineEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3517,8 +3556,25 @@ impl ClassName {
                 // Which side a single leaf hangs on, seen from the side it
                 // opens away from.
                 ("Hinge", enum_item("PlanOpeningHinge", "Left")),
-                // Degrees a door's leaves stand open, into the room.
+                // Degrees a door's leaves stand open, into the room, while
+                // it's shut (ajar).
                 ("Open", Value::Number(0.0)),
+                // How a door opens: swinging on hinges, sliding along its
+                // wall or rolling up into its head.
+                ("Operation", enum_item("PlanDoorOperation", "Hinged")),
+                // Whether a door is open: in Play it swings, slides or
+                // rolls there, on every device.
+                ("IsOpen", Value::Bool(false)),
+                // Degrees a hinged door's leaves swing to when IsOpen.
+                ("SwingAngle", Value::Number(90.0)),
+                // A locked door's prompt says so and won't open it; scripts
+                // can still set IsOpen. (`Locked` is the editor's lock.)
+                ("IsLocked", Value::Bool(false)),
+                // A player holding an item or Tool of this name unlocks a
+                // locked door with its prompt. "" for none.
+                ("KeyItem", Value::String(String::new())),
+                // Players open and close a door with a prompt in Play.
+                ("Interactive", Value::Bool(true)),
                 // Swaps its inside and outside: which way a door opens and
                 // which side a window's ledge is on.
                 ("Flip", Value::Bool(false)),
@@ -3617,6 +3673,10 @@ impl ClassName {
                 // an Extrude rises along its local Y.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
             ],
             ClassName::SketchProfile => vec![
                 ("Shape", enum_item("SketchShape", "Rectangle")),
@@ -3632,6 +3692,10 @@ impl ClassName {
                 ("CornerRadius", Value::Number(0.0)),
                 // Degrees it's turned round its Center.
                 ("Rotation", Value::Number(0.0)),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
             ],
             ClassName::SketchPoint => vec![
                 // On the sketch, in units, as a SketchProfile's Center.
@@ -3643,6 +3707,20 @@ impl ClassName {
                 // From the point to its handles, in units (Free only).
                 ("InTangent", Value::Vector2(Vector2::new(-2.0, 0.0))),
                 ("OutTangent", Value::Vector2(Vector2::new(2.0, 0.0))),
+                // Rounds the corner at a Linear point by an arc of this
+                // radius, in units (a sketch fillet). 0 keeps it sharp.
+                ("CornerRadius", Value::Number(0.0)),
+                // Constraints on the stretch from this point to the next:
+                // kept Horizontal (along the sketch's X) or Vertical (along
+                // its Y), and Length units long (0 for any). Fixed points
+                // never move to keep them; the others share the moves.
+                ("Lock", enum_item("SketchLock", "None")),
+                ("Length", Value::Number(0.0)),
+                ("Fixed", Value::Bool(false)),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
             ],
             ClassName::Extrude => vec![
                 // How far it rises off the sketch, in units (below it when
@@ -3666,7 +3744,20 @@ impl ClassName {
                 // NewBody makes a solid; Cut makes none and cuts its shape
                 // out of the solids it overlaps (and parts, by Cut Parts).
                 ("Operation", enum_item("ExtrudeOperation", "NewBody")),
-            ],
+                // Sharp edges round its caps, or Fillet (rounded) or
+                // Chamfer (cut off flat) by EdgeSize units, on the caps
+                // EdgesOn says.
+                ("Edges", enum_item("ExtrudeEdges", "Sharp")),
+                ("EdgeSize", Value::Number(0.25)),
+                ("EdgesOn", enum_item("ExtrudeEdgeEnds", "Both")),
+                // Hollows it out to walls this thick, in units (a shell),
+                // with the ends ShellOpen says left open. 0 is solid.
+                ("ShellThickness", Value::Number(0.0)),
+                ("ShellOpen", enum_item("ShellOpen", "Top")),
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::SketchHole => vec![
                 // Where its middle is on the sketch, in units.
                 ("Position", Value::Vector2(Vector2::new(0.0, 0.0))),
@@ -3682,7 +3773,10 @@ impl ClassName {
                 ("HeadDepth", Value::Number(0.5)),
                 // The countersink cone's angle, in degrees.
                 ("CountersinkAngle", Value::Number(90.0)),
-            ],
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::Sweep => vec![
                 // The Spline it follows (its Closed setting makes a ring).
                 ("Path", Value::Instance(None)),
@@ -3699,7 +3793,10 @@ impl ClassName {
                 ("TileSize", Value::Number(8.0)),
                 ("CanCollide", Value::Bool(true)),
                 ("CastShadow", Value::Bool(true)),
-            ],
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::Revolve => vec![
                 // The sketch's axis it turns round: X or Y, through the
                 // sketch's origin.
@@ -3715,7 +3812,10 @@ impl ClassName {
                 ("TileSize", Value::Number(8.0)),
                 ("CanCollide", Value::Bool(true)),
                 ("CastShadow", Value::Bool(true)),
-            ],
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::Loft => vec![
                 // The Sketch whose shape it goes to.
                 ("To", Value::Instance(None)),
@@ -3727,7 +3827,10 @@ impl ClassName {
                 ("TileSize", Value::Number(8.0)),
                 ("CanCollide", Value::Bool(true)),
                 ("CastShadow", Value::Bool(true)),
-            ],
+            ]
+            .into_iter()
+            .chain(pattern_properties())
+            .collect(),
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
                 properties.extend([
@@ -4044,6 +4147,47 @@ impl ClassName {
                 // The cursor over its part, as a CSS cursor name such as
                 // "pointer" or "crosshair". Empty is the pointing hand.
                 ("CursorIcon", Value::String(String::new())),
+            ],
+            ClassName::Mechanism => vec![
+                // Turns around the Pivot's X axis (Hinge) or slides along
+                // it (Slide).
+                ("Motion", enum_item("MechanismMotion", "Hinge")),
+                // The Attachment it turns around or slides along, on the
+                // frame or on a moving part. Empty: a Hinge turns like a
+                // door around its part's left edge, upright; a Slide moves
+                // its part (or Model) toward the front.
+                ("Pivot", Value::Instance(None)),
+                // How far it goes open: degrees for a Hinge (negative turns
+                // the other way), units for a Slide.
+                ("OpenAmount", Value::Number(90.0)),
+                // Seconds to go all the way open or closed.
+                ("OpenTime", Value::Number(0.8)),
+                // Whether it's open, or opening. Setting it opens or closes
+                // it.
+                ("IsOpen", Value::Bool(false)),
+                // On, it stays as it is: players see Locked, and Open and
+                // Toggle do nothing.
+                ("IsLocked", Value::Bool(false)),
+                // On, it only moves while IsPowered is on too, such as a
+                // shutter on a switch.
+                ("NeedsPower", Value::Bool(false)),
+                ("IsPowered", Value::Bool(false)),
+                // Seconds after it opens before it closes itself. 0 stays
+                // open.
+                ("AutoCloseDelay", Value::Number(0.0)),
+                // On, players open and close it with its Prompt (one is
+                // made in its part when it starts, if Prompt is empty).
+                ("Interactive", Value::Bool(true)),
+                // The InteractPrompt players use it with. Empty: its own.
+                ("Prompt", Value::Instance(None)),
+                // An item, such as "Cellar Key": a player holding one (an
+                // item in their containers, or a Tool of that name) unlocks
+                // it by using it while it's locked. Empty: no key does.
+                ("KeyItem", Value::String(String::new())),
+                // Read-only in scripts: how far open it is now, from 0
+                // (closed) to 1. The parts are placed at this much open
+                // (0 unless the editor left it open).
+                ("Openness", Value::Number(0.0)),
             ],
             ClassName::Tool => vec![
                 // The part that's held and touched to pick it up. Empty is
@@ -4431,6 +4575,7 @@ impl ClassName {
             | ClassName::Season
             | ClassName::Climate
             | ClassName::ClimateSeason
+            | ClassName::Weathering
             | ClassName::OutlineEffect
             | ClassName::ColorCorrectionEffect
             | ClassName::DepthOfFieldEffect
@@ -4454,7 +4599,6 @@ impl ClassName {
             | ClassName::BuildingGenerator
             | ClassName::FloorPlan
             | ClassName::PlanWall
-            | ClassName::PlanOpening
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
@@ -4537,6 +4681,12 @@ impl ClassName {
                 "MouseHoverEnter",
                 "MouseHoverLeave",
             ],
+            // `Opened` and `Closed` as IsOpen changes, `StateChanged` with
+            // "Open", "Closed", "Locked" or "Unlocked", and `Denied` with the
+            // Player and why ("Locked" or "NoPower").
+            ClassName::Mechanism | ClassName::PlanOpening => {
+                &["Opened", "Closed", "StateChanged", "Denied"]
+            }
             // In and out of the hand, and the Primary action pressed and
             // let go while it's in the hand.
             ClassName::Tool => &["Equipped", "Unequipped", "Activated", "Deactivated"],
@@ -4709,9 +4859,12 @@ fn fracture_damage_mode(item: &str) -> Value {
 
 /// What turns a hinge, or a cylindrical constraint around its axis:
 /// `actuator` is None, Motor (spins at `AngularVelocity` radians a second,
-/// with at most `MotorMaxTorque`) or Servo (turns to `TargetAngle` degrees
-/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`).
-fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
+/// with at most `MotorMaxTorque`), Servo (turns to `TargetAngle` degrees
+/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`)
+/// or Spring (pulls back toward `TargetAngle` with `AngularStiffness`,
+/// slowed by `AngularDamping`). With None, `AngularFriction` is the torque
+/// it takes to turn it at all.
+fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 9] {
     [
         (actuator, actuator_type("None")),
         ("AngularVelocity", Value::Number(0.0)),
@@ -4719,14 +4872,19 @@ fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
         ("TargetAngle", Value::Number(0.0)),
         ("AngularSpeed", Value::Number(2.0)),
         ("ServoMaxTorque", Value::Number(100_000.0)),
+        ("AngularStiffness", Value::Number(200.0)),
+        ("AngularDamping", Value::Number(100.0)),
+        ("AngularFriction", Value::Number(0.0)),
     ]
 }
 
 /// What slides a prismatic or cylindrical constraint along its axis: limits
 /// in units along `Attachment0`'s X axis, and a motor (`Velocity` units a
 /// second, with at most `MotorMaxForce`) or a servo (to `TargetPosition` at
-/// up to `Speed`, with at most `ServoMaxForce`).
-fn slide_actuator() -> [(&'static str, Value); 9] {
+/// up to `Speed`, with at most `ServoMaxForce`), or a spring (pulled back
+/// toward `TargetPosition` with `Stiffness`, slowed by `Damping`). With
+/// None, `Friction` is the force it takes to slide it at all.
+fn slide_actuator() -> [(&'static str, Value); 12] {
     [
         ("LimitsEnabled", Value::Bool(false)),
         ("LowerLimit", Value::Number(-5.0)),
@@ -4737,6 +4895,9 @@ fn slide_actuator() -> [(&'static str, Value); 9] {
         ("TargetPosition", Value::Number(0.0)),
         ("Speed", Value::Number(5.0)),
         ("ServoMaxForce", Value::Number(100_000.0)),
+        ("Stiffness", Value::Number(200.0)),
+        ("Damping", Value::Number(20.0)),
+        ("Friction", Value::Number(0.0)),
     ]
 }
 
@@ -4748,7 +4909,7 @@ fn enum_item(enum_name: &str, item: &str) -> Value {
     })
 }
 
-/// An `ActuatorType` item: None, Motor or Servo.
+/// An `ActuatorType` item: None, Motor, Servo or Spring.
 fn actuator_type(item: &str) -> Value {
     Value::EnumItem(EnumItem {
         enum_name: "ActuatorType".to_owned(),
@@ -4908,6 +5069,27 @@ pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
         ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
         ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+    ]
+}
+
+/// The settings a sketch feature or hole sets out copies of itself with
+/// (sketch modeling, stage 4).
+fn pattern_properties() -> Vec<(&'static str, Value)> {
+    vec![
+        // None, or copies in a Row (each PatternSpacing on from the last),
+        // a Grid (PatternCount across the sketch's X by PatternRows along
+        // its Y, PatternSpacing apart) or a Circle (PatternCount round
+        // PatternCenter through PatternAngle degrees).
+        ("Pattern", enum_item("SketchPattern", "None")),
+        ("PatternCount", Value::Number(3.0)),
+        ("PatternRows", Value::Number(2.0)),
+        ("PatternSpacing", Value::Vector2(Vector2::new(4.0, 4.0))),
+        ("PatternCenter", Value::Vector2(Vector2::new(0.0, 0.0))),
+        ("PatternAngle", Value::Number(360.0)),
+        // One line a setting, worked out from parameters (number
+        // attributes of this or any ancestor): `Distance = Height * 2`,
+        // `Size.X = Width`. "" for none.
+        ("Formulas", Value::String(String::new())),
     ]
 }
 

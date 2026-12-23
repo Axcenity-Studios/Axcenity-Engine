@@ -1,0 +1,395 @@
+//! Plain words for the building tools' settings: which sections a floor
+//! plan's or a sketch's objects show in Properties, the name each setting
+//! goes by there, and which are rare enough to wait under Advanced.
+//!
+//! The code name (`StepHeight`) is what scripts use, so it stays in the
+//! hover; the panel shows the plain one ("Max step height"). Classes not
+//! listed here keep their property names as they are.
+
+use axcenity_core::ClassName;
+use axcenity_locale::tr_key;
+
+/// One section: its title and its settings, each with the name it's shown by.
+pub type LabeledSection = (&'static str, &'static [(&'static str, &'static str)]);
+
+/// How one class's settings are laid out in Properties.
+pub struct Layout {
+    pub class: ClassName,
+    /// In panel order.
+    pub sections: &'static [LabeledSection],
+    /// Shown under Advanced, closed until opened.
+    pub advanced: &'static [(&'static str, &'static str)],
+}
+
+/// Section titles. "Placement", "Appearance" and "Behavior" are the
+/// titles other classes use too.
+const PLACEMENT: &str = tr_key("Placement");
+const LOOK: &str = tr_key("Appearance");
+
+const MATERIAL: (&str, &str) = ("Material", tr_key("Material"));
+const COLOR: (&str, &str) = ("Color", tr_key("Color"));
+const MATERIAL_FILE: (&str, &str) = ("MaterialVariant", tr_key("Material file"));
+const POSITION: (&str, &str) = ("Position", tr_key("Position"));
+const ORIENTATION: (&str, &str) = ("Orientation", tr_key("Orientation"));
+/// Copies of a sketch solid or hole in a row, a grid or a circle.
+const PATTERN: LabeledSection = (
+    tr_key("Pattern"),
+    &[
+        ("Pattern", tr_key("Pattern")),
+        ("PatternCount", tr_key("Copies")),
+        ("PatternRows", tr_key("Rows")),
+        ("PatternSpacing", tr_key("Spacing")),
+        ("PatternCenter", tr_key("Center")),
+        ("PatternAngle", tr_key("Angle")),
+    ],
+);
+
+pub const LAYOUTS: &[Layout] = &[
+    Layout {
+        class: ClassName::FloorPlan,
+        sections: &[
+            (
+                tr_key("Walls"),
+                &[
+                    ("WallHeight", tr_key("Wall height")),
+                    ("WallThickness", tr_key("Wall thickness")),
+                    ("WallMaterial", tr_key("Wall material")),
+                    ("WallColor", tr_key("Wall color")),
+                    ("TrimColor", tr_key("Frame color")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("WallMaterialVariant", tr_key("Wall material file")),
+            ("TrimSheet", tr_key("Trim sheet")),
+            ("FloorThickness", tr_key("Floor and ceiling thickness")),
+            ("CanCollide", tr_key("Can collide")),
+        ],
+    },
+    Layout {
+        class: ClassName::PlanWall,
+        sections: &[(
+            tr_key("Wall"),
+            &[
+                ("Height", tr_key("Height")),
+                ("Thickness", tr_key("Thickness")),
+            ],
+        )],
+        advanced: &[
+            ("Start", tr_key("Start point")),
+            ("End", tr_key("End point")),
+        ],
+    },
+    Layout {
+        class: ClassName::PlanOpening,
+        sections: &[
+            (
+                tr_key("Opening"),
+                &[
+                    ("Kind", tr_key("Kind")),
+                    ("Width", tr_key("Width")),
+                    ("Height", tr_key("Height")),
+                    ("Sill", tr_key("Above floor")),
+                    ("Offset", tr_key("Along the wall")),
+                ],
+            ),
+            (
+                tr_key("Door"),
+                &[
+                    ("Leaves", tr_key("Door leaves")),
+                    ("Hinge", tr_key("Hinge side")),
+                    ("Operation", tr_key("Opens by")),
+                    ("SwingAngle", tr_key("Swing angle")),
+                    ("Open", tr_key("Ajar while shut")),
+                    ("Flip", tr_key("Flip sides")),
+                    ("LeafColor", tr_key("Door color")),
+                ],
+            ),
+            (
+                tr_key("Glass"),
+                &[
+                    ("Glazed", tr_key("Has glass")),
+                    ("PanesAcross", tr_key("Panes across")),
+                    ("PanesUp", tr_key("Panes up")),
+                ],
+            ),
+            (
+                tr_key("Play"),
+                &[
+                    ("IsOpen", tr_key("Is open")),
+                    ("IsLocked", tr_key("Is locked")),
+                    ("Interactive", tr_key("Can be opened")),
+                    ("KeyItem", tr_key("Key item")),
+                ],
+            ),
+        ],
+        advanced: &[("Wall", tr_key("Wall")), ("Model", tr_key("Model file"))],
+    },
+    Layout {
+        class: ClassName::PlanRoom,
+        sections: &[
+            (
+                tr_key("Floor"),
+                &[
+                    ("Floor", tr_key("Floor")),
+                    ("FloorMaterial", tr_key("Floor material")),
+                    ("FloorColor", tr_key("Floor color")),
+                ],
+            ),
+            (
+                tr_key("Ceiling"),
+                &[
+                    ("Ceiling", tr_key("Ceiling")),
+                    ("CeilingColor", tr_key("Ceiling color")),
+                ],
+            ),
+            (
+                tr_key("Walls"),
+                &[
+                    ("PaintWalls", tr_key("Paint the walls")),
+                    ("WallPaint", tr_key("Wall paint")),
+                    ("Baseboard", tr_key("Baseboards")),
+                    ("Crown", tr_key("Crown moulding")),
+                ],
+            ),
+        ],
+        advanced: &[
+            ("FloorMaterialVariant", tr_key("Floor material file")),
+            ("Roof", tr_key("Own roof")),
+            ("Point", tr_key("Point inside")),
+        ],
+    },
+    Layout {
+        class: ClassName::PlanStair,
+        sections: &[
+            (
+                tr_key("Stairs"),
+                &[
+                    ("Shape", tr_key("Shape")),
+                    ("Turn", tr_key("Turns")),
+                    ("Width", tr_key("Width")),
+                    ("Rise", tr_key("Climb")),
+                    ("LandingDepth", tr_key("Landing depth")),
+                    ("OpenRisers", tr_key("Open risers")),
+                ],
+            ),
+            (tr_key("Railing"), &[("Railing", tr_key("Railing"))]),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("StepHeight", tr_key("Max step height")),
+            ("Nosing", tr_key("Nosing")),
+            ("RailingHeight", tr_key("Railing height")),
+            ("HandrailReturn", tr_key("Handrail return")),
+            ("Solid", tr_key("Solid underneath")),
+            ("SmoothCollision", tr_key("Smooth to walk on")),
+            ("Start", tr_key("Foot")),
+            ("End", tr_key("End of the first flight")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::PlanRailing,
+        sections: &[
+            (
+                tr_key("Railing"),
+                &[
+                    ("Height", tr_key("Height")),
+                    ("Spacing", tr_key("Baluster spacing")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Base", tr_key("Stands at height")),
+            ("Start", tr_key("Start point")),
+            ("End", tr_key("End point")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::PlanRoof,
+        sections: &[
+            (
+                tr_key("Roof"),
+                &[
+                    ("Shape", tr_key("Shape")),
+                    ("Pitch", tr_key("Pitch")),
+                    ("Overhang", tr_key("Eave overhang")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Thickness", tr_key("Thickness")),
+            ("Base", tr_key("Sits at height")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::Sketch,
+        sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
+        advanced: &[],
+    },
+    Layout {
+        class: ClassName::SketchProfile,
+        sections: &[(
+            tr_key("Shape"),
+            &[
+                ("Shape", tr_key("Shape")),
+                ("Size", tr_key("Size")),
+                ("Radius", tr_key("Radius")),
+                ("Sides", tr_key("Sides")),
+                ("CornerRadius", tr_key("Corner radius")),
+                ("Center", tr_key("Center")),
+                ("Rotation", tr_key("Turn")),
+            ],
+        )],
+        advanced: &[],
+    },
+    Layout {
+        class: ClassName::SketchPoint,
+        sections: &[(
+            tr_key("Point"),
+            &[
+                ("Position", tr_key("Position")),
+                ("TangentMode", tr_key("Corner")),
+                ("CornerRadius", tr_key("Corner radius")),
+            ],
+        )],
+        advanced: &[
+            ("InTangent", tr_key("Handle in")),
+            ("OutTangent", tr_key("Handle out")),
+        ],
+    },
+    Layout {
+        class: ClassName::SketchHole,
+        sections: &[
+            (
+                tr_key("Hole"),
+                &[
+                    ("HoleType", tr_key("Kind")),
+                    ("Diameter", tr_key("Diameter")),
+                    ("Depth", tr_key("Depth")),
+                    ("HeadDiameter", tr_key("Head diameter")),
+                    ("HeadDepth", tr_key("Head depth")),
+                    ("CountersinkAngle", tr_key("Countersink angle")),
+                    ("Position", tr_key("Position")),
+                ],
+            ),
+            PATTERN,
+        ],
+        advanced: &[],
+    },
+    Layout {
+        class: ClassName::Extrude,
+        sections: &[
+            (
+                tr_key("Extrude"),
+                &[
+                    ("Operation", tr_key("Makes")),
+                    ("Distance", tr_key("Distance")),
+                    ("Direction", tr_key("Direction")),
+                    ("Taper", tr_key("Taper")),
+                    ("Edges", tr_key("Edges")),
+                    ("EdgeSize", tr_key("Edge size")),
+                    ("EdgesOn", tr_key("Edges on")),
+                ],
+            ),
+            (
+                tr_key("Hollow"),
+                &[
+                    ("ShellThickness", tr_key("Hollow wall")),
+                    ("ShellOpen", tr_key("Open side")),
+                ],
+            ),
+            PATTERN,
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("StartOffset", tr_key("Start offset")),
+            MATERIAL_FILE,
+            ("TileSize", tr_key("Texture size")),
+            ("CanCollide", tr_key("Can collide")),
+            ("CastShadow", tr_key("Casts a shadow")),
+        ],
+    },
+    Layout {
+        class: ClassName::Sweep,
+        sections: &[
+            (
+                tr_key("Sweep"),
+                &[
+                    ("Path", tr_key("Path")),
+                    ("Joins", tr_key("Corners")),
+                    ("JoinRadius", tr_key("Corner radius")),
+                    ("Flip", tr_key("Other side")),
+                ],
+            ),
+            PATTERN,
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            MATERIAL_FILE,
+            ("TileSize", tr_key("Texture size")),
+            ("CanCollide", tr_key("Can collide")),
+            ("CastShadow", tr_key("Casts a shadow")),
+        ],
+    },
+    Layout {
+        class: ClassName::Revolve,
+        sections: &[
+            (
+                tr_key("Revolve"),
+                &[("Axis", tr_key("Turns round")), ("Angle", tr_key("Angle"))],
+            ),
+            PATTERN,
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            MATERIAL_FILE,
+            ("TileSize", tr_key("Texture size")),
+            ("CanCollide", tr_key("Can collide")),
+            ("CastShadow", tr_key("Casts a shadow")),
+        ],
+    },
+    Layout {
+        class: ClassName::Loft,
+        sections: &[
+            (tr_key("Loft"), &[("To", tr_key("Grows into"))]),
+            PATTERN,
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            MATERIAL_FILE,
+            ("TileSize", tr_key("Texture size")),
+            ("CanCollide", tr_key("Can collide")),
+            ("CastShadow", tr_key("Casts a shadow")),
+        ],
+    },
+];
+
+/// The layout of `class`'s settings, if it has one of its own.
+pub fn layout(class: ClassName) -> Option<&'static Layout> {
+    LAYOUTS.iter().find(|layout| layout.class == class)
+}
+
+/// The plain name `class`'s `name` is shown by (untranslated: draw it
+/// with `tr`), or `None` to show the code name.
+pub fn label(class: ClassName, name: &str) -> Option<&'static str> {
+    let layout = layout(class)?;
+    layout
+        .sections
+        .iter()
+        .flat_map(|(_, rows)| rows.iter())
+        .chain(layout.advanced)
+        .find(|(code, _)| *code == name)
+        .map(|(_, label)| *label)
+}
+
+/// Whether `name` is one of `class`'s rare settings, by its layout.
+pub fn is_rare(class: ClassName, name: &str) -> Option<bool> {
+    let layout = layout(class)?;
+    Some(layout.advanced.iter().any(|(code, _)| *code == name))
+}

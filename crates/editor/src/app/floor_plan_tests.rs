@@ -675,3 +675,41 @@ fn the_ribbons_architecture_tools_insert_a_plan_when_none_is_edited() {
         );
     }
 }
+
+#[test]
+fn the_floor_plan_panel_docks_as_a_tab_and_leaves_the_view() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    let ctx = egui::Context::default();
+    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+    let panel = egui::Id::new("floor plan panel");
+    let shown = |app: &mut EditorApp| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx();
+            app.floor_plan_panel(ctx, viewport);
+        });
+        out.textures_delta.clear();
+        ctx.memory(|memory| memory.area_rect(panel)).is_some()
+    };
+    assert!(shown(&mut app), "over the view while the plan is edited");
+    assert!(!app.layout.is_open(Pane::FloorPlan));
+    app.layout.open(Pane::FloorPlan);
+    let ctx2 = egui::Context::default();
+    let mut out = ctx2.run_ui(egui::RawInput::default(), |ui| {
+        let ctx = ui.ctx();
+        app.floor_plan_panel(ctx, viewport);
+    });
+    out.textures_delta.clear();
+    assert!(
+        ctx2.memory(|memory| memory.area_rect(panel)).is_none(),
+        "docked, it isn't over the view"
+    );
+    // The tab draws the same tools for the plan.
+    let mut out = ctx2.run_ui(egui::RawInput::default(), |ui| {
+        let ctx = ui.ctx();
+        let _ = ctx;
+        app.floor_plan_pane(ui);
+    });
+    out.textures_delta.clear();
+    assert_eq!(app.floor_plan_editing(), Some(plan));
+}

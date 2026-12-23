@@ -130,7 +130,14 @@ pub fn wall_weight(material: Option<Material>, thickness: f32) -> f32 {
 /// lets through about 15 dB more than a concrete one). Carpet takes the
 /// blow, so a carpeted floor passes less of it than talk.
 pub fn impact_weight(material: Option<Material>, thickness: f32) -> f32 {
-    let carried = match material {
+    impact_share(material) * wall_weight(material, thickness)
+}
+
+/// The share of its weight as a wall ([`wall_weight`], or a material
+/// file's insulation) that a floor of `material` counts for a knock on
+/// itself ([`impact_weight`]).
+pub fn impact_share(material: Option<Material>) -> f32 {
+    match material {
         // The ground has nothing under it to drum into.
         None => 1.0,
         Some(material) => match material {
@@ -141,8 +148,25 @@ pub fn impact_weight(material: Option<Material>, thickness: f32) -> f32 {
             Material::Fabric => 1.3,
             _ => 0.85,
         },
-    };
-    carried * wall_weight(material, thickness)
+    }
+}
+
+/// Decibels one plain wall stops ([`muffle`] counts in plain walls, each
+/// halving the sound): a material file's `soundInsulation` divided by it
+/// is the walls it counts as. A stud wall of drywall (about 36 dB) is a
+/// little over one, a concrete wall (52) under two, a hollow door (20)
+/// two thirds of one. A part's `Material` table ([`wall_weight`]) is on
+/// the same scale.
+pub const PLAIN_WALL_DB: f32 = 30.0;
+
+/// How many plain walls a piece that stops `insulation` decibels counts
+/// as ([`PLAIN_WALL_DB`]).
+pub fn insulation_walls(insulation: f32) -> f32 {
+    if insulation.is_finite() {
+        insulation.max(0.0) / PLAIN_WALL_DB
+    } else {
+        0.0
+    }
 }
 
 /// How much of the sound reaching a surface of `material` (`None` for
@@ -166,8 +190,9 @@ pub fn absorption(material: Option<Material>) -> f32 {
 /// The low-pass cutoff of a Sound nothing is in front of: above hearing.
 pub const OPEN_CUTOFF: f64 = 20_000.0;
 
-/// Engine units per metre: the 1.75 m humanoid is 5 units tall.
-pub const UNITS_PER_METRE: f32 = 5.0 / 1.75;
+/// Engine units per metre: the 1.75 m humanoid is 5 units tall
+/// ([`crate::units::UNITS_PER_METRE`]).
+pub const UNITS_PER_METRE: f32 = crate::units::UNITS_PER_METRE as f32;
 
 /// The speed of sound in air at 20 °C, in metres a second.
 pub const SPEED_OF_SOUND: f32 = 343.0;

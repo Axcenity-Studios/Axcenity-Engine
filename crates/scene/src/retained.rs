@@ -16,7 +16,8 @@
 //!   without rebuilding the rest.
 //! - **Everything at once**: another World (copies keep their revisions),
 //!   another or changed [`Assets`] (loads, reloads, material edits, the
-//!   blueprint image), or a change in how glowing parts are boosted.
+//!   blueprint image), a change in how glowing parts are boosted, or in
+//!   what any Weathering does (`aging.rs`).
 //!
 //! Nothing here reads an ancestor's properties except that Inventory, so an
 //! edit to a Model or Folder doesn't invalidate what's inside it. Only the
@@ -88,6 +89,8 @@ struct Key {
     assets_generation: u64,
     /// The bits, so a NaN can't make it differ from itself.
     glow: u32,
+    /// What the Weatherings do (`aging::AgingScopes::signature`).
+    aging: u64,
 }
 
 impl Key {
@@ -96,6 +99,7 @@ impl Key {
             && self.assets.same_as(&other.assets)
             && self.assets_generation == other.assets_generation
             && self.glow == other.glow
+            && self.aging == other.aging
     }
 }
 
@@ -251,6 +255,7 @@ impl DrawCache {
             assets: frame.assets.clone(),
             assets_generation: frame.assets.generation(),
             glow: frame.glow.to_bits(),
+            aging: frame.aging.signature(),
         };
         let same_key = self.key.as_ref().is_some_and(|kept| kept.matches(&key));
         let another_world = self.key.as_ref().is_none_or(|kept| kept.world != key.world);

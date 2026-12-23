@@ -73,6 +73,11 @@ fn markers(painter: &egui::Painter, screen: &Screen, rect: egui::Rect, points: &
     }
 }
 
+/// A length in units, in the unit lengths are shown in (Settings > Units).
+fn length(value: f32) -> String {
+    axcenity_editor_kit::lengths::text(f64::from(value))
+}
+
 /// `value` to at most 3 decimals, without trailing zeros.
 pub(super) fn units(value: f32) -> String {
     let rounded = (value * 1000.0).round() / 1000.0;
@@ -90,7 +95,12 @@ fn paint_ring(painter: &egui::Painter, at: egui::Pos2) {
 }
 
 /// The number, past the part's leading face and kept inside the viewport.
-fn paint_number(painter: &egui::Painter, rect: egui::Rect, anchor: egui::Pos2, text: String) {
+pub(super) fn paint_number(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    anchor: egui::Pos2,
+    text: String,
+) {
     let galley = painter.layout_no_wrap(
         text,
         egui::FontId::proportional(crate::theme::type_scale::BODY),
@@ -127,10 +137,17 @@ pub(super) fn paint(
         DragKind::Move => {
             paint_guides(painter, screen, &report.guides);
             let way = report.moved.normalize_or_zero();
-            paint_line(painter, screen, rect, report, way, units(report.distance()));
+            paint_line(
+                painter,
+                screen,
+                rect,
+                report,
+                way,
+                length(report.distance()),
+            );
         }
         DragKind::Resize { pulled, outward } => {
-            paint_line(painter, screen, rect, report, outward, units(pulled));
+            paint_line(painter, screen, rect, report, outward, length(pulled));
         }
         DragKind::Turn {
             pivot,

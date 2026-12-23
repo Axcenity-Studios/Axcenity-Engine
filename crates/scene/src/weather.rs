@@ -1216,11 +1216,15 @@ impl WeatherState {
         // Leaves fall and lie on what the sky grid finds, and the litter
         // keeps out from under roofs by the field.
         let fall = leaves::LeafFall::of(world);
+        // A Weathering's moss, grime and rust go by what the rain reaches
+        // (aging.wgsl), so the field is kept in dry weather too.
+        let aged = world.all_of(ClassName::Weathering).next().is_some();
         let weathering = now.rain > 0.0
             || now.snow > 0.0
             || now.wetness > 0.0
             || now.cover > 0.0
             || fall.wanted()
+            || aged
             || !self.leaves.is_empty();
         // The wind alone needs the sky grid too, for the shelter plants
         // sway by.
