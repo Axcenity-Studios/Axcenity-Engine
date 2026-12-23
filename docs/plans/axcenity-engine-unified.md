@@ -1,10 +1,10 @@
 # Plan: Axcenity Engine, unified remainder of v2 and v3
 
-> Sources: `plans/axcenity-engine-v2.md` (PRD `prd/axcenity-engine-v2.md`) and `plans/axcenity-engine-v3.md` (the developer's requests of 2026-10-22 and 2026-10-23), and the developer's requests of 2026-10-25 (Phases 8a to 8d, and the UI requests in Phases 9a to 9i and the additions to Phases 10 and 19, and the asset-fix and live-reload requests in Phases 22 to 26). This plan holds only what has not been built, as of 2026-10-25 (commit `a9b6638`). The phases run in order. Each phase names the v2 or v3 phase it came from. Where the text changed from the source plan, the change is marked **Changed**.
+> Sources: `docs/plans/axcenity-engine-v2.md` (PRD `docs/prd/axcenity-engine-v2.md`) and `docs/plans/axcenity-engine-v3.md` (the developer's requests of 2026-10-22 and 2026-10-23), and the developer's requests of 2026-10-25 (Phases 8a to 8d, and the UI requests in Phases 9a to 9i and the additions to Phases 10 and 19, and the asset-fix and live-reload requests in Phases 22 to 26). This plan holds only what has not been built, as of 2026-10-25 (commit `a9b6638`). The phases run in order. Each phase names the v2 or v3 phase it came from. Where the text changed from the source plan, the change is marked **Changed**.
 >
 > Built and committed, but not yet ticked: v2 Phase 12 and v3 Phases 4, 6, 7 and 8. Their open criteria are under **Open checks** below. They need a hands-on check, not new work.
 >
-> Milestones 9 to 14 (Phases 27 to 67) come from the developer's interview of 2026-10-27 (commit `bcbc2a7`). They cover the features found missing in a survey of the engine: scripting essentials, physics, a gameplay kit, levels and editor tools, a mesh-authoring Model Studio, and networking. Graphics stays in `plans/axcenity-engine-graphics.md`. Their decisions are under **Decisions for Milestones 9 to 14**.
+> Milestones 9 to 14 (Phases 27 to 67) come from the developer's interview of 2026-10-27 (commit `bcbc2a7`). They cover the features found missing in a survey of the engine: scripting essentials, physics, a gameplay kit, levels and editor tools, a mesh-authoring Model Studio, and networking. Graphics stays in `docs/plans/axcenity-engine-graphics.md`. Their decisions are under **Decisions for Milestones 9 to 14**.
 
 ## Architectural decisions
 
@@ -21,7 +21,7 @@ v1, v2 and v3 rules still hold. These are the ones the remaining phases depend o
 - **Scripting**: one Lua runtime. Any creator-facing Lua added in a phase has matching blocks. Output keeps `script:line` errors.
 - **Dependencies**: **Changed**: `.axpkg` needs no new dependency. `zip` is already pinned in the workspace and used to read and write archives (`editor/src/ambient_cg.rs`). Controller (gamepad) input in Phase 19 needs one new pinned dependency, with its licence checked as Apache-2.0-compatible.
 - **Live reload** (Phases 23 to 26): watching files, reloading scripts during Play, rebuilding and hot-patching are for development only. Exported games never watch or patch anything, and the player only watches with `--watch`. Engine rebuild and hot-patching are editor features, behind a dev-only `hot-patch` feature where they need a dependency, so `player` gains no new dependency. A file that fails to reload keeps the last good version.
-- **Platforms**: Windows, macOS and Linux. **Changed** (2026-11-10, [development policy](../docs/development-policy.md#platforms)): desktop first, with Windows and Linux as the primary platforms and macOS secondary. Mobile and web are not immediate priorities.
+- **Platforms**: Windows, macOS and Linux. **Changed** (2026-11-10, [development policy](../development-policy.md#platforms)): desktop first, with Windows and Linux as the primary platforms and macOS secondary. Mobile and web are not immediate priorities.
 
 ## Decisions for Milestones 9 to 14
 
@@ -477,9 +477,9 @@ Replays work in single-player too, because it runs over the same replication.
 
 # Milestone 20: Android and iOS
 
-> **Superseded** (2026-11-30) by the cross-platform expansion, `docs/research/cross-platform-expansion/` (decision D9, [ADR-0056](../wiki/Architecture/Architecture-Decisions/ADR-0056-The-Player-Is-A-Library-Each-Platform-Hosts.md)): its choices (only the player goes to mobile, one player library with NativeActivity on Android and a static library on iOS) carry over, and its criteria are folded into AXP's phases. Don't work from the phases below.
+> **Superseded** (2026-11-30) by the cross-platform expansion, `docs/research/cross-platform-expansion/` (decision D9, [ADR-0056](../../wiki/Architecture/Architecture-Decisions/ADR-0056-The-Player-Is-A-Library-Each-Platform-Hosts.md)): its choices (only the player goes to mobile, one player library with NativeActivity on Android and a static library on iOS) carry over, and its criteria are folded into AXP's phases. Don't work from the phases below.
 >
-> Before that: **Deferred** (2026-11-10, [development policy](../docs/development-policy.md#platforms)). Mobile isn't an immediate priority: desktop comes first, with Windows and Linux as the primary platforms. Don't start these phases, and don't shape desktop code around them beyond keeping it reasonably portable. Revisit once the desktop engine is reliable. The CI criteria below (for example Phase 84's mobile builds) would also need CI, which is off on purpose.
+> Before that: **Deferred** (2026-11-10, [development policy](../development-policy.md#platforms)). Mobile isn't an immediate priority: desktop comes first, with Windows and Linux as the primary platforms. Don't start these phases, and don't shape desktop code around them beyond keeping it reasonably portable. Revisit once the desktop engine is reliable. The CI criteria below (for example Phase 84's mobile builds) would also need CI, which is off on purpose.
 
 **From**: the developer's request of 2026-10-30. **Changed**: Milestones 9 to 14 and the review of 2026-10-30 left mobile export out. Phase 68 comes first. Phases 82 and 83 need no device, so they can start at once. Phases 84 to 88 run in order.
 
@@ -856,7 +856,7 @@ The block Graph view and the state machine view keep their own node rules and dr
 - Remove workspace dependencies that no crate uses, then run `cargo hakari generate`.
 - Remove the `#[allow(dead_code)]` items that are really dead.
 
-**Plan.** Move the built Phases 1 to 67 and **Open checks** to `plans/axcenity-engine-unified-done.md`. Leave a one-line pointer here.
+**Plan.** Move the built Phases 1 to 67 and **Open checks** to `docs/plans/axcenity-engine-unified-done.md`. Leave a one-line pointer here.
 
 ### Acceptance criteria
 
@@ -865,7 +865,7 @@ The block Graph view and the state machine view keep their own node rules and dr
 - [x] `animation:Play()` gives a clear error naming `LoadAnimation`. Test: `animation_play_and_the_rest_are_errors_that_name_load_animation`.
 - [ ] Clippy with `-D warnings`, nextest and doc tests pass, with no unused dependencies left. (In the cloud: clippy with `-D warnings` is clean across the workspace, doc tests pass, and every crate's `cargo test` passes (3,700+ tests) apart from two this phase doesn't touch: `every_tutorial_sample_opens_and_plays_in_the_editor` needs a sound device, and render's `a_translucent_leaf_glows_green_with_the_sun_behind_it` fails on the container's software GPU. nextest and `cargo hakari generate` aren't installed there, so both are left for the PC.)
 
-**Done (Phase 92)**: project format 6 (`project/src/migrate_shapes.rs`) rewrites any clip or state machine still in animation format 1, and block-script conditions in the first `{ left, operator, right }` shape, once; `anim` and `blocks-runtime` refuse those shapes now, and the 2 → 3 step reads them through the same functions. `LEGACY_CONTROLLER_EXTENSION` lives only in `migrate_animation.rs`. `animation:Play()`, `Stop`, `Pause` and `Resume` are errors naming the fix (and the unused `pause`, `resume` and `paused` playback fields went); the UI Designer's Play on click writes `animator:LoadAnimation(animation):Play()`. Block scripts needed no rewrite: the Play animation block has used `LoadAnimation` since v3. The Starter scene template is gone (Baseplate, Empty and the genre templates stay). Unused dependencies removed: `axcenity-nav` from `script`, `log` from `server`, `egui-phosphor` from `editor`. The `#[allow(dead_code)]` items left are all gated (tests, a feature or debug builds) or keep a handle alive, so none were dead (`hot_patch.rs`'s go with Phase 89). The `organize` skill's full dead-code pass wasn't run; the compiler's own dead-code lint is clean under `-D warnings`. The Open checks and Phases 1 to 67 moved to `plans/axcenity-engine-unified-done.md`.
+**Done (Phase 92)**: project format 6 (`project/src/migrate_shapes.rs`) rewrites any clip or state machine still in animation format 1, and block-script conditions in the first `{ left, operator, right }` shape, once; `anim` and `blocks-runtime` refuse those shapes now, and the 2 → 3 step reads them through the same functions. `LEGACY_CONTROLLER_EXTENSION` lives only in `migrate_animation.rs`. `animation:Play()`, `Stop`, `Pause` and `Resume` are errors naming the fix (and the unused `pause`, `resume` and `paused` playback fields went); the UI Designer's Play on click writes `animator:LoadAnimation(animation):Play()`. Block scripts needed no rewrite: the Play animation block has used `LoadAnimation` since v3. The Starter scene template is gone (Baseplate, Empty and the genre templates stay). Unused dependencies removed: `axcenity-nav` from `script`, `log` from `server`, `egui-phosphor` from `editor`. The `#[allow(dead_code)]` items left are all gated (tests, a feature or debug builds) or keep a handle alive, so none were dead (`hot_patch.rs`'s go with Phase 89). The `organize` skill's full dead-code pass wasn't run; the compiler's own dead-code lint is clean under `-D warnings`. The Open checks and Phases 1 to 67 moved to `docs/plans/axcenity-engine-unified-done.md`.
 
 ---
 
