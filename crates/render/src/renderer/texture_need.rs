@@ -50,8 +50,16 @@ pub(super) const MARGIN: i32 = 1;
 /// camera moving back and forth doesn't upload them again and again.
 pub(super) const HOLD_FRAMES: u64 = 90;
 
-/// Frames between passes over the list while the camera stands still.
-const PASS_EVERY: u64 = 8;
+/// Frames a pass over the list is spread over: each frame looks at the
+/// next eighth of its items, so a pass ends every 8 frames and no frame
+/// pays for a whole one (116,000 items take about 5 ms).
+const SLICES: u64 = 8;
+
+/// How far the camera may move, in studs, and by how much it may zoom
+/// since a pass began, before the next frame looks at the whole list at
+/// once instead (a teleport or a scope).
+const JUMP: f32 = 16.0;
+const JUMP_ZOOM: f32 = 1.5;
 
 /// Passes a mesh's footprint is kept for after the last one that saw it.
 const FORGET_MESHES_AFTER: u64 = 256;
@@ -363,11 +371,16 @@ pub(super) struct TextureNeeds {
     /// The fewest coordinates a pixel spans, per surface texture the last
     /// pass saw (0: read at full size).
     reads: FxHashMap<u64, f32>,
+    /// The same for the pass under way, its slices so far.
+    pending: FxHashMap<u64, f32>,
+    /// The slice the next frame looks at.
+    slice: u64,
     /// Each texture's levels left out for its need, and a coarser need
     /// being held ([`HOLD_FRAMES`]).
     holds: FxHashMap<u64, Hold>,
-    /// The frame and camera of the last pass.
-    last: Option<(u64, Vec3, f32)>,
+    /// Where the camera was and how far it was zoomed when the pass under
+    /// way began.
+    began: Option<(Vec3, f32)>,
 }
 
 impl Default for TextureNeeds {
@@ -377,8 +390,10 @@ impl Default for TextureNeeds {
             footprints: FxHashMap::default(),
             passes: 0,
             reads: FxHashMap::default(),
+            pending: FxHashMap::default(),
+            slice: 0,
             holds: FxHashMap::default(),
-            last: None,
+            began: None,
         }
     }
 }
@@ -392,35 +407,42 @@ struct Hold {
 }
 
 impl TextureNeeds {
-    /// Looks at `list` again if it's time: every few frames, and in any
-    /// frame the camera moved half a stud or zoomed since the last look.
-    pub(super) fn update(&mut self, list: &DrawList, frame: u64, view: &NeedView) {
-        let moved = self.last.is_none_or(|(at, camera, angle)| {
-            frame >= at + PASS_EVERY
-                || camera.distance(view.camera) > 0.5
-                || (angle - view.pixel_per_stud).abs() > angle * 0.01
+    /// Looks at the next slice of `list` ([`SLICES`]), ending a pass at
+    /// the last; or at all of it at once when the camera jumped or zoomed
+    /// since the pass began ([`JUMP`], [`JUMP_ZOOM`]), or on the first.
+    pub(super) fn update(&mut self, list: &DrawList, view: &NeedView) {
+        let jumped = self.began.is_none_or(|(camera, angle)| {
+            let zoom = (angle / view.pixel_per_stud.max(f32::MIN_POSITIVE)).max(1e-6);
+            camera.distance(view.camera) > JUMP || !(1.0 / JUMP_ZOOM..=JUMP_ZOOM).contains(&zoom)
         });
-        if !moved {
-            return;
+        if jumped {
+            self.slice = 0;
+            self.pending.clear();
         }
-        self.last = Some((frame, view.camera, view.pixel_per_stud));
-        self.reads.clear();
-        self.passes += 1;
-        let pass = self.passes;
-        // Meshes unseen for a while go (they're worked out again if they
-        // come back).
-        if pass.is_multiple_of(FORGET_MESHES_AFTER) {
-            self.footprints.retain(|_, (_, _, seen)| {
-                seen.load(Ordering::Relaxed) + FORGET_MESHES_AFTER > pass
-            });
+        if self.slice == 0 {
+            self.began = Some((view.camera, view.pixel_per_stud));
         }
+        let pass = self.passes + 1;
+        let count = list.items.len() + list.chunks.iter().map(|c| c.items.len()).sum::<usize>();
+        let (start, end) = if jumped {
+            (0, count)
+        } else {
+            let at = |slice: u64| (count as u64 * slice / SLICES) as usize;
+            (at(self.slice), at(self.slice + 1))
+        };
         // Items come in runs of one mesh and material: the last one's
         // footprint and textures are looked up once a run.
         // Shared among the renderer's threads: each part of the items gives
         // its textures' least reads and the meshes it found no footprint
         // for, whose items read their textures whole this time.
         let chunked = list.chunks.iter().flat_map(|chunk| chunk.items.iter());
-        let items: Vec<&DrawItem> = list.items.iter().chain(chunked).collect();
+        let items: Vec<&DrawItem> = list
+            .items
+            .iter()
+            .chain(chunked)
+            .skip(start)
+            .take(end - start)
+            .collect();
         let footprints = &self.footprints;
         let look = |part: &[&DrawItem]| {
             let mut reads: FxHashMap<u64, f32> = FxHashMap::default();
@@ -466,10 +488,10 @@ impl TextureNeeds {
             run.add_to(&mut reads);
             (reads, missing)
         };
-        let parts = super::parallel::map_heavy_parts(&items, (8192, 8192), look);
+        let parts = super::parallel::map_heavy_parts(&items, (4096, 2048), look);
         for (reads, missing) in parts {
             for (key, read) in reads {
-                self.reads
+                self.pending
                     .entry(key)
                     .and_modify(|least| *least = least.min(read))
                     .or_insert(read);
@@ -479,6 +501,21 @@ impl TextureNeeds {
                 self.footprints
                     .insert(mesh.key(), (mesh.version(), print, AtomicU64::new(pass)));
             }
+        }
+        if !jumped && self.slice + 1 < SLICES {
+            self.slice += 1;
+            return;
+        }
+        // The pass ends.
+        self.slice = 0;
+        self.passes = pass;
+        self.reads = std::mem::take(&mut self.pending);
+        // Meshes unseen for a while go (they're worked out again if they
+        // come back).
+        if pass.is_multiple_of(FORGET_MESHES_AFTER) {
+            self.footprints.retain(|_, (_, _, seen)| {
+                seen.load(Ordering::Relaxed) + FORGET_MESHES_AFTER > pass
+            });
         }
         // Everything else that draws a surface texture reads it whole.
         let others = list
@@ -748,12 +785,17 @@ mod tests {
             lamps: Vec::new(),
         };
         let mut needs = TextureNeeds::default();
-        needs.update(&list, 0, &view);
+        needs.update(&list, &view);
         let start = std::time::Instant::now();
-        for frame in 1..=20 {
-            needs.update(&list, frame * PASS_EVERY, &view);
+        for _ in 0..20 * SLICES {
+            needs.update(&list, &view);
         }
-        println!("a look at 116,000 items: {:?}", start.elapsed() / 20);
+        let frame = start.elapsed() / (20 * SLICES) as u32;
+        println!(
+            "a look at 116,000 items: {:?} a frame, {:?} a pass",
+            frame,
+            frame * SLICES as u32
+        );
     }
 
     #[test]

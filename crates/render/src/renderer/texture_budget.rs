@@ -105,7 +105,7 @@ impl ScenePipeline {
     pub(super) fn fit_texture_budget(&mut self, list: &DrawList) -> HashSet<u64> {
         let budget = self.graphics.texture_budget;
         let view = self.need_view(list);
-        self.texture_needs.update(list, self.frame, &view);
+        self.texture_needs.update(list, &view);
         let held = &self.textures;
         self.texture_needs
             .retain(|key| held.get(&key).is_some_and(|cached| cached.gpu.is_some()));
@@ -175,7 +175,13 @@ impl ScenePipeline {
         if let Some(encoder) = encoder {
             self.queue.submit([encoder.finish()]);
         }
+        // Walking the list costs about as much as a look at it, so it's
+        // walked only while a texture waits to be restored: with textures
+        // held at their need, nearly every frame has none.
         for source in surface_textures(list) {
+            if restore.is_empty() {
+                break;
+            }
             let key = source.key();
             let Some(target) = restore.remove(&key) else {
                 continue;
