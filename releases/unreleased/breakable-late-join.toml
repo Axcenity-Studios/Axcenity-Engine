@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "networking"
+title = "Players who join late see a broken window's pieces"
+details = "In a breakable floor plan, a player who joined after a window or door had broken could find its pieces invisible once every pane they could be worked out from had broken. Every device now works them out, so everyone sees the same broken glass."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
