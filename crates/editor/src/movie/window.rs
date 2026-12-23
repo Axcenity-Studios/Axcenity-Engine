@@ -18,7 +18,7 @@ use crate::theme::{self, icons};
 use crate::widgets::{self, Role};
 
 /// How big the window opens (it can be resized; its content scrolls).
-const WINDOW_SIZE: egui::Vec2 = egui::vec2(500.0, 740.0);
+const WINDOW_SIZE: egui::Vec2 = egui::vec2(500.0, 780.0);
 /// The widest the frame shown while rendering is, in pixels.
 const PREVIEW_WIDTH: usize = 400;
 /// Seconds between two frames shown while rendering.
