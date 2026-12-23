@@ -123,6 +123,7 @@ mod tests {
             group: None,
             walls: 0.0,
             struck: floor,
+            reverb: None,
         }
     }
 

@@ -89,6 +89,7 @@ fn through(assets: &Assets, variant: Option<&str>) -> f32 {
         group: None,
         walls: 0.0,
         struck: None,
+        reverb: None,
     }];
     hear_one_shots(
         &world,

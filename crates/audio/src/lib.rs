@@ -169,6 +169,9 @@ pub struct GameAudio {
     /// The room reverb the host heard around the listener, and how far
     /// in it is ([`set_auto_reverb`](Self::set_auto_reverb)).
     auto_reverb: Option<(Reverb, f64)>,
+    /// The reverb of the room each spatial Sound in another room rings in
+    /// ([`set_sound_reverbs`](Self::set_sound_reverbs)).
+    sound_reverbs: HashMap<InstanceId, Reverb>,
     /// How far out of doors the listener is, and the way out
     /// ([`set_outside`](Self::set_outside)).
     outside: Outside,
@@ -234,6 +237,7 @@ impl GameAudio {
         engine.walls.clone_from(&self.walls);
         engine.heard_from.clone_from(&self.heard_from);
         engine.auto_reverb = self.auto_reverb;
+        engine.sound_reverbs.clone_from(&self.sound_reverbs);
         engine.outside = self.outside;
         engine.weather = self.weather;
         engine.strikes.append(&mut self.strikes);
@@ -271,6 +275,16 @@ impl GameAudio {
     /// next update.
     pub fn set_auto_reverb(&mut self, auto: Option<(Reverb, f64)>) {
         self.auto_reverb = auto;
+    }
+
+    /// The reverb of the room each spatial Sound rings in, for the Sounds
+    /// in another room than the listener's (`sim::Acoustics::sound_rooms`):
+    /// a radio in the tiled bathroom rings like it, heard from the hall.
+    /// It takes the place of the listener's room reverb on that Sound,
+    /// while the listener is in no ReverbZone. A Sound left out takes the
+    /// listener's. Applied from the next update.
+    pub fn set_sound_reverbs(&mut self, reverbs: &HashMap<InstanceId, Reverb>) {
+        self.sound_reverbs.clone_from(reverbs);
     }
 
     /// How far out of doors the listener is, as the host's rays found it
@@ -521,6 +535,9 @@ struct Playback {
     chain: EffectChain,
     /// The ReverbZone reverb, on a spatial Sound's track.
     zone: Option<ZoneReverb>,
+    /// The other room's reverb `zone` was last set to, while it rings in
+    /// one ([`GameAudio::set_sound_reverbs`]).
+    room: Option<Reverb>,
     settings: SoundProperties,
     /// The Mixer's gain on it (0 while solo leaves its group out).
     gain: f64,
@@ -687,6 +704,8 @@ pub struct AudioEngine<B: Backend = DefaultBackend> {
     heard_from: HashMap<InstanceId, Vector3>,
     /// The room reverb heard around the listener ([`GameAudio::set_auto_reverb`]).
     auto_reverb: Option<(Reverb, f64)>,
+    /// The rooms Sounds elsewhere ring in ([`GameAudio::set_sound_reverbs`]).
+    sound_reverbs: HashMap<InstanceId, Reverb>,
     /// How far out of doors the listener is ([`GameAudio::set_outside`]).
     outside: Outside,
     /// The weather heard ([`GameAudio::set_weather`]), the thunder to
@@ -798,6 +817,7 @@ where
             walls: HashMap::new(),
             heard_from: HashMap::new(),
             auto_reverb: None,
+            sound_reverbs: HashMap::new(),
             outside: Outside::default(),
             weather: WeatherLayers::default(),
             strikes: Vec::new(),
@@ -926,6 +946,7 @@ where
                 max_distance,
                 group,
                 walls,
+                reverb,
                 ..
             } => {
                 self.sync_mix(world);
@@ -935,7 +956,7 @@ where
                     volume,
                     speed,
                     (min_distance, max_distance),
-                    (group, walls),
+                    (group, walls, reverb),
                     assets,
                 )
             }
@@ -1233,6 +1254,7 @@ where
         }
 
         self.sync_zone(world);
+        self.sync_sound_rooms();
     }
 
     /// Builds every group track again, parents first. The old tracks go,
@@ -1297,9 +1319,37 @@ where
             ..Tween::default()
         };
         for playback in self.sounds.values_mut() {
-            if let Some(reverb) = &mut playback.zone {
+            if let Some(reverb) = &mut playback.zone
+                && playback.room.is_none()
+            {
                 reverb.set(self.zone.reverb, self.zone.blend, tween);
             }
+        }
+    }
+
+    /// Gives each spatial Sound in another room than the listener's that
+    /// room's reverb ([`GameAudio::set_sound_reverbs`]), and the
+    /// listener's back once it's in the same room (or the listener is in
+    /// a ReverbZone, which always wins), over [`AUTO_FADE`].
+    fn sync_sound_rooms(&mut self) {
+        let tween = Tween {
+            duration: Duration::from_secs_f64(AUTO_FADE),
+            ..Tween::default()
+        };
+        let in_zone = self.zone.zone.is_some();
+        for (id, playback) in &mut self.sounds {
+            let Some(reverb) = &mut playback.zone else {
+                continue;
+            };
+            let wanted = self.sound_reverbs.get(id).copied().filter(|_| !in_zone);
+            if wanted == playback.room {
+                continue;
+            }
+            match wanted {
+                Some(room) => reverb.set(room, 1.0, tween),
+                None => reverb.set(self.zone.reverb, self.zone.blend, tween),
+            }
+            playback.room = wanted;
         }
     }
 
@@ -1513,6 +1563,7 @@ where
                 track,
                 chain,
                 zone,
+                room: None,
                 settings,
                 gain,
                 muffler,
@@ -1526,7 +1577,8 @@ where
     /// Plays `sound_id` once at `position` ([`SoundAction::PlayAt`]): on a
     /// spatial track of its own, as loud as the default roll-off makes it
     /// at its distance from the listener now, muffled by the `walls` the
-    /// host found in front of it, with the zone reverb.
+    /// host found in front of it, with the zone reverb (or `reverb`, the
+    /// room it rang in, when the host found that isn't the listener's).
     #[allow(clippy::too_many_arguments)]
     fn play_at(
         &mut self,
@@ -1535,7 +1587,7 @@ where
         volume: f64,
         speed: f64,
         (min, max): (f32, f32),
-        (group, walls): (Option<InstanceId>, f32),
+        (group, walls, reverb): (Option<InstanceId>, f32, Option<Reverb>),
         assets: &Assets,
     ) -> Result<(), AudioError> {
         if !volume.is_finite() || volume < 0.0 {
@@ -1591,7 +1643,13 @@ where
                     .cutoff(cutoff),
             );
         }
-        let zone = ZoneReverb::build(&mut builder, self.zone.reverb, self.zone.blend);
+        // In a ReverbZone, the zone says; else the room it rang in, if not
+        // the listener's.
+        let (reverb, blend) = match reverb {
+            Some(reverb) if self.zone.zone.is_none() => (reverb, 1.0),
+            _ => (self.zone.reverb, self.zone.blend),
+        };
+        let zone = ZoneReverb::build(&mut builder, reverb, blend);
         let parent = group.and_then(|group| self.buses.get_mut(&group));
         let mut track = match parent {
             Some(bus) => {

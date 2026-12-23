@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "Floor plan rooms echo as they are built"
+details = "With Auto Reverb on, a room drawn with a floor plan now echoes by its real size and what it's made of: a big bare concrete hall rings for seconds, a small carpeted bedroom hardly at all, and opening its door or windows lets some of the echo out. A sound in another room brings that room's echo with it, so footsteps on the bathroom tiles ring like the bathroom even when you hear them from the hall."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
