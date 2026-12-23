@@ -342,7 +342,7 @@ fn the_rules_view_says_each_states_rules_in_words_and_adds_one_as_an_undo_step()
         app.redo();
         app.redo();
         crate::snapshot::snapshot(
-            &std::path::PathBuf::from(folder).join("animation-logic-rules.png"),
+            &std::path::PathBuf::from(folder).join("animation-states-rules.png"),
             SIZE,
             vec![Vec::new(); 3],
             &mut |ui: &mut egui::Ui| {

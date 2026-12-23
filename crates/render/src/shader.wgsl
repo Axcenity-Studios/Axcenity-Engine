@@ -1180,20 +1180,49 @@ fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
 // little darker than what's lit beside them.
 const SECTION_FILL: f32 = 0.35;
 
+// How far toward the eye a cut item's back face is drawn: enough to win
+// over a surface it lies in (a wall's foot in the floor it stands on), in
+// units, growing with the distance as the depth buffer's steps do. Far
+// less than any part is thick, so the item's own front faces still win.
+const SECTION_FILL_LIFT: f32 = 0.005;
+const SECTION_FILL_LIFT_PER_UNIT: f32 = 0.0005;
+
+// What `fs_capped` draws: a colour, and the depth it's drawn at.
+struct CappedOut {
+    @location(0) color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+}
+
 // `fs_main` for solid one-sided items while a section cuts the scene open
 // (`ItemPipelines::capped`, drawn from both sides). Where the cut opens an
 // item, its back faces show through the opening: they're filled flat in
-// the item's colour, so a cut wall reads as solid rather than hollow.
+// the item's colour, so a cut wall reads as solid rather than hollow. A
+// back face is drawn a little toward the eye (`SECTION_FILL_LIFT`): a
+// wall's back face at its foot lies in the floor it stands on and would
+// otherwise lose to it. It stays at the back face itself, not at the cut:
+// moved to the cut, an item the cut doesn't open (a floor below a section
+// height) showed its fill over its own top.
 @fragment
-fn fs_capped(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fs_capped(in: VertexOut, @builtin(front_facing) front: bool) -> CappedOut {
     // Lit first, as its textures must be sampled before anything branches.
     let lit = main_pixel(in, front, false);
+    var out: CappedOut;
     if front {
-        return lit;
+        out.color = lit;
+        out.depth = in.clip_position.z;
+        return out;
     }
+    let eye = frame.camera_position.xyz;
+    let away = in.world_position - eye;
+    let distance = length(away);
+    let lift = SECTION_FILL_LIFT + SECTION_FILL_LIFT_PER_UNIT * distance;
+    let drawn = in.world_position - away * (min(lift, 0.5 * distance) / max(distance, 1e-6));
+    let clip = frame.view_proj * vec4<f32>(drawn, 1.0);
     let light = frame.ambient.rgb + frame.sun_radiance.rgb * max(frame.sun_direction.y, 0.0);
     let fill = in.base_color.rgb * light * SECTION_FILL;
-    return vec4<f32>(fogged(frame.fog, frame.camera_position.xyz, in.world_position, fill), 1.0);
+    out.color = vec4<f32>(fogged(frame.fog, eye, in.world_position, fill), 1.0);
+    out.depth = clamp(clip.z / clip.w, 0.0, 1.0);
+    return out;
 }
 
 // A surface every pixel of which is drawn, in the scene pass
@@ -1974,8 +2003,7 @@ fn toon_surface(
         }
     }
 
-    let surrounding = frame.ambient.rgb
-        + surrounding_diffuse(world_position, n, frame.sky_top.w);
+    let surrounding = surrounding_diffuse(world_position, n, frame.sky_top.w);
     let ambient = occlusion * surrounding * color;
     // The rim catches the sun (where it isn't shadowed) and the sky.
     let rim = maps.toon.x * toon_step(1.0 - max(dot(n, v), 0.0), 1.0 - TOON_RIM_WIDTH,

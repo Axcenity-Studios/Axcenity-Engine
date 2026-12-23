@@ -13,7 +13,9 @@ How long a unit is, the unit the editor shows lengths in, lengths typed with a u
 
 - **Settings > Viewport > Units > Show lengths in**: Units (the default, 3 decimals, no suffix, as before), Millimetres, Centimetres, Metres, Inches, Feet, or Feet and inches (`5' 8 7/8"`, to the nearest sixteenth). It's saved between runs (`lengths`, `LengthUnit::key`), and it applies to every project.
 - Where it shows: the movement guide's distance (`viewport/move_overlay.rs`), the measuring grid's corner label ("Grid 0.35 m, heavy line every 3.5 m"; the numbers along the rows stay in units), floor plan wall, opening, stair and railing sizes (`viewport/floor_plan.rs`), and sketch sizes (`viewport/sketch.rs`).
-- Properties boxes still show and store units. Only what's typed into them can carry a unit (below).
+- **Properties** (ease-of-use M2): a length's box shows it in the chosen unit: a part's Position and Size, a CFrame's position, floor plan and sketch sizes (Height, Width, Thickness, Rise, Sill, Diameter, Radius…), TileSize, and a light's Range (`properties/lengths.rs` `is_length` says which; Orientation, Offset shares, counts and a post effect's Size aren't). The Transform panel's Position and Size, the pivot Offset and the move step (ribbon Snapping and the tools' Increment) do too, and lose their " units" suffix when another unit is chosen. What's stored stays in units.
+- **In a length box a bare number is in the chosen unit**: with Metres chosen, `2` is 2 m and `+=1` adds a metre; `6'` or `3u` still mean feet and units, and `*=2` still doubles (`number_math::parse_length`, `add_length`, `lengths::drag`). Every other box keeps reading a bare number as it always did. What a length box shows reads back as the same length, so clicking in and away changes nothing.
+- `lengths::showing(unit, f)` draws in a unit on one thread only, for tests and snapshots.
 - `editor_kit::lengths::{set, shown, text}` hold the choice for the whole editor, as the interface language is held. `core::units::format_length(units, unit)` writes one.
 
 ## Typing a length with a unit
@@ -40,4 +42,4 @@ The import dialog's Settings tab has a **Real size** button beside Scale's `1` a
 
 ## Tests
 
-`core` `units::tests` (the constant, writing each unit, keys, suffixes), `editor-kit` `number_math::tests::lengths_with_units_become_units` and `lengths::tests`, and the editor's settings search test (the new row is found on the Viewport page).
+`core` `units::tests` (the constant, writing each unit, keys, suffixes), `editor-kit` `number_math::tests::lengths_with_units_become_units`, `a_bare_number_in_a_length_box_is_in_the_shown_unit` and `lengths::tests`, the editor's `lengths_show_in_the_chosen_unit` and `sizes_and_distances_are_lengths_and_angles_and_shares_are_not`, and the editor's settings search test (the new row is found on the Viewport page).

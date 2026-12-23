@@ -1,8 +1,21 @@
 use super::*;
-use crate::app::openers::{Editor, unique_name};
+use crate::app::openers::Editor;
 use axcenity_locale::tr;
 
 impl EditorApp {
+    /// Whether the Scene View draws the game's Screens (production
+    /// readiness P3.2): always in Play; while editing, only with Viewport >
+    /// Game UI on or while an element of a Screen is selected, so the
+    /// game's HUD isn't over the scene being built.
+    pub(in crate::app) fn game_ui_shown(&self) -> bool {
+        self.playing()
+            || self.game_ui
+            || self
+                .selection
+                .iter()
+                .any(|&id| in_a_screen(&self.world, id))
+    }
+
     /// The Explorer panel, then whatever was clicked or done in it.
     pub(in crate::app) fn explorer_pane(&mut self, ui: &mut egui::Ui) {
         let editing = !self.playing();
@@ -121,9 +134,30 @@ impl EditorApp {
             .copied()
             .filter(|id| world.get(*id).is_some())
             .collect();
+        // The Paint Surfaces section, for the selected parts.
+        let paint_parts = if editing {
+            let chosen: Vec<InstanceId> = if many.is_empty() {
+                selected.into_iter().collect()
+            } else {
+                many.clone()
+            };
+            crate::surface_brush::parts(world, &chosen)
+        } else {
+            Vec::new()
+        };
+        let mut brush_action = None;
         if many.len() > 1 {
-            if let Some(edit) = properties::show_many(ui, world, &self.assets, &many, !editing) {
+            let edit = properties::show_many(ui, world, &self.assets, &many, !editing);
+            if !paint_parts.is_empty() {
+                brush_action =
+                    crate::surface_brush::section(ui, world, &paint_parts, &mut self.surface_brush);
+            }
+            if let Some(edit) = edit {
                 self.apply_many(&many, edit);
+                ui.ctx().request_repaint();
+            }
+            if let Some(action) = brush_action {
+                self.surface_brush_action(action);
                 ui.ctx().request_repaint();
             }
             return;
@@ -223,11 +257,19 @@ impl EditorApp {
             if editing {
                 style_edit = style_panel::show(ui, world, selected, stylesheets);
             }
+            if !paint_parts.is_empty() {
+                brush_action =
+                    crate::surface_brush::section(ui, world, &paint_parts, &mut self.surface_brush);
+            }
             if let Some(instance) = selected.and_then(|id| world.get(id)) {
                 row_action = properties::plugin_sections(ui, instance, &plugin_rows, None);
             }
         });
         drop(plugin_rows);
+        if let Some(action) = brush_action {
+            self.surface_brush_action(action);
+            ui.ctx().request_repaint();
+        }
         if let Some((id, action)) = camera_action {
             self.camera_action(id, action);
             ui.ctx().request_repaint();
@@ -1049,8 +1091,6 @@ impl EditorApp {
         // The start screen's items, for when nothing is open.
         let library = self.animation.library();
         self.animation.start = self.animation_opener(&library);
-        // Prepare sequencer inputs so the unified Animation window's Sequencer
-        // tab can render the multi-track timeline without losing the Outliner.
         let entries = self.asset_browser.entries();
         let of_kind = |kind| -> Vec<String> {
             let mut paths: Vec<String> = entries
@@ -1061,29 +1101,11 @@ impl EditorApp {
             paths.sort();
             paths
         };
-        let seq_files = of_kind(crate::asset_browser::AssetKind::Sequence);
-        // With the Sequencer's own tab open, it's edited there, not here.
-        let sequencer_tab = self.layout.is_open(Pane::Sequencer);
-        let seq_clips = of_kind(crate::asset_browser::AssetKind::Animation);
-        let seq_levels = folder
-            .as_deref()
-            .map(axcenity_project::level_names)
-            .unwrap_or_default();
-        let seq_picked = self
-            .selected
-            .and_then(|id| crate::sequencer::Picked::of(&self.world, id));
-        let seq_cameras = crate::sequencer::cameras_in(&self.world);
-        let camera = self.viewport.camera_view();
         let editable = folder.is_some() && !self.playing();
-        let (seq_recent, seq_found) = self.opener_items(Editor::Sequencer, &seq_files);
-        let seq_taken: Vec<String> = seq_files.clone();
-        let seq_presets = self.environment_presets.names(&self.assets).to_vec();
         let stylesheets = self
             .project
             .as_ref()
             .map_or(&[][..], |project| &project.stylesheets[..]);
-        let mut seq_actions = Vec::new();
-        let sequencer = &mut self.sequencer;
         let world_ref = &mut self.world;
         // The Rig view: the Model Studio on the previewed model, opened in
         // Armature mode once it's asked for (after this frame).
@@ -1110,61 +1132,7 @@ impl EditorApp {
             rig_actions.extend(model_studio.show(ui, render_state, &rig_models, snap, editable));
         };
         let actions = {
-            let mut draw_sequencer = |ui: &mut egui::Ui, world: &World| {
-                let scene = crate::sequencer::SequencerScene {
-                    files: &seq_files,
-                    clips: &seq_clips,
-                    levels: &seq_levels,
-                    presets: &seq_presets,
-                    picked: seq_picked.clone(),
-                    cameras: &seq_cameras,
-                    world,
-                    camera,
-                    editable,
-                };
-                // The Sequencer tab, if it's open too, has it, and this
-                // says so (it's drawn once a frame, wherever first).
-                if sequencer_tab {
-                    crate::sequencer::Sequencer::in_its_own_tab(ui);
-                    return;
-                }
-                let elsewhere = sequencer.drawn_frame_is(ui.ctx());
-                seq_actions.extend(sequencer.show(ui, &scene));
-                if sequencer.doc.is_none() && !elsewhere {
-                    // The same start screen as the Sequencer tab's.
-                    let creates = [crate::opener::Create::new(
-                        icons::PLUS,
-                        "New sequence",
-                        "A new cutscene in assets/sequences, opened here",
-                    )];
-                    let screen = crate::opener::Opener {
-                        id: "animation sequencer",
-                        icon: icons::FILM_SLATE,
-                        title: "Sequencer",
-                        sentence: "Pick a sequence to lay out its cutscene, or make a new one.",
-                        creates: &creates,
-                        recent: &seq_recent,
-                        found: &seq_found,
-                        found_title: "In this project",
-                        nothing_found: "The project has no sequences yet.",
-                        editable,
-                    };
-                    match crate::opener::show(ui, &screen) {
-                        Some(crate::opener::Picked::Open(path)) => {
-                            seq_actions.push(crate::sequencer::SequencerAction::Open(path));
-                        }
-                        Some(crate::opener::Picked::Create(_)) => {
-                            let name = unique_name("Sequence", |name| {
-                                let path = crate::sequencer::sequence_path(name);
-                                seq_taken.contains(&path)
-                            });
-                            seq_actions.push(crate::sequencer::SequencerAction::New(name));
-                        }
-                        None => {}
-                    }
-                }
-            };
-            self.animation.show_with_sequencer(
+            self.animation.show_workspace(
                 ui,
                 folder.as_deref(),
                 &self.assets,
@@ -1173,7 +1141,6 @@ impl EditorApp {
                 world_ref,
                 stylesheets,
                 &mut self.output,
-                Some(&mut draw_sequencer),
                 Some(&mut draw_rig),
             )
         };
@@ -1186,21 +1153,9 @@ impl EditorApp {
         if let Some(mesh_id) = rig_wanted {
             self.open_rig_in_model_studio(&mesh_id);
         }
-        for action in seq_actions {
-            match action {
-                crate::sequencer::SequencerAction::Open(path) => self.open_sequence(&path),
-                crate::sequencer::SequencerAction::New(name) => self.new_sequence(&name),
-                crate::sequencer::SequencerAction::Insert(path) => self.insert_sequence(&path),
-                crate::sequencer::SequencerAction::RenderMovie => self.open_render_movie(),
-                crate::sequencer::SequencerAction::NewCamera => self.new_sequence_camera(),
-            }
-        }
-        self.flush_sequence(ui.ctx());
         self.studio_actions(actions);
         let open = self.animation.open_file();
         self.note_opened(Editor::Animation, 0, open);
-        let sequence = self.sequencer.doc.as_ref().map(|doc| doc.path.clone());
-        self.note_opened(Editor::Sequencer, 0, sequence);
         self.note_object(Editor::Animation, 1, self.animation.followed());
     }
 
@@ -1216,7 +1171,7 @@ impl EditorApp {
                 StudioAction::Animate(object) => self.animate(object),
                 StudioAction::SelectObject(key) => self.pick_object(&key),
                 StudioAction::Show => self.layout.open(Pane::Animation),
-                StudioAction::ShowScene => self.layout.open(Pane::Scene),
+                StudioAction::ShowSequencer => self.layout.open(Pane::Sequencer),
                 StudioAction::SetPivot { id, offset } => self.set_pivot_offset(id, offset),
                 StudioAction::SetController {
                     part,
@@ -1457,9 +1412,11 @@ impl EditorApp {
         // try changes on it (`sequence_edit`).
         let tool = (!self.playing()
             && (sequence.is_none() || Tool::TRANSFORM.contains(&self.tool))
-            && !self.weather_ui.brush.is_active())
+            && !self.weather_ui.brush.is_active()
+            && !self.surface_brush_on())
         .then_some(self.tool);
         let preview = self.angular_preview();
+        let game_ui = self.game_ui_shown();
         let terrain_brush = self
             .terrain_brush_view(&ctx)
             .or_else(|| self.scatter_brush_view(&ctx));
@@ -1573,6 +1530,7 @@ impl EditorApp {
                             click_cursor: self.play.as_ref().and_then(|play| play.click_cursor()),
                             console: std::mem::take(&mut console),
                             light_cones: self.light_cones,
+                            game_ui,
                             view_cube: self.view_cube && !game_window,
                             wind_dial: self.wind_dial && !game_window,
                             top_inset,
@@ -1673,6 +1631,9 @@ impl EditorApp {
                 self.look_through_banner(&ctx, rect);
             } else {
                 self.sequence_change_frame(&ctx, rect);
+            }
+            if !has_sequence {
+                self.surface_brush_viewport(&ctx, rect);
             }
             if !self.playing()
                 && !has_sequence
@@ -1919,4 +1880,20 @@ fn changing_bar(ui: &mut egui::Ui, name: &str, color: egui::Color32, field: &str
             .truncate(),
         );
     });
+}
+
+/// Whether `id` is a Screen or inside one.
+fn in_a_screen(world: &World, mut id: InstanceId) -> bool {
+    loop {
+        let Some(instance) = world.get(id) else {
+            return false;
+        };
+        if instance.class() == ClassName::ScreenGui {
+            return true;
+        }
+        match instance.parent() {
+            Some(parent) => id = parent,
+            None => return false,
+        }
+    }
 }

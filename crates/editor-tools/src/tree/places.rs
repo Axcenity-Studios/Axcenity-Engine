@@ -145,6 +145,7 @@ const PART: &[Insertable] = &[
     Insertable::Attachment,
     Insertable::ParticleEmitter,
     Insertable::Decal,
+    Insertable::SurfacePaint,
     Insertable::Fracture,
     Insertable::Sound,
     Insertable::Animator,

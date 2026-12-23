@@ -61,11 +61,33 @@ pub const LAYOUTS: &[Layout] = &[
                     ("TrimColor", tr_key("Frame color")),
                 ],
             ),
+            (
+                tr_key("Outside walls"),
+                &[
+                    ("Cladding", tr_key("Clad the outside")),
+                    ("CladdingMaterial", tr_key("Cladding material")),
+                    ("CladdingColor", tr_key("Cladding color")),
+                    ("CladdingThickness", tr_key("Cladding thickness")),
+                    ("PlinthHeight", tr_key("Plinth height")),
+                    ("PlinthMaterial", tr_key("Plinth material")),
+                    ("PlinthColor", tr_key("Plinth color")),
+                ],
+            ),
+            (
+                tr_key("Foundation"),
+                &[
+                    ("Foundation", tr_key("Foundation under the walls")),
+                    ("FoundationDepth", tr_key("Foundation depth")),
+                    ("FoundationMaterial", tr_key("Foundation material")),
+                    ("FoundationColor", tr_key("Foundation color")),
+                ],
+            ),
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[
             ("WallMaterialVariant", tr_key("Wall material file")),
             ("TrimSheet", tr_key("Trim sheet")),
+            ("CladdingMaterialVariant", tr_key("Cladding material file")),
             ("FloorThickness", tr_key("Floor and ceiling thickness")),
             ("CanCollide", tr_key("Can collide")),
         ],
@@ -77,6 +99,7 @@ pub const LAYOUTS: &[Layout] = &[
             &[
                 ("Height", tr_key("Height")),
                 ("Thickness", tr_key("Thickness")),
+                ("Rise", tr_key("Top rises by")),
             ],
         )],
         advanced: &[
@@ -113,8 +136,16 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Glass"),
                 &[
                     ("Glazed", tr_key("Has glass")),
+                    ("Glass", tr_key("Glass type")),
                     ("PanesAcross", tr_key("Panes across")),
                     ("PanesUp", tr_key("Panes up")),
+                ],
+            ),
+            (
+                tr_key("Window"),
+                &[
+                    ("WindowType", tr_key("Window type")),
+                    ("Stool", tr_key("Inside sill and apron")),
                 ],
             ),
             (
@@ -177,11 +208,19 @@ pub const LAYOUTS: &[Layout] = &[
                     ("OpenRisers", tr_key("Open risers")),
                 ],
             ),
-            (tr_key("Railing"), &[("Railing", tr_key("Railing"))]),
+            (
+                tr_key("Railing"),
+                &[
+                    ("Railing", tr_key("Railing")),
+                    ("WellRailing", tr_key("Railing round the stairwell")),
+                    ("WallHandrail", tr_key("Handrail on the wall")),
+                ],
+            ),
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
             ("StepHeight", tr_key("Max step height")),
+            ("Base", tr_key("Foot stands at")),
             ("Nosing", tr_key("Nosing")),
             ("RailingHeight", tr_key("Railing height")),
             ("HandrailReturn", tr_key("Handrail return")),
@@ -200,12 +239,94 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Height", tr_key("Height")),
                     ("Spacing", tr_key("Baluster spacing")),
+                    ("Rise", tr_key("Rises by")),
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
             ("Base", tr_key("Stands at height")),
+            ("Start", tr_key("Start point")),
+            ("End", tr_key("End point")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::PlanRamp,
+        sections: &[
+            (
+                tr_key("Ramp"),
+                &[
+                    ("Width", tr_key("Width")),
+                    ("Rise", tr_key("Climb")),
+                    ("Slope", tr_key("Steepest: 1 up in")),
+                    ("MostRise", tr_key("Climb between landings")),
+                    ("LandingLength", tr_key("Landing length")),
+                ],
+            ),
+            (
+                tr_key("Railing"),
+                &[
+                    ("Railing", tr_key("Railing")),
+                    ("RailingHeight", tr_key("Railing height")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Base", tr_key("Foot stands at")),
+            ("Start", tr_key("Foot")),
+            ("End", tr_key("Top")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::PlanColumn,
+        sections: &[
+            (
+                tr_key("Column"),
+                &[
+                    ("Shape", tr_key("Shape")),
+                    ("Width", tr_key("Width")),
+                    ("Height", tr_key("Height (0: the walls')")),
+                    ("Trim", tr_key("Base and cap")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Base", tr_key("Foot stands at")),
+            ("Point", tr_key("Stands at")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::PlanSkylight,
+        sections: &[(
+            tr_key("Skylight"),
+            &[
+                ("Width", tr_key("Width along the eave")),
+                ("Length", tr_key("Length up the slope")),
+                ("Glass", tr_key("Glass type")),
+                ("Color", tr_key("Curb color")),
+            ],
+        )],
+        advanced: &[("Point", tr_key("Stands at"))],
+    },
+    Layout {
+        class: ClassName::PlanBeam,
+        sections: &[
+            (
+                tr_key("Beam"),
+                &[
+                    ("Top", tr_key("Top at (0: the walls')")),
+                    ("Depth", tr_key("Depth")),
+                    ("Width", tr_key("Width")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
             ("Start", tr_key("Start point")),
             ("End", tr_key("End point")),
             MATERIAL_FILE,
@@ -220,6 +341,11 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Shape", tr_key("Shape")),
                     ("Pitch", tr_key("Pitch")),
                     ("Overhang", tr_key("Eave overhang")),
+                    ("Fascia", tr_key("Fascia board")),
+                    ("Gutters", tr_key("Gutters and downspouts")),
+                    ("Eaves", tr_key("Under the eaves")),
+                    ("RidgeCaps", tr_key("Ridge caps")),
+                    ("ValleyFlashing", tr_key("Valley flashing")),
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),

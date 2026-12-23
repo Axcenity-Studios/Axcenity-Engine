@@ -535,21 +535,18 @@ impl Explorer {
             return;
         };
         let expanded = self.expanded.contains(&id);
-        let hides_children = hides_children(instance);
+        let children = shown_children(world, id, instance);
         rows.push(Row {
             id,
             name: instance.name().to_string(),
             class: instance.class(),
             depth,
-            has_children: !hides_children && !instance.children().is_empty(),
+            has_children: !children.is_empty(),
             expanded,
             matches: true,
         });
-        if hides_children {
-            return;
-        }
         if expanded {
-            for &child in instance.children() {
+            for child in children {
                 self.add_rows(world, child, depth + 1, rows);
             }
         }
@@ -1079,6 +1076,23 @@ fn hides_children(instance: &axcenity_core::Instance) -> bool {
         || axcenity_core::spline::is_generator(class)
 }
 
+/// The children of `instance` that have rows: none where it hides them,
+/// except a generator's own paint (its SurfacePaint), which isn't made
+/// again and is edited like anything else.
+fn shown_children(
+    world: &World,
+    id: InstanceId,
+    instance: &axcenity_core::Instance,
+) -> Vec<InstanceId> {
+    if axcenity_core::spline::is_generator(instance.class()) {
+        return axcenity_core::spline::kept_children(world, id);
+    }
+    if hides_children(instance) {
+        return Vec::new();
+    }
+    instance.children().to_vec()
+}
+
 /// What the rows are narrowed to: text in the name or class (none when
 /// blank), and a kind.
 struct Filter<'a> {
@@ -1120,10 +1134,8 @@ fn add_matching_rows(
         matches,
     });
     let mut below = false;
-    if !hides_children(instance) {
-        for &child in instance.children() {
-            below |= add_matching_rows(world, child, depth + 1, filter, rows);
-        }
+    for child in shown_children(world, id, instance) {
+        below |= add_matching_rows(world, child, depth + 1, filter, rows);
     }
     if !matches && !below {
         rows.truncate(at);
@@ -1781,6 +1793,11 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::Decal => {
             "Insert a Decal into the selected part: a picture on one of its faces (Face). \
              Pick its Texture, and set UnitsPerTileU and UnitsPerTileV to repeat it."
+        }
+        Insertable::SurfacePaint => {
+            "Insert Surface Paint into the selected part: layers of other materials (brick, \
+             plaster, moss...) painted over its own look with soft edges. Set its PaintLayer's \
+             Material, then paint with the Paint Surfaces brush."
         }
         Insertable::ProjectedDecal => {
             "Insert a Projected Decal at the camera's focus point: a box that lays its picture \

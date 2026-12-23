@@ -100,6 +100,7 @@ mod players;
 mod profile;
 mod progress;
 mod prompt;
+mod quantities;
 mod query;
 mod random;
 mod remote;
@@ -116,6 +117,7 @@ mod sides;
 mod sketch;
 mod spec;
 mod spline;
+mod surface_paint;
 pub mod system;
 mod task;
 mod terrain;
@@ -1459,6 +1461,8 @@ mod seat_tests;
 mod sketch_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod surface_paint_tests;
 #[cfg(test)]
 mod terrain_tests;
 #[cfg(test)]

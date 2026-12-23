@@ -108,6 +108,9 @@ pub enum Insertable {
     /// A box that lays a picture on what's inside it, at the camera's
     /// focus point, lying on the ground (Phase 75).
     ProjectedDecal,
+    /// Paint on the selected part: a SurfacePaint and its first PaintLayer,
+    /// blended over the part's own look where it's painted.
+    SurfacePaint,
     Animator,
     Animation,
     /// Plays a cutscene sequence (Phase 51), in the Workspace.
@@ -313,10 +316,11 @@ impl Insertable {
     ];
     /// Effects: particles from the part they are inside, a picture on
     /// one of its faces, and one laid on whatever is in a box.
-    pub const EFFECTS: [Insertable; 3] = [
+    pub const EFFECTS: [Insertable; 4] = [
         Insertable::ParticleEmitter,
         Insertable::Decal,
         Insertable::ProjectedDecal,
+        Insertable::SurfacePaint,
     ];
     /// Animators (skeletal) and Animations (property clips).
     /// Ragdolls go in a skinned MeshPart too.
@@ -409,7 +413,9 @@ impl Insertable {
         Insertable::Value(ClassName::ObjectValue),
     ];
 
-    /// What the buttons and menus call it. A Ball is a "Sphere", as in Studio.
+    /// What the buttons and menus call it, in words with spaces ("Point
+    /// Light", not the class name `PointLight`; ease-of-use M4). A Ball is a
+    /// "Sphere".
     pub fn label(self) -> &'static str {
         match self {
             Insertable::Part(PartType::Block) => "Block",
@@ -418,30 +424,33 @@ impl Insertable {
             Insertable::Part(PartType::Wedge) => "Wedge",
             Insertable::Part(PartType::Capsule) => "Capsule",
             Insertable::Part(PartType::CornerWedge) => "Corner Wedge",
-            Insertable::MeshPart => "MeshPart",
+            Insertable::MeshPart => "Mesh Part",
             Insertable::Model => "Model",
             Insertable::Folder => "Folder",
-            Insertable::RemoteEvent => "NetworkEvent",
+            Insertable::RemoteEvent => "Network Event",
+            Insertable::Messenger(ClassName::RemoteFunction) => "Network Function",
+            Insertable::Messenger(ClassName::BindableEvent) => "Script Event",
+            Insertable::Messenger(ClassName::BindableFunction) => "Script Function",
             Insertable::Messenger(class) => class.as_str(),
             Insertable::ScreenGui => "Screen",
             Insertable::Frame => "Panel",
             Insertable::TextLabel => "Label",
             Insertable::TextButton => "Button",
             Insertable::ImageLabel => "Image",
-            Insertable::TextBox => "TextInput",
-            Insertable::PageLayout => "PageLayout",
+            Insertable::TextBox => "Text Input",
+            Insertable::PageLayout => "Page Layout",
             Insertable::Page => "Page",
             Insertable::Table => "Table",
-            Insertable::ScrollingFrame => "ScrollPanel",
+            Insertable::ScrollingFrame => "Scroll Panel",
             Insertable::Slider => "Slider",
             Insertable::Toggle => "Toggle",
             Insertable::Dropdown => "Dropdown",
-            Insertable::ProgressBar => "ProgressBar",
-            Insertable::ItemGrid => "ItemGrid",
+            Insertable::ProgressBar => "Progress Bar",
+            Insertable::ItemGrid => "Item Grid",
             Insertable::BillboardGui => "Billboard",
-            Insertable::HealthBar => "Health bar",
+            Insertable::HealthBar => "Health Bar",
             Insertable::Sound => "Sound",
-            Insertable::SoundGroup => "SoundGroup",
+            Insertable::SoundGroup => "Sound Group",
             Insertable::SoundEffect(ClassName::ReverbSoundEffect) => "Reverb",
             Insertable::SoundEffect(ClassName::EqualizerSoundEffect) => "Equalizer",
             Insertable::SoundEffect(ClassName::CompressorSoundEffect) => "Compressor",
@@ -452,12 +461,13 @@ impl Insertable {
             Insertable::SoundEffect(ClassName::HighPassSoundEffect) => "High Pass",
             Insertable::SoundEffect(class) => class.as_str(),
             Insertable::ReverbZone => "Reverb Zone",
-            Insertable::PointLight => "PointLight",
-            Insertable::SpotLight => "SpotLight",
-            Insertable::RectLight => "RectLight",
+            Insertable::PointLight => "Point Light",
+            Insertable::SpotLight => "Spot Light",
+            Insertable::RectLight => "Rect Light",
             Insertable::ReflectionProbe => "Reflection Probe",
             Insertable::Decal => "Decal",
             Insertable::ProjectedDecal => "Projected Decal",
+            Insertable::SurfacePaint => "Surface Paint",
             Insertable::LightProbeVolume => "Light Probes",
             Insertable::Atmosphere => "Atmosphere",
             Insertable::Clouds => "Clouds",
@@ -514,7 +524,7 @@ impl Insertable {
             Insertable::Mechanism => "Mechanism",
             Insertable::Tool => "Tool",
             Insertable::Inventory => "Inventory",
-            Insertable::ItemContainer => "ItemContainer",
+            Insertable::ItemContainer => "Item Container",
             Insertable::Humanoid => "Avatar",
             Insertable::SpawnLocation => "Spawn",
             Insertable::Team => "Team",
@@ -525,6 +535,14 @@ impl Insertable {
             Insertable::VehicleWheel => "Wheel",
             Insertable::Camera => "Camera",
             Insertable::Attachment => "Attachment",
+            Insertable::Value(ClassName::IntValue) => "Int Value",
+            Insertable::Value(ClassName::NumberValue) => "Number Value",
+            Insertable::Value(ClassName::StringValue) => "String Value",
+            Insertable::Value(ClassName::BoolValue) => "Bool Value",
+            Insertable::Value(ClassName::Vector3Value) => "Vector3 Value",
+            Insertable::Value(ClassName::Color3Value) => "Color Value",
+            Insertable::Value(ClassName::CFrameValue) => "Transform Value",
+            Insertable::Value(ClassName::ObjectValue) => "Object Value",
             Insertable::Gear => "Gear",
             Insertable::Value(class) => class.as_str(),
         }
@@ -584,6 +602,7 @@ impl Insertable {
             Insertable::ParticleEmitter => ClassName::ParticleEmitter,
             Insertable::Decal => ClassName::Decal,
             Insertable::ProjectedDecal => ClassName::ProjectedDecal,
+            Insertable::SurfacePaint => ClassName::SurfacePaint,
             Insertable::Animator => ClassName::Animator,
             Insertable::Ragdoll => ClassName::Ragdoll,
             Insertable::IKControl => ClassName::IKControl,
@@ -1204,6 +1223,7 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
                     | Insertable::VehicleWheel
                     | Insertable::ClickDetector
                     | Insertable::Decal
+                    | Insertable::SurfacePaint
             ) && is_part
                 && is_saved(world, id))
             // A SplineFollower or Mechanism moves the part or Model it's
