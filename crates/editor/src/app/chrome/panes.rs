@@ -3,6 +3,19 @@ use crate::app::openers::{Editor, unique_name};
 use axcenity_locale::tr;
 
 impl EditorApp {
+    /// Whether the Scene View draws the game's Screens (production
+    /// readiness P3.2): always in Play; while editing, only with Viewport >
+    /// Game UI on or while an element of a Screen is selected, so the
+    /// game's HUD isn't over the scene being built.
+    pub(in crate::app) fn game_ui_shown(&self) -> bool {
+        self.playing()
+            || self.game_ui
+            || self
+                .selection
+                .iter()
+                .any(|&id| in_a_screen(&self.world, id))
+    }
+
     /// The Explorer panel, then whatever was clicked or done in it.
     pub(in crate::app) fn explorer_pane(&mut self, ui: &mut egui::Ui) {
         let editing = !self.playing();
@@ -1490,6 +1503,7 @@ impl EditorApp {
             && !self.surface_brush_on())
         .then_some(self.tool);
         let preview = self.angular_preview();
+        let game_ui = self.game_ui_shown();
         let terrain_brush = self
             .terrain_brush_view(&ctx)
             .or_else(|| self.scatter_brush_view(&ctx));
@@ -1603,6 +1617,7 @@ impl EditorApp {
                             click_cursor: self.play.as_ref().and_then(|play| play.click_cursor()),
                             console: std::mem::take(&mut console),
                             light_cones: self.light_cones,
+                            game_ui,
                             view_cube: self.view_cube && !game_window,
                             wind_dial: self.wind_dial && !game_window,
                             top_inset,
@@ -1952,4 +1967,20 @@ fn changing_bar(ui: &mut egui::Ui, name: &str, color: egui::Color32, field: &str
             .truncate(),
         );
     });
+}
+
+/// Whether `id` is a Screen or inside one.
+fn in_a_screen(world: &World, mut id: InstanceId) -> bool {
+    loop {
+        let Some(instance) = world.get(id) else {
+            return false;
+        };
+        if instance.class() == ClassName::ScreenGui {
+            return true;
+        }
+        match instance.parent() {
+            Some(parent) => id = parent,
+            None => return false,
+        }
+    }
 }

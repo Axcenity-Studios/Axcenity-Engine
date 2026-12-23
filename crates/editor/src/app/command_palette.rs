@@ -212,6 +212,8 @@ pub(super) enum Command {
     SavedLayout(String),
     SaveLayout,
     LightCones,
+    /// Viewport > Game UI: the game's Screens while editing (P3.2).
+    GameUi,
     /// Stream While Editing (roadmap R16.3).
     StreamEditing,
     ViewCube,
@@ -925,6 +927,14 @@ impl EditorApp {
             tr_key("Light Cones"),
             tr_key("Viewport"),
             &[],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::GameUi,
+            tr_key("Game UI"),
+            tr_key("Viewport"),
+            &["HUD", "Screens", "Show UI", "Hide UI", "Development GUI"],
             None,
             when(project, tr_key("Open a project first.")),
         );
@@ -1708,6 +1718,7 @@ impl EditorApp {
             Command::SavedLayout(name) => self.use_saved_layout(&name),
             Command::SaveLayout => self.layout_name = Some(Default::default()),
             Command::LightCones => self.light_cones = !self.light_cones,
+            Command::GameUi => self.game_ui = !self.game_ui,
             Command::StreamEditing => {
                 self.overlays.stream_editing = !self.overlays.stream_editing;
             }

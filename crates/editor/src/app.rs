@@ -688,6 +688,8 @@ pub struct EditorApp {
     /// built-in, then the project's, read for the project folder named.
     world_presets: terrain::WorldPresets,
     light_cones: bool,
+    /// Viewport > Game UI: draw the game's Screens while editing too.
+    game_ui: bool,
     /// Whether the viewport shows the view cube (Playtest > View, View > View
     /// Cube). On unless turned off; saved between runs.
     view_cube: bool,
@@ -1045,6 +1047,7 @@ const STEAM_SDK_KEY: &str = "steamworks sdk";
 const LAYOUT_KEY: &str = "panel layout";
 const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
+const GAME_UI_KEY: &str = "game ui while editing";
 const VIEW_CUBE_KEY: &str = "view cube";
 const WIND_DIAL_KEY: &str = "wind dial";
 const PLAY_WINDOW_KEY: &str = "play window";
@@ -1408,6 +1411,7 @@ impl EditorApp {
             template_draft: None,
             world_presets: Default::default(),
             light_cones: false,
+            game_ui: false,
             view_cube: true,
             wind_dial: true,
             viewport_bar: true,
@@ -1531,6 +1535,7 @@ impl EditorApp {
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
+            self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
                 self.play_window = PlayWindow::from_text(&text);
             }
@@ -1718,6 +1723,8 @@ impl eframe::App for EditorApp {
         storage.set_string(start::StartNav::KEY, self.start.nav().to_text());
         let cones = if self.light_cones { "on" } else { "off" };
         storage.set_string(LIGHT_CONES_KEY, cones.to_owned());
+        let game_ui = if self.game_ui { "on" } else { "off" };
+        storage.set_string(GAME_UI_KEY, game_ui.to_owned());
         storage.set_string(autorecover::AUTORECOVER_KEY, self.autorecover.to_text());
         storage.set_string(
             undo_budget::UNDO_MEMORY_KEY,
@@ -2816,6 +2823,8 @@ mod floor_plan_tests;
 mod fracture_tests;
 #[cfg(test)]
 mod game_tests_tests;
+#[cfg(test)]
+mod game_ui_tests;
 #[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
