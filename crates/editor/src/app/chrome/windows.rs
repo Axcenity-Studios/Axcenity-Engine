@@ -529,8 +529,12 @@ impl EditorApp {
         // The tools' single keys (1 to 5, F3X's letters) only while
         // editing, so a game gets every key. Escape goes back to Select; it
         // isn't taken, so it still closes a menu or stops the Constraint tool.
+        // While the Pull tool is on, number keys type a distance, and
+        // Enter and Backspace are its own while one is typed.
+        let pulling = self.pull_tool.is_some();
+        let pull_typing = pulling && !self.viewport.pull.typed.is_empty();
         let tool_key = |input: &mut egui::InputState| {
-            if playing || animating || !scene {
+            if playing || animating || !scene || pulling {
                 return None;
             }
             let tools: Vec<Action> = Tool::ALL.into_iter().map(Action::Tool).collect();
@@ -553,6 +557,7 @@ impl EditorApp {
                 // rename (see below).
                 toggle: !playing
                     && !studio
+                    && !pull_typing
                     && shortcuts::consume_first(input, &[Action::UseTool, Action::ExplorerRename])
                         .is_some(),
                 // Taken before the viewport sees them, so Ctrl+D doesn't
@@ -562,6 +567,7 @@ impl EditorApp {
                 delete: !animating
                     && !graph
                     && !outline
+                    && !pull_typing
                     && shortcuts::consume(input, Action::Delete),
             }
         });

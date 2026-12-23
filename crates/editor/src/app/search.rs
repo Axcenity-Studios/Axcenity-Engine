@@ -623,6 +623,9 @@ fn command_description(command: &Command) -> String {
         Command::NewSketch => tr_key(
             "Sketch on a part's face or the ground: click where, then draw lines, Bezier curves, rectangles, circles, polygons and slots. Closed shapes rise into a solid you can push and taper; a shape inside another is a hole. Everything stays editable until you Bake it.",
         ),
+        Command::Pull => tr_key(
+            "Pull a flat face out or push it in: a part's side, the top or a side of a sketch solid, or a flat sketch shape. Drag it, or click it and click again where it should go; type a distance and press Enter for an exact one. Ctrl makes a new solid from the face instead. A shape drawn on a part, pushed in, cuts into it.",
+        ),
         Command::Measure => tr_key(
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
         ),

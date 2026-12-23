@@ -77,6 +77,7 @@ mod overlays;
 mod plugin_drawings;
 mod plugin_handles;
 mod probe_overlay;
+pub mod pull;
 pub(crate) mod ray_badge;
 pub mod section;
 mod skeleton_overlay;
@@ -236,6 +237,9 @@ pub struct ViewportOutput {
     /// With the Measure tool on: a point clicked, or the path closed or
     /// ended (`measure.rs`).
     pub measure: Option<measure::MeasureAction>,
+    /// With the Pull tool on: a face pulled, or a typed distance
+    /// (`pull.rs`).
+    pub pull: Option<pull::PullAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
@@ -465,6 +469,8 @@ pub struct ViewportScene<'a> {
     /// The Measure tool, when it's on: like the Constraint tool, the left
     /// button puts points instead of selecting or dragging.
     pub measure: Option<measure::MeasureView<'a>>,
+    /// Whether the Pull tool is on: the left button pulls faces.
+    pub pull: bool,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -949,6 +955,9 @@ pub struct Viewport {
     pub plan: floor_plan::PlanInput,
     /// The Sketch tools: the tool picked, its grid, what's being drawn.
     pub sketch: sketch::SketchInput,
+    /// The Pull tool: the face under the mouse or being pulled, a typed
+    /// distance.
+    pub pull: pull::PullInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag).
     box_drag: Option<box_select::BoxDrag>,
 }
@@ -1101,6 +1110,7 @@ impl Viewport {
             handle_drag: None,
             plan: floor_plan::PlanInput::default(),
             sketch: sketch::SketchInput::default(),
+            pull: pull::PullInput::default(),
             box_drag: None,
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
@@ -1446,6 +1456,7 @@ impl Viewport {
             terrain_brush,
             constraint_pick,
             measure: measuring,
+            pull: pulling,
             clearances,
             section: section_cut,
             spline_editing,
@@ -1468,6 +1479,9 @@ impl Viewport {
         // And the Measure tool, which puts points.
         let measuring = measuring.filter(|_| tool.is_some());
         let picking = picking.or(measuring.map(|view| view.points.last().copied()));
+        // And the Pull tool, which pulls faces.
+        let pulling = pulling && tool.is_some() && !game_playing && picking.is_none();
+        let picking = picking.or(pulling.then_some(None));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -2360,6 +2374,7 @@ impl Viewport {
         }
         let surface = match measuring {
             Some(_) => None,
+            None if pulling => None,
             None => picking.and_then(|first| {
                 self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
             }),
@@ -2367,6 +2382,17 @@ impl Viewport {
         let measure = measuring.and_then(|view| {
             self.measure_input(ui, &response, rect, &screen, world, (view, snap.points))
         });
+        let pull = if pulling {
+            let step = if snap.move_on { snap.move_step } else { 0.0 };
+            let action = self
+                .pull
+                .input(ui, &response, &screen, world, section_cut, step);
+            pull::paint(&ui.painter_at(rect), &screen, &self.pull);
+            action
+        } else {
+            self.pull.stop();
+            None
+        };
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
@@ -2388,6 +2414,7 @@ impl Viewport {
             terrain,
             surface,
             measure,
+            pull,
             spline,
             plan,
             sketch,
