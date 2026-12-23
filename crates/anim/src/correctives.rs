@@ -366,6 +366,76 @@ mod tests {
         );
     }
 
+    /// The shapes' normals turn with them: at an elbow, a knee and a
+    /// shoulder at the angle its shapes are full at, a corner the shapes
+    /// move is shaded with nearly the normal its posed faces have. The
+    /// first shapes took their normals from the rest mesh with the moves
+    /// on, which neighbouring corners turned differently: off by 20° at
+    /// the middle and 90° at worst, so a bent elbow showed a bright patch
+    /// on its shaded side.
+    #[test]
+    fn the_human_bases_shaped_joints_are_shaded_as_their_faces_turn() {
+        let body = shipped("Body");
+        let rig = body.rig.clone().unwrap();
+        let primitive = &body.primitives[0];
+        // Corners in the same place (a texture seam) share a normal.
+        let mut place = std::collections::HashMap::new();
+        let welded: Vec<usize> = primitive
+            .positions
+            .iter()
+            .map(|p| {
+                let key = p.map(|c| (c * 1e5).round() as i64);
+                let next = place.len();
+                *place.entry(key).or_insert(next)
+            })
+            .collect();
+        for (bone, rule, degrees) in [
+            ("LeftLowerArm", 6, 135.0),
+            ("RightLowerLeg", 11, 135.0),
+            ("LeftUpperArm", 2, 90.0),
+        ] {
+            let index = rig.bone(bone).unwrap();
+            let mut pose = rig.rest_pose();
+            let axis = Vec3::from(CORRECTIVES[rule].2);
+            pose[index].rotation = turned(pose[index].rotation, axis, degrees);
+            let plain = body
+                .pose(&pose)
+                .unwrap()
+                .primitive(&body, 0, 0)
+                .positions
+                .clone();
+            let mut posed = body.pose(&pose).unwrap();
+            drive(&body, &rig, &pose, &mut posed);
+            let shaded = posed.primitive(&body, 0, 0);
+            let mut faces = vec![Vec3::ZERO; place.len()];
+            for triangle in primitive.indices.chunks(3) {
+                let [a, b, c] =
+                    [0, 1, 2].map(|k| Vec3::from(shaded.positions[triangle[k] as usize]));
+                let face = (b - a).cross(c - a);
+                for &corner in triangle {
+                    faces[welded[corner as usize]] += face;
+                }
+            }
+            let mut off: Vec<f32> = (0..plain.len())
+                .filter(|&v| Vec3::from(plain[v]).distance(Vec3::from(shaded.positions[v])) > 1e-4)
+                .map(|v| {
+                    let normal = Vec3::from(shaded.normals[v]).normalize();
+                    normal
+                        .angle_between(faces[welded[v]].normalize())
+                        .to_degrees()
+                })
+                .collect();
+            assert!(off.len() > 50, "{bone}: {} corners moved", off.len());
+            off.sort_by(f32::total_cmp);
+            let middle = off[off.len() / 2];
+            let most = off[off.len() * 95 / 100];
+            assert!(
+                middle < 4.0 && most < 15.0,
+                "{bone} at {degrees}°: normals off by {middle:.1}° (middle), {most:.1}° (95%)"
+            );
+        }
+    }
+
     #[test]
     fn a_model_without_corrective_shapes_is_left_alone() {
         let model = shipped("Eyes");
