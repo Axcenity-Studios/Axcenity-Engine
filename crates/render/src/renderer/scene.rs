@@ -489,6 +489,7 @@ impl ScenePipeline {
             mesh_bytes,
             keep_undrawn: false,
             texture_needs: Default::default(),
+            level_reads: Default::default(),
             freed_for_budget: 0,
         };
         pipeline.bind_frame();
@@ -3957,6 +3958,7 @@ impl ScenePipeline {
             texture_bytes_wanted: self.texture_bytes_wanted(),
             textures_at_need,
             texture_bytes_unneeded,
+            texture_reads_waiting: self.level_reads.waiting() as u32,
             freed_for_budget: self.freed_for_budget,
             target_bytes: targets.total(),
             targets,
@@ -4515,7 +4517,7 @@ impl ScenePipeline {
                         sizing,
                         0,
                         // UI images, terrain weights and data stay exact.
-                        !full && !exact,
+                        (!full && !exact).then_some((0, &[][..])),
                     ),
                     last_drawn: frame,
                 });

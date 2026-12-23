@@ -375,6 +375,9 @@ pub struct RenderStats {
     /// by need saves.
     pub textures_at_need: u32,
     pub texture_bytes_unneeded: u64,
+    /// Textures whose larger levels are being read back from their files
+    /// for a view that wants them (`TextureSource::levels_left_out`).
+    pub texture_reads_waiting: u32,
     /// How many meshes and textures have been freed to fit the memory
     /// budgets since the renderer was made or its graphics settings last
     /// changed, in a renderer that keeps what stops being drawn

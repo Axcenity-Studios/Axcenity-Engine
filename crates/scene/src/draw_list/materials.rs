@@ -497,6 +497,12 @@ impl TextureSource for ImageTexture {
             _ => &[],
         }
     }
+    fn levels_left_out(&self) -> u32 {
+        self.0.levels_left_out()
+    }
+    fn read_left_out(&self, from: u32) -> Option<Vec<Vec<u8>>> {
+        self.0.read_left_out(from)
+    }
 }
 
 /// A model's normal map cooked as BC5. Anywhere else the same image is an
@@ -519,5 +525,11 @@ impl TextureSource for NormalTexture {
     }
     fn bc5_levels(&self) -> &[Vec<u8>] {
         self.0.cooked().map_or(&[], |cooked| &cooked.levels)
+    }
+    fn levels_left_out(&self) -> u32 {
+        self.0.levels_left_out()
+    }
+    fn read_left_out(&self, from: u32) -> Option<Vec<Vec<u8>>> {
+        self.0.read_left_out(from)
     }
 }
