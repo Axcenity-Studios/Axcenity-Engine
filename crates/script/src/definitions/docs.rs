@@ -338,6 +338,96 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).",
     ),
     (
+        ClassName::Rope,
+        "Attachment0",
+        "The Attachment it hangs from. It must be on a part; with none it isn't simulated or drawn.",
+    ),
+    (
+        ClassName::Rope,
+        "Attachment1",
+        "The Attachment its other end is tied to, or nil to let that end hang free, Length below Attachment0.",
+    ),
+    (
+        ClassName::Rope,
+        "Enabled",
+        "When false it's left out of the simulation and not drawn (true by default).",
+    ),
+    (
+        ClassName::Rope,
+        "Length",
+        "How long it is, in units (10 by default). Shorter than the gap between its attachments, it's pulled taut and stretches as its Stiffness lets it.",
+    ),
+    (
+        ClassName::Rope,
+        "Thickness",
+        "How thick it's drawn and collides, in units (0.2 by default).",
+    ),
+    (
+        ClassName::Rope,
+        "Color",
+        "Its color (a rope's tan by default), tinting its Material's look.",
+    ),
+    (
+        ClassName::Rope,
+        "Material",
+        "What it looks like it's made of (`Enum.Material`, Fabric by default), as for a part.",
+    ),
+    (
+        ClassName::Rope,
+        "Mass",
+        "How much the whole rope weighs, in the same mass as parts (1 by default). Heavier ropes sag the same but pull harder on what they hold and swing slower when struck.",
+    ),
+    (
+        ClassName::Rope,
+        "Stiffness",
+        "How little it stretches, from 0 (a bungee cord) to 1 (the default: it hardly stretches, even holding up a part much heavier than itself).",
+    ),
+    (
+        ClassName::Rope,
+        "BendStiffness",
+        "How much it keeps its curve, from 0 (a floppy rope that folds anywhere) to 1 (a stiff cable or hose); 0.05 by default.",
+    ),
+    (
+        ClassName::Rope,
+        "Damping",
+        "How quickly its swinging dies down, from 0 (swings on) to 1 (stops at once); 0.1 by default.",
+    ),
+    (
+        ClassName::Rope,
+        "Segments",
+        "How many pieces it's simulated in, 1 to 199, or 0 (the default) for about two a unit of Length. More is smoother and costs more.",
+    ),
+    (
+        ClassName::Rope,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows it about.",
+    ),
+    (
+        ClassName::Rope,
+        "CanCollide",
+        "When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkMesh",
+        "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkStyle",
+        "How LinkMesh is laid along the rope. \"Links\" (the default): stiff copies one after another, each turned LinkTwist further round, like a chain. \"Bend\": the copies bend with the rope, like a cable or a braid.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkLength",
+        "Units from one LinkMesh copy to the next along the rope, or 0 (the default) for the model's own length. Set it shorter than the model for links that hook into each other. The spacing is stretched a little so a whole number of copies fit.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkTwist",
+        "Degrees each LinkMesh link turns about the rope from the one before, with LinkStyle \"Links\". 90 (the default) hooks a chain's links into each other; 0 keeps them all the same way up.",
+    ),
+    (
         ClassName::Season,
         "Season",
         "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",
@@ -7656,7 +7746,97 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Camera,
         "FieldOfView",
-        "How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.",
+        "How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in. With LensMode Physical it's worked out from FocalLength and the sensor instead.",
+    ),
+    (
+        ClassName::Camera,
+        "LensMode",
+        "Simple uses FieldOfView as it is. Physical is a real camera's lens: the field of view comes from FocalLength and SensorSize (vertical field of view = 2·atan(sensor height / 2·focal length)), and a DepthOfFieldEffect in Lighting blurs by FStop and FocusDistance as a lens would.",
+    ),
+    (
+        ClassName::Camera,
+        "FocalLength",
+        "The lens's focal length in millimetres, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).",
+    ),
+    (
+        ClassName::Camera,
+        "SensorSize",
+        "The sensor or film gate the lens covers: FullFrame 36 × 24 mm, Super35 24.89 × 18.66, ApsC 23.6 × 15.7, MicroFourThirds 17.3 × 13, Imax 70.41 × 52.63, or Custom (SensorWidth × SensorHeight).",
+    ),
+    (
+        ClassName::Camera,
+        "SensorWidth",
+        "The sensor's width in millimetres, for SensorSize Custom.",
+    ),
+    (
+        ClassName::Camera,
+        "SensorHeight",
+        "The sensor's height in millimetres, for SensorSize Custom: with FocalLength it sets the field of view.",
+    ),
+    (
+        ClassName::Camera,
+        "FStop",
+        "The aperture as an f-number (2.8 to start with): smaller lets in more light and blurs what's out of focus more. Used by LensMode Physical's depth of field and ExposureMode Manual.",
+    ),
+    (
+        ClassName::Camera,
+        "FocusDistance",
+        "How far away, in units, what's sharp is, for LensMode Physical.",
+    ),
+    (
+        ClassName::Camera,
+        "ExposureMode",
+        "Auto keeps the scene's own exposure. Manual sets it from ShutterSpeed, ISO and FStop as a camera would (f/16, 1/100 s and ISO 100 look like Auto's starting exposure on a sunny day).",
+    ),
+    (
+        ClassName::Camera,
+        "ShutterSpeed",
+        "Seconds the shutter is open, for ExposureMode Manual (1/50 to start with): twice as long is twice as bright.",
+    ),
+    (
+        ClassName::Camera,
+        "ISO",
+        "The sensor's sensitivity, for ExposureMode Manual (100 to start with): twice the ISO is twice as bright.",
+    ),
+    (
+        ClassName::Camera,
+        "ShutterAngle",
+        "How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.",
+    ),
+    (
+        ClassName::Camera,
+        "FollowTarget",
+        "An Instance this Camera follows while the game runs (a Part, a Model, a character): it moves to the target's place plus FollowOffset. nil follows nothing.",
+    ),
+    (
+        ClassName::Camera,
+        "FollowOffset",
+        "Where the Camera sits from its FollowTarget, in units along the world's axes ((0, 6, 16) to start with: above and behind).",
+    ),
+    (
+        ClassName::Camera,
+        "FollowDamping",
+        "Seconds the Camera takes to catch up about two thirds of the way to where its FollowTarget puts it (0.3 to start with); 0 follows rigidly.",
+    ),
+    (
+        ClassName::Camera,
+        "LookAtTarget",
+        "An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.",
+    ),
+    (
+        ClassName::Camera,
+        "Shake",
+        "How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.",
+    ),
+    (
+        ClassName::Camera,
+        "ShakeAmount",
+        "How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.",
+    ),
+    (
+        ClassName::Camera,
+        "ShakeSeed",
+        "Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.",
     ),
     (
         ClassName::Frame,
@@ -9422,6 +9602,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::RopeConstraint => {
             "Keeps its attachments at most Length apart; closer, it's slack. With WinchEnabled, a winch reels it toward WinchTarget at WinchSpeed, lifting loads up to WinchForce. `CurrentLength` (read-only) is how far apart they are."
+        }
+        ClassName::Rope => {
+            "A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. Every device simulates its own, so it looks smooth everywhere; what it pulls is the part owner's. In the editor it's drawn hanging still, as it starts when Play begins. Unlike a RopeConstraint, which only stops its parts getting further apart, it has weight and shape."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."

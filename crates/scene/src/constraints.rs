@@ -101,7 +101,11 @@ pub(crate) fn draw_items(world: &World, constraint: &Instance) -> Vec<DrawItem> 
 
 /// Where the Attachment named by `constraint`'s property `name` is in the
 /// world, and how it's turned, if it's on a part.
-fn attachment_pose(world: &World, constraint: &Instance, name: &str) -> Option<(Vec3, Quat)> {
+pub(crate) fn attachment_pose(
+    world: &World,
+    constraint: &Instance,
+    name: &str,
+) -> Option<(Vec3, Quat)> {
     let attachment = world.get(constraint.property(name)?.as_instance()?)?;
     if attachment.class() != ClassName::Attachment {
         return None;

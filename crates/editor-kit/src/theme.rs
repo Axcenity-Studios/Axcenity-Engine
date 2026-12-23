@@ -2504,6 +2504,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::CylindricalConstraint => icons::CYLINDER,
         ClassName::SpringConstraint => icons::SCRIBBLE_LOOP,
         ClassName::RopeConstraint => icons::SCRIBBLE,
+        ClassName::Rope => icons::SCRIBBLE_LOOP,
         ClassName::RodConstraint => icons::LINE_SEGMENT,
         ClassName::LinearVelocity => icons::NAVIGATION_ARROW,
         ClassName::AngularVelocity => icons::ARROWS_CLOCKWISE,
