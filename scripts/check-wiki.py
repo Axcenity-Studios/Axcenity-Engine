@@ -10,7 +10,8 @@ Checks:
   * pages whose `source` files changed after their `verified_commit`
     ("may be stale");
   * ADR numbers are unique and every ADR is listed in the ADR index;
-  * pages that no other page links to (orphans).
+  * pages that no other page links to (orphans; changelog entries need none);
+  * changelog entries in Changelog/Entries/ are well formed (scripts/changelog.py).
 
 Usage (from the repository root):
   python scripts/check-wiki.py                 # wiki/ in this repository
@@ -225,7 +226,16 @@ def main() -> int:
             if command not in rules:
                 errors.append(f"CONTRIBUTING.md: `{command}` isn't in CLAUDE.md's Commands")
 
+    # One file per change (scripts/changelog.py), read when folded in: they
+    # need no inbound link, and must be well formed for the fold.
+    if wiki == (here / "wiki").resolve():
+        sys.path.insert(0, str(here / "scripts"))
+        import changelog  # noqa: E402
+
+        errors.extend(changelog.check())
     for rel, sources in inbound.items():
+        if rel.startswith("Changelog/Entries/"):
+            continue
         if not sources and Path(rel).name not in {"Home.md"}:
             warnings.append(f"{rel}: orphan (no page links to it)")
 
