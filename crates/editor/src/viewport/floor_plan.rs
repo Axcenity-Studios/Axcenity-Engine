@@ -102,7 +102,7 @@ impl PlanTool {
             PlanTool::Window => "Click a wall to put a window in it.",
             PlanTool::Opening => "Click a wall to cut a plain opening in it.",
             PlanTool::Stairs => {
-                "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. Straight stairs: click on to add another flight from the top, with a landing between; Enter or Escape stops."
+                "Drag from the foot of the stairs up their first flight (for a spiral, from its middle out). They climb to the floor above. To go on with a landing between, drag another flight from the last one's top."
             }
             PlanTool::Railing => {
                 "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Shift: free angles."
@@ -794,7 +794,7 @@ impl PlanInput {
                 )
             }
             PlanTool::Stairs => {
-                let from = self.room_from.or(self.chain.map(|(_, at)| at));
+                let from = self.room_from;
                 self.hover = over.and_then(|p| {
                     self.stair_point_under(screen, &plan, p, &[])
                         .map(|at| Snapped {
@@ -819,16 +819,12 @@ impl PlanInput {
                 }
                 self.room_from = None;
                 let to = self.hover.map_or(from, |h| h.at);
-                // A click carries straight stairs on from the last
-                // flight's top.
-                let from = match self.chain {
-                    Some((_, top)) if from.distance(to) < 1.0 => top,
-                    _ => from,
-                };
+                // One drag, one flight. Another starts where a drag from
+                // a flight's top begins (it snaps there): Paul found
+                // clicking on until Escape placed flights endlessly.
                 if from.distance(to) < 1.0 {
                     return (None, true);
                 }
-                self.chain = (self.stair_shape == StairShape::Straight).then_some((plan_id, to));
                 (
                     Some(PlanAction::AddStair {
                         plan: plan_id,
@@ -1499,11 +1495,17 @@ pub fn paint(
             label(
                 painter,
                 segment[0].lerp(segment[1], 0.5),
-                format!(
-                    "up {} · {} steps · {grade:.0}°",
-                    length_text(climb),
-                    f.risers
-                ),
+                if f.risers == 0 {
+                    // Nothing left to climb: its run reached the floor
+                    // above before it.
+                    "level: no steps".to_owned()
+                } else {
+                    format!(
+                        "up {} · {} steps · {grade:.0}°",
+                        length_text(climb),
+                        f.risers
+                    )
+                },
             );
         }
     }
@@ -1933,8 +1935,8 @@ mod tests {
     }
 
     #[test]
-    fn clicking_on_with_the_stairs_tool_adds_a_flight_from_the_last_top() {
-        let (ctx, world, plan) = setup();
+    fn one_drag_with_the_stairs_tool_adds_one_flight_and_another_starts_from_its_top() {
+        let (ctx, mut world, plan) = setup();
         let mut input = PlanInput {
             tool: PlanTool::Stairs,
             ..PlanInput::default()
@@ -1951,28 +1953,23 @@ mod tests {
             matches!(first, Some(PlanAction::AddStair { .. })),
             "{first:?}"
         );
-        // A click carries on from its top, with a turn.
-        let next = click(&ctx, &mut input, &world, plan, (8.0, 0.0));
-        let [PlanAction::AddStair { start, end, .. }] = next.as_slice() else {
+        // A click after it adds nothing: the flight is done.
+        assert!(click(&ctx, &mut input, &world, plan, (8.0, 0.0)).is_empty());
+        // A drag from near its top starts there, so the flights join.
+        add_stair(&mut world, plan, Vec2::new(2.0, -6.0), Vec2::new(2.0, 0.0));
+        let next = drag_on(
+            &ctx,
+            (&screen(), &[]),
+            &mut input,
+            &world,
+            plan,
+            (spot((2.1, 0.1)), spot((8.0, 0.0))),
+        );
+        let Some(PlanAction::AddStair { start, end, .. }) = next else {
             panic!("{next:?}");
         };
         assert!(start.distance(Vec2::new(2.0, 0.0)) < 1e-3, "{start}");
         assert!(end.distance(Vec2::new(8.0, 0.0)) < 1e-3, "{end}");
-        // Escape stops: a click alone then adds nothing.
-        frame(
-            &ctx,
-            &mut input,
-            &world,
-            plan,
-            vec![egui::Event::Key {
-                key: egui::Key::Escape,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: egui::Modifiers::NONE,
-            }],
-        );
-        assert!(click(&ctx, &mut input, &world, plan, (8.0, 6.0)).is_empty());
     }
 
     #[test]

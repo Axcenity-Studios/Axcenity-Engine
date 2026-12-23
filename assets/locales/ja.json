@@ -1657,6 +1657,7 @@
   "Flip Normals (Alt+N)": "法線を反転（Alt+N）",
   "Flip the whole pose left to right": "ポーズ全体を左右反転",
   "Flips the recording left to right before it goes onto the character: what your left hand did, its right hand does. The take file keeps your recording as made.": "記録がキャラクターに届く前に左右反転します：あなたの左手の動きをキャラクターの右手が行います。テイクファイルには記録がそのまま残ります。",
+  "Floor Plan": "間取り図",
   "Flow": "フロー",
   "Flutter": "そよぎ",
   "Fly speed: {speed} units/s": "飛行速度: {speed} ユニット/秒",
