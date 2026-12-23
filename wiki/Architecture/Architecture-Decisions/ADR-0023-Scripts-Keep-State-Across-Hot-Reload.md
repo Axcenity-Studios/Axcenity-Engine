@@ -6,7 +6,7 @@ adr_status: Accepted
 date: 2026-11-12
 affects: [script, blocks, editor]
 source: [crates/blocks/src/hot_reload.rs, crates/script/src/hot_reload.rs, crates/script/src/modules.rs, crates/editor/src/play.rs]
-docs: [docs/editor/scripts.md, plans/axcenity-engine-unified.md]
+docs: [docs/editor/scripts.md, docs/plans/axcenity-engine-unified.md]
 tags: [adr, scripting, editor, live-reload]
 ---
 

@@ -2,11 +2,11 @@
 
 The screenshots and render sheets these notes name (500 pictures, about 170 MB) were removed on 2026-12-23 to keep the repository small. They are still in git history: `git show a8e7af97:docs/development/character-studio/<path>` prints one, and `git checkout a8e7af97 -- docs/development/character-studio` brings them all back.
 
-Where the overhaul stands, newest first. The plan and its stage IDs are in [plans/axcenity-engine-character-studio.md](../../../plans/axcenity-engine-character-studio.md).
+Where the overhaul stands, newest first. The plan and its stage IDs are in [docs/plans/axcenity-engine-character-studio.md](../../plans/axcenity-engine-character-studio.md).
 
 | Stage | State | Notes |
 |---|---|---|
-| 1. Research and audit | **Done, approved** (2026-11-14) | [research.md](research.md), [audit.md](audit.md), [the plan](../../../plans/axcenity-engine-character-studio.md) (decisions in its section 0); baseline in [baseline/](baseline/) by `assets/characters/humanoid/qa/` |
+| 1. Research and audit | **Done, approved** (2026-11-14) | [research.md](research.md), [audit.md](audit.md), [the plan](../../plans/axcenity-engine-character-studio.md) (decisions in its section 0); baseline in [baseline/](baseline/) by `assets/characters/humanoid/qa/` |
 | Before Stage 2 | **Done** (2026-11-14) | #401 fixed (waist hole, clothing intersections), tested and merged; #402 merged; #400 brought onto main and merged; the full suite run, its Windows-only editor failures fixed in #404 (see the log) |
 | 2. Architecture and contracts (CO1) | **Done** (2026-11-14) | [architecture.md](architecture.md), [agent-assignments.md](agent-assignments.md), [testing.md](testing.md), [visual-qa.md](visual-qa.md), [dependencies.md](dependencies.md); ADR-0032 to ADR-0037; the `avatar` crate; the stylized humanoid's manifests (see the log) |
 | 3. Foundation (CO2–CO6) | **Done** (2026-11-16) | CO2 to CO6 built and reviewed; Paul passed the checkpoint and decided the shoulder's and the eye check's measures; landed on main as one PR (see the log) |
@@ -428,7 +428,7 @@ Paul answered wave 4's open question (who makes the content) by supplying 33 gar
 
 ## 2026-11-14: the plan moves to `plans/`
 
-- The plan is now [plans/axcenity-engine-character-studio.md](../../../plans/axcenity-engine-character-studio.md), with the engine's other plans; Stage 1's research, audit, this log and the baseline stay here. Its status lines now say what's done: #400, #403 (Stage 1) and #404 (the editor test fixes) are merged.
+- The plan is now [docs/plans/axcenity-engine-character-studio.md](../../plans/axcenity-engine-character-studio.md), with the engine's other plans; Stage 1's research, audit, this log and the baseline stay here. Its status lines now say what's done: #400, #403 (Stage 1) and #404 (the editor test fixes) are merged.
 
 ## 2026-11-14: before Stage 2
 

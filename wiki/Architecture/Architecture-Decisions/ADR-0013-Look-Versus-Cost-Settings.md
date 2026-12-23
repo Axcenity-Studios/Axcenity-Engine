@@ -6,7 +6,7 @@ adr_status: Accepted
 date: 2026-10-26
 affects: [render, render-types, scene, script, player, editor]
 source: [crates/render-types/src/graphics.rs, crates/render/src/graphics.rs]
-docs: [docs/rendering/settings.md, plans/axcenity-engine-graphics.md]
+docs: [docs/rendering/settings.md, docs/plans/axcenity-engine-graphics.md]
 tags: [adr, rendering]
 ---
 

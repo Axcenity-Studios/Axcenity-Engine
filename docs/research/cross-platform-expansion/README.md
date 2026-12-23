@@ -10,7 +10,7 @@ This folder is the initiative's record. A later session continues from **Progres
 | [phases.md](phases.md) | AXP1 in detail (work items in merge order, acceptance criteria, testing, risks) and AXP2–AXP8 as outlines with criteria; how Milestone 20 folds in |
 | This file | Summary, decisions for Paul, progress |
 
-Earlier records this builds on: [research/platform-expansion.md](../platform-expansion.md) (R20) and Milestone 20 in `plans/axcenity-engine-unified.md`.
+Earlier records this builds on: [research/platform-expansion.md](../platform-expansion.md) (R20) and Milestone 20 in `docs/plans/axcenity-engine-unified.md`.
 
 ## Summary
 

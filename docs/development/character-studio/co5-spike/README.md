@@ -1,6 +1,6 @@
 # CO5 spike: MakeHuman's body targets on the realistic body
 
-The spike before milestone CO5 (body parameters) of [the plan](../../../../plans/axcenity-engine-character-studio.md), decision D5: can MakeHuman's CC0 targets be carried onto the realistic base body's topology well enough to be its anatomy source for fat, muscle and frame shapes? Done 2026-11-14 on branch `co5-makehuman-spike`. The scripts are in [assets/characters/transfer/](../../../../assets/characters/transfer/); the numbers here are in [measurements.json](measurements.json).
+The spike before milestone CO5 (body parameters) of [the plan](../../../plans/axcenity-engine-character-studio.md), decision D5: can MakeHuman's CC0 targets be carried onto the realistic base body's topology well enough to be its anatomy source for fat, muscle and frame shapes? Done 2026-11-14 on branch `co5-makehuman-spike`. The scripts are in [assets/characters/transfer/](../../../../assets/characters/transfer/); the numbers here are in [measurements.json](measurements.json).
 
 ## Answer: go, with conditions
 

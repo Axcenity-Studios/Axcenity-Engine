@@ -8,7 +8,7 @@ supersedes: ADR-0030
 superseded_by: ADR-0050
 affects: [assets, project, anim, avatar, editor]
 source: [crates/avatar/src/manifest.rs, assets/characters/human/manifests.py, assets/characters/human/Human.base.json]
-docs: [plans/axcenity-engine-character-studio.md, docs/development/character-studio/architecture.md, docs/development/character-studio/research.md]
+docs: [docs/plans/axcenity-engine-character-studio.md, docs/development/character-studio/architecture.md, docs/development/character-studio/research.md]
 tags: [adr, characters, assets]
 ---
 
@@ -51,5 +51,5 @@ Semi-realistic is the primary character family, built on the realistic CC0 bodie
 ## Implementation references
 
 - `crates/avatar` (base model manifests, families), `assets/characters/humanoid/manifests.py`
-- Plan: `plans/axcenity-engine-character-studio.md` D1, D5, CO4–CO6
+- Plan: `docs/plans/axcenity-engine-character-studio.md` D1, D5, CO4–CO6
 - Tests: `crates/avatar/tests/shipped_library.rs`

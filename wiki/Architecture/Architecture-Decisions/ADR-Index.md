@@ -88,11 +88,11 @@ Earlier decisions that later work replaced. They live in the plans' "Architectur
 
 | Original decision | Where | Replaced by | When |
 |---|---|---|---|
-| `mlua` with **Lua 5.4** (vendored) | `plans/axcenity-engine-v1.md` | Luau ([ADR-0004](ADR-0004-Luau-As-The-Only-Script-Runtime.md)) | 2026-10-25 |
-| "CI builds and tests all three OSes from Phase 1; a phase isn't done unless CI is green" | `plans/axcenity-engine-v1.md` | Local verification ([ADR-0011](ADR-0011-Desktop-First-Local-Verification.md)) | 2026-11-10 |
+| `mlua` with **Lua 5.4** (vendored) | `docs/plans/axcenity-engine-v1.md` | Luau ([ADR-0004](ADR-0004-Luau-As-The-Only-Script-Runtime.md)) | 2026-10-25 |
+| "CI builds and tests all three OSes from Phase 1; a phase isn't done unless CI is green" | `docs/plans/axcenity-engine-v1.md` | Local verification ([ADR-0011](ADR-0011-Desktop-First-Local-Verification.md)) | 2026-11-10 |
 | Windows, macOS and Linux as equal targets | v1–v3 plans | Windows and Linux primary, macOS secondary, mobile and web deferred ([ADR-0011](ADR-0011-Desktop-First-Local-Verification.md)) | 2026-11-10 |
-| Behavior trees with their own graph editor | `plans/axcenity-engine-v2.md` | One generic node-graph editor for UI Event Graphs and behavior trees (unified plan, "Changed") | 2026-10-25 |
-| `.axpkg` needs a new zip dependency | `plans/axcenity-engine-v3.md` | Reuses the pinned `zip` (unified plan, "Changed") | 2026-10-25 |
+| Behavior trees with their own graph editor | `docs/plans/axcenity-engine-v2.md` | One generic node-graph editor for UI Event Graphs and behavior trees (unified plan, "Changed") | 2026-10-25 |
+| `.axpkg` needs a new zip dependency | `docs/plans/axcenity-engine-v3.md` | Reuses the pinned `zip` (unified plan, "Changed") | 2026-10-25 |
 | File watching by polling, not `notify` | `docs/editor/scripts.md` (earlier) | `notify` events with a polling fallback (I10, PR #9) | 2026-11-10 |
 | Hot-patching engine code with `subsecond` and `dx` | unified Phase 26 | Removed; saved scripts keep their state instead ([ADR-0023](ADR-0023-Scripts-Keep-State-Across-Hot-Reload.md), Phase 89) | 2026-11-12 |
 | Each host hand-orders its frame from `frame-loop.md` | v1–v3 | One schedule ([ADR-0006](ADR-0006-One-Shared-Frame-Schedule.md)) | 2026-11-10 |

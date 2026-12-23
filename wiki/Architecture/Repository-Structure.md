@@ -55,14 +55,14 @@ There are four documentation trees. Each has one audience:
 |---|---|---|
 | `docs/` | Developers: one short topic file per kind of change, the reference for behaviour. Map: `docs/README.md` | Read the topic you change |
 | `docs/research/` | Research reports, audits and plans that led to features. Evidence, not behaviour | Skim |
+| `docs/plans/` | Phased roadmaps with acceptance checkboxes: `v1`, `v2`, `v3`, `graphics`, `unified` (current), `character-studio` | Open one phase by heading |
+| `docs/prd/` | Product stories for v1 and v2 | One story at a time |
 | `docs/development/character-studio/` | Character Studio's design documents and the notes and scratch scripts of its November rounds (their pictures are in git history) | Skim |
 | `docs/engineering/` | The 2026-11-22 engineering audit and its remediation plan; the 2026-12-01 audit is in `docs/research/engineering-audit/` | Skim |
 | `docs/security/` | The trust-boundary map (`attack-surface.md`) and the findings ledger | Read |
 | `documentation/` | Users: the Learn chapters, reference pages and generated API pages. The same files are the editor's Learn and Documentation pages and the GitBook site (`gitbook-docs.yaml`) | Skim; `api/` is generated |
 | `guides/` | Users: illustrated HTML guides to the bigger tools, with their pictures, videos and the `source/` scripts that film them | Skip |
 | `wiki/` | Engineers: this wiki (an Obsidian vault): architecture, traced workflows, ADRs, performance history, limitations. How to use it: `AGENTS.md` | Read the ADRs |
-| `plans/` | Phased roadmaps with acceptance checkboxes: `v1`, `v2`, `v3`, `graphics`, `unified` (current), `character-studio` | Open one phase by heading |
-| `prd/` | Product stories for v1 and v2 | One story at a time |
 
 ## Releases, packages and checks
 

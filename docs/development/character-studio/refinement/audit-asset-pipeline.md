@@ -181,7 +181,7 @@ Who can reach it: Character Studio's workspace offers only the realistic body fo
 
 ## Plan milestones
 
-Status of each bullet of the plan's milestone text (`plans/axcenity-engine-character-studio.md`, Stage 4 and Stage 6).
+Status of each bullet of the plan's milestone text (`docs/plans/axcenity-engine-character-studio.md`, Stage 4 and Stage 6).
 
 | ID | Milestone bullet | Status | Evidence | Gap |
 |---|---|---|---|---|
