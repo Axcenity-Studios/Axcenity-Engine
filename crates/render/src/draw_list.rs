@@ -3529,6 +3529,11 @@ pub struct TerrainLayers {
     /// tile along each of its sides. Its mesh must be at the part's size
     /// (the transform only turns and moves it). Snow doesn't lift it.
     pub on_mesh: bool,
+    /// A painted part's Weathering ([`Aging`], aging.wgsl's `aged_by`),
+    /// one per layer in order: each layer's shares, blended as its paint
+    /// is, and the place (ground, damp height, seed, what's under the
+    /// paint) from the first. Empty for none, as on a terrain.
+    pub aging: Vec<Aging>,
 }
 
 /// How a terrain is shown: shaded, or one of the editor's views of it.
