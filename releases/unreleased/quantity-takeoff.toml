@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Count what buildings are made of"
+details = "The new Quantities panel (View > Panels > World & Scene) lists every floor plan's wall lengths, areas and volumes by material with the doors and windows taken out, each room's floor and ceiling area, a door and window schedule, stairs with their risers and treads, trims and railings, and the world's other parts by material. File > Export Quantities saves it as CSV for a spreadsheet or JSON, in metres or feet, and scripts read a plan's figures with FloorPlan:GetQuantities."
+features = ["editor.building-tools"]
+prs = [1152]

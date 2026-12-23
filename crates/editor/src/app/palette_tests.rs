@@ -260,7 +260,7 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Version History…",
         "For Windows",
         "Normals",
-        "PointLight",
+        "Point Light",
         "HingeConstraint",
         "Bake Probes",
         "Raise / Lower",

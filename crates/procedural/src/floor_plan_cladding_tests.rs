@@ -1,0 +1,73 @@
+//! Layered outside walls (`floor_plan/cladding.rs`): a cladding layer and
+//! a plinth within the outside walls' thickness, round the outside only,
+//! cut round the openings.
+
+use axcenity_core::{Value, World};
+
+use crate::floor_plan_tests::{floor_plan, make, opening, parts, square, wall};
+
+#[test]
+fn cladding_skins_the_outside_faces_within_the_wall_and_round_its_openings() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    // An inside wall across the middle: inside on both sides, no
+    // cladding.
+    let inside = wall(&mut world, plan, (10.0, 0.0), (10.0, 20.0));
+    let window = opening(&mut world, plan, walls[0], "Window");
+    world
+        .set_property(window, "Offset", Value::Number(5.0))
+        .unwrap();
+    make(&mut world);
+    let named = |world: &World, ids: &[_], name: &str| -> Vec<_> {
+        parts(world, ids)
+            .into_iter()
+            .filter(|(n, ..)| n == name)
+            .collect()
+    };
+    // Off by default.
+    assert!(named(&world, &walls, "Cladding").is_empty());
+    world
+        .set_property(plan, "Cladding", Value::Bool(true))
+        .unwrap();
+    make(&mut world);
+    for (i, &id) in walls.iter().enumerate() {
+        assert!(!named(&world, &[id], "Cladding").is_empty(), "wall {i}");
+    }
+    assert!(named(&world, &[inside], "Cladding").is_empty());
+    // The front wall (z 0, its outer face at -0.5): the skin is 0.3 into
+    // the wall and 0.01 out of it, along the whole face and round both
+    // corners, never over the window (4 across 3 to 7 up, its middle 5
+    // along).
+    let front = named(&world, &[walls[0]], "Cladding");
+    let (mut low, mut high) = (f32::MAX, f32::MIN);
+    for (_, at, size, _) in &front {
+        assert!((at.z - (-0.5 + 0.145)).abs() < 1e-3, "{at}");
+        assert!((size.z - 0.31).abs() < 1e-3, "{size}");
+        low = low.min(at.x - size.x / 2.0);
+        high = high.max(at.x + size.x / 2.0);
+        let (x0, x1) = (at.x - size.x / 2.0, at.x + size.x / 2.0);
+        let (y0, y1) = (at.y - size.y / 2.0, at.y + size.y / 2.0);
+        let over_window = x0 < 7.0 - 0.01 && x1 > 3.0 + 0.01 && y0 < 7.0 - 0.01 && y1 > 3.0 + 0.01;
+        assert!(!over_window, "{at} {size}");
+    }
+    assert!(
+        (low + 0.51).abs() < 1e-3 && (high - 20.51).abs() < 1e-3,
+        "{low} {high}"
+    );
+    // A plinth 2 up the walls, standing out past the cladding, and the
+    // cladding above it.
+    world
+        .set_property(plan, "PlinthHeight", Value::Number(2.0))
+        .unwrap();
+    make(&mut world);
+    let plinth = named(&world, &[walls[0]], "Plinth");
+    assert!(!plinth.is_empty());
+    for (_, at, size, _) in &plinth {
+        assert!((at.y + size.y / 2.0 - 2.0).abs() < 1e-3, "{at} {size}");
+        assert!(at.z - size.z / 2.0 < -0.5 - 0.05, "{at} {size}");
+    }
+    for (_, at, size, _) in named(&world, &[walls[0]], "Cladding") {
+        assert!(at.y - size.y / 2.0 >= 2.0 - 1e-3, "{at} {size}");
+    }
+}
