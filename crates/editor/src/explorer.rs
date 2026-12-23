@@ -1963,6 +1963,12 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a Click Detector into the selected part. During Play, clicking the part \
              fires MouseClick, and the cursor changes over it."
         }
+        Insertable::Mechanism => {
+            "Insert a Mechanism into the selected part or Model to make it open and close \
+             during Play: a door swinging on its left edge by default, or a drawer, lid, \
+             hatch or valve (set Motion, Pivot and OpenAmount). Players use it with the \
+             prompt it makes; lock it with IsLocked and give it a KeyItem."
+        }
         Insertable::Character => {
             "Insert a Character: the human character in its default clothes, with an Avatar, \
              a third-person controller, Health, Inventory and an Animator playing the starter \

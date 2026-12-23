@@ -37,7 +37,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What drives a hinge, prismatic or cylindrical constraint (Phase 36).
     PropertyEnum {
         name: "ActuatorType",
-        items: &["None", "Motor", "Servo"],
+        items: &["None", "Motor", "Servo", "Spring"],
     },
     // The axes a mover's vector is in (Phase 37).
     PropertyEnum {
@@ -226,6 +226,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "EffectStackPolicy",
         items: &["Refresh", "Extend", "Independent", "Strongest"],
+    },
+    // How a Mechanism moves (interactive props).
+    PropertyEnum {
+        name: "MechanismMotion",
+        items: &["Hinge", "Slide"],
     },
     // A part's face: a Decal's `Face` (Phase 75).
     PropertyEnum {
@@ -464,6 +469,12 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "LeafLitter",
         "Climate.LeafLitter is read-only: the climate works it out during Play",
+    ),
+    // Mechanisms (interactive props).
+    (
+        ClassName::Mechanism,
+        "Openness",
+        "Mechanism.Openness is read-only: set IsOpen, or call Open or Close, and it moves there over OpenTime",
     ),
     // Abilities and Effects (Phase 76).
     (

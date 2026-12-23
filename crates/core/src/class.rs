@@ -413,6 +413,14 @@ pub enum ClassName {
     /// and `RightMouseClick` fire when the mouse clicks it from within
     /// `MaxActivationDistance`, and the cursor turns to `CursorIcon` over it.
     ClickDetector,
+    /// Makes the part or Model it's in a working mechanism: a door, drawer,
+    /// lid, hatch, valve or shutter. It turns around (`Motion` Hinge) or
+    /// slides along (Slide) its `Pivot` Attachment's X axis by `OpenAmount`
+    /// while `IsOpen`, unless `IsLocked` or it `NeedsPower` and isn't
+    /// `IsPowered`. During Play the server moves its parts over `OpenTime`
+    /// seconds from where they're placed (`Openness` open, normally 0), and
+    /// with `Interactive` players open and close it with an InteractPrompt.
+    Mechanism,
     /// Something a character can carry (Phase 45), a Model of parts with
     /// one `Handle`: touching a dropped one puts it in the character's
     /// Inventory, and equipping holds it in the right hand by its `Grip`.
@@ -730,6 +738,7 @@ impl ClassName {
         ClassName::Health,
         ClassName::ProximityPrompt,
         ClassName::ClickDetector,
+        ClassName::Mechanism,
         ClassName::Tool,
         ClassName::Inventory,
         ClassName::ItemContainer,
@@ -904,6 +913,7 @@ impl ClassName {
             ClassName::Health => "Health",
             ClassName::ProximityPrompt => "InteractPrompt",
             ClassName::ClickDetector => "Clickable",
+            ClassName::Mechanism => "Mechanism",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
             ClassName::ItemContainer => "ItemContainer",
@@ -4084,6 +4094,47 @@ impl ClassName {
                 // "pointer" or "crosshair". Empty is the pointing hand.
                 ("CursorIcon", Value::String(String::new())),
             ],
+            ClassName::Mechanism => vec![
+                // Turns around the Pivot's X axis (Hinge) or slides along
+                // it (Slide).
+                ("Motion", enum_item("MechanismMotion", "Hinge")),
+                // The Attachment it turns around or slides along, on the
+                // frame or on a moving part. Empty: a Hinge turns like a
+                // door around its part's left edge, upright; a Slide moves
+                // its part (or Model) toward the front.
+                ("Pivot", Value::Instance(None)),
+                // How far it goes open: degrees for a Hinge (negative turns
+                // the other way), units for a Slide.
+                ("OpenAmount", Value::Number(90.0)),
+                // Seconds to go all the way open or closed.
+                ("OpenTime", Value::Number(0.8)),
+                // Whether it's open, or opening. Setting it opens or closes
+                // it.
+                ("IsOpen", Value::Bool(false)),
+                // On, it stays as it is: players see Locked, and Open and
+                // Toggle do nothing.
+                ("IsLocked", Value::Bool(false)),
+                // On, it only moves while IsPowered is on too, such as a
+                // shutter on a switch.
+                ("NeedsPower", Value::Bool(false)),
+                ("IsPowered", Value::Bool(false)),
+                // Seconds after it opens before it closes itself. 0 stays
+                // open.
+                ("AutoCloseDelay", Value::Number(0.0)),
+                // On, players open and close it with its Prompt (one is
+                // made in its part when it starts, if Prompt is empty).
+                ("Interactive", Value::Bool(true)),
+                // The InteractPrompt players use it with. Empty: its own.
+                ("Prompt", Value::Instance(None)),
+                // An item, such as "Cellar Key": a player holding one (an
+                // item in their containers, or a Tool of that name) unlocks
+                // it by using it while it's locked. Empty: no key does.
+                ("KeyItem", Value::String(String::new())),
+                // Read-only in scripts: how far open it is now, from 0
+                // (closed) to 1. The parts are placed at this much open
+                // (0 unless the editor left it open).
+                ("Openness", Value::Number(0.0)),
+            ],
             ClassName::Tool => vec![
                 // The part that's held and touched to pick it up. Empty is
                 // its child part named "Handle".
@@ -4576,6 +4627,10 @@ impl ClassName {
                 "MouseHoverEnter",
                 "MouseHoverLeave",
             ],
+            // `Opened` and `Closed` as IsOpen changes, `StateChanged` with
+            // "Open", "Closed", "Locked" or "Unlocked", and `Denied` with the
+            // Player and why ("Locked" or "NoPower").
+            ClassName::Mechanism => &["Opened", "Closed", "StateChanged", "Denied"],
             // In and out of the hand, and the Primary action pressed and
             // let go while it's in the hand.
             ClassName::Tool => &["Equipped", "Unequipped", "Activated", "Deactivated"],
@@ -4748,9 +4803,12 @@ fn fracture_damage_mode(item: &str) -> Value {
 
 /// What turns a hinge, or a cylindrical constraint around its axis:
 /// `actuator` is None, Motor (spins at `AngularVelocity` radians a second,
-/// with at most `MotorMaxTorque`) or Servo (turns to `TargetAngle` degrees
-/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`).
-fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
+/// with at most `MotorMaxTorque`), Servo (turns to `TargetAngle` degrees
+/// at up to `AngularSpeed` radians a second, with at most `ServoMaxTorque`)
+/// or Spring (pulls back toward `TargetAngle` with `AngularStiffness`,
+/// slowed by `AngularDamping`). With None, `AngularFriction` is the torque
+/// it takes to turn it at all.
+fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 9] {
     [
         (actuator, actuator_type("None")),
         ("AngularVelocity", Value::Number(0.0)),
@@ -4758,14 +4816,19 @@ fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
         ("TargetAngle", Value::Number(0.0)),
         ("AngularSpeed", Value::Number(2.0)),
         ("ServoMaxTorque", Value::Number(100_000.0)),
+        ("AngularStiffness", Value::Number(200.0)),
+        ("AngularDamping", Value::Number(100.0)),
+        ("AngularFriction", Value::Number(0.0)),
     ]
 }
 
 /// What slides a prismatic or cylindrical constraint along its axis: limits
 /// in units along `Attachment0`'s X axis, and a motor (`Velocity` units a
 /// second, with at most `MotorMaxForce`) or a servo (to `TargetPosition` at
-/// up to `Speed`, with at most `ServoMaxForce`).
-fn slide_actuator() -> [(&'static str, Value); 9] {
+/// up to `Speed`, with at most `ServoMaxForce`), or a spring (pulled back
+/// toward `TargetPosition` with `Stiffness`, slowed by `Damping`). With
+/// None, `Friction` is the force it takes to slide it at all.
+fn slide_actuator() -> [(&'static str, Value); 12] {
     [
         ("LimitsEnabled", Value::Bool(false)),
         ("LowerLimit", Value::Number(-5.0)),
@@ -4776,6 +4839,9 @@ fn slide_actuator() -> [(&'static str, Value); 9] {
         ("TargetPosition", Value::Number(0.0)),
         ("Speed", Value::Number(5.0)),
         ("ServoMaxForce", Value::Number(100_000.0)),
+        ("Stiffness", Value::Number(200.0)),
+        ("Damping", Value::Number(20.0)),
+        ("Friction", Value::Number(0.0)),
     ]
 }
 
@@ -4787,7 +4853,7 @@ fn enum_item(enum_name: &str, item: &str) -> Value {
     })
 }
 
-/// An `ActuatorType` item: None, Motor or Servo.
+/// An `ActuatorType` item: None, Motor, Servo or Spring.
 fn actuator_type(item: &str) -> Value {
     Value::EnumItem(EnumItem {
         enum_name: "ActuatorType".to_owned(),
