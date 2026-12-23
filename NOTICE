@@ -185,6 +185,32 @@ every set: CC0 1.0 Universal
 - Gravel Ground 01 by Rob Tuytel (https://polyhaven.com/a/gravel_ground_01):
   gravel_color.jpg, gravel_height_rough_ao.jpg, gravel_normal.jpg.
 
+Built-in part material textures
+-------------------------------
+assets/surfaces/ (built into the engine: the Wood, WoodPlanks, Marble,
+Concrete, Brick, Fabric and Sand materials) are baked by bake.py from Poly
+Haven's 2K maps (https://polyhaven.com): the colour made grey, the OpenGL
+normal map, and roughness and ambient occlusion packed into one. Licence of
+every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Wood Floor by Dimitrios Savva (https://polyhaven.com/a/wood_floor):
+  wood_planks_color.jpg, wood_planks_normal.jpg, wood_planks_rough_ao.jpg.
+- Oak Veneer 01 by Jenelle van Heerden
+  (https://polyhaven.com/a/oak_veneer_01): wood_color.jpg, wood_normal.jpg,
+  wood_rough_ao.jpg.
+- Marble Rock 02 by Amal Kumar (https://polyhaven.com/a/marble_rock_02):
+  marble_color.jpg, marble_normal.jpg, marble_rough_ao.jpg.
+- Brushed Concrete by Dario Barresi, Dimitrios Savva
+  (https://polyhaven.com/a/brushed_concrete): concrete_color.jpg,
+  concrete_normal.jpg, concrete_rough_ao.jpg.
+- Red Brick 03 by Rob Tuytel (https://polyhaven.com/a/red_brick_03):
+  brick_color.jpg, brick_normal.jpg, brick_rough_ao.jpg.
+- Rough Linen by colormass, Rico Cilliers
+  (https://polyhaven.com/a/rough_linen): fabric_color.jpg,
+  fabric_normal.jpg, fabric_rough_ao.jpg.
+- Dense Sand by Dimitrios Savva (https://polyhaven.com/a/dense_sand):
+  sand_color.jpg, sand_normal.jpg, sand_rough_ao.jpg.
+
 Footstep sounds
 ---------------
 assets/sounds/footsteps/ (built into the editor and the player, played as

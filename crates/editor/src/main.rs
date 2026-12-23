@@ -99,6 +99,7 @@ mod spawning;
 mod splines;
 mod start;
 mod surface;
+mod surface_brush;
 mod tags;
 mod team_board;
 mod terrain_studio;

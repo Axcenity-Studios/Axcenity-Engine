@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Abandoned House sample and a guide to old, breakable buildings"
+details = "A new sample shows an old house in the snow: moss, damp, rust, peeling paint and grime from a Weathering, icicles along the eaves, and a breakable floor plan whose front windows shatter and door falls off when a blast goes off a few seconds into Play. A new Learn page, Old and breakable buildings, walks through each step."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

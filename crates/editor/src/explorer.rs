@@ -1782,6 +1782,11 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a Decal into the selected part: a picture on one of its faces (Face). \
              Pick its Texture, and set UnitsPerTileU and UnitsPerTileV to repeat it."
         }
+        Insertable::SurfacePaint => {
+            "Insert Surface Paint into the selected part: layers of other materials (brick, \
+             plaster, moss...) painted over its own look with soft edges. Set its PaintLayer's \
+             Material, then paint with the Paint Surfaces brush."
+        }
         Insertable::ProjectedDecal => {
             "Insert a Projected Decal at the camera's focus point: a box that lays its picture \
              on whatever is inside it, following its shape, for puddles, road markings and dirt. \
@@ -1968,6 +1973,12 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::ClickDetector => {
             "Insert a Click Detector into the selected part. During Play, clicking the part \
              fires MouseClick, and the cursor changes over it."
+        }
+        Insertable::Gear => {
+            "Insert a Gear: it makes one joint move with another, Ratio times as far, like \
+             two gears that mesh, a belt, or a rack and pinion. Select two hinges or sliders \
+             first (Ctrl+click) and it joins them; otherwise set Joint0 and Joint1 in \
+             Properties."
         }
         Insertable::Mechanism => {
             "Insert a Mechanism into the selected part or Model to make it open and close \
