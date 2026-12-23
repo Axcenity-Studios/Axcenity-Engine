@@ -499,3 +499,67 @@ fn rounding_a_paths_corners_is_one_step_and_a_pattern_widens_the_solid() {
     assert!((three.x - (one.x + 20.0)).abs() < 1e-3, "{one:?} {three:?}");
     assert!((three.y - one.y).abs() < 1e-3);
 }
+
+#[test]
+fn a_parameter_drives_a_formula_and_setting_the_value_by_hand_drops_it() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: plate(),
+    });
+    app.history.seal();
+    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    app.apply(
+        sketch,
+        Edit::Attribute("Height".into(), Some(Value::Number(3.0))),
+    );
+    app.history.seal();
+    app.set_sketch_property(
+        extrude,
+        "Formulas",
+        Value::String("Distance = Height * 2".into()),
+    );
+    app.history.seal();
+    app.generate_frame();
+    let distance = |app: &EditorApp| {
+        app.world
+            .get(extrude)
+            .unwrap()
+            .property("Distance")
+            .and_then(Value::as_number)
+            .unwrap()
+    };
+    assert_eq!(distance(&app), 6.0);
+    app.apply(
+        sketch,
+        Edit::Attribute("Height".into(), Some(Value::Number(5.0))),
+    );
+    app.history.seal();
+    app.generate_frame();
+    assert_eq!(distance(&app), 10.0);
+    // Undoing the parameter puts the distance back with it.
+    app.undo();
+    app.generate_frame();
+    assert_eq!(distance(&app), 6.0);
+
+    // Set by hand, the distance stays and its formula goes, in one step.
+    app.set_sketch_property(extrude, "Distance", Value::Number(1.5));
+    app.history.seal();
+    app.generate_frame();
+    assert_eq!(distance(&app), 1.5);
+    let formulas = |app: &EditorApp| {
+        app.world
+            .get(extrude)
+            .unwrap()
+            .property("Formulas")
+            .and_then(Value::as_str)
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(formulas(&app), "");
+    app.undo();
+    app.generate_frame();
+    assert_eq!(formulas(&app), "Distance = Height * 2");
+    assert_eq!(distance(&app), 6.0);
+}

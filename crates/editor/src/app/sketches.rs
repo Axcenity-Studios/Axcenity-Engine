@@ -206,6 +206,8 @@ struct PanelAsk {
     finish: bool,
     /// Every corner of a Path profile rounded by this radius.
     round_corners: Option<(InstanceId, f64)>,
+    /// A parameter set: on which Instance, its name and value.
+    parameter: Option<(InstanceId, String, f64)>,
     edits: Vec<(InstanceId, &'static str, Value)>,
 }
 
@@ -282,12 +284,19 @@ impl EditorApp {
             "Center" | "Position" => format!("Move {name}"),
             _ => format!("Change {property} of {name}"),
         };
-        self.change(
-            id,
-            Field::Property(property),
-            label,
-            vec![Edit::Property(property, value)],
-        );
+        // A setting set by hand is no longer worked out by its formula.
+        let mut edits = Vec::new();
+        if property != "Formulas"
+            && let Some(instance) = self.world.get(id)
+            && let Some(text) = instance.property("Formulas").and_then(Value::as_str)
+        {
+            let axes = changed_axes(instance.property(property), &value);
+            if let Some(kept) = sketches::formulas::without(text, property, &axes) {
+                edits.push(Edit::Property("Formulas", Value::String(kept)));
+            }
+        }
+        edits.insert(0, Edit::Property(property, value));
+        self.change(id, Field::Property(property), label, edits);
         self.generate_frame();
     }
 
@@ -704,6 +713,23 @@ impl EditorApp {
                 })
                 .or(extrude)
         });
+        // Whose formulas the Formulas row shows: the picked item of this
+        // sketch (a shape, point, feature or hole, or the solid's feature),
+        // else the sketch itself.
+        let formula_target = sketch.map(|s| {
+            self.selected
+                .map(|id| axcenity_core::spline::generator_of(&self.world, id).unwrap_or(id))
+                .filter(|&id| {
+                    crate::viewport::sketch::editing(&self.world, Some(id)) == Some(s)
+                        && self.world.get(id).is_some_and(|i| {
+                            sketches::formulas::FORMULA_CLASSES.contains(&i.class())
+                        })
+                })
+                .unwrap_or(s)
+        });
+        let parameters = sketch
+            .map(|s| sketches::formulas::parameters(&self.world, s))
+            .unwrap_or_default();
         let cuts = sketch.is_some_and(|s| {
             self.world.get(s).is_some_and(|s| {
                 s.children().iter().any(|&c| {
@@ -1076,6 +1102,19 @@ impl EditorApp {
                                 }
                             }
                         });
+                        // Parameters and the picked item's formulas.
+                        if let Some(sketch) = sketch {
+                            ui.horizontal_wrapped(|ui| {
+                                parameter_settings(ui, sketch, &parameters, &mut input.new_parameter, &mut ask);
+                            });
+                        }
+                        if let Some((id, instance)) =
+                            formula_target.and_then(|id| Some((id, world.get(id)?)))
+                        {
+                            ui.horizontal_wrapped(|ui| {
+                                formula_settings(ui, id, instance, &mut input.formulas, &mut ask.edits);
+                            });
+                        }
                         // Copies of the picked feature or hole.
                         if let Some((id, instance)) =
                             pattern_target.and_then(|id| Some((id, world.get(id)?)))
@@ -1145,6 +1184,9 @@ impl EditorApp {
         }
         if ask.cut_parts {
             self.cut_parts(sketch);
+        }
+        if let Some((owner, name, value)) = ask.parameter {
+            self.apply(owner, Edit::Attribute(name, Some(Value::Number(value))));
         }
         if let Some((profile, radius)) = ask.round_corners {
             self.round_path_corners(profile, radius);
@@ -1282,6 +1324,107 @@ impl EditorApp {
             files.join(", ")
         ));
     }
+}
+
+/// The sketch's parameters (number attributes of it and the Models it's
+/// in, nearest first), each a box to set it, and a name box to add one.
+fn parameter_settings(
+    ui: &mut egui::Ui,
+    sketch: InstanceId,
+    parameters: &[(String, f64, InstanceId)],
+    new_name: &mut String,
+    ask: &mut PanelAsk,
+) {
+    ui.label(theme::with_icon(icons::SLIDERS_HORIZONTAL, "Parameters"))
+        .tip("Named sizes formulas work from: number attributes of the sketch or of the Models it's in (the nearest wins). Change one and every setting worked out from it follows, in scripts too (SetAttribute).");
+    for (name, value, owner) in parameters {
+        ui.label(name);
+        let mut v = *value;
+        if ui
+            .add(egui::DragValue::new(&mut v).speed(0.05).max_decimals(3))
+            .tip(if *owner == sketch {
+                "A parameter of this sketch."
+            } else {
+                "A parameter of a Model this sketch is in."
+            })
+            .changed()
+        {
+            ask.parameter = Some((*owner, name.clone(), v));
+        }
+    }
+    let typed = ui.add(
+        egui::TextEdit::singleline(new_name)
+            .hint_text("New name")
+            .desired_width(80.0),
+    );
+    let name = new_name.trim().to_owned();
+    let usable = !name.is_empty()
+        && name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && !parameters.iter().any(|(n, ..)| *n == name);
+    let entered = typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let clicked = ui
+        .add_enabled(usable, egui::Button::new(theme::with_icon(icons::PLUS, "Add")))
+        .tip("Add a parameter of this name to the sketch, at 1. Names are letters, digits and _, starting with a letter.")
+        .clicked();
+    if clicked || (entered && usable) {
+        ask.parameter = Some((sketch, name, 1.0));
+        new_name.clear();
+    }
+}
+
+/// The picked item's Formulas, one line a setting, applied when typing
+/// stops (Enter on the last line, or a click away).
+fn formula_settings(
+    ui: &mut egui::Ui,
+    id: InstanceId,
+    instance: &axcenity_core::Instance,
+    typing: &mut Option<(InstanceId, String)>,
+    edits: &mut Vec<(InstanceId, &'static str, Value)>,
+) {
+    let saved = instance
+        .property("Formulas")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    ui.label(theme::with_icon(icons::FUNCTION, "Formulas"))
+        .tip("Settings worked out from parameters, one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Set a setting by hand and its formula goes.");
+    ui.label(egui::RichText::new(instance.name()).weak());
+    if typing.as_ref().is_none_or(|(of, _)| *of != id) {
+        *typing = Some((id, saved.clone()));
+    }
+    let Some((_, text)) = typing.as_mut() else {
+        return;
+    };
+    let response = ui.add(
+        egui::TextEdit::multiline(text)
+            .hint_text("Distance = Height * 2")
+            .desired_rows(1)
+            .desired_width(260.0),
+    );
+    if response.lost_focus() && *text != saved {
+        edits.push((id, "Formulas", Value::String(text.clone())));
+    }
+    if !response.has_focus() && !response.lost_focus() && *text != saved {
+        // Changed elsewhere (undo, a script): show what it is now.
+        *text = saved;
+    }
+}
+
+/// The axes (0 X, 1 Y, 2 Z) of a Vector2 or Vector3 setting that `new`
+/// changes from `old`.
+fn changed_axes(old: Option<&Value>, new: &Value) -> Vec<usize> {
+    let axes = |v: &Value| -> Vec<f32> {
+        match v {
+            Value::Vector2(v) => vec![v.x, v.y],
+            Value::Vector3(v) => vec![v.x, v.y, v.z],
+            _ => Vec::new(),
+        }
+    };
+    let (old, new) = (old.map(axes).unwrap_or_default(), axes(new));
+    (0..new.len())
+        .filter(|&k| old.get(k) != new.get(k))
+        .collect()
 }
 
 /// The corner radius a Path profile's points show (its first point's),

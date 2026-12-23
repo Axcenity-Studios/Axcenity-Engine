@@ -153,6 +153,10 @@ pub struct SketchInput {
     pub hole_diameter: f64,
     pub hole_depth: f64,
     pub hole_type: usize,
+    /// The name typed for a new parameter, and the Formulas text being
+    /// typed (with the item it's for).
+    pub new_parameter: String,
+    pub formulas: Option<(InstanceId, String)>,
     /// The sketch a Line is being drawn on, and its points so far.
     path: Option<(InstanceId, Vec<PathPoint>)>,
     /// Where a shape drag started.
@@ -177,6 +181,8 @@ impl Default for SketchInput {
             hole_diameter: 1.0,
             hole_depth: 2.0,
             hole_type: 0,
+            new_parameter: String::new(),
+            formulas: None,
             path: None,
             from: None,
             drag: None,
