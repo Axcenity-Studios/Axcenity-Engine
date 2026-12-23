@@ -248,6 +248,11 @@ pub const DESCRIBED_SYSTEM_METHODS: &[(ClassName, &str)] = &[
     (ClassName::Tool, "Drop"),
     (ClassName::Humanoid, "EquipTool"),
     (ClassName::Humanoid, "UnequipTools"),
+    (ClassName::Mechanism, "Open"),
+    (ClassName::Mechanism, "Close"),
+    (ClassName::Mechanism, "Toggle"),
+    (ClassName::Mechanism, "Lock"),
+    (ClassName::Mechanism, "Unlock"),
 ];
 
 /// Instance properties the API definitions describe that game systems
@@ -393,6 +398,23 @@ pub fn warn(lua: &Lua, text: impl Into<String>) {
 /// line.
 pub fn error_message(err: &mlua::Error) -> String {
     crate::errors::error_message(err)
+}
+
+/// Set on both sides' interpreters once this device joined a server
+/// elsewhere (`ScriptRuntime::become_client`).
+pub(crate) struct Following;
+
+/// Whether this device follows a server elsewhere, so what the server
+/// moves arrives by replication: a system's [`GameSystem::step`] leaves it
+/// alone. False on a host, a solo game and a dedicated server.
+pub fn is_following(lua: &Lua) -> bool {
+    lua.app_data_ref::<Following>().is_some()
+}
+
+/// What `GetPivot` gives for `id`: a part's own Transform, or for a Model
+/// the middle of the box around its parts, unturned. `None` once it's gone.
+pub fn pivot(world: &World, id: InstanceId) -> Option<LuaCFrame> {
+    crate::cframe::pivot(world, id).ok()
 }
 
 /// Which side `lua` is.

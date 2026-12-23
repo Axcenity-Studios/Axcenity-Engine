@@ -561,6 +561,10 @@ pub enum EnumType {
     SweepJoins,
     GearDirection,
     RevolveAxis,
+    ExtrudeEdges,
+    ExtrudeEdgeEnds,
+    ShellOpen,
+    SketchPattern,
     BuildingRoofStyle,
     WeatherSurface,
     EffectOperation,
@@ -656,6 +660,10 @@ impl EnumType {
         EnumType::SweepJoins,
         EnumType::GearDirection,
         EnumType::RevolveAxis,
+        EnumType::ExtrudeEdges,
+        EnumType::ExtrudeEdgeEnds,
+        EnumType::ShellOpen,
+        EnumType::SketchPattern,
         EnumType::BuildingRoofStyle,
         EnumType::WeatherSurface,
         EnumType::EffectOperation,
@@ -748,6 +756,10 @@ impl EnumType {
             EnumType::SweepJoins => "SweepJoins",
             EnumType::GearDirection => "GearDirection",
             EnumType::RevolveAxis => "RevolveAxis",
+            EnumType::ExtrudeEdges => "ExtrudeEdges",
+            EnumType::ExtrudeEdgeEnds => "ExtrudeEdgeEnds",
+            EnumType::ShellOpen => "ShellOpen",
+            EnumType::SketchPattern => "SketchPattern",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
             EnumType::WeatherSurface => "WeatherSurface",
             EnumType::EffectOperation => "EffectOperation",
@@ -834,6 +846,10 @@ impl EnumType {
             | EnumType::SweepJoins
             | EnumType::GearDirection
             | EnumType::RevolveAxis
+            | EnumType::ExtrudeEdges
+            | EnumType::ExtrudeEdgeEnds
+            | EnumType::ShellOpen
+            | EnumType::SketchPattern
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation
@@ -1010,6 +1026,10 @@ impl LuaEnumItem {
             | EnumType::SweepJoins
             | EnumType::GearDirection
             | EnumType::RevolveAxis
+            | EnumType::ExtrudeEdges
+            | EnumType::ExtrudeEdgeEnds
+            | EnumType::ShellOpen
+            | EnumType::SketchPattern
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation

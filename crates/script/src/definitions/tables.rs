@@ -3762,6 +3762,51 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Mechanism,
+        Function {
+            name: "Open",
+            doc: "Scripts only: opens it, unless it's locked or needs power it hasn't got. Returns whether it's opening (true if it already was).",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Mechanism,
+        Function {
+            name: "Close",
+            doc: "Scripts only: closes it, unless it needs power it hasn't got (a locked one can still be closed by a script). Returns whether it's closing.",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Mechanism,
+        Function {
+            name: "Toggle",
+            doc: "Scripts only: opens it if it's closed and closes it if it's open, as a player's prompt does but with no Denied. Returns whether it moved.",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Mechanism,
+        Function {
+            name: "Lock",
+            doc: "Scripts only: turns IsLocked on, so it stays as it is. Fires StateChanged with \"Locked\".",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Mechanism,
+        Function {
+            name: "Unlock",
+            doc: "Scripts only: turns IsLocked off. Fires StateChanged with \"Unlocked\".",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
         ClassName::Ability,
         Function {
             name: "CanActivate",

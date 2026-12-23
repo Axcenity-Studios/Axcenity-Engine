@@ -214,7 +214,7 @@ Items: `First`, `Input`, `Camera`, `Character`, `Last`
 
 The choices of `Enum.ActuatorType`.
 
-Items: `None`, `Motor`, `Servo`
+Items: `None`, `Motor`, `Servo`, `Spring`
 
 ## Enum.ActuatorRelativeTo
 
@@ -359,6 +359,30 @@ Items: `Opposite`, `Same`
 The choices of `Enum.RevolveAxis`.
 
 Items: `X`, `Y`
+
+## Enum.ExtrudeEdges
+
+The choices of `Enum.ExtrudeEdges`.
+
+Items: `Sharp`, `Fillet`, `Chamfer`
+
+## Enum.ExtrudeEdgeEnds
+
+The choices of `Enum.ExtrudeEdgeEnds`.
+
+Items: `Both`, `Top`, `Bottom`
+
+## Enum.ShellOpen
+
+The choices of `Enum.ShellOpen`.
+
+Items: `Top`, `Bottom`, `Both`
+
+## Enum.SketchPattern
+
+The choices of `Enum.SketchPattern`.
+
+Items: `None`, `Row`, `Grid`, `Circle`
 
 ## Enum.BuildingRoofStyle
 

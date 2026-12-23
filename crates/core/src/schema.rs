@@ -37,7 +37,7 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What drives a hinge, prismatic or cylindrical constraint (Phase 36).
     PropertyEnum {
         name: "ActuatorType",
-        items: &["None", "Motor", "Servo"],
+        items: &["None", "Motor", "Servo", "Spring"],
     },
     // Which way a GearConstraint's Joint1 moves: against Joint0, like
     // meshed gears, or with it, like a belt.
@@ -203,6 +203,26 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "RevolveAxis",
         items: &["X", "Y"],
     },
+    // How an Extrude's edges round its caps are finished (sketch modeling).
+    PropertyEnum {
+        name: "ExtrudeEdges",
+        items: &["Sharp", "Fillet", "Chamfer"],
+    },
+    // Which of an Extrude's caps its edge finish goes round.
+    PropertyEnum {
+        name: "ExtrudeEdgeEnds",
+        items: &["Both", "Top", "Bottom"],
+    },
+    // Which ends of a hollowed (shelled) Extrude are open.
+    PropertyEnum {
+        name: "ShellOpen",
+        items: &["Top", "Bottom", "Both"],
+    },
+    // How a sketch feature's or hole's copies are set out (sketch modeling).
+    PropertyEnum {
+        name: "SketchPattern",
+        items: &["None", "Row", "Grid", "Circle"],
+    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",
@@ -212,6 +232,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "EffectStackPolicy",
         items: &["Refresh", "Extend", "Independent", "Strongest"],
+    },
+    // How a Mechanism moves (interactive props).
+    PropertyEnum {
+        name: "MechanismMotion",
+        items: &["Hinge", "Slide"],
     },
     // A part's face: a Decal's `Face` (Phase 75).
     PropertyEnum {
@@ -450,6 +475,12 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "LeafLitter",
         "Climate.LeafLitter is read-only: the climate works it out during Play",
+    ),
+    // Mechanisms (interactive props).
+    (
+        ClassName::Mechanism,
+        "Openness",
+        "Mechanism.Openness is read-only: set IsOpen, or call Open or Close, and it moves there over OpenTime",
     ),
     // Abilities and Effects (Phase 76).
     (

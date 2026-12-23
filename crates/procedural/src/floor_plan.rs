@@ -37,7 +37,7 @@ mod roofs;
 mod stairs;
 mod trims;
 pub use finish::finish_blocks;
-pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
+pub use openings::{PRESETS, Preset, aperture, inside_side, opening_blocks};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
 pub use stairs::{Flight, HEADROOM, Stair, StairShape, stair_blocks, well};
@@ -1200,8 +1200,47 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     let face = |along: f32, side: f32| wall.start + d * along + n * half * side;
     let mut out = Vec::new();
     for segment in layout.segments.iter().filter(|s| s.wall == index) {
-        let core_from = segment.start_a.max(segment.start_b);
-        let core_to = segment.end_a.min(segment.end_b);
+        let mut core_from = segment.start_a.max(segment.start_b);
+        let mut core_to = segment.end_a.min(segment.end_b);
+        // A square corner of two walls as thick is a butt joint instead
+        // of a mitre: plain boxes, no wedges. The wall nearer along X
+        // runs on over the corner and the other stops at its face, the
+        // same choice seen from either wall.
+        let along_x = d.x.abs() > d.y.abs() + 0.01;
+        let along_y = d.y.abs() > d.x.abs() + 0.01;
+        // Only one other wall at the corner, square to this one and as
+        // thick.
+        let square = |node: usize| {
+            let mut others = layout
+                .segments
+                .iter()
+                .filter(|other| other.nodes.contains(&node) && !std::ptr::eq(*other, segment));
+            match (others.next(), others.next()) {
+                (Some(other), None) => {
+                    let wall_there = &plan.walls[other.wall];
+                    wall_there.direction().dot(d).abs() < 0.01
+                        && (wall_there.thickness - wall.thickness).abs() < 0.01
+                }
+                _ => false,
+            }
+        };
+        let mut butt = [false, false];
+        if square(segment.nodes[0]) && (along_x || along_y) {
+            core_from = if along_x {
+                segment.start_a.min(segment.start_b)
+            } else {
+                segment.start_a.max(segment.start_b)
+            };
+            butt[0] = true;
+        }
+        if square(segment.nodes[1]) && (along_x || along_y) {
+            core_to = if along_x {
+                segment.end_a.max(segment.end_b)
+            } else {
+                segment.end_a.min(segment.end_b)
+            };
+            butt[1] = true;
+        }
         if core_to - core_from < 0.01 {
             // Too short for a straight middle: the whole piece as prisms.
             let quad = [
@@ -1216,11 +1255,11 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             continue;
         }
         // The triangles the mitres add at each end.
-        for (a, b, core) in [
-            (segment.start_a, segment.start_b, core_from),
-            (segment.end_a, segment.end_b, core_to),
+        for (butt, a, b, core) in [
+            (butt[0], segment.start_a, segment.start_b, core_from),
+            (butt[1], segment.end_a, segment.end_b, core_to),
         ] {
-            if (a - b).abs() < 0.01 {
+            if butt || (a - b).abs() < 0.01 {
                 continue;
             }
             let short = if (a - core).abs() > (b - core).abs() {
