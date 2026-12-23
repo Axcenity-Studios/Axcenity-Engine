@@ -2991,7 +2991,6 @@ fn sky_occlusion_cost() {
     }
 }
 
-
 /// A unit cube with each face's own corners and normals (a caller's mesh,
 /// faceted, so every edge needs a skirt under snow).
 struct FacetedCube;

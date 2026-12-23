@@ -393,11 +393,7 @@ fn sky_occlusion_cost_against_the_world() {
     let run = |sky_occlusion: bool, rain: bool| {
         let mut world = World::new();
         world
-            .set_property(
-                world.lighting(),
-                "SkyOcclusion",
-                Value::Bool(sky_occlusion),
-            )
+            .set_property(world.lighting(), "SkyOcclusion", Value::Bool(sky_occlusion))
             .unwrap();
         if rain {
             let weather = world.create(ClassName::Weather).unwrap();
@@ -437,8 +433,8 @@ fn sky_occlusion_cost_against_the_world() {
         let frames = 600;
         let mut spent = Vec::new();
         for frame in 1..=frames {
-            list.camera = FlyCamera::looking_at(walked(frame), walked(frame) + Vec3::X)
-                .to_render_camera();
+            list.camera =
+                FlyCamera::looking_at(walked(frame), walked(frame) + Vec3::X).to_render_camera();
             let started = std::time::Instant::now();
             particles.add_weather(&mut list);
             step_against_the_world(&mut particles, &world, &assets);
