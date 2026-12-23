@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Interiors are darker and lit only by light that reaches them"
+details = "The flat ambient fill light used to be added to every surface, so a closed room's walls took a flat blue light that nothing in the room gave, and with ray traced GI on it built up bounce after bounce. It now only adds where the sky's light reaches, so with ray traced GI or baked light probes a room is lit by what really gets in. New projects' automatic exposure also keeps half of a dark room's darkness and adjusts slowly when you walk in, as eyes do, instead of brightening every room to the street's level. Existing worlds can set ExposureDarkKeep and ExposureBrightenSpeed in Lighting for the same."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

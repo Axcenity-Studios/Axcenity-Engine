@@ -3,6 +3,19 @@ use crate::app::openers::Editor;
 use axcenity_locale::tr;
 
 impl EditorApp {
+    /// Whether the Scene View draws the game's Screens (production
+    /// readiness P3.2): always in Play; while editing, only with Viewport >
+    /// Game UI on or while an element of a Screen is selected, so the
+    /// game's HUD isn't over the scene being built.
+    pub(in crate::app) fn game_ui_shown(&self) -> bool {
+        self.playing()
+            || self.game_ui
+            || self
+                .selection
+                .iter()
+                .any(|&id| in_a_screen(&self.world, id))
+    }
+
     /// The Explorer panel, then whatever was clicked or done in it.
     pub(in crate::app) fn explorer_pane(&mut self, ui: &mut egui::Ui) {
         let editing = !self.playing();
@@ -121,9 +134,30 @@ impl EditorApp {
             .copied()
             .filter(|id| world.get(*id).is_some())
             .collect();
+        // The Paint Surfaces section, for the selected parts.
+        let paint_parts = if editing {
+            let chosen: Vec<InstanceId> = if many.is_empty() {
+                selected.into_iter().collect()
+            } else {
+                many.clone()
+            };
+            crate::surface_brush::parts(world, &chosen)
+        } else {
+            Vec::new()
+        };
+        let mut brush_action = None;
         if many.len() > 1 {
-            if let Some(edit) = properties::show_many(ui, world, &self.assets, &many, !editing) {
+            let edit = properties::show_many(ui, world, &self.assets, &many, !editing);
+            if !paint_parts.is_empty() {
+                brush_action =
+                    crate::surface_brush::section(ui, world, &paint_parts, &mut self.surface_brush);
+            }
+            if let Some(edit) = edit {
                 self.apply_many(&many, edit);
+                ui.ctx().request_repaint();
+            }
+            if let Some(action) = brush_action {
+                self.surface_brush_action(action);
                 ui.ctx().request_repaint();
             }
             return;
@@ -223,11 +257,19 @@ impl EditorApp {
             if editing {
                 style_edit = style_panel::show(ui, world, selected, stylesheets);
             }
+            if !paint_parts.is_empty() {
+                brush_action =
+                    crate::surface_brush::section(ui, world, &paint_parts, &mut self.surface_brush);
+            }
             if let Some(instance) = selected.and_then(|id| world.get(id)) {
                 row_action = properties::plugin_sections(ui, instance, &plugin_rows, None);
             }
         });
         drop(plugin_rows);
+        if let Some(action) = brush_action {
+            self.surface_brush_action(action);
+            ui.ctx().request_repaint();
+        }
         if let Some((id, action)) = camera_action {
             self.camera_action(id, action);
             ui.ctx().request_repaint();
@@ -1370,9 +1412,11 @@ impl EditorApp {
         // try changes on it (`sequence_edit`).
         let tool = (!self.playing()
             && (sequence.is_none() || Tool::TRANSFORM.contains(&self.tool))
-            && !self.weather_ui.brush.is_active())
+            && !self.weather_ui.brush.is_active()
+            && !self.surface_brush_on())
         .then_some(self.tool);
         let preview = self.angular_preview();
+        let game_ui = self.game_ui_shown();
         let terrain_brush = self
             .terrain_brush_view(&ctx)
             .or_else(|| self.scatter_brush_view(&ctx));
@@ -1486,6 +1530,7 @@ impl EditorApp {
                             click_cursor: self.play.as_ref().and_then(|play| play.click_cursor()),
                             console: std::mem::take(&mut console),
                             light_cones: self.light_cones,
+                            game_ui,
                             view_cube: self.view_cube && !game_window,
                             wind_dial: self.wind_dial && !game_window,
                             top_inset,
@@ -1586,6 +1631,9 @@ impl EditorApp {
                 self.look_through_banner(&ctx, rect);
             } else {
                 self.sequence_change_frame(&ctx, rect);
+            }
+            if !has_sequence {
+                self.surface_brush_viewport(&ctx, rect);
             }
             if !self.playing()
                 && !has_sequence
@@ -1832,4 +1880,20 @@ fn changing_bar(ui: &mut egui::Ui, name: &str, color: egui::Color32, field: &str
             .truncate(),
         );
     });
+}
+
+/// Whether `id` is a Screen or inside one.
+fn in_a_screen(world: &World, mut id: InstanceId) -> bool {
+    loop {
+        let Some(instance) = world.get(id) else {
+            return false;
+        };
+        if instance.class() == ClassName::ScreenGui {
+            return true;
+        }
+        match instance.parent() {
+            Some(parent) => id = parent,
+            None => return false,
+        }
+    }
 }

@@ -46,3 +46,11 @@ PlanWall.Thickness: number
 
 How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.
 
+#### Rise
+
+```luau
+PlanWall.Rise: number
+```
+
+How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.
+

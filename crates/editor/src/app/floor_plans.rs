@@ -61,6 +61,7 @@ impl EditorApp {
                 PlanTool::Door,
                 PlanTool::Window,
                 PlanTool::Stairs,
+                PlanTool::Ramp,
                 PlanTool::Railing,
             ] {
                 let button = RibbonButton::new(tool.icon(), tool.label())
@@ -158,6 +159,17 @@ impl EditorApp {
                 offset,
             } => self.add_plan_opening(plan, wall, kind, offset),
             PlanAction::AddStair { plan, start, end } => self.add_plan_stair(plan, start, end),
+            PlanAction::AddRamp { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Ramp");
+                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                let ramp = self.new_plan_item(
+                    ClassName::PlanRamp,
+                    &name,
+                    vec![("Start", point(start)), ("End", point(end))],
+                );
+                self.place_in_plan(plan, vec![ramp], format!("Add {name}"));
+                self.select_from_viewport(Some(ramp));
+            }
             PlanAction::AddRailing { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Railing");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
@@ -179,11 +191,15 @@ impl EditorApp {
                         None => edits.push((stair, vec![Edit::Property(name, value)])),
                     }
                 }
-                let railings = edits.iter().all(|(id, _)| {
-                    self.world.get(*id).map(|i| i.class()) == Some(ClassName::PlanRailing)
-                });
-                let label = if railings {
+                let all = |class| {
+                    edits
+                        .iter()
+                        .all(|(id, _)| self.world.get(*id).map(|i| i.class()) == Some(class))
+                };
+                let label = if all(ClassName::PlanRailing) {
                     "Move Railing Point"
+                } else if all(ClassName::PlanRamp) {
+                    "Move Ramp Point"
                 } else {
                     "Move Stairs Point"
                 };
@@ -198,6 +214,26 @@ impl EditorApp {
                     format!("Set Rise of {name}"),
                     vec![Edit::Property("Rise", Value::Number(f64::from(tidy(rise))))],
                 );
+                self.generate_frame();
+            }
+            PlanAction::SetNumbers { label, values } => {
+                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
+                for (id, name, value) in values {
+                    let edit = Edit::Property(name, Value::Number(f64::from(tidy(value))));
+                    match edits.iter_mut().find(|(each, _)| *each == id) {
+                        Some((_, list)) => list.push(edit),
+                        None => edits.push((id, vec![edit])),
+                    }
+                }
+                let first =
+                    edits
+                        .first()
+                        .and_then(|(_, list)| list.first())
+                        .map_or("Height", |edit| match edit {
+                            Edit::Property(name, _) => name,
+                            _ => "Height",
+                        });
+                self.change_many(Field::Property(first), label.to_owned(), edits);
                 self.generate_frame();
             }
             PlanAction::MoveOpening { opening, offset } => {

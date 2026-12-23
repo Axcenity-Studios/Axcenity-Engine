@@ -902,6 +902,74 @@ mod decal_section_tests {
             }
         }
     }
+
+    /// With metres chosen, a part's Size and Position show in metres, a
+    /// stair's Rise too, and its Orientation stays in degrees; a bare number
+    /// typed into a length box is metres.
+    #[test]
+    fn lengths_show_in_the_chosen_unit() {
+        use axcenity_core::units::LengthUnit;
+        use axcenity_editor_kit::lengths::showing;
+        let mut world = World::new();
+        let part = world.create(ClassName::Part).unwrap();
+        world
+            .set_property(part, "Size", Value::Vector3(Vector3::new(5.0, 1.0, 2.0)))
+            .unwrap();
+        let has = |shown: &[String], text: &str| shown.iter().any(|t| t == text);
+
+        let shown = showing(LengthUnit::Metres, || shown_with_filter(&world, part, ""));
+        // A box draws its axis ("X ") and its number apart.
+        assert!(has(&shown, "1.75 m"), "{shown:?}");
+        assert!(has(&shown, "0.35 m"), "{shown:?}");
+        // Position's and PivotOffset's axes are "0 m"; Orientation's
+        // stay "0" degrees.
+        assert_eq!(shown.iter().filter(|t| *t == "0 m").count(), 6, "{shown:?}");
+        assert!(has(&shown, "0"), "{shown:?}");
+        let shown = showing(LengthUnit::FeetAndInches, || {
+            shown_with_filter(&world, part, "size")
+        });
+        assert!(shown.iter().any(|t| t.starts_with("5' 8")), "{shown:?}");
+        // With Units chosen, as before.
+        let shown = showing(LengthUnit::Units, || {
+            shown_with_filter(&world, part, "size")
+        });
+        assert!(has(&shown, "5.0") && !has(&shown, "1.75 m"), "{shown:?}");
+
+        assert!(lengths::is_length(ClassName::Part, "Size"));
+        assert_eq!(
+            axcenity_editor_kit::number_math::parse_length("2", LengthUnit::Metres),
+            Some(axcenity_editor_kit::number_math::Change::Set(
+                2.0 * axcenity_core::units::UNITS_PER_METRE
+            ))
+        );
+
+        // With AXCENITY_SNAPSHOTS: the part's panel in metres.
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            showing(LengthUnit::Metres, || {
+                crate::snapshot::snapshot(
+                    &std::path::PathBuf::from(folder).join("properties-lengths-metres.png"),
+                    egui::vec2(300.0, 900.0),
+                    vec![Vec::new(); 3],
+                    |ui| {
+                        ui.data_mut(|d| {
+                            d.insert_temp(egui::Id::new("properties filter"), String::new())
+                        });
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            let _ = show(
+                                ui,
+                                &world,
+                                &Assets::default(),
+                                Some(part),
+                                false,
+                                &[],
+                                |_| {},
+                            );
+                        });
+                    },
+                );
+            });
+        }
+    }
 }
 
 mod sky_control_tests {

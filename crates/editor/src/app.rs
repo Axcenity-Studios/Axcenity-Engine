@@ -120,6 +120,7 @@ mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod surface_brush;
 mod tags;
 pub(crate) mod team;
 mod team_audit;
@@ -140,6 +141,7 @@ pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_lin
 mod ui_graphs;
 mod ui_links;
 mod ui_selection;
+mod undo_budget;
 mod undo_target;
 mod update_install;
 mod updates;
@@ -632,6 +634,10 @@ pub struct EditorApp {
     /// newest step number noted (`undo_target.rs`).
     world_step_origins: HashMap<u64, undo_target::WorldStepOrigin>,
     world_steps_seen: u64,
+    /// Settings > Saving > Undo memory, in megabytes (`undo_budget.rs`),
+    /// and whether the Console has said steps were let go.
+    undo_memory_mb: u32,
+    undo_budget_said: bool,
     /// The frame (`theme::frame_number`) a Scene View was last drawn in:
     /// the ribbon's scene tools and their keys work only while one shows.
     scene_drawn_pass: Option<u64>,
@@ -641,6 +647,8 @@ pub struct EditorApp {
     terrain: TerrainStudio,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
+    /// The Paint Surfaces brush (scene paint).
+    surface_brush: crate::surface_brush::SurfaceBrush,
     /// The Camera the Scene view looks through (`cameras.rs`).
     look_through: Option<cameras::LookThrough>,
     /// Teleport bookmarks of the open project (`app/bookmarks.rs`).
@@ -680,6 +688,8 @@ pub struct EditorApp {
     /// built-in, then the project's, read for the project folder named.
     world_presets: terrain::WorldPresets,
     light_cones: bool,
+    /// Viewport > Game UI: draw the game's Screens while editing too.
+    game_ui: bool,
     /// Whether the viewport shows the view cube (Playtest > View, View > View
     /// Cube). On unless turned off; saved between runs.
     view_cube: bool,
@@ -1037,6 +1047,7 @@ const STEAM_SDK_KEY: &str = "steamworks sdk";
 const LAYOUT_KEY: &str = "panel layout";
 const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
+const GAME_UI_KEY: &str = "game ui while editing";
 const VIEW_CUBE_KEY: &str = "view cube";
 const WIND_DIAL_KEY: &str = "wind dial";
 const PLAY_WINDOW_KEY: &str = "play window";
@@ -1377,10 +1388,13 @@ impl EditorApp {
             window_focus: None,
             world_step_origins: HashMap::new(),
             world_steps_seen: 0,
+            undo_memory_mb: undo_budget::DEFAULT_UNDO_MB,
+            undo_budget_said: false,
             scene_drawn_pass: None,
             ui_designer: UiDesigner::default(),
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
+            surface_brush: crate::surface_brush::SurfaceBrush::default(),
             look_through: None,
             bookmark_state: Default::default(),
             environment_presets: Default::default(),
@@ -1397,6 +1411,7 @@ impl EditorApp {
             template_draft: None,
             world_presets: Default::default(),
             light_cones: false,
+            game_ui: false,
             view_cube: true,
             wind_dial: true,
             viewport_bar: true,
@@ -1503,6 +1518,12 @@ impl EditorApp {
                 self.start.set_nav(start::StartNav::from_text(&text));
             }
             self.light_cones = storage.get_string(LIGHT_CONES_KEY).as_deref() == Some("on");
+            if let Some(mb) = storage
+                .get_string(undo_budget::UNDO_MEMORY_KEY)
+                .and_then(|text| text.trim().parse::<u32>().ok())
+            {
+                self.undo_memory_mb = mb.clamp(64, 65536);
+            }
             if let Some(text) = storage.get_string(autorecover::AUTORECOVER_KEY) {
                 self.autorecover.read(&text);
             }
@@ -1514,6 +1535,7 @@ impl EditorApp {
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
+            self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
                 self.play_window = PlayWindow::from_text(&text);
             }
@@ -1701,7 +1723,13 @@ impl eframe::App for EditorApp {
         storage.set_string(start::StartNav::KEY, self.start.nav().to_text());
         let cones = if self.light_cones { "on" } else { "off" };
         storage.set_string(LIGHT_CONES_KEY, cones.to_owned());
+        let game_ui = if self.game_ui { "on" } else { "off" };
+        storage.set_string(GAME_UI_KEY, game_ui.to_owned());
         storage.set_string(autorecover::AUTORECOVER_KEY, self.autorecover.to_text());
+        storage.set_string(
+            undo_budget::UNDO_MEMORY_KEY,
+            self.undo_memory_mb.to_string(),
+        );
         storage.set_string(BLENDER_KEY, self.blender_path.clone());
         storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
@@ -2220,6 +2248,7 @@ impl EditorApp {
         }
         self.terrain_frame(ctx);
         self.scatter_frame(ctx);
+        self.surface_brush_frame(ctx);
         // Collaborate: send what this frame's tools did, then catch up.
         self.team_frame();
         // The project's repository: automatic checkpoints and uploads.
@@ -2238,6 +2267,7 @@ impl EditorApp {
             self.window_focus = None;
         }
         self.note_world_steps();
+        self.keep_undo_in_budget();
         if !studio {
             self.shortcuts(ctx);
         }
@@ -2794,6 +2824,8 @@ mod fracture_tests;
 #[cfg(test)]
 mod game_tests_tests;
 #[cfg(test)]
+mod game_ui_tests;
+#[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
 mod graphics_benchmark_tests;
@@ -2857,6 +2889,8 @@ mod sketch_tests;
 mod spline_content_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod surface_paint_tests;
 #[cfg(test)]
 mod template_tests;
 #[cfg(test)]
@@ -2948,6 +2982,8 @@ mod ui_selection_tests;
 mod ui_styles_tests;
 #[cfg(test)]
 mod ui_text_style_tests;
+#[cfg(test)]
+mod undo_budget_tests;
 #[cfg(test)]
 mod undo_target_tests;
 #[cfg(test)]
