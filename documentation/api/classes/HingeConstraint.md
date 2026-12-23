@@ -8,7 +8,7 @@ description: "Joins two parts at their attachments so Attachment1's part turns a
 Instance.new("HingeConstraint")
 ```
 
-Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it. `CurrentAngle` (read-only) is how far it's turned, in degrees.
+Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it, Spring pulls it back toward TargetAngle (a self-closing door); with no actuator, AngularFriction keeps it where it's left. `CurrentAngle` (read-only) is how far it's turned, in degrees.
 
 It also has every member of [Instance](Instance.md).
 
@@ -97,10 +97,10 @@ While LimitsEnabled is on, the farthest it turns the other way, in degrees.
 #### ActuatorType
 
 ```luau
-HingeConstraint.ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+HingeConstraint.ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 ```
 
-What turns it: `Enum.ActuatorType.None` (free), `Motor` (spins at AngularVelocity) or `Servo` (turns to TargetAngle and holds it).
+What turns it: `Enum.ActuatorType.None` (free, with AngularFriction), `Motor` (spins at AngularVelocity), `Servo` (turns to TargetAngle and holds it) or `Spring` (pulled back toward TargetAngle with AngularStiffness and AngularDamping, like a self-closing door).
 
 #### AngularVelocity
 
@@ -124,7 +124,7 @@ With a Motor actuator, the most torque it turns with. `math.huge` has no limit.
 HingeConstraint.TargetAngle: number
 ```
 
-With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees.
+With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees. With a Spring, the angle it rests at.
 
 #### AngularSpeed
 
@@ -141,6 +141,30 @@ HingeConstraint.ServoMaxTorque: number
 ```
 
 With a Servo actuator, the most torque it turns and holds with. Too little, and a heavy load drags it.
+
+#### AngularStiffness
+
+```luau
+HingeConstraint.AngularStiffness: number
+```
+
+With a Spring actuator, how hard it pulls back toward TargetAngle: torque for each radian away. Heavier parts need more.
+
+#### AngularDamping
+
+```luau
+HingeConstraint.AngularDamping: number
+```
+
+With a Spring actuator, how much it slows the swing. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+
+#### AngularFriction
+
+```luau
+HingeConstraint.AngularFriction: number
+```
+
+With no actuator, the torque it takes to turn it at all. It stays where it is left (a stiff lid, a heavy valve wheel) until pushed harder than this. 0 turns freely.
 
 #### CurrentAngle
 

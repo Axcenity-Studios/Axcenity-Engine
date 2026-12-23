@@ -13,6 +13,8 @@ pub mod footsteps;
 mod host;
 pub mod occlusion;
 pub mod one_shots;
+pub mod portals;
+pub mod rooms;
 mod schedule;
 mod steps;
 pub mod weather_sounds;
@@ -34,9 +36,15 @@ mod hand_size_tests;
 #[cfg(test)]
 mod held_ik_tests;
 #[cfg(test)]
+mod material_acoustics_tests;
+#[cfg(test)]
 mod memory_tests;
 #[cfg(test)]
 mod outside_track_tests;
+#[cfg(test)]
+mod portals_tests;
+#[cfg(test)]
+mod rooms_tests;
 #[cfg(test)]
 mod socket_event_tests;
 
@@ -59,6 +67,8 @@ pub use footsteps::Footsteps;
 pub use host::{FrameCtx, HostIo};
 pub use occlusion::Occlusion;
 pub use one_shots::hear_one_shots;
+pub use portals::{Heard, Portal, Portals, SOUND_PORTAL};
+pub use rooms::{PlanRoomSound, PlanRooms};
 pub use schedule::{Hosts, Schedule, Stage, Step};
 pub use weather_sounds::{Thunder, WeatherHeard, WeatherSounds};
 

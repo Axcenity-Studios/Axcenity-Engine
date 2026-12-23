@@ -118,17 +118,37 @@ impl HostIo for App {
     fn audio(&mut self) {
         let view = self.heard_view();
         let heard = listener_of_view(view);
+        // Doorways and windows sound comes through, with doors' live swing.
+        let scripts = &self.sim.scripts;
+        self.sim
+            .occlusion
+            .refresh_portals(&self.sim.world, &self.sim.assets, |door| {
+                scripts.door_openness(door)
+            });
         let walls = self
             .sim
             .occlusion
             .step(&self.sim.world, &self.sim.assets, view.position);
         self.audio.set_walls(walls);
+        self.audio.set_heard_from(self.sim.occlusion.heard_from());
+        // Floor plan rooms ring as they're built, doors as they stand.
+        self.sim.acoustics.refresh_rooms(
+            &self.sim.world,
+            &self.sim.assets,
+            self.sim.occlusion.portals(),
+        );
         let around = self
             .sim
             .acoustics
             .step(&self.sim.world, &self.sim.assets, view.position);
         self.audio
             .set_auto_reverb(around.room.map(|room| (room.reverb, room.blend)));
+        self.audio.set_sound_reverbs(
+            &self
+                .sim
+                .acoustics
+                .sound_rooms(&self.sim.world, view.position),
+        );
         self.audio
             .set_outside(around.outside.share, around.outside.way);
         // Rain, snow, wind and thunder (`sim::weather_sounds`).
@@ -159,6 +179,7 @@ impl HostIo for App {
             &mut self.audio,
             heard,
             extra,
+            (self.sim.occlusion.portals(), self.sim.acoustics.rooms()),
         );
     }
 

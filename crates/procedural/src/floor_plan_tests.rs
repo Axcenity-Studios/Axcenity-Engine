@@ -130,6 +130,27 @@ fn four_walls_close_a_square_with_clean_corners() {
 }
 
 #[test]
+fn square_corners_are_butt_joints_of_plain_boxes_even_round_a_door_and_window() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    let door = opening(&mut world, plan, walls[0], "Door");
+    for (name, value) in [("Sill", 0.0), ("Height", 7.5), ("Offset", 10.0)] {
+        world.set_property(door, name, Value::Number(value)).unwrap();
+    }
+    opening(&mut world, plan, walls[1], "Window");
+    make(&mut world);
+    let made = parts(&world, &walls);
+    assert!(made.iter().all(|(_, _, _, wedge)| !wedge), "no wedge pieces");
+    // A wall round a hole is four pieces, a plain wall one:
+    // 4 + 4 + 1 + 1, with no slivers.
+    assert_eq!(made.len(), 10, "{made:?}");
+    for (_, _, size, _) in &made {
+        assert!(size.x.min(size.z) > 0.9, "no thin piece: {size}");
+    }
+}
+
+#[test]
 fn a_mitred_corner_at_any_angle_neither_overlaps_nor_leaves_a_gap() {
     for degrees in [30.0_f32, 60.0, 90.0, 120.0, 150.0] {
         let mut world = World::new();
@@ -403,4 +424,9 @@ fn no_point_of_a_wall_is_inside_two_parts() {
             }
         }
     }
+}
+
+/// A Vector3 property of `part`.
+pub(crate) fn v3_of(part: &axcenity_core::Instance, name: &str) -> Vec3 {
+    v3(part.property(name).unwrap().as_vector3().unwrap())
 }

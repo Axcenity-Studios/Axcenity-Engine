@@ -31,6 +31,20 @@ Every build also writes `LICENSES.txt` (the engine's notices) and, when you used
 - Play the build on a computer without the editor, and check `logs/latest.log` in the game's data folder if something goes wrong.
 - Run your game tests (`axcenity-test`) one last time.
 
+## Build profiles
+
+A build uses a profile. **Release**, the default, ships cooked textures without their sources, a model's built-in textures only once, and only the character skins and clothes your characters wear. **Development** keeps everything and turns on the Game Console (F9). Pick one under **File ▸ Build Game ▸ Build profile**.
+
+Make your own in `build-profiles.json` at the project's root:
+
+```json
+{ "format_version": 1, "profiles": {
+    "Small": { "max_texture_size": 2048, "compression_level": 9 }
+} }
+```
+
+`max_texture_size` ships larger textures at that size: 2048 makes a 4096 texture a quarter of the bytes. Turn `used_character_parts_only` off if your scripts dress characters in clothes no character in the world wears. Each build's report, in `Build reports/`, lists what was left out and the largest files.
+
 ## Building for another OS
 
 Players for other systems are included in release downloads of the editor, so a Windows computer can build for macOS and Linux. Windows can't mark a file as a program for those systems, so the build also writes a `.zip` that keeps the mark: send that zip and unzip it on the Mac or Linux computer.
@@ -41,6 +55,6 @@ From a terminal: `axcenity-editor --build-game <project folder> <output folder> 
 
 ## Multiplayer
 
-Built games are hosted on a player's computer: start the player with `--host` (or call `NetworkService:Host()` from a menu), and others join with `--join` and the address, link or relay code the host shares. Games with a Steam App ID host and join through Steam, and Build Game copies Valve's Steam library from your Steamworks SDK into them. A dedicated server, `axcenity-server`, runs a game with no window. See [Multiplayer: host on a player's computer](multiplayer.md) and [Multiplayer and networking](../reference/networking.md).
+Built games are hosted on a player's computer: start the player with `--host` (or call `NetworkService:Host()` from a menu), and others join with `--join` and the address, link or relay code the host shares. Games with a Steam App ID host and join through Steam, and Build Game copies Valve's Steam library from your Steamworks SDK into them. For a dedicated server, tick a system under **Dedicated server** in the Build Game window: the build adds `<Your Game>/Server/<OS>/` with `axcenity-server`, the game, a start script and hosting samples. See [Make a multiplayer game, start to finish](make-a-multiplayer-game.md), [Multiplayer: host on a player's computer](multiplayer.md) and [Multiplayer and networking](../reference/networking.md).
 
 > **Known limits.** macOS builds aren't signed with an Apple Developer ID or notarized: the first time, players Control-click the app and choose **Open**. There's no web, mobile or console export; Axcenity targets Windows, macOS and Linux desktops.

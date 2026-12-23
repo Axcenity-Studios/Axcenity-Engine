@@ -73,6 +73,7 @@ mod luau_checks;
 mod material_files;
 mod material_tab;
 pub(crate) mod mcp;
+mod measure;
 mod mixer;
 mod model_studio;
 mod movie;
@@ -508,6 +509,8 @@ pub struct EditorApp {
     stale_light_probes: Option<((u64, bool), Vec<InstanceId>)>,
     /// The Constraint tool, while it's on (`app/constraint_tool.rs`).
     constraint_tool: Option<constraint_tool::ConstraintTool>,
+    /// The Measure tool, while it's on (`app/measure.rs`).
+    measure_tool: Option<measure::MeasureTool>,
     /// A model file waiting for its objects to be chosen.
     importing: Option<ImportDialog>,
     /// Model files imported together, waiting for the dialog to be free.
@@ -737,6 +740,8 @@ struct RibbonClicks {
     /// Interface ▸ Game Menu: the templates' game menu kit.
     insert_game_menu: bool,
     new_sketch: bool,
+    /// Shape ▸ Measure ▸ Measure.
+    measure: bool,
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
@@ -809,6 +814,7 @@ impl DockViewer<'_> {
             Pane::DataTable => self.app.data_table_pane(ui),
             Pane::Material => self.app.material_pane(ui, self.render_state),
             Pane::Tags => self.app.tags_pane(ui),
+            Pane::FloorPlan => self.app.floor_plan_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
             Pane::Levels => self.app.levels_pane(ui),
             Pane::Sequencer => self.app.sequencer_pane(ui),
@@ -1027,6 +1033,8 @@ const AI_IMPORTS_KEY: &str = "ai connections imports";
 const GRID_KEY: &str = "grid";
 const VIEWPORT_BAR_KEY: &str = "viewport bar";
 const MOVE_GUIDE_KEY: &str = "movement guide";
+/// Settings > Units: the unit lengths are shown in (`LengthUnit::key`).
+const LENGTHS_KEY: &str = "lengths";
 /// What the Movement Guide toggle does, for its menu item and Settings row.
 /// What Viewport > Ray Tracing Badge and its setting say on hover.
 const RAY_BADGE_HINT: &str = "The badge in the viewport's corner that says which ray traced \
@@ -1296,6 +1304,7 @@ impl EditorApp {
             build_job: None,
             build_window: files::BuildWindow::default(),
             constraint_tool: None,
+            measure_tool: None,
             importing: None,
             import_queue: VecDeque::new(),
             converted: HashMap::new(),
@@ -1501,6 +1510,12 @@ impl EditorApp {
             }
             self.grid = storage.get_string(GRID_KEY).as_deref() != Some("off");
             self.move_guide = storage.get_string(MOVE_GUIDE_KEY).as_deref() != Some("off");
+            axcenity_editor_kit::lengths::set(
+                storage
+                    .get_string(LENGTHS_KEY)
+                    .and_then(|key| axcenity_core::units::LengthUnit::from_key(&key))
+                    .unwrap_or_default(),
+            );
             self.grid_strength = storage
                 .get_string(GRID_STRENGTH_KEY)
                 .and_then(|text| text.parse::<f32>().ok())
@@ -1688,6 +1703,10 @@ impl eframe::App for EditorApp {
         storage.set_string(GRID_KEY, grid.to_owned());
         let guide = if self.move_guide { "on" } else { "off" };
         storage.set_string(MOVE_GUIDE_KEY, guide.to_owned());
+        storage.set_string(
+            LENGTHS_KEY,
+            axcenity_editor_kit::lengths::shown().key().to_owned(),
+        );
         storage.set_string(GRID_STRENGTH_KEY, self.grid_strength.to_string());
         storage.set_string(COLOR_PALETTES_KEY, self.colors.get().to_text());
         let flag = |on| if on { "on" } else { "off" };
@@ -2496,6 +2515,10 @@ impl EditorApp {
             self.constraint_surface(pick);
             ctx.request_repaint();
         }
+        if let Some(action) = output.measure.take() {
+            self.measure_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -2525,6 +2548,7 @@ impl EditorApp {
         {
             self.pick_constraint_tool(None);
         }
+        self.measure_frame(ctx);
         // In a headset the game's UI is the headset's frames'
         // (`headset_draw`), not this pane's.
         if !self.in_headset() {

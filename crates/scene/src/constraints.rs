@@ -1,7 +1,8 @@
 //! Joint constraints with `Visible` on (Phase 36), drawn in the game in
 //! their `Color`: a spring as a coil, a rope or rod as a line between its
 //! attachments, a hinge or cylindrical constraint as a short axle along its
-//! axis, a prismatic constraint as its slide, a ball socket as a ball.
+//! axis, a prismatic constraint as a piston (a rod sliding in a barrel), a
+//! ball socket as a ball.
 
 use axcenity_core::{ClassName, Instance, Value, World};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
@@ -15,6 +16,10 @@ const PIECES_PER_COIL: usize = 12;
 const MAX_COILS: f32 = 100.0;
 /// How long a drawn axle is, in units.
 const AXLE_LENGTH: f32 = 1.0;
+/// How much thicker a piston's barrel is than its rod.
+const BARREL_THICKNESS: f32 = 2.5;
+/// The shortest barrel drawn, in units.
+const MIN_BARREL: f32 = 0.5;
 
 /// The pieces that draw the joint `constraint`, if it's Visible and both its
 /// attachments are on parts.
@@ -53,8 +58,13 @@ pub(crate) fn draw_items(world: &World, constraint: &Instance) -> Vec<DrawItem> 
         ClassName::SpringConstraint => {
             pieces = coil(p0, p1, number("Coils"), number("Radius"), thickness);
         }
-        ClassName::RopeConstraint | ClassName::RodConstraint | ClassName::PrismaticConstraint => {
+        ClassName::RopeConstraint | ClassName::RodConstraint => {
             pieces.extend(piece(p0, p1, thickness));
+        }
+        ClassName::PrismaticConstraint => {
+            let limits = constraint.property("LimitsEnabled") == Some(&Value::Bool(true));
+            let travel = limits.then(|| (number("UpperLimit") - number("LowerLimit")).abs());
+            pieces = piston(p0, p1, axis, travel, thickness);
         }
         ClassName::HingeConstraint | ClassName::CylindricalConstraint => {
             let half = axis * (AXLE_LENGTH / 2.0);
@@ -130,6 +140,18 @@ fn piece(a: Vec3, b: Vec3, thickness: f32) -> Option<Mat4> {
     })
 }
 
+/// A piston from `a` to `b`: a barrel on `a` along `axis` as long as the
+/// slide's `travel` (half the way to `b` with no limits), and a rod
+/// `thickness` across from `a` to `b`, sliding in it.
+fn piston(a: Vec3, b: Vec3, axis: Vec3, travel: Option<f32>, thickness: f32) -> Vec<Mat4> {
+    let along = b - a;
+    let length = along.length();
+    let direction = if length > 1e-4 { along / length } else { axis };
+    let barrel = travel.unwrap_or(length / 2.0).max(MIN_BARREL);
+    let barrel = piece(a, a + direction * barrel, thickness * BARREL_THICKNESS);
+    barrel.into_iter().chain(piece(a, b, thickness)).collect()
+}
+
 /// A coil of `coils` turns of `radius` from `a` to `b`, as straight pieces.
 fn coil(a: Vec3, b: Vec3, coils: f32, radius: f32, thickness: f32) -> Vec<Mat4> {
     let along = b - a;
@@ -155,6 +177,44 @@ mod tests {
     use axcenity_core::{Vector3, World};
 
     use super::*;
+
+    #[test]
+    fn a_visible_prismatic_is_drawn_as_a_piston_with_a_barrel_as_long_as_its_travel() {
+        let mut world = World::new();
+        let mut attachment = |x: f32| {
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(world.workspace())).unwrap();
+            let position = Value::Vector3(Vector3::new(x, 0.0, 0.0));
+            world.set_property(part, "Position", position).unwrap();
+            let attachment = world.create(ClassName::Attachment).unwrap();
+            world.set_parent(attachment, Some(part)).unwrap();
+            attachment
+        };
+        let (a0, a1) = (attachment(0.0), attachment(4.0));
+        let piston = world.create(ClassName::PrismaticConstraint).unwrap();
+        world.set_parent(piston, Some(world.workspace())).unwrap();
+        for (name, value) in [
+            ("Attachment0", Value::Instance(Some(a0))),
+            ("Attachment1", Value::Instance(Some(a1))),
+            ("Visible", Value::Bool(true)),
+            ("LimitsEnabled", Value::Bool(true)),
+            ("LowerLimit", Value::Number(0.0)),
+            ("UpperLimit", Value::Number(3.0)),
+        ] {
+            world.set_property(piston, name, value).unwrap();
+        }
+        let pieces = draw_items(&world, world.get(piston).unwrap());
+        assert_eq!(pieces.len(), 2, "a barrel and a rod");
+        let length = |item: &DrawItem| item.transform.x_axis.length();
+        let across = |item: &DrawItem| item.transform.y_axis.length();
+        let (barrel, rod) = (&pieces[0], &pieces[1]);
+        assert!((length(barrel) - 3.0).abs() < 1e-4, "{}", length(barrel));
+        assert!((length(rod) - 4.0).abs() < 1e-4, "{}", length(rod));
+        assert!(across(barrel) > across(rod) * 2.0);
+        // The barrel sits on Attachment0, and the rod reaches Attachment1.
+        assert!((barrel.transform.w_axis.x - 1.5).abs() < 1e-4);
+        assert!((rod.transform.w_axis.x - 2.0).abs() < 1e-4);
+    }
 
     #[test]
     fn a_visible_spring_is_drawn_as_a_coil_between_its_attachments() {

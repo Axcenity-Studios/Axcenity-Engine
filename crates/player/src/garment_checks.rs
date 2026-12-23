@@ -739,6 +739,10 @@ pub(super) fn check_motion(
 // them), so the old bodies' joints are where their skin is: the walk's
 // holes 49.6 to 46.3 mm, and the run's 46.0 to 46.2 mm (the light elder
 // man's shirt, behind the armpit).
+//
+// 2026-12-23: the corrective shapes' normals were corrected to turn as
+// the shaped skin does. No corner moved, but holes are measured along
+// the normals, so the walk's rose 46.3 to 48.2 mm (the light elder man).
 const HUMAN_IDLE_RECORDS: [Record; 1] = [Record {
     what: "holes",
     case: "Idle",
@@ -748,7 +752,7 @@ const HUMAN_WALK_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Walk",
-        most: 0.0463,
+        most: 0.0482,
     },
     Record {
         what: "HairPonytail01 pop",

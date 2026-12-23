@@ -17,7 +17,9 @@ use axcenity_assets::{AlphaMode, Assets, Model, ModelMaterial, Primitive};
 use axcenity_core::spline::TangentMode;
 use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, Vector2, World};
 use axcenity_mesh_edit::Mesh;
-use axcenity_mesh_edit::profile::{self, Extrusion, HoleKind, PathPoint, Shape};
+use axcenity_mesh_edit::profile::{
+    self, Edge, Extrusion, HoleKind, MOST_COPIES, Open, PathPoint, Pattern, Place, Shape, Shell,
+};
 use glam::{DVec2, Vec3};
 
 use super::*;
@@ -140,6 +142,7 @@ pub fn point_of(world: &World, id: InstanceId) -> Option<PathPoint> {
         mode: TangentMode::from_name(item(point, "TangentMode")).unwrap_or(TangentMode::Linear),
         in_tangent: vector2(point, "InTangent"),
         out_tangent: vector2(point, "OutTangent"),
+        radius: number(point, "CornerRadius", 0.0),
     })
 }
 
@@ -247,7 +250,56 @@ fn pushed(world: &World, extrude: InstanceId) -> Result<profile::Body, String> {
     if shapes.iter().all(Vec::is_empty) {
         return Err("its Sketch has no closed shape yet".to_owned());
     }
-    profile::extrude(&profile::arrange(shapes), &extrusion_of(instance))
+    let body = profile::extrude(&profile::arrange(shapes), &extrusion_of(instance))?;
+    Ok(body.patterned(&places_of(instance)))
+}
+
+/// How the sketch feature or hole `instance` sets out copies of itself
+/// (its Pattern settings), or `None` when it makes just the one.
+pub fn pattern_of(instance: &axcenity_core::Instance) -> Option<Pattern> {
+    let count = |name: &str, default: f64| {
+        number(instance, name, default)
+            .round()
+            .clamp(1.0, f64::from(MOST_COPIES)) as u32
+    };
+    let spacing = vector2(instance, "PatternSpacing");
+    match item(instance, "Pattern") {
+        "Row" => Some(Pattern::Row {
+            count: count("PatternCount", 3.0),
+            step: spacing,
+        }),
+        "Grid" => Some(Pattern::Grid {
+            columns: count("PatternCount", 3.0),
+            rows: count("PatternRows", 2.0),
+            spacing,
+        }),
+        "Circle" => Some(Pattern::Circle {
+            count: count("PatternCount", 3.0),
+            center: vector2(instance, "PatternCenter"),
+            angle: number(instance, "PatternAngle", 360.0),
+        }),
+        _ => None,
+    }
+}
+
+/// Where each of `instance`'s copies goes on its sketch, the original's
+/// own place first (the only one without a pattern).
+pub fn places_of(instance: &axcenity_core::Instance) -> Vec<Place> {
+    pattern_of(instance).map_or_else(|| vec![Place::SAME], |p| p.places())
+}
+
+/// Where the copies of the SketchHole `hole` are on its sketch, besides
+/// the hole itself, for drawing.
+pub fn hole_copies(world: &World, hole: InstanceId) -> Vec<DVec2> {
+    let Some(instance) = world.get(hole) else {
+        return Vec::new();
+    };
+    let at = vector2(instance, "Position");
+    places_of(instance)
+        .iter()
+        .skip(1)
+        .map(|place| place.apply(at))
+        .collect()
 }
 
 /// How the SketchHole `instance` is shaped.
@@ -304,11 +356,29 @@ pub fn extrusion_of(instance: &axcenity_core::Instance) -> Extrusion {
         let start = number(instance, "StartOffset", 0.0);
         (start, start + distance)
     };
+    let size = number(instance, "EdgeSize", 0.25);
+    let edge = match item(instance, "Edges") {
+        "Fillet" => Edge::Fillet(size),
+        "Chamfer" => Edge::Chamfer(size),
+        _ => Edge::Sharp,
+    };
+    let on = item(instance, "EdgesOn");
+    let thickness = number(instance, "ShellThickness", 0.0);
     Extrusion {
         bottom,
         top,
         taper: number(instance, "Taper", 0.0),
         tile: number(instance, "TileSize", 8.0),
+        bottom_edge: if on == "Top" { Edge::Sharp } else { edge },
+        top_edge: if on == "Bottom" { Edge::Sharp } else { edge },
+        shell: (thickness > 0.0).then(|| Shell {
+            thickness,
+            open: match item(instance, "ShellOpen") {
+                "Bottom" => Open::Bottom,
+                "Both" => Open::Both,
+                _ => Open::Top,
+            },
+        }),
     }
 }
 
@@ -493,8 +563,11 @@ pub fn tools_of(world: &World, sketch: InstanceId) -> Vec<Mesh> {
             }
             ClassName::SketchHole => {
                 if let Some((body, at)) = drill(world, id) {
-                    let center = origin + turn * Vec3::new(at.x as f32, 0.0, at.y as f32);
-                    tools.push(profile::body_mesh(&body, center, turn));
+                    for place in places_of(instance) {
+                        let at = place.apply(at);
+                        let center = origin + turn * Vec3::new(at.x as f32, 0.0, at.y as f32);
+                        tools.push(profile::body_mesh(&body, center, turn));
+                    }
                 }
             }
             _ => {}
