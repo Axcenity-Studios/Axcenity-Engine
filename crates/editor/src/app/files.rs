@@ -43,12 +43,14 @@ mod import;
 mod model_presets;
 mod packages;
 mod pickers;
+mod play_in_browser;
 mod script_files;
 mod watch;
 
 pub(super) use export::{BuildWindow, ExportTarget, picked_profile};
 pub(super) use import::is_package;
 pub(in crate::app) use import::{asset_files, files_made_since};
+pub(super) use play_in_browser::{BrowserPlay, browser_play_unavailable};
 
 /// An error and its causes on one line, the way `{:#}` shows an `anyhow::Error`.
 pub(super) fn chain(err: &dyn std::error::Error) -> String {
