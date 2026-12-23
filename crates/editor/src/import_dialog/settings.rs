@@ -172,12 +172,24 @@ pub(super) fn settings(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
                         .max_decimals(4),
                 )
                 .on_hover_text(tr(
-                    "Every size and distance times this. glTF, FBX and USD files already \
-                     come in at their real size; use 0.01 for a file in centimetres that \
-                     doesn't say so.",
+                    "Every size and distance times this. At 1, a metre in a glTF, FBX or \
+                     USD file comes in as 1 unit (0.35 m beside a character); Real size \
+                     makes it a metre. Use 0.01 for a file in centimetres that doesn't say \
+                     so.",
                 ));
                 if ui.small_button("1").clicked() {
                     settings.scale = 1.0;
+                }
+                if ui
+                    .small_button(tr("Real size"))
+                    .on_hover_text(tr(
+                        "A metre in the file is a metre in the world (×2.857: 1 unit is \
+                         0.35 m), so a 1.75 m figure stands as tall as a character. For \
+                         buildings, furniture and CAD models.",
+                    ))
+                    .clicked()
+                {
+                    settings.scale = axcenity_core::units::UNITS_PER_METRE as f32;
                 }
                 if ui
                     .small_button("0.01")
