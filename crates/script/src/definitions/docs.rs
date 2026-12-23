@@ -6456,6 +6456,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::IKControl,
+        "ReachWithBody",
+        "For a humanoid's hand or foot with no ChainRoot: when its arm or leg can't reach the Target alone, the spine bends and turns toward it within a back's limits and the hips move for the rest, while feet with no reach of their own stay where they stand (a body reaching low crouches). Off, the limb reaches alone and stops short.",
+    ),
+    (
+        ClassName::IKControl,
         "Weight",
         "How much of the solved pose is used, from 0 (the plain animation) to 1. A change fades in over SmoothTime.",
     ),

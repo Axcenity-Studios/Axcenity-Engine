@@ -24,6 +24,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use glam::{Mat4, Quat, Vec3};
 
 use crate::anatomy::Anatomy;
+use crate::body_reach::{self, BodyGoal};
 use crate::bones::{bone_paths, find_bone};
 use crate::feet;
 use crate::ik;
@@ -147,6 +148,7 @@ pub(crate) fn apply(
     };
     let unplace = place.inverse();
     let paths = bone_paths(rig);
+    let mut jobs = Vec::new();
     for &control in controls {
         let Some(instance) = world.get(control) else {
             continue;
@@ -206,15 +208,50 @@ pub(crate) fn apply(
             position: unplace.transform_point3(goal.position),
             rotation: (turned.inverse() * goal.rotation).normalize(),
         };
+        let limbed = text("ChainRoot").is_empty()
+            && matches!(kind, Kind::Position | Kind::Transform)
+            && run
+                .anatomy(rig)
+                .and_then(|anatomy| limb::limb_ending_at(anatomy, end))
+                .is_some();
+        let with_body =
+            limbed && instance.property("ReachWithBody").and_then(Value::as_bool) == Some(true);
+        jobs.push(Job {
+            control,
+            kind,
+            end,
+            chain,
+            aim,
+            pole: pole_of(world, control).map(|at| unplace.transform_point3(at)),
+            weight: run.weight,
+            limbed,
+            with_body,
+            forward: facing(rig, instance.property("Forward")),
+            limit: (number("MaxAngle", 75.0) as f32).max(0.0).to_radians(),
+        });
+    }
+    lean_body(rig, pose, &jobs, runs);
+    for job in jobs {
+        let Job {
+            control,
+            kind,
+            end,
+            chain,
+            aim,
+            pole,
+            weight,
+            limbed,
+            ..
+        } = job;
         let mut solved = pose.clone();
         match kind {
             Kind::Position | Kind::Transform => {
-                let pole = pole_of(world, control).map(|at| unplace.transform_point3(at));
                 // A hand or a foot with no ChainRoot reaches with its arm
                 // or leg as a body does (`limb.rs`): on its hinge, within
                 // its joints' limits, easing in at full stretch.
-                let limb = if text("ChainRoot").is_empty() {
-                    run.anatomy(rig)
+                let limb = if limbed {
+                    runs.get_mut(&control)
+                        .and_then(|run| run.anatomy(rig))
                         .and_then(|anatomy| Some((anatomy, limb::limb_ending_at(anatomy, end)?)))
                 } else {
                     None
@@ -247,18 +284,72 @@ pub(crate) fn apply(
             }
             Kind::Rotation => turn_like(rig, &mut solved, end, aim.rotation),
             Kind::LookAt => {
-                let forward = facing(rig, instance.property("Forward"));
-                let limit = (number("MaxAngle", 75.0) as f32).max(0.0).to_radians();
-                look_at(rig, &mut solved, &chain, end, aim.position, forward, limit);
+                look_at(
+                    rig,
+                    &mut solved,
+                    &chain,
+                    end,
+                    aim.position,
+                    job.forward,
+                    job.limit,
+                );
             }
         }
         if solved.iter().all(|bone| bone.rotation.is_finite()) {
             for (bone, ik) in pose.iter_mut().zip(&solved) {
-                *bone = bone.lerp(ik, run.weight);
+                *bone = bone.lerp(ik, weight);
             }
         }
     }
     problems
+}
+
+/// One IKControl ready to solve, read in the first pass of [`apply`].
+struct Job {
+    control: InstanceId,
+    kind: Kind,
+    end: usize,
+    chain: Vec<usize>,
+    aim: Frame,
+    pole: Option<Vec3>,
+    weight: f32,
+    /// A humanoid's hand or foot reaching with its arm or leg.
+    limbed: bool,
+    /// ...and with its `ReachWithBody` on.
+    with_body: bool,
+    forward: Vec3,
+    limit: f32,
+}
+
+/// Leans the body toward the goals of the controls with `ReachWithBody`
+/// on (`body_reach.rs`), before any limb reaches, mixed in by the
+/// strongest of their weights.
+fn lean_body(rig: &Rig, pose: &mut Pose, jobs: &[Job], runs: &mut HashMap<InstanceId, Run>) {
+    let body: Vec<&Job> = jobs.iter().filter(|job| job.with_body).collect();
+    let Some(first) = body.first() else {
+        return;
+    };
+    let Some(anatomy) = runs
+        .get_mut(&first.control)
+        .and_then(|run| run.anatomy(rig))
+    else {
+        return;
+    };
+    let goals: Vec<BodyGoal> = body
+        .iter()
+        .filter_map(|job| {
+            Some(BodyGoal {
+                limb: limb::limb_ending_at(anatomy, job.end)?,
+                target: job.aim.position,
+            })
+        })
+        .collect();
+    let weight = body.iter().map(|job| job.weight).fold(0.0, f32::max);
+    let mut leant = pose.clone();
+    body_reach::lean_toward(anatomy, rig, &mut leant, &goals);
+    for (bone, lean) in pose.iter_mut().zip(&leant) {
+        *bone = bone.lerp(lean, weight);
+    }
 }
 
 /// Moves the bones above `end` in `pose` (of the skinned MeshPart `owner`)

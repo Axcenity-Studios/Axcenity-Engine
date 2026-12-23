@@ -4303,6 +4303,10 @@ impl ClassName {
                 ("Target", Value::Instance(None)),
                 // A Part or Attachment that elbows or knees bend toward.
                 ("Pole", Value::Instance(None)),
+                // A humanoid's hand or foot with no ChainRoot: when its arm
+                // or leg can't reach alone, the spine bends and the hips
+                // move to help, keeping the other feet where they stand.
+                ("ReachWithBody", Value::Bool(false)),
                 // How much of the solved pose is used, 0 to 1.
                 ("Weight", Value::Number(1.0)),
                 // Seconds a change in Weight or Enabled takes, and about how
