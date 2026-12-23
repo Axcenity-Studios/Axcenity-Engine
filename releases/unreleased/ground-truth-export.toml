@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Render Movie writes depth, normals and object IDs beside each frame"
 details = "Render Movie has an Also write row: Depth, Normals and Object IDs, as 16-bit PNG or float EXR files beside each frame, plus a JSON per frame with the camera's lens and position and every object seen with its box in the picture and in the world. The command line takes --passes depth,normals,ids. For training and checking computer vision, or reading a shot by numbers."
 features = ["editor.building-tools"]
-prs = []
+prs = [1216]
