@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Render Movie's cuts and dissolves light rooms evenly from their first frame"
 details = "Since the sky's light under roofs arrived, the first frames after a camera cut, and both pictures of a dissolve, were drawn before the engine had found every roof round the new camera, so rooms flickered brighter or darker for a moment. Render Movie now finds them all before it draws each camera's picture."
 features = ["editor.render-movie"]
-prs = []
+prs = [1252]
