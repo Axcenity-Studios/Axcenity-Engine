@@ -91,6 +91,7 @@ mod native_menu;
 mod nav_overlay;
 mod open;
 mod openers;
+mod option_pictures;
 mod people_history;
 mod plugins;
 mod prefabs;
@@ -3003,6 +3004,8 @@ mod object_script_tests;
 mod open_tests;
 #[cfg(test)]
 mod opener_tests;
+#[cfg(test)]
+mod option_picture_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]

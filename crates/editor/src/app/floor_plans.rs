@@ -1027,8 +1027,7 @@ impl EditorApp {
                         StairShape::U => "U (half turn)",
                         StairShape::Spiral => "Spiral",
                     };
-                    if ui
-                        .selectable_label(input.stair_shape == shape, label)
+                    if super::option_pictures::stair_button(ui, input.stair_shape == shape, shape, label, input.stair_turn_left)
                         .clicked()
                     {
                         input.stair_shape = shape;
@@ -1053,7 +1052,7 @@ impl EditorApp {
                 ui.label("Make");
                 for (index, preset) in Preset::of_kind(kind) {
                     let on = std::ptr::eq(input.preset(kind), preset);
-                    if ui.selectable_label(on, preset.name).clicked() {
+                    if super::option_pictures::preset_button(ui, on, preset).clicked() {
                         input.pick_preset(kind, index);
                     }
                 }
@@ -1073,8 +1072,7 @@ impl EditorApp {
                         }
                         RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
                     };
-                    if ui
-                        .selectable_label(roof.shape == shape, shape.name())
+                    if super::option_pictures::roof_button(ui, roof.shape == shape, shape)
                         .tip(tip)
                         .clicked()
                     {
@@ -1116,8 +1114,7 @@ impl EditorApp {
                         .iter()
                         .filter(|o| o.kind == first.kind)
                         .all(|o| preset.matches(o));
-                    if ui
-                        .selectable_label(on, preset.name)
+                    if super::option_pictures::preset_button(ui, on, preset)
                         .tip("Build the selected openings this way.")
                         .clicked()
                     {

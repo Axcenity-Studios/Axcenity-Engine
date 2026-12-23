@@ -92,6 +92,10 @@ Tests: `procedural/src/breakable_tests.rs`, physics `a_generated_door_leaf_break
 
 A FloorPlan's methods (`script/src/floor_plan.rs`): `AddWalls(corners, closed?)` adds a PlanWall from each corner to the next and returns them; `AddOpening(wall, preset, offset)` cuts an opening built as a panel preset by name (an unknown name errors with the list); `FindRoom(point)` is the PlanRoom whose space a plan point is in, or nil; `ToWorld(point, up?)` and `ToPlan(position)` turn plan points into world positions and back. What they add is made on every device like anything drawn in the editor. Test: `script/src/floor_plan_tests.rs`.
 
+## Option pictures
+
+- The Floor Plan panel's option rows are buttons with a picture over the name (`app/option_pictures.rs`), drawn from each choice's own settings, so a new preset gets its picture without a drawing of its own: each door, window and opening preset as it looks from outside, to its width and height on the floor line (a window up on its sill; leaves with raised panels, or glass with its panes; a handle; double-hung sashes with an up-and-down mark, sliders with arrows, casements and awnings with the dashed mark pointing to their hinges; a roll-up door's slats; a doorway or plain opening as its edges), the stair shapes seen from above (treads, the landing where L and U turn, an arrow up; mirrored for Turn Left), and the roof shapes on a small house seen from the front left. The lit one has the accent ring. They're in the tool's Make row, the selected openings' row, the Stairs row and the selected roof's row. Tests: `option_picture_tests.rs` (every picture in a 260-point panel; a click on Double Doors picks it).
+
 ## Not yet
 
 Dormers, a different pitch per side of one roof, railings round a stairwell, your own saved presets, and outside trims (corner boards; a shed roof has no fascia, soffit or rake boards yet). Corners don't snap to terrain: a plan stands on its own flat ground. Deleting a wall leaves its openings in the plan, cutting nothing.
