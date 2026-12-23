@@ -248,3 +248,97 @@ impl Cache {
         build_draw_list_posed(world, assets, camera(), &self.1, &mut self.0)
     }
 }
+
+/// A square floor plan room (walls 20 long) with its pieces made.
+fn plan_room(world: &mut World) -> (InstanceId, Vec<InstanceId>, InstanceId) {
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let corners = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)];
+    let walls = (0..4)
+        .map(|i| {
+            let wall = world.create(ClassName::PlanWall).unwrap();
+            let (from, to) = (corners[i], corners[(i + 1) % 4]);
+            for (name, (x, y)) in [("Start", from), ("End", to)] {
+                world
+                    .set_property(
+                        wall,
+                        name,
+                        Value::Vector2(axcenity_core::Vector2::new(x, y)),
+                    )
+                    .unwrap();
+            }
+            world.set_parent(wall, Some(plan)).unwrap();
+            wall
+        })
+        .collect();
+    let room = world.create(ClassName::PlanRoom).unwrap();
+    world
+        .set_property(
+            room,
+            "Point",
+            Value::Vector2(axcenity_core::Vector2::new(10.0, 10.0)),
+        )
+        .unwrap();
+    world.set_parent(room, Some(plan)).unwrap();
+    axcenity_procedural::Generators::default().update(world, &Assets::default());
+    (plan, walls, room)
+}
+
+/// How many of the items drawn are painted.
+fn painted_items(list: &axcenity_render::DrawList) -> usize {
+    list.items
+        .iter()
+        .filter(|item| item.material.terrain.is_some())
+        .count()
+}
+
+#[test]
+fn a_room_s_wall_paint_and_a_wall_s_brushed_paint_draw_on_its_pieces() {
+    let mut world = World::new();
+    let (_, walls, room) = plan_room(&mut world);
+    let mut cache = Cache(TerrainCache::default(), Poses::new());
+    let assets = Assets::default();
+    assert_eq!(painted_items(&cache.draw(&world, &assets)), 0);
+    // Turning on the room's paint redraws the kept wall pieces painted,
+    // though the plan makes the same pieces.
+    world
+        .set_property(room, "PaintWalls", Value::Bool(true))
+        .unwrap();
+    axcenity_procedural::Generators::default().update(&mut world, &assets);
+    let list = cache.draw(&world, &assets);
+    let pieces: usize = walls
+        .iter()
+        .map(|&wall| axcenity_core::spline::made_children(&world, wall).len())
+        .sum();
+    assert!(painted_items(&list) >= pieces, "every piece of the walls");
+    let item = list
+        .items
+        .iter()
+        .find(|item| item.material.terrain.is_some())
+        .unwrap();
+    let layers = &item.material.terrain.as_ref().unwrap().layers.layers;
+    assert_eq!(layers.len(), 2, "its own look, then the room's paint");
+    // Brushing onto a wall adds its layer over the room's.
+    let paint = world.create(ClassName::SurfacePaint).unwrap();
+    let layer = world.create(ClassName::PaintLayer).unwrap();
+    world.set_parent(layer, Some(paint)).unwrap();
+    world.set_parent(paint, Some(walls[0])).unwrap();
+    let frame = paint_frame::frame_of(&world, walls[0]).unwrap();
+    let mut mask = PaintMask::new(4.0);
+    let (min, max) = frame.bounds().rect(Face::NegZ);
+    mask.fill(Face::NegZ, min, max, 1, 1.0, false);
+    world
+        .set_property(paint, "Detail", Value::Number(4.0))
+        .unwrap();
+    world
+        .set_property(paint, "Data", Value::String(mask.encode()))
+        .unwrap();
+    let list = cache.draw(&world, &assets);
+    let most = list
+        .items
+        .iter()
+        .filter_map(|item| item.material.terrain.as_ref())
+        .map(|surface| surface.layers.layers.len())
+        .max();
+    assert_eq!(most, Some(3), "own look, room paint, brushed layer");
+}
