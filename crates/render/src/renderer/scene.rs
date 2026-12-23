@@ -1685,6 +1685,7 @@ impl ScenePipeline {
             lod_items,
             in_view,
             instance_draws,
+            terrain_blends,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
             plan_draws(
@@ -1700,6 +1701,13 @@ impl ScenePipeline {
         // Only the capture reads which draw each instance is of.
         #[cfg(not(feature = "debug-views"))]
         let _ = instance_draws;
+        // What blends into the terrain it stands in, over each chunk under it.
+        self.terrain.blend.plan(
+            &self.queue,
+            &terrain_blends.0,
+            &terrain_blends.1,
+            list.camera.position,
+        );
         cpu.lap(CpuSection::Plan);
         // Shadow maps cost memory, so one exists only while shadows are on,
         // at the size the graphics settings give.
@@ -2988,6 +2996,17 @@ impl ScenePipeline {
                 pass.draw_indexed(0..mesh.drawn_indices(snow_caps), 0, batch.instances.clone());
             }
             draw_batches(&mut pass, solid, true);
+            // The terrain's look over what stands in it, where it meets
+            // the ground (renderer/terrain_blend.rs).
+            if self.terrain.blend.has_draws() {
+                stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Terrain));
+                let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
+                self.terrain.blend.draw(
+                    &mut pass,
+                    |key| gpu_mesh_in(meshes, custom_meshes, key),
+                    |key| self.terrain.group(key),
+                );
+            }
             // Grass layers, after the solid items (renderer/grass.rs).
             if let Some(grass) = &self.grass {
                 stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Grass));
@@ -4328,6 +4347,22 @@ impl ScenePipeline {
                     &self.white_texture,
                     frame,
                 );
+                // The ground's heights go up only while something blends
+                // into a terrain (renderer/terrain_blend.rs).
+                if let Some(ground) = surface
+                    .ground
+                    .as_ref()
+                    .filter(|_| self.terrain.blend.wanted)
+                {
+                    self.note_texture(&ground.heights, frame, true);
+                    let heights = self
+                        .full_textures
+                        .get(&ground.heights.key())
+                        .and_then(|cached| cached.gpu.as_ref());
+                    self.terrain
+                        .blend
+                        .prepare_ground(&self.device, ground, heights, frame);
+                }
                 continue;
             }
             for source in material_textures(item).into_iter().flatten() {

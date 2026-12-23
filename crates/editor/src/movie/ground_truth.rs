@@ -143,7 +143,8 @@ pub struct Seen {
 pub fn seen(capture: &Capture, world: &World) -> Vec<Seen> {
     let by_id: BTreeMap<u64, InstanceId> = world
         .descendants_iter(world.workspace())
-        .map(|id| (axcenity_scene::item_id(id), id))
+        // Each piece of a part (a capsule's ball ends) is drawn with its own.
+        .flat_map(|id| axcenity_scene::item_ids(id).map(|item| (item, id)))
         .collect();
     let mut found: BTreeMap<u32, Seen> = BTreeMap::new();
     for (at, &label) in capture.labels.iter().enumerate() {

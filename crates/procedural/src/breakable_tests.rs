@@ -113,7 +113,13 @@ fn a_breakable_plans_glass_doors_and_railings_get_fractures_with_pieces_in_memor
     // by its connections: every piece shatters.
     let balusters = pieces(&world, railing, "Baluster");
     assert!(balusters.len() > 5);
-    for (_, fracture) in balusters.iter().chain(&pieces(&world, railing, "Handrail")) {
+    // Its handrail is swept (a MeshPart), and breaks too.
+    let handrails = pieces(&world, railing, "Handrail");
+    assert!(!handrails.is_empty());
+    for &(part, _) in &handrails {
+        assert_eq!(world.get(part).unwrap().class(), ClassName::MeshPart);
+    }
+    for (_, fracture) in balusters.iter().chain(&handrails) {
         let fracture = fracture.expect("the railing can break");
         let count = number(&world, fracture, "Pieces");
         assert!((2.0..=6.0).contains(&count), "{count}");

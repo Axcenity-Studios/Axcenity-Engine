@@ -27,15 +27,22 @@ use axcenity_mesh_edit::{EditMesh, MapKind, PaintSet, TexelMap, uv};
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
 
+use super::stamps::{StampThumbs, stroke_ui};
 use super::uv_editor::UvScreen;
 use super::{Mode, ModelStudio, Snapshot, StudioAction, StudioDoc, view};
 use crate::screen::Screen;
 use crate::theme::{self, icons};
 use crate::{responsive, widgets};
+use axcenity_editor_tools::brush_stroke::{BrushStroke, StrokeDab, StrokeGuide, StrokeStyle};
 
 /// Texture paint mode's state.
 pub struct PaintState {
     pub brush: Brush,
+    /// How strokes lay their dabs (Freehand, Spray, Drag a stamp, Line,
+    /// Steady).
+    pub stroke_style: StrokeStyle,
+    /// The stamps' buttons' pictures.
+    thumbs: StampThumbs,
     /// The map strokes paint.
     pub map: MapKind,
     /// The active layer, or its mask.
@@ -94,6 +101,8 @@ impl Default for PaintState {
     fn default() -> Self {
         Self {
             brush: Brush::default(),
+            stroke_style: StrokeStyle::default(),
+            thumbs: StampThumbs::default(),
             map: MapKind::BaseColor,
             target: Target::Layer,
             size: 1024,
@@ -135,8 +144,8 @@ struct Stroke {
     /// Where the last dab was on the view, and on the surface (3D) or in
     /// uvs (the UV editor).
     last: Option<(egui::Pos2, Vec3, Vec2)>,
-    /// How far the mouse has gone since the last dab, in points.
-    travelled: f32,
+    /// Where the dabs go on the view.
+    path: Option<BrushStroke>,
     /// The Clone brush's source map as the stroke began, and the uv shift
     /// to it.
     clone: Option<(Arc<Vec<u8>>, Vec2)>,
@@ -325,7 +334,7 @@ impl ModelStudio {
         self.paint.stroke = Some(Stroke {
             before,
             last: None,
-            travelled: 0.0,
+            path: None,
             clone: None,
             dirty: false,
             painted: false,
@@ -428,8 +437,9 @@ impl ModelStudio {
             .map_or(self.paint.size, |set| set.size)
     }
 
-    /// A dab at `at` in the 3D view (and its mirror images).
-    fn dab_in_view(&mut self, screen: &Screen, at: egui::Pos2) {
+    /// A dab in the 3D view (and its mirror images).
+    fn dab_in_view(&mut self, screen: &Screen, dab: StrokeDab) {
+        let at = dab.at;
         let Some(doc) = &self.doc else {
             return;
         };
@@ -448,6 +458,8 @@ impl ModelStudio {
         let linked = (self.paint.brush.tool == PaintTool::Fill).then(|| linked_faces(mesh, face));
         let size = self.paint_size();
         let (radius_points, strength) = self.paint.radius_and_strength();
+        let (radius_points, strength) = (radius_points * dab.size, strength * dab.strength);
+        let turn = self.paint.brush.stamp.turn_for(dab.heading, dab.spin);
         let symmetry = self.paint.brush.symmetry;
         let falloff = self.paint.brush.falloff;
         let last = self.paint.stroke.as_ref().and_then(|stroke| stroke.last);
@@ -460,7 +472,7 @@ impl ModelStudio {
         let hit_uv = texels.uv_at(face, point);
         let project = |p: Vec3| screen.point(p).map(|q| Vec2::new(q.x, q.y));
         let plain = linked.is_some();
-        let touches: Vec<Touch> = match linked {
+        let mut touches: Vec<Touch> = match linked {
             Some(faces) => texels
                 .face_texels(&faces)
                 .into_iter()
@@ -499,6 +511,9 @@ impl ModelStudio {
             return;
         }
         let center = Vec2::new(at.x, at.y);
+        if !plain {
+            shape_touches(&mut touches, &self.paint.brush, center, radius_points, turn);
+        }
         self.stamp_touches(&touches, center, radius_points, plain);
         if let Some(stroke) = &mut self.paint.stroke {
             stroke.last = Some((at, point, uv));
@@ -533,13 +548,16 @@ impl ModelStudio {
         true
     }
 
-    /// A dab at `at` in the UV editor.
-    fn dab_in_uvs(&mut self, screen: &UvScreen, at: egui::Pos2) {
+    /// A dab in the UV editor.
+    fn dab_in_uvs(&mut self, screen: &UvScreen, dab: StrokeDab) {
+        let at = dab.at;
         let size = self.paint_size();
         let uv = screen.uv(at);
         let (radius_points, strength) = self.paint.radius_and_strength();
+        let (radius_points, strength) = (radius_points * dab.size, strength * dab.strength);
+        let turn = self.paint.brush.stamp.turn_for(dab.heading, dab.spin);
         let last = self.paint.stroke.as_ref().and_then(|stroke| stroke.last);
-        let touches = if self.paint.brush.tool == PaintTool::Fill {
+        let mut touches = if self.paint.brush.tool == PaintTool::Fill {
             // The uv island under the click.
             let Some(doc) = &self.doc else {
                 return;
@@ -580,52 +598,96 @@ impl ModelStudio {
             return;
         }
         let plain = self.paint.brush.tool == PaintTool::Fill;
-        self.stamp_touches(&touches, Vec2::new(at.x, at.y), radius_points, plain);
+        let center = Vec2::new(at.x, at.y);
+        if !plain {
+            shape_touches(&mut touches, &self.paint.brush, center, radius_points, turn);
+        }
+        self.stamp_touches(&touches, center, radius_points, plain);
         if let Some(stroke) = &mut self.paint.stroke {
             stroke.last = Some((at, Vec3::ZERO, uv));
         }
     }
 
-    /// Dabs from the last one toward `at`, one each spacing along the way.
-    fn drag_to(&mut self, at: egui::Pos2, dab: &mut dyn FnMut(&mut Self, egui::Pos2)) {
-        let Some(stroke) = &self.paint.stroke else {
-            return;
+    /// Starts the stroke's path at `at` and lays its first dabs (Fill
+    /// is one dab where it's clicked).
+    fn paint_press(&mut self, at: egui::Pos2, dab: &mut dyn FnMut(&mut Self, StrokeDab)) {
+        let (radius, _) = self.paint.radius_and_strength();
+        let style = if self.paint.brush.tool == PaintTool::Fill {
+            StrokeStyle::default()
+        } else {
+            self.paint.stroke_style
         };
-        let Some((from, ..)) = stroke.last else {
-            dab(self, at);
-            return;
-        };
+        let (path, dabs) = BrushStroke::begin(style, at, radius);
+        if let Some(stroke) = &mut self.paint.stroke {
+            stroke.path = Some(path);
+        }
+        for each in dabs {
+            dab(self, each);
+        }
+    }
+
+    /// The mouse moved to `at` with the button down: the dabs on the way,
+    /// one each spacing.
+    fn paint_move(&mut self, at: egui::Pos2, dab: &mut dyn FnMut(&mut Self, StrokeDab)) {
         if self.paint.brush.tool == PaintTool::Fill {
             return;
         }
-        let step = (self.paint.brush.spacing * self.paint.radius_and_strength().0).max(1.0);
-        let distance = from.distance(at);
-        let mut travelled = stroke.travelled;
-        let mut along = step - travelled;
-        while along <= distance {
-            dab(self, from + (at - from) * (along / distance));
-            along += step;
+        let (radius, _) = self.paint.radius_and_strength();
+        let step = (self.paint.brush.spacing * radius).max(1.0);
+        let dabs = self
+            .paint
+            .stroke
+            .as_mut()
+            .and_then(|stroke| stroke.path.as_mut())
+            .map(|path| path.move_to(at, step, radius))
+            .unwrap_or_default();
+        for each in dabs {
+            dab(self, each);
         }
-        travelled = (travelled + distance) % step;
-        if let Some(stroke) = &mut self.paint.stroke {
-            stroke.travelled = travelled;
-            // Later dabs measure from where the mouse is.
-            if let Some(last) = &mut stroke.last {
-                last.0 = at;
-            }
+    }
+
+    /// The button came up: a dragged stamp's or a line's dabs.
+    fn paint_release(&mut self, dab: &mut dyn FnMut(&mut Self, StrokeDab)) {
+        let (radius, _) = self.paint.radius_and_strength();
+        let step = (self.paint.brush.spacing * radius).max(1.0);
+        let dabs = self
+            .paint
+            .stroke
+            .as_mut()
+            .and_then(|stroke| stroke.path.as_mut())
+            .map(|path| path.finish(step, radius))
+            .unwrap_or_default();
+        for each in dabs {
+            dab(self, each);
         }
+    }
+
+    /// The stroke's guide to draw (Steady's string, a line, a stamp).
+    fn paint_guide(&self) -> StrokeGuide {
+        let (radius, _) = self.paint.radius_and_strength();
+        self.paint
+            .stroke
+            .as_ref()
+            .and_then(|stroke| stroke.path.as_ref())
+            .map_or(StrokeGuide::None, |path| path.guide(radius))
     }
 
     /// A whole stroke through `points` in the 3D view, as dragging the
     /// mouse along them paints it: one undo step.
     #[cfg(any(test, feature = "test-support"))]
     pub fn paint_stroke(&mut self, screen: &Screen, points: &[egui::Pos2]) -> bool {
+        let Some((&first, rest)) = points.split_first() else {
+            return false;
+        };
         if !self.begin_stroke() {
             return false;
         }
-        for &at in points {
-            self.drag_to(at, &mut |studio, at| studio.dab_in_view(screen, at));
+        let mut dab = |studio: &mut Self, dab: StrokeDab| studio.dab_in_view(screen, dab);
+        self.paint_press(first, &mut dab);
+        for &at in rest {
+            self.paint_move(at, &mut dab);
         }
+        self.paint_release(&mut dab);
         self.show_paint();
         self.end_stroke();
         true
@@ -634,12 +696,18 @@ impl ModelStudio {
     /// A whole stroke through `points` in the UV editor.
     #[cfg(test)]
     pub(super) fn paint_uv_stroke(&mut self, screen: &UvScreen, points: &[egui::Pos2]) -> bool {
+        let Some((&first, rest)) = points.split_first() else {
+            return false;
+        };
         if !self.begin_stroke() {
             return false;
         }
-        for &at in points {
-            self.drag_to(at, &mut |studio, at| studio.dab_in_uvs(screen, at));
+        let mut dab = |studio: &mut Self, dab: StrokeDab| studio.dab_in_uvs(screen, dab);
+        self.paint_press(first, &mut dab);
+        for &at in rest {
+            self.paint_move(at, &mut dab);
         }
+        self.paint_release(&mut dab);
         self.show_paint();
         self.end_stroke();
         true
@@ -681,16 +749,18 @@ impl ModelStudio {
                 self.set_clone_source(screen, at);
             }
         } else if pressed && over && !modifiers.alt && self.paint.stroke.is_none() {
-            if self.begin_stroke()
-                && let Some(at) = pointer
+            if let Some(at) = pointer
+                && self.begin_stroke()
             {
-                self.dab_in_view(screen, at);
+                self.paint_press(at, &mut |studio, dab| studio.dab_in_view(screen, dab));
             }
         } else if self.paint.stroke.is_some() {
             if let Some(at) = pointer.filter(|_| down) {
-                self.drag_to(at, &mut |studio, at| studio.dab_in_view(screen, at));
+                self.paint_move(at, &mut |studio, dab| studio.dab_in_view(screen, dab));
             }
             if !down {
+                self.paint_release(&mut |studio, dab| studio.dab_in_view(screen, dab));
+                self.show_paint();
                 self.end_stroke();
             }
         }
@@ -764,8 +834,7 @@ impl ModelStudio {
         }
         if let Some(at) = pointer {
             let (radius, _) = self.paint.radius_and_strength();
-            painter.circle_stroke(at, radius, egui::Stroke::new(1.5_f32, egui::Color32::WHITE));
-            painter.circle_stroke(at, radius, egui::Stroke::new(1.0_f32, accent));
+            super::sculpt::draw_brush(ui, rect, at, radius, self.paint_guide());
         }
     }
 
@@ -792,25 +861,25 @@ impl ModelStudio {
                 self.paint.clone_source = Some(screen.uv(at));
             }
         } else if pressed && over && self.paint.stroke.is_none() {
-            if self.begin_stroke()
-                && let Some(at) = pointer
+            if let Some(at) = pointer
+                && self.begin_stroke()
             {
-                self.dab_in_uvs(screen, at);
+                self.paint_press(at, &mut |studio, dab| studio.dab_in_uvs(screen, dab));
             }
         } else if self.paint.stroke.is_some() {
             if let Some(at) = pointer.filter(|_| down) {
-                self.drag_to(at, &mut |studio, at| studio.dab_in_uvs(screen, at));
+                self.paint_move(at, &mut |studio, dab| studio.dab_in_uvs(screen, dab));
             }
             if !down {
+                self.paint_release(&mut |studio, dab| studio.dab_in_uvs(screen, dab));
+                self.show_paint();
                 self.end_stroke();
             }
         }
         self.show_paint();
         if let Some(at) = pointer.filter(|_| over) {
             let (radius, _) = self.paint.radius_and_strength();
-            let accent = theme::palette(ui.ctx()).accent;
-            let painter = ui.painter_at(response.rect);
-            painter.circle_stroke(at, radius, egui::Stroke::new(1.0_f32, accent));
+            super::sculpt::draw_brush(ui, response.rect, at, radius, self.paint_guide());
         }
         if let Some(source) = self.paint.clone_source
             && self.paint.brush.tool == PaintTool::Clone
@@ -1379,6 +1448,25 @@ fn brush_ui(
             ui.weak(tr("Alt-drag in the view moves the stencil."));
         }
     }
+    ui.add_space(8.0);
+    if brush.tool == PaintTool::Fill {
+        widgets::section_label(ui, tr("Stroke"));
+        ui.weak(tr(
+            "Fill paints the whole part clicked: strokes and stamps don't change it.",
+        ));
+    } else {
+        stroke_ui(
+            ui,
+            "studio paint",
+            &mut brush.stamp,
+            &mut state.stroke_style,
+            &mut state.thumbs,
+            false,
+            true,
+            images,
+            actions,
+        );
+    }
     if brush.tool == PaintTool::Clone {
         ui.weak(match state.clone_source {
             Some(_) => tr("Ctrl-click sets where Clone copies from (set)."),
@@ -1439,4 +1527,17 @@ pub fn brush_image(path: &str, bytes: &[u8]) -> Result<BrushImage, String> {
         center: Vec2::NAN,
         width: 256.0,
     })
+}
+
+/// Each touch's weight times the brush's stamp at the touch's place on
+/// the view, for a dab at `center` `radius` points across turned `turn`
+/// radians (a touch not on the view gets none).
+fn shape_touches(touches: &mut Vec<Touch>, brush: &Brush, center: Vec2, radius: f32, turn: f32) {
+    if brush.stamp.stamp.is_none() {
+        return;
+    }
+    for touch in touches.iter_mut() {
+        touch.weight *= brush.stamp.on_view(touch.at, center, radius, turn).max(0.0);
+    }
+    touches.retain(|touch| touch.weight > 0.0);
 }

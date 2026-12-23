@@ -1261,3 +1261,21 @@ fn an_instances_box_is_its_parts_own_or_round_every_part_inside_it() {
     let empty = world.create(ClassName::Folder).unwrap();
     assert!(instance_box(&world, empty).is_none());
 }
+
+#[test]
+fn plain_parts_carry_their_id_only_when_labelled_for_a_capture() {
+    let mut world = World::new();
+    let block = part(&mut world, vec![]);
+    let assets = Assets::default();
+    let ids = |cache: &mut TerrainCache| -> Vec<u64> {
+        build_draw_list_posed(&world, &assets, camera(), &Poses::new(), cache)
+            .items
+            .iter()
+            .map(|item| item.id)
+            .collect()
+    };
+    assert_eq!(ids(&mut TerrainCache::new()), [0], "no ID by default");
+    let mut labelled = TerrainCache::new();
+    labelled.label_parts = true;
+    assert_eq!(ids(&mut labelled), [item_id(block)]);
+}

@@ -239,7 +239,9 @@ impl MovieJob {
         let capabilities = axcenity_render::read_capabilities(device, None);
         let size = settings.size(capabilities.max_texture_size);
         let graphics = settings.graphics(&capabilities);
-        let main = View::new(device, queue, size, &graphics, settings.warm_up);
+        let mut main = View::new(device, queue, size, &graphics, settings.warm_up);
+        // Object IDs need every part's items labelled, not only meshes'.
+        main.terrain.label_parts = settings.passes.any();
 
         let sink = match settings.format {
             Format::Png => {

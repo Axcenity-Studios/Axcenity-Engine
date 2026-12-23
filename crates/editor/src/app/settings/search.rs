@@ -887,6 +887,34 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             tr_key("How often the editor looks for a new release, and Check now."),
         ),
         setting(
+            Assistant,
+            tr_key("Add a model"),
+            &[
+                "AI assistant",
+                "Chat",
+                "Claude",
+                "ChatGPT",
+                "OpenAI",
+                "Gemini",
+                "Ollama",
+                "LM Studio",
+                "API key",
+                "Model",
+            ],
+            tr_key("Connect an AI model for the Assistant panel, with its key."),
+        ),
+        setting(
+            Assistant,
+            tr_key("What the assistant may do"),
+            &[
+                "Assistant permissions",
+                "Ask first",
+                "Look only",
+                "Don't ask",
+            ],
+            tr_key("Whether the assistant asks before deleting, saving or replacing terrain."),
+        ),
+        setting(
             Ai,
             tr_key("Allow AI connections"),
             &[
