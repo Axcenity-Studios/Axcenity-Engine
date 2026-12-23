@@ -145,6 +145,21 @@ pub const LAYOUTS: &[Layout] = &[
             ("Thickness", tr_key("Thickness")),
         ],
     },
+    // A worn garment simulated as cloth (AP6).
+    Layout {
+        class: ClassName::ClothSimulation,
+        sections: &[(
+            tr_key("Cloth"),
+            &[
+                ("Enabled", tr_key("Enabled")),
+                ("Looseness", tr_key("Looseness")),
+                ("Stiffness", tr_key("Stretch stiffness")),
+                ("Damping", tr_key("Swing damping")),
+                ("WindAffected", tr_key("Blown by wind")),
+            ],
+        )],
+        advanced: &[],
+    },
     Layout {
         class: ClassName::PlanWall,
         sections: &[(

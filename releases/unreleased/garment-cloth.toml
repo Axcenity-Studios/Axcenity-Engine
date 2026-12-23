@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Clothing that moves as cloth"
+details = "Put a ClothSimulation inside a garment a character wears, such as a skirt, coat or baggy trousers, and its loose cloth swings, trails behind and settles as the character moves, and blows in the wind. What fits the body, like a waistband or cuffs, stays put, and the cloth is kept out of the body. Set how loose, stretchy and springy it is in Properties. Clothing cloth is simulated on each player's computer."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

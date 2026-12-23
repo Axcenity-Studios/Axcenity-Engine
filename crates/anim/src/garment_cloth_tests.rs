@@ -174,3 +174,37 @@ fn a_corner_swings_by_how_far_it_hangs_off_the_body() {
         "no body"
     );
 }
+
+/// What a simulated garment adds to an update (release:
+/// `cargo test --release -p axcenity-anim garment_cloth_cost -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn garment_cloth_cost() {
+    let assets = assets();
+    let mut world = World::new();
+    let (body, _, simulation) = dressed(&mut world, &assets);
+    let mut animators = Animators::new();
+    let mut time = |world: &mut World, on: bool| {
+        set(world, simulation, "Enabled", Value::Bool(on));
+        let mut total = std::time::Duration::ZERO;
+        for frame in 0..300 {
+            let x = (frame as f32 * 0.05).sin();
+            set(
+                world,
+                body,
+                "Position",
+                Value::Vector3(Vector3::new(x, 2.5, 0.0)),
+            );
+            let start = std::time::Instant::now();
+            animators.update(world, &assets, 1.0 / 60.0);
+            if frame >= 60 {
+                total += start.elapsed();
+            }
+        }
+        total.as_secs_f64() * 1000.0 / 240.0
+    };
+    let off = time(&mut world, false);
+    let on = time(&mut world, true);
+    let off_again = time(&mut world, false);
+    eprintln!("update: {off:.3} ms off, {on:.3} ms on, {off_again:.3} ms off again");
+}

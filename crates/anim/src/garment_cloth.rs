@@ -213,7 +213,10 @@ pub(crate) struct Sim {
     particle_of: Vec<u32>,
     /// Each particle's first corner, as (primitive, corner).
     corner_of: Vec<(usize, usize)>,
+    /// Particles joined by a triangle's side, one of them free to swing.
     edges: Vec<[u32; 2]>,
+    /// The particles free to swing (radius above 0).
+    free: Vec<u32>,
     pub(crate) x: Vec<Vec3>,
     previous: Vec<Vec3>,
     /// How far each particle may swing from its target.
@@ -263,6 +266,7 @@ impl Sim {
             particle_of,
             corner_of,
             edges,
+            free: Vec::new(),
             x: Vec::new(),
             previous: Vec::new(),
             radius: Vec::new(),
@@ -271,6 +275,12 @@ impl Sim {
         sim.radius = targets
             .iter()
             .map(|&at| swing(at, &worn.body, worn.settings.looseness))
+            .collect();
+        // Only edges with a free end move anything.
+        sim.edges
+            .retain(|&[a, b]| sim.radius[a as usize] > 0.0 || sim.radius[b as usize] > 0.0);
+        sim.free = (0..targets.len() as u32)
+            .filter(|&i| sim.radius[i as usize] > 0.0)
             .collect();
         sim.x = targets.clone();
         sim.previous = targets;
@@ -315,26 +325,34 @@ impl Sim {
         }
         let settings = worn.settings;
         let keep = (1.0 - settings.damping * MOST_DAMPING * dt).clamp(0.0, 1.0);
-        for i in 0..self.x.len() {
-            if self.radius[i] <= 0.0 {
-                self.previous[i] = targets[i];
-                self.x[i] = targets[i];
+        for (((x, previous), &target), &radius) in self
+            .x
+            .iter_mut()
+            .zip(&mut self.previous)
+            .zip(targets)
+            .zip(&self.radius)
+        {
+            if radius <= 0.0 {
+                *previous = target;
+                *x = target;
                 continue;
             }
-            let velocity = (self.x[i] - self.previous[i]) * keep;
+            let velocity = (*x - *previous) * keep;
             let pull = (wind - velocity / dt) * (WIND_PULL * dt);
-            self.previous[i] = self.x[i];
-            self.x[i] += velocity + pull * dt + gravity * (dt * dt);
+            *previous = *x;
+            *x += velocity + pull * dt + gravity * (dt * dt);
         }
         let share = 0.2 + 0.8 * settings.stiffness;
-        for _ in 0..ROUNDS {
-            for &[a, b] in &self.edges {
+        // Each edge as long as the body has it now.
+        let rests: Vec<f32> = self
+            .edges
+            .iter()
+            .map(|&[a, b]| targets[a as usize].distance(targets[b as usize]))
+            .collect();
+        for round in 0..ROUNDS {
+            for (&[a, b], &rest) in self.edges.iter().zip(&rests) {
                 let (a, b) = (a as usize, b as usize);
                 let (free_a, free_b) = (self.radius[a] > 0.0, self.radius[b] > 0.0);
-                if !free_a && !free_b {
-                    continue;
-                }
-                let rest = (targets[b] - targets[a]).length();
                 let between = self.x[b] - self.x[a];
                 let length = between.length();
                 if length < 1e-6 {
@@ -350,15 +368,17 @@ impl Sim {
                     _ => self.x[b] -= fix,
                 }
             }
-            for i in 0..self.x.len() {
+            for &i in &self.free {
+                let i = i as usize;
                 let radius = self.radius[i];
-                if radius <= 0.0 {
-                    continue;
-                }
                 let off = self.x[i] - targets[i];
                 let far = off.length();
                 if far > radius {
                     self.x[i] = targets[i] + off * (radius / far);
+                }
+                // Out of the body once the cloth has moved this update.
+                if round + 1 < ROUNDS {
+                    continue;
                 }
                 for capsule in &worn.body {
                     let skin = capsule.radius + MARGIN;
