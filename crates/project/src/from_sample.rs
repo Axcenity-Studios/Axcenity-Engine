@@ -8,7 +8,8 @@
 //! and the prefab isn't there. [`add_missing_game_character`] writes it, as
 //! New Project does, when a copy is made or a sample is opened.
 
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::path::{Path, PathBuf};
 
 use crate::{DEFAULT_CHARACTER_PREFAB_PATH, MANIFEST_FILE, SaveError, WORLD_FILE};
@@ -29,7 +30,7 @@ pub fn create_project_from_sample(
     name: &str,
     sample: &Path,
 ) -> Result<PathBuf, SaveError> {
-    if !sample.join(MANIFEST_FILE).is_file() {
+    if !sample.join(MANIFEST_FILE).fs_is_file() {
         return Err(SaveError::new(sample)(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "it isn't a project",
@@ -61,7 +62,7 @@ pub fn add_missing_game_character(folder: &Path) -> Result<bool, SaveError> {
                 .map(str::to_owned)
         });
     if starter.as_deref() != Some(DEFAULT_CHARACTER_PREFAB_PATH)
-        || folder.join(DEFAULT_CHARACTER_PREFAB_PATH).is_file()
+        || folder.join(DEFAULT_CHARACTER_PREFAB_PATH).fs_is_file()
     {
         return Ok(false);
     }
@@ -99,7 +100,7 @@ fn copy_tree(from: &Path, to: &Path, top: bool) -> Result<(), SaveError> {
             continue;
         }
         let (source, target) = (entry.path(), to.join(&name));
-        if source.is_dir() {
+        if source.fs_is_dir() {
             fs::create_dir_all(&target).map_err(SaveError::new(&target))?;
             copy_tree(&source, &target, false)?;
         } else {
