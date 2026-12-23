@@ -65,6 +65,7 @@ pub mod obstacles;
 pub mod paths;
 #[cfg(test)]
 mod paths_tests;
+pub mod quantities;
 mod rng;
 pub mod route;
 mod scatter;
