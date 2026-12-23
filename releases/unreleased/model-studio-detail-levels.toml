@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio sculpting keeps detail levels to step between"
+details = "In Sculpt mode, Add Level subdivides a model into a finer level and keeps the one below. Lower and Higher step between the levels: move big shapes on a low level and the fine detail you sculpted higher up is still there when you step back up. Vertex Paint goes with the levels, and they're saved with the model."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

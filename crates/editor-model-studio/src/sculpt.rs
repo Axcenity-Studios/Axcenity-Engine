@@ -293,6 +293,8 @@ impl StudioDoc {
             .map(Arc::new);
         object.mesh = Some(mesh);
         object.mask.clear();
+        // Not a level of the old ones: they go (and come back with undo).
+        object.detail = None;
         self.selection.clear();
         self.record(label, before);
     }
@@ -904,7 +906,10 @@ impl ModelStudio {
                 }
                 if ui
                     .button(theme::with_icon(icons::SQUARES_FOUR, tr("Subdivide")))
-                    .on_hover_text(tr("Split every face into four, smoothing the surface"))
+                    .on_hover_text(tr(
+                        "Split every face into four, smoothing the surface (for good: Add Level \
+                         keeps the level below to step back to)",
+                    ))
                     .clicked()
                 {
                     detail = Some(false);
@@ -913,6 +918,7 @@ impl ModelStudio {
             if let Some(remesh) = detail {
                 self.sculpt_detail(remesh);
             }
+            self.detail_levels_ui(ui);
         });
         if let Some(status) = &self.sculpt.status {
             ui.weak(status);
