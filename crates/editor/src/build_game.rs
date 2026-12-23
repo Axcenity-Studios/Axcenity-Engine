@@ -610,7 +610,15 @@ pub fn write_game(
 ) -> Result<BuiltGame, String> {
     check_player(player, target)?;
     if target == ExportTarget::Web {
-        return web::write_game(folder, destination, player, archive, profile, prepared, progress);
+        return web::write_game(
+            folder,
+            destination,
+            player,
+            archive,
+            profile,
+            prepared,
+            progress,
+        );
     }
     progress(Progress::new("Writing the game's files", 0.0));
     let (game, report, started) = (&prepared.game, &prepared.cooked, prepared.started);

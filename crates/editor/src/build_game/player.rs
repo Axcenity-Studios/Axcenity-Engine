@@ -338,8 +338,7 @@ pub fn compile_program(
     };
     let toolchain = if web {
         progress(Compiling {
-            text: "Setting up the web player's compilers (wasi-sdk is downloaded once)"
-                .to_owned(),
+            text: "Setting up the web player's compilers (wasi-sdk is downloaded once)".to_owned(),
             fraction: 0.0,
         });
         Some(web::toolchain(workspace)?)

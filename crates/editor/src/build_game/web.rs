@@ -116,14 +116,20 @@ pub(super) fn write_game(
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "Axcenity game".to_owned());
     let mut notes = Vec::new();
-    if manifest.as_ref().is_some_and(|manifest| manifest.steam.is_some()) {
+    if manifest
+        .as_ref()
+        .is_some_and(|manifest| manifest.steam.is_some())
+    {
         notes.push("The game is on Steam: in a web page it plays without Steam.".to_owned());
     }
     if manifest
         .as_ref()
         .is_some_and(|manifest| manifest.vr != project::VrSupport::Off)
     {
-        notes.push("The game's VR Headset setting doesn't apply in a web page: it plays on the screen.".to_owned());
+        notes.push(
+            "The game's VR Headset setting doesn't apply in a web page: it plays on the screen."
+                .to_owned(),
+        );
     }
     let mut report = BuildReport::new(
         folder,
@@ -149,12 +155,8 @@ pub(super) fn write_game(
     };
     let read = |relative: &str| -> Result<Vec<u8>, String> {
         let path = player.join(relative);
-        std::fs::read(&path).map_err(|err| {
-            format!(
-                "the web player's `{}` can't be read: {err}",
-                path.display()
-            )
-        })
+        std::fs::read(&path)
+            .map_err(|err| format!("the web player's `{}` can't be read: {err}", path.display()))
     };
     let page = String::from_utf8_lossy(&read(PAGE)?).into_owned();
     write(PAGE, page_for(&page, &name).as_bytes())?;
@@ -312,12 +314,16 @@ pub fn toolchain(workspace: &Path) -> Result<Toolchain, String> {
         .filter_map(|line| line.split_once('='))
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .collect();
-    let value = |name: &str| set.iter().find(|(key, _)| key == name).map(|(_, v)| v.clone());
+    let value = |name: &str| {
+        set.iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, v)| v.clone())
+    };
     let folder = value("PWD").map_or_else(|| workspace.to_owned(), PathBuf::from);
     let mut env = Vec::new();
     for name in TOOLCHAIN_VARIABLES {
-        let value = value(name)
-            .ok_or_else(|| format!("scripts/web/toolchain.sh didn't set {name}"))?;
+        let value =
+            value(name).ok_or_else(|| format!("scripts/web/toolchain.sh didn't set {name}"))?;
         env.push((name.to_owned(), OsString::from(value)));
     }
     Ok(Toolchain {
@@ -384,7 +390,10 @@ mod tests {
         let engine = Path::new("/editor/players/web").join(ENGINE_PATH);
         assert_eq!(player_folder(&engine), Path::new("/editor/players/web"));
         assert_eq!(
-            ExportTarget::Web.program_beside(super::super::Program::Player, Path::new("/editor/axcenity-editor")),
+            ExportTarget::Web.program_beside(
+                super::super::Program::Player,
+                Path::new("/editor/axcenity-editor")
+            ),
             engine
         );
     }
@@ -409,13 +418,23 @@ mod tests {
             "<html><head><title>Axcenity game</title></head></html>",
         )
         .unwrap();
-        for (file, text) in [(WASI, "wasi"), (SCRIPT_PATH, "script"), (ENGINE_PATH, "engine")] {
+        for (file, text) in [
+            (WASI, "wasi"),
+            (SCRIPT_PATH, "script"),
+            (ENGINE_PATH, "engine"),
+        ] {
             std::fs::write(player.join(file), text).unwrap();
         }
         let engine = player.join(ENGINE_PATH);
         let build = || {
-            super::super::build_game(&project, &root.join("out"), ExportTarget::Web, &engine, true)
-                .unwrap()
+            super::super::build_game(
+                &project,
+                &root.join("out"),
+                ExportTarget::Web,
+                &engine,
+                true,
+            )
+            .unwrap()
         };
         let built = build();
         let web = root.join("out/Hello Part/Web");
@@ -447,6 +466,47 @@ mod tests {
         build();
         assert!(!web.join("stale.txt").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The whole way from the source tree: the web player compiled with
+    /// the toolchain script and wasm-bindgen, then Hello Part built with
+    /// it. Minutes the first time, so only by hand:
+    /// `AXCENITY_WEB_TARGET_DIR=<folder> cargo test -p axcenity-editor
+    /// compiles_the_web_player -- --ignored` (wasi-sdk is downloaded into
+    /// `target/wasi-sdk` unless `WASI_SDK_PATH` is set).
+    #[test]
+    #[ignore = "compiles the web player: minutes, needs wasm-bindgen and the wasm32 target"]
+    fn compiles_the_web_player_from_the_source_tree_and_builds_with_it() {
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let workspace = workspace.canonicalize().unwrap();
+        let target_dir = std::env::var_os("AXCENITY_WEB_TARGET_DIR")
+            .map_or_else(|| workspace.join("target"), PathBuf::from);
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let engine = super::super::player::compile_program(
+            super::super::Program::Player,
+            &workspace,
+            &target_dir,
+            ExportTarget::Web,
+            &stop,
+            &mut |step| eprintln!("{}", step.text),
+        )
+        .unwrap();
+        assert_eq!(engine, target_dir.join("game-web").join(ENGINE_PATH));
+        for file in [PAGE, WASI, SCRIPT_PATH] {
+            assert!(target_dir.join("game-web").join(file).is_file(), "{file}");
+        }
+        let out = std::env::temp_dir().join(format!("axcenity-web-e2e-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&out);
+        let built = super::super::build_game(
+            &workspace.join("crates/samples/projects/part"),
+            &out,
+            ExportTarget::Web,
+            &engine,
+            true,
+        )
+        .unwrap();
+        eprintln!("built {}", built.folder.display());
+        assert!(built.folder.join(ENGINE_PATH).is_file());
     }
 
     #[test]
