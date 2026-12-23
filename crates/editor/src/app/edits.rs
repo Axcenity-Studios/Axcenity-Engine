@@ -175,6 +175,14 @@ impl EditorApp {
                 self.build_ragdoll(id);
                 return;
             }
+            &Edit::MechanismOpen(open) => {
+                self.place_mechanism(id, open);
+                return;
+            }
+            &Edit::MechanismPivot(place) => {
+                self.set_mechanism_pivot(id, place);
+                return;
+            }
             Edit::RevertOverride(property) => {
                 let property = property.clone();
                 self.prefab_action(PrefabAction::RevertProperty { id, property });
@@ -1337,6 +1345,44 @@ impl EditorApp {
         }
     }
 
+    /// Shows the Mechanism `id` open or closed in the editor, as one undo
+    /// step: its parts move there, and it starts that way in Play.
+    pub(super) fn place_mechanism(&mut self, id: InstanceId, open: bool) {
+        let before = self.world.clone();
+        let openness = if open { 1.0 } else { 0.0 };
+        match axcenity_gameplay::mechanism::place(&mut self.world, id, openness) {
+            Some(()) => {
+                let what = mechanism_label(&self.world, id);
+                let done = if open { "Open" } else { "Close" };
+                self.history
+                    .record_world(&mut self.world, format!("{done} {what}"), before);
+            }
+            None => self
+                .output
+                .warning("Put the Mechanism inside the part or Model that moves, then try again."),
+        }
+    }
+
+    /// Gives the Mechanism `id` a Pivot at `place` on its part, as one undo
+    /// step.
+    pub(super) fn set_mechanism_pivot(&mut self, id: InstanceId, place: &str) {
+        use axcenity_gameplay::mechanism::{PivotPlace, set_pivot};
+        let Some(place) = PivotPlace::named(place) else {
+            return;
+        };
+        let before = self.world.clone();
+        match set_pivot(&mut self.world, id, place) {
+            Some(_) => {
+                let what = mechanism_label(&self.world, id);
+                self.history
+                    .record_world(&mut self.world, format!("Set {what}'s pivot"), before);
+            }
+            None => self
+                .output
+                .warning("Put the Mechanism inside the part or Model that moves, then try again."),
+        }
+    }
+
     /// Cuts the part the Fracture `id` is in into its pieces (Phase 42),
     /// saves them, and sets its `PiecesId` as one undo step, or says why
     /// it can't. The file stays when the step is undone.
@@ -1764,6 +1810,8 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::OpenClip
         | Edit::Animate
         | Edit::BuildRagdoll
+        | Edit::MechanismOpen(_)
+        | Edit::MechanismPivot(_)
         | Edit::RevertOverride(_)
         | Edit::ApplyOverride(_)
         | Edit::GenerateFracture
@@ -1783,4 +1831,13 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::Reset(_) => {}
     }
     Ok(())
+}
+
+/// What a Mechanism's undo step names: the part or Model it moves.
+fn mechanism_label(world: &World, id: InstanceId) -> String {
+    let parent = world.get(id).and_then(|m| m.parent());
+    parent
+        .and_then(|p| world.get(p))
+        .map_or("Mechanism", |p| p.name())
+        .to_owned()
 }

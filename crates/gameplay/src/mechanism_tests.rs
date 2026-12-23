@@ -447,3 +447,124 @@ fn a_device_following_a_server_leaves_the_parts_to_the_server() {
         Vector3::new(2.0, 3.5, 0.0)
     ));
 }
+
+#[test]
+fn the_editor_places_a_door_open_and_it_starts_that_way_in_play() {
+    use crate::mechanism::{PivotPlace, place, set_pivot};
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let door = part(
+        &mut world,
+        "Door",
+        workspace,
+        Vector3::new(2.0, 3.5, 0.0),
+        Vector3::new(4.0, 7.0, 0.2),
+    );
+    let m = mechanism(&mut world, door);
+    // Hinged on its right edge: it swings toward its front as well.
+    let pivot = set_pivot(&mut world, m, PivotPlace::RightEdge).unwrap();
+    assert_eq!(
+        world.get(m).unwrap().property("Pivot"),
+        Some(&Value::Instance(Some(pivot)))
+    );
+    assert_eq!(world.get(pivot).unwrap().parent(), Some(door));
+    place(&mut world, m, 1.0).unwrap();
+    assert!(flag(&world, m, "IsOpen"));
+    assert_eq!(number(&world, m, "Openness"), 1.0);
+    // Turned 90° around the right edge (x 4), toward -Z.
+    assert!(
+        near(
+            vector(&world, door, "Position"),
+            Vector3::new(4.0, 3.5, -2.0)
+        ),
+        "{:?}",
+        vector(&world, door, "Position")
+    );
+    // Moving the pivot puts it back closed first.
+    set_pivot(&mut world, m, PivotPlace::LeftEdge).unwrap();
+    assert!(near(
+        vector(&world, door, "Position"),
+        Vector3::new(2.0, 3.5, 0.0)
+    ));
+    assert!(!flag(&world, m, "IsOpen"));
+    // The left edge swings toward -Z too.
+    place(&mut world, m, 1.0).unwrap();
+    assert!(near(
+        vector(&world, door, "Position"),
+        Vector3::new(0.0, 3.5, -2.0)
+    ));
+
+    // In Play it stays open, and closes back to where it was placed closed.
+    let mut runtime = script_runtime();
+    steps(&mut runtime, &mut world, 2);
+    assert!(near(
+        vector(&world, door, "Position"),
+        Vector3::new(0.0, 3.5, -2.0)
+    ));
+    set(&mut world, m, "IsOpen", Value::Bool(false));
+    steps(&mut runtime, &mut world, 60);
+    assert!(near(
+        vector(&world, door, "Position"),
+        Vector3::new(2.0, 3.5, 0.0)
+    ));
+}
+
+#[test]
+fn slide_pivots_point_their_way_and_switch_the_motion() {
+    use crate::mechanism::{PivotPlace, place, set_pivot};
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let drawer = part(
+        &mut world,
+        "Drawer",
+        workspace,
+        Vector3::new(0.0, 2.0, 0.0),
+        Vector3::new(2.0, 1.0, 2.0),
+    );
+    let m = mechanism(&mut world, drawer);
+    set(&mut world, m, "OpenAmount", Value::Number(1.5));
+    for (way, to) in [
+        (PivotPlace::Front, Vector3::new(0.0, 2.0, -1.5)),
+        (PivotPlace::Back, Vector3::new(0.0, 2.0, 1.5)),
+        (PivotPlace::Left, Vector3::new(-1.5, 2.0, 0.0)),
+        (PivotPlace::Right, Vector3::new(1.5, 2.0, 0.0)),
+        (PivotPlace::Up, Vector3::new(0.0, 3.5, 0.0)),
+        (PivotPlace::Down, Vector3::new(0.0, 0.5, 0.0)),
+    ] {
+        set_pivot(&mut world, m, way).unwrap();
+        let motion = world.get(m).unwrap().property("Motion").cloned();
+        assert!(
+            matches!(motion, Some(Value::EnumItem(ref item)) if item.item == "Slide"),
+            "{motion:?}"
+        );
+        place(&mut world, m, 1.0).unwrap();
+        let at = vector(&world, drawer, "Position");
+        assert!(near(at, to), "{way:?}: {at:?}");
+    }
+}
+
+#[test]
+fn every_hinge_edge_swings_the_part_toward_its_front() {
+    use crate::mechanism::{PivotPlace, place, set_pivot};
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let flap = part(
+        &mut world,
+        "Flap",
+        workspace,
+        Vector3::new(2.0, 3.5, 0.0),
+        Vector3::new(4.0, 7.0, 0.2),
+    );
+    let m = mechanism(&mut world, flap);
+    for (edge, to) in [
+        (PivotPlace::LeftEdge, Vector3::new(0.0, 3.5, -2.0)),
+        (PivotPlace::RightEdge, Vector3::new(4.0, 3.5, -2.0)),
+        (PivotPlace::TopEdge, Vector3::new(2.0, 7.0, -3.5)),
+        (PivotPlace::BottomEdge, Vector3::new(2.0, 0.0, -3.5)),
+    ] {
+        set_pivot(&mut world, m, edge).unwrap();
+        place(&mut world, m, 1.0).unwrap();
+        let at = vector(&world, flap, "Position");
+        assert!(near(at, to), "{edge:?}: {at:?}");
+    }
+}

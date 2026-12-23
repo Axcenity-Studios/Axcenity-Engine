@@ -78,6 +78,13 @@ pub enum Edit {
     /// Makes the selected Ragdoll's bodies and joints from its MeshPart's
     /// skeleton, replacing what was in it.
     BuildRagdoll,
+    /// Shows the selected Mechanism open (true) or closed in the editor:
+    /// its parts move there, and it starts that way in Play.
+    MechanismOpen(bool),
+    /// Gives the selected Mechanism a Pivot at a place on its part, by the
+    /// place's name (`gameplay::mechanism::PivotPlace::name`), such as
+    /// "LeftEdge" or "Front".
+    MechanismPivot(&'static str),
     /// Cuts the selected Fracture's part into its pieces and saves them.
     GenerateFracture,
     /// Turns what the selected SplineMesh or SplineScatter made into

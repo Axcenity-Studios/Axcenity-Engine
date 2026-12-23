@@ -2859,6 +2859,8 @@ mod level_tests;
 #[cfg(test)]
 mod make_drivable_tests;
 #[cfg(test)]
+mod mechanism_tests;
+#[cfg(test)]
 mod model_studio_tests;
 #[cfg(test)]
 mod properties_show_tests;

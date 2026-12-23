@@ -99,6 +99,7 @@ const WORLD: &[Insertable] = &[
     Insertable::Tree,
     Insertable::Checkpoint,
     Insertable::Camera,
+    Insertable::Gear,
     Insertable::ScreenGui,
 ];
 

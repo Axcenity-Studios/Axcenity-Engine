@@ -253,6 +253,9 @@ pub fn show(
             {
                 edit = Some(Edit::BuildRagdoll);
             }
+            if !playing && instance.class() == ClassName::Mechanism {
+                mechanism::rows(ui, instance, &mut edit);
+            }
             if !playing
                 && instance.class() == ClassName::Fracture
                 && ui
@@ -622,6 +625,7 @@ mod curves;
 mod files;
 mod groups;
 mod many;
+mod mechanism;
 mod plugin_rows;
 mod values;
 #[cfg(test)]

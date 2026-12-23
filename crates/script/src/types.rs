@@ -559,6 +559,7 @@ pub enum EnumType {
     ExtrudeOperation,
     SketchHoleType,
     SweepJoins,
+    MechanismMotion,
     GearDirection,
     RevolveAxis,
     ExtrudeEdges,
@@ -658,6 +659,7 @@ impl EnumType {
         EnumType::ExtrudeOperation,
         EnumType::SketchHoleType,
         EnumType::SweepJoins,
+        EnumType::MechanismMotion,
         EnumType::GearDirection,
         EnumType::RevolveAxis,
         EnumType::ExtrudeEdges,
@@ -754,6 +756,7 @@ impl EnumType {
             EnumType::ExtrudeOperation => "ExtrudeOperation",
             EnumType::SketchHoleType => "SketchHoleType",
             EnumType::SweepJoins => "SweepJoins",
+            EnumType::MechanismMotion => "MechanismMotion",
             EnumType::GearDirection => "GearDirection",
             EnumType::RevolveAxis => "RevolveAxis",
             EnumType::ExtrudeEdges => "ExtrudeEdges",
@@ -844,6 +847,7 @@ impl EnumType {
             | EnumType::ExtrudeOperation
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
+            | EnumType::MechanismMotion
             | EnumType::GearDirection
             | EnumType::RevolveAxis
             | EnumType::ExtrudeEdges
@@ -1024,6 +1028,7 @@ impl LuaEnumItem {
             | EnumType::ExtrudeOperation
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
+            | EnumType::MechanismMotion
             | EnumType::GearDirection
             | EnumType::RevolveAxis
             | EnumType::ExtrudeEdges

@@ -214,6 +214,10 @@ impl EditorApp {
             }
             return;
         }
+        if what == Insertable::Gear {
+            self.insert_gear();
+            return;
+        }
         if what == Insertable::NavigationAgent {
             self.insert_agent(near.or(self.selected));
             return;
@@ -571,6 +575,42 @@ impl EditorApp {
 
     /// Like [`insert`](Self::insert), but named `wanted` (with a number on
     /// the end if a sibling has that name) and with `properties` set.
+    /// Inserts a Gear in the Workspace between the first two turning or
+    /// sliding joints selected (in the order they were selected), and
+    /// selects it. With fewer, it's left for Properties to fill in.
+    fn insert_gear(&mut self) {
+        let joints: Vec<InstanceId> = self
+            .selection
+            .iter()
+            .copied()
+            .filter(|&id| {
+                self.world.get(id).is_some_and(|instance| {
+                    matches!(
+                        instance.class(),
+                        ClassName::HingeConstraint
+                            | ClassName::CylindricalConstraint
+                            | ClassName::PrismaticConstraint
+                    )
+                })
+            })
+            .take(2)
+            .collect();
+        let properties = match joints[..] {
+            [joint0, joint1] => vec![
+                ("Joint0", Value::Instance(Some(joint0))),
+                ("Joint1", Value::Instance(Some(joint1))),
+            ],
+            _ => Vec::new(),
+        };
+        if properties.is_empty() {
+            self.output.info(
+                "Set the Gear's Joint0 and Joint1 in Properties, or select two hinges or \
+                 sliders first and insert it again.",
+            );
+        }
+        self.insert_named(Insertable::Gear, None, "Gear", properties);
+    }
+
     pub(super) fn insert_named(
         &mut self,
         what: Insertable,

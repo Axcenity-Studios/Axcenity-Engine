@@ -197,6 +197,8 @@ pub enum Insertable {
     Camera,
     /// A point and direction on the selected part, at its middle.
     Attachment,
+    /// A GearConstraint, between the two joints selected if there are two.
+    Gear,
     /// An IntValue, StringValue or other Value object.
     Value(ClassName),
 }
@@ -383,7 +385,7 @@ impl Insertable {
     /// Camera viewpoints, placed where the editor's camera is.
     pub const CAMERAS: [Insertable; 1] = [Insertable::Camera];
     /// Points on parts, for constraints and effects.
-    pub const CONSTRAINTS: [Insertable; 1] = [Insertable::Attachment];
+    pub const CONSTRAINTS: [Insertable; 2] = [Insertable::Attachment, Insertable::Gear];
     /// What scripts ask and tell each other with, after the RemoteEvent.
     pub const MESSENGERS: [Insertable; 3] = [
         Insertable::Messenger(ClassName::RemoteFunction),
@@ -517,6 +519,7 @@ impl Insertable {
             Insertable::VehicleWheel => "Wheel",
             Insertable::Camera => "Camera",
             Insertable::Attachment => "Attachment",
+            Insertable::Gear => "Gear",
             Insertable::Value(class) => class.as_str(),
         }
     }
@@ -614,6 +617,7 @@ impl Insertable {
             Insertable::VehicleWheel => ClassName::VehicleWheel,
             Insertable::Camera => ClassName::Camera,
             Insertable::Attachment => ClassName::Attachment,
+            Insertable::Gear => ClassName::GearConstraint,
             Insertable::Value(class) => class,
         }
     }
