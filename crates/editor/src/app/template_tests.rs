@@ -33,6 +33,10 @@ fn problems(app: &EditorApp) -> Vec<String> {
         .lines()
         .iter()
         .filter(|line| matches!(line.kind, OutputKind::Warning | OutputKind::Error))
+        // A machine with no sound device (a headless test box) plays the
+        // game silent with this one warning: that's about the machine, not
+        // the template.
+        .filter(|line| !line.text.ends_with("The game plays without sound."))
         .map(|line| line.text.clone())
         .collect()
 }

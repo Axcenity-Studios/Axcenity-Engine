@@ -1423,7 +1423,7 @@ impl Viewport {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 tr("Setting up the Scene View's shaders…"),
-                egui::FontId::proportional(14.0),
+                egui::FontId::proportional(theme::type_scale::BODY),
                 palette.text_secondary,
             );
             ui.ctx()
