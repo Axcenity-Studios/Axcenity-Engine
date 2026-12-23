@@ -950,7 +950,7 @@ impl ModelStudio {
                         )
                     };
                     let place = at + egui::vec2(radius + 6.0, -radius - 4.0);
-                    let font = egui::FontId::proportional(12.0);
+                    let font = egui::FontId::proportional(theme::type_scale::SMALL);
                     let shadow = egui::Color32::from_black_alpha(200);
                     painter.text(
                         place + egui::vec2(1.0, 1.0),

@@ -953,7 +953,7 @@ pub fn viewport_paint_and_overlay(
         pointer + egui::vec2(14.0, 14.0),
         egui::Align2::LEFT_TOP,
         label,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(theme::type_scale::SMALL),
         ring_color,
     );
 
