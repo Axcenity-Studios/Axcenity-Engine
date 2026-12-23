@@ -1,4 +1,4 @@
-//! Character Studio's pieces that don't need the editor: what a selection
+//! Face Studio's pieces that don't need the editor: what a selection
 //! shows, mapping shapes, editing a lip sync's visemes and blending
 //! expressions. The tab itself is tested in `app/character_studio.rs`.
 

@@ -1970,6 +1970,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "SkyOcclusion",
+        "If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.",
+    ),
+    (
+        ClassName::Lighting,
         "SkyTopColor",
         "The sky's color straight up.",
     ),
@@ -4340,6 +4345,62 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::FloorPlan,
+        "Cladding",
+        "If true, its outside walls get a layer of CladdingMaterial on their outside faces: CladdingThickness of the wall's thickness (the wall stays WallThickness thick), cut round doors and windows and closed round the outside corners. Off by default.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "CladdingMaterial",
+        "The cladding's material (Brick by default).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "CladdingMaterialVariant",
+        "A material file the cladding is drawn with instead of CladdingMaterial, tinted by CladdingColor. Empty for none.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "CladdingColor",
+        "The cladding's colour.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "CladdingThickness",
+        "Units of the outside walls' thickness the cladding takes (0.3 by default; at most half the wall).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "PlinthHeight",
+        "How high up the outside walls a plinth (a base course of PlinthMaterial, standing a little proud) runs under the cladding, in units from the floor. 0 (the default) for none.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "PlinthMaterial",
+        "The plinth's material (Granite by default).",
+    ),
+    (ClassName::FloorPlan, "PlinthColor", "The plinth's colour."),
+    (
+        ClassName::FloorPlan,
+        "Foundation",
+        "If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationDepth",
+        "How far below the floors' undersides the foundation reaches, in units (4 by default).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationMaterial",
+        "What the foundation is made of (Concrete by default).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationColor",
+        "The foundation's colour.",
+    ),
+    (
+        ClassName::FloorPlan,
         "Breakable",
         "If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.",
     ),
@@ -4401,7 +4462,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Leaves",
-        "A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.",
+        "A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides. A casement window has a pair of sashes when it's 2.",
     ),
     (
         ClassName::PlanOpening,
@@ -4421,12 +4482,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Hinge",
-        "Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.",
+        "Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.",
     ),
     (
         ClassName::PlanOpening,
         "Open",
-        "Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.",
+        "Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).",
     ),
     (
         ClassName::PlanOpening,
@@ -4467,6 +4528,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "LeafColor",
         "The colour of a door's leaves.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "WindowType",
+        "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Glass",
+        "The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Stool",
+        "If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.",
     ),
     (
         ClassName::PlanStair,
@@ -4545,6 +4621,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "WallHandrail",
+        "If true (the default), each side of a flight with no railing but a wall beside it gets a handrail on the wall, on brackets, reaching on past the steps where they meet a floor, its ends returning into the wall.",
+    ),
+    (
+        ClassName::PlanStair,
         "SmoothCollision",
         "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
     ),
@@ -4605,6 +4686,92 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
     ),
     (ClassName::PlanRamp, "Color", "Its colour."),
+    (
+        ClassName::PlanColumn,
+        "Point",
+        "The middle of its foot, on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Base",
+        "How high on the plan its foot stands: 0 (the default) is the floor.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Height",
+        "How tall it is. 0 (the default) stands it as high as the plan's walls.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Width",
+        "How wide its shaft is across, in units (1 by default); its base and cap are a third wider.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Shape",
+        "Its shaft across: Round (the default, turned, narrowing a little towards its top) or Square.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Trim",
+        "If true (the default), it has a wider base at its foot and a cap at its top, when it's tall enough for them.",
+    ),
+    (ClassName::PlanColumn, "Material", "What it's made of."),
+    (
+        ClassName::PlanColumn,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material. Empty for none.",
+    ),
+    (ClassName::PlanColumn, "Color", "Its colour."),
+    (
+        ClassName::PlanBeam,
+        "Start",
+        "One end, on the plan (X across, Y deep, in units).",
+    ),
+    (ClassName::PlanBeam, "End", "Its other end, on the plan."),
+    (
+        ClassName::PlanBeam,
+        "Top",
+        "How high its top is on the plan. 0 (the default) is the walls' tops.",
+    ),
+    (
+        ClassName::PlanBeam,
+        "Depth",
+        "How tall it is, top to bottom, in units (1 by default).",
+    ),
+    (
+        ClassName::PlanBeam,
+        "Width",
+        "How wide it is across, in units (0.6 by default).",
+    ),
+    (ClassName::PlanBeam, "Material", "What it's made of."),
+    (
+        ClassName::PlanBeam,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material. Empty for none.",
+    ),
+    (ClassName::PlanBeam, "Color", "Its colour."),
+    (
+        ClassName::PlanSkylight,
+        "Point",
+        "Its middle, seen from above, on the plan (X across, Y deep, in units): the slope of the plan's gable or hip roof over it is the one it sits in.",
+    ),
+    (
+        ClassName::PlanSkylight,
+        "Width",
+        "How wide it is along its slope's eave, in units (3 by default).",
+    ),
+    (
+        ClassName::PlanSkylight,
+        "Length",
+        "How long it is up its slope, along the slope itself, in units (4 by default).",
+    ),
+    (
+        ClassName::PlanSkylight,
+        "Glass",
+        "Its glass: Clear (the default), Tinted or Frosted.",
+    ),
+    (ClassName::PlanSkylight, "Color", "Its curb's colour."),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -4668,6 +4835,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "Thickness",
         "How thick its slopes are, in units.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Fascia",
+        "If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Gutters",
+        "If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Eaves",
+        "What's under a gable or hip roof's eaves (`PlanRoofEaves`): Boxed (the default) is a level soffit board from the fascia back to the wall, Open shows a rafter's tail every 2 units, Plain leaves the slope's underside. Eaves need an Overhang.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "RidgeCaps",
+        "If true (the default), a cap runs along each ridge and hip of a gable or hip roof, in the roof's own material.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "ValleyFlashing",
+        "If true (the default), a strip of metal flashing lies down each valley, where two slopes meet in an inside corner.",
     ),
     (
         ClassName::PlanRoof,
@@ -5204,7 +5396,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoom,
         "PaintWalls",
-        "Paints the walls' faces round it in WallPaint (cut round doors and windows), so each side of a wall can be its own colour; the outside stays the plan's WallColor.",
+        "Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.",
     ),
     (
         ClassName::PlanRoom,
@@ -8805,6 +8997,15 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::PlanRamp => {
             "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."
         }
+        ClassName::PlanColumn => {
+            "Inside a FloorPlan: a column standing at Point on the plan, from Base (0: the floor) up to Height (0: as high as the plan's walls), Width across, Round or Square, with a wider base and a cap unless Trim is off. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanBeam => {
+            "Inside a FloorPlan: a beam from Start to End on the plan, its top at Top (0: the walls' tops), Depth tall and Width wide, for a porch's header, a span across an open room or ceiling beams. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanSkylight => {
+            "Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
         }
@@ -9144,7 +9345,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope."
         }
         ClassName::SurfacePaint => {
-            "Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it."
+            "Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. In a floor plan wall (PlanWall) it paints the whole wall, every piece round its doors and windows, and stays as the plan makes them again. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it."
         }
         ClassName::PaintLayer => {
             "Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on."
