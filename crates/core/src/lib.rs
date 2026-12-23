@@ -51,6 +51,7 @@ mod value;
 pub mod vehicle_preset;
 pub mod water;
 pub mod weather;
+pub mod weathering;
 mod world;
 
 pub use animation::{

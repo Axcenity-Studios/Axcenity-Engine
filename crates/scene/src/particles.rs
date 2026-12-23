@@ -479,6 +479,8 @@ impl Particles {
         list.weather_field = self.weather.field();
         self.weather.refine_trodden(list);
         list.sprites.extend(self.weather.sprites(list.camera));
+        list.items
+            .extend(self.weather.icicles(list.camera.position));
     }
 
     /// Gives off `count` particles from `emitter` now, whether or not it's

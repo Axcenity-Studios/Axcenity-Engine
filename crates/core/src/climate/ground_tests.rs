@@ -232,3 +232,39 @@ fn print_a_leaf_year() {
         );
     }
 }
+
+#[test]
+fn icicles_grow_in_sunny_frost_and_melt_in_a_thaw() {
+    let day = |mut icicles: f64, temperature: f64, sun: f64, snow: f64| {
+        for _ in 0..96 {
+            icicles = icicles_after(icicles, snow, temperature, sun);
+        }
+        icicles
+    };
+    // A sunny day just below freezing with snow on the roofs grows them.
+    let grown = day(0.0, -2.0, 0.8, 0.5);
+    assert!(grown > 0.15 && grown < 0.6, "{grown}");
+    // Out of the sun the house's warmth grows them more slowly.
+    let grey = day(0.0, -2.0, 0.0, 0.5);
+    assert!(grey > 0.0 && grey < grown * 0.5, "{grey} against {grown}");
+    // Bitter cold melts nothing to freeze, and without snow none grow.
+    assert_eq!(day(0.0, -20.0, 1.0, 0.5), 0.0);
+    assert_eq!(day(0.0, -2.0, 1.0, 0.0), 0.0);
+    // A thaw melts them, and they never pass their longest.
+    assert!(day(0.6, 6.0, 0.5, 0.5) < 0.05);
+    let mut icicles = 0.0;
+    for _ in 0..20 {
+        icicles = day(icicles, -2.0, 1.0, 0.5);
+    }
+    assert!(icicles > 0.9 && icicles <= 1.0, "{icicles}");
+}
+
+#[test]
+fn a_boreal_winter_has_icicles_and_summer_none() {
+    let config = boreal(4);
+    let longest = (0..12 * 24)
+        .map(|hour| ground_at(&config, 16.0 + hour as f64 / 24.0).icicles)
+        .fold(0.0, f64::max);
+    assert!(longest > 0.1, "{longest}");
+    assert_eq!(ground_at(&config, 8.5).icicles, 0.0);
+}

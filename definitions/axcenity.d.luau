@@ -5147,6 +5147,8 @@ declare extern type Weather extends Instance with
 	OpenSnowShare: number
 	--- The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
 	CanopySnowShare: number
+	--- How long the icicles hanging from the eaves of roofs are, from 0 (none, the default) to 1 (up to about 1.4 units). They hang wherever a roof's edge stands well over the ground beside it near the camera. A Climate grows them while roof snow melts in sunny frost and melts them in a thaw, when they drip.
+	Icicles: number
 	--- How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.
 	Lightning: number
 	--- Seconds a change takes to ease in (10 by default): rain starting and stopping, surfaces wetting and drying, snow settling and melting. 0 changes at once.
@@ -5316,6 +5318,31 @@ declare extern type ClimateSeason extends Instance with
 	IntensityMin: number
 	--- How hard the strongest storm gets at its peak, from 0 to 1 (0.7 by default).
 	IntensityMax: number
+	[string]: any
+end
+
+--- Ages what it's in: moss and damp near the ground and on what faces up, rust on metal, peeling paint and grime streaked down walls. Put it in a Model, Folder, FloorPlan or part for that alone, or in Lighting for the whole world; the nearest one wins.
+declare extern type Weathering extends Instance with
+	--- Ages what it's in (true by default). When false, nothing it covers is aged, even by a Weathering further out or in Lighting.
+	Enabled: boolean
+	--- How old and neglected it looks, from 0 (new) to 1 (long abandoned); 0.5 by default. Grime comes first, then damp, rust, moss and peeling paint.
+	Age: number
+	--- How much moss and lichen grows on tops, feet and damp, shaded spots, from 0 to 1 (0.6 by default). Stone and plaster take the most, metal hardly any.
+	Moss: number
+	--- How much damp darkens walls rising from the ground, from 0 to 1 (0.6 by default).
+	Damp: number
+	--- How much metal parts rust, from 0 to 1 (0.6 by default), with runs streaking down below the patches.
+	Rust: number
+	--- How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.
+	PeelingPaint: number
+	--- How much dirt streaks down from tops, settles in corners and splashes up from the ground, from 0 to 1 (0.6 by default).
+	Grime: number
+	--- How high damp rises from the ground, in units (3 by default, up to 50). The ground is the bottom of what it's in; from Lighting, each part's own foot.
+	DampHeight: number
+	--- If true (the default), a Climate grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one.
+	FollowsClimate: boolean
+	--- Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).
+	Seed: number
 	[string]: any
 end
 
@@ -8720,6 +8747,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Season") -> Season)
 		& ((className: "Climate") -> Climate)
 		& ((className: "ClimateSeason") -> ClimateSeason)
+		& ((className: "Weathering") -> Weathering)
 		& ((className: "OutlineEffect") -> OutlineEffect)
 		& ((className: "ColorCorrectionEffect") -> ColorCorrectionEffect)
 		& ((className: "DepthOfFieldEffect") -> DepthOfFieldEffect)
