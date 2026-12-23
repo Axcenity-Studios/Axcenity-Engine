@@ -136,46 +136,19 @@ pub fn resolve(world: &World, text: &str) -> Result<InstanceId, ToolError> {
         }
         match matches.as_slice() {
             [one] => at = *one,
-            [] => {
-                let here = if depth == 0 {
-                    "game".to_owned()
-                } else {
-                    self::path(world, at)
-                };
-                let names: Vec<&str> = instance
-                    .children()
-                    .iter()
-                    .filter_map(|&child| world.get(child).map(|c| c.name()))
-                    .collect();
-                let near = closest(name, names.iter().copied(), 3);
-                // A bare name (`"Block"`) usually means an object deeper
-                // down: name where the ones called exactly that are.
-                let elsewhere: Vec<String> = world
+            [] if depth == 0 && !path.contains('/') => {
+                // A bare name (`"Crate"`) that only one object has is
+                // that object: small models name things that way, and a
+                // retry with the path costs them a turn.
+                let mut called = world
                     .descendants_iter(root)
-                    .filter(|&id| world.get(id).is_some_and(|c| c.name() == name))
-                    .take(3)
-                    .map(|id| format!("{} (ID {})", quoted(&self::path(world, id)), id_text(id)))
-                    .collect();
-                let fix = if !elsewhere.is_empty() {
-                    format!("did you mean {}?", elsewhere.join(" or "))
-                } else if near.is_empty() {
-                    format!("scene_inspect with root \"{here}\" lists what's in it")
-                } else {
-                    let options: Vec<String> = near
-                        .iter()
-                        .map(|n| match depth {
-                            0 => quoted(n),
-                            _ => quoted(&format!("{here}/{n}")),
-                        })
-                        .collect();
-                    format!("did you mean {}?", options.join(" or "))
-                };
-                return Err(ToolError::not_found(format!(
-                    "{here} has nothing called {}",
-                    quoted(name)
-                ))
-                .with_fix(fix));
+                    .filter(|&id| world.get(id).is_some_and(|c| c.name() == name));
+                if let (Some(one), None) = (called.next(), called.next()) {
+                    return Ok(one);
+                }
+                return Err(not_here(world, root, at, depth, name));
             }
+            [] => return Err(not_here(world, root, at, depth, name)),
             several => {
                 let options: Vec<String> = several.iter().map(|&id| label(world, id)).collect();
                 return Err(ToolError::new(
@@ -187,6 +160,55 @@ pub fn resolve(world: &World, text: &str) -> Result<InstanceId, ToolError> {
         }
     }
     Ok(at)
+}
+
+/// The error for a path step that finds nothing: `name` isn't a child of
+/// `at`. Names the objects called exactly that elsewhere, else the closest
+/// names here.
+fn not_here(
+    world: &World,
+    root: InstanceId,
+    at: InstanceId,
+    depth: usize,
+    name: &str,
+) -> ToolError {
+    let Some(instance) = world.get(at) else {
+        return ToolError::not_found(format!("nothing called {}", quoted(name)));
+    };
+    let here = if depth == 0 {
+        "game".to_owned()
+    } else {
+        self::path(world, at)
+    };
+    let names: Vec<&str> = instance
+        .children()
+        .iter()
+        .filter_map(|&child| world.get(child).map(|c| c.name()))
+        .collect();
+    let near = closest(name, names.iter().copied(), 3);
+    // A bare name (`"Block"`) usually means an object deeper
+    // down: name where the ones called exactly that are.
+    let elsewhere: Vec<String> = world
+        .descendants_iter(root)
+        .filter(|&id| world.get(id).is_some_and(|c| c.name() == name))
+        .take(3)
+        .map(|id| format!("{} (ID {})", quoted(&self::path(world, id)), id_text(id)))
+        .collect();
+    let fix = if !elsewhere.is_empty() {
+        format!("did you mean {}?", elsewhere.join(" or "))
+    } else if near.is_empty() {
+        format!("scene_inspect with root \"{here}\" lists what's in it")
+    } else {
+        let options: Vec<String> = near
+            .iter()
+            .map(|n| match depth {
+                0 => quoted(n),
+                _ => quoted(&format!("{here}/{n}")),
+            })
+            .collect();
+        format!("did you mean {}?", options.join(" or "))
+    };
+    ToolError::not_found(format!("{here} has nothing called {}", quoted(name))).with_fix(fix)
 }
 
 /// The error for a script's file path given as an object: names the
@@ -274,17 +296,19 @@ mod tests {
     }
 
     #[test]
-    fn a_bare_name_points_to_the_object_called_that() {
+    fn a_bare_name_only_one_object_has_is_that_object() {
         let (world, _, door) = world_with_a_house();
-        let error = resolve(&world, "Door").unwrap_err();
+        assert_eq!(resolve(&world, "Door"), Ok(door));
+        // Two are called Wall: the error names where both are.
+        let error = resolve(&world, "Wall").unwrap_err();
         assert_eq!(error.code, Code::NotFound);
-        assert_eq!(
-            error.fix,
-            Some(format!(
-                "did you mean \"World/House/Door\" (ID {})?",
-                id_text(door)
-            ))
+        let fix = error.fix.unwrap_or_default();
+        assert!(
+            fix.starts_with("did you mean \"World/House/Wall\" (ID ") && fix.contains(" or "),
+            "{fix}"
         );
+        // Deeper down, a path still has to be exact.
+        assert!(resolve(&world, "World/Door").is_err());
     }
 
     #[test]
