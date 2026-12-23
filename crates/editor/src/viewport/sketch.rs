@@ -913,6 +913,11 @@ pub fn paint(
             egui::Stroke::new(2.0, CUT_COLOR)
         };
         ring(hole.position, hole.radius, stroke);
+        // Its pattern's copies, fainter: they move with it.
+        let faint = egui::Stroke::new(1.0, stroke.color.gamma_multiply(0.6));
+        for copy in sketches::hole_copies(world, hole.id) {
+            ring(copy, hole.radius, faint);
+        }
         if hole.head_radius > hole.radius + 1e-6 {
             ring(
                 hole.position,

@@ -197,6 +197,26 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "RevolveAxis",
         items: &["X", "Y"],
     },
+    // How an Extrude's edges round its caps are finished (sketch modeling).
+    PropertyEnum {
+        name: "ExtrudeEdges",
+        items: &["Sharp", "Fillet", "Chamfer"],
+    },
+    // Which of an Extrude's caps its edge finish goes round.
+    PropertyEnum {
+        name: "ExtrudeEdgeEnds",
+        items: &["Both", "Top", "Bottom"],
+    },
+    // Which ends of a hollowed (shelled) Extrude are open.
+    PropertyEnum {
+        name: "ShellOpen",
+        items: &["Top", "Bottom", "Both"],
+    },
+    // How a sketch feature's or hole's copies are set out (sketch modeling).
+    PropertyEnum {
+        name: "SketchPattern",
+        items: &["None", "Row", "Grid", "Circle"],
+    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",
