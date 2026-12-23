@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "build"
+title = "Built games leave out the character skins and clothes no character uses"
+details = "Build Game's Release profile now ships only the skins and items the game's character looks use, and lists only those in the game's character library: the Multiplayer Arena's game file went from 158.6 MB to 83.6 MB. A look changed while the game runs gets the nearest skin that shipped. Every skin ships when a script calls SetParameter, and any item a script names by ID ships. Build profiles can turn this off with used_character_parts_only, and the Development profile keeps everything. The build report says what was left out."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
