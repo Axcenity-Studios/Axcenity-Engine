@@ -3519,6 +3519,24 @@ const INTERSECT_ASYNC_DOC: &str = "Keeps only where the part and all of `parts` 
 
 pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
+        ClassName::VariantSet,
+        Function {
+            name: "Activate",
+            doc: "Scripts only (engineering toolkit M6): makes the Variant named `name` the set's active one, or none for nil. What the one before changed is put back first, then the new one's overrides set their properties and its ShowLayers and HideLayers switch data layers on and off. Every player sees the change. Errors if the set has no such Variant.",
+            params: &[("name", "string?")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::VariantSet,
+        Function {
+            name: "GetActive",
+            doc: "The set's active Variant, or nil when none is. Variants stay on the server, so on a player's device this is nil: read the set's ActiveVariant for the name, which every device sees.",
+            params: &[],
+            returns: "Variant?",
+        },
+    ),
+    (
         ClassName::DataLayerService,
         Function {
             name: "SetLayerActive",

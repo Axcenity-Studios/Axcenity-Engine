@@ -100,6 +100,7 @@ pub(crate) mod settings;
 mod status_bar;
 mod studios;
 mod update_scripts;
+mod variants;
 
 mod bake_breakable;
 mod bake_meshes;
@@ -523,6 +524,8 @@ pub struct EditorApp {
     section: Option<crate::viewport::section::SectionCut>,
     /// The Quantities panel's tab, scope and takeoff (`app/quantities.rs`).
     quantities: quantities::QuantitiesPanel,
+    /// The Variant being recorded in the Layers panel (`app/variants.rs`).
+    variant_recording: Option<variants::Recording>,
     /// A model file waiting for its objects to be chosen.
     importing: Option<ImportDialog>,
     /// Model files imported together, waiting for the dialog to be free.
@@ -1331,6 +1334,7 @@ impl EditorApp {
             clearances: None,
             section: None,
             quantities: Default::default(),
+            variant_recording: None,
             importing: None,
             import_queue: VecDeque::new(),
             converted: HashMap::new(),

@@ -51,6 +51,7 @@ pub mod touch;
 mod ui_settings;
 pub mod units;
 mod value;
+pub mod variants;
 pub mod vehicle_preset;
 pub mod water;
 pub mod weather;

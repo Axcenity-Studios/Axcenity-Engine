@@ -432,6 +432,11 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         "DataLayer.Active is read-only: use DataLayerService:SetLayerActive(name, active) to switch a layer on or off",
     ),
     (
+        ClassName::VariantSet,
+        "ActiveVariant",
+        "VariantSet.ActiveVariant is read-only: use set:Activate(name) to switch variants",
+    ),
+    (
         ClassName::Seat,
         "Occupant",
         "Seat.Occupant is read-only; use seat:Sit(controller) to sit a character, or set controller.Sit = false to stand it up",

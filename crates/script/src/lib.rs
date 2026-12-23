@@ -125,6 +125,7 @@ mod tree;
 mod tween;
 mod types;
 mod user_settings;
+mod variants;
 mod watchdog;
 mod water;
 mod weather;
