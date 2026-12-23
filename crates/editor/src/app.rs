@@ -107,6 +107,7 @@ mod session;
 pub(crate) mod settings;
 mod status_bar;
 mod studios;
+mod style_pictures;
 mod update_scripts;
 mod variants;
 
@@ -2236,6 +2237,7 @@ impl EditorApp {
         // lay out the panels below.
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
+        style_pictures::keep_gpu(ctx, render_state);
         // The window's close button: stop it and ask first if there are
         // unsaved changes. `closing` lets the close through once allowed.
         if ctx.input(|input| input.viewport().close_requested()) {
@@ -3004,6 +3006,8 @@ mod sketch_tests;
 mod spline_content_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod style_picture_tests;
 #[cfg(test)]
 mod surface_paint_tests;
 #[cfg(test)]

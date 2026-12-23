@@ -918,6 +918,7 @@ impl EditorApp {
         let mut roof_shape = None;
         let mut own_roof = false;
         let mut change = None;
+        let styles = self.style_menu_state(ui.ctx(), plan);
         let input = &mut self.viewport.plan;
         let mut top_view = false;
         let mut level_above = false;
@@ -986,11 +987,9 @@ impl EditorApp {
                 roof_click = true;
             }
             ui.menu_button(theme::with_icon(icons::PALETTE, "Style"), |ui| {
-                for (index, preset) in STYLES.iter().enumerate() {
-                    if ui.button(preset.name).tip(preset.tip).clicked() {
-                        style = Some(index);
-                        ui.close();
-                    }
+                if let Some(index) = super::style_pictures::style_menu(ui, &styles) {
+                    style = Some(index);
+                    ui.close();
                 }
             })
             .response
