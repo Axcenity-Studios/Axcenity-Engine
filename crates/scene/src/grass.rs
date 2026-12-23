@@ -8,6 +8,10 @@
 //! paint, painted water or painted grass changed are worked out again (each chunk counts
 //! its edits, see `core::TerrainData`), so sculpting stays quick; anything
 //! else about the rules or the terrain makes it again whole.
+//!
+//! Nothing grows under an anchored, colliding part lying on the ground,
+//! such as a floor plan's floor (`procedural::obstacles`): its blades
+//! would poke up through it.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -15,6 +19,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use axcenity_core::{ClassName, Instance, InstanceId, TerrainData, Value, World};
+use axcenity_procedural::obstacles::{Obstacle, Obstacles};
 use axcenity_render::{GrassField, GrassGround, GrassLook};
 use axcenity_terrain::Placement;
 use axcenity_terrain::materials::{self, MaterialRules};
@@ -45,12 +50,16 @@ struct Kept {
     /// Each chunk's (heights, paint, water, grass) versions it was made from.
     versions: Vec<(u64, u64, u64, u64)>,
     ground: Arc<GrassGround>,
+    /// `ground` with nothing growing under parts, and what it was made
+    /// from (the parts' and `ground`'s keys, and the blades' height).
+    covered: Option<(u64, Arc<GrassGround>)>,
 }
 
 /// GrassLayers' grids, kept between frames, by layer.
 #[derive(Default)]
 pub struct GrassCache {
     kept: HashMap<InstanceId, Kept>,
+    parts: Obstacles,
 }
 
 fn number(instance: &Instance, name: &str, default: f32) -> f32 {
@@ -213,6 +222,16 @@ impl GrassCache {
             .collect();
         let water = (instance.property("Water") == Some(&Value::Bool(true)))
             .then(|| number(instance, "WaterLevel", 0.0));
+        // The parts over this terrain.
+        let corner = placement.to_world_xz(data, axcenity_render::glam::Vec2::ZERO);
+        let far = corner + axcenity_render::glam::Vec2::new(placement.size.x, placement.size.z);
+        let over: Vec<Obstacle> = self
+            .parts
+            .update(world)
+            .iter()
+            .filter(|part| part.overlaps(corner, far, 0.0))
+            .cloned()
+            .collect();
         for id in layers {
             let Some(layer) = world.get(id) else {
                 continue;
@@ -244,13 +263,48 @@ impl GrassCache {
                 water,
                 slot: paint_slot(layer),
             };
+            let look = grass_look(layer);
             let ground = self.ground(id, data, &placement, &materials_rules, rules);
+            let ground = self.uncovered(id, ground, &over, look.blade_height);
             fields.push(GrassField {
                 id: layer_id(id),
                 ground,
-                look: grass_look(layer),
+                look,
             });
         }
+    }
+
+    /// Layer `id`'s `ground` with nothing growing where a part in `parts`
+    /// lies on it, as high as a blade (`blade_height`) or lower: kept until
+    /// the parts or the ground change.
+    fn uncovered(
+        &mut self,
+        id: InstanceId,
+        ground: Arc<GrassGround>,
+        parts: &[Obstacle],
+        blade_height: f32,
+    ) -> Arc<GrassGround> {
+        if parts.is_empty() {
+            return ground;
+        }
+        let mut hasher = DefaultHasher::new();
+        ground.key.hash(&mut hasher);
+        blade_height.to_bits().hash(&mut hasher);
+        for part in parts {
+            part.hash.hash(&mut hasher);
+        }
+        let key = hasher.finish();
+        let Some(kept) = self.kept.get_mut(&id) else {
+            return ground;
+        };
+        if let Some((made_from, covered)) = &kept.covered
+            && *made_from == key
+        {
+            return covered.clone();
+        }
+        let covered = Arc::new(without_parts(&ground, parts, blade_height));
+        kept.covered = Some((key, covered.clone()));
+        covered
     }
 
     /// Forgets the layers not in `seen`.
@@ -295,6 +349,7 @@ impl GrassCache {
                     rules,
                     versions,
                     ground: ground.clone(),
+                    covered: None,
                 },
             );
             return ground;
@@ -322,6 +377,53 @@ impl GrassCache {
         kept.versions = versions;
         kept.ground.clone()
     }
+}
+
+/// Units under the ground a part may reach down to and still cover the
+/// grass: a floor laid with its top level with the ground does, give or
+/// take rounding in the saved heights, but a baseplate sunk under the
+/// terrain doesn't.
+const UNDER: f32 = 0.25;
+
+/// `ground` with nothing growing at the samples a part in `parts` covers,
+/// from just under the ground ([`UNDER`]) to `blade_height` above it. A part is looked
+/// at only over the samples under its box.
+fn without_parts(ground: &GrassGround, parts: &[Obstacle], blade_height: f32) -> GrassGround {
+    let mut out = ground.clone();
+    out.key = NEXT_KEY.fetch_add(1, Ordering::Relaxed);
+    let (size_x, size_z) = (out.samples_x as usize, out.samples_z as usize);
+    let [ox, oz] = out.origin;
+    let [cx, cz] = out.cell;
+    if size_x == 0 || size_z == 0 || cx <= 0.0 || cz <= 0.0 {
+        return out;
+    }
+    // Half a cell round each part, so no tuft between samples stands at
+    // its edge.
+    let margin = cx.max(cz) / 2.0;
+    let index = |at: f32, origin: f32, cell: f32, size: usize| {
+        ((at - origin) / cell).clamp(0.0, (size - 1) as f32)
+    };
+    for part in parts {
+        let x0 = index(part.min.x - margin, ox, cx, size_x).floor() as usize;
+        let x1 = index(part.max.x + margin, ox, cx, size_x).ceil() as usize;
+        let z0 = index(part.min.y - margin, oz, cz, size_z).floor() as usize;
+        let z1 = index(part.max.y + margin, oz, cz, size_z).ceil() as usize;
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let sample = &mut out.samples[z * size_x + x];
+                // A hole's sample (below 0) grows nothing already.
+                if sample[1] <= 0.0 {
+                    continue;
+                }
+                let at = axcenity_render::glam::Vec2::new(ox + x as f32 * cx, oz + z as f32 * cz);
+                let y = sample[0];
+                if part.covers(at, (y - UNDER, y + blade_height), margin) {
+                    sample[1] = 0.0;
+                }
+            }
+        }
+    }
+    out
 }
 
 fn height_range(samples: &[[f32; 2]]) -> [f32; 2] {
@@ -403,6 +505,51 @@ mod tests {
             .set_property(layer, "Enabled", Value::Bool(false))
             .unwrap();
         assert!(fields(&world, terrain, &mut cache).is_empty());
+    }
+
+    #[test]
+    fn no_grass_grows_under_a_floor_lying_on_the_ground_until_it_moves() {
+        let (mut world, terrain) = terrain_world();
+        let layer = world.create(ClassName::GrassLayer).unwrap();
+        world.set_parent(layer, Some(terrain)).unwrap();
+        let mut cache = GrassCache::default();
+        let before = fields(&world, terrain, &mut cache)[0].ground.clone();
+        let ground_y = before.samples[0][0];
+        // A floor whose top is level with the ground, over the middle.
+        let floor = world.create(ClassName::Part).unwrap();
+        world.set_parent(floor, Some(world.workspace())).unwrap();
+        for (name, value) in [
+            ("Anchored", Value::Bool(true)),
+            ("Size", Value::Vector3(Vector3::new(10.0, 0.5, 10.0))),
+            (
+                "Position",
+                Value::Vector3(Vector3::new(0.0, ground_y - 0.25, 0.0)),
+            ),
+        ] {
+            world.set_property(floor, name, value).unwrap();
+        }
+        let grows_at = |ground: &GrassGround, x: f32, z: f32| {
+            let i = ((x - ground.origin[0]) / ground.cell[0]).round() as usize;
+            let j = ((z - ground.origin[1]) / ground.cell[1]).round() as usize;
+            ground.samples[j * ground.samples_x as usize + i][1]
+        };
+        let covered = fields(&world, terrain, &mut cache)[0].ground.clone();
+        assert_ne!(covered.key, before.key, "sent again");
+        assert_eq!(grows_at(&covered, 0.0, 0.0), 0.0, "under the floor");
+        assert_eq!(grows_at(&covered, 3.0, -2.0), 0.0, "under the floor");
+        assert_eq!(grows_at(&covered, 20.0, 0.0), 1.0, "beside it");
+        let again = fields(&world, terrain, &mut cache)[0].ground.key;
+        assert_eq!(again, covered.key, "kept while nothing changed");
+        // Raised well above the blades, the grass grows under it again.
+        world
+            .set_property(
+                floor,
+                "Position",
+                Value::Vector3(Vector3::new(0.0, ground_y + 8.0, 0.0)),
+            )
+            .unwrap();
+        let raised = fields(&world, terrain, &mut cache)[0].ground.clone();
+        assert_eq!(grows_at(&raised, 0.0, 0.0), 1.0, "under a roof");
     }
 
     #[test]

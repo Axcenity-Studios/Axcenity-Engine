@@ -2651,6 +2651,8 @@ declare extern type Part extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -2982,6 +2984,8 @@ declare extern type CutterPart extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3112,6 +3116,8 @@ declare extern type Seat extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3239,6 +3245,8 @@ declare extern type VehicleSeat extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3402,6 +3410,8 @@ declare extern type DamageZone extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3521,6 +3531,8 @@ declare extern type ReverbZone extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -3644,6 +3656,8 @@ declare extern type SpawnPoint extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -5378,6 +5392,8 @@ declare extern type GraphicsVolume extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -5501,6 +5517,8 @@ declare extern type WeatherVolume extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -5630,6 +5648,8 @@ declare extern type WaterVolume extends Instance with
 	TileSize: number
 	--- Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
 	TextureRotation: number
+	--- Slides whatever textures the part shows along their own U and V, in units (after TextureRotation), so the textures of parts laid side by side can meet without a seam: `part.TextureOffset = Vector2.new(2, 0)`.
+	TextureOffset: Vector2
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
 	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -8007,6 +8027,8 @@ declare extern type FloorPlan extends Instance with
 	WallThickness: number
 	--- What its walls are made of.
 	WallMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file (a `.material.json`, as a part's MaterialVariant) its walls are drawn with instead of WallMaterial, tinted by WallColor. Empty for none. Dropping a material on a wall in the editor sets it.
+	WallMaterialVariant: string
 	--- Its walls' color.
 	WallColor: Color
 	--- The color of its door and window frames, baseboards and crowns.
@@ -8086,6 +8108,8 @@ declare extern type PlanRoom extends Instance with
 	Floor: boolean
 	--- What its floor is made of.
 	FloorMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file its floor is drawn with instead of FloorMaterial, tinted by FloorColor. Empty for none. Dropping a material on the floor in the editor sets it.
+	FloorMaterialVariant: string
 	--- Its floor's color.
 	FloorColor: Color
 	--- If true, it lays a ceiling under the top of its walls.
@@ -8121,6 +8145,8 @@ declare extern type PlanStair extends Instance with
 	StepHeight: number
 	--- What its steps are made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
 	--- The colour of its steps.
 	Color: Color
 	[string]: any
@@ -8138,6 +8164,8 @@ declare extern type PlanRoof extends Instance with
 	Thickness: number
 	--- What it's covered with; walled-up gable ends are the walls' material.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
 	--- Its colour.
 	Color: Color
 	[string]: any

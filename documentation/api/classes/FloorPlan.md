@@ -54,6 +54,14 @@ FloorPlan.WallMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "W
 
 What its walls are made of.
 
+#### WallMaterialVariant
+
+```luau
+FloorPlan.WallMaterialVariant: string
+```
+
+A material file (a `.material.json`, as a part's MaterialVariant) its walls are drawn with instead of WallMaterial, tinted by WallColor. Empty for none. Dropping a material on a wall in the editor sets it.
+
 #### WallColor
 
 ```luau

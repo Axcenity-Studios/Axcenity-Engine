@@ -220,15 +220,48 @@ impl Footprint {
 /// What a block is drawn as.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Look {
-    /// A built-in part: a block, or a wedge.
+    /// A built-in part: a block, or a wedge. `place` lines its textures
+    /// up with its neighbours' (none leaves them where the part puts them).
     Part {
         wedge: bool,
         material: Material,
         color: Color3,
         transparency: f32,
+        place: Option<TexturePlace>,
+        /// A material file (`MaterialVariant`) drawn in place of
+        /// `material`, tinted by `color`.
+        variant: Option<String>,
     },
     /// A module model, stretched to the block.
     Model(String),
+}
+
+impl Look {
+    /// This look on a wedge, its textures where the wedge puts them.
+    pub fn as_wedge(&self) -> Look {
+        let mut look = self.clone();
+        if let Look::Part { wedge, place, .. } = &mut look {
+            *wedge = true;
+            *place = None;
+        }
+        look
+    }
+
+    /// This look drawn with the material file `variant` (none for `None`).
+    pub fn with_variant(mut self, variant: Option<&str>) -> Look {
+        if let Look::Part { variant: own, .. } = &mut self {
+            *own = variant.map(str::to_owned);
+        }
+        self
+    }
+}
+
+/// Where a part's textures sit: its `TextureRotation` (degrees) and
+/// `TextureOffset` (units).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TexturePlace {
+    pub degrees: f32,
+    pub offset: Vec2,
 }
 
 /// One part of a building: its name, box and look.
@@ -389,6 +422,8 @@ impl Plan<'_> {
             material,
             color,
             transparency: 0.0,
+            place: None,
+            variant: None,
         }
     }
 
@@ -497,6 +532,8 @@ impl Plan<'_> {
                 material: Material::Glass,
                 color: Color3::new(0.62, 0.76, 0.86),
                 transparency: 0.5,
+                place: None,
+                variant: None,
             },
         );
     }
@@ -551,20 +588,7 @@ impl Plan<'_> {
             let z = -across_dir * side;
             let x = Vec3::Y.cross(z);
             let rotation = Quat::from_mat3(&Mat3::from_cols(x, Vec3::Y, z));
-            let wedge = match look {
-                Look::Part {
-                    material,
-                    color,
-                    transparency,
-                    ..
-                } => Look::Part {
-                    wedge: true,
-                    material: *material,
-                    color: *color,
-                    transparency: *transparency,
-                },
-                other => other.clone(),
-            };
+            let wedge = look.as_wedge();
             self.push(Block {
                 name: "Roof",
                 center: middle + across_dir * side * half / 2.0,
@@ -600,20 +624,7 @@ pub(crate) fn slab_blocks(
         });
         return out;
     }
-    let wedge = match look {
-        Look::Part {
-            material,
-            color,
-            transparency,
-            ..
-        } => Look::Part {
-            wedge: true,
-            material: *material,
-            color: *color,
-            transparency: *transparency,
-        },
-        other => other.clone(),
-    };
+    let wedge = look.as_wedge();
     for [a, b, c] in triangulate(corners) {
         let lift = |p: Vec2| Vec3::new(p.x, middle, p.y);
         for (center, rotation, size) in triangle_wedges(lift(a), lift(b), lift(c), thickness) {
@@ -743,6 +754,72 @@ pub(crate) fn triangle_wedges(
         ));
     }
     out
+}
+
+/// Units one copy of a part's textures covers when its `TileSize` is left
+/// alone (the Part class's default).
+pub const TILE_SIZE: f32 = 8.0;
+
+/// `block` (a part) with its textures placed so that, on the face looking
+/// up, they sit where one copy laid over the whole ground would: U along
+/// +Z, V along +X, from the origin, `TILE_SIZE` units a copy. Floor pieces
+/// placed this way meet without seams, however they are cut and turned. A
+/// wedge whose up face would show its textures mirrored is turned over
+/// onto its other side first (the same triangle). A block with no face
+/// looking straight up, or a model, comes back as it was.
+pub(crate) fn lined_up(block: &Block) -> Block {
+    let mut block = block.clone();
+    let Look::Part { wedge, place, .. } = &mut block.look else {
+        return block;
+    };
+    let up = |local: Vec3, rotation: Quat| (rotation * local).y > 0.999;
+    // A wedge's triangular sides: the -X side shows its texture
+    // unmirrored. With +X up, the same triangle is the wedge turned so its
+    // legs swap axes (Y' = -Z, Z' = -Y, X' = -X), which puts -X up.
+    if *wedge && up(Vec3::X, block.rotation) {
+        let m = Mat3::from_quat(block.rotation);
+        block.rotation = Quat::from_mat3(&Mat3::from_cols(-m.x_axis, -m.z_axis, -m.y_axis));
+        block.size = Vec3::new(block.size.x, block.size.z, block.size.y);
+    }
+    let half = block.size / 2.0;
+    // The up face: its outward normal, and the directions its texture's U
+    // and V run (the built-in meshes' layout, `render::mesh`), all local.
+    let faces: &[(Vec3, Vec3, Vec3)] = if *wedge {
+        &[(Vec3::NEG_X, Vec3::Z, Vec3::Y)]
+    } else {
+        &[
+            (Vec3::X, Vec3::Y, Vec3::Z),
+            (Vec3::NEG_X, Vec3::Z, Vec3::Y),
+            (Vec3::Y, Vec3::Z, Vec3::X),
+            (Vec3::NEG_Y, Vec3::X, Vec3::Z),
+            (Vec3::Z, Vec3::X, Vec3::Y),
+            (Vec3::NEG_Z, Vec3::Y, Vec3::X),
+        ]
+    };
+    let Some(&(normal, u, v)) = faces.iter().find(|(n, ..)| up(*n, block.rotation)) else {
+        return block;
+    };
+    // The face's texture starts at its -U -V corner.
+    let corner = (normal - u - v) * half;
+    let origin = block.center + block.rotation * corner;
+    let along = block.rotation * u;
+    // How far round from the ground's U (+Z, then +X) the face's U runs.
+    let (a, b) = (along.z, along.x);
+    let turn = (-b).atan2(a);
+    let (sin, cos) = turn.sin_cos();
+    let turned = |p: Vec2| Vec2::new(p.x * cos + p.y * sin, p.y * cos - p.x * sin);
+    // The renderer turns about the middle of a copy (`scene`'s
+    // `turn_maps`) and then adds the offset; the face's corner has to land
+    // where the ground copy has it.
+    let middle = Vec2::splat(0.5);
+    let wanted = Vec2::new(origin.z, origin.x) / TILE_SIZE;
+    let slide = wanted - middle + turned(middle);
+    let slide = Vec2::new(slide.x.rem_euclid(1.0), slide.y.rem_euclid(1.0)) * TILE_SIZE;
+    *place = Some(TexturePlace {
+        degrees: turn.to_degrees(),
+        offset: slide,
+    });
+    block
 }
 
 #[cfg(test)]

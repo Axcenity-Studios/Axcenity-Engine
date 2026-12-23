@@ -39,6 +39,8 @@ mod floor_plan_stair_tests;
 #[cfg(test)]
 mod floor_plan_tests;
 #[cfg(test)]
+mod floor_plan_texture_tests;
+#[cfg(test)]
 mod floor_plan_trim_tests;
 mod footprint;
 #[cfg(test)]
@@ -68,11 +70,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use axcenity_assets::Assets;
 use axcenity_core::spline::{SplineCurve, is_generator};
-use axcenity_core::{ClassName, InstanceId, PartType, Value, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, PartType, Value, Vector2, Vector3, World};
 use glam::{EulerRot, Quat, Vec2, Vec3};
 
 pub use bend::{MAX_PIECES, Piece, bend, frame, piece_count};
-pub use building::{Block, BuildingSettings, Footprint, Look, Roof, plan};
+pub use building::{Block, BuildingSettings, Footprint, Look, Roof, TexturePlace, plan};
 pub use flatten::flatten_along;
 pub use footprint::blend_footprint;
 pub use paths::{Applied, KeepOff, PathSettings, apply_path, keep_offs};
@@ -628,11 +630,23 @@ fn add_blocks(
                 material,
                 color,
                 transparency,
+                place,
+                variant,
             } => {
                 if wedge {
                     properties.push(("Shape", Value::PartType(PartType::Wedge)));
                 }
+                if let Some(place) = place {
+                    properties.push(("TextureRotation", Value::Number(place.degrees.into())));
+                    properties.push((
+                        "TextureOffset",
+                        Value::Vector2(Vector2::new(place.offset.x, place.offset.y)),
+                    ));
+                }
                 properties.push(("Material", Value::Material(material)));
+                if let Some(variant) = variant {
+                    properties.push(("MaterialVariant", Value::String(variant)));
+                }
                 properties.push(("Color", Value::Color3(color)));
                 if transparency > 0.0 {
                     properties.push(("Transparency", Value::Number(transparency.into())));

@@ -54,6 +54,14 @@ PlanRoof.Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPl
 
 What it's covered with; walled-up gable ends are the walls' material.
 
+#### MaterialVariant
+
+```luau
+PlanRoof.MaterialVariant: string
+```
+
+A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+
 #### Color
 
 ```luau

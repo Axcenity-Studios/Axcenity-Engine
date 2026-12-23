@@ -1156,3 +1156,38 @@ fn a_model_material_with_a_built_in_look_draws_its_textures() {
         assert!(plain.base_color_texture.is_none(), "{surface:?}");
     }
 }
+
+/// The human base's corneas (`assets/characters/human/eyes.py`) are drawn:
+/// see-through, smooth and all but clear, so what shows of them is what
+/// they reflect over the iris and the white. Not at opacity 0, which the
+/// renderer leaves out (a MeshPart at Transparency 1), reflections and
+/// all: the first corneas were, and the eyes looked just as before.
+#[test]
+fn the_human_bases_corneas_are_drawn_see_through() {
+    use axcenity_assets::{ModelFormat, Pick, load_models};
+    use std::path::Path;
+
+    let human = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human");
+    for file in ["HumanParts.glb", "Humanoid.glb"] {
+        let bytes = std::fs::read(human.join(file)).unwrap();
+        let picks = [Pick::Objects(vec!["AxcenityHuman/Eyes".to_owned()])];
+        let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
+        let cornea = models[0]
+            .primitives
+            .iter()
+            .find(|p| p.material.name == "Cornea")
+            .unwrap_or_else(|| panic!("{file}'s eyes have a Cornea"));
+        let drawn = materials::model_material(&cornea.material);
+        assert!(
+            drawn.opacity > 0.0 && drawn.opacity <= 0.02,
+            "{file}: the cornea at opacity {}",
+            drawn.opacity
+        );
+        assert!(drawn.roughness <= 0.1, "{file}: {}", drawn.roughness);
+        assert!(
+            drawn.base_color.iter().all(|&c| c <= 0.05),
+            "{file}: {:?}",
+            drawn.base_color
+        );
+    }
+}

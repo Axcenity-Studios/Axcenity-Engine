@@ -79,6 +79,8 @@ pub struct Stair {
     pub rise: f32,
     pub step_height: f32,
     pub material: Material,
+    /// A material file it's drawn with instead, if any.
+    pub variant: Option<String>,
     pub color: Color3,
 }
 
@@ -232,7 +234,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
     let Some((d, length)) = stair.first_flight() else {
         return Vec::new();
     };
-    let look = part(stair.material, stair.color, 0.0);
+    let look = part(stair.material, stair.color, 0.0).with_variant(stair.variant.as_deref());
     let risers = stair.risers();
     let riser = stair.rise / risers as f32;
     let w = stair.width;
