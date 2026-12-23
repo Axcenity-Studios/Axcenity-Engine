@@ -193,6 +193,7 @@
     * [Health](api/classes/Health.md)
     * [InteractPrompt](api/classes/InteractPrompt.md)
     * [Clickable](api/classes/Clickable.md)
+    * [Mechanism](api/classes/Mechanism.md)
     * [Tool](api/classes/Tool.md)
     * [Inventory](api/classes/Inventory.md)
     * [ItemContainer](api/classes/ItemContainer.md)

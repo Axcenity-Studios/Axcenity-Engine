@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Mechanisms: doors, drawers, lids and valves that open and close"
+details = "Insert a Mechanism into a part or Model to make it a working door, drawer, lid, hatch, valve or shutter. During Play it swings on a hinge or slides along a track over OpenTime, and players open and close it with the prompt it makes. Lock it with IsLocked and give it a KeyItem that unlocks it, make it need power, or have it close itself after a delay. Scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Try the Hello Mechanisms sample."
+features = ["gameplay.mechanisms"]
+prs = []

@@ -2393,6 +2393,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Effect => icons::FLASK,
         ClassName::ProximityPrompt => icons::HAND_TAP,
         ClassName::ClickDetector => icons::CURSOR_CLICK,
+        ClassName::Mechanism => icons::DOOR_OPEN,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
         ClassName::ItemContainer => icons::BAG,

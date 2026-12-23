@@ -59,3 +59,15 @@ docs = "docs/scripting/api-gameplay.md"
 version = "unreleased"
 evidence = "verified"
 source = "PR #711"
+
+[[feature]]
+id = "gameplay.mechanisms"
+name = "Mechanisms"
+subsystem = "gameplay"
+description = "Doors, drawers, lids, hatches, valves and shutters that open and close during Play, with locks, keys, power and a prompt."
+status = "active"
+docs = "docs/scripting/api-gameplay.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "PR #0"

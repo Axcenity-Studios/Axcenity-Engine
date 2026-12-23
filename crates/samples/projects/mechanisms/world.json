@@ -1,0 +1,431 @@
+{
+  "format_version": 1,
+  "workspace": {
+    "children": [
+      {
+        "class": "Part",
+        "name": "Floor",
+        "properties": {
+          "Position": [
+            0,
+            -0.5,
+            0
+          ],
+          "Size": [
+            80,
+            1,
+            60
+          ],
+          "Color": [
+            0.35,
+            0.37,
+            0.4
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Model",
+        "name": "Character",
+        "children": [
+          {
+            "class": "Part",
+            "name": "Body",
+            "properties": {
+              "Position": [
+                0,
+                2.5,
+                12
+              ],
+              "Size": [
+                2,
+                5,
+                1
+              ],
+              "Color": [
+                0.2,
+                0.55,
+                0.9
+              ],
+              "Anchored": false
+            }
+          },
+          {
+            "class": "ThirdPersonController",
+            "name": "ThirdPersonController"
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "WallLeft",
+        "properties": {
+          "Position": [
+            -6.5,
+            4,
+            0
+          ],
+          "Size": [
+            7,
+            8,
+            1
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "WallRight",
+        "properties": {
+          "Position": [
+            6.5,
+            4,
+            0
+          ],
+          "Size": [
+            7,
+            8,
+            1
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Lintel",
+        "properties": {
+          "Position": [
+            0,
+            7.5,
+            0
+          ],
+          "Size": [
+            6,
+            1,
+            1
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Door",
+        "properties": {
+          "Position": [
+            0,
+            3.5,
+            0
+          ],
+          "Size": [
+            6,
+            7,
+            0.4
+          ],
+          "Color": [
+            0.55,
+            0.36,
+            0.2
+          ],
+          "Anchored": true
+        },
+        "children": [
+          {
+            "class": "Mechanism",
+            "name": "Mechanism",
+            "properties": {
+              "OpenAmount": 100,
+              "AutoCloseDelay": 4
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "Cabinet",
+        "properties": {
+          "Position": [
+            -14,
+            1.5,
+            6
+          ],
+          "Size": [
+            3,
+            3,
+            2.4
+          ],
+          "Color": [
+            0.55,
+            0.36,
+            0.2
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Model",
+        "name": "Drawer",
+        "children": [
+          {
+            "class": "Part",
+            "name": "DrawerFront",
+            "properties": {
+              "Position": [
+                -14,
+                2.2,
+                4.75
+              ],
+              "Size": [
+                2.6,
+                1,
+                0.15
+              ],
+              "Color": [
+                0.7,
+                0.5,
+                0.3
+              ],
+              "Anchored": true
+            }
+          },
+          {
+            "class": "Part",
+            "name": "DrawerTray",
+            "properties": {
+              "Position": [
+                -14,
+                1.85,
+                5.9
+              ],
+              "Size": [
+                2.4,
+                0.1,
+                2.2
+              ],
+              "Color": [
+                0.7,
+                0.5,
+                0.3
+              ],
+              "Anchored": true
+            }
+          },
+          {
+            "class": "Mechanism",
+            "name": "Mechanism",
+            "properties": {
+              "Motion": "MechanismMotion.Slide",
+              "OpenAmount": 1.8,
+              "OpenTime": 0.5
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "Hatch",
+        "properties": {
+          "Position": [
+            14,
+            0.1,
+            6
+          ],
+          "Size": [
+            4,
+            0.2,
+            4
+          ],
+          "Color": [
+            0.55,
+            0.36,
+            0.2
+          ],
+          "Anchored": true
+        },
+        "children": [
+          {
+            "class": "Attachment",
+            "name": "Hinge",
+            "properties": {
+              "Position": [
+                0,
+                0,
+                2
+              ],
+              "Orientation": [
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "class": "Mechanism",
+            "name": "Mechanism",
+            "properties": {
+              "Pivot": [
+                "Workspace",
+                "Hatch",
+                "Hinge"
+              ],
+              "OpenAmount": 110,
+              "OpenTime": 1.2,
+              "IsLocked": true,
+              "KeyItem": "Cellar Key"
+            }
+          }
+        ]
+      },
+      {
+        "class": "Tool",
+        "name": "Cellar Key",
+        "properties": {
+          "ToolTip": "Opens the cellar hatch"
+        },
+        "children": [
+          {
+            "class": "Part",
+            "name": "Handle",
+            "properties": {
+              "Position": [
+                18,
+                0.2,
+                14
+              ],
+              "Size": [
+                0.3,
+                0.2,
+                1
+              ],
+              "Color": [
+                0.85,
+                0.7,
+                0.2
+              ],
+              "Anchored": false,
+              "Material": "Metal"
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "ShutterFrame",
+        "properties": {
+          "Position": [
+            0,
+            4,
+            -14
+          ],
+          "Size": [
+            8,
+            8,
+            0.5
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Shutter",
+        "properties": {
+          "Position": [
+            0,
+            4,
+            -13.6
+          ],
+          "Size": [
+            6,
+            6,
+            0.2
+          ],
+          "Color": [
+            0.45,
+            0.47,
+            0.5
+          ],
+          "Anchored": true
+        },
+        "children": [
+          {
+            "class": "Attachment",
+            "name": "Track",
+            "properties": {
+              "Orientation": [
+                0,
+                0,
+                90
+              ]
+            }
+          },
+          {
+            "class": "Mechanism",
+            "name": "Mechanism",
+            "properties": {
+              "Motion": "MechanismMotion.Slide",
+              "Pivot": [
+                "Workspace",
+                "Shutter",
+                "Track"
+              ],
+              "OpenAmount": 5.5,
+              "OpenTime": 2,
+              "NeedsPower": true
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "Lever",
+        "properties": {
+          "Position": [
+            6,
+            1.5,
+            -12
+          ],
+          "Size": [
+            0.6,
+            3,
+            0.6
+          ],
+          "Color": [
+            0.85,
+            0.2,
+            0.15
+          ],
+          "Anchored": true,
+          "Material": "Neon"
+        },
+        "children": [
+          {
+            "class": "Clickable",
+            "name": "ClickDetector",
+            "properties": {
+              "MaxActivationDistance": 24
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
