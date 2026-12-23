@@ -596,6 +596,17 @@ pub const LAYOUTS: &[Layout] = &[
             ("CastShadow", tr_key("Casts a shadow")),
         ],
     },
+    Layout {
+        class: ClassName::Guide,
+        sections: &[(
+            tr_key("Guide"),
+            &[
+                ("Point", tr_key("Through point")),
+                ("Direction", tr_key("Direction")),
+            ],
+        )],
+        advanced: &[],
+    },
     // A placeable Camera: simple (a field of view) or a real camera's lens
     // (engineering toolkit M5, `core::optics`).
     Layout {

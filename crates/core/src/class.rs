@@ -668,6 +668,11 @@ pub enum ClassName {
     /// the Sketch `To` (a square base rising into a round top). Made
     /// again whenever either sketch changes and never saved.
     Loft,
+    /// A guide for drawing and placing (the editor's Guide tools): an
+    /// endless line through `Point` along `Direction`, or a guide point
+    /// at `Point` when `Direction` is zero. Shown only while editing, never
+    /// in a game; drawing snaps to it.
+    Guide,
 }
 
 impl ClassName {
@@ -867,6 +872,7 @@ impl ClassName {
         ClassName::Sweep,
         ClassName::Revolve,
         ClassName::Loft,
+        ClassName::Guide,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1052,6 +1058,7 @@ impl ClassName {
             ClassName::Sweep => "Sweep",
             ClassName::Revolve => "Revolve",
             ClassName::Loft => "Loft",
+            ClassName::Guide => "Guide",
         }
     }
 
@@ -4110,6 +4117,12 @@ impl ClassName {
             .into_iter()
             .chain(pattern_properties())
             .collect(),
+            ClassName::Guide => vec![
+                // A point it goes through, in the world, in units.
+                ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Which way the line runs; zero makes it a guide point.
+                ("Direction", Value::Vector3(Vector3::new(1.0, 0.0, 0.0))),
+            ],
             ClassName::Loft => vec![
                 // The Sketch whose shape it goes to.
                 ("To", Value::Instance(None)),
@@ -5064,6 +5077,7 @@ impl ClassName {
             | ClassName::Sweep
             | ClassName::Revolve
             | ClassName::Loft
+            | ClassName::Guide
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

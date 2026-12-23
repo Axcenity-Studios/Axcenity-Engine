@@ -9261,6 +9261,15 @@ declare extern type Loft extends Instance with
 	[string]: any
 end
 
+--- A guide to draw and place against: an endless line through Point along Direction, or a guide point at Point when Direction is zero. The editor's Guide and Angle Guide tools make them, in a Guides folder in the Workspace; the sketch drawing tools snap to them. Saved with the world, shown only while editing, never in a game.
+declare extern type Guide extends Instance with
+	--- A point the guide line goes through, or the guide point itself, in the world.
+	Point: Vector3
+	--- Which way the guide line runs, any length; zero makes it a guide point.
+	Direction: Vector3
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -9454,6 +9463,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Sweep") -> Sweep)
 		& ((className: "Revolve") -> Revolve)
 		& ((className: "Loft") -> Loft)
+		& ((className: "Guide") -> Guide)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

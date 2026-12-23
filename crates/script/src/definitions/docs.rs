@@ -5220,6 +5220,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Position",
         "Where the hole is on its sketch's plane.",
     ),
+    (
+        ClassName::Guide,
+        "Point",
+        "A point the guide line goes through, or the guide point itself, in the world.",
+    ),
+    (
+        ClassName::Guide,
+        "Direction",
+        "Which way the guide line runs, any length; zero makes it a guide point.",
+    ),
     (ClassName::SketchHole, "Diameter", "How wide the hole is."),
     (
         ClassName::SketchHole,
@@ -9405,6 +9415,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Loft => {
             "Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. Each shape is resampled to the same number of points and lined up with the other. It's a MeshPart named Body, made again on every device whenever either sketch changes and never saved. Add one with Sketch:Loft."
+        }
+        ClassName::Guide => {
+            "A guide to draw and place against: an endless line through Point along Direction, or a guide point at Point when Direction is zero. The editor's Guide and Angle Guide tools make them, in a Guides folder in the Workspace; the sketch drawing tools snap to them. Saved with the world, shown only while editing, never in a game."
         }
         ClassName::SketchHole => {
             "Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. Add one with Sketch:AddHole or the editor's Hole tool."
