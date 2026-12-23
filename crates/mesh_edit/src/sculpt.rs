@@ -139,6 +139,8 @@ pub struct Sculpt {
     show_regions: bool,
     /// The image strokes go through ([`Sculpt::set_projector`]).
     projector: Option<SculptProjector>,
+    /// Where the Restore brush pulls each vertex ([`Sculpt::set_restore`]).
+    restore: Option<Vec<Vec3>>,
 }
 
 /// What one copy of a Grab dab holds: vertices and their weights, and the
@@ -325,6 +327,37 @@ impl Sculpt {
     pub fn triangle_normal(&self, t: u32) -> Vec3 {
         let [a, b, c] = self.triangles[t as usize].map(|v| self.positions[v as usize]);
         (b - a).cross(c - a).normalize_or_zero()
+    }
+
+    /// Where the Restore brush pulls each vertex back to (one per vertex;
+    /// `None`, or the wrong count, and it does nothing).
+    pub fn set_restore(&mut self, to: Option<Vec<Vec3>>) {
+        self.restore = to.filter(|to| to.len() == self.positions.len());
+    }
+
+    /// True if the Restore brush has somewhere to pull back to.
+    pub fn restores(&self) -> bool {
+        self.restore.is_some()
+    }
+
+    /// Moves every vertex to `positions` (one per vertex; ignored if the
+    /// count is wrong), as a stroke would, to be written back. True if any
+    /// moved.
+    pub fn move_all_to(&mut self, positions: &[Vec3]) -> bool {
+        if positions.len() != self.positions.len() {
+            return false;
+        }
+        let moved: Vec<u32> = (0..positions.len() as u32)
+            .filter(|&v| self.positions[v as usize] != positions[v as usize])
+            .collect();
+        if moved.is_empty() {
+            return false;
+        }
+        for &v in &moved {
+            self.positions[v as usize] = positions[v as usize];
+        }
+        self.after_move_all(&moved);
+        true
     }
 
     /// Puts the vertices moved since the last call into `mesh` (the mesh

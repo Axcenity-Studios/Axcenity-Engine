@@ -37,6 +37,7 @@ fn object(name: &str, mesh: EditMesh, material: &str) -> DocObject {
         mask: Vec::new(),
         vertex_paint: None,
         detail: None,
+        sculpt_layers: None,
         regions: Vec::new(),
         surface: Default::default(),
     }

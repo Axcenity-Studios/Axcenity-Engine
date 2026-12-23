@@ -74,10 +74,14 @@ pub enum SculptTool {
     /// Grab with a soft falloff reaching a quarter of a radius further, so
     /// what's moved stretches instead of tearing.
     ElasticGrab,
+    /// Pulls the surface back toward a shape to go back to: with a sculpt
+    /// layer picked, the shape without it; otherwise the kept shape
+    /// ([`Sculpt::set_restore`]).
+    Restore,
 }
 
 impl SculptTool {
-    pub const ALL: [SculptTool; 17] = [
+    pub const ALL: [SculptTool; 18] = [
         SculptTool::Draw,
         SculptTool::DrawSharp,
         SculptTool::ClayStrips,
@@ -94,6 +98,7 @@ impl SculptTool {
         SculptTool::ElasticGrab,
         SculptTool::SnakeHook,
         SculptTool::Nudge,
+        SculptTool::Restore,
         SculptTool::Mask,
     ];
 
@@ -116,6 +121,7 @@ impl SculptTool {
             SculptTool::DrawSharp => "Draw Sharp",
             SculptTool::Nudge => "Nudge",
             SculptTool::ElasticGrab => "Elastic Grab",
+            SculptTool::Restore => "Restore",
         }
     }
 
@@ -143,6 +149,10 @@ impl SculptTool {
             SculptTool::Nudge => "Push the surface along the stroke",
             SculptTool::ElasticGrab => {
                 "Grab with a soft reach past the radius, so the surface stretches"
+            }
+            SculptTool::Restore => {
+                "Pull the surface back: to the shape without the picked layer, or to the \
+                 kept shape"
             }
         }
     }
@@ -523,6 +533,13 @@ impl Sculpt {
                 }
                 SculptTool::Nudge => {
                     along_plane(dab.motion, normal) * (falloff.weight(t) * strength)
+                }
+                SculptTool::Restore => {
+                    let Some(&goal) = self.restore.as_ref().and_then(|to| to.get(v as usize))
+                    else {
+                        continue;
+                    };
+                    (goal - p) * (falloff.weight(t) * strength).min(1.0)
                 }
                 SculptTool::Grab | SculptTool::ElasticGrab | SculptTool::Mask => continue,
             };
