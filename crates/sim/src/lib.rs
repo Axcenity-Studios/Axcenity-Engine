@@ -34,6 +34,8 @@ mod hand_size_tests;
 #[cfg(test)]
 mod held_ik_tests;
 #[cfg(test)]
+mod material_acoustics_tests;
+#[cfg(test)]
 mod memory_tests;
 #[cfg(test)]
 mod outside_track_tests;

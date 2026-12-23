@@ -30,9 +30,12 @@ impl EditorApp {
         // never sent.
         let generators = &mut self.generators;
         let assets = &self.assets;
-        let problems = self
-            .world
-            .unrecorded(|world| generators.update(world, assets));
+        // A floor plan door's IsOpen shows at once while editing.
+        let problems = self.world.unrecorded(|world| {
+            let problems = generators.update(world, assets);
+            generators.swing_doors(world, f64::INFINITY);
+            problems
+        });
         for problem in problems {
             self.output.warning(problem);
         }

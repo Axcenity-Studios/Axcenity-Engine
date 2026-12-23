@@ -18,6 +18,7 @@ Map only. Open the one file that matches the change.
 - Window, ribbon, panels, camera, theme: [editor/shell.md](editor/shell.md)
 - Selection and Properties: [editor/selection.md](editor/selection.md)
 - Move, scale, rotate, undo: [editor/transforms.md](editor/transforms.md)
+- Units (1 unit = 0.35 m), lengths shown in metres or feet, lengths typed with a unit, importing at real size: [editor/units.md](editor/units.md)
 - Explorer tree: [editor/tree.md](editor/tree.md)
 - Data layers and the Layers panel (R16.2): [editor/layers.md](editor/layers.md)
 - Code tabs and file watching: [editor/scripts.md](editor/scripts.md)

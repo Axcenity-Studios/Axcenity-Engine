@@ -3516,8 +3516,22 @@ impl ClassName {
                 // Which side a single leaf hangs on, seen from the side it
                 // opens away from.
                 ("Hinge", enum_item("PlanOpeningHinge", "Left")),
-                // Degrees a door's leaves stand open, into the room.
+                // Degrees a door's leaves stand open, into the room, while
+                // it's shut (ajar).
                 ("Open", Value::Number(0.0)),
+                // How a door opens: swinging on hinges, sliding along its
+                // wall or rolling up into its head.
+                ("Operation", enum_item("PlanDoorOperation", "Hinged")),
+                // Whether a door is open: in Play it swings, slides or
+                // rolls there, on every device.
+                ("IsOpen", Value::Bool(false)),
+                // Degrees a hinged door's leaves swing to when IsOpen.
+                ("SwingAngle", Value::Number(90.0)),
+                // A locked door's prompt says so and won't open it; scripts
+                // can still set IsOpen. (`Locked` is the editor's lock.)
+                ("IsLocked", Value::Bool(false)),
+                // Players open and close a door with a prompt in Play.
+                ("Interactive", Value::Bool(true)),
                 // Swaps its inside and outside: which way a door opens and
                 // which side a window's ledge is on.
                 ("Flip", Value::Bool(false)),
