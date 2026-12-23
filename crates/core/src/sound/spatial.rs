@@ -142,8 +142,9 @@ pub fn absorption(material: Option<Material>) -> f32 {
 /// The low-pass cutoff of a Sound nothing is in front of: above hearing.
 pub const OPEN_CUTOFF: f64 = 20_000.0;
 
-/// Engine units per metre: the 1.75 m humanoid is 5 units tall.
-pub const UNITS_PER_METRE: f32 = 5.0 / 1.75;
+/// Engine units per metre: the 1.75 m humanoid is 5 units tall
+/// ([`crate::units::UNITS_PER_METRE`]).
+pub const UNITS_PER_METRE: f32 = crate::units::UNITS_PER_METRE as f32;
 
 /// The speed of sound in air at 20 °C, in metres a second.
 pub const SPEED_OF_SOUND: f32 = 343.0;

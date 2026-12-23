@@ -1026,6 +1026,8 @@ const AI_IMPORTS_KEY: &str = "ai connections imports";
 const GRID_KEY: &str = "grid";
 const VIEWPORT_BAR_KEY: &str = "viewport bar";
 const MOVE_GUIDE_KEY: &str = "movement guide";
+/// Settings > Units: the unit lengths are shown in (`LengthUnit::key`).
+const LENGTHS_KEY: &str = "lengths";
 /// What the Movement Guide toggle does, for its menu item and Settings row.
 /// What Viewport > Ray Tracing Badge and its setting say on hover.
 const RAY_BADGE_HINT: &str = "The badge in the viewport's corner that says which ray traced \
@@ -1500,6 +1502,12 @@ impl EditorApp {
             }
             self.grid = storage.get_string(GRID_KEY).as_deref() != Some("off");
             self.move_guide = storage.get_string(MOVE_GUIDE_KEY).as_deref() != Some("off");
+            axcenity_editor_kit::lengths::set(
+                storage
+                    .get_string(LENGTHS_KEY)
+                    .and_then(|key| axcenity_core::units::LengthUnit::from_key(&key))
+                    .unwrap_or_default(),
+            );
             self.grid_strength = storage
                 .get_string(GRID_STRENGTH_KEY)
                 .and_then(|text| text.parse::<f32>().ok())
@@ -1687,6 +1695,10 @@ impl eframe::App for EditorApp {
         storage.set_string(GRID_KEY, grid.to_owned());
         let guide = if self.move_guide { "on" } else { "off" };
         storage.set_string(MOVE_GUIDE_KEY, guide.to_owned());
+        storage.set_string(
+            LENGTHS_KEY,
+            axcenity_editor_kit::lengths::shown().key().to_owned(),
+        );
         storage.set_string(GRID_STRENGTH_KEY, self.grid_strength.to_string());
         storage.set_string(COLOR_PALETTES_KEY, self.colors.get().to_text());
         let flag = |on| if on { "on" } else { "off" };
