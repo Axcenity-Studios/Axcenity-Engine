@@ -40,6 +40,7 @@ use crate::particles::{
 mod far;
 mod icicles;
 mod leaves;
+mod meltwater;
 mod prints;
 #[cfg(test)]
 mod prints_tests;
@@ -1120,6 +1121,8 @@ pub(crate) struct WeatherState {
     eaves: icicles::Eaves,
     thaw: f32,
     icicle_drip_debt: f32,
+    /// How wet the drip lines under the eaves are, 0 to 1 ([`meltwater`]).
+    melt_wet: f32,
 }
 
 impl WeatherState {
@@ -1229,6 +1232,7 @@ impl WeatherState {
             || now.cover > 0.0
             || fall.wanted()
             || aged
+            || self.melt_wet > 0.0
             || !self.leaves.is_empty();
         // The wind alone needs the sky grid too, for the shelter plants
         // sway by.
@@ -1289,8 +1293,12 @@ impl WeatherState {
         // Icicles hang from the eaves the sky grid shows, measured
         // exactly with a few rays each.
         self.thaw = target.thaw;
+        // Snow on the roofs and icicles on their edges melt in a thaw and
+        // drip in a line under each edge ([`meltwater`]).
+        let dripping = self.thaw * now.icicles.max(now.cover);
+        self.melt_wet = meltwater::wet_after(self.melt_wet, dripping, seconds);
         match self.sky_grid.as_ref() {
-            Some(grid) if self.occlusion_enabled && now.icicles > 0.0 => {
+            Some(grid) if self.occlusion_enabled && (now.icicles > 0.0 || self.melt_wet > 0.0) => {
                 self.eaves.update(grid, surfaces, camera);
             }
             _ => self.eaves.clear(),
@@ -1484,6 +1492,13 @@ impl WeatherState {
     pub(crate) fn icicles(&self, camera: Vec3) -> Vec<DrawItem> {
         let icicles = self.now.map_or(0.0, |now| now.icicles);
         self.eaves.draw(icicles, camera)
+    }
+
+    /// The meltwater's drip lines under the eaves within reach of
+    /// `camera`, as projected decals: wet ground, and slush where snow
+    /// lies.
+    pub(crate) fn meltwater(&self, camera: Vec3) -> Vec<axcenity_render::Decal> {
+        meltwater::decals(&self.eaves.drip_lines(), self.melt_wet, camera)
     }
 
     /// Moves the drips on by `seconds` (each splashes where it lands) and

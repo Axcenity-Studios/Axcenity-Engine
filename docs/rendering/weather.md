@@ -75,6 +75,16 @@ The Weather's `Icicles` (0 none, the default, to 1; a Climate grows and melts th
 
 Test: `weather/icicles_tests.rs` (along a house's overhanging roof edge and nowhere else; none at 0; drips only in a thaw).
 
+## Meltwater under the eaves
+
+In a thaw the drops from a roof's snow and icicles land in a line under its edge (`scene/src/weather/meltwater.rs`). Only generated projected decals ([decals.md](decals.md)): nothing is added to the world, and each device makes its own from the same Weather and Climate.
+
+- **Where.** Along the eaves the icicles use (`Eaves::drip_lines`: one line per measured edge, at the ground under the edge, 0.12 units out from it), within 30 units of the camera, even with `Icicles` at 0. Each edge's decal is 1.2 units long (so neighbours overlap into one line), 0.7 wide and 1.6 tall round the ground, and stains faces within 50° of facing up: the ground and steps, not the wall.
+- **How it looks.** Two decals share one soft picture (`DripPicture`: a band that fades at its sides and ends, pitted with drop spots, never a hard edge). One darkens the ground, wet, by up to half; the other turns snow lying there to grey slush (only on snow, up to 0.85).
+- **When.** It drips as much as the thaw (`thaw_of`, the Climate warmer than 0.5°, fully by 4°) times the snow cover or the icicles, whichever is more. The line gets wetter toward that over 90 seconds and dries over 15 minutes once it drips less, so it stays a while after a frost returns.
+
+Test: `weather/meltwater_tests.rs` (none while frozen; a thaw wets a soft line on the ground just outside a house's overhang that dries slowly after; the picture is soft at its sides and ends).
+
 ## Lightning
 
 `Weather.Lightning` above 0 flashes (`lightning` in `lighting.wgsl`; `render::Weather::lightning`, `Frame::noise.z`). Time is cut into beats of 2.6 seconds (`LIGHTNING_BEAT`); in each, with a chance of `Lightning`, a flash starts at a moment of its own: a stroke that dies away in about a tenth of a second, a second one a tenth of a second later and, by chance, a weaker third within half a second. It's worked out in the shaders from `DrawList::time` alone, so every pixel and pass sees the same flash, a film rendered twice flashes on the same frames, and it costs nothing between flashes but two hashes a pixel (nothing at all at 0). It needs no rain and no clouds to light the ground, and isn't eased by `TransitionTime` any differently from the rest.
