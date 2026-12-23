@@ -23,5 +23,9 @@ zip.workspace = true
 zstd.workspace = true
 axcenity-workspace-hack.workspace = true
 
+[dev-dependencies]
+# Tests start from the Arena sample (`create_project_from_sample`).
+axcenity-samples.workspace = true
+
 [lints]
 workspace = true

@@ -140,6 +140,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
             ..Water::default()
         }),
         water_ground: None,
+        terrain_blend: 0.0,
         shading: match standard.shading {
             FileShading::Standard => Shading::Standard,
             FileShading::Unlit => Shading::Unlit,
@@ -723,7 +724,7 @@ mod tests {
         let hung = model_sway(&drape, box_of_it).expect("it sways");
         assert_eq!(hung, Sway::hanging(9.0, 8.0, 0.4, 0.2));
         assert!(hung.height < 0.0 && !hung.is_still(), "{hung:?}");
-        assert!((hung.reach() - sway.reach()).abs() < 1e-5);
+        assert!((hung.wind_reach() - sway.wind_reach()).abs() < 1e-5);
     }
 
     #[test]

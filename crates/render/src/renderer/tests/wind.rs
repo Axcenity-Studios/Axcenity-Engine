@@ -238,6 +238,63 @@ fn a_swaying_plants_shadow_moves_as_far_as_the_plant() {
     );
 }
 
+/// Vegetation touch: something standing beside a swaying plant pushes its
+/// top away from it with no wind at all, its foot staying put; one beside
+/// its other side pushes it the other way, and one hovering over it or far
+/// off leaves it as it stands.
+#[test]
+fn something_in_a_plant_pushes_it_aside() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let beside = |x: f32, bottom: f32| crate::PlantTouch {
+        from: Vec2::new(x, 0.0),
+        to: Vec2::new(x, 0.0),
+        bottom,
+        top: bottom + 10.0,
+        radius: 0.5,
+        strength: 1.0,
+        trodden: false,
+    };
+    let with = |touch: Option<crate::PlantTouch>| {
+        let mut list = plant_seen_side_on(true, Vec3::ZERO);
+        list.plant_touches.extend(touch);
+        list
+    };
+    let top =
+        |renderer: &mut TextureRenderer, touch| plant_column(renderer, &with(touch), 6.0, 7.8);
+    let foot =
+        |renderer: &mut TextureRenderer, touch| plant_column(renderer, &with(touch), 0.2, 1.0);
+    let rest = top(&mut renderer, None);
+    let from_left = top(&mut renderer, Some(beside(-0.6, 0.0)));
+    let from_right = top(&mut renderer, Some(beside(0.6, 0.0)));
+    let over = top(&mut renderer, Some(beside(-0.6, 9.0)));
+    let far = top(&mut renderer, Some(beside(-6.0, 0.0)));
+    assert!(
+        from_left > rest + 1.0,
+        "pushed right: {rest} -> {from_left}"
+    );
+    assert!(
+        from_right < rest - 1.0,
+        "pushed left: {rest} -> {from_right}"
+    );
+    assert!((over - rest).abs() < 0.3, "over it: {rest} -> {over}");
+    assert!((far - rest).abs() < 0.3, "far off: {rest} -> {far}");
+    let foot_shift = foot(&mut renderer, Some(beside(-0.6, 0.0))) - foot(&mut renderer, None);
+    assert!(foot_shift.abs() < 0.5, "the foot moved {foot_shift} pixels");
+    // A plant that doesn't sway isn't pushed.
+    let mut still = with(Some(beside(-0.6, 0.0)));
+    still.items[0].sway = None;
+    renderer.render(&still).unwrap();
+    let pushed = renderer.read_pixels();
+    renderer
+        .render(&plant_seen_side_on(false, Vec3::ZERO))
+        .unwrap();
+    assert!(pushed == renderer.read_pixels(), "a still item moved");
+}
+
 #[test]
 fn a_swaying_plant_is_culled_by_how_far_it_can_reach() {
     let mut list = plant_seen_side_on(true, Vec3::new(40.0, 0.0, 0.0));

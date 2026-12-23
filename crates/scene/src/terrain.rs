@@ -30,7 +30,8 @@ use axcenity_core::{
 use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{
     Camera, Channel, ChannelMap, DrawItem, ItemChunk, Material, MeshSource, NormalMap, Shape,
-    TerrainLayer, TerrainLayers, TerrainSurface, TerrainView, TextureSource,
+    TerrainGround, TerrainLayer, TerrainLayers, TerrainSurface, TerrainView, TextureSource,
+    terrain_ground_texel,
 };
 use axcenity_terrain::materials::{self, MaterialRules};
 use axcenity_terrain::mesh::{self, ChunkMesh, LOD_LEVELS};
@@ -110,6 +111,10 @@ impl Default for TerrainCache {
     }
 }
 
+/// A chunk's two weight textures, then its ground heights
+/// ([`TerrainGround::heights`]).
+type ChunkTextures = [Arc<dyn TextureSource>; 3];
+
 /// Which chunk's weights are being made.
 type ChunkId = (InstanceId, usize, usize);
 
@@ -132,7 +137,7 @@ struct ChunkDone {
     cx: usize,
     cz: usize,
     weights_key: WeightsKey,
-    weights: [Arc<dyn TextureSource>; 2],
+    weights: ChunkTextures,
 }
 
 /// A background thread for chunks, which stops when this is dropped.
@@ -191,7 +196,7 @@ struct Chunk {
     /// sides' levels it was built for.
     meshes: [Option<BuiltMesh>; LOD_LEVELS as usize],
     /// The weight textures, with the versions and rules they were made from.
-    weights: Option<(WeightsKey, [Arc<dyn TextureSource>; 2])>,
+    weights: Option<(WeightsKey, ChunkTextures)>,
 }
 
 /// A chunk mesh with the heights' version and the sides' levels it was
@@ -609,7 +614,15 @@ impl TerrainCache {
                         mesh
                     }
                 };
-                items.push(chunk_item(mesh, weights, &layers, transform, casts_shadow));
+                let ground = chunk_ground(&data, &placement, (cx, cz), weights[2].clone());
+                items.push(chunk_item(
+                    mesh,
+                    weights,
+                    ground,
+                    &layers,
+                    transform,
+                    casts_shadow,
+                ));
             }
         }
         let water = crate::terrain_water::TerrainWater::of(instance);
@@ -621,7 +634,8 @@ impl TerrainCache {
 /// A chunk's draw item.
 fn chunk_item(
     mesh: Arc<ChunkSource>,
-    weights: [Arc<dyn TextureSource>; 2],
+    [low, high, _]: ChunkTextures,
+    ground: TerrainGround,
     layers: &Arc<TerrainLayers>,
     transform: Mat4,
     casts_shadow: bool,
@@ -633,7 +647,8 @@ fn chunk_item(
         material: Material {
             terrain: Some(TerrainSurface {
                 layers: layers.clone(),
-                weights,
+                weights: [low, high],
+                ground: Some(ground),
             }),
             ..Material::default()
         },
@@ -667,17 +682,19 @@ fn weight_textures(
     (cx, cz): (usize, usize),
     id: InstanceId,
     key: WeightsKey,
-) -> [Arc<dyn TextureSource>; 2] {
+) -> ChunkTextures {
     let rect = data.chunk_rect(cx, cz);
     let (width, depth) = (rect.width(), rect.depth());
     let mut low = Vec::with_capacity(width * depth * 4);
     let mut high = Vec::with_capacity(width * depth * 4);
+    let mut heights = Vec::with_capacity(width * depth * 4);
     for z in rect.z0..rect.z1 {
         for x in rect.x0..rect.x1 {
             let weights = materials::sample_weights(data, placement, rules, x, z);
             let bytes = weights.map(|w| (w.clamp(0.0, 1.0) * 255.0).round() as u8);
             low.extend_from_slice(&bytes[..4]);
             high.extend_from_slice(&bytes[4..]);
+            heights.extend_from_slice(&terrain_ground_texel(data.height(x as isize, z as isize)));
         }
     }
     let texture_key = |half: u8| {
@@ -691,13 +708,46 @@ fn weight_textures(
             key: texture_key(0),
             size,
             rgba: low,
+            exact: false,
         }),
         Arc::new(WeightTexture {
             key: texture_key(1),
             size,
             rgba: high,
+            exact: false,
+        }),
+        // Read texel by texel: blending them as a picture would mix the
+        // bytes of a height, not heights.
+        Arc::new(WeightTexture {
+            key: texture_key(2),
+            size,
+            rgba: heights,
+            exact: true,
         }),
     ]
+}
+
+/// Chunk (`cx`, `cz`)'s ground for what stands on it to blend into it:
+/// its `heights` ([`weight_textures`]' third) and where its samples lie.
+fn chunk_ground(
+    data: &TerrainData,
+    placement: &Placement,
+    (cx, cz): (usize, usize),
+    heights: Arc<dyn TextureSource>,
+) -> TerrainGround {
+    let rect = data.chunk_rect(cx, cz);
+    let cell = placement.cell_size(data);
+    // As `mesh::chunk_mesh` places a sample, moved by the chunk's
+    // transform (the terrain's position).
+    let corner = placement.position - placement.size / 2.0;
+    TerrainGround {
+        heights,
+        origin: [
+            corner.x + rect.x0 as f32 * cell.x,
+            corner.z + rect.z0 as f32 * cell.y,
+        ],
+        cell: [cell.x, cell.y],
+    }
 }
 
 /// How the Terrain `id`'s layers are drawn.
@@ -764,6 +814,7 @@ fn layers_of(
         grid_origin: [corner.x, corner.z],
         grid_cell: [cell.x, cell.y],
         on_mesh: false,
+        aging: Vec::new(),
     }
 }
 
@@ -878,6 +929,8 @@ struct WeightTexture {
     key: u64,
     size: (u32, u32),
     rgba: Vec<u8>,
+    /// Values to read exactly ([`TextureSource::exact`]): the heights.
+    exact: bool,
 }
 
 impl TextureSource for WeightTexture {
@@ -889,6 +942,9 @@ impl TextureSource for WeightTexture {
     }
     fn rgba(&self) -> &[u8] {
         &self.rgba
+    }
+    fn exact(&self) -> bool {
+        self.exact
     }
 }
 

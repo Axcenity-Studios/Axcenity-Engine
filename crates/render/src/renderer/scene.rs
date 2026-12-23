@@ -1343,10 +1343,14 @@ impl ScenePipeline {
         } else {
             self.screen_gi_previous = None;
         }
-        // The field goes up while there's weather to show, or shelter from
-        // the wind for plants to sway by.
+        // The field goes up while there's weather to show, shelter from
+        // the wind for plants to sway by, or roofs to keep the sky's light
+        // off what's under them (`sky_open` in lighting.wgsl).
         if let Some(field) = list.weather_field.as_ref().filter(|field| {
-            (!list.weather.is_clear() || field.shelter.is_some()) && field.is_valid()
+            (!list.weather.is_clear()
+                || field.shelter.is_some()
+                || list.ambient.sky_occlusion > 0.0)
+                && field.is_valid()
         }) {
             // The snow's print map goes after the field's cells, four of
             // its cells to an entry.
@@ -1680,6 +1684,7 @@ impl ScenePipeline {
             posed,
             lod_items,
             in_view,
+            terrain_blends,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
             plan_draws(
@@ -1692,6 +1697,13 @@ impl ScenePipeline {
             )
         };
         self.culling_bounds = seen;
+        // What blends into the terrain it stands in, over each chunk under it.
+        self.terrain.blend.plan(
+            &self.queue,
+            &terrain_blends.0,
+            &terrain_blends.1,
+            list.camera.position,
+        );
         cpu.lap(CpuSection::Plan);
         // Shadow maps cost memory, so one exists only while shadows are on,
         // at the size the graphics settings give.
@@ -2980,6 +2992,17 @@ impl ScenePipeline {
                 pass.draw_indexed(0..mesh.drawn_indices(snow_caps), 0, batch.instances.clone());
             }
             draw_batches(&mut pass, solid, true);
+            // The terrain's look over what stands in it, where it meets
+            // the ground (renderer/terrain_blend.rs).
+            if self.terrain.blend.has_draws() {
+                stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Terrain));
+                let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
+                self.terrain.blend.draw(
+                    &mut pass,
+                    |key| gpu_mesh_in(meshes, custom_meshes, key),
+                    |key| self.terrain.group(key),
+                );
+            }
             // Grass layers, after the solid items (renderer/grass.rs).
             if let Some(grass) = &self.grass {
                 stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Grass));
@@ -4316,6 +4339,22 @@ impl ScenePipeline {
                     &self.white_texture,
                     frame,
                 );
+                // The ground's heights go up only while something blends
+                // into a terrain (renderer/terrain_blend.rs).
+                if let Some(ground) = surface
+                    .ground
+                    .as_ref()
+                    .filter(|_| self.terrain.blend.wanted)
+                {
+                    self.note_texture(&ground.heights, frame, true);
+                    let heights = self
+                        .full_textures
+                        .get(&ground.heights.key())
+                        .and_then(|cached| cached.gpu.as_ref());
+                    self.terrain
+                        .blend
+                        .prepare_ground(&self.device, ground, heights, frame);
+                }
                 continue;
             }
             for source in material_textures(item).into_iter().flatten() {

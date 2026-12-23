@@ -15,6 +15,12 @@
 //! is seen straight on (a [`Face`]): a surface facing mostly +X is painted
 //! on the +X side's grid at its Z and Y, and so on.
 //!
+//! A model's surfaces aren't all on its box: two that face the same way
+//! at different depths (a statue's nose and cheek) would share one texel.
+//! So a model's mask is sliced ([`MODEL_SLICE`] deep along each side's
+//! axis): each slice has its own grid, a dab paints the slices its ball
+//! reaches and a surface reads the slice it lies in.
+//!
 //! Each texel holds a weight from 0 to 255 for each painted layer; what's
 //! left over to 255 is the part's own look. Only 16×16 tiles that hold
 //! paint are kept, so an unpainted part costs nothing and a dab on a big
@@ -35,6 +41,9 @@ pub const DEFAULT_DETAIL: f32 = 16.0;
 
 /// The finest and coarsest `Detail` a mask is kept at.
 pub const DETAIL_RANGE: (f32, f32) = (2.0, 64.0);
+
+/// How deep a model's paint slices are, in units (see the module docs).
+pub const MODEL_SLICE: f32 = 0.5;
 
 /// A texel's weights, one per painted layer.
 pub type Weights = [u8; MAX_PAINT_LAYERS];
@@ -135,12 +144,14 @@ impl Face {
     }
 }
 
-/// Which 16×16 tile of a side, by its place on the side's grid.
+/// Which 16×16 tile of a side, by its place on the side's grid, and the
+/// slice it's in (0 on a mask that isn't sliced).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TileKey {
     pub face: Face,
     pub x: i32,
     pub y: i32,
+    pub z: i32,
 }
 
 /// Where each painted layer shows on a SurfacePaint's part. See the
@@ -148,6 +159,9 @@ pub struct TileKey {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaintMask {
     detail: f32,
+    /// How deep its slices are (a model's, [`MODEL_SLICE`]); 0: one grid a
+    /// side.
+    slice: f32,
     tiles: BTreeMap<TileKey, Box<[Weights; TEXELS_PER_TILE]>>,
 }
 
@@ -211,7 +225,31 @@ impl PaintMask {
     pub fn new(detail: f32) -> Self {
         Self {
             detail: clamp_detail(detail),
+            slice: 0.0,
             tiles: BTreeMap::new(),
+        }
+    }
+
+    /// Slices it in depth, as a model's mask is, if nothing's painted yet
+    /// (a mask painted before keeps its one grid a side).
+    pub fn slice_for_model(&mut self) {
+        if self.tiles.is_empty() {
+            self.slice = MODEL_SLICE;
+        }
+    }
+
+    /// Whether it's sliced in depth (a model's).
+    pub fn is_sliced(&self) -> bool {
+        self.slice > 0.0
+    }
+
+    /// The slice of `face`'s grid that `point` (in the frame) is in: 0
+    /// unless it's sliced.
+    pub fn slice_of(&self, face: Face, point: [f32; 3]) -> i32 {
+        if self.slice > 0.0 {
+            (point[face.axis()] / self.slice).floor() as i32
+        } else {
+            0
         }
     }
 
@@ -248,10 +286,17 @@ impl PaintMask {
     /// The weights of texel (`x`, `y`) of `face`'s grid (texel `x` covers
     /// `x / detail` to `(x + 1) / detail` units).
     pub fn texel(&self, face: Face, x: i32, y: i32) -> Weights {
+        self.texel_in(face, x, y, 0)
+    }
+
+    /// As [`texel`](Self::texel), in slice `z` (see
+    /// [`slice_of`](Self::slice_of)).
+    pub fn texel_in(&self, face: Face, x: i32, y: i32, z: i32) -> Weights {
         let key = TileKey {
             face,
             x: x.div_euclid(TILE),
             y: y.div_euclid(TILE),
+            z,
         };
         self.tiles
             .get(&key)
@@ -266,10 +311,11 @@ impl PaintMask {
     pub fn shares_at(&self, point: [f32; 3], normal: [f32; 3]) -> [f32; MAX_PAINT_LAYERS + 1] {
         let face = Face::facing(normal);
         let [u, v] = face.coords(point);
-        let texel = self.texel(
+        let texel = self.texel_in(
             face,
             (u * self.detail).floor() as i32,
             (v * self.detail).floor() as i32,
+            self.slice_of(face, point),
         );
         let mut shares = [0.0; MAX_PAINT_LAYERS + 1];
         let mut painted = 0.0;
@@ -297,6 +343,11 @@ impl PaintMask {
         }
         let strength = dab.strength.min(1.0);
         let hardness = dab.hardness.clamp(0.0, 1.0);
+        // A model's first paint slices it (one painted before slices keeps
+        // its single grid).
+        if bounds.is_none() {
+            self.slice_for_model();
+        }
         let mut changed = false;
         for face in Face::ALL {
             let facing = dot(dab.normal, face.direction());
@@ -342,33 +393,42 @@ impl PaintMask {
             if x1 < x0 || y1 < y0 {
                 continue;
             }
-            for y in y0..y1 {
-                for x in x0..x1 {
-                    let u = (x as f32 + 0.5) / self.detail;
-                    let v = (y as f32 + 0.5) / self.detail;
-                    let distance = match depth {
-                        Some(depth) => {
-                            let at = face.point([u, v], depth);
-                            length(sub(at, dab.center))
+            // The slices the ball reaches.
+            let depth_of = |offset: f32| {
+                let mut point = dab.center;
+                point[face.axis()] += offset;
+                self.slice_of(face, point)
+            };
+            let (z0, z1) = (depth_of(-dab.radius), depth_of(dab.radius));
+            for z in z0..=z1 {
+                for y in y0..y1 {
+                    for x in x0..x1 {
+                        let u = (x as f32 + 0.5) / self.detail;
+                        let v = (y as f32 + 0.5) / self.detail;
+                        let distance = match depth {
+                            Some(depth) => {
+                                let at = face.point([u, v], depth);
+                                length(sub(at, dab.center))
+                            }
+                            None => ((u - cu).powi(2) + (v - cv).powi(2)).sqrt(),
+                        };
+                        if distance >= dab.radius {
+                            continue;
                         }
-                        None => ((u - cu).powi(2) + (v - cv).powi(2)).sqrt(),
-                    };
-                    if distance >= dab.radius {
-                        continue;
+                        let t = distance / dab.radius;
+                        let falloff = if t <= hardness {
+                            1.0
+                        } else {
+                            1.0 - smoothstep(hardness, 1.0, t)
+                        };
+                        let amount = strength * falloff * face_strength;
+                        if amount <= 0.0 {
+                            continue;
+                        }
+                        changed |= self.change_texel(face, x, y, z, |texel| {
+                            apply(texel, dab.layer, amount, dab.erase)
+                        });
                     }
-                    let t = distance / dab.radius;
-                    let falloff = if t <= hardness {
-                        1.0
-                    } else {
-                        1.0 - smoothstep(hardness, 1.0, t)
-                    };
-                    let amount = strength * falloff * face_strength;
-                    if amount <= 0.0 {
-                        continue;
-                    }
-                    changed |= self.change_texel(face, x, y, |texel| {
-                        apply(texel, dab.layer, amount, dab.erase)
-                    });
                 }
             }
         }
@@ -397,9 +457,48 @@ impl PaintMask {
         let mut changed = false;
         for y in y0..y1 {
             for x in x0..x1 {
-                changed |= self.change_texel(face, x, y, |texel| {
+                changed |= self.change_texel(face, x, y, 0, |texel| {
                     apply(texel, layer, amount.min(1.0), erase)
                 });
+            }
+        }
+        changed
+    }
+
+    /// Paints `layer` over every side of `bounds` (every slice of a sliced
+    /// mask's, through the box's depth) by `amount`, or takes it off with
+    /// `erase`. Returns whether anything changed.
+    pub fn fill_all(&mut self, bounds: &Bounds, layer: usize, amount: f32, erase: bool) -> bool {
+        if !self.is_sliced() {
+            let mut changed = false;
+            for face in Face::ALL {
+                let (min, max) = bounds.rect(face);
+                changed |= self.fill(face, min, max, layer, amount, erase);
+            }
+            return changed;
+        }
+        if layer > MAX_PAINT_LAYERS || amount.is_nan() || amount <= 0.0 {
+            return false;
+        }
+        let mut changed = false;
+        for face in Face::ALL {
+            let (min, max) = bounds.rect(face);
+            let (z0, z1) = (
+                self.slice_of(face, bounds.min),
+                self.slice_of(face, bounds.max),
+            );
+            let x0 = (min[0] * self.detail).floor() as i32;
+            let x1 = (max[0] * self.detail).ceil() as i32;
+            let y0 = (min[1] * self.detail).floor() as i32;
+            let y1 = (max[1] * self.detail).ceil() as i32;
+            for z in z0..=z1 {
+                for y in y0..y1 {
+                    for x in x0..x1 {
+                        changed |= self.change_texel(face, x, y, z, |texel| {
+                            apply(texel, layer, amount.min(1.0), erase)
+                        });
+                    }
+                }
             }
         }
         changed
@@ -442,6 +541,95 @@ impl PaintMask {
             .retain(|_, texels| texels.iter().any(|t| t.iter().any(|&w| w > 0)));
     }
 
+    /// This paint laid over `base`: its layers moved up by `shift` (any
+    /// moved past [`MAX_PAINT_LAYERS`] are left out), and where it leaves
+    /// its own look showing, `base` shows. For a floor plan wall, whose
+    /// rooms' paint (layers 1 to `shift` of `base`) lies under what's
+    /// brushed on it. Texels are matched by number, so both should have
+    /// the same detail; the result has `base`'s.
+    pub fn over(&self, base: &PaintMask, shift: usize) -> PaintMask {
+        if base.is_empty() && shift == 0 {
+            return self.clone();
+        }
+        let mut out = base.clone();
+        if base.is_empty() {
+            out.slice = self.slice;
+        }
+        for (key, texels) in &self.tiles {
+            for ty in 0..TILE {
+                for tx in 0..TILE {
+                    let painted = texels[texel_index(tx, ty)];
+                    if painted.iter().all(|&w| w == 0) {
+                        continue;
+                    }
+                    let (x, y) = (key.x * TILE + tx, key.y * TILE + ty);
+                    let under = base.texel_in(key.face, x, y, key.z);
+                    let own = 255 - painted.iter().map(|&w| w as u32).sum::<u32>().min(255);
+                    out.change_texel(key.face, x, y, key.z, |texel| {
+                        let mut next = [0u8; MAX_PAINT_LAYERS];
+                        for (layer, &weight) in under.iter().enumerate() {
+                            next[layer] = (weight as u32 * own / 255) as u8;
+                        }
+                        for (layer, &weight) in painted.iter().enumerate() {
+                            if let Some(slot) = next.get_mut(layer + shift) {
+                                *slot = slot.saturating_add(weight);
+                            }
+                        }
+                        let changed = *texel != next;
+                        *texel = next;
+                        changed
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// The paint as it lies on another box, `bounds` in another frame, at
+    /// `detail`: each texel of that box's sides reads this mask where
+    /// `map` takes it (its middle and the way its side faces, from the
+    /// other frame to this one). For a part baked out of a painted floor
+    /// plan wall, whose paint lies in the wall's frame. Only texels with
+    /// paint are kept.
+    pub fn resampled(
+        &self,
+        bounds: &Bounds,
+        detail: f32,
+        map: impl Fn([f32; 3], [f32; 3]) -> ([f32; 3], [f32; 3]),
+    ) -> PaintMask {
+        let mut out = PaintMask::new(detail);
+        let detail = out.detail;
+        for face in Face::ALL {
+            let (min, max) = bounds.rect(face);
+            let depth = bounds.depth(face);
+            let x0 = (min[0] * detail).floor() as i32;
+            let x1 = (max[0] * detail).ceil() as i32;
+            let y0 = (min[1] * detail).floor() as i32;
+            let y1 = (max[1] * detail).ceil() as i32;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let coords = [(x as f32 + 0.5) / detail, (y as f32 + 0.5) / detail];
+                    let (point, normal) = map(face.point(coords, depth), face.direction());
+                    let from = Face::facing(normal);
+                    let [u, v] = from.coords(point);
+                    let weights = self.texel_in(
+                        from,
+                        (u * self.detail).floor() as i32,
+                        (v * self.detail).floor() as i32,
+                        self.slice_of(from, point),
+                    );
+                    if weights.iter().any(|&w| w > 0) {
+                        out.change_texel(face, x, y, 0, |texel| {
+                            *texel = weights;
+                            true
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// The same paint at `detail` texels a unit: each new texel takes the
     /// old texel its middle is in.
     pub fn with_detail(&self, detail: f32) -> PaintMask {
@@ -450,6 +638,7 @@ impl PaintMask {
             return self.clone();
         }
         let mut out = PaintMask::new(detail);
+        out.slice = self.slice;
         let scale = detail / self.detail;
         for (key, texels) in &self.tiles {
             // The new texels this old tile covers.
@@ -466,7 +655,7 @@ impl PaintMask {
                     }
                     let weights = texels[texel_index(ox.rem_euclid(TILE), oy.rem_euclid(TILE))];
                     if weights.iter().any(|&w| w > 0) {
-                        out.change_texel(key.face, x, y, |texel| {
+                        out.change_texel(key.face, x, y, key.z, |texel| {
                             *texel = weights;
                             true
                         });
@@ -477,19 +666,21 @@ impl PaintMask {
         out
     }
 
-    /// Runs `change` on texel (`x`, `y`) of `face`, making its tile if it
-    /// has none and dropping the tile if it ends up empty.
+    /// Runs `change` on texel (`x`, `y`) of `face` in slice `z`, making its
+    /// tile if it has none and dropping the tile if it ends up empty.
     fn change_texel(
         &mut self,
         face: Face,
         x: i32,
         y: i32,
+        z: i32,
         change: impl FnOnce(&mut Weights) -> bool,
     ) -> bool {
         let key = TileKey {
             face,
             x: x.div_euclid(TILE),
             y: y.div_euclid(TILE),
+            z,
         };
         let index = texel_index(x.rem_euclid(TILE), y.rem_euclid(TILE));
         let tile = self
@@ -504,25 +695,34 @@ impl PaintMask {
         changed
     }
 
-    /// The mask as the text a SurfacePaint's `Data` keeps: `SP1:`, then
-    /// base64 of its run-length packed bytes.
+    /// The mask as the text a SurfacePaint's `Data` keeps: `SP1:` (or
+    /// `SP2:` for a sliced mask, with its slice depth after the detail and
+    /// each tile's slice after its place), then base64 of its run-length
+    /// packed bytes.
     pub fn encode(&self) -> String {
         if self.tiles.is_empty() {
             return String::new();
         }
-        let mut bytes = Vec::with_capacity(8 + self.tiles.len() * (9 + TEXELS_PER_TILE * 7));
+        let sliced = self.is_sliced();
+        let mut bytes = Vec::with_capacity(12 + self.tiles.len() * (13 + TEXELS_PER_TILE * 7));
         bytes.extend_from_slice(&self.detail.to_le_bytes());
+        if sliced {
+            bytes.extend_from_slice(&self.slice.to_le_bytes());
+        }
         bytes.extend_from_slice(&(self.tiles.len() as u32).to_le_bytes());
         for (key, texels) in &self.tiles {
             bytes.push(key.face.index());
             bytes.extend_from_slice(&key.x.to_le_bytes());
             bytes.extend_from_slice(&key.y.to_le_bytes());
+            if sliced {
+                bytes.extend_from_slice(&key.z.to_le_bytes());
+            }
             // Layer by layer, so runs of one layer's zeros are long.
             for layer in 0..MAX_PAINT_LAYERS {
                 bytes.extend(texels.iter().map(|texel| texel[layer]));
             }
         }
-        let mut text = String::from(PREFIX);
+        let mut text = String::from(if sliced { SLICED_PREFIX } else { PREFIX });
         text.push_str(&base64_encode(&pack(&bytes)));
         text
     }
@@ -533,16 +733,32 @@ impl PaintMask {
         if text.trim().is_empty() {
             return Some(PaintMask::new(detail));
         }
-        let body = text.trim().strip_prefix(PREFIX)?;
+        let text = text.trim();
+        let (body, sliced) = match text.strip_prefix(SLICED_PREFIX) {
+            Some(body) => (body, true),
+            None => (text.strip_prefix(PREFIX)?, false),
+        };
         let bytes = unpack(&base64_decode(body)?)?;
         let mut reader = Reader(&bytes);
         let stored = f32::from_le_bytes(reader.take::<4>()?);
-        let count = u32::from_le_bytes(reader.take::<4>()?);
         let mut mask = PaintMask::new(stored);
+        if sliced {
+            let slice = f32::from_le_bytes(reader.take::<4>()?);
+            if !slice.is_finite() || slice <= 0.0 {
+                return None;
+            }
+            mask.slice = slice;
+        }
+        let count = u32::from_le_bytes(reader.take::<4>()?);
         for _ in 0..count {
             let face = Face::from_index(reader.take::<1>()?[0])?;
             let x = i32::from_le_bytes(reader.take::<4>()?);
             let y = i32::from_le_bytes(reader.take::<4>()?);
+            let z = if sliced {
+                i32::from_le_bytes(reader.take::<4>()?)
+            } else {
+                0
+            };
             let mut texels = Box::new([[0; MAX_PAINT_LAYERS]; TEXELS_PER_TILE]);
             for layer in 0..MAX_PAINT_LAYERS {
                 let row = reader.slice(TEXELS_PER_TILE)?;
@@ -551,7 +767,7 @@ impl PaintMask {
                 }
             }
             if texels.iter().any(|t| t.iter().any(|&w| w > 0)) {
-                mask.tiles.insert(TileKey { face, x, y }, texels);
+                mask.tiles.insert(TileKey { face, x, y, z }, texels);
             }
         }
         let wanted = clamp_detail(detail);
@@ -565,6 +781,8 @@ impl PaintMask {
 
 /// What a SurfacePaint's `Data` starts with.
 const PREFIX: &str = "SP1:";
+/// What a sliced mask's `Data` starts with.
+const SLICED_PREFIX: &str = "SP2:";
 
 fn clamp_detail(detail: f32) -> f32 {
     if detail.is_finite() {

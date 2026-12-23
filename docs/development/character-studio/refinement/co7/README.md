@@ -8,10 +8,10 @@ The description files set one value on the realistic `Skin` material and nothing
 
 | File | What it shows |
 |---|---|
-| [tones-masculine-studio-face-front.png](tones-masculine-studio-face-front.png) | Masculine default; `melanin` -0.8 and 0.8, `redness` 0.6, `undertone` -0.7 and 0.7; studio light, face-front view |
-| [tones-masculine-hard-face.png](tones-masculine-hard-face.png) | The same under the hard light, face view |
-| [tones-feminine-studio-face-front.png](tones-feminine-studio-face-front.png) | Feminine default, the same five values, studio, face-front |
-| [tones-feminine-studio-front.png](tones-feminine-studio-front.png) | Feminine default, the same, whole body (front view) |
+| `tones-masculine-studio-face-front.png` | Masculine default; `melanin` -0.8 and 0.8, `redness` 0.6, `undertone` -0.7 and 0.7; studio light, face-front view |
+| `tones-masculine-hard-face.png` | The same under the hard light, face view |
+| `tones-feminine-studio-face-front.png` | Feminine default, the same five values, studio, face-front |
+| `tones-feminine-studio-front.png` | Feminine default, the same, whole body (front view) |
 
 What the lead should see, and what I saw:
 
@@ -24,10 +24,10 @@ What the lead should see, and what I saw:
 
 | File | What it shows |
 |---|---|
-| [before-after-feminine-walk-hard-front.png](before-after-feminine-walk-hard-front.png) | `Walk@0.4`, hard light, front: before, diagonal hatching on the left flank behind the arm; after, gone |
-| [before-after-masculine-walk-flank.png](before-after-masculine-walk-flank.png) | The masculine stride's flank and upper arm, 3× (before, after) |
-| [before-after-masculine-hard-face.png](before-after-masculine-hard-face.png) | Masculine face, hard light, 2×: the terminator on the forehead, nose and cheek before and after |
-| [sheets/](sheets/) | Contact sheets of both default bodies before and after (all six views, both lights) |
+| `before-after-feminine-walk-hard-front.png` | `Walk@0.4`, hard light, front: before, diagonal hatching on the left flank behind the arm; after, gone |
+| `before-after-masculine-walk-flank.png` | The masculine stride's flank and upper arm, 3× (before, after) |
+| `before-after-masculine-hard-face.png` | Masculine face, hard light, 2×: the terminator on the forehead, nose and cheek before and after |
+| `sheets/` | Contact sheets of both default bodies before and after (all six views, both lights) |
 
 ## Evidence (experiments, not shipped)
 
@@ -35,10 +35,10 @@ Made with temporary switches in the shader (removed before the commit), on the m
 
 | File | Finding |
 |---|---|
-| [evidence/hatching-is-contact-shadow-noise.png](evidence/hatching-is-contact-shadow-noise.png) | The hatched limb shadow: present with the old fixed noise ("49 original", "1 static noise"); gone with contact shadows off ("3", "2"); gone with the noise moved per frame under TAA ("0 all new", "16"). It is contact shadows' step jitter, a fixed pattern that TAA kept |
-| [evidence/speckle-is-the-normal-map.png](evidence/speckle-is-the-normal-map.png) | The speckled terminator and grain: still there with every shadow off ("6 no shadows"); gone with the normal map ignored ("8 flat normal"). It is the skin normal map's grain lit by plain n·l |
-| [evidence/terminator-fixes-forehead.png](evidence/terminator-fixes-forehead.png), [evidence/terminator-fixes-chest.png](evidence/terminator-fixes-chest.png) | Original; all fixes; without the bump shadowing; without specular anti-aliasing (tried, measured 3% less grain, not kept) |
-| [evidence/chest-band.png](evidence/chest-band.png), [evidence/chest-band-casters.png](evidence/chest-band-casters.png) | OPEN-09, the chest band under the studio light: it stays with the body left out of the shadow map ("64 body casts none"; contact shadows draw it too) and goes with every shadow off ("6"). Its edge follows the mesh's facets: light grazing the upper chest, the shadow terminator of a coarse mesh with smooth normals. Not fixed |
+| `evidence/hatching-is-contact-shadow-noise.png` | The hatched limb shadow: present with the old fixed noise ("49 original", "1 static noise"); gone with contact shadows off ("3", "2"); gone with the noise moved per frame under TAA ("0 all new", "16"). It is contact shadows' step jitter, a fixed pattern that TAA kept |
+| `evidence/speckle-is-the-normal-map.png` | The speckled terminator and grain: still there with every shadow off ("6 no shadows"); gone with the normal map ignored ("8 flat normal"). It is the skin normal map's grain lit by plain n·l |
+| `evidence/terminator-fixes-forehead.png`, `evidence/terminator-fixes-chest.png` | Original; all fixes; without the bump shadowing; without specular anti-aliasing (tried, measured 3% less grain, not kept) |
+| `evidence/chest-band.png`, `evidence/chest-band-casters.png` | OPEN-09, the chest band under the studio light: it stays with the body left out of the shadow map ("64 body casts none"; contact shadows draw it too) and goes with every shadow off ("6"). Its edge follows the mesh's facets: light grazing the upper chest, the shadow terminator of a coarse mesh with smooth normals. Not fixed |
 
 Numbers (`grain`: mean absolute luminance difference between neighbouring pixels, linear light), masculine `hard-face`:
 
