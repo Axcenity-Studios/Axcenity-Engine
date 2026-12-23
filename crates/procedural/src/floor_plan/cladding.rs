@@ -83,12 +83,15 @@ fn outer_faces(plan: &Plan, layout: &Layout) -> Vec<Vec<Vec2>> {
 
 /// A skin over `face` (the outside on its left), from `near` (negative:
 /// in behind the face) to `far` out of it, from `bottom` to `top` up,
-/// cut round the holes in it that reach into that height.
+/// cut round the holes in it that reach into that height; `round_trim`
+/// cuts it round a door's casing too (the casing's reach past the hole's
+/// sides), for a skin standing prouder than the casing's foot.
 fn skin(
     face: &Face,
     name: &'static str,
     (bottom, top): (f32, f32),
     (near, far): (f32, f32),
+    round_trim: bool,
     look: &Look,
 ) -> Vec<Block> {
     let length = face.a.distance(face.b);
@@ -113,8 +116,10 @@ fn skin(
         });
     };
     let mut at = start;
-    for &(from, to, sill, head, _) in &face.holes {
-        let (from, to, sill, head) = (from - SHORT, to + SHORT, sill - SHORT, head + SHORT);
+    for &(from, to, sill, head, reach) in &face.holes {
+        let wider = if round_trim { reach } else { 0.0 };
+        let (from, to) = (from - wider - SHORT, to + wider + SHORT);
+        let (sill, head) = (sill - SHORT, head + SHORT);
         if !(sill < top && head > bottom) {
             continue;
         }
@@ -156,6 +161,7 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                     "Cladding",
                     (above, top),
                     (-depth, PROUD),
+                    false,
                     &look(layer),
                 ));
             }
@@ -166,6 +172,10 @@ pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec
                     "Plinth",
                     (base, height),
                     (-depth, PLINTH_PROUD),
+                    // It stands out past a door casing's foot: the casing
+                    // runs down to the threshold and the plinth stops at
+                    // its side.
+                    true,
                     &look(layer),
                 ));
             }
