@@ -395,6 +395,105 @@ pub fn signed_area(points: &[DVec2]) -> f64 {
         / 2.0
 }
 
+/// The closed outline `points` moved `by` out from its inside (in, when
+/// less than 0), each side kept parallel and each corner mitred, as the
+/// Offset tool draws it; anticlockwise like an outline, without its
+/// first point again. A corner sharper than about 30 degrees is cut off
+/// square to its middle so it doesn't spike out. Empty when there is
+/// nothing left: moved in so far that the outline turns inside out, or
+/// fewer than three points.
+pub fn offset(points: &[DVec2], by: f64) -> Vec<DVec2> {
+    // Without repeated points, anticlockwise.
+    let mut loop_points: Vec<DVec2> = Vec::with_capacity(points.len());
+    for &p in points {
+        if loop_points.last().is_none_or(|&q| q.distance(p) > 1e-9) {
+            loop_points.push(p);
+        }
+    }
+    while loop_points.len() > 1
+        && loop_points[0].distance(loop_points[loop_points.len() - 1]) < 1e-9
+    {
+        loop_points.pop();
+    }
+    let n = loop_points.len();
+    if n < 3 {
+        return Vec::new();
+    }
+    let area = signed_area(&loop_points);
+    if area.abs() < 1e-12 {
+        return Vec::new();
+    }
+    if area < 0.0 {
+        loop_points.reverse();
+    }
+    // Anticlockwise, the outside of each side is on its right.
+    let out = |a: DVec2, b: DVec2| {
+        let d = (b - a).normalize_or_zero();
+        DVec2::new(d.y, -d.x)
+    };
+    let mut moved = Vec::with_capacity(n);
+    // Where each corner's moved points start and end in `moved`.
+    let mut spans = Vec::with_capacity(n);
+    for i in 0..n {
+        let first = moved.len();
+        let (before, here, after) = (
+            loop_points[(i + n - 1) % n],
+            loop_points[i],
+            loop_points[(i + 1) % n],
+        );
+        let (n0, n1) = (out(before, here), out(here, after));
+        let sum = n0 + n1;
+        let half = sum.length() / 2.0;
+        if half < 0.26 {
+            // About 30 degrees or sharper: two points, square to each side.
+            moved.push(here + n0 * by);
+            moved.push(here + n1 * by);
+        } else {
+            // The mitre: along the corner's middle, as far as keeps each side
+            // `by` off.
+            moved.push(here + sum.normalize() * (by / half));
+        }
+        spans.push((first, moved.len() - 1));
+    }
+    // Moved in too far, a side turns round, the outline crosses itself or
+    // it turns over.
+    let turned = (0..n).any(|i| {
+        let j = (i + 1) % n;
+        let side = moved[spans[j].0] - moved[spans[i].1];
+        side.dot(loop_points[j] - loop_points[i]) <= 0.0
+    });
+    let kept = signed_area(&moved);
+    if turned || kept <= 1e-12 || (by < 0.0 && kept >= area.abs()) || crosses(&moved) {
+        return Vec::new();
+    }
+    moved
+}
+
+/// Whether two sides of the closed outline `points` that don't meet at a
+/// corner cross.
+fn crosses(points: &[DVec2]) -> bool {
+    let n = points.len();
+    let cross = |a: DVec2, b: DVec2, c: DVec2, d: DVec2| {
+        let side = |p: DVec2, q: DVec2, r: DVec2| (q - p).perp_dot(r - p);
+        let (d1, d2) = (side(c, d, a), side(c, d, b));
+        let (d3, d4) = (side(a, b, c), side(a, b, d));
+        d1 * d2 < 0.0 && d3 * d4 < 0.0
+    };
+    for i in 0..n {
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            let (c, d) = (points[j], points[(j + 1) % n]);
+            if cross(a, b, c, d) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// True when `point` is inside the closed outline `points`.
 pub fn contains(points: &[DVec2], point: DVec2) -> bool {
     let n = points.len();
