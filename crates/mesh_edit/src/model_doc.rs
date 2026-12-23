@@ -127,6 +127,24 @@ pub struct ModelDoc {
 }
 
 impl ModelDoc {
+    /// About how many bytes its meshes, masks and skin weights hold (the
+    /// editor's undo budget; paint layers are shared and not counted).
+    pub fn memory_bytes(&self) -> usize {
+        self.objects
+            .iter()
+            .map(|object| {
+                object.mesh.as_ref().map_or(0, EditMesh::memory_bytes)
+                    + std::mem::size_of_val(object.mask.as_slice())
+                    + object.skin.as_ref().map_or(0, |skin| {
+                        skin.weights
+                            .iter()
+                            .map(|weights| std::mem::size_of_val(weights.as_slice()))
+                            .sum::<usize>()
+                    })
+            })
+            .sum()
+    }
+
     /// A new model of one shape, named after it, drawn with a plain
     /// material.
     pub fn primitive(settings: &PrimitiveSettings) -> ModelDoc {

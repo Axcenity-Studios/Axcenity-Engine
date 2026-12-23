@@ -1974,6 +1974,17 @@ declare extern type EnumSweepJoinsItems with
 	function GetEnumItems(self): { EnumSweepJoins }
 end
 
+--- One choice of `Enum.MechanismMotion`.
+declare extern type EnumMechanismMotion extends EnumItem with
+end
+
+--- The choices of `Enum.MechanismMotion`.
+declare extern type EnumMechanismMotionItems with
+	Hinge: EnumMechanismMotion
+	Slide: EnumMechanismMotion
+	function GetEnumItems(self): { EnumMechanismMotion }
+end
+
 --- One choice of `Enum.GearDirection`.
 declare extern type EnumGearDirection extends EnumItem with
 end
@@ -1994,6 +2005,17 @@ declare extern type EnumRevolveAxisItems with
 	X: EnumRevolveAxis
 	Y: EnumRevolveAxis
 	function GetEnumItems(self): { EnumRevolveAxis }
+end
+
+--- One choice of `Enum.SunMode`.
+declare extern type EnumSunMode extends EnumItem with
+end
+
+--- The choices of `Enum.SunMode`.
+declare extern type EnumSunModeItems with
+	Simple: EnumSunMode
+	Geographic: EnumSunMode
+	function GetEnumItems(self): { EnumSunMode }
 end
 
 --- One choice of `Enum.ExtrudeEdges`.
@@ -2341,8 +2363,10 @@ declare extern type EnumLibrary with
 	ExtrudeOperation: EnumExtrudeOperationItems
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
+	MechanismMotion: EnumMechanismMotionItems
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
+	SunMode: EnumSunModeItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
@@ -2699,6 +2723,16 @@ declare extern type Lighting extends Instance with
 	ClockTime: number
 	--- How far north of the equator the world is, in degrees (negative is south). The noon sun stands this far from straight up, toward +Z north of the equator.
 	GeographicLatitude: number
+	--- How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
+	SunMode: EnumSunMode | "Simple" | "Geographic"
+	--- How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.
+	GeographicLongitude: number
+	--- The day the sun is worked out for, as "YYYY-MM-DD" (such as "2026-06-21"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.
+	Date: string
+	--- How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.
+	TimeZone: number
+	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
+	NorthOffset: number
 	[string]: any
 	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
 	function TransitionToPreset(self, name: string, seconds: number?, clock: string?): ()
@@ -7220,7 +7254,7 @@ end
 --- Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored.
 declare extern type Mechanism extends Instance with
 	--- Hinge turns the parts around the Pivot's X axis, as a door, lid or valve does; Slide moves them along it, as a drawer or a sliding hatch does.
-	Motion: any
+	Motion: EnumMechanismMotion | "Hinge" | "Slide"
 	--- The Attachment it turns around or slides along: on the frame it hangs in, or on its own moving part, such as one at a door's hinge edge with its X axis pointing up. nil: a Hinge turns like a door around the left edge (-X side) of its part (a Model's PrimaryPart), upright, and a Slide moves toward the front (LookVector).
 	Pivot: Instance?
 	--- How far it goes when open: degrees for a Hinge (negative turns the other way), units for a Slide (negative slides back).
@@ -8348,6 +8382,8 @@ declare extern type FloorPlan extends Instance with
 	FloorThickness: number
 	--- If true (the default), its walls, frames and floors are solid.
 	CanCollide: boolean
+	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
+	Breakable: boolean
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
 	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}
@@ -8371,6 +8407,8 @@ declare extern type PlanWall extends Instance with
 	Height: number
 	--- How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.
 	Thickness: number
+	--- How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.
+	Rise: number
 	[string]: any
 end
 
@@ -8388,7 +8426,7 @@ declare extern type PlanOpening extends Instance with
 	Height: number
 	--- How far above the floor its hole starts, in units. A door's is 0.
 	Sill: number
-	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.
+	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides. A casement window has a pair of sashes when it's 2.
 	Leaves: number
 	--- Whether a door's leaves have glass in them, split into PanesAcross by PanesUp panes, instead of solid wood with panels.
 	Glazed: boolean
@@ -8396,9 +8434,9 @@ declare extern type PlanOpening extends Instance with
 	PanesAcross: number
 	--- How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.
 	PanesUp: number
-	--- Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
+	--- Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.
 	Hinge: any
-	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.
+	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).
 	Open: number
 	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
 	Operation: any
@@ -8416,6 +8454,12 @@ declare extern type PlanOpening extends Instance with
 	Flip: boolean
 	--- The colour of a door's leaves.
 	LeafColor: Color
+	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
+	WindowType: any
+	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
+	Glass: any
+	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
+	Stool: boolean
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
@@ -8478,6 +8522,8 @@ declare extern type PlanStair extends Instance with
 	Turn: any
 	--- How wide its flights and landing are, in units. A spiral's size comes from End.
 	Width: number
+	--- How high on the plan its foot stands, in units: 0 (the default) is the floor. Stairs climbing to the floor above climb that much less. Straight stairs carrying on from another start at its top.
+	Base: number
 	--- How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness. Straight stairs whose Start is another's End carry on from it with a landing between; the flights with Rise 0 share what's left of the climb by their length.
 	Rise: number
 	--- The tallest a step may be, in units; Rise is split into as few equal risers as that allows.
@@ -8488,6 +8534,18 @@ declare extern type PlanStair extends Instance with
 	RailingHeight: number
 	--- Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
 	Solid: boolean
+	--- How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.
+	Nosing: number
+	--- Open stairs (Solid off) have nothing between their treads (the default); off, a riser board closes each step.
+	OpenRisers: boolean
+	--- How deep the landing at its top is along the way up, in units, where another flight carries on from it. 0 (the default) is as deep as the wider flight is wide.
+	LandingDepth: number
+	--- If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
+	WellRailing: boolean
+	--- If true (the default), each side of a flight with no railing but a wall beside it gets a handrail on the wall, on brackets, reaching on past the steps where they meet a floor, its ends returning into the wall.
+	WallHandrail: boolean
+	--- If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
+	SmoothCollision: boolean
 	--- What its steps are made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
@@ -8509,6 +8567,16 @@ declare extern type PlanRoof extends Instance with
 	Thickness: number
 	--- The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
 	Base: number
+	--- If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
+	Fascia: boolean
+	--- If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).
+	Gutters: boolean
+	--- What's under a gable or hip roof's eaves (`PlanRoofEaves`): Boxed (the default) is a level soffit board from the fascia back to the wall, Open shows a rafter's tail every 2 units, Plain leaves the slope's underside. Eaves need an Overhang.
+	Eaves: any
+	--- If true (the default), a cap runs along each ridge and hip of a gable or hip roof, in the roof's own material.
+	RidgeCaps: boolean
+	--- If true (the default), a strip of metal flashing lies down each valley, where two slopes meet in an inside corner.
+	ValleyFlashing: boolean
 	--- What it's covered with; walled-up gable ends are the walls' material.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
@@ -8526,6 +8594,8 @@ declare extern type PlanRailing extends Instance with
 	End: Vector2
 	--- How high on the plan it stands, in units: 0 is the floor.
 	Base: number
+	--- How much higher its End stands than its Start, in units: a sloping railing, its balusters upright. 0 (the default) is level.
+	Rise: number
 	--- Units its handrail is above what it stands on (3).
 	Height: number
 	--- The most units between balusters (0.5).
@@ -8535,6 +8605,37 @@ declare extern type PlanRailing extends Instance with
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
 	--- The colour of its posts, balusters and handrail.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRamp extends Instance with
+	--- The middle of its foot, on the plan (X across, Y deep, in units).
+	Start: Vector2
+	--- The middle of its top, on the plan.
+	End: Vector2
+	--- How wide it is, in units (4).
+	Width: number
+	--- How high on the plan its foot stands, in units: 0 is the floor.
+	Base: number
+	--- How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.
+	Rise: number
+	--- The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).
+	Slope: number
+	--- The most it climbs before a flat rest landing, in units (2.2).
+	MostRise: number
+	--- How long each rest landing is, in units (4.4).
+	LandingLength: number
+	--- Which sides have a railing, seen going up: None, Left, Right or Both (the default).
+	Railing: any
+	--- How high its handrail is above the ramp, in units (2.6).
+	RailingHeight: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
 	Color: Color
 	[string]: any
 end
@@ -8986,6 +9087,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
 		& ((className: "PlanRailing") -> PlanRailing)
+		& ((className: "PlanRamp") -> PlanRamp)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

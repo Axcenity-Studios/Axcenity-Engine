@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Casement, awning, double-hung and sliding windows with stools and glass types on floor plans"
+details = "Floor plan windows can now be fixed, casement (one or a pair), awning, double hung or sliding, each sash framed round its own panes; casements and awnings can stand open. Windows get an inside sill and apron, and glass can be clear, tinted or frosted. New window presets: Slider and Awning; Casement is now a pair of sashes and Six Panes is double hung."
+features = ["editor.floor-plans"]
+prs = [1146]

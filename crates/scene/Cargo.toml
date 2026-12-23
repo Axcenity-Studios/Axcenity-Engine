@@ -15,12 +15,10 @@ axcenity-procedural.workspace = true
 axcenity-render.workspace = true
 axcenity-terrain.workspace = true
 axcenity-ui.workspace = true
+image.workspace = true
 profiling.workspace = true
 rustc-hash.workspace = true
 axcenity-workspace-hack.workspace = true
-
-[dev-dependencies]
-image.workspace = true
 
 [lints]
 workspace = true

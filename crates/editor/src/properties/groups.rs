@@ -237,7 +237,18 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         tr_key("Sequence"),
         &["SequenceId", "AutoPlay", "Skippable", "LockPlayerInput"],
     ),
-    (tr_key("Time of Day"), &["ClockTime", "GeographicLatitude"]),
+    (
+        tr_key("Time of Day"),
+        &[
+            "SunMode",
+            "ClockTime",
+            "Date",
+            "GeographicLatitude",
+            "GeographicLongitude",
+            "TimeZone",
+            "NorthOffset",
+        ],
+    ),
     (
         tr_key("Shadows"),
         &[

@@ -31,6 +31,9 @@ const COLOR: (&str, &str) = ("Color", tr_key("Color"));
 const MATERIAL_FILE: (&str, &str) = ("MaterialVariant", tr_key("Material file"));
 const POSITION: (&str, &str) = ("Position", tr_key("Position"));
 const ORIENTATION: (&str, &str) = ("Orientation", tr_key("Orientation"));
+/// The sketch items' formulas: one line a setting, worked out from the
+/// parameters (the Sketch panel edits them line by line).
+const FORMULAS: (&str, &str) = ("Formulas", tr_key("Formulas"));
 /// Copies of a sketch solid or hole in a row, a grid or a circle.
 const PATTERN: LabeledSection = (
     tr_key("Pattern"),
@@ -74,6 +77,7 @@ pub const LAYOUTS: &[Layout] = &[
             &[
                 ("Height", tr_key("Height")),
                 ("Thickness", tr_key("Thickness")),
+                ("Rise", tr_key("Top rises by")),
             ],
         )],
         advanced: &[
@@ -110,8 +114,16 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Glass"),
                 &[
                     ("Glazed", tr_key("Has glass")),
+                    ("Glass", tr_key("Glass type")),
                     ("PanesAcross", tr_key("Panes across")),
                     ("PanesUp", tr_key("Panes up")),
+                ],
+            ),
+            (
+                tr_key("Window"),
+                &[
+                    ("WindowType", tr_key("Window type")),
+                    ("Stool", tr_key("Inside sill and apron")),
                 ],
             ),
             (
@@ -174,11 +186,19 @@ pub const LAYOUTS: &[Layout] = &[
                     ("OpenRisers", tr_key("Open risers")),
                 ],
             ),
-            (tr_key("Railing"), &[("Railing", tr_key("Railing"))]),
+            (
+                tr_key("Railing"),
+                &[
+                    ("Railing", tr_key("Railing")),
+                    ("WellRailing", tr_key("Railing round the stairwell")),
+                    ("WallHandrail", tr_key("Handrail on the wall")),
+                ],
+            ),
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
             ("StepHeight", tr_key("Max step height")),
+            ("Base", tr_key("Foot stands at")),
             ("Nosing", tr_key("Nosing")),
             ("RailingHeight", tr_key("Railing height")),
             ("HandrailReturn", tr_key("Handrail return")),
@@ -197,6 +217,7 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Height", tr_key("Height")),
                     ("Spacing", tr_key("Baluster spacing")),
+                    ("Rise", tr_key("Rises by")),
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),
@@ -209,6 +230,35 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanRamp,
+        sections: &[
+            (
+                tr_key("Ramp"),
+                &[
+                    ("Width", tr_key("Width")),
+                    ("Rise", tr_key("Climb")),
+                    ("Slope", tr_key("Steepest: 1 up in")),
+                    ("MostRise", tr_key("Climb between landings")),
+                    ("LandingLength", tr_key("Landing length")),
+                ],
+            ),
+            (
+                tr_key("Railing"),
+                &[
+                    ("Railing", tr_key("Railing")),
+                    ("RailingHeight", tr_key("Railing height")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Base", tr_key("Foot stands at")),
+            ("Start", tr_key("Foot")),
+            ("End", tr_key("Top")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
         class: ClassName::PlanRoof,
         sections: &[
             (
@@ -217,6 +267,11 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Shape", tr_key("Shape")),
                     ("Pitch", tr_key("Pitch")),
                     ("Overhang", tr_key("Eave overhang")),
+                    ("Fascia", tr_key("Fascia board")),
+                    ("Gutters", tr_key("Gutters and downspouts")),
+                    ("Eaves", tr_key("Under the eaves")),
+                    ("RidgeCaps", tr_key("Ridge caps")),
+                    ("ValleyFlashing", tr_key("Valley flashing")),
                 ],
             ),
             (LOOK, &[MATERIAL, COLOR]),
@@ -230,7 +285,7 @@ pub const LAYOUTS: &[Layout] = &[
     Layout {
         class: ClassName::Sketch,
         sections: &[(PLACEMENT, &[POSITION, ORIENTATION])],
-        advanced: &[],
+        advanced: &[FORMULAS],
     },
     Layout {
         class: ClassName::SketchProfile,
@@ -246,7 +301,7 @@ pub const LAYOUTS: &[Layout] = &[
                 ("Rotation", tr_key("Turn")),
             ],
         )],
-        advanced: &[],
+        advanced: &[FORMULAS],
     },
     Layout {
         class: ClassName::SketchPoint,
@@ -256,11 +311,15 @@ pub const LAYOUTS: &[Layout] = &[
                 ("Position", tr_key("Position")),
                 ("TangentMode", tr_key("Corner")),
                 ("CornerRadius", tr_key("Corner radius")),
+                ("Lock", tr_key("To next point")),
+                ("Length", tr_key("Length to next point")),
+                ("Fixed", tr_key("Fixed in place")),
             ],
         )],
         advanced: &[
             ("InTangent", tr_key("Handle in")),
             ("OutTangent", tr_key("Handle out")),
+            FORMULAS,
         ],
     },
     Layout {
@@ -280,7 +339,7 @@ pub const LAYOUTS: &[Layout] = &[
             ),
             PATTERN,
         ],
-        advanced: &[],
+        advanced: &[FORMULAS],
     },
     Layout {
         class: ClassName::Extrude,
@@ -309,6 +368,7 @@ pub const LAYOUTS: &[Layout] = &[
         ],
         advanced: &[
             ("StartOffset", tr_key("Start offset")),
+            FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),
@@ -331,6 +391,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),
@@ -348,6 +409,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),
@@ -362,6 +424,7 @@ pub const LAYOUTS: &[Layout] = &[
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
+            FORMULAS,
             MATERIAL_FILE,
             ("TileSize", tr_key("Texture size")),
             ("CanCollide", tr_key("Can collide")),

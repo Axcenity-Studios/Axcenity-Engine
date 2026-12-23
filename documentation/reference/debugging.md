@@ -61,6 +61,8 @@ From a terminal: `axcenity-test <project folder> [--junit results.xml]` prints P
 
 The player writes `logs/latest.log` in the game's data folder and keeps the four runs before it. If the game crashes, the log ends with the reason, and the player says where the log is.
 
+Ten seconds in, and then once a minute, the log also says how the game ran: a line starting `Performance` with the frame rate, how long frames took (the middle one, the slowest 1% and the slowest), and in an online game the round trip to the server and how many packets were lost. When a player says the game stuttered or lagged, ask for this file.
+
 ## AI assistants
 
 `axcenity-editor --mcp` serves an open project to an AI assistant (Claude Code, Cursor, Codex, VS Code or a local model) over the Model Context Protocol: it can inspect the scene, make and change objects, write scripts, and run checks and a short Play. Every change it makes is one undo step. **Experimental**; `axcenity-editor --mcp --check` checks a setup.
