@@ -69,7 +69,10 @@ fn a_flagged_players_score_climbs_and_their_evidence_carries_it() {
 
 #[test]
 fn a_host_writes_the_sessions_evidence_to_a_file_and_removes_expired_ones() {
-    let folder = std::env::temp_dir().join(format!("axcenity-evidence-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-evidence-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let expired = folder.join("shield-0000000000000001.jsonl");
@@ -78,7 +81,7 @@ fn a_host_writes_the_sessions_evidence_to_a_file_and_removes_expired_ones() {
         .write(true)
         .open(&expired)
         .unwrap()
-        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(30 * 86_400))
+        .set_modified(axcenity_platform::system_now() - std::time::Duration::from_secs(30 * 86_400))
         .unwrap();
     let (mut server, mut players) = game(COUNTING_SERVER, SPAM_CLIENT, &[1.0], None);
     let path = server.network.write_evidence(&folder).unwrap();
@@ -111,7 +114,10 @@ fn a_host_that_isnt_hosting_has_no_evidence_file_to_write() {
         name: "Game".to_owned(),
         version: "1.0".to_owned(),
     });
-    let folder = std::env::temp_dir().join(format!("axcenity-no-evidence-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-no-evidence-{}",
+        axcenity_platform::process_id()
+    ));
     assert!(network.write_evidence(&folder).is_err());
     assert!(!folder.exists());
 }

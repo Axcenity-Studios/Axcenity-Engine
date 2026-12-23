@@ -12,7 +12,8 @@
 //! the same stages in Tracy with the `profile-tracy` feature.
 
 use std::fmt::Write as _;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The time of each stage of one frame, timed one after another.
 #[derive(Debug, Clone)]

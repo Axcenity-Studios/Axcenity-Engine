@@ -315,7 +315,10 @@ end)
 
 #[test]
 fn a_players_kept_containers_come_back_when_they_join_again() {
-    let folder = std::env::temp_dir().join(format!("axcenity-item-keeping-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-item-keeping-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     {
         let (world, runtime, lines) = kept_game(&folder);

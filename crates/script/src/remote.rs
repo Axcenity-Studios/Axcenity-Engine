@@ -887,6 +887,9 @@ fn remote_args(lua: &Lua, method: &str, args: MultiValue) -> mlua::Result<Vec<Re
 
 /// `value` as plain data. `tables` holds the tables being converted around
 /// it, to catch a table that contains itself.
+// `mlua::Integer` is i32 on wasm32 and i64 elsewhere, where the
+// conversion below does nothing.
+#[allow(clippy::useless_conversion)]
 fn to_remote(
     lua: &Lua,
     method: &str,
@@ -896,7 +899,7 @@ fn to_remote(
     let converted = match value {
         Value::Nil => RemoteValue::Nil,
         Value::Boolean(b) => RemoteValue::Bool(*b),
-        Value::Integer(n) => RemoteValue::Integer(*n),
+        Value::Integer(n) => RemoteValue::Integer(i64::from(*n)),
         Value::Number(n) => RemoteValue::Number(*n),
         Value::String(s) => RemoteValue::String(s.as_bytes().to_vec()),
         Value::Table(table) => {
@@ -958,7 +961,10 @@ fn from_remote(lua: &Lua, value: &RemoteValue) -> mlua::Result<Value> {
     match value {
         RemoteValue::Nil => Ok(Value::Nil),
         RemoteValue::Bool(b) => Ok(Value::Boolean(*b)),
-        RemoteValue::Integer(n) => Ok(Value::Integer(*n)),
+        // Luau's integers are 32-bit in a web page (wasm32).
+        RemoteValue::Integer(n) => {
+            Ok(mlua::Integer::try_from(*n).map_or(Value::Number(*n as f64), Value::Integer))
+        }
         RemoteValue::Number(n) => Ok(Value::Number(*n)),
         RemoteValue::String(bytes) => lua.create_string(bytes).map(Value::String),
         RemoteValue::Vector3(v) => LuaVector3(*v).into_lua(lua),

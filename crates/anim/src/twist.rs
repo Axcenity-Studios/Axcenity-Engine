@@ -453,7 +453,7 @@ mod tests {
 
         let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/characters/human/HumanParts.glb");
-        let bytes = std::fs::read(file).unwrap();
+        let bytes = axcenity_platform::fs::read(file).unwrap();
         let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];
         let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
         let model = &models[0];
@@ -491,7 +491,7 @@ mod tests {
 
         let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/characters/human/HumanParts.glb");
-        let bytes = std::fs::read(file).unwrap();
+        let bytes = axcenity_platform::fs::read(file).unwrap();
         let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];
         let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
         let rig = models[0].rig.clone().unwrap();

@@ -9,7 +9,7 @@
 //! writing a new one deletes the model's files whose stamp no longer
 //! matches, and Build Game ships only current ones.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::{Path, PathBuf};
 
 use super::InProject;

@@ -5,7 +5,10 @@ use serde_json::json;
 use super::*;
 
 fn scratch(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("axcenity-store-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-store-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     folder.join("store.sqlite3")
 }

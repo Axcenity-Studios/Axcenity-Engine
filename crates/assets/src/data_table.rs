@@ -20,8 +20,8 @@
 //! the first enum option). [`Assets::data_table`](crate::Assets::data_table)
 //! reads a table by its name and keeps it; live reload swaps a changed one.
 
+use axcenity_platform::fs;
 use std::collections::BTreeMap;
-use std::fs;
 use std::io;
 use std::path::Path;
 

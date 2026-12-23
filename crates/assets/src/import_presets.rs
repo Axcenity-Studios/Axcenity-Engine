@@ -19,8 +19,8 @@
 //! deepest folder above it that has one, and otherwise Default. Only the
 //! cooker (`axcenity-cook`) acts on presets; loading reads what it made.
 
+use axcenity_platform::fs;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -247,8 +247,10 @@ mod tests {
     use crate::read_asset_id;
 
     fn folder(name: &str) -> std::path::PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-presets-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-presets-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join("assets/images/icons")).unwrap();
         folder

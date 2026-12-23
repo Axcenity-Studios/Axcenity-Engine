@@ -15,7 +15,10 @@ fn start(saves: &Path) -> (World, ScriptRuntime, TempCopy) {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/accessibility");
     let folder = TempCopy::of(
         &example,
-        &format!("axcenity-player-accessibility-{}", std::process::id()),
+        &format!(
+            "axcenity-player-accessibility-{}",
+            axcenity_platform::process_id()
+        ),
     );
     let project = axcenity_project::load(&folder).unwrap();
     let mut world = project.world;
@@ -71,7 +74,7 @@ fn scene(list: &DrawList) -> String {
 fn hello_accessibility_changes_the_menu_and_not_the_world_and_keeps_the_settings_in_a_slot() {
     let saves = std::env::temp_dir().join(format!(
         "axcenity-player-accessibility-saves-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&saves);
     let (mut world, mut scripts, folder) = start(&saves);

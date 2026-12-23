@@ -4,8 +4,9 @@
 //! step. The ignored list is the one thing here that writes a file, in the
 //! project's `.axcenity` folder.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::BTreeMap;
-use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
@@ -177,7 +178,7 @@ impl Finding {
         }
         let path = Path::new(self.target());
         let kind = self.file_kind()?;
-        (path.is_absolute() && path.is_file() && kind.matches(self.target()))
+        (path.is_absolute() && path.fs_is_file() && kind.matches(self.target()))
             .then(|| path.to_path_buf())
     }
 
@@ -460,7 +461,8 @@ impl Planner<'_> {
                     fs::read(self.folder.join(path)).is_ok_and(|there| there == bytes)
                 })
         };
-        let taken = |path: &str| self.copies.contains_key(path) || self.folder.join(path).exists();
+        let taken =
+            |path: &str| self.copies.contains_key(path) || self.folder.join(path).fs_exists();
         let name = unique_file_name(&name, |name| {
             let path = join(into, name);
             taken(&path) && !same(&path, &self.copies)

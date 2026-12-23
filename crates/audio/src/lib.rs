@@ -2053,17 +2053,19 @@ mod tests {
 
     #[test]
     fn a_changed_sound_file_is_decoded_again_and_a_broken_one_is_kept() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-audio-reload-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/audio")).unwrap();
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-audio-reload-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/audio")).unwrap();
         let example = |name: &str| {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../samples/projects/audio/assets/audio")
                 .join(name)
         };
         let path = "assets/audio/tone.wav";
-        std::fs::copy(example("chime.wav"), folder.join(path)).unwrap();
+        axcenity_platform::fs::copy(example("chime.wav"), folder.join(path)).unwrap();
         let assets = Assets::new(&folder);
         let mut decoded = HashMap::new();
         assert!(
@@ -2073,15 +2075,15 @@ mod tests {
 
         let chime = decode_sound(path, assets.read_file(path).unwrap()).unwrap();
         decoded.insert(path.to_owned(), chime.clone());
-        std::fs::copy(example("ambient-loop.wav"), folder.join(path)).unwrap();
+        axcenity_platform::fs::copy(example("ambient-loop.wav"), folder.join(path)).unwrap();
         assert!(reload_decoded(&mut decoded, path, &assets).unwrap());
         let ambient = decoded[path].duration();
         assert_ne!(ambient, chime.duration());
 
-        std::fs::write(folder.join(path), b"not a sound").unwrap();
+        axcenity_platform::fs::write(folder.join(path), b"not a sound").unwrap();
         assert!(reload_decoded(&mut decoded, path, &assets).is_err());
         assert_eq!(decoded[path].duration(), ambient, "the last good one stays");
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     #[test]

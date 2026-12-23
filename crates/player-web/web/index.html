@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Axcenity game</title>
+<script type="importmap">{ "imports": { "wasi_snapshot_preview1": "./wasi.js" } }</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8eaf0; font: 15px system-ui, sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100% !important; height: 100% !important; display: block; outline: none; }
+  #o { position: fixed; left: 16px; bottom: 12px; opacity: .8; pointer-events: none; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="o">Loading…</div>
+<script type="module">
+import init, { start } from './pkg/axcenity_player_web.js';
+import { setMemory } from './wasi.js';
+const status = document.getElementById('o');
+const say = (text) => { status.textContent = text; console.log('[page]', text); };
+const params = new URLSearchParams(location.search);
+(async () => {
+  if (!navigator.gpu || !(await navigator.gpu.requestAdapter())) {
+    say('This browser has no WebGPU. Try a current Chrome, Edge or Safari, or Firefox on Windows.');
+    return;
+  }
+  say('Loading the engine…');
+  const exports = await init();
+  setMemory(exports.memory);
+  // Luau's C++ static constructors, once (the module is linked as a library).
+  exports.__wasm_call_ctors();
+  say('Loading the game…');
+  const game = new Uint8Array(await (await fetch(params.get('game') || 'game.axgame')).arrayBuffer());
+  say('Starting…');
+  try {
+    start(game, params.has('verbose'));
+  } catch (e) {
+    // winit hands the page's frames to the browser by throwing past start().
+    if (!String(e).includes('Using exceptions for control flow')) { say('Error: ' + e); throw e; }
+  }
+  setTimeout(() => say(''), 3000);
+})();
+</script>
+</body>
+</html>

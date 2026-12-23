@@ -1,6 +1,9 @@
 //! Gives the program's main thread an 8 MiB stack on Windows, as the
 //! editor's `build.rs` does.
 
+// A build script runs on the computer that builds, where std has files.
+#![allow(clippy::disallowed_methods)]
+
 use std::env;
 
 /// The main thread's stack, in bytes: the 8 MiB Linux and macOS give it.

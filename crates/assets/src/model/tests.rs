@@ -517,7 +517,10 @@ pub(super) fn rock_with_proxy(folder: &Path) -> String {
 
 #[test]
 fn a_files_proxy_objects_stand_apart_fitted_with_it() {
-    let folder = std::env::temp_dir().join(format!("axcenity-gltf-proxy-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-gltf-proxy-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     let gltf = rock_with_proxy(&folder);
     assert!(gltf.contains("Rock_PROXY"));
@@ -537,7 +540,10 @@ fn a_files_proxy_objects_stand_apart_fitted_with_it() {
 
 #[test]
 fn a_files_col_objects_are_its_collision_pieces_not_drawn_and_not_sizing_it() {
-    let folder = std::env::temp_dir().join(format!("axcenity-gltf-col-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-gltf-col-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     let gltf = rock_with_pieces(&folder);
     let model = load_model(gltf.as_bytes(), &folder, ModelFormat::Gltf).unwrap();
@@ -739,7 +745,7 @@ fn models_naming_the_same_texture_file_share_one_image() {
         .write(true)
         .open(folder.join("brick.png"))
         .unwrap();
-    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+    file.set_modified(axcenity_platform::system_now() + std::time::Duration::from_secs(60))
         .unwrap();
     drop(file);
     let repainted = triangle_naming(&folder, "brick.png", "repainted");
@@ -828,7 +834,10 @@ pub(super) fn blinking_face(folder: &Path) -> &'static str {
 
 #[test]
 fn a_gltf_files_blend_shapes_are_read_and_shared_by_name() {
-    let folder = std::env::temp_dir().join(format!("axcenity-gltf-face-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-gltf-face-{}",
+        axcenity_platform::process_id()
+    ));
     let gltf = blinking_face(&folder);
     let model = load_model(gltf.as_bytes(), &folder, ModelFormat::Gltf).unwrap();
     let names: Vec<&str> = model
@@ -883,8 +892,10 @@ fn a_gltf_files_blend_shapes_are_read_and_shared_by_name() {
 fn a_blend_shape_accessor_without_data_reads_as_no_moves() {
     // Blender writes a shape that doesn't move a primitive as an accessor
     // with no buffer view and no sparse values: all zeros, by the spec.
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-gltf-empty-shape-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-gltf-empty-shape-{}",
+        axcenity_platform::process_id()
+    ));
     let gltf = blinking_face(&folder).replace(
         r#"{ "bufferView": 6, "componentType": 5126, "count": 3, "type": "VEC3",
               "min": [0, -1, 0], "max": [0, -1, 0] }"#,

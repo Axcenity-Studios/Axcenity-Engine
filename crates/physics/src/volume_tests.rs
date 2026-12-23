@@ -1,7 +1,7 @@
 //! The terrain volume spike (PW8): a volume's chunk meshes as triangle
 //! mesh colliders hold a ball up in a carved cave, under an overhang.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use axcenity_terrain::volume::{VolumeData, mesh_all};
 use glam::IVec3;

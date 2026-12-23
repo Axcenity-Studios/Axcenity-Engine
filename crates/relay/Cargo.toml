@@ -11,6 +11,7 @@ name = "axcenity-relay"
 path = "src/main.rs"
 
 [dependencies]
+web-time.workspace = true
 anyhow.workspace = true
 ring.workspace = true
 serde.workspace = true

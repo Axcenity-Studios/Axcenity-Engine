@@ -1470,7 +1470,7 @@ fn a_parent_with_many_children_reads_quickly() {
         world.set_parent(part, Some(workspace)).unwrap();
     }
     let text = write_world(&world);
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let read = parse_world(&text).unwrap();
     let spent = started.elapsed();
     let workspace = read.get(read.workspace()).unwrap();

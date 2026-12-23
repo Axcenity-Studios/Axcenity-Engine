@@ -125,7 +125,8 @@ pub use user_templates::{
 #[cfg(test)]
 use axcenity_blocks_runtime::{Block, BlockKind};
 use axcenity_blocks_runtime::{BlockScript, reserve_block_ids, translate};
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -884,7 +885,7 @@ pub(crate) fn load_project_with(
     // A level other than the start level: its Workspace, before terrains,
     // scripts and UI graphs look in it. A recovered world has it already.
     if let Some(name) = level.filter(|_| !has_recovered) {
-        let opened = std::fs::read_to_string(folder.join(levels::level_path(name)))
+        let opened = axcenity_platform::fs::read_to_string(folder.join(levels::level_path(name)))
             .map_err(|source| LoadError::Read {
                 path: folder.join(levels::level_path(name)),
                 source,
@@ -1051,7 +1052,7 @@ pub fn save_world(folder: &Path, world: &World) -> Result<(), SaveError> {
 /// the new name, or `None` if there was no world file.
 pub fn keep_world_file(folder: &Path) -> Result<Option<String>, SaveError> {
     let world_path = folder.join(WORLD_FILE);
-    if !world_path.exists() {
+    if !world_path.fs_exists() {
         return Ok(None);
     }
     let stem = KEPT_WORLD_FILE.trim_end_matches(".json");
@@ -1060,7 +1061,7 @@ pub fn keep_world_file(folder: &Path) -> Result<Option<String>, SaveError> {
             1 => KEPT_WORLD_FILE.to_string(),
             n => format!("{stem}{n}.json"),
         })
-        .find(|name| !folder.join(name).exists())
+        .find(|name| !folder.join(name).fs_exists())
         .expect("some number is always free");
     let kept = folder.join(&name);
     fs::rename(&world_path, &kept).map_err(SaveError::new(&kept))?;

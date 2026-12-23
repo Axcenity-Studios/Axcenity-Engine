@@ -15,7 +15,7 @@
 //! --require-signed-by`). Removing the file makes a game unsigned, not
 //! signed by someone else.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::io;
 use std::path::Path;
 
@@ -200,8 +200,10 @@ mod tests {
     const EDITED: &str = "2222222222222222222222222222222222222222222222222222222222222222";
 
     fn scratch(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-signing-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-signing-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder

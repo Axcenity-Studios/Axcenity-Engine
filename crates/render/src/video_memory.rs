@@ -113,10 +113,10 @@ fn from_registry(ids: &str, sizes: &str, vendor: u32, device: u32) -> Option<u64
 #[cfg(target_os = "linux")]
 fn linux(vendor: u32, device: u32) -> Option<u64> {
     let read_hex = |path: &std::path::Path| {
-        let text = std::fs::read_to_string(path).ok()?;
+        let text = axcenity_platform::fs::read_to_string(path).ok()?;
         u32::from_str_radix(text.trim().trim_start_matches("0x"), 16).ok()
     };
-    std::fs::read_dir("/sys/class/drm")
+    axcenity_platform::fs::read_dir("/sys/class/drm")
         .ok()?
         .flatten()
         .find_map(|card| {
@@ -124,7 +124,7 @@ fn linux(vendor: u32, device: u32) -> Option<u64> {
             (read_hex(&folder.join("vendor"))? == vendor
                 && read_hex(&folder.join("device"))? == device)
                 .then_some(())?;
-            std::fs::read_to_string(folder.join("mem_info_vram_total"))
+            axcenity_platform::fs::read_to_string(folder.join("mem_info_vram_total"))
                 .ok()?
                 .trim()
                 .parse()

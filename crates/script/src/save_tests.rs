@@ -7,7 +7,7 @@ use super::*;
 fn save_folder(test: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-script-saves-{test}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     folder

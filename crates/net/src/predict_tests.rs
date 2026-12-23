@@ -405,7 +405,7 @@ fn prediction_cost() {
             for player in &mut players {
                 player.network.reset_prediction();
             }
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             walk_about(&mut server, &mut players, 8);
             let seconds = started.elapsed().as_secs_f64();
             let how = if crowd { "crowd" } else { "apart" };

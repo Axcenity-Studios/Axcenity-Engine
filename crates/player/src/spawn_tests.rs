@@ -106,7 +106,10 @@ impl Game {
         let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/spawn");
         let folder = TempCopy::of(
             &example,
-            &format!("axcenity-player-spawn-{test}-{}", std::process::id()),
+            &format!(
+                "axcenity-player-spawn-{test}-{}",
+                axcenity_platform::process_id()
+            ),
         );
         let project = axcenity_project::load(&folder).unwrap();
         let mut world = project.world;

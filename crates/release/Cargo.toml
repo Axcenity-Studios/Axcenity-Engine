@@ -7,6 +7,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+axcenity-platform.workspace = true
 minisign-verify.workspace = true
 # Taking user names, emails and addresses out of a crash report (`crash::scrub`).
 regex.workspace = true

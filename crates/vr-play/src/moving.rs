@@ -18,7 +18,7 @@
 //! the headset's controllers the gamepad those are bound to), so a
 //! player's rebinds hold here too.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::Path;
 
 use axcenity_assets::Assets;
@@ -880,7 +880,8 @@ mod tests {
         assert_eq!(mixed.reach, 20.0);
         assert_eq!(mixed.snap_degrees, 45.0);
 
-        let folder = std::env::temp_dir().join(format!("axcenity-vr-{}", std::process::id()));
+        let folder =
+            std::env::temp_dir().join(format!("axcenity-vr-{}", axcenity_platform::process_id()));
         let _ = fs::remove_dir_all(&folder);
         assert_eq!(Settings::load(Some(&folder)), new, "none saved");
         chosen.save(Some(&folder));

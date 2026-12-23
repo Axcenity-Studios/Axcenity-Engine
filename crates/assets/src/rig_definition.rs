@@ -26,8 +26,8 @@
 //! path). The role names are `anim`'s (`HumanBone`); this crate only reads
 //! and writes the files, and `anim` checks them (`anim::check_rig`).
 
+use axcenity_platform::fs;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -238,8 +238,10 @@ mod tests {
 
     #[test]
     fn definitions_are_read_from_the_rigs_folder_and_broken_ones_reported() {
-        let project =
-            std::env::temp_dir().join(format!("axcenity-rig-definitions-{}", std::process::id()));
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-rig-definitions-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&project);
         let made = definition(&[("Hips", "pelvis")]);
         write_rig_definition(&project, "assets/rigs/humans/hero.rig.json", &made).unwrap();

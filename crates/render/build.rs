@@ -2,6 +2,9 @@
 //! pipeline cache (`src/pipeline_cache.rs`): a cache written by other
 //! shaders is started again rather than kept growing.
 
+// A build script runs on the computer that builds, where std has files.
+#![allow(clippy::disallowed_methods)]
+
 use std::fs;
 use std::path::Path;
 

@@ -833,7 +833,7 @@ fn prints_cost() {
                     place_foot(&mut world, socket, [x, 0.25 + lift, z], 0.0);
                 }
             }
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             state.update(&world, 1.0 / 60.0, &mut Random::default(), &mut counted);
             spent += started.elapsed();
             if let Some(prints) = state.field().and_then(|field| field.prints.clone()) {

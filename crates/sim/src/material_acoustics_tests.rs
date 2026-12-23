@@ -14,7 +14,7 @@ use crate::{Acoustics, hear_one_shots};
 fn project(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-material-acoustics-{name}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     for (path, text) in files {

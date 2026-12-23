@@ -1,7 +1,7 @@
 //! Compiled-chunk cache (`chunks`): the same source compiles once, and
 //! what scripts see (output, errors, line numbers) doesn't change.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use axcenity_core::{ClassName, InstanceId, World};
 use mlua::Lua;

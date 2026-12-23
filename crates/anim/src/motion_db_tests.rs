@@ -371,7 +371,10 @@ fn left_out_ranges_are_never_picked_and_bad_clips_are_reported() {
 #[test]
 fn the_cache_builds_again_only_when_a_file_changes() {
     // Keyed clips in a project folder (no model file needed).
-    let root = std::env::temp_dir().join(format!("axcenity-motion-db-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "axcenity-motion-db-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     let folder = root.join("assets/animations/walker");
     std::fs::create_dir_all(&folder).unwrap();
@@ -446,12 +449,12 @@ fn the_cache_builds_again_only_when_a_file_changes() {
 fn bench_build_and_search() {
     let names: Vec<String> = (1..=10).map(|n| format!("Long {n}")).collect();
     let clips: Vec<(&str, bool)> = names.iter().map(|n| (n.as_str(), true)).collect();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let db = build(&clips);
     let built = started.elapsed();
     assert_eq!(db.frames.len(), 18_000);
     let path = [0.0; 12];
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let mut total = 0.0;
     for n in 0..1000 {
         let query = db.query((n * 17) % db.frames.len(), &path);
@@ -459,7 +462,7 @@ fn bench_build_and_search() {
     }
     let searched = started.elapsed() / 1000;
     // MM6: the same searches by boxes, which must find the same frames.
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let mut boxed = 0.0;
     for n in 0..1000 {
         let query = db.query((n * 17) % db.frames.len(), &path);

@@ -161,8 +161,8 @@ mod tests {
         jobs.start(&texture);
         assert!(jobs.waits_for(7));
         let mut done = Vec::new();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while done.is_empty() && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
+        while done.is_empty() && web_time::Instant::now() < deadline {
             done = jobs.done();
             std::thread::yield_now();
         }

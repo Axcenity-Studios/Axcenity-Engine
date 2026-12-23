@@ -45,7 +45,10 @@ fn until_said(server: &mut Device, players: &mut [Device], text: &str, most: usi
 }
 
 fn scratch(name: &str) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("axcenity-bans-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-bans-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     folder
@@ -253,7 +256,7 @@ fn imported_bans_take_their_player_out_turn_them_away_and_are_saved() {
     let (mut server, mut players) = game(COUNTING_SERVER, "", &[42.0], None);
     assert!(players[0].network.is_joined());
     server.network.set_ban_file(Some(&file)).unwrap();
-    let now = std::time::SystemTime::now()
+    let now = axcenity_platform::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_millis() as u64;

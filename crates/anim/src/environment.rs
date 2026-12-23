@@ -691,7 +691,7 @@ pub fn project_presets(assets: &Assets) -> Vec<String> {
     let Some(folder) = assets.folder() else {
         return Vec::new();
     };
-    let Ok(entries) = std::fs::read_dir(folder.join(ENVIRONMENTS_FOLDER)) else {
+    let Ok(entries) = axcenity_platform::fs::read_dir(folder.join(ENVIRONMENTS_FOLDER)) else {
         return Vec::new();
     };
     let mut names: Vec<String> = entries

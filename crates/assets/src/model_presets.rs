@@ -18,7 +18,7 @@
 //! `.axcenity/model-preset.json` (this computer's, not committed). Only the
 //! editor acts on them; nothing here changes how a model loads.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::io;
 use std::path::Path;
 
@@ -309,7 +309,7 @@ mod tests {
     fn project(name: &str) -> std::path::PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-model-presets-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

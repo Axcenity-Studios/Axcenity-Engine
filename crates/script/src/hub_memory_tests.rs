@@ -30,7 +30,7 @@ fn lines(runtime: &mut ScriptRuntime) -> Vec<String> {
 /// Steps the servers until none waits on the hub (and 20 frames more,
 /// for waits), then their output.
 fn settle(servers: &mut [(&mut ScriptRuntime, &mut World)]) -> Vec<Vec<String>> {
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     let mut quiet = 0;
     while quiet < 20 && start.elapsed().as_secs() < 10 {
         for (runtime, world) in servers.iter_mut() {

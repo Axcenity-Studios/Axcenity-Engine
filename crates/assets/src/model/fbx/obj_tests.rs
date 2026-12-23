@@ -51,7 +51,10 @@ const LIBRARY: &str =
     "newmtl Wood\nKd 0.8 0.6 0.4\nmap_Kd textures/wood.png\n\nnewmtl Paint\nKd 1 0 0\n";
 
 fn temp_folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("axcenity-obj-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-obj-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     folder

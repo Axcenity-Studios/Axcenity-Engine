@@ -142,7 +142,7 @@ fn id_arg(lua: &Lua, value: &mlua::Value, method: &str) -> mlua::Result<ItemId> 
 fn count_arg(lua: &Lua, value: Option<mlua::Value>, method: &str) -> mlua::Result<Option<u32>> {
     match value {
         None | Some(mlua::Value::Nil) => Ok(None),
-        Some(mlua::Value::Integer(n)) if n >= 1 && n <= i64::from(u32::MAX) => Ok(Some(n as u32)),
+        Some(mlua::Value::Integer(n)) if n >= 1 && u32::try_from(n).is_ok() => Ok(Some(n as u32)),
         Some(mlua::Value::Number(n))
             if n >= 1.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) =>
         {

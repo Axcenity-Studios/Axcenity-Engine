@@ -1,6 +1,7 @@
 //! A project's own font files (`.ttf` and `.otf`, anywhere in the project
 //! folder), which UI text can use by their family name.
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -24,13 +25,13 @@ pub(crate) fn read_fonts(folder: &Path) -> Vec<FontFile> {
     let mut fonts = Vec::new();
     let mut stack = vec![folder.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+        let Ok(entries) = axcenity_platform::fs::read_dir(&dir) else {
             continue;
         };
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
-            if path.is_dir() {
+            if path.fs_is_dir() {
                 if !name.starts_with('.') && name != "target" {
                     stack.push(path);
                 }
@@ -47,7 +48,7 @@ pub(crate) fn read_fonts(folder: &Path) -> Vec<FontFile> {
                 .map(|part| part.as_os_str().to_string_lossy())
                 .collect::<Vec<_>>()
                 .join("/");
-            if let Ok(data) = std::fs::read(&path) {
+            if let Ok(data) = axcenity_platform::fs::read(&path) {
                 fonts.push(FontFile {
                     path: relative,
                     data: Arc::new(data),
@@ -65,9 +66,11 @@ mod tests {
 
     #[test]
     fn font_files_are_found_anywhere_but_hidden_folders() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-assets-fonts-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-assets-fonts-test-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
         for (path, data) in [
             ("assets/fonts/Title.TTF", "a"),
             ("ui/Body.otf", "b"),
@@ -75,13 +78,13 @@ mod tests {
             (".git/Hidden.ttf", "d"),
         ] {
             let path = folder.join(path);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, data).unwrap();
+            axcenity_platform::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            axcenity_platform::fs::write(path, data).unwrap();
         }
         let fonts = read_fonts(&folder);
         let paths: Vec<&str> = fonts.iter().map(|font| font.path.as_str()).collect();
         assert_eq!(paths, ["assets/fonts/Title.TTF", "ui/Body.otf"]);
         assert_eq!(fonts[1].data.as_slice(), b"b");
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 }

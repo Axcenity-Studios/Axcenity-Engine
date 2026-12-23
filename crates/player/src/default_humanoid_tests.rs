@@ -125,7 +125,7 @@ impl Game {
     fn new(name: &str) -> Self {
         let parent = std::env::temp_dir().join(format!(
             "axcenity-player-default-humanoid-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = std::fs::remove_dir_all(&parent);
         std::fs::create_dir_all(&parent).unwrap();
