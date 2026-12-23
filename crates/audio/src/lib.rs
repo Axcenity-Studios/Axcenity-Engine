@@ -144,6 +144,11 @@ impl Listener {
             up: cross(right, forward),
         }
     }
+
+    /// Where it is, in units.
+    pub fn position(&self) -> Vector3 {
+        Vector3::new(self.position[0], self.position[1], self.position[2])
+    }
 }
 
 /// One game session's audio. The audio output is only opened when the
@@ -903,6 +908,8 @@ where
                 min_distance,
                 max_distance,
                 group,
+                walls,
+                ..
             } => {
                 self.sync_mix(world);
                 self.play_at(
@@ -911,7 +918,7 @@ where
                     volume,
                     speed,
                     (min_distance, max_distance),
-                    group,
+                    (group, walls),
                     assets,
                 )
             }
@@ -1492,7 +1499,8 @@ where
 
     /// Plays `sound_id` once at `position` ([`SoundAction::PlayAt`]): on a
     /// spatial track of its own, as loud as the default roll-off makes it
-    /// at its distance from the listener now, with the zone reverb.
+    /// at its distance from the listener now, muffled by the `walls` the
+    /// host found in front of it, with the zone reverb.
     #[allow(clippy::too_many_arguments)]
     fn play_at(
         &mut self,
@@ -1501,7 +1509,7 @@ where
         volume: f64,
         speed: f64,
         (min, max): (f32, f32),
-        group: Option<InstanceId>,
+        (group, walls): (Option<InstanceId>, f32),
         assets: &Assets,
     ) -> Result<(), AudioError> {
         if !volume.is_finite() || volume < 0.0 {
@@ -1520,7 +1528,8 @@ where
             + (position[1] - listener.y).powi(2)
             + (position[2] - listener.z).powi(2))
         .sqrt();
-        let heard = RollOff::default().gain(distance, min_distance, max_distance);
+        let (kept, wall_cutoff) = mix::muffle(walls);
+        let heard = RollOff::default().gain(distance, min_distance, max_distance) * kept;
         if heard <= 1e-4 {
             // Out of earshot: nothing to play.
             return Ok(());
@@ -1546,9 +1555,15 @@ where
             .attenuation_function(None)
             .volume(Decibels(amplitude_db(heard)))
             .spatialization_strength(SPATIALIZATION_STRENGTH);
-        let air = mix::air_cutoff(distance);
-        if air < mix::OPEN_CUTOFF {
-            builder.add_effect(FilterBuilder::new().mode(FilterMode::LowPass).cutoff(air));
+        // The air and the walls on the way each take off highs; the lower
+        // cutoff is what's heard.
+        let cutoff = mix::air_cutoff(distance).min(wall_cutoff);
+        if cutoff < mix::OPEN_CUTOFF {
+            builder.add_effect(
+                FilterBuilder::new()
+                    .mode(FilterMode::LowPass)
+                    .cutoff(cutoff),
+            );
         }
         let zone = ZoneReverb::build(&mut builder, self.zone.reverb, self.zone.blend);
         let parent = group.and_then(|group| self.buses.get_mut(&group));

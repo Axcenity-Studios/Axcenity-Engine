@@ -142,19 +142,21 @@ fn shown_extrude(
         .or_else(|| extrudes.first().copied())
 }
 
-/// The Sweep the panel shows for `sketch`: the selected one (or the one
-/// whose Body is selected), else its first.
-fn shown_sweep(
+/// The Sweep (or Revolve, or Loft: `class`) the panel shows for
+/// `sketch`: the selected one (or the one whose Body is selected), else
+/// its first.
+fn shown_of(
     world: &World,
     sketch: InstanceId,
     selected: Option<InstanceId>,
+    class: ClassName,
 ) -> Option<InstanceId> {
     let sweeps: Vec<InstanceId> = world
         .get(sketch)?
         .children()
         .iter()
         .copied()
-        .filter(|&id| world.get(id).is_some_and(|i| i.class() == ClassName::Sweep))
+        .filter(|&id| world.get(id).is_some_and(|i| i.class() == class))
         .collect();
     let picked = selected.map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id));
     picked
@@ -197,6 +199,8 @@ struct PanelAsk {
     look_at: bool,
     add_extrude: bool,
     add_sweep: bool,
+    add_revolve: bool,
+    add_loft: bool,
     moulding: Option<sketches::Moulding>,
     cut_parts: bool,
     finish: bool,
@@ -544,17 +548,18 @@ impl EditorApp {
         }
     }
 
-    /// Adds a Sweep to `sketch`, selected, as one step: the panel then
-    /// picks the Spline it follows.
-    pub(super) fn add_sketch_sweep(&mut self, sketch: InstanceId) {
-        let name = tree::unique_name(&self.world, sketch, "Sweep");
-        let sweep = self
+    /// Adds a Sweep, Revolve or Loft (`class`) to `sketch`, selected, as
+    /// one step: the panel then picks a Sweep's Spline or a Loft's other
+    /// sketch.
+    pub(super) fn add_sketch_feature(&mut self, sketch: InstanceId, class: ClassName) {
+        let name = tree::unique_name(&self.world, sketch, class.as_str());
+        let id = self
             .world
-            .create(ClassName::Sweep)
-            .expect("sweeps can be made");
-        self.world.set_name(sweep, &name).expect("just made");
-        self.place_in_sketch(sketch, vec![sweep], format!("Add {name}"));
-        self.select_from_viewport(Some(sweep));
+            .create(class)
+            .expect("sketch features can be made");
+        self.world.set_name(id, &name).expect("just made");
+        self.place_in_sketch(sketch, vec![id], format!("Add {name}"));
+        self.select_from_viewport(Some(id));
     }
 
     /// `moulding`'s profile drawn on `sketch` as a Path, its points
@@ -619,7 +624,17 @@ impl EditorApp {
         }
         let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
         let extrude = sketch.and_then(|s| shown_extrude(&self.world, s, self.selected));
-        let sweep = sketch.and_then(|s| shown_sweep(&self.world, s, self.selected));
+        let sweep = sketch.and_then(|s| shown_of(&self.world, s, self.selected, ClassName::Sweep));
+        let revolve =
+            sketch.and_then(|s| shown_of(&self.world, s, self.selected, ClassName::Revolve));
+        let loft = sketch.and_then(|s| shown_of(&self.world, s, self.selected, ClassName::Loft));
+        let mut other_sketches: Vec<(InstanceId, String)> = self
+            .world
+            .all_of(ClassName::Sketch)
+            .filter(|&id| Some(id) != sketch)
+            .filter_map(|id| Some((id, self.world.get(id)?.name().to_owned())))
+            .collect();
+        other_sketches.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
         let mut splines: Vec<(InstanceId, String)> = self
             .world
             .all_of(ClassName::Spline)
@@ -915,6 +930,93 @@ impl EditorApp {
                                 }
                             }
                         });
+                        // The Revolve: which axis, how far round.
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(theme::with_icon(icons::ARROWS_CLOCKWISE, "Revolve"));
+                            match revolve.and_then(|id| Some((id, world.get(id)?))) {
+                                Some((id, instance)) => {
+                                    let x = matches!(
+                                        instance.property("Axis"),
+                                        Some(Value::EnumItem(e)) if e.item == "X"
+                                    );
+                                    for (on, label, tip) in [
+                                        (false, "Round Y", "Turn round the sketch's Y axis."),
+                                        (true, "Round X", "Turn round the sketch's X axis."),
+                                    ] {
+                                        if ui.selectable_label(x == on, label).tip(tip).clicked() {
+                                            let name = if on { "X" } else { "Y" };
+                                            ask.edits.push((id, "Axis", item("RevolveAxis", name)));
+                                        }
+                                    }
+                                    let mut angle = instance
+                                        .property("Angle")
+                                        .and_then(Value::as_number)
+                                        .unwrap_or(360.0);
+                                    ui.label("Angle");
+                                    if ui
+                                        .add(
+                                            egui::DragValue::new(&mut angle)
+                                                .range(-360.0..=360.0)
+                                                .speed(1.0)
+                                                .suffix("°")
+                                                .max_decimals(1),
+                                        )
+                                        .tip("Degrees it turns: 360 all the way round, less for flat ends.")
+                                        .changed()
+                                    {
+                                        ask.edits.push((id, "Angle", number(angle)));
+                                    }
+                                }
+                                None => {
+                                    if ui
+                                        .button(theme::with_icon(icons::PLUS, "Add Revolve"))
+                                        .tip("Turn the sketch's shapes round one of its axes: a column, a baluster, a vase.")
+                                        .clicked()
+                                    {
+                                        ask.add_revolve = true;
+                                    }
+                                }
+                            }
+                        });
+                        // The Loft: the sketch it goes to.
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(theme::with_icon(icons::STACK, "Loft"));
+                            match loft.and_then(|id| Some((id, world.get(id)?))) {
+                                Some((id, instance)) => {
+                                    let to = match instance.property("To") {
+                                        Some(Value::Instance(Some(t))) => Some(*t),
+                                        _ => None,
+                                    };
+                                    let shown = to
+                                        .and_then(|t| other_sketches.iter().find(|(s, _)| *s == t))
+                                        .map_or("Pick a Sketch", |(_, name)| name.as_str());
+                                    ui.label("To");
+                                    egui::ComboBox::from_id_salt(("loft to", id))
+                                        .selected_text(shown)
+                                        .show_ui(ui, |ui| {
+                                            for (other, name) in &other_sketches {
+                                                if ui.selectable_label(to == Some(*other), name).clicked() {
+                                                    ask.edits.push((id, "To", Value::Instance(Some(*other))));
+                                                }
+                                            }
+                                            if other_sketches.is_empty() {
+                                                ui.label("Make another sketch first (New Sketch), with the shape to go to.");
+                                            }
+                                        })
+                                        .response
+                                        .tip("The sketch whose shape the solid goes to, from this sketch's biggest shape.");
+                                }
+                                None => {
+                                    if ui
+                                        .button(theme::with_icon(icons::PLUS, "Add Loft"))
+                                        .tip("Make a solid from this sketch's shape to another sketch's: a square base rising into a round top.")
+                                        .clicked()
+                                    {
+                                        ask.add_loft = true;
+                                    }
+                                }
+                            }
+                        });
                         // The picked shape's sizes, to type exactly.
                         if let Some(id) = profile
                             && let Some(instance) = world.get(id)
@@ -962,7 +1064,13 @@ impl EditorApp {
             self.cut_parts(sketch);
         }
         if ask.add_sweep {
-            self.add_sketch_sweep(sketch);
+            self.add_sketch_feature(sketch, ClassName::Sweep);
+        }
+        if ask.add_revolve {
+            self.add_sketch_feature(sketch, ClassName::Revolve);
+        }
+        if ask.add_loft {
+            self.add_sketch_feature(sketch, ClassName::Loft);
         }
         if let Some(moulding) = ask.moulding {
             self.add_sketch_moulding(sketch, moulding);
@@ -1002,12 +1110,19 @@ impl EditorApp {
             .iter()
             .copied()
             .filter(|&id| {
-                self.world
-                    .get(id)
-                    .is_some_and(|i| matches!(i.class(), ClassName::Extrude | ClassName::Sweep))
+                self.world.get(id).is_some_and(|i| {
+                    matches!(
+                        i.class(),
+                        ClassName::Extrude
+                            | ClassName::Sweep
+                            | ClassName::Revolve
+                            | ClassName::Loft
+                    )
+                })
             })
             .collect();
-        // Each Extrude's and Sweep's Body and the model it draws.
+        // Each Extrude's, Sweep's, Revolve's and Loft's Body and the model
+        // it draws.
         let mut bodies = Vec::new();
         for extrude in extrudes {
             let Some(&body) = self.world.get(extrude).and_then(|e| e.children().first()) else {

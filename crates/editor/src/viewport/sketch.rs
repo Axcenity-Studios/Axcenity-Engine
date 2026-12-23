@@ -242,6 +242,8 @@ pub fn editing(world: &World, selected: Option<InstanceId>) -> Option<InstanceId
                 | ClassName::Extrude
                 | ClassName::SketchHole
                 | ClassName::Sweep
+                | ClassName::Revolve
+                | ClassName::Loft
         ) {
             return None;
         }

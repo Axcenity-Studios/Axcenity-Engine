@@ -187,6 +187,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SweepJoins",
         items: &["Mitre", "Round"],
     },
+    // The sketch axis a Revolve turns round (sketch modeling).
+    PropertyEnum {
+        name: "RevolveAxis",
+        items: &["X", "Y"],
+    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",

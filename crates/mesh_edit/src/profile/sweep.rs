@@ -43,6 +43,11 @@ pub struct Sweep {
     pub flip: bool,
     /// Units one copy of a texture covers.
     pub tile: f64,
+    /// For an open path: the planes its two ends are cut on, as the way
+    /// each faces (out of the solid or in), instead of square to its first
+    /// and last stretches. A trim cut to meet a door frame at an angle,
+    /// or a part-way revolve's ends on its axis.
+    pub ends: Option<[DVec3; 2]>,
 }
 
 impl Default for Sweep {
@@ -53,6 +58,7 @@ impl Default for Sweep {
             up: DVec3::Y,
             flip: false,
             tile: 8.0,
+            ends: None,
         }
     }
 }
@@ -129,13 +135,30 @@ pub fn sweep(profile: &[DVec2], path: &[DVec3], how: &Sweep) -> Result<Body, Str
             Some((k - 1, k))
         }
     };
+    // An open path's end planes, when given and not edge on to the path.
+    let end_plane = |k: usize| -> Option<DVec3> {
+        let [start, end] = how.ends?;
+        let (facing, along) = if k == 0 {
+            (start, frames[0].0)
+        } else {
+            (end, frames[stretches - 1].0)
+        };
+        let facing = facing.try_normalize()?;
+        (facing.dot(along).abs() > 0.1).then_some(facing)
+    };
     let mut rings: Vec<Vec<DVec3>> = Vec::with_capacity(n);
     for k in 0..n {
         let at = path[k];
         let ring = match joint(k) {
             None => {
                 let frame = frames[if k == 0 { 0 } else { stretches - 1 }];
-                profile.iter().map(|&p| place(p, at, frame)).collect()
+                let square = profile.iter().map(|&p| place(p, at, frame));
+                match end_plane(k) {
+                    Some(facing) => square
+                        .map(|q| q - frame.0 * ((q - at).dot(facing) / frame.0.dot(facing)))
+                        .collect(),
+                    None => square.collect(),
+                }
             }
             Some((before, after)) => {
                 let (d0, d1) = (frames[before].0, frames[after].0);
@@ -268,7 +291,11 @@ pub fn sweep(profile: &[DVec2], path: &[DVec3], how: &Sweep) -> Result<Body, Str
         return Err("its profile can't be filled (does it cross itself?)".to_owned());
     }
     if !how.closed {
-        for (k, facing) in [(0, -frames[0].0), (n - 1, frames[stretches - 1].0)] {
+        let first = end_plane(0).map_or(frames[0].0, |f| f * f.dot(frames[0].0).signum());
+        let last = end_plane(n - 1).map_or(frames[stretches - 1].0, |f| {
+            f * f.dot(frames[stretches - 1].0).signum()
+        });
+        for (k, facing) in [(0, -first), (n - 1, last)] {
             for t in &triangles {
                 emit(
                     t.map(|i| rings[k][i as usize]),

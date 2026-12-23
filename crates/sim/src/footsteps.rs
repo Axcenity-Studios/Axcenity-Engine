@@ -329,6 +329,8 @@ impl Footsteps {
                 min_distance: DISTANCES.0,
                 max_distance: DISTANCES.1,
                 group,
+                walls: 0.0,
+                struck: Some(ground.instance),
             });
         }
     }
