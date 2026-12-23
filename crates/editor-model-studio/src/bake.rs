@@ -126,6 +126,7 @@ impl StudioDoc {
             paint: Vec::new(),
             skin: None,
             mask: Vec::new(),
+            vertex_paint: None,
             surface: Default::default(),
         };
         // After the reference and what's inside it.
