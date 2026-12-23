@@ -245,19 +245,7 @@ fn copy_packages(
             continue;
         }
         let mut copied = copy(manifest)?;
-        let groom = item.groom.as_ref();
-        let files = item
-            .model
-            .iter()
-            .chain(groom.and_then(|groom| groom.cards.as_ref()))
-            .chain(groom.and_then(|groom| groom.mesh.as_ref()))
-            .map(|model| model.file.as_str())
-            .chain(groom.and_then(|groom| groom.strands.as_deref()))
-            .chain(item.thumbnail.as_deref())
-            // What it hides when worn (ADR-0045).
-            .chain(item.cover_map.as_deref())
-            .chain(item.variants.iter().filter_map(|v| v.thumbnail.as_deref()));
-        for file in files {
+        for file in crate::character_trim::item_files(item) {
             if let Some(path) = shipped.path_of(id, file) {
                 copied |= copy(&path)?;
             }
