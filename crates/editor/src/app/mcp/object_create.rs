@@ -100,6 +100,7 @@ fn compound(kind: Insertable) -> bool {
             | Insertable::ReflectionProbe
             | Insertable::LightProbeVolume
             | Insertable::Fracture
+            | Insertable::SurfacePaint
     ) || kind.class().is_character_controller()
 }
 

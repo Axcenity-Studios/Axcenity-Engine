@@ -84,6 +84,15 @@ pub struct EditMesh {
 }
 
 impl EditMesh {
+    /// About how many bytes the mesh holds (the editor's undo budget).
+    pub fn memory_bytes(&self) -> usize {
+        std::mem::size_of_val(self.positions.as_slice())
+            + std::mem::size_of_val(self.half_edges.as_slice())
+            + std::mem::size_of_val(self.faces.as_slice())
+            + self.seams.len() * std::mem::size_of::<[u32; 2]>()
+            + self.pins.len() * std::mem::size_of::<u32>()
+    }
+
     /// A mesh with these vertices and faces. A face with fewer than three
     /// corners, a corner that isn't a vertex, or a vertex used twice is
     /// left out.

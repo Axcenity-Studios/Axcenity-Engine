@@ -1,12 +1,16 @@
-/* The HUD: the coin count and the hint. */
+/* The HUD: the coin count and the hint.
+   The text sits on the game itself, so each rule has a dark shadow: it
+   reads on a bright sky as well as on a dark floor. */
 
 .hud-coins {
     color: #fde68a;
     font-size: 26px;
     font-weight: bold;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.8), 0 0 3px #000, 0 0 8px rgba(0, 0, 0, 0.6);
 }
 
 .hud-hint {
     color: #f3f4f6;
     font-size: 15px;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.8), 0 0 3px #000, 0 0 8px rgba(0, 0, 0, 0.6);
 }

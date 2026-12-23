@@ -67,6 +67,7 @@ fn banded_ground(
         height_range: [0.0, 1.0],
         grid_origin: [-10.0, -10.0],
         grid_cell: [20.0, 20.0],
+        on_mesh: false,
     });
     let mut list = list_of(vec![DrawItem {
         lod_bias: 1.0,

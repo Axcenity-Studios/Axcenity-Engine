@@ -2007,6 +2007,17 @@ declare extern type EnumRevolveAxisItems with
 	function GetEnumItems(self): { EnumRevolveAxis }
 end
 
+--- One choice of `Enum.SunMode`.
+declare extern type EnumSunMode extends EnumItem with
+end
+
+--- The choices of `Enum.SunMode`.
+declare extern type EnumSunModeItems with
+	Simple: EnumSunMode
+	Geographic: EnumSunMode
+	function GetEnumItems(self): { EnumSunMode }
+end
+
 --- One choice of `Enum.ExtrudeEdges`.
 declare extern type EnumExtrudeEdges extends EnumItem with
 end
@@ -2355,6 +2366,7 @@ declare extern type EnumLibrary with
 	MechanismMotion: EnumMechanismMotionItems
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
+	SunMode: EnumSunModeItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
@@ -2711,6 +2723,16 @@ declare extern type Lighting extends Instance with
 	ClockTime: number
 	--- How far north of the equator the world is, in degrees (negative is south). The noon sun stands this far from straight up, toward +Z north of the equator.
 	GeographicLatitude: number
+	--- How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
+	SunMode: EnumSunMode | "Simple" | "Geographic"
+	--- How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.
+	GeographicLongitude: number
+	--- The day the sun is worked out for, as "YYYY-MM-DD" (such as "2026-06-21"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.
+	Date: string
+	--- How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.
+	TimeZone: number
+	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
+	NorthOffset: number
 	[string]: any
 	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
 	function TransitionToPreset(self, name: string, seconds: number?, clock: string?): ()
@@ -6511,6 +6533,72 @@ declare extern type TerrainLayer extends Instance with
 	[string]: any
 end
 
+--- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
+declare extern type SurfacePaint extends Instance with
+	--- Whether its paint is drawn. False shows the part's own look again without losing the paint.
+	Enabled: boolean
+	--- How fine the paint is: texels per unit (16 by default, 2 to 64). Changing it keeps what's painted, coarser or finer.
+	Detail: number
+	--- The paint itself, saved as text: how much of each PaintLayer covers each spot of the part. Paint it with the Paint Surfaces brush or PaintAt rather than by hand.
+	Data: string
+	[string]: any
+	--- Paints `layer` (one of its PaintLayers, or its number: 1 for the first, 0 for the part's own look back) round `position` in the world, `radius` units across from its middle, with `strength` 0 to 1 (1 if left out) and a soft edge. Paint goes round the part's edges but never through to its back. Returns whether anything changed; it's saved in Data.
+	function PaintAt(self, position: Vector3, radius: number, layer: PaintLayer | number, strength: number?): boolean
+	--- Covers the whole part with `layer` (a PaintLayer or its number), by `amount` 0 to 1 (1 if left out). Returns whether anything changed.
+	function Fill(self, layer: PaintLayer | number, amount: number?): boolean
+	--- Takes `layer` (a PaintLayer or its number) off everywhere, or all the paint if left out, so the part's own look shows. Returns whether anything changed.
+	function Clear(self, layer: (PaintLayer | number)?): boolean
+	--- How much of `layer` (a PaintLayer or its number; 0 for the part's own look) covers the part at `position` in the world, 0 to 1, on its side nearest that point.
+	function GetPaintAt(self, position: Vector3, layer: PaintLayer | number): number
+end
+
+--- Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on.
+declare extern type PaintLayer extends Instance with
+	--- The built-in material it paints with (Brick, Plaster, Slate...), unless MaterialVariant or ColorMap is set.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file in the project, such as "assets/materials/moss.material.json", painted in place of Material. Empty for none.
+	MaterialVariant: string
+	--- Tints the layer's textures, or is its color without them.
+	Color: Color
+	--- The layer's own color texture, relative to the project folder, used in place of Material. Empty means none.
+	ColorMap: string
+	--- The layer's normal map. Empty means none.
+	NormalMap: string
+	--- The layer's roughness map. Empty means none.
+	RoughnessMap: string
+	--- The layer's metalness map. Empty means none.
+	MetalnessMap: string
+	--- The layer's ambient occlusion map. Empty means none.
+	AmbientOcclusionMap: string
+	--- The layer's height map: light is high. Where layers meet, the higher one shows through first.
+	HeightMap: string
+	--- 0 to 1: how metallic the layer is, without a metalness map.
+	Metalness: number
+	--- 0 to 1: how rough the layer is, without a roughness map.
+	Roughness: number
+	--- Scales the normal map's bumps.
+	NormalStrength: number
+	--- True for a DirectX-style normal map, whose green points down.
+	NormalMapDirectX: boolean
+	--- Which channel of RoughnessMap holds the roughness.
+	RoughnessChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Reads RoughnessMap as smoothness (1 minus the value).
+	InvertRoughness: boolean
+	--- Which channel of MetalnessMap holds the metalness.
+	MetalnessChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Which channel of AmbientOcclusionMap holds the occlusion.
+	AmbientOcclusionChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Units one copy of the textures covers (8 by default, as a part's brick).
+	TileSize: number
+	--- Turns the textures on the part, in degrees.
+	TextureRotation: number
+	--- 0 to 1: mixes in a larger, turned copy of the textures so repeats show less.
+	AntiTiling: number
+	--- 0 to 1: how sharply it meets the layers under it where they have height maps.
+	HeightBlend: number
+	[string]: any
+end
+
 --- Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. Movement is "Walk", "Run", "Crouch" or a custom mode that scripts move. It is not a physics body: tuning its speeds and limits does not change how other parts fall.
 declare extern type ThirdPersonController extends Instance with
 	--- If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.
@@ -8919,6 +9007,8 @@ declare extern type InstanceLibrary with
 		& ((className: "ProjectedDecal") -> ProjectedDecal)
 		& ((className: "Terrain") -> Terrain)
 		& ((className: "TerrainLayer") -> TerrainLayer)
+		& ((className: "SurfacePaint") -> SurfacePaint)
+		& ((className: "PaintLayer") -> PaintLayer)
 		& ((className: "ThirdPersonController") -> ThirdPersonController)
 		& ((className: "FirstPersonController") -> FirstPersonController)
 		& ((className: "NavigationAgent") -> NavigationAgent)
