@@ -5547,7 +5547,7 @@ end
 declare extern type DepthOfFieldEffect extends Instance with
 	--- Whether it blurs anything. Off (or with no DepthOfFieldEffect in Lighting) it costs nothing.
 	Enabled: boolean
-	--- How far from the camera, in units, the middle of what's sharp is (20 by default).
+	--- How far from the camera, in units, the middle of what's sharp is (20 by default). Not used while AutoFocus is on.
 	FocusDistance: number
 	--- How far either side of FocusDistance stays sharp, in units (10 by default).
 	InFocusRadius: number
@@ -5559,6 +5559,8 @@ declare extern type DepthOfFieldEffect extends Instance with
 	ApertureBlades: number
 	--- How far the ApertureBlades' shape is turned, in degrees. 0 by default.
 	BladeRotation: number
+	--- If true, the camera focuses by itself on whatever is in the middle of the view, easing to it in a fraction of a second as a real camera's focus does, and FocusDistance isn't used. InFocusRadius and the intensities still say how much stays sharp around it. False by default.
+	AutoFocus: boolean
 	[string]: any
 end
 

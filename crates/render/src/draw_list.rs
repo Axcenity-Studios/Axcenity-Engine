@@ -1589,12 +1589,15 @@ pub struct SunRays {
 /// in_focus_radius` to `focus_distance + in_focus_radius` units, blurring
 /// toward the camera by `near_intensity` and away from it by
 /// `far_intensity` (each 0 none, 1 full).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DepthOfField {
     pub focus_distance: f32,
     pub in_focus_radius: f32,
     pub near_intensity: f32,
     pub far_intensity: f32,
+    /// Focus on what's in the middle of the view, easing to it as a
+    /// camera's focus does, in place of `focus_distance`.
+    pub auto_focus: bool,
     /// The shape a blurred point of light takes (bokeh): 0 round, or the
     /// aperture's blade count, 3 to 12 (a hexagon at 6), as a real lens's
     /// iris makes it.

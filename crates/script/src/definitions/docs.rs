@@ -2685,7 +2685,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::DepthOfFieldEffect,
         "FocusDistance",
-        "How far from the camera, in units, the middle of what's sharp is (20 by default).",
+        "How far from the camera, in units, the middle of what's sharp is (20 by default). Not used while AutoFocus is on.",
     ),
     (
         ClassName::DepthOfFieldEffect,
@@ -2711,6 +2711,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::DepthOfFieldEffect,
         "BladeRotation",
         "How far the ApertureBlades' shape is turned, in degrees. 0 by default.",
+    ),
+    (
+        ClassName::DepthOfFieldEffect,
+        "AutoFocus",
+        "If true, the camera focuses by itself on whatever is in the middle of the view, easing to it in a fraction of a second as a real camera's focus does, and FocusDistance isn't used. InFocusRadius and the intensities still say how much stays sharp around it. False by default.",
     ),
     (
         ClassName::VignetteEffect,
