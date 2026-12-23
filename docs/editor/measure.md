@@ -1,6 +1,6 @@
 # Measuring
 
-The Measure tool: distances, path lengths, the area inside a closed path, slopes, and the volume and surface area of the selected parts. The Clearances overlay: floor plans' doors and stairs against building limits. Milestone M1 of the engineering toolkit plan (Paul, 2026-12-23). Code: `editor-tools/src/measure.rs` (the arithmetic), `editor/src/viewport/measure.rs` (drawing and clicks), `editor/src/app/measure.rs` (the tool's state and the box in the corner).
+The Measure tool: distances, path lengths, the area inside a closed path, slopes, and the volume and surface area of the selected parts. The Clearances overlay: floor plans' doors and stairs against building limits. Section views: the Scene View cut open to see inside. Milestones M1 and M2 of the engineering toolkit plan (Paul, 2026-12-23). Code: `editor-tools/src/measure.rs` (the arithmetic), `editor/src/viewport/measure.rs` (drawing and clicks), `editor/src/app/measure.rs` (the tool's state and the box in the corner).
 
 ## Using it
 
@@ -45,10 +45,25 @@ Areas are in square units, m² for any metric unit, in² for inches and ft² for
 - **Stairs** (straight ones; L, U and spiral aren't checked yet) are measured from what they built, not from their settings. Rays go down onto the stair's own parts every 0.05 units along its line to find each riser and tread, from the floor at its foot to the top of its last riser. A "tread" longer than 2.5 units is a landing and isn't checked. Rays then go up from just past each nosing, past the stair's own parts, to whatever is overhead: the floor above, a beam or a part placed by hand. The note gives how many risers there are, the tallest riser, the shallowest tread and the least headroom. A line marks where the headroom is least.
 - The limits are residential ones, and a project can't change them yet. Ramps come with the building tools thread's PlanRamp, whose MaxGrade (1:12 by default) the overlay will read.
 
+## Section views
+
+**Model > Measure > Section** (search "section", "cutaway" or "plan view") cuts the Scene View open. It starts as a plan view: everything more than 1.2 m (4 ft, about 3.4 units) above the bottom of the selection, or above the ground with nothing selected, is cut away. The **Section** panel at the bottom left sets how:
+
+- **Height**: everything above **Cut at** is cut away. Drag the box, or type a length in any unit (`1.2m`, `4ft`, `+=2`).
+- **Box**: only what's inside the box is kept. **Box Around Selection** fits it round the selected objects with half a unit to spare; **From** and **To** are its corners. Its edges are drawn in blue.
+- **Off** (or the Section button again) shows everything.
+
+Walls, floors and other closed parts the cut goes through are filled solid in their own colour, a little darker than what's lit, so a cut wall reads as a wall. Clicks go through what's cut away, to select or measure what's inside. A section is only for editing: Play and built games are never cut, and it isn't saved with the project.
+
+How it works ([ADR-0067](../../wiki/Architecture/Architecture-Decisions/ADR-0067-Section-Views-Cut-In-The-Pixel-Shader-And-Fill-Back-Faces.md)): the editor puts the planes in `DrawList::section` (`viewport/section.rs` `cut_open`), the renderer's pixel shaders discard what's past them (`sectioned_out`), and solid items are drawn from both sides so their back faces, seen only through the cut, are filled (`fs_capped`). Items cut away whole are left out of the draw list, so they cast no shadow into what's kept. Clicks use `Section::clip` to start the ray where the kept part begins.
+
+- **Floor plans**: the Floor Plan panel's level view sets the height through `EditorApp::set_section_height(Some(height))` (world units; `None` shows everything), so its Cutaway is this section. The panel itself belongs to the building tools.
+- Limits: parts the cut goes through still cast their whole shadow; open meshes, see-through, cut-out and two-sided parts aren't filled where cut; grass and water aren't cut.
+
 ## Not yet
 
 - Measurements aren't kept: annotations and dimensions that stay come with milestone M9.
 
 ## Tests
 
-`editor-tools` `measure::tests` (segments, closed loops on any plane, slope, every shape's formula, a closed and an open mesh), `core` `units::tests::areas_and_volumes_use_square_and_cubic_units`, the editor's `app::measure::tests` (clicks, Backspace, the readout's lines, a Block's bulk) and `viewport::measure::tests` (Shift's axis, filling an L-shaped loop), the ribbon and command palette tests, and `app::clearances::tests` (reading steps from sampled heights, the limits in units, and a floor plan's door swing and a straight stair measured from its parts, matching its own riser count and height).
+`editor-tools` `measure::tests` (segments, closed loops on any plane, slope, every shape's formula, a closed and an open mesh), `core` `units::tests::areas_and_volumes_use_square_and_cubic_units`, the editor's `app::measure::tests` (clicks, Backspace, the readout's lines, a Block's bulk) and `viewport::measure::tests` (Shift's axis, filling an L-shaped loop), the ribbon and command palette tests, `app::clearances::tests` (reading steps from sampled heights, the limits in units, and a floor plan's door swing and a straight stair measured from its parts, matching its own riser count and height), and for section views `render` `renderer::tests::section` (planes kept and hidden, ray clipping, the frame's planes, the shaders validating; two picture tests that need a GPU and skip without one), `viewport::section::tests` (a block over the cut left out, a click through a ceiling to the floor) and `app::sections::tests`.

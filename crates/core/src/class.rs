@@ -3534,6 +3534,10 @@ impl ClassName {
                 // ceilings (on top of the walls).
                 ("FloorThickness", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
+                // In Play, glass shatters, door leaves come off their
+                // hinges and railings break when hit hard enough (its
+                // pieces get Fractures; an aged Weathering weakens wood).
+                ("Breakable", Value::Bool(false)),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.

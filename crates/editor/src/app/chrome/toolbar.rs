@@ -94,6 +94,9 @@ impl EditorApp {
         if clicks.measure {
             self.toggle_measure_tool();
         }
+        if clicks.section {
+            self.toggle_section();
+        }
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
         }
@@ -1042,6 +1045,18 @@ impl EditorApp {
                          them and the length of the path through them; click the first point \
                          again for the area inside. Also gives the selected parts' volume and \
                          surface area. Lengths show in the unit chosen in Settings.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let button = RibbonButton::new(icons::SCISSORS, tr("Section"))
+                        .selected(self.section_cut().is_some());
+                    clicks.section = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Cut the Scene View open to see inside: everything above a height \
+                         is cut away, like a plan drawing, or only what's inside a box is kept. \
+                         Walls and floors the cut goes through are filled solid, and clicks go \
+                         through what's cut away.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();

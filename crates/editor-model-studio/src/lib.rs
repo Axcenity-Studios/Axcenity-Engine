@@ -473,6 +473,14 @@ impl StudioDoc {
         self.redo.last().map(|(label, _)| label.as_str())
     }
 
+    /// Every step Undo can undo, newest first, then every step Redo can
+    /// redo, the next first (EA03-1: Edit ▸ Undo History).
+    pub fn step_labels(&self) -> (Vec<&str>, Vec<&str>) {
+        let undo = self.undo.iter().rev().map(|(label, _)| label.as_str());
+        let redo = self.redo.iter().rev().map(|(label, _)| label.as_str());
+        (undo.collect(), redo.collect())
+    }
+
     /// The active object's mesh.
     pub fn mesh(&self) -> Option<&axcenity_mesh_edit::EditMesh> {
         self.model.objects.get(self.active)?.mesh.as_ref()
@@ -2560,6 +2568,7 @@ pub mod rig_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod sculpt_tests;
+
 #[cfg(test)]
 mod studio_upgrade_tests;
 #[cfg(any(test, feature = "test-support"))]

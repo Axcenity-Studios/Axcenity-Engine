@@ -290,3 +290,68 @@ fn writes_the_twenty_house_street_for_a_timed_run() {
         eprintln!("{kind}: {parts} parts in {}", folder.display());
     }
 }
+
+#[test]
+fn a_breakable_house_bakes_with_its_pieces_saved_and_its_doors_in_their_own_groups() {
+    use axcenity_core::breakable::BREAKS_WITH;
+
+    let folder = copy_of_example("floor-plans", "bake-breakable");
+    let mut app = EditorApp::new(Some(&folder));
+    app.generate_frame();
+    let plan = building(&app);
+    app.world
+        .set_property(plan, "Breakable", Value::Bool(true))
+        .unwrap();
+    app.generate_frame();
+
+    app.bake_floor_plan_as_meshes(plan);
+    let model = app.selected.unwrap();
+    let fractures: Vec<InstanceId> = app
+        .world
+        .descendants(model)
+        .into_iter()
+        .filter(|&id| app.world.get(id).unwrap().class() == ClassName::Fracture)
+        .collect();
+    assert!(fractures.len() > 10, "{} Fractures", fractures.len());
+    let mut groups = std::collections::BTreeMap::<String, Vec<InstanceId>>::new();
+    for &fracture in &fractures {
+        let instance = app.world.get(fracture).unwrap();
+        // Its part stays a part (merging keeps what holds anything), in
+        // the building's own Model.
+        let part = app.world.get(instance.parent().unwrap()).unwrap();
+        assert_eq!(part.class(), ClassName::Part, "{}", part.name());
+        // Its pieces are saved in the project and load as models.
+        let Some(Value::String(file)) = instance.property("PiecesId") else {
+            panic!("no pieces");
+        };
+        assert!(
+            file.starts_with("assets/models/breakable-") && file.ends_with(".pieces.glb"),
+            "{file}"
+        );
+        assert!(folder.join(file).is_file(), "{file}");
+        assert!(
+            app.assets
+                .model_blocking(&format!("{file}#Piece1"))
+                .is_some(),
+            "{file}"
+        );
+        if let Some(Value::String(group)) = instance.attribute(BREAKS_WITH) {
+            groups
+                .entry(group.clone())
+                .or_default()
+                .push(part.parent().unwrap());
+        }
+    }
+    // Every door's leaf has a group of its own, all in one Model.
+    assert!(!groups.is_empty(), "the house has doors");
+    let doors: std::collections::BTreeSet<_> = groups
+        .keys()
+        .map(|group| group.split('/').next().unwrap().to_owned())
+        .collect();
+    eprintln!("{} groups from {} doors", groups.len(), doors.len());
+    for (group, holders) in &groups {
+        assert!(group.contains('/'), "{group}");
+        let first = holders[0];
+        assert!(holders.iter().all(|&h| h == first), "{group}");
+    }
+}

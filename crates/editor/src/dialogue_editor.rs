@@ -250,6 +250,14 @@ impl DialogueStudio {
         self.history(false)
     }
 
+    /// How many steps Undo and Redo have in the open document (EA03-1).
+    pub fn steps(&self) -> (usize, usize) {
+        self.current
+            .as_deref()
+            .and_then(|path| self.document(path))
+            .map_or((0, 0), |doc| (doc.undo.len(), doc.redo.len()))
+    }
+
     fn history(&mut self, undo: bool) -> bool {
         let Some(path) = self.current.clone() else {
             return false;
