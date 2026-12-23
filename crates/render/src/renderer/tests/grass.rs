@@ -281,6 +281,79 @@ fn lying_snow_buries_the_grass_and_mats_most_of_it_down() {
     assert!(deep < 0.02, "none over deep snow: {deep}");
 }
 
+/// Vegetation touch (Paul 2026-12-23: "allows vegetative objects to move
+/// when a character or object is present or moving through them"): grass
+/// under something standing in it is pressed over, so seen low across the
+/// meadow less of it stands up into view; something hovering over it, or
+/// far off, leaves it standing; a trail it left presses it too.
+#[test]
+fn grass_under_what_stands_in_it_is_pressed_over() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let meadow = |grass: bool, touch: Option<crate::PlantTouch>| {
+        let mut list = daylight(Vec3::new(0.0, 0.45, 10.0), Vec3::new(0.0, 0.45, 0.0));
+        if grass {
+            list.grass.push(GrassField {
+                id: 5,
+                ground: flat_ground(5, 30.0, |_, _| 1.0),
+                look: GrassLook {
+                    blade_height: 0.9,
+                    ..GrassLook::default()
+                },
+            });
+        }
+        list.plant_touches.extend(touch);
+        list
+    };
+    // Something wide standing over all the meadow in view.
+    let wide = |bottom: f32, trodden: bool| crate::PlantTouch {
+        from: glam::Vec2::new(-5.0, -10.0),
+        to: glam::Vec2::new(5.0, -10.0),
+        bottom,
+        top: bottom + 2.0,
+        radius: 60.0,
+        strength: 1.0,
+        trodden,
+    };
+    let size = (96, 64);
+    // Over the eye's level: only grass standing up reaches there.
+    let area = ((0, 12), (96, 31));
+    // One renderer for every frame (each new one holds its own grass
+    // buffers), each list drawn twice so it has its own prepass.
+    let mut renderer = TextureRenderer::new(&device, &queue, size.0, size.1);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Off),
+        ambient_occlusion: Some(AmbientOcclusion::Off),
+        ..msaa_preset(Quality::High)
+    });
+    let mut draw = |list: &DrawList| {
+        renderer.render(list).unwrap();
+        renderer.render(list).unwrap();
+        renderer.read_pixels()
+    };
+    let bare = draw(&meadow(false, None));
+    let mut standing = |touch: Option<crate::PlantTouch>| {
+        let grassy = draw(&meadow(true, touch));
+        changed(&bare, &grassy, size.0, area.0, area.1)
+    };
+    let free = standing(None);
+    let pressed = standing(Some(wide(0.0, false)));
+    let trodden = standing(Some(wide(0.0, true)));
+    let hovering = standing(Some(wide(3.0, false)));
+    eprintln!(
+        "grass standing: free {free}, pressed {pressed}, trodden {trodden}, hovering {hovering}"
+    );
+    assert!(free > 0.2, "grass stands into view: {free}");
+    assert!(pressed < 0.25 * free, "pressed over: {pressed} of {free}");
+    assert!(trodden < 0.25 * free, "trodden over: {trodden} of {free}");
+    assert!(
+        (hovering - free).abs() < 0.02,
+        "something over the grass leaves it: {hovering} vs {free}"
+    );
+}
+
 /// Paul's Overgrown Street feedback (2026-12-07): with the world wet,
 /// black spots lay at the foot of the grass. They were its thatch, the dark
 /// litter mat at each tuft's foot, darker still wet, on the shining wet

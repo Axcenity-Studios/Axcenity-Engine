@@ -17,7 +17,11 @@ use axcenity_core::{Instance, InstanceId, Value, Vector3, World};
 use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{DrawItem, Material, MeshSource, Shape};
 
+use axcenity_assets::Assets;
+
 use crate::constraints::attachment_pose;
+use crate::mesh_cache::MeshCache;
+use crate::rope_links::Links;
 
 /// Corners around the tube.
 const SIDES: usize = 8;
@@ -28,12 +32,20 @@ const MOST_DRAWN: usize = 800;
 /// Units one copy of the material's textures covers along and around.
 const TEXTURE_UNITS: f32 = 2.0;
 
-/// The draw item of the Rope `rope`, or nothing if it's off or has no
-/// `Attachment0` on a part.
-pub(crate) fn draw_items(world: &World, id: InstanceId, rope: &Instance) -> Option<DrawItem> {
+/// Draws the Rope `rope` into `items`: nothing if it's off or has no
+/// `Attachment0` on a part, its `LinkMesh` along it if it has one that's
+/// loaded, else a round tube.
+pub(crate) fn draw_items(
+    world: &World,
+    id: InstanceId,
+    rope: &Instance,
+    assets: &Assets,
+    meshes: &mut MeshCache,
+    items: &mut Vec<DrawItem>,
+) {
     let settings = RopeSettings::of(rope);
     if !settings.enabled {
-        return None;
+        return;
     }
     let (points, version) = match world.soft_shape(id) {
         Some(shape) if shape.points.len() >= 2 => (
@@ -41,18 +53,35 @@ pub(crate) fn draw_items(world: &World, id: InstanceId, rope: &Instance) -> Opti
             shape.version,
         ),
         _ => {
-            let points = at_rest(world, rope, &settings)?;
+            let Some(points) = at_rest(world, rope, &settings) else {
+                return;
+            };
             let version = hash_points(&points);
             (points, version)
         }
     };
-    let mesh = tube(&smooth(&points), settings.thickness / 2.0);
+    let curve = smooth(&points);
+    if let Some(links) = Links::of(rope)
+        && crate::rope_links::draw(
+            id,
+            &links,
+            &curve,
+            settings.thickness,
+            version,
+            assets,
+            meshes,
+            items,
+        )
+    {
+        return;
+    }
+    let mesh = tube(&curve, settings.thickness / 2.0);
     let source = RopeMesh {
         key: crate::draw_list::draw_id(("rope", id.to_bits())),
         version,
         mesh,
     };
-    Some(DrawItem {
+    items.push(DrawItem {
         lod_bias: 1.0,
         shape: Shape::Mesh(Arc::new(source)),
         transform: Mat4::IDENTITY,
@@ -65,7 +94,7 @@ pub(crate) fn draw_items(world: &World, id: InstanceId, rope: &Instance) -> Opti
         sway: None,
         decal_role: Default::default(),
         weather: Default::default(),
-    })
+    });
 }
 
 /// The curve `rope` hangs in at rest, from `Attachment0` to `Attachment1`
@@ -222,11 +251,12 @@ pub(crate) fn tube(curve: &[Vec3], radius: f32) -> Tube {
     tube
 }
 
-/// The mesh the renderer draws for one rope.
-struct RopeMesh {
-    key: u64,
-    version: u64,
-    mesh: Tube,
+/// The mesh the renderer draws for one rope (or one piece of its bent
+/// `LinkMesh`), the same key each frame with new corners.
+pub(crate) struct RopeMesh {
+    pub(crate) key: u64,
+    pub(crate) version: u64,
+    pub(crate) mesh: Tube,
 }
 
 impl MeshSource for RopeMesh {
@@ -276,6 +306,25 @@ mod tests {
     use super::*;
     use axcenity_core::ClassName;
 
+    fn drawn(world: &World, id: InstanceId) -> Vec<DrawItem> {
+        drawn_with(world, id, &Assets::default())
+    }
+
+    fn drawn_with(world: &World, id: InstanceId, assets: &Assets) -> Vec<DrawItem> {
+        let mut items = Vec::new();
+        let mut meshes = MeshCache::default();
+        meshes.start_frame();
+        draw_items(
+            world,
+            id,
+            world.get(id).unwrap(),
+            assets,
+            &mut meshes,
+            &mut items,
+        );
+        items
+    }
+
     fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
         world.set_property(id, name, value).unwrap();
     }
@@ -308,7 +357,7 @@ mod tests {
     fn an_unsimulated_rope_draws_its_resting_curve_and_a_simulated_one_its_points() {
         let mut world = World::new();
         let id = rope_between_posts(&mut world);
-        let item = draw_items(&world, id, world.get(id).unwrap()).expect("drawn");
+        let item = drawn(&world, id).pop().expect("drawn");
         let Shape::Mesh(mesh) = &item.shape else {
             panic!("a mesh");
         };
@@ -328,7 +377,7 @@ mod tests {
             version: 42,
         };
         world.set_soft_shape(id, Some(Arc::new(shape)));
-        let item = draw_items(&world, id, world.get(id).unwrap()).expect("drawn");
+        let item = drawn(&world, id).pop().expect("drawn");
         let Shape::Mesh(simulated) = &item.shape else {
             panic!("a mesh");
         };
@@ -347,10 +396,10 @@ mod tests {
         let mut world = World::new();
         let id = rope_between_posts(&mut world);
         set(&mut world, id, "Enabled", Value::Bool(false));
-        assert!(draw_items(&world, id, world.get(id).unwrap()).is_none());
+        assert!(drawn(&world, id).is_empty());
         set(&mut world, id, "Enabled", Value::Bool(true));
         set(&mut world, id, "Attachment0", Value::Instance(None));
-        assert!(draw_items(&world, id, world.get(id).unwrap()).is_none());
+        assert!(drawn(&world, id).is_empty());
     }
 
     #[test]
@@ -374,5 +423,165 @@ mod tests {
             let corner = Vec3::from(tube.positions[i * (SIDES + 1)]);
             assert!(((corner - at).length() - 0.1).abs() < 1e-4);
         }
+    }
+
+    /// A project folder with a 1 × 1 × 3 box model, `assets/models/link.obj`.
+    fn project_with_link() -> (std::path::PathBuf, Assets) {
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-scene-rope-links-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("assets/models")).unwrap();
+        let mut obj = String::new();
+        for x in [-0.5, 0.5] {
+            for y in [-0.5, 0.5] {
+                for z in [-1.5, 1.5] {
+                    obj += &format!("v {x} {y} {z}\n");
+                }
+            }
+        }
+        // Corners 1-8: x, then y, then z, slowest first.
+        for face in [
+            [1, 2, 4, 3],
+            [5, 7, 8, 6],
+            [1, 5, 6, 2],
+            [3, 4, 8, 7],
+            [1, 3, 7, 5],
+            [2, 6, 8, 4],
+        ] {
+            obj += &format!(
+                "f {} {} {}\nf {} {} {}\n",
+                face[0], face[1], face[2], face[0], face[2], face[3]
+            );
+        }
+        std::fs::write(folder.join("assets/models/link.obj"), obj).unwrap();
+        let assets = Assets::new(&folder);
+        assets
+            .model_blocking("assets/models/link.obj")
+            .expect("the link loads");
+        (folder, assets)
+    }
+
+    /// How long the drawn curve of the rope `id` is.
+    fn drawn_length(world: &World, id: InstanceId) -> f32 {
+        let rope = world.get(id).unwrap();
+        let points = at_rest(world, rope, &RopeSettings::of(rope)).unwrap();
+        crate::rope_links::Path::new(&smooth(&points)).length()
+    }
+
+    #[test]
+    fn a_rope_with_a_link_mesh_draws_turned_links_end_to_end_along_its_curve() {
+        let (folder, assets) = project_with_link();
+        let mut world = World::new();
+        let id = rope_between_posts(&mut world);
+        set(
+            &mut world,
+            id,
+            "LinkMesh",
+            Value::String("assets/models/link.obj".into()),
+        );
+        let items = drawn_with(&world, id, &assets);
+        // 0.2 thick, so each 1 × 1 × 3 link is 0.2 × 0.2 × 0.6.
+        let count = (drawn_length(&world, id) / 0.6).round() as usize;
+        assert!(count > 10, "{count}");
+        assert_eq!(items.len(), count, "one box per link");
+        let mut last: Option<(Vec3, Vec3)> = None;
+        for item in &items {
+            let (scale, turn, at) = item.transform.to_scale_rotation_translation();
+            assert!(
+                (scale - Vec3::new(0.2, 0.2, 0.6)).length() < 1e-3,
+                "{scale}"
+            );
+            let (long, wide) = (turn * Vec3::Z, turn * Vec3::X);
+            if let Some((before, before_wide)) = last {
+                let step = at - before;
+                // About a link apart, the next along the rope's way.
+                assert!((step.length() - 0.6).abs() < 0.08, "{}", step.length());
+                assert!(step.normalize().dot(long) > 0.95);
+                // Each turned a quarter turn from the last, like a chain's.
+                assert!(
+                    wide.dot(before_wide).abs() < 0.2,
+                    "{}",
+                    wide.dot(before_wide)
+                );
+            }
+            last = Some((at, wide));
+        }
+        // LinkLength spaces them.
+        set(&mut world, id, "LinkLength", Value::Number(1.0));
+        let spaced = drawn_with(&world, id, &assets);
+        assert_eq!(spaced.len(), drawn_length(&world, id).round() as usize);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_bent_link_mesh_follows_the_curve_in_one_mesh_rewritten_in_place() {
+        let (folder, assets) = project_with_link();
+        let mut world = World::new();
+        let id = rope_between_posts(&mut world);
+        set(
+            &mut world,
+            id,
+            "LinkMesh",
+            Value::String("assets/models/link.obj".into()),
+        );
+        set(&mut world, id, "LinkStyle", Value::String("Bend".into()));
+        let items = drawn_with(&world, id, &assets);
+        assert_eq!(items.len(), 1, "one mesh for the box's one piece");
+        let Shape::Mesh(mesh) = &items[0].shape else {
+            panic!("a mesh");
+        };
+        let count = (drawn_length(&world, id) / 0.6).round() as usize;
+        let corners = mesh.positions().len();
+        assert_eq!(corners % count, 0, "{corners} corners for {count} copies");
+        // Every corner is on the rope's surface: within the box's half
+        // diagonal of the curve.
+        let rope = world.get(id).unwrap();
+        let curve = smooth(&at_rest(&world, rope, &RopeSettings::of(rope)).unwrap());
+        for corner in mesh.positions() {
+            let corner = Vec3::from(*corner);
+            let nearest = curve
+                .windows(2)
+                .map(|span| {
+                    let (a, b) = (span[0], span[1]);
+                    let t = ((corner - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+                    (a + (b - a) * t - corner).length()
+                })
+                .fold(f32::INFINITY, f32::min);
+            assert!(nearest < 0.1 * 2f32.sqrt() + 0.01, "{nearest}");
+        }
+        // Simulated points rewrite the same mesh.
+        let shape = axcenity_core::rope::SoftShape {
+            points: vec![Vector3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 5.0, 0.0)],
+            version: 7,
+        };
+        world.set_soft_shape(id, Some(Arc::new(shape)));
+        let moved = drawn_with(&world, id, &assets);
+        let Shape::Mesh(moved) = &moved[0].shape else {
+            panic!("a mesh");
+        };
+        assert_eq!(moved.key(), mesh.key());
+        assert_ne!(moved.version(), mesh.version());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_link_mesh_that_isnt_there_draws_the_tube() {
+        let mut world = World::new();
+        let id = rope_between_posts(&mut world);
+        set(
+            &mut world,
+            id,
+            "LinkMesh",
+            Value::String("assets/models/gone.glb".into()),
+        );
+        let items = drawn(&world, id);
+        assert_eq!(items.len(), 1);
+        let Shape::Mesh(mesh) = &items[0].shape else {
+            panic!("a mesh");
+        };
+        assert_eq!(mesh.positions().len(), 81 * 9 + 18, "the tube");
     }
 }
