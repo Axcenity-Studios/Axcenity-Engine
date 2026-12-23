@@ -101,7 +101,7 @@ impl PlanTool {
                 "Drag a corner, a wall's line or an opening to move it, or the end of a flight of stairs (a selected flight's top square sets how high it climbs). Click a wall, frame or floor to edit it in Properties."
             }
             PlanTool::Wall => {
-                "Click to place corners. Click a corner or wall to join it, or press Enter, Escape or double-click to stop. Shift: free angles."
+                "Click to place corners. Click a corner or wall to join it, or press Enter, Escape or double-click to stop. Type a length (12, 3.5m, 12ft 6in) and press Enter to place the next corner that far towards the mouse. Shift: free angles."
             }
             PlanTool::Room => "Drag a rectangle: four walls and a room inside.",
             PlanTool::Door => "Click a wall to put a door in it.",
@@ -114,7 +114,7 @@ impl PlanTool {
                 "Drag from the foot of a ramp to its top. It climbs no steeper than 1 in 12, with a flat rest landing every 2.2 up; set Rise and Slope in Properties."
             }
             PlanTool::Railing => {
-                "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Shift: free angles."
+                "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Type a length and press Enter to place the next post that far towards the mouse. Shift: free angles."
             }
         }
     }
@@ -322,6 +322,9 @@ pub struct PlanInput {
     pub move_step: Option<f32>,
     /// The mouse moved while the button was down on the plan.
     drag_moved: bool,
+    /// A length being typed while a run of walls or railings is drawn
+    /// (see [`typed_length`]).
+    pub typed: String,
 }
 
 impl Default for PlanInput {
@@ -348,6 +351,7 @@ impl Default for PlanInput {
             arrow_drag: None,
             move_step: Some(1.0),
             drag_moved: false,
+            typed: String::new(),
         }
     }
 }
@@ -474,6 +478,37 @@ impl PlanInput {
         self.arrow_drag = None;
         self.arrows.clear();
         self.arrow_hot = None;
+        self.typed.clear();
+    }
+
+    /// Whether the keyboard types a length now (a run of walls or
+    /// railings being drawn): the editor's shortcuts leave it the keys.
+    pub fn takes_keys(&self) -> bool {
+        self.chain.is_some() && matches!(self.tool, PlanTool::Wall | PlanTool::Railing)
+    }
+
+    /// Starts a run of walls or railings in `plan` from `at`, as a click
+    /// with the tool would.
+    #[cfg(test)]
+    pub fn start_run(&mut self, plan: InstanceId, at: Vec2) {
+        self.chain = Some((plan, at));
+    }
+
+    /// Puts the hover `length` from `from` towards where the mouse is (or
+    /// along X), for a typed length: whether it did.
+    fn place_typed(&mut self, from: Option<Vec2>, length: Option<f32>) -> bool {
+        let (Some(from), Some(length)) = (from, length) else {
+            return false;
+        };
+        let way = self
+            .hover
+            .and_then(|hover| (hover.at - from).try_normalize())
+            .unwrap_or(Vec2::X);
+        self.hover = Some(Snapped {
+            at: from + way * length,
+            kind: SnapKind::Free,
+        });
+        true
     }
 
     /// Whether a drag was let go since the last call.
@@ -738,6 +773,46 @@ impl PlanInput {
                 input.modifiers,
             )
         });
+        // While a run is drawn, typing is a length; Enter places the next
+        // corner that far towards the mouse, Escape forgets it.
+        let mut typed_length = None;
+        if self.takes_keys() {
+            let typed = &mut self.typed;
+            ui.input_mut(|input| {
+                input.events.retain(|event| match event {
+                    egui::Event::Text(text) => {
+                        typed.extend(text.chars().filter(|c| !c.is_control()));
+                        false
+                    }
+                    egui::Event::Key {
+                        key: egui::Key::Backspace,
+                        pressed: true,
+                        ..
+                    } => {
+                        typed.pop();
+                        false
+                    }
+                    _ => true,
+                })
+            });
+            if !self.typed.is_empty() {
+                if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                {
+                    self.typed.clear();
+                    return (None, true);
+                }
+                if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+                {
+                    typed_length = typed_length_of(&self.typed);
+                    self.typed.clear();
+                    if typed_length.is_none() {
+                        return (None, true);
+                    }
+                }
+            }
+        } else {
+            self.typed.clear();
+        }
         // Enter or Escape ends a run of walls.
         if self.drawing()
             && ui.input_mut(|input| {
@@ -778,6 +853,7 @@ impl PlanInput {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover =
                     over.and_then(|p| self.snap(screen, &plan, p, from, &[], modifiers.shift));
+                let clicked = clicked || self.place_typed(from, typed_length);
                 if response.double_clicked() {
                     self.stop();
                     return (None, true);
@@ -922,6 +998,7 @@ impl PlanInput {
                         })
                         .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
                 });
+                let clicked = clicked || self.place_typed(from, typed_length);
                 if response.double_clicked() {
                     self.stop();
                     return (None, true);
@@ -1272,6 +1349,20 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .iter()
         .flat_map(|ramp| [((ramp.id, true), ramp.start), ((ramp.id, false), ramp.end)]);
     stairs.chain(railings).chain(ramps)
+}
+
+/// A typed length in units: math with lengths in any unit (`3.5m`,
+/// `12ft 6in`, `2*4`), a bare number in the unit lengths are shown in
+/// (Settings > Units). `None` unless it works out to more than 0.
+pub fn typed_length_of(text: &str) -> Option<f32> {
+    let has_unit = text
+        .chars()
+        .any(|c| c.is_alphabetic() || matches!(c, '\'' | '"' | '′' | '″'));
+    let mut value = axcenity_core::formula::evaluate(text)?;
+    if !has_unit {
+        value *= axcenity_editor_kit::lengths::shown().in_units();
+    }
+    (value > 0.0 && value < 100_000.0).then_some(value as f32)
 }
 
 /// Where the wall ends `ends` are.
@@ -1777,11 +1868,13 @@ pub fn paint(
             && let Some(segment) = line(from, hover.at)
         {
             painter.line_segment(segment, egui::Stroke::new(3.0, GHOST_COLOR));
-            label(
-                painter,
-                segment[0].lerp(segment[1], 0.5),
-                length_text(from.distance(hover.at)),
-            );
+            // What's being typed, or how long it is.
+            let text = if input.typed.is_empty() {
+                length_text(from.distance(hover.at))
+            } else {
+                format!("{}▏ ⏎", input.typed)
+            };
+            label(painter, segment[0].lerp(segment[1], 0.5), text);
         }
         if let (Some(from), PlanTool::Room) = (input.room_from, input.tool) {
             let to = hover.at;
@@ -2014,6 +2107,63 @@ mod tests {
         };
         assert_eq!(corners[1], Vec2::ZERO);
         assert!(!input.drawing());
+    }
+
+    #[test]
+    fn a_typed_length_places_the_next_corner_that_far_towards_the_mouse() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        assert!(click(&ctx, &mut input, &world, plan, (0.0, 0.0)).is_empty());
+        assert!(input.takes_keys());
+        // The mouse off along +X a little above it; "12" typed, then Enter.
+        let toward = spot((5.0, 0.2));
+        frame(
+            &ctx,
+            &mut input,
+            &world,
+            plan,
+            vec![egui::Event::PointerMoved(toward)],
+        );
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![egui::Event::Text("1".into())],
+            vec![egui::Event::Text("3".into())],
+            vec![key(egui::Key::Backspace)],
+            vec![egui::Event::Text("2".into())],
+        ] {
+            frame(&ctx, &mut input, &world, plan, events);
+        }
+        assert_eq!(input.typed, "12");
+        let (made, _) = frame(&ctx, &mut input, &world, plan, vec![key(egui::Key::Enter)]);
+        let Some(PlanAction::AddWalls { corners, .. }) = made else {
+            panic!("{made:?}");
+        };
+        // Snapped towards the mouse (0.2 off over 5 is on the 15° line
+        // along X), 12 long.
+        assert!(corners[0].distance(Vec2::ZERO) < 1e-3, "{corners:?}");
+        assert!((corners[1].length() - 12.0).abs() < 1e-3, "{corners:?}");
+        assert!(input.typed.is_empty() && input.drawing());
+    }
+
+    #[test]
+    fn typed_lengths_take_units_and_math_and_a_bare_number_is_in_the_shown_unit() {
+        assert_eq!(typed_length_of("12"), Some(12.0));
+        assert_eq!(typed_length_of("2*4+1"), Some(9.0));
+        let metres = typed_length_of("3.5m").unwrap();
+        assert!((metres - 10.0).abs() < 1e-3, "{metres}");
+        let feet = typed_length_of("12ft 6in").unwrap();
+        assert!((feet - 12.5 * 0.3048 / 0.35).abs() < 1e-3, "{feet}");
+        assert_eq!(typed_length_of("-3"), None);
+        assert_eq!(typed_length_of("ab"), None);
     }
 
     #[test]
