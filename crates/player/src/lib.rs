@@ -21,6 +21,7 @@ mod host_io;
 mod icon;
 mod input;
 mod logs;
+mod perf_log;
 mod preload;
 mod replay_view;
 mod splash;
@@ -1208,6 +1209,8 @@ struct App {
     dev: dev_console::DevSettings,
     /// The frame rate and steps' times, for the console's Stats tab.
     frame_stats: dev_console::FrameStats,
+    /// How the game ran, written to the log now and then (`perf_log`).
+    perf_log: perf_log::PerfLog,
     /// `--bench`: the frames measured so far, and the scene's name.
     bench: Option<BenchRun>,
     bench_scene: String,
@@ -1367,6 +1370,7 @@ impl App {
             console_allowed: false,
             dev: dev_console::DevSettings::default(),
             frame_stats: dev_console::FrameStats::default(),
+            perf_log: perf_log::PerfLog::default(),
             bench: None,
             bench_scene: String::new(),
             bench_report: None,
@@ -2425,6 +2429,12 @@ impl App {
         self.note_memory();
         self.frame_stats
             .finish(real_seconds, &watch, render_stats.as_ref());
+        if let Some(line) = self
+            .perf_log
+            .frame(std::time::Instant::now(), || self.network.stats())
+        {
+            logs::line(LogLevel::Info, None, &line);
+        }
         profiling::finish_frame!();
         let loading_assets = self.frame_loading_assets;
         if let Some(bench) = &mut self.bench {

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "player"
+title = "Built games write their frame rate and round trip to the log"
+details = "Ten seconds into a run and then once a minute, a built game's logs/latest.log gets a Performance line: frames a second, the median, 1% slowest and slowest frame times, and in an online game the round trip and lost packets. When a player says a game stuttered or lagged, their log now shows it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
