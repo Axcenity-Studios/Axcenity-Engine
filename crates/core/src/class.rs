@@ -641,6 +641,12 @@ pub enum ClassName {
     /// roof over `Point` on the plan, `Width` along the eave and `Length`
     /// up the slope. Made again whenever the plan changes and never saved.
     PlanSkylight,
+    /// Inside a FloorPlan: a porch along the outside of a wall from
+    /// `Start` to `End`, `Depth` out: a deck at the floor on a skirt or
+    /// piers, steps down to the ground, posts and a beam, and a shed roof
+    /// under the main roof's eaves with its own gutter. Made again
+    /// whenever the plan changes and never saved.
+    PlanPorch,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -874,6 +880,7 @@ impl ClassName {
         ClassName::PlanColumn,
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
+        ClassName::PlanPorch,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -1062,6 +1069,7 @@ impl ClassName {
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
+            ClassName::PlanPorch => "PlanPorch",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -4005,6 +4013,44 @@ impl ClassName {
                 // Its curb's colour (a dark metal frame).
                 ("Color", Value::Color3(Color3::new(0.25, 0.26, 0.28))),
             ],
+            ClassName::PlanPorch => vec![
+                // Its ends along the outside of a wall, on the plan: it
+                // reaches out from that wall's face on the side away from
+                // the house.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(16.0, 0.0))),
+                // Units out from the wall's face to its posts' outside.
+                ("Depth", Value::Number(6.0)),
+                // A deck at the floor, its boards running out from the
+                // wall.
+                ("Deck", Value::Bool(true)),
+                ("DeckMaterial", Value::Material(Material::WoodPlanks)),
+                // A material file drawn instead of DeckMaterial. "" for none.
+                ("DeckMaterialVariant", Value::String(String::new())),
+                ("DeckColor", Value::Color3(Color3::new(0.55, 0.42, 0.3))),
+                // Closed in under the deck's edges down into the ground, in
+                // the plinth's or foundation's material; off, the deck
+                // stands on piers under its posts.
+                ("Skirt", Value::Bool(true)),
+                // Steps down from the middle of its front to the ground,
+                // where the deck stands higher than one step.
+                ("Steps", Value::Bool(true)),
+                // The most units between its posts.
+                ("PostSpacing", Value::Number(8.0)),
+                ("PostWidth", Value::Number(0.8)),
+                ("PostShape", enum_item("PlanColumnShape", "Square")),
+                // Its posts' and beam's material.
+                ("PostMaterial", Value::Material(Material::Wood)),
+                // A material file drawn instead of PostMaterial. "" for none.
+                ("PostMaterialVariant", Value::String(String::new())),
+                ("PostColor", Value::Color3(Color3::new(0.93, 0.92, 0.89))),
+                // A shed roof from under the main roof's eaves out over its
+                // beam, with the main roof's material, fascia and gutter.
+                ("Roof", Value::Bool(true)),
+                // Degrees its roof falls; flatter where that would bring
+                // its beam lower than 6.5 over the deck.
+                ("RoofPitch", Value::Number(14.0)),
+            ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
                 // Degrees its slopes rise.
@@ -5158,6 +5204,7 @@ impl ClassName {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanPorch
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint

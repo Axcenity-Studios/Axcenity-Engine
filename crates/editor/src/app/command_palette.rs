@@ -1758,6 +1758,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Railing,
             crate::viewport::floor_plan::PlanTool::Column,
             crate::viewport::floor_plan::PlanTool::Beam,
+            crate::viewport::floor_plan::PlanTool::Porch,
             crate::viewport::floor_plan::PlanTool::Skylight,
         ] {
             let label = tool.label();

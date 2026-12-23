@@ -1,7 +1,7 @@
 //! The ground under a floor plan (building realism fixes, item 1): the
 //! terrain's height sampled on a grid round the plan's walls, on the
 //! plan (heights from the plan's floor), so what reaches down to the
-//! ground (the foundation, downspouts) reaches the real ground on a slope
+//! ground (the foundation, downspouts, porches) reaches the real ground on a slope
 //! instead of the plan's own flat ground. Where no terrain is under it,
 //! the plan's own ground stands. Only terrain counts: a part laid as
 //! ground isn't sampled.
@@ -20,6 +20,8 @@ const REACH: f32 = 6.0;
 const MOST_SAMPLES: usize = 48;
 /// Units between samples, at least.
 const STEP: f32 = 1.0;
+/// Units past a porch's depth its steps may reach, sampled too.
+const PORCH_STEPS: f32 = 8.0;
 
 /// Terrains and where they are, as [`Grade::terrains`] reads them.
 pub type Terrains = Vec<(
@@ -56,7 +58,18 @@ impl Grade {
     /// The `terrains` under `plan`'s walls, or `None` if there are no
     /// walls or no terrain under any of the samples.
     pub fn sample(plan: &Plan, terrains: &Terrains) -> Option<Grade> {
-        let ends = plan.walls.iter().flat_map(|wall| [wall.start, wall.end]);
+        // Round the porches too, out past their steps.
+        let porches = plan.porches.iter().flat_map(|porch| {
+            let reach = Vec2::splat(porch.depth + PORCH_STEPS);
+            [porch.start, porch.end]
+                .into_iter()
+                .flat_map(move |p| [p - reach, p + reach])
+        });
+        let ends = plan
+            .walls
+            .iter()
+            .flat_map(|wall| [wall.start, wall.end])
+            .chain(porches);
         let span = ends.fold(None, |span: Option<(Vec2, Vec2)>, p| {
             Some(span.map_or((p, p), |(low, high)| (low.min(p), high.max(p))))
         })?;
