@@ -68,6 +68,9 @@ mod group;
 #[cfg(test)]
 mod group_tests;
 mod half_edge;
+pub mod live_detail;
+#[cfg(test)]
+mod live_detail_tests;
 mod low_poly;
 mod merge;
 mod model_doc;
