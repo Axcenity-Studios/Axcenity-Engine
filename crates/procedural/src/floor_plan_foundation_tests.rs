@@ -41,7 +41,7 @@ fn span(world: &World, plan: InstanceId, walls: usize) -> (f32, f32) {
 /// A 256-unit terrain round the world's middle (129 samples, 2 apart),
 /// its range from Y -20 to 80, with its ground at world Y `ground(x)`
 /// at world X `x`.
-fn terrain_data(ground: impl Fn(f32) -> f32) -> Arc<TerrainData> {
+pub(crate) fn terrain_data(ground: impl Fn(f32) -> f32) -> Arc<TerrainData> {
     let mut data = TerrainData::flat(129, 129, 0.0).unwrap();
     let all = data.bounds();
     let heights = data.heights_mut_in(all);
@@ -54,7 +54,7 @@ fn terrain_data(ground: impl Fn(f32) -> f32) -> Arc<TerrainData> {
     Arc::new(data)
 }
 
-fn terrain(world: &mut World, data: Arc<TerrainData>) -> InstanceId {
+pub(crate) fn terrain(world: &mut World, data: Arc<TerrainData>) -> InstanceId {
     let terrain = world.create(ClassName::Terrain).unwrap();
     world.set_parent(terrain, Some(world.workspace())).unwrap();
     let vector = |x, y, z| Value::Vector3(Vector3::new(x, y, z));

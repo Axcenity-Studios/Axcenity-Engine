@@ -5095,7 +5095,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoof,
         "Gutters",
-        "If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).",
+        "If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof). Each downspout reaches the ground under it (the terrain there, over terrain) and a square elbow at its foot turns it out from the wall.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "SplashBlocks",
+        "If true (the default), a concrete splash block lies on the ground under each downspout's outlet, tilted with the ground.",
     ),
     (
         ClassName::PlanRoof,
