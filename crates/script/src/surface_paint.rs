@@ -10,14 +10,14 @@ use axcenity_core::{ClassName, InstanceId, Value, World};
 use glam::{Quat, Vec3};
 use mlua::{FromLua, Function, Lua};
 
-use crate::cframe::rotation_from_orientation;
 use crate::instance::{LuaInstance, destroyed, world, world_mut};
 use crate::types::{LuaVector3, type_name};
+use axcenity_procedural::paint_frame;
 
 /// How soft a script's dab is at its edge: halfway, as the brush starts.
 const HARDNESS: f32 = 0.5;
 
-/// A SurfacePaint read with the part it's on.
+/// A SurfacePaint read with the part (or floor plan wall) it's on.
 struct Target {
     /// The part's turn and middle: the frame the paint is kept in.
     rotation: Quat,
@@ -32,20 +32,20 @@ struct Target {
 impl Target {
     fn of(world: &World, id: InstanceId, method: &str) -> mlua::Result<Target> {
         let paint = world.get(id).ok_or_else(destroyed)?;
-        let part = paint
+        let frame = paint
             .parent()
-            .and_then(|parent| world.get(parent))
-            .filter(|part| part.class().is_base_part())
+            .filter(|&parent| {
+                world
+                    .get(parent)
+                    .is_some_and(|owner| paint_frame::paints(owner.class()))
+            })
+            .and_then(|parent| paint_frame::frame_of(world, parent))
             .ok_or_else(|| {
                 mlua::Error::runtime(format!(
-                    "{method} needs the SurfacePaint inside a part (a Part, MeshPart or the like)"
+                    "{method} needs the SurfacePaint inside a part (a Part, MeshPart or the \
+                     like) or a floor plan wall"
                 ))
             })?;
-        let vector = |name| part.property(name).and_then(Value::as_vector3);
-        let position = vector("Position").unwrap_or_default();
-        let orientation = vector("Orientation").unwrap_or_default();
-        let size = vector("Size").unwrap_or_default();
-        let half = [size.x / 2.0, size.y / 2.0, size.z / 2.0];
         let detail = paint
             .property("Detail")
             .and_then(Value::as_number)
@@ -65,12 +65,9 @@ impl Target {
             .take(MAX_PAINT_LAYERS)
             .collect();
         Ok(Target {
-            rotation: rotation_from_orientation(orientation),
-            position: Vec3::new(position.x, position.y, position.z),
-            bounds: Bounds {
-                min: half.map(|h| -h),
-                max: half,
-            },
+            rotation: frame.rotation,
+            position: frame.position,
+            bounds: frame.bounds(),
             layers,
             mask,
         })
