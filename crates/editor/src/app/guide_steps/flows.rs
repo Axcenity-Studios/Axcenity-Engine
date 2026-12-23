@@ -1149,14 +1149,15 @@ fn weathering(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) 
         house,
         &|app| {
             house_view(app);
+            // As a click in the Scene would: the Explorer opens the House.
             let id = house_weathering(app);
-            select(app, id);
+            app.select_from_viewport(Some(id));
         },
         nothing(),
         &|f| {
             f.shot("weathering", &[In("Weathering", explorer())]);
             f.shot("age", &[Row("Age", properties(), 330.0)]);
-            f.scroll_until("Grime", pos2(1420.0, 700.0), 4);
+            f.scroll_until("Rust", pos2(1420.0, 700.0), 6);
             f.rest();
             f.shot(
                 "wear",
