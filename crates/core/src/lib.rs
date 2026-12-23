@@ -34,6 +34,7 @@ mod journal;
 mod material_values;
 pub mod memory;
 pub mod movement_preset;
+pub mod optics;
 pub mod prefab;
 pub mod renames;
 mod revisions;

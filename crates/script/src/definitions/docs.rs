@@ -7837,7 +7837,62 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Camera,
         "FieldOfView",
-        "How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.",
+        "How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in. With LensMode Physical it's worked out from FocalLength and the sensor instead.",
+    ),
+    (
+        ClassName::Camera,
+        "LensMode",
+        "Simple uses FieldOfView as it is. Physical is a real camera's lens: the field of view comes from FocalLength and SensorSize (vertical field of view = 2·atan(sensor height / 2·focal length)), and a DepthOfFieldEffect in Lighting blurs by FStop and FocusDistance as a lens would.",
+    ),
+    (
+        ClassName::Camera,
+        "FocalLength",
+        "The lens's focal length in millimetres, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).",
+    ),
+    (
+        ClassName::Camera,
+        "SensorSize",
+        "The sensor or film gate the lens covers: FullFrame 36 × 24 mm, Super35 24.89 × 18.66, ApsC 23.6 × 15.7, MicroFourThirds 17.3 × 13, Imax 70.41 × 52.63, or Custom (SensorWidth × SensorHeight).",
+    ),
+    (
+        ClassName::Camera,
+        "SensorWidth",
+        "The sensor's width in millimetres, for SensorSize Custom.",
+    ),
+    (
+        ClassName::Camera,
+        "SensorHeight",
+        "The sensor's height in millimetres, for SensorSize Custom: with FocalLength it sets the field of view.",
+    ),
+    (
+        ClassName::Camera,
+        "FStop",
+        "The aperture as an f-number (2.8 to start with): smaller lets in more light and blurs what's out of focus more. Used by LensMode Physical's depth of field and ExposureMode Manual.",
+    ),
+    (
+        ClassName::Camera,
+        "FocusDistance",
+        "How far away, in units, what's sharp is, for LensMode Physical.",
+    ),
+    (
+        ClassName::Camera,
+        "ExposureMode",
+        "Auto keeps the scene's own exposure. Manual sets it from ShutterSpeed, ISO and FStop as a camera would (f/16, 1/100 s and ISO 100 look like Auto's starting exposure on a sunny day).",
+    ),
+    (
+        ClassName::Camera,
+        "ShutterSpeed",
+        "Seconds the shutter is open, for ExposureMode Manual (1/50 to start with): twice as long is twice as bright.",
+    ),
+    (
+        ClassName::Camera,
+        "ISO",
+        "The sensor's sensitivity, for ExposureMode Manual (100 to start with): twice the ISO is twice as bright.",
+    ),
+    (
+        ClassName::Camera,
+        "ShutterAngle",
+        "How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.",
     ),
     (
         ClassName::Frame,

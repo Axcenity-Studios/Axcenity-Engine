@@ -310,12 +310,20 @@ pub(crate) fn add_instance(
         }
     }
     // A part with a SurfacePaint is drawn with its layers over its look.
-    if items.len() > first_item && instance.class().is_base_part() {
-        crate::surface_paint::paint_part(world, assets, id, &mut items[first_item..]);
-    }
+    let painted = if items.len() > first_item && instance.class().is_base_part() {
+        crate::surface_paint::paint_part(world, assets, id, &mut items[first_item..])
+    } else {
+        None
+    };
     // What a Weathering ages gets its moss, rust and grime.
     if items.len() > first_item && aging.any() {
-        aging.apply(world, id, instance, &mut items[first_item..]);
+        aging.apply(
+            world,
+            id,
+            instance,
+            &mut items[first_item..],
+            painted.as_deref(),
+        );
     }
     // A character's parts are marked, so projected decals that ignore
     // characters leave them bare.

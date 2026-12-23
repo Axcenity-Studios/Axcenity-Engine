@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Humanoid arm and leg IK on anatomical joint limits** (new `anim` `anatomy.rs` `Anatomy`, `Joint`, `Range`; `limb.rs` `reach_limb`, `Reach`, `SOFT_START`; `ik_control.rs` routes a hand or foot control with no ChainRoot and the SupportGrip reach through it; character realism plan stage 1, Paul 2026-12-23). One table gives every humanoid joint its range from the rest pose (swings by direction, a shoulder cone, elbow and knee hinges), found on any skeleton the humanoid map knows. **Decision:** the limb is solved exactly as a ball socket plus a hinge (the hinge's closed-form bend sets the reach, the socket aims and then swivels toward the pole), not by two-bone IK followed by corrections, because a skeleton whose elbow axis isn't square to the upper arm otherwise leaves the forearm off its hinge. The same table is meant for the ragdoll rebuild next, so IK and ragdolls agree on what a body can do.

@@ -38,6 +38,7 @@
 //! Poses come from `assets` ([`axcenity_assets::Model::pose`]); `scene`
 //! draws them.
 
+pub mod anatomy;
 mod animators;
 mod blend_space;
 pub mod body_capsules;
@@ -58,6 +59,7 @@ pub mod garment_cloth;
 pub mod ik;
 mod ik_control;
 pub mod inertialize;
+pub mod limb;
 mod lip_sync;
 mod live_identity;
 mod measure;
@@ -147,6 +149,8 @@ mod ik_control_tests;
 mod inertial_tests;
 #[cfg(test)]
 mod layer_tests;
+#[cfg(test)]
+mod limb_tests;
 #[cfg(test)]
 mod motion_db_tests;
 #[cfg(test)]
