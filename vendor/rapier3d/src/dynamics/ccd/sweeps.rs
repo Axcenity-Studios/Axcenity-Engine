@@ -606,9 +606,9 @@ pub(super) fn sweep_fast_body(
             if is_pseudo && pseudo_mode == PseudoHitMode::Ignore {
                 return;
             }
-            let Some(pushes) = pair_hook_pushes(
-                hooks, bodies, colliders, co1, co2, *ch1, ch2, handle, bh2,
-            ) else {
+            let Some(pushes) =
+                pair_hook_pushes(hooks, bodies, colliders, co1, co2, *ch1, ch2, handle, bh2)
+            else {
                 return;
             };
             // AXCENITY PATCH (vendor/README.md): a pair the hook keeps but

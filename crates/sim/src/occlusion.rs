@@ -3,12 +3,16 @@
 //! the same however many Sounds play; `audio` muffles each by how many
 //! plain walls they count as ([`axcenity_core::sound::muffle`]): by each
 //! wall's material and thickness ([`axcenity_core::sound::wall_weight`],
-//! 2026-12-06; before, every wall counted one).
+//! 2026-12-06; before, every wall counted one), or by its material file
+//! (`soundInsulation`, 2026-12-23).
 
 use std::collections::HashMap;
 
 use axcenity_assets::Assets;
-use axcenity_core::sound::{MAX_WALLS, emitter_part, emitter_position, wall_weight};
+use axcenity_core::sound::{
+    MAX_WALLS, absorption, emitter_part, emitter_position, impact_share, insulation_walls,
+    wall_weight,
+};
 use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3, World};
 use axcenity_physics::{QueryParams, RayHit};
 
@@ -112,11 +116,28 @@ fn walls_between(
     listener: Vector3,
     at: Vector3,
 ) -> (f32, usize) {
+    let own: Vec<InstanceId> = own_object(world, sound).into_iter().collect();
+    walls_on_the_way(world, assets, listener, at, &own, None)
+}
+
+/// How many plain walls the anchored, solid parts a ray from `listener`
+/// to `at` passes through count as (up to [`MAX_WALLS`] parts, each by its
+/// material and thickness, [`wall_weight`]), passing by `skip`, loose
+/// parts and characters, and the rays it took. `struck`, the part an
+/// impact rang from, counts by [`impact_weight`] instead.
+pub(crate) fn walls_on_the_way(
+    world: &World,
+    assets: &Assets,
+    listener: Vector3,
+    at: Vector3,
+    skip: &[InstanceId],
+    struck: Option<InstanceId>,
+) -> (f32, usize) {
     let mut params = QueryParams {
         respect_can_collide: true,
         ..QueryParams::default()
     };
-    params.filter.extend(own_object(world, sound));
+    params.filter.extend_from_slice(skip);
     let direction = between(listener, at);
     let mut walls = 0.0;
     let mut parts = 0;
@@ -128,22 +149,56 @@ fn walls_between(
         };
         if is_wall(world, hit.instance) {
             parts += 1;
-            let (material, thickness) = wall_of(world, hit.instance);
-            walls += wall_weight(material, thickness);
+            let wall = wall_of(world, assets, hit.instance);
+            walls += if struck == Some(hit.instance) {
+                wall.impact()
+            } else {
+                wall.weight
+            };
         }
         params.filter.push(hit.instance);
     }
     (walls.min(MAX_WALLS as f32), rays)
 }
 
-/// A wall's `Material` (`None` for terrain) and how thick it is: its
-/// thinnest side.
-pub(crate) fn wall_of(world: &World, part: InstanceId) -> (Option<Material>, f32) {
+/// How a part treats sound: what it's made of (`None` for terrain), how
+/// many plain walls it counts as for sound through it ([`muffle`]'s scale)
+/// and the share of the sound reaching it that it soaks up.
+///
+/// [`muffle`]: axcenity_core::sound::muffle
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Wall {
+    pub material: Option<Material>,
+    pub weight: f32,
+    pub absorption: f32,
+}
+
+impl Wall {
+    /// What it counts as for a knock on itself (a footstep on a floor),
+    /// heard on its other side ([`impact_share`]).
+    pub fn impact(&self) -> f32 {
+        impact_share(self.material) * self.weight
+    }
+}
+
+/// How `part` treats sound: by its `MaterialVariant`'s material file where
+/// that says (`soundInsulation`, `soundAbsorption`), else by its
+/// `Material` and thickness, its thinnest side ([`wall_weight`],
+/// [`absorption`]).
+pub(crate) fn wall_of(world: &World, assets: &Assets, part: InstanceId) -> Wall {
     let Some(instance) = world.get(part) else {
-        return (Some(Material::Plastic), 1.0);
+        return Wall {
+            material: Some(Material::Plastic),
+            weight: wall_weight(Some(Material::Plastic), 1.0),
+            absorption: absorption(Some(Material::Plastic)),
+        };
     };
     if instance.class() == ClassName::Terrain {
-        return (None, 3.0);
+        return Wall {
+            material: None,
+            weight: wall_weight(None, 3.0),
+            absorption: absorption(None),
+        };
     }
     let material = match instance.property("Material") {
         Some(Value::Material(material)) => *material,
@@ -153,7 +208,21 @@ pub(crate) fn wall_of(world: &World, part: InstanceId) -> (Option<Material>, f32
         Some(Value::Vector3(size)) => size.x.abs().min(size.y.abs()).min(size.z.abs()),
         _ => 1.0,
     };
-    (Some(material), thickness)
+    let file = instance
+        .property("MaterialVariant")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+        .and_then(|path| assets.material(path));
+    let file = file.as_deref();
+    Wall {
+        material: Some(material),
+        weight: file
+            .and_then(|file| file.sound_insulation)
+            .map_or_else(|| wall_weight(Some(material), thickness), insulation_walls),
+        absorption: file
+            .and_then(|file| file.sound_absorption)
+            .unwrap_or_else(|| absorption(Some(material))),
+    }
 }
 
 /// What a Sound belongs to: its emitter's top-level object in the

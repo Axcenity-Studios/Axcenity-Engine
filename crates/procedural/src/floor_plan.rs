@@ -61,6 +61,37 @@ const GLASS: f32 = 0.1;
 /// The most parts one wall, opening, room or hub makes.
 pub const MAX_BLOCKS: usize = 2000;
 
+/// How a door opens (`PlanDoorOperation`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DoorOperation {
+    /// Its leaves swing on hinges into the room.
+    #[default]
+    Hinged,
+    /// Its leaves slide along the wall's inside face.
+    Sliding,
+    /// One curtain rolls up into a box over the head.
+    RollUp,
+}
+
+impl DoorOperation {
+    /// Its name, as `PlanDoorOperation` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            DoorOperation::Hinged => "Hinged",
+            DoorOperation::Sliding => "Sliding",
+            DoorOperation::RollUp => "RollUp",
+        }
+    }
+
+    fn of(value: Option<&Value>) -> DoorOperation {
+        match value {
+            Some(Value::EnumItem(item)) if item.item == "Sliding" => DoorOperation::Sliding,
+            Some(Value::EnumItem(item)) if item.item == "RollUp" => DoorOperation::RollUp,
+            _ => DoorOperation::Hinged,
+        }
+    }
+}
+
 /// What an opening is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpeningKind {
@@ -157,8 +188,16 @@ pub struct Opening {
     pub panes: (u32, u32),
     /// A single leaf hangs on the right, seen from outside.
     pub hinge_right: bool,
-    /// Radians a door's leaves stand open.
+    /// Radians a hinged door's leaves stand open while it's shut.
     pub open: f32,
+    pub operation: DoorOperation,
+    /// How far through opening a door is, from 0 (shut) to 1 (`IsOpen`).
+    /// The plan reads 0 or 1; doors moving in Play are made in between.
+    pub opened: f32,
+    /// Radians a hinged door's leaves stand open when it's open.
+    pub swing: f32,
+    /// Players get a prompt to open and close it.
+    pub interactive: bool,
     pub flip: bool,
     pub leaf_color: Color3,
     /// A model file stretched over it instead of its frame.
@@ -351,6 +390,16 @@ impl Plan {
                         Some(Value::EnumItem(hinge)) if hinge.item == "Right"
                     ),
                     open: number(item, "Open", 0.0).clamp(0.0, 120.0).to_radians(),
+                    operation: DoorOperation::of(item.property("Operation")),
+                    opened: if flag(item, "IsOpen", false) {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                    swing: number(item, "SwingAngle", 90.0)
+                        .clamp(0.0, 120.0)
+                        .to_radians(),
+                    interactive: flag(item, "Interactive", true),
                     flip: flag(item, "Flip", false),
                     leaf_color: color(item, "LeafColor", Color3::new(0.45, 0.33, 0.22)),
                     model: match item.property("Model") {

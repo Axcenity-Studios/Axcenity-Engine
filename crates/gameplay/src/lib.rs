@@ -27,6 +27,7 @@ mod debris;
 pub mod description;
 mod description_system;
 pub mod dialogue;
+pub mod doors;
 pub mod equipment;
 pub mod faction;
 pub mod firearm;
@@ -79,6 +80,7 @@ pub use character_system::{
 };
 pub use debris::Debris;
 pub use description_system::DescriptionSystem;
+pub use doors::DoorSystem;
 pub use faction::FactionService;
 pub use firearm_service::{FirearmService, shot_layer_weights};
 pub use gameplay_service::GameplayService;
@@ -104,6 +106,7 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(FactionService);
     runtime.add_system(ItemService::default());
     runtime.add_system(FirearmService::default());
+    runtime.add_system(DoorSystem::default());
 }
 
 /// A [`ScriptRuntime`] with every game system, for hosts and tests.

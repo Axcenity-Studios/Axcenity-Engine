@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -119,6 +119,9 @@ pub struct PackOptions {
     /// Leave out the character library's skins and items that no look in
     /// the game uses (production readiness P2.3, `character_trim.rs`).
     pub used_character_parts_only: bool,
+    /// The widest or tallest a cooked texture ships, in pixels; larger
+    /// ones lose their largest levels (P2.3). 0 ships every texture whole.
+    pub max_texture_size: u32,
 }
 
 /// One file in a packed game, for a build report (R13).
@@ -144,6 +147,12 @@ pub struct PackReport {
     /// Character skins and items no look uses (P2.3), left out with the
     /// cooked copies they'd have had, and the bytes of each source.
     pub unused_character_parts: Vec<(String, u64)>,
+    /// Models that ship without their embedded images, for those images'
+    /// cooked copies (P2.3), with the bytes each saves.
+    pub models_without_images: Vec<(String, u64)>,
+    /// Cooked textures that ship smaller than they were cooked, for the
+    /// profile's size cap (P2.3), with the bytes each saves.
+    pub smaller_textures: Vec<(String, u64)>,
 }
 
 /// [`pack_game`], with `options`.
@@ -175,8 +184,12 @@ pub fn pack_game_with_progress(
             crate::character_trim::leave_out_unused_character_parts(folder, &mut files);
     }
     add_cooked_textures(folder, &mut files)?;
+    if options.max_texture_size > 0 {
+        report.smaller_textures = cap_cooked_textures(&mut files, options.max_texture_size);
+    }
     if options.cooked_only {
         report.left_out = leave_out_cooked_sources(folder, &mut files);
+        report.models_without_images = leave_out_cooked_model_images(folder, &mut files);
     }
     if let Some(on) = options.developer_console {
         set_packed_developer_console(&mut files, on);
@@ -584,6 +597,64 @@ fn leave_out_cooked_sources(root: &Path, files: &mut Vec<PackFile>) -> Vec<(Stri
         });
     }
     left_out
+}
+
+/// Shrinks each cooked texture in `files` wider or taller than `size` by
+/// dropping its largest levels (`assets::cooked_at_most`).
+fn cap_cooked_textures(files: &mut [PackFile], size: u32) -> Vec<(String, u64)> {
+    let cooked = format!(".{}", axcenity_assets::COOKED_EXTENSION);
+    let mut smaller = Vec::new();
+    for file in files.iter_mut().filter(|file| file.name.ends_with(&cooked)) {
+        if let Some(capped) = axcenity_assets::cooked_at_most(&file.contents, size) {
+            let saved = file.contents.len().saturating_sub(capped.len());
+            smaller.push((file.name.clone(), saved as u64));
+            file.contents = capped;
+        }
+    }
+    smaller
+}
+
+/// Takes out of each `.glb` in `files` the embedded images whose cooked
+/// copies are in `files` too, so each is in the game once (P2.3,
+/// `assets::without_cooked_images`). The model's cached simpler copies and
+/// cooked whole models in `files` are stamped with the file's bytes, so
+/// each gets the new file's stamp: they don't hold its images, and stay
+/// current for it.
+fn leave_out_cooked_model_images(root: &Path, files: &mut [PackFile]) -> Vec<(String, u64)> {
+    let packed: HashSet<String> = files.iter().map(|file| file.name.clone()).collect();
+    let shipped =
+        |hash: u64| packed.contains(&axcenity_assets::embedded_cooked_relative_path(hash));
+    let mut restamps: HashMap<String, axcenity_assets::SourceStamp> = HashMap::new();
+    let mut done = Vec::new();
+    for file in files.iter_mut() {
+        let name = &file.name;
+        if !name.starts_with("assets/") || !name.to_ascii_lowercase().ends_with(".glb") {
+            continue;
+        }
+        let Some(smaller) = axcenity_assets::without_cooked_images(&file.contents, &shipped) else {
+            continue;
+        };
+        let stamp = axcenity_assets::SourceStamp {
+            len: smaller.len() as u64,
+            modified: file.modified,
+            hash: axcenity_assets::content_hash(&smaller),
+        };
+        let caches = axcenity_assets::cached_meshes(root, name)
+            .into_iter()
+            .chain(axcenity_assets::cooked_models(root, name));
+        for cache in caches {
+            restamps.insert(cache, stamp);
+        }
+        let saved = file.contents.len().saturating_sub(smaller.len());
+        done.push((name.clone(), saved as u64));
+        file.contents = smaller;
+    }
+    for file in files.iter_mut() {
+        if let Some(stamp) = restamps.get(&file.name) {
+            axcenity_assets::restamp_cached(&mut file.contents, *stamp);
+        }
+    }
+    done
 }
 
 fn is_texture_file(name: &str) -> bool {

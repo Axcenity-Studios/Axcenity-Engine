@@ -12,12 +12,15 @@
 
 use std::collections::HashSet;
 
+pub mod acoustic_presets;
 pub mod footsteps;
 mod spatial;
 
+pub use acoustic_presets::{ACOUSTIC_PRESETS, AcousticPreset};
 pub use spatial::{
-    MAX_WALLS, OPEN_CUTOFF, ROLL_OFF_MODES, RollOff, SPEED_OF_SOUND, UNITS_PER_METRE, absorption,
-    air_cutoff, emitter_part, emitter_position, muffle, travel_time, wall_weight,
+    MAX_WALLS, OPEN_CUTOFF, PLAIN_WALL_DB, ROLL_OFF_MODES, RollOff, SPEED_OF_SOUND,
+    UNITS_PER_METRE, absorption, air_cutoff, emitter_part, emitter_position, impact_share,
+    impact_weight, insulation_walls, muffle, travel_time, wall_weight,
 };
 
 use crate::{ClassName, Instance, InstanceId, Value, Vector3, World};
@@ -48,6 +51,13 @@ pub enum SoundAction {
     /// `min_distance` to `max_distance` does, takes the ReverbZone reverb
     /// the listener is in, and plays through `group` (a SoundGroup) when
     /// given. Nothing stops it; it plays to its end.
+    ///
+    /// The walls between it and the listener muffle it as they do a
+    /// spatial Sound ([`muffle`]): `walls` is what they count as, which the
+    /// host fills in just before it plays (`sim::one_shots`; whoever makes
+    /// the action leaves it 0). `struck` is the part an impact rang from,
+    /// a footstep's floor: a light floor carries the knock to the room
+    /// under it better than it stops talk ([`impact_weight`]).
     PlayAt {
         sound_id: String,
         position: Vector3,
@@ -56,6 +66,8 @@ pub enum SoundAction {
         min_distance: f32,
         max_distance: f32,
         group: Option<InstanceId>,
+        walls: f32,
+        struck: Option<InstanceId>,
     },
 }
 

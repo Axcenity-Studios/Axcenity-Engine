@@ -202,6 +202,12 @@ impl EditorApp {
                 }
                 return;
             }
+            Edit::BakeAsMeshes => {
+                if let Some(plan) = axcenity_procedural::floor_plan::plan_of(&self.world, id) {
+                    self.bake_floor_plan_as_meshes(plan);
+                }
+                return;
+            }
             Edit::FlattenTerrainAlong => {
                 self.flatten_terrain_along(id);
                 return;
@@ -1762,6 +1768,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::ApplyOverride(_)
         | Edit::GenerateFracture
         | Edit::BakeSpline
+        | Edit::BakeAsMeshes
         | Edit::FlattenTerrainAlong
         | Edit::ApplyTerrainPath
         | Edit::RouteTerrainPath
