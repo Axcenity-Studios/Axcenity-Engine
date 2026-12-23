@@ -1045,26 +1045,12 @@ fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
 // little darker than what's lit beside them.
 const SECTION_FILL: f32 = 0.35;
 
-// Where the line from `eye` to `point` (a point the section keeps) comes
-// into what the section keeps: the last of its planes it crosses on the
-// way. `point` itself when `eye` is already inside.
-fn section_entry(eye: vec3<f32>, point: vec3<f32>) -> vec3<f32> {
-    let towards = point - eye;
-    var along = 0.0;
-    let count = u32(frame.section.x);
-    for (var i = 0u; i < count; i = i + 1u) {
-        let plane = frame.section_planes[i];
-        let outside = dot(plane.xyz, eye) - plane.w;
-        let closing = -dot(plane.xyz, towards);
-        if outside > 0.0 && closing > 1e-6 {
-            along = max(along, outside / closing);
-        }
-    }
-    if along <= 0.0 {
-        return point;
-    }
-    return eye + towards * min(along, 1.0);
-}
+// How far toward the eye a cut item's back face is drawn: enough to win
+// over a surface it lies in (a wall's foot in the floor it stands on), in
+// units, growing with the distance as the depth buffer's steps do. Far
+// less than any part is thick, so the item's own front faces still win.
+const SECTION_FILL_LIFT: f32 = 0.005;
+const SECTION_FILL_LIFT_PER_UNIT: f32 = 0.0005;
 
 // What `fs_capped` draws: a colour, and the depth it's drawn at.
 struct CappedOut {
@@ -1075,11 +1061,12 @@ struct CappedOut {
 // `fs_main` for solid one-sided items while a section cuts the scene open
 // (`ItemPipelines::capped`, drawn from both sides). Where the cut opens an
 // item, its back faces show through the opening: they're filled flat in
-// the item's colour, so a cut wall reads as solid rather than hollow. The
-// fill is put at the cut itself, where the line of sight comes into what's
-// kept, not on the back face: a wall's back face at its foot lies in the
-// floor it stands on and would lose to it, and the fill hides what's
-// inside the item behind the cut, as a solid would.
+// the item's colour, so a cut wall reads as solid rather than hollow. A
+// back face is drawn a little toward the eye (`SECTION_FILL_LIFT`): a
+// wall's back face at its foot lies in the floor it stands on and would
+// otherwise lose to it. It stays at the back face itself, not at the cut:
+// moved to the cut, an item the cut doesn't open (a floor below a section
+// height) showed its fill over its own top.
 @fragment
 fn fs_capped(in: VertexOut, @builtin(front_facing) front: bool) -> CappedOut {
     // Lit first, as its textures must be sampled before anything branches.
@@ -1091,11 +1078,14 @@ fn fs_capped(in: VertexOut, @builtin(front_facing) front: bool) -> CappedOut {
         return out;
     }
     let eye = frame.camera_position.xyz;
-    let cap = section_entry(eye, in.world_position);
-    let clip = frame.view_proj * vec4<f32>(cap, 1.0);
+    let away = in.world_position - eye;
+    let distance = length(away);
+    let lift = SECTION_FILL_LIFT + SECTION_FILL_LIFT_PER_UNIT * distance;
+    let drawn = in.world_position - away * (min(lift, 0.5 * distance) / max(distance, 1e-6));
+    let clip = frame.view_proj * vec4<f32>(drawn, 1.0);
     let light = frame.ambient.rgb + frame.sun_radiance.rgb * max(frame.sun_direction.y, 0.0);
     let fill = in.base_color.rgb * light * SECTION_FILL;
-    out.color = vec4<f32>(fogged(frame.fog, eye, cap, fill), 1.0);
+    out.color = vec4<f32>(fogged(frame.fog, eye, in.world_position, fill), 1.0);
     out.depth = clamp(clip.z / clip.w, 0.0, 1.0);
     return out;
 }
