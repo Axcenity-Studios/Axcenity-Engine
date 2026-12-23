@@ -411,6 +411,10 @@ impl TextureNeeds {
     /// the last; or at all of it at once when the camera jumped or zoomed
     /// since the pass began ([`JUMP`], [`JUMP_ZOOM`]), or on the first.
     pub(super) fn update(&mut self, list: &DrawList, view: &NeedView) {
+        // Every level is kept whatever a look finds.
+        if self.keep_all {
+            return;
+        }
         let jumped = self.began.is_none_or(|(camera, angle)| {
             let zoom = (angle / view.pixel_per_stud.max(f32::MIN_POSITIVE)).max(1e-6);
             camera.distance(view.camera) > JUMP || !(1.0 / JUMP_ZOOM..=JUMP_ZOOM).contains(&zoom)
