@@ -695,6 +695,11 @@ fn command_description(command: &Command) -> String {
         Command::InsertTree(species) => return species.description().to_owned(),
         Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
         Command::DebrisPalette(environment) => return tr(environment.description()).to_owned(),
+        Command::InsertWearDecal(decal) => return tr(decal.description()).to_owned(),
+        Command::RoadWearPalette => tr_key(
+            "Make a scatter palette of cracks, patches, tyre marks and stains, and open \
+             the Scatter panel: paint them onto the terrain with Paint decals.",
+        ),
         Command::SwitchDebris(_) => tr_key(
             "Turn every rock and stick in the scene, on the terrain and in your scatter palettes into the same piece made for this environment. Undo puts them back.",
         ),

@@ -170,6 +170,7 @@ pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_pre
 pub(crate) use version_history::local_when;
 mod viewport_bar;
 mod wake_log;
+pub(crate) mod wear_decals;
 mod welcome;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
