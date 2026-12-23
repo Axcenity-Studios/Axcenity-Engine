@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Floor plan fixes from hand testing"
 details = "A floor plan's square corners are now plain butt joints, so walls are a few boxes with no thin wedge pieces around doors and windows. Dragging with the Stairs tool places one flight; start another drag at its top to go on. The Floor Plan panel can be moved, or docked as a tab from its dock button or View > World & Scene > Floor Plan."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1098]
