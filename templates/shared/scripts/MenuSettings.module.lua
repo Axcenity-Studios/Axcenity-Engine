@@ -15,6 +15,9 @@ return {
 	MenuButton = true,
 	SettingsButton = true,
 	PlayersButton = true,
+	-- Multiplayer: host, join by address, link or code, and find games on
+	-- the local network (NetworkService). Off unless set to true.
+	Multiplayer = false,
 	SaveAndLoad = true,
 	ResetCharacter = true,
 	LeaveButton = true,

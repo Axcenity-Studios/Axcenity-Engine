@@ -34,7 +34,7 @@ Double-click the `.deb` to open your software centre, or:
 sudo apt install ./AxcenityEditor-*-linux-x86_64.deb
 ```
 
-That puts the editor in `/opt/axcenity`, a menu entry, and `axcenity-editor` / `axcenity-player` on your `PATH`. You also want a Vulkan driver, for example `mesa-vulkan-drivers` (already a recommended package).
+That puts the editor in `/opt/axcenity`, a menu entry, and `axcenity-editor` / `axcenity-player` / `axcenity-server` on your `PATH`. You also want a Vulkan driver, for example `mesa-vulkan-drivers` (already a recommended package).
 
 Remove with `sudo apt remove axcenity-editor`.
 

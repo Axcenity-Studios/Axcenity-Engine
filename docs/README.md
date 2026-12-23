@@ -85,6 +85,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | The Model Studio tab, editable meshes (`EditMesh`, `ModelDoc`), modeling operations (`MeshOp`), modifiers and the `.meshedit.json` sidecar, Generate LODs, saving `.glb` | [editor/model-studio.md](editor/model-studio.md) |
 | Paint, materials, lights, or the angular tool | [editor/building.md](editor/building.md) |
 | Floor plans: walls, doors, windows and rooms drawn from above (FloorPlan, PlanWall, PlanOpening, PlanRoom) | [editor/floor-plans.md](editor/floor-plans.md) |
+| Sketches: 2D shapes (lines, Bezier curves, rectangles, circles, polygons, slots, holes) on a face or the ground, extruded into solids (Sketch, SketchProfile, SketchPoint, Extrude) | [editor/sketches.md](editor/sketches.md) |
 | Physics Drop: dropping selected parts under physics in edit mode (without Play), Scatter, Apply or Discard | [editor/physics-drop.md](editor/physics-drop.md) |
 | The Assets panel | [editor/assets.md](editor/assets.md) |
 | The Scatter pane (painting a palette of props and models onto terrain), `.axscatter` palettes, the Scatter brush op, an item's masks (noise, slope, height, moisture), the Ground Clutter palette, the decal brush (Paint decals) | [editor/scatter.md](editor/scatter.md) |

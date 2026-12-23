@@ -1,0 +1,235 @@
+//! Sketch profiles: outlines, holes and extruded solids.
+
+use axcenity_core::spline::TangentMode;
+use glam::DVec2;
+
+use crate::profile::{
+    Extrusion, PathPoint, Shape, TOLERANCE, arrange, extrude, outline, signed_area,
+};
+
+fn rectangle(center: (f64, f64), size: (f64, f64)) -> Shape {
+    Shape::Rectangle {
+        center: DVec2::new(center.0, center.1),
+        size: DVec2::new(size.0, size.1),
+        corner_radius: 0.0,
+        rotation: 0.0,
+    }
+}
+
+fn up(distance: f64) -> Extrusion {
+    Extrusion {
+        bottom: 0.0,
+        top: distance,
+        taper: 0.0,
+        tile: 8.0,
+    }
+}
+
+/// Every edge used once each way: the solid is closed.
+fn closed(indices: &[u32], positions: &[[f32; 3]]) -> bool {
+    use std::collections::HashMap;
+    let key = |i: u32| positions[i as usize].map(|v| (v * 1e4).round() as i64);
+    let mut count: HashMap<([i64; 3], [i64; 3]), i32> = HashMap::new();
+    for t in indices.chunks_exact(3) {
+        for k in 0..3 {
+            let (a, b) = (key(t[k]), key(t[(k + 1) % 3]));
+            *count.entry((a, b)).or_default() += 1;
+            *count.entry((b, a)).or_default() -= 1;
+        }
+    }
+    count.values().all(|&n| n == 0)
+}
+
+#[test]
+fn a_box_extruded_from_a_rectangle_is_closed_with_its_volume() {
+    let sides = arrange(vec![outline(&rectangle((0.0, 0.0), (4.0, 2.0)))]);
+    let body = extrude(&sides, &up(3.0)).unwrap();
+    assert!((body.volume() - 24.0).abs() < 1e-4, "{}", body.volume());
+    assert!(closed(&body.indices, &body.positions));
+    // One convex piece: the whole box.
+    assert_eq!(body.pieces.len(), 1);
+    assert_eq!(body.pieces[0].len(), 8);
+    // Top faces up, bottom down, sides outward.
+    let ys: Vec<f32> = body.positions.iter().map(|p| p[1]).collect();
+    assert!(ys.iter().all(|&y| y == 0.0 || y == 3.0));
+}
+
+#[test]
+fn a_circle_stays_within_the_tolerance_of_its_radius() {
+    let points = outline(&Shape::Circle {
+        center: DVec2::ZERO,
+        radius: 5.0,
+    });
+    assert!(signed_area(&points) > 0.0);
+    for (i, p) in points.iter().enumerate() {
+        assert!((p.length() - 5.0).abs() < 1e-9);
+        let q = points[(i + 1) % points.len()];
+        // The chord's middle is no further in than the tolerance.
+        assert!(5.0 - ((*p + q) / 2.0).length() <= TOLERANCE + 1e-9);
+    }
+    let area = signed_area(&points);
+    assert!((area - std::f64::consts::PI * 25.0).abs() / (std::f64::consts::PI * 25.0) < 0.01);
+}
+
+#[test]
+fn a_circle_inside_a_rectangle_is_a_hole_through_the_solid() {
+    let hole = Shape::Circle {
+        center: DVec2::ZERO,
+        radius: 1.0,
+    };
+    let sides = arrange(vec![
+        outline(&rectangle((0.0, 0.0), (6.0, 6.0))),
+        outline(&hole),
+    ]);
+    assert!(signed_area(&sides[0]) > 0.0);
+    assert!(
+        signed_area(&sides[1]) < 0.0,
+        "the circle is turned into a hole"
+    );
+    let body = extrude(&sides, &up(2.0)).unwrap();
+    let hole_area = -signed_area(&sides[1]);
+    let expected = (36.0 - hole_area) * 2.0;
+    assert!(
+        (body.volume() - expected).abs() < 1e-3,
+        "{} vs {expected}",
+        body.volume()
+    );
+    assert!(closed(&body.indices, &body.positions));
+    // No collision piece covers the hole's middle.
+    for piece in &body.pieces {
+        let flat: Vec<DVec2> = piece
+            .iter()
+            .filter(|p| p[1] == 0.0)
+            .map(|p| DVec2::new(p[0].into(), p[2].into()))
+            .collect();
+        assert!(!crate::profile::contains(&flat, DVec2::new(0.0, 0.0)));
+    }
+    // An island in the hole is solid again.
+    let island = Shape::Circle {
+        center: DVec2::ZERO,
+        radius: 0.5,
+    };
+    let sides = arrange(vec![
+        outline(&rectangle((0.0, 0.0), (6.0, 6.0))),
+        outline(&hole),
+        outline(&island),
+    ]);
+    assert!(signed_area(&sides[2]) > 0.0);
+}
+
+#[test]
+fn a_path_keeps_its_sharp_corners_and_bends_its_bezier_stretches() {
+    let corner = |x, y| PathPoint::corner(DVec2::new(x, y));
+    // A D shape: straight back, the front bowed out by Free handles.
+    let mut bow = corner(4.0, 2.0);
+    bow.mode = TangentMode::Free;
+    bow.in_tangent = DVec2::new(0.0, -1.5);
+    bow.out_tangent = DVec2::new(0.0, 1.5);
+    let points = outline(&Shape::Path(vec![
+        corner(0.0, 0.0),
+        corner(2.0, 0.0),
+        bow,
+        corner(2.0, 4.0),
+        corner(0.0, 4.0),
+    ]));
+    for kept in [(0.0, 0.0), (2.0, 0.0), (4.0, 2.0), (2.0, 4.0), (0.0, 4.0)] {
+        let kept = DVec2::new(kept.0, kept.1);
+        assert!(
+            points.iter().any(|p| p.distance(kept) < 1e-6),
+            "{kept} kept"
+        );
+    }
+    // The curved stretches were cut into steps; the straight ones not.
+    assert!(points.len() > 8, "{}", points.len());
+    let sides = arrange(vec![points]);
+    let body = extrude(&sides, &up(1.0)).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    assert!(body.volume() > 8.0 + 2.0, "bowed past the triangle");
+}
+
+#[test]
+fn a_rounded_rectangle_and_a_slot_have_the_areas_of_their_shapes() {
+    let rounded = outline(&Shape::Rectangle {
+        center: DVec2::ZERO,
+        size: DVec2::new(4.0, 2.0),
+        corner_radius: 0.5,
+        rotation: 30.0,
+    });
+    let expected = 8.0 - (4.0 - std::f64::consts::PI) * 0.25;
+    let area = signed_area(&rounded);
+    // The chords cut a little off each round corner.
+    assert!(
+        (area - expected).abs() < 0.01 * expected,
+        "{area} vs {expected}"
+    );
+    let slot = outline(&Shape::Slot {
+        center: DVec2::ZERO,
+        length: 6.0,
+        width: 2.0,
+        rotation: 0.0,
+    });
+    let expected = 4.0 * 2.0 + std::f64::consts::PI;
+    let area = signed_area(&slot);
+    assert!(
+        (area - expected).abs() < 0.01 * expected,
+        "{area} vs {expected}"
+    );
+}
+
+#[test]
+fn a_tapered_symmetric_extrude_shrinks_toward_both_ends() {
+    let sides = arrange(vec![outline(&rectangle((0.0, 0.0), (4.0, 4.0)))]);
+    let body = extrude(
+        &sides,
+        &Extrusion {
+            bottom: -1.0,
+            top: 1.0,
+            taper: 20.0,
+            tile: 8.0,
+        },
+    )
+    .unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    let widest = body
+        .positions
+        .iter()
+        .filter(|p| p[1] == 1.0)
+        .map(|p| p[0].abs())
+        .fold(0.0f32, f32::max);
+    let lean = 20f32.to_radians().tan();
+    assert!((widest - (2.0 - lean)).abs() < 1e-4, "{widest}");
+    assert!(body.volume() < 32.0 && body.volume() > 20.0);
+}
+
+#[test]
+fn a_taper_that_turns_the_shape_inside_out_is_refused() {
+    let sides = arrange(vec![outline(&rectangle((0.0, 0.0), (2.0, 2.0)))]);
+    let refused = extrude(
+        &sides,
+        &Extrusion {
+            bottom: 0.0,
+            top: 10.0,
+            taper: 30.0,
+            tile: 8.0,
+        },
+    );
+    assert!(refused.unwrap_err().contains("inside out"));
+    assert!(extrude(&sides, &up(0.0)).is_err());
+    assert!(extrude(&[], &up(1.0)).is_err());
+}
+
+#[test]
+fn an_l_shape_collides_as_two_convex_pieces() {
+    let corner = |x, y| PathPoint::corner(DVec2::new(x, y));
+    let sides = arrange(vec![outline(&Shape::Path(vec![
+        corner(0.0, 0.0),
+        corner(4.0, 0.0),
+        corner(4.0, 1.0),
+        corner(1.0, 1.0),
+        corner(1.0, 4.0),
+        corner(0.0, 4.0),
+    ]))]);
+    let body = extrude(&sides, &up(1.0)).unwrap();
+    assert_eq!(body.pieces.len(), 2);
+    assert!((body.volume() - 7.0).abs() < 1e-5);
+}

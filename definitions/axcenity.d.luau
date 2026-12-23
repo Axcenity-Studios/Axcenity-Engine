@@ -1914,6 +1914,31 @@ declare extern type EnumSplineFollowModeItems with
 	function GetEnumItems(self): { EnumSplineFollowMode }
 end
 
+--- One choice of `Enum.SketchShape`.
+declare extern type EnumSketchShape extends EnumItem with
+end
+
+--- The choices of `Enum.SketchShape`.
+declare extern type EnumSketchShapeItems with
+	Rectangle: EnumSketchShape
+	Circle: EnumSketchShape
+	Polygon: EnumSketchShape
+	Slot: EnumSketchShape
+	Path: EnumSketchShape
+	function GetEnumItems(self): { EnumSketchShape }
+end
+
+--- One choice of `Enum.ExtrudeDirection`.
+declare extern type EnumExtrudeDirection extends EnumItem with
+end
+
+--- The choices of `Enum.ExtrudeDirection`.
+declare extern type EnumExtrudeDirectionItems with
+	OneSide: EnumExtrudeDirection
+	Symmetric: EnumExtrudeDirection
+	function GetEnumItems(self): { EnumExtrudeDirection }
+end
+
 --- One choice of `Enum.BuildingRoofStyle`.
 declare extern type EnumBuildingRoofStyle extends EnumItem with
 end
@@ -2193,6 +2218,8 @@ declare extern type EnumLibrary with
 	ClimateLengthUnit: EnumClimateLengthUnitItems
 	SplineTangentMode: EnumSplineTangentModeItems
 	SplineFollowMode: EnumSplineFollowModeItems
+	SketchShape: EnumSketchShapeItems
+	ExtrudeDirection: EnumExtrudeDirectionItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
@@ -8175,6 +8202,88 @@ declare extern type PlanRailing extends Instance with
 	[string]: any
 end
 
+--- A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files.
+declare extern type Sketch extends Instance with
+	--- Where its plane's origin is, in world units.
+	Position: Vector3
+	--- How its plane is turned, in degrees round X, Y and Z: at (0, 0, 0) it lies flat, its X along the world's X and its Y along the world's Z (as a FloorPlan's), and Extrudes rise up the world's Y.
+	Orientation: Vector3
+	[string]: any
+	--- Draws a rectangle `size` across (width, depth) round `center` on the sketch, its corners rounded by `cornerRadius` (0 if left out), and returns its SketchProfile. A shape inside another is a hole.
+	function AddRectangle(self, center: Vector2, size: Vector2, cornerRadius: number?): SketchProfile
+	--- Draws a circle of `radius` round `center` on the sketch and returns its SketchProfile.
+	function AddCircle(self, center: Vector2, radius: number): SketchProfile
+	--- Draws a regular polygon of `sides` (3 to 64), its corners `radius` from `center`, and returns its SketchProfile.
+	function AddPolygon(self, center: Vector2, radius: number, sides: number): SketchProfile
+	--- Draws a slot (a rectangle with round ends) `length` end to end and `width` across, along the sketch's X through `center` (set the profile's Rotation to turn it), and returns its SketchProfile.
+	function AddSlot(self, center: Vector2, length: number, width: number): SketchProfile
+	--- Draws a closed path through `corners` (at least three), straight from one to the next and back to the first, and returns its SketchProfile with a SketchPoint for each corner. Set a point's TangentMode to Auto or Free to curve it.
+	function AddPath(self, corners: {Vector2}): SketchProfile
+	--- Adds an Extrude that pushes every closed shape of the sketch `distance` units off its plane (below it when negative), and returns it. Set its Direction, Taper, Material and Color as for any Extrude.
+	function Extrude(self, distance: number): Extrude
+	--- Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).
+	function ToWorld(self, point: Vector2, up: number?): Vector3
+	--- Where `position` in the world is on the sketch, however far off its plane.
+	function ToPlane(self, position: Vector3): Vector2
+end
+
+--- Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. Shapes inside others are holes.
+declare extern type SketchProfile extends Instance with
+	--- Rectangle, Circle, Polygon, Slot or Path (`SketchShape`). A Path's corners are the SketchPoints inside it, in order, closed back to the first.
+	Shape: EnumSketchShape | "Rectangle" | "Circle" | "Polygon" | "Slot" | "Path"
+	--- The middle of a Rectangle, Circle, Polygon or Slot, in the sketch's units.
+	Center: Vector2
+	--- A Rectangle's width and depth, or a Slot's length (end to end) and width.
+	Size: Vector2
+	--- A Circle's radius, or how far a Polygon's corners are from its middle.
+	Radius: number
+	--- How many sides a Polygon has (3 to 64).
+	Sides: number
+	--- How round a Rectangle's corners are, in units (0 for sharp).
+	CornerRadius: number
+	--- How far a Rectangle, Polygon or Slot is turned on the sketch, in degrees.
+	Rotation: number
+	[string]: any
+end
+
+--- Inside a Path SketchProfile: one corner of the path, in order. Linear points are sharp; Auto and Free points curve (Free through its own Bezier handles).
+declare extern type SketchPoint extends Instance with
+	--- Where the corner is, in the sketch's units.
+	Position: Vector2
+	--- Linear (a sharp corner, straight lines to its neighbours), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).
+	TangentMode: EnumSplineTangentMode | "Auto" | "Linear" | "Free"
+	--- With TangentMode Free: the handle the curve arrives along, from Position.
+	InTangent: Vector2
+	--- With TangentMode Free: the handle the curve leaves along, from Position.
+	OutTangent: Vector2
+	[string]: any
+end
+
+--- Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open.
+declare extern type Extrude extends Instance with
+	--- How far the solid rises off the sketch, in units; below it when negative.
+	Distance: number
+	--- OneSide (from StartOffset up Distance) or Symmetric (half Distance to each side of the sketch) (`ExtrudeDirection`).
+	Direction: EnumExtrudeDirection | "OneSide" | "Symmetric"
+	--- How far off the sketch a OneSide solid starts.
+	StartOffset: number
+	--- Degrees its sides lean in as it rises (out when negative), like a draft angle.
+	Taper: number
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid (through its holes too).
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -8345,6 +8454,10 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
 		& ((className: "PlanRailing") -> PlanRailing)
+		& ((className: "Sketch") -> Sketch)
+		& ((className: "SketchProfile") -> SketchProfile)
+		& ((className: "SketchPoint") -> SketchPoint)
+		& ((className: "Extrude") -> Extrude)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

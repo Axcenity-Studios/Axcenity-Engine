@@ -1156,3 +1156,38 @@ fn a_model_material_with_a_built_in_look_draws_its_textures() {
         assert!(plain.base_color_texture.is_none(), "{surface:?}");
     }
 }
+
+/// The human base's eyes (`assets/characters/human/eyes.py`) are wet:
+/// opaque and smooth, so the iris and the white reflect the sky and the
+/// lamps alike. Nothing is drawn over the iris: a clear cornea there (at
+/// opacity 0 it wasn't drawn at all; at 0.01 it was) showed as a grey
+/// film ending in a hard edge at the rougher white.
+#[test]
+fn the_human_bases_eyes_are_wet_with_no_film_over_the_iris() {
+    use axcenity_assets::{ModelFormat, Pick, load_models};
+    use std::path::Path;
+
+    let human = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human");
+    for file in ["HumanParts.glb", "Humanoid.glb"] {
+        let bytes = std::fs::read(human.join(file)).unwrap();
+        let picks = [Pick::Objects(vec!["AxcenityHuman/Eyes".to_owned()])];
+        let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
+        let names: Vec<&str> = models[0]
+            .primitives
+            .iter()
+            .map(|p| p.material.name.as_str())
+            .collect();
+        assert_eq!(names, ["Eyes"], "{file}");
+        let drawn = materials::model_material(&models[0].primitives[0].material);
+        assert_eq!(
+            (drawn.opacity, drawn.alpha_cutoff),
+            (1.0, 0.0),
+            "{file}: opaque"
+        );
+        assert!(
+            drawn.roughness <= 0.2,
+            "{file}: roughness {}",
+            drawn.roughness
+        );
+    }
+}

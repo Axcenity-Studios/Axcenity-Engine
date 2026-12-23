@@ -177,23 +177,10 @@ impl SplineCurve {
     /// The curve through `points`, or `None` with none.
     pub fn new(points: &[ControlPoint], closed: bool) -> Option<Self> {
         let first = points.first()?.position;
-        let n = points.len();
-        let count = match n {
-            1 => 0,
-            _ if closed => n,
-            _ => n - 1,
-        };
+        let count = stretches(points.len(), closed);
         let mut segments = Vec::with_capacity(count);
         let mut start = 0.0;
-        for i in 0..count {
-            let j = (i + 1) % n;
-            let (a, b) = (points[i], points[j]);
-            let controls = [
-                a.position,
-                add(a.position, handle(points, i, closed, true)),
-                add(b.position, handle(points, j, closed, false)),
-                b.position,
-            ];
+        for controls in bezier_controls(points, closed) {
             let mut segment = Segment {
                 controls,
                 start,
@@ -356,6 +343,35 @@ impl SplineCurve {
     }
 }
 
+/// How many stretches a curve through `n` points has.
+fn stretches(n: usize, closed: bool) -> usize {
+    match n {
+        0 | 1 => 0,
+        _ if closed => n,
+        _ => n - 1,
+    }
+}
+
+/// The four Bézier control points of each stretch of the curve through
+/// `points` (back to the first when `closed`), in order: the stretch's
+/// start, its two handles' ends and its end. Sketch profiles flatten
+/// these, keeping each sharp corner exactly.
+pub fn bezier_controls(points: &[ControlPoint], closed: bool) -> Vec<[Vector3; 4]> {
+    let n = points.len();
+    (0..stretches(n, closed))
+        .map(|i| {
+            let j = (i + 1) % n;
+            let (a, b) = (points[i], points[j]);
+            [
+                a.position,
+                add(a.position, handle(points, i, closed, true)),
+                add(b.position, handle(points, j, closed, false)),
+                b.position,
+            ]
+        })
+        .collect()
+}
+
 /// The handle of point `i`, from the point: its outgoing one when `out`.
 fn handle(points: &[ControlPoint], i: usize, closed: bool, out: bool) -> Vector3 {
     let n = points.len();
@@ -421,7 +437,8 @@ pub fn facing(direction: Vector3) -> Vector3 {
 
 /// A SplineMesh or SplineScatter (Phase 74), a BuildingGenerator
 /// (procedural worlds PW6), or a FloorPlan's PlanWall, PlanOpening or
-/// PlanRoom, PlanStair, PlanRoof or PlanRailing (world building): its children are what it made from its
+/// PlanRoom, PlanStair, PlanRoof or PlanRailing (world building), or a
+/// Sketch's Extrude (sketch modeling): its children are what it made from its
 /// settings (and its spline), made again whenever they change, and never
 /// saved, sent to other devices or kept in a save slot.
 pub fn is_generator(class: ClassName) -> bool {
@@ -436,6 +453,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::PlanStair
             | ClassName::PlanRoof
             | ClassName::PlanRailing
+            | ClassName::Extrude
     )
 }
 

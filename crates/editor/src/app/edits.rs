@@ -192,6 +192,10 @@ impl EditorApp {
             Edit::BakeSpline => {
                 // A floor plan bakes whole: one wall alone would leave
                 // its neighbours' corners open.
+                if let Some(sketch) = crate::viewport::sketch::editing(&self.world, Some(id)) {
+                    self.bake_sketch(sketch);
+                    return;
+                }
                 match axcenity_procedural::floor_plan::plan_of(&self.world, id) {
                     Some(plan) => self.bake_floor_plan(plan),
                     None => self.bake_spline(id),

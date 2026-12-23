@@ -2053,6 +2053,12 @@ pub fn insert_hint(what: Insertable) -> String {
              crossings; the Door and Window tools cut openings; every closed space gets a \
              floor. Bake keeps it as parts."
         }
+        Insertable::Sketch => {
+            "Start a Sketch: click a part's face (or the ground) to sketch on it. Draw lines \
+             and Bezier curves, rectangles, circles, polygons and slots; a shape inside \
+             another is a hole. An Extrude pushes the shapes up into a solid you can keep \
+             changing. Bake keeps it as a model."
+        }
         Insertable::TerrainPath => {
             "Insert a Terrain Path into the selected Spline (or a new one): a road or path on \
              the terrain. Scatter rules keep off it; Apply flattens and paints the ground \

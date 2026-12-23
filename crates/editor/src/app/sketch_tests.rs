@@ -1,0 +1,191 @@
+//! Sketch modeling in the editor: New Sketch waits for a click, a placed
+//! sketch is edited, a drawn shape comes with its Extrude in one step (a
+//! solid shows at once), a drag moves it, and Bake saves the solid.
+
+use axcenity_core::{ClassName, InstanceId, Value, Vector2};
+use axcenity_mesh_edit::profile::{PathPoint, Shape};
+use axcenity_render::glam::{DVec2, Quat, Vec3};
+
+use super::*;
+use crate::properties::Edit;
+use crate::viewport::sketch::{SketchAction, SketchTool};
+
+fn children_of(app: &EditorApp, of: InstanceId, class: ClassName) -> Vec<InstanceId> {
+    app.world
+        .get(of)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| app.world.get(id).unwrap().class() == class)
+        .collect()
+}
+
+fn placed(app: &mut EditorApp) -> InstanceId {
+    app.sketch_action(SketchAction::Place {
+        origin: Vec3::new(4.0, 0.0, 2.0),
+        turn: Quat::IDENTITY,
+    });
+    app.history.seal();
+    app.selected.expect("placing selects the sketch")
+}
+
+fn plate() -> Shape {
+    Shape::Rectangle {
+        center: DVec2::ZERO,
+        size: DVec2::new(8.0, 6.0),
+        corner_radius: 0.0,
+        rotation: 0.0,
+    }
+}
+
+#[test]
+fn new_sketch_waits_for_a_click_and_placing_one_edits_it_with_the_rectangle_tool() {
+    let mut app = EditorApp::new(None);
+    let before = app
+        .world
+        .get(app.world.workspace())
+        .unwrap()
+        .children()
+        .len();
+    app.act(Action::Insert {
+        what: Insertable::Sketch,
+        near: None,
+    });
+    assert!(app.viewport.sketch.placing);
+    assert_eq!(
+        app.world
+            .get(app.world.workspace())
+            .unwrap()
+            .children()
+            .len(),
+        before,
+        "nothing is made before the click"
+    );
+    let sketch = placed(&mut app);
+    let instance = app.world.get(sketch).unwrap();
+    assert_eq!(instance.class(), ClassName::Sketch);
+    assert_eq!(instance.parent(), Some(app.world.workspace()));
+    assert_eq!(app.sketch_editing(), Some(sketch));
+    assert!(!app.viewport.sketch.placing);
+    assert_eq!(app.viewport.sketch.tool, SketchTool::Rectangle);
+}
+
+#[test]
+fn a_drawn_shape_comes_with_an_extrude_in_one_step_and_undoes_whole() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: plate(),
+    });
+    let profiles = children_of(&app, sketch, ClassName::SketchProfile);
+    let extrudes = children_of(&app, sketch, ClassName::Extrude);
+    assert_eq!((profiles.len(), extrudes.len()), (1, 1));
+    assert_eq!(app.selected, Some(profiles[0]));
+    assert_eq!(app.sketch_editing(), Some(sketch));
+    // The solid shows at once: the Extrude's Body, 8 × 4 × 6 by default.
+    let body = app.world.get(extrudes[0]).unwrap().children()[0];
+    let size = app.world.get(body).unwrap().property("Size").cloned();
+    assert_eq!(size, Some(Value::Vector3(Vector3::new(8.0, 4.0, 6.0))));
+    assert_eq!(app.history.undo_label(), Some("Draw Rectangle"));
+    app.history.seal();
+    // A second shape inside is a hole, and adds no second Extrude.
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: Shape::Circle {
+            center: DVec2::ZERO,
+            radius: 1.0,
+        },
+    });
+    assert_eq!(children_of(&app, sketch, ClassName::Extrude).len(), 1);
+    app.undo();
+    app.undo();
+    app.generate_frame();
+    assert!(children_of(&app, sketch, ClassName::SketchProfile).is_empty());
+    assert!(children_of(&app, sketch, ClassName::Extrude).is_empty());
+}
+
+#[test]
+fn a_path_keeps_its_points_and_dragging_them_is_one_step_each() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    let corner = |x, y| PathPoint::corner(DVec2::new(x, y));
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: Shape::Path(vec![
+            corner(0.0, 0.0),
+            corner(6.0, 0.0),
+            corner(6.0, 4.0),
+            corner(0.0, 4.0),
+        ]),
+    });
+    app.history.seal();
+    let profile = children_of(&app, sketch, ClassName::SketchProfile)[0];
+    let points = children_of(&app, profile, ClassName::SketchPoint);
+    assert_eq!(points.len(), 4);
+    app.sketch_action(SketchAction::MovePoint {
+        point: points[2],
+        position: DVec2::new(8.0, 4.0),
+    });
+    app.sketch_action(SketchAction::MovePoint {
+        point: points[2],
+        position: DVec2::new(9.0, 5.0),
+    });
+    app.history.seal();
+    assert_eq!(
+        app.world
+            .get(points[2])
+            .unwrap()
+            .property("Position")
+            .cloned(),
+        Some(Value::Vector2(Vector2::new(9.0, 5.0)))
+    );
+    app.undo();
+    assert_eq!(
+        app.world
+            .get(points[2])
+            .unwrap()
+            .property("Position")
+            .cloned(),
+        Some(Value::Vector2(Vector2::new(6.0, 4.0))),
+        "one drag is one step"
+    );
+}
+
+#[test]
+fn baking_saves_the_solid_and_keeps_it_as_a_mesh_part_in_a_model() {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-sketch-bake-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Sketch Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    let sketch = placed(&mut app);
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: plate(),
+    });
+    app.generate_frame();
+    let profile = children_of(&app, sketch, ClassName::SketchProfile)[0];
+    app.apply(profile, Edit::BakeSpline);
+    assert!(app.world.get(sketch).is_none());
+    let model = app.selected.unwrap();
+    let baked = app.world.get(model).unwrap();
+    assert_eq!(baked.class(), ClassName::Model);
+    assert_eq!(baked.name(), "Sketch");
+    let body = baked.children()[0];
+    let mesh = app.world.get(body).unwrap();
+    assert_eq!(mesh.class(), ClassName::MeshPart);
+    let Some(Value::String(file)) = mesh.property("MeshId").cloned() else {
+        panic!("the baked solid has a model file");
+    };
+    assert!(file.ends_with(".sketch.glb"), "{file}");
+    assert!(folder.join(&file).is_file(), "{file} is saved");
+    assert_eq!(app.history.undo_label(), Some("Bake Sketch"));
+    app.undo();
+    assert!(app.world.get(sketch).is_some());
+    let _ = std::fs::remove_dir_all(&parent);
+}

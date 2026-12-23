@@ -1,6 +1,8 @@
 -- The game menu: Menu (Escape, or Start on a controller) pauses the game
--- and shows the rail on the left. Resume, Settings, Players, Save, Load,
--- Reset character and Leave game; the Settings card has a page each for
+-- and shows the rail on the left. Resume, Settings, Players, Multiplayer
+-- (when MenuSettings turns it on: host, join and find games on the local
+-- network), Save, Load, Reset character and Leave game; the Settings card
+-- has a page each for
 -- Graphics, Sound, Chat, Controls and Interface, and VR for someone
 -- playing in a headset (how they move and turn). On a touch screen the
 -- Controls page also opens the touch controls' edit mode.
@@ -22,6 +24,7 @@ local SharedStorage = game:GetService("SharedStorage")
 local ChatService = game:GetService("ChatService")
 local UserGameSettings = game:GetService("UserGameSettings")
 local InputService = game:GetService("InputService")
+local NetworkService = game:GetService("NetworkService")
 
 local LocalGui = require(SharedStorage:WaitForChild("LocalGui"))
 local settings = require(SharedStorage:WaitForChild("MenuSettings"))
@@ -33,6 +36,8 @@ local pause = gui:WaitForChild("Pause")
 local buttons = pause:WaitForChild("Buttons")
 local settingsCard = gui:WaitForChild("Settings")
 local playersCard = gui:WaitForChild("Players")
+-- A menu copied into a project before the Multiplayer card has none.
+local multiplayerCard = gui:FindFirstChild("Multiplayer")
 local confirm = gui:WaitForChild("Confirm")
 local pages = settingsCard:WaitForChild("Pages")
 local tabs = settingsCard:WaitForChild("Tabs")
@@ -267,18 +272,213 @@ local function showPlayers()
 	playersCard.Count.Text = count .. (if count == 1 then " player" else " players") .. " in this game"
 end
 
--- Which card is open beside the rail: "Settings", "Players" or nil.
+-- Multiplayer: your name, hosting, joining by address, link or code, and
+-- games on the local network, all through NetworkService.
+local showMultiplayer = function() end
+local multiplayerOpen = function(): boolean
+	return false
+end
+if multiplayerCard then
+	local list = multiplayerCard:WaitForChild("List")
+	local status = multiplayerCard:WaitForChild("Status")
+	local nameRow = list:WaitForChild("YourName")
+	local hostRow = list:WaitForChild("Host")
+	local hostingRow = list:WaitForChild("Hosting")
+	local joinRow = list:WaitForChild("Join")
+	local connectedRow = list:WaitForChild("Connected")
+	local lanRow = list:WaitForChild("Lan")
+	local lanGame = list:WaitForChild("LanGame")
+
+	local function trimmed(text: string): string
+		return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
+	end
+
+	-- The name goes with the player when they host or join (it's their
+	-- DisplayName there too): the host makes it unique ("Player2") if
+	-- someone has it already.
+	local function useName()
+		local name = trimmed(nameRow.Control.Text)
+		local me = Players.LocalPlayer
+		if name ~= "" and me and me.Name ~= name then
+			me.Name = name
+		end
+	end
+
+	local function joinInfoText(): string
+		local info = NetworkService:GetJoinInfo()
+		local ways = {}
+		if info.Code then
+			table.insert(ways, "code " .. info.Code)
+		end
+		if info.PublicAddress then
+			table.insert(ways, "over the internet " .. info.PublicAddress)
+		end
+		if info.Address then
+			table.insert(ways, "on this network " .. info.Address)
+		end
+		return table.concat(ways, ", ")
+	end
+
+	-- Shows the rows for what this device is doing: playing alone,
+	-- hosting or joined.
+	local function refresh()
+		local hosting = NetworkService.IsHost
+		local joined = NetworkService.IsConnected and not hosting
+		hostRow.Visible = not NetworkService.IsConnected
+		joinRow.Visible = not NetworkService.IsConnected
+		nameRow.Visible = not NetworkService.IsConnected
+		lanRow.Visible = not NetworkService.IsConnected
+		hostingRow.Visible = hosting
+		connectedRow.Visible = joined
+		if hosting then
+			local info = NetworkService:GetJoinInfo()
+			hostingRow.Info.Text = info.Link or info.Code or info.PublicAddress or info.Address or ""
+			hostingRow.Hint.Text = joinInfoText()
+		end
+		if joined then
+			local count = #Players:GetPlayers()
+			connectedRow.Hint.Text = count .. (if count == 1 then " player" else " players") .. " in this game"
+		end
+		if NetworkService.IsConnected then
+			for _, row in list:GetChildren() do
+				if row.Name == "Found" then
+					row:Destroy()
+				end
+			end
+		end
+	end
+
+	showMultiplayer = function()
+		if nameRow.Control.Text == "" and Players.LocalPlayer then
+			nameRow.Control.Text = Players.LocalPlayer.Name
+		end
+		refresh()
+	end
+	multiplayerOpen = function(): boolean
+		return multiplayerCard.Visible
+	end
+
+	hostRow.Start.Activated:Connect(function()
+		local portText = trimmed(hostRow.Port.Text)
+		local port = tonumber(portText)
+		if portText ~= "" and (port == nil or port < 1 or port > 65535 or port % 1 ~= 0) then
+			status.Text = "The port is a whole number from 1 to 65535."
+			return
+		end
+		useName()
+		status.Text = "Starting to host..."
+		NetworkService:Host(port, trimmed(hostRow.Password.Text))
+	end)
+
+	local function join(address: string, password: string)
+		if address == "" then
+			status.Text = "Type the host's address, join link or code first."
+			return
+		end
+		useName()
+		status.Text = "Joining " .. address .. "..."
+		NetworkService:Join(address, password)
+	end
+
+	joinRow.Start.Activated:Connect(function()
+		join(trimmed(joinRow.Address.Text), trimmed(joinRow.Password.Text))
+	end)
+
+	hostingRow.Stop.Activated:Connect(function()
+		NetworkService:Disconnect()
+		status.Text = "Stopped hosting."
+	end)
+
+	connectedRow.Leave.Activated:Connect(function()
+		NetworkService:Disconnect()
+		status.Text = "Left the game."
+	end)
+
+	-- Each game that answers gets a copy of LanGame, named "Found".
+	lanRow.Find.Activated:Connect(function()
+		for _, row in list:GetChildren() do
+			if row.Name == "Found" then
+				row:Destroy()
+			end
+		end
+		lanRow.Find.Interactable = false
+		status.Text = "Looking for games on your network..."
+		local games = NetworkService:FindLanGames()
+		lanRow.Find.Interactable = true
+		status.Text = if #games == 0
+			then "No games answered on your network."
+			else #games .. (if #games == 1 then " game" else " games") .. " on your network."
+		for _, found in games do
+			local row = lanGame:Clone()
+			row.Name = "Found"
+			row.Label.Text = found.Name
+			row.Hint.Text = string.format(
+				"%s, %d of %d players%s",
+				found.Address,
+				found.Players,
+				found.MaxPlayers,
+				if found.HasPassword then ", needs a password" else ""
+			)
+			row.Visible = true
+			row.Parent = list
+			row.Join.Activated:Connect(function()
+				join(found.Address, trimmed(joinRow.Password.Text))
+			end)
+		end
+	end)
+
+	NetworkService.ConnectionFailed:Connect(function(reason)
+		status.Text = reason
+		refresh()
+	end)
+	NetworkService.JoinInfoChanged:Connect(function()
+		if NetworkService.IsHost then
+			status.Text = "Hosting. Other players join with what's shown below."
+		end
+		refresh()
+	end)
+	Players.PlayerAdded:Connect(refresh)
+	Players.PlayerRemoving:Connect(function()
+		task.defer(refresh)
+	end)
+	-- Hosting and joining take effect a frame after they're asked for.
+	local wasConnected = NetworkService.IsConnected
+	game:GetService("RunService").Heartbeat:Connect(function()
+		if NetworkService.IsConnected ~= wasConnected then
+			wasConnected = NetworkService.IsConnected
+			if not wasConnected and status.Text ~= "Stopped hosting." and status.Text ~= "Left the game." then
+				status.Text = ""
+			end
+			refresh()
+		end
+	end)
+	if NetworkService.IsConnected then
+		status.Text = if NetworkService.IsHost then "Hosting." else "Joined."
+	end
+end
+
+-- Which card is open beside the rail: "Settings", "Players",
+-- "Multiplayer" or nil.
+local CARDS = { "Settings", "Players", "Multiplayer" }
 local function showCard(name: string?)
 	settingsCard.Visible = name == "Settings"
 	playersCard.Visible = name == "Players"
-	for _, card in { "Settings", "Players" } do
-		buttons[card].Class = if card == name then "gm-button gm-current" else "gm-button"
+	if multiplayerCard then
+		multiplayerCard.Visible = name == "Multiplayer"
+	end
+	for _, card in CARDS do
+		local button = buttons:FindFirstChild(card)
+		if button then
+			button.Class = if card == name then "gm-button gm-current" else "gm-button"
+		end
 	end
 	if name == "Settings" then
 		local page = pages.CurrentPage ~= "" and pages.CurrentPage or "Graphics"
 		showPage(if pageOffered(page) then page else "Graphics")
 	elseif name == "Players" then
 		showPlayers()
+	elseif name == "Multiplayer" then
+		showMultiplayer()
 	end
 end
 
@@ -315,6 +515,12 @@ end
 pause.Title.Text = settings.Title or "Game menu"
 buttons.Settings.Visible = on("SettingsButton")
 buttons.Players.Visible = on("PlayersButton")
+-- Multiplayer is for games made to be played together: off unless
+-- MenuSettings turns it on.
+local multiplayerButton = buttons:FindFirstChild("Multiplayer")
+if multiplayerButton then
+	multiplayerButton.Visible = multiplayerCard ~= nil and settings.Multiplayer == true
+end
 buttons.Reset.Visible = on("ResetCharacter")
 pause.Leave.Visible = on("LeaveButton")
 
@@ -345,7 +551,13 @@ buttons.Players.Activated:Connect(function()
 	showCard(if playersCard.Visible then nil else "Players")
 end)
 
-for _, card in { settingsCard, playersCard } do
+if multiplayerButton and multiplayerCard then
+	multiplayerButton.Activated:Connect(function()
+		showCard(if multiplayerCard.Visible then nil else "Multiplayer")
+	end)
+end
+
+for _, card in { settingsCard, playersCard, multiplayerCard } do
 	card.Close.Activated:Connect(function()
 		showCard(nil)
 	end)
@@ -456,7 +668,7 @@ InputService.InputBegan:Connect(function(input, gameProcessedEvent)
 	end
 	if confirm.Visible then
 		confirm.Visible = false
-	elseif settingsCard.Visible or playersCard.Visible then
+	elseif settingsCard.Visible or playersCard.Visible or multiplayerOpen() then
 		showCard(nil)
 	else
 		setOpen(not isOpen())

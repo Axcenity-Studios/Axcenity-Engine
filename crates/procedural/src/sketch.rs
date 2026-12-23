@@ -1,0 +1,305 @@
+//! Sketches (sketch modeling): what a Sketch's Extrude makes.
+//!
+//! A Sketch is a flat plane at its `Position`, turned by its
+//! `Orientation`; its SketchProfiles are closed shapes on the plane's X
+//! and Z (a profile's `Vector2` Y is the plane's Z). An Extrude in it
+//! pushes every shape up the plane's Y into one solid, holes and all
+//! (`mesh_edit::profile`), and that solid is its child: a MeshPart named
+//! Body drawing a made-up model, `:runtime/sketch<N>.glb`, made again
+//! whenever the sketch or the Extrude changes and never saved, like every
+//! generator's results (`core::spline::is_generator`).
+
+use std::collections::hash_map::DefaultHasher;
+use std::hash::Hash;
+
+use axcenity_assets::{AlphaMode, Assets, Model, ModelMaterial, Primitive};
+use axcenity_core::spline::TangentMode;
+use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, Vector2, World};
+use axcenity_mesh_edit::profile::{self, Extrusion, PathPoint, Shape};
+use glam::{DVec2, Vec3};
+
+use super::*;
+
+/// The Sketch `extrude` is in, if it's in one.
+pub fn sketch_of(world: &World, extrude: InstanceId) -> Option<InstanceId> {
+    let parent = world.get(extrude)?.parent()?;
+    (world.get(parent)?.class() == ClassName::Sketch).then_some(parent)
+}
+
+/// The Sketch's plane in the world: where its origin is and how it's
+/// turned (its local Y is up off the plane).
+pub fn frame(world: &World, sketch: InstanceId) -> (Vec3, Quat) {
+    let Some(instance) = world.get(sketch) else {
+        return (Vec3::ZERO, Quat::IDENTITY);
+    };
+    let at = |name| {
+        instance
+            .property(name)
+            .and_then(Value::as_vector3)
+            .map_or(Vec3::ZERO, v3)
+    };
+    (at("Position"), rotation_from_orientation(at("Orientation")))
+}
+
+/// Where `point` on the sketch's plane is in the world, `up` units off it.
+pub fn to_world(world: &World, sketch: InstanceId, point: DVec2, up: f64) -> Vec3 {
+    let (origin, turn) = frame(world, sketch);
+    origin + turn * Vec3::new(point.x as f32, up as f32, point.y as f32)
+}
+
+/// Where `position` in the world is on the sketch's plane, and how far
+/// off it.
+pub fn to_plane(world: &World, sketch: InstanceId, position: Vec3) -> (DVec2, f64) {
+    let (origin, turn) = frame(world, sketch);
+    let local = turn.inverse() * (position - origin);
+    (DVec2::new(local.x.into(), local.z.into()), local.y.into())
+}
+
+fn number(instance: &axcenity_core::Instance, name: &str, default: f64) -> f64 {
+    instance
+        .property(name)
+        .and_then(Value::as_number)
+        .filter(|n| n.is_finite())
+        .unwrap_or(default)
+}
+
+fn vector2(instance: &axcenity_core::Instance, name: &str) -> DVec2 {
+    match instance.property(name) {
+        Some(Value::Vector2(v)) if v.x.is_finite() && v.y.is_finite() => {
+            DVec2::new(v.x.into(), v.y.into())
+        }
+        _ => DVec2::ZERO,
+    }
+}
+
+fn item<'a>(instance: &'a axcenity_core::Instance, name: &str) -> &'a str {
+    match instance.property(name) {
+        Some(Value::EnumItem(item)) => item.item.as_str(),
+        _ => "",
+    }
+}
+
+/// The shape of the SketchProfile `profile`, or `None` if it isn't one.
+pub fn shape_of(world: &World, profile: InstanceId) -> Option<Shape> {
+    let instance = world.get(profile)?;
+    if instance.class() != ClassName::SketchProfile {
+        return None;
+    }
+    let center = vector2(instance, "Center");
+    let size = vector2(instance, "Size");
+    let rotation = number(instance, "Rotation", 0.0);
+    let radius = number(instance, "Radius", 1.0);
+    Some(match item(instance, "Shape") {
+        "Circle" => Shape::Circle { center, radius },
+        "Polygon" => Shape::Polygon {
+            center,
+            radius,
+            sides: number(instance, "Sides", 6.0).round().clamp(3.0, 256.0) as u32,
+            rotation,
+        },
+        "Slot" => Shape::Slot {
+            center,
+            length: size.x,
+            width: size.y,
+            rotation,
+        },
+        "Path" => Shape::Path(
+            instance
+                .children()
+                .iter()
+                .filter_map(|&id| point_of(world, id))
+                .collect(),
+        ),
+        _ => Shape::Rectangle {
+            center,
+            size,
+            corner_radius: number(instance, "CornerRadius", 0.0),
+            rotation,
+        },
+    })
+}
+
+/// The SketchPoint `id` as a path point.
+pub fn point_of(world: &World, id: InstanceId) -> Option<PathPoint> {
+    let point = world.get(id)?;
+    if point.class() != ClassName::SketchPoint {
+        return None;
+    }
+    Some(PathPoint {
+        position: vector2(point, "Position"),
+        mode: TangentMode::from_name(item(point, "TangentMode")).unwrap_or(TangentMode::Linear),
+        in_tangent: vector2(point, "InTangent"),
+        out_tangent: vector2(point, "OutTangent"),
+    })
+}
+
+/// Every SketchProfile in `sketch`, in order, with its shape.
+pub fn profiles(world: &World, sketch: InstanceId) -> Vec<(InstanceId, Shape)> {
+    world
+        .get(sketch)
+        .map(|s| s.children().to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|id| Some((id, shape_of(world, id)?)))
+        .collect()
+}
+
+/// The outline of each of `sketch`'s profiles on its plane, in order
+/// (empty for one with no area), for drawing and picking.
+pub fn outlines(world: &World, sketch: InstanceId) -> Vec<(InstanceId, Vec<DVec2>)> {
+    profiles(world, sketch)
+        .into_iter()
+        .map(|(id, shape)| (id, profile::outline(&shape)))
+        .collect()
+}
+
+/// Feeds what an Extrude makes its solid from into `hasher`: its own
+/// properties, its Sketch's, and every profile and point in the sketch.
+pub(crate) fn inputs(world: &World, extrude: InstanceId, hasher: &mut DefaultHasher) {
+    let mut feed = |instance: &axcenity_core::Instance| {
+        instance.class().hash(hasher);
+        for (name, value) in instance.properties() {
+            name.hash(hasher);
+            format!("{value:?}").hash(hasher);
+        }
+    };
+    let Some(instance) = world.get(extrude) else {
+        return;
+    };
+    feed(instance);
+    let Some(sketch) = sketch_of(world, extrude).and_then(|id| world.get(id)) else {
+        return;
+    };
+    feed(sketch);
+    for &child in sketch.children() {
+        let Some(profile) = world
+            .get(child)
+            .filter(|c| c.class() == ClassName::SketchProfile)
+        else {
+            continue;
+        };
+        feed(profile);
+        for &point in profile.children() {
+            if let Some(point) = world.get(point) {
+                feed(point);
+            }
+        }
+    }
+}
+
+/// How the Extrude `instance` pushes its sketch's shapes off the plane.
+pub fn extrusion_of(instance: &axcenity_core::Instance) -> Extrusion {
+    let distance = number(instance, "Distance", 4.0);
+    let (bottom, top) = if item(instance, "Direction") == "Symmetric" {
+        (-distance.abs() / 2.0, distance.abs() / 2.0)
+    } else {
+        let start = number(instance, "StartOffset", 0.0);
+        (start, start + distance)
+    };
+    Extrusion {
+        bottom,
+        top,
+        taper: number(instance, "Taper", 0.0),
+        tile: number(instance, "TileSize", 8.0),
+    }
+}
+
+/// The solid the Extrude `extrude` makes, as a model in its sketch's
+/// frame (not yet fitted), or why it can't.
+pub fn extrude_model(world: &World, extrude: InstanceId) -> Result<Model, String> {
+    let instance = world.get(extrude).ok_or("it's gone")?;
+    let sketch = sketch_of(world, extrude).ok_or("it isn't in a Sketch")?;
+    let shapes: Vec<Vec<DVec2>> = profiles(world, sketch)
+        .iter()
+        .map(|(_, shape)| profile::outline(shape))
+        .collect();
+    if shapes.iter().all(Vec::is_empty) {
+        return Err("its Sketch has no closed shape yet".to_owned());
+    }
+    let sides = profile::arrange(shapes);
+    let body = profile::extrude(&sides, &extrusion_of(instance))?;
+    let material = instance
+        .property("Material")
+        .and_then(Value::as_material)
+        .unwrap_or(Material::SmoothPlastic);
+    let color = instance
+        .property("Color")
+        .and_then(Value::as_color3)
+        .unwrap_or(Color3::new(0.64, 0.66, 0.7));
+    let preset = material.preset();
+    let look = ModelMaterial {
+        name: material.model_material_name(),
+        base_color: [color.r, color.g, color.b, preset.opacity],
+        metalness: preset.metalness as f32,
+        roughness: preset.roughness as f32,
+        emissive: if preset.glows {
+            [color.r, color.g, color.b]
+        } else {
+            [0.0; 3]
+        },
+        alpha_mode: if preset.opacity < 1.0 {
+            AlphaMode::Blend
+        } else {
+            AlphaMode::Opaque
+        },
+        ..ModelMaterial::default()
+    };
+    let primitive = Primitive::new(body.positions, body.normals, body.uvs, body.indices, look);
+    Model::from_primitives_with_collision(vec![primitive], body.pieces)
+        .map_err(|err| format!("its solid can't be made: {err:?}"))
+}
+
+/// An Extrude's solid: a MeshPart named Body where the sketch is.
+pub(crate) fn make_extrude(world: &mut World, assets: &Assets, extrude: InstanceId) -> Outcome {
+    let Some(instance) = world.get(extrude) else {
+        return (Vec::new(), Vec::new(), None);
+    };
+    let name = instance.name().to_owned();
+    let Some(sketch) = sketch_of(world, extrude) else {
+        return (Vec::new(), Vec::new(), None);
+    };
+    let look: Vec<(&str, Value)> = ["MaterialVariant", "CanCollide", "CastShadow"]
+        .into_iter()
+        .filter_map(|key| Some((key, instance.property(key)?.clone())))
+        .collect();
+    let model = match extrude_model(world, extrude) {
+        Ok(model) => model,
+        // No shape yet isn't a problem worth a warning: it's being drawn.
+        Err(why) if why.contains("no closed shape") => return (Vec::new(), Vec::new(), None),
+        Err(why) => {
+            return (
+                Vec::new(),
+                Vec::new(),
+                Some(format!("The Extrude `{name}` can't be made: {why}.")),
+            );
+        }
+    };
+    let (origin, turn) = frame(world, sketch);
+    let center = origin + turn * Vec3::from(model.center);
+    let size = Vec3::from(model.size);
+    let model_id = format!(
+        ":runtime/sketch{}.glb",
+        NEXT_MODEL.fetch_add(1, Ordering::Relaxed)
+    );
+    assets.insert(&model_id, model);
+    let mut properties = vec![
+        ("Anchored", Value::Bool(true)),
+        ("MeshId", Value::String(model_id.clone())),
+        ("Position", Value::Vector3(vector3(center))),
+        (
+            "Orientation",
+            Value::Vector3(orientation_from_rotation(turn)),
+        ),
+        ("Size", Value::Vector3(vector3(size))),
+    ];
+    properties.extend(look);
+    let results = add_result(world, extrude, "Body", properties)
+        .into_iter()
+        .collect();
+    (results, vec![model_id], None)
+}
+
+/// A Vector2 of `p`, for setting a profile's or point's place.
+pub fn vector2_of(p: DVec2) -> Value {
+    Value::Vector2(Vector2::new(p.x as f32, p.y as f32))
+}
