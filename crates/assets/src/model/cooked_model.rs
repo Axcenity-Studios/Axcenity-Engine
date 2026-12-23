@@ -105,6 +105,11 @@ pub(crate) fn is_cooked(project: &Path, relative: &str, pick: &str) -> bool {
 /// the model's cooked files made from older versions of it. Failing (a
 /// read-only folder) only means the next load parses the file again.
 pub(crate) fn write(project: &Path, relative: &str, pick: &str, bytes: &[u8], model: &Model) {
+    // Its images are stand-ins: the editor and the player would read them
+    // back (`headless.rs`).
+    if crate::headless::model_images_left_out() {
+        return;
+    }
     let Some(body) = encode(model) else {
         return;
     };
@@ -639,6 +644,8 @@ fn referenced_texture(project: &Path, path: &str, file: Option<String>) -> Optio
 }
 
 fn decode(input: &mut Input<'_>, project: &Path, relative: &str) -> Option<Model> {
+    // A process that draws nothing reads past the images (`headless.rs`).
+    let left_out = crate::headless::model_images_left_out();
     let image_count = input.count(6)?;
     let mut images = Vec::with_capacity(image_count);
     for _ in 0..image_count {
@@ -648,20 +655,31 @@ fn decode(input: &mut Input<'_>, project: &Path, relative: &str) -> Option<Model
                 // model naming the same file, as when they were imported.
                 let path = input.text()?;
                 let file = input.optional_text()?;
-                images.push(referenced_texture(project, &path, file)?);
+                images.push(if left_out {
+                    crate::headless::shared_stand_in(file)
+                } else {
+                    referenced_texture(project, &path, file)?
+                });
                 continue;
             }
             2 => {
                 let path = input.text()?;
-                cooked::cooked_embedded_by_hash(project, &path, input.u64()?)?
+                let hash = input.u64()?;
+                if left_out {
+                    crate::headless::stand_in(None)
+                } else {
+                    cooked::cooked_embedded_by_hash(project, &path, hash)?
+                }
             }
             3 => {
                 // Shared with every other model using the same copy.
                 let hash = input.u64()?;
                 let file = input.optional_text()?;
-                images.push(cooked::cooked_in_model_by_hash(
-                    project, relative, hash, file,
-                )?);
+                images.push(if left_out {
+                    crate::headless::shared_stand_in(file)
+                } else {
+                    cooked::cooked_in_model_by_hash(project, relative, hash, file)?
+                });
                 continue;
             }
             _ => return None,

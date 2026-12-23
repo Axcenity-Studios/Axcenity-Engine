@@ -42,6 +42,7 @@ const AMBIENT: AmbientLight = AmbientLight {
     color: [0.75, 0.85, 1.0],
     intensity: 0.05,
     occlusion: 1.0,
+    sky_occlusion: 1.0,
 };
 /// How much brighter than its color a glowing part is drawn when bloom is
 /// on, so it goes past the bloom threshold and glows.

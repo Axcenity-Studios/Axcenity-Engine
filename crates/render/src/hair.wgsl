@@ -323,7 +323,7 @@ fn hair_surface(
     let lit_around = surroundings(world_position, around, reflect(-v, around), sheen_roughness,
         environment);
     let ambient = occlusion * data.a * (
-        frame.ambient.rgb * (colour + reflectance)
+        lit_around.ambient * reflectance
         + lit_around.light * colour
         + traced_reflected(world_position, reflect(-v, around), sheen_roughness, environment,
             pixel, solid, lit_around) * reflectance);
