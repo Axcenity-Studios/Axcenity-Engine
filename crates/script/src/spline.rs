@@ -11,7 +11,8 @@
 //! the server, after both sides' scripts (frame step 2). It starts at the
 //! point of the curve nearest where the parent stands, keeps the parts'
 //! places relative to each other, and turns them to face along the curve
-//! when `FaceAlong` is on. `Reached` fires with "End" or "Start" as it gets
+//! when `FaceAlong` is on, `LaneOffset` units to the right of the curve
+//! (the way it goes), so cars keep to their lane. `Reached` fires with "End" or "Start" as it gets
 //! to an end: a `Loop` goes on from the start again (round a Closed spline
 //! that's coming back to the start), a `PingPong` turns back, and `Once`
 //! stops.
@@ -212,6 +213,11 @@ impl Followers {
             .unwrap_or(0.0) as f32;
         let mode = Mode::of(follower.property("Mode"));
         let face_along = follower.property("FaceAlong") == Some(&Value::Bool(true));
+        let lane = follower
+            .property("LaneOffset")
+            .and_then(Value::as_number)
+            .filter(|offset| offset.is_finite())
+            .unwrap_or(0.0) as f32;
         let curve = SplineCurve::of(world, spline)?;
         let length = curve.length();
         let restart = self
@@ -279,12 +285,25 @@ impl Followers {
         } else {
             run.rotation
         };
-        let pivot = LuaCFrame::new(to_vec3(curve.position_at_distance(run.distance)), rotation);
+        let mut at = to_vec3(curve.position_at_distance(run.distance));
+        if lane != 0.0 {
+            at += lane_side(&curve, run.distance, run.direction * speed.signum()) * lane;
+        }
+        let pivot = LuaCFrame::new(at, rotation);
         for &(part, offset) in &run.parts {
             let _ = (pivot * offset).write_to(world, part);
         }
         reached
     }
+}
+
+/// The level way to the right of whoever goes along `curve` at `distance`
+/// (forward when `going` isn't below 0, else back along it), or nothing
+/// where the curve goes straight up.
+fn lane_side(curve: &SplineCurve, distance: f32, going: f32) -> glam::Vec3 {
+    let along = to_vec3(curve.direction_at_distance(distance));
+    let along = if going < 0.0 { -along } else { along };
+    along.cross(glam::Vec3::Y).normalize_or_zero()
 }
 
 /// A new run for a follower of `spline` moving `target`, from the point

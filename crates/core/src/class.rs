@@ -2844,6 +2844,10 @@ impl ClassName {
                 ("FaceAlong", Value::Bool(false)),
                 // Off, it stops where it is.
                 ("Enabled", Value::Bool(true)),
+                // Units to the right of the curve it rides, facing the way
+                // it goes, so a car keeps to its lane (and to the other
+                // lane on a PingPong's way back). Negative is to the left.
+                ("LaneOffset", Value::Number(0.0)),
             ],
             ClassName::SplineMesh => vec![
                 // The model bent along the spline, such as
@@ -3642,6 +3646,34 @@ impl ClassName {
                 ("ClearFalloff", Value::Number(4.0)),
                 // Route's steepest climb, in degrees.
                 ("MaxGrade", Value::Number(8.0)),
+                // What it lays on the ground (roads and paths): None (the
+                // ground's own paint only), Asphalt or Concrete, `Width`
+                // wide. A material file drawn on it instead, "" for none.
+                ("Surface", enum_item("TerrainPathSurface", "None")),
+                ("SurfaceMaterialVariant", Value::String(String::new())),
+                // Paint down the middle (None, Dashed, Solid or
+                // DoubleSolid) in CenterLineColor, white lines between
+                // lanes going the same way (LanesEachWay), and solid white
+                // lines along its edges.
+                ("CenterLine", enum_item("TerrainPathLine", "None")),
+                (
+                    "CenterLineColor",
+                    Value::Color3(Color3::new(0.93, 0.74, 0.12)),
+                ),
+                ("LanesEachWay", Value::Number(1.0)),
+                ("EdgeLines", Value::Bool(false)),
+                // A concrete curb and gutter along each edge, CurbHeight
+                // units tall, and a sidewalk SidewalkWidth wide behind it
+                // (0 for none).
+                ("Curbs", Value::Bool(false)),
+                ("CurbHeight", Value::Number(0.45)),
+                ("SidewalkWidth", Value::Number(0.0)),
+                // Units the middle of the strip sinks below its edges when
+                // Apply flattens it: a worn trail.
+                ("Dip", Value::Number(0.0)),
+                // On, its height follows the ground beside it, smoothed,
+                // instead of the Spline's points' heights.
+                ("FollowGround", Value::Bool(false)),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
