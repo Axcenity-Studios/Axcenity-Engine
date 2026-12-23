@@ -1,6 +1,6 @@
 # CO6: the realistic head and face
 
-Milestone CO6 of the [Character Studio overhaul](../../../../plans/axcenity-engine-character-studio.md): what the realistic base body's face is, how it is made, how to rebuild and check it, what the engine shows and what still falls short. The package is [assets/characters/realistic/](../../../../assets/characters/realistic/README.md). **The engine's pictures are the judge** (`engine/`); the Blender sheets beside this file are for forms and for views the capture has no camera for.
+Milestone CO6 of the [Character Studio overhaul](../../../plans/axcenity-engine-character-studio.md): what the realistic base body's face is, how it is made, how to rebuild and check it, what the engine shows and what still falls short. The package is [assets/characters/realistic/](../../../../assets/characters/realistic/README.md). **The engine's pictures are the judge** (`engine/`); the Blender sheets beside this file are for forms and for views the capture has no camera for.
 
 ## What the face has
 

@@ -6,7 +6,7 @@ adr_status: Accepted
 date: 2026-10-17
 affects: [all crates]
 source: [Cargo.toml, scripts/check-platform.sh, scripts/check-platform.ps1, .config/hakari.toml]
-docs: [docs/architecture/crates.md, plans/axcenity-engine-v1.md]
+docs: [docs/architecture/crates.md, docs/plans/axcenity-engine-v1.md]
 tags: [adr]
 ---
 

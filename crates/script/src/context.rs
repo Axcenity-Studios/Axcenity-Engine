@@ -1004,6 +1004,21 @@ impl Context {
         });
     }
 
+    /// Fires `XRService.Pinched` with the hand whose pinch closed.
+    pub fn fire_xr_pinched(&self, world: &mut World, hand: crate::xr_settings::XrHand) {
+        with_world(&self.lua, world, || {
+            events::fire(
+                &self.lua,
+                events::Owner::Service(crate::xr_service::XR_SERVICE),
+                "Pinched",
+                crate::types::LuaEnumItem {
+                    enum_type: crate::types::EnumType::XrHand,
+                    name: hand.name(),
+                },
+            );
+        });
+    }
+
     /// Fires `NetworkService.ConnectionFailed` with why (Phase 63).
     pub fn fire_connection_failed(&self, world: &mut World, reason: &str) {
         with_world(&self.lua, world, || {

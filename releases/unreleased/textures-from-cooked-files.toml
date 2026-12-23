@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "assets"
+title = "Large cooked textures keep only their small copies in memory"
+details = "A cooked texture larger than 1K now loads only its smaller copies into the computer's memory: an 8K map takes about 1.4 MB instead of 85. The larger ones are read back from its cooked file when the camera comes near enough to show them. Set AXCENITY_WHOLE_TEXTURES_IN_MEMORY=1 to load every texture whole as before."
+features = ["assets.cooked-assets"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

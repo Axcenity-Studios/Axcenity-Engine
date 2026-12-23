@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "scripting"
+title = "XRService: read and hear a hand's pinch"
+details = "ClientScripts can now read how closed each hand's pinch is with XRService:GetPinch(hand), from 0 to 1. For a bare hand that is its thumb and index tips, and for a controller it is the trigger. XRService.Pinched fires with the hand as a pinch closes. GetAimTransform now gives a bare hand's ray. The character sample shows both: in a headset, each pinch leaves a glowing ball in that hand."
+features = ["scripting.scripts"]
+fixes = []
+introduces_issues = []
+prs = [1234]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

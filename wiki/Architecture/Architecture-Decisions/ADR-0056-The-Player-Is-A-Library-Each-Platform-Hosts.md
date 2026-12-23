@@ -4,7 +4,7 @@ type: adr
 adr: 56
 adr_status: Accepted
 date: 2026-12-01
-supersedes: "plans/axcenity-engine-unified.md Milestone 20's plan for mobile (deferred), folded into the cross-platform expansion"
+supersedes: "docs/plans/axcenity-engine-unified.md Milestone 20's plan for mobile (deferred), folded into the cross-platform expansion"
 superseded_by:
 affects: [player, render, render-types, platform, script, scene]
 source: [crates/player/src/lib.rs, crates/player/src/main.rs, crates/platform/src/lib.rs, crates/render/src/renderer.rs, crates/render-types/src/camera.rs, crates/render/src/adapters.rs, scripts/check-targets.sh]

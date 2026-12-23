@@ -1,6 +1,6 @@
 # Character Studio overhaul: visual QA and benchmarks
 
-Addition A1 of [the plan](../../../plans/axcenity-engine-character-studio.md): a fixed set of benchmark characters and poses, measured and rendered at every stage, so each stage is judged by whether the characters **measurably look and behave better**, not by whether the code works. Tests and commands are in [testing.md](testing.md).
+Addition A1 of [the plan](../../plans/axcenity-engine-character-studio.md): a fixed set of benchmark characters and poses, measured and rendered at every stage, so each stage is judged by whether the characters **measurably look and behave better**, not by whether the code works. Tests and commands are in [testing.md](testing.md).
 
 ## The benchmark set
 

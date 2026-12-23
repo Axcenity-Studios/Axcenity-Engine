@@ -8,10 +8,18 @@
 //! moss over several walls at once: a part that has no layer of that look
 //! gets one (and a SurfacePaint) at its first dab. The paint itself is
 //! `core::surface_paint` (`docs/rendering/surface-paint.md`).
+//!
+//! Where a stroke's dabs go is `editor-tools`' `BrushStroke`, which Model
+//! Studio's brushes share: Freehand, Spray (scattered dabs) and Line, with
+//! Steady trailing the brush on a string. Each dab is a point on the view,
+//! found on the selected parts under it.
 
 use axcenity_core::spline;
 use axcenity_core::surface_paint::{Dab, MAX_PAINT_LAYERS, PaintMask};
 use axcenity_core::{ClassName, InstanceId, Material, Value, World};
+use axcenity_editor_tools::brush_stroke::{
+    BrushStroke, StrokeDab, StrokeGuide, StrokeKind, StrokeStyle,
+};
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::paint_frame;
 use axcenity_render::glam::{Vec2, Vec3};
@@ -25,12 +33,16 @@ pub const RADIUS_RANGE: (f32, f32) = (0.1, 32.0);
 /// How much `[` and `]` change the size.
 pub const RADIUS_STEP: f32 = 1.25;
 /// The distance between dabs along a stroke, as a share of the radius.
-const SPACING: f32 = 0.25;
+pub const SPACING: f32 = 0.25;
+/// The stroke kinds the brush offers (a dragged stamp has nothing to
+/// stamp here: the brush is round).
+pub const STROKE_KINDS: [StrokeKind; 3] =
+    [StrokeKind::Freehand, StrokeKind::Spray, StrokeKind::Line];
 /// Each dab moves the paint this share of the Strength toward full, so a
 /// stroke over the same place builds up rather than covering at once.
 const DAB_SHARE: f32 = 0.35;
 /// While the mouse is held still, a dab this often (seconds).
-const HOLD_EVERY: f32 = 0.08;
+pub const HOLD_EVERY: f32 = 0.08;
 /// The properties that tell one layer's look from another's.
 const LOOK_KEYS: [&str; 4] = ["Material", "MaterialVariant", "ColorMap", "Color"];
 
@@ -98,7 +110,12 @@ pub enum BrushLayer {
 /// dabbed and how long it's been held there.
 pub struct Stroke {
     pub before: World,
-    pub last: Option<Vec3>,
+    /// Where the dabs go, on the view: none until the first dab is on.
+    pub path: Option<BrushStroke>,
+    /// The brush's radius on the view, in points, where it last was over
+    /// a part.
+    pub radius: f32,
+    /// Seconds since the last dab, for dabs while held still.
     pub held: f32,
     pub erase: bool,
     pub changed: bool,
@@ -114,6 +131,8 @@ pub struct SurfaceBrush {
     /// 0 to 1: how soft its edge is.
     pub softness: f32,
     pub layer: BrushLayer,
+    /// How a stroke lays its dabs (Freehand, Spray, Line; Steady).
+    pub stroke_style: StrokeStyle,
     pub stroke: Option<Stroke>,
 }
 
@@ -125,6 +144,7 @@ impl Default for SurfaceBrush {
             strength: 0.5,
             softness: 0.5,
             layer: BrushLayer::OwnLook,
+            stroke_style: StrokeStyle::default(),
             stroke: None,
         }
     }
@@ -247,13 +267,14 @@ fn save(world: &mut World, paint: InstanceId, mask: &PaintMask) {
 }
 
 /// One dab of `brush` on `part` at `point`, on a surface facing `normal`
-/// (both in the world). `erase` (Shift) paints the own look whatever the
-/// brush's layer. Returns whether anything changed.
+/// (both in the world), `size` times its radius and `strength` times its
+/// strength (a sprayed dab's own). `erase` (Shift) paints the own look
+/// whatever the brush's layer. Returns whether anything changed.
 pub fn dab(
     world: &mut World,
     part: InstanceId,
-    point: Vec3,
-    normal: Vec3,
+    (point, normal): (Vec3, Vec3),
+    (size, strength): (f32, f32),
     brush: &SurfaceBrush,
     erase: bool,
 ) -> bool {
@@ -272,8 +293,8 @@ pub fn dab(
             .direction_to_local(normal)
             .normalize_or(Vec3::Y)
             .to_array(),
-        radius: brush.radius,
-        strength: brush.strength * DAB_SHARE,
+        radius: brush.radius * size,
+        strength: brush.strength * strength * DAB_SHARE,
         hardness: 1.0 - brush.softness,
         layer,
         erase: false,
@@ -497,6 +518,7 @@ pub fn section(
                     .on_hover_text(tr("How softly the paint fades at the brush's edge"));
                 ui.add(egui::Slider::new(&mut brush.softness, 0.0..=1.0).max_decimals(2));
                 ui.end_row();
+                stroke_rows(ui, &mut brush.stroke_style);
             });
 
         ui.horizontal_wrapped(|ui| {
@@ -522,6 +544,46 @@ pub fn section(
         });
     });
     action
+}
+
+/// The stroke's rows in the settings grid, worded as Model Studio's.
+fn stroke_rows(ui: &mut egui::Ui, style: &mut StrokeStyle) {
+    ui.label(tr("Stroke"));
+    egui::ComboBox::from_id_salt("paint_surfaces_stroke")
+        .selected_text(tr(style.kind.label()))
+        .show_ui(ui, |ui| {
+            for kind in STROKE_KINDS {
+                ui.selectable_value(&mut style.kind, kind, tr(kind.label()))
+                    .on_hover_text(tr(kind.tip()));
+            }
+        })
+        .response
+        .on_hover_text(tr(style.kind.tip()));
+    ui.end_row();
+    if style.kind == StrokeKind::Spray {
+        ui.label(tr("Scatter"));
+        ui.add(egui::Slider::new(&mut style.scatter, 0.0..=2.0))
+            .on_hover_text(tr(
+                "How far from the mouse dabs land, in brush widths (0 keeps them on the line)",
+            ));
+        ui.end_row();
+    }
+    if !style.kind.on_release() {
+        ui.label(tr("Steady"));
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut style.steady, "").on_hover_text(tr(
+                "The brush trails behind the mouse on a string, so lines come out smooth",
+            ));
+            ui.add_enabled(
+                style.steady,
+                egui::Slider::new(&mut style.steady_length, 5.0..=200.0).suffix(" pt"),
+            )
+            .on_hover_text(tr(
+                "How long the string is: longer is smoother but lags more",
+            ));
+        });
+        ui.end_row();
+    }
 }
 
 /// A colour for `look`'s swatch: its tint, or `plain` for an untinted
@@ -552,14 +614,13 @@ pub fn overlay(
     let pointer = pointer.filter(|pos| rect.contains(*pos))?;
     // Shift paints the own look back, held from a stroke's start.
     let erase = brush.stroke.as_ref().map_or(shift, |stroke| stroke.erase);
-    let width = rect.width().max(1.0);
-    let height = rect.height().max(1.0);
-    let view = CameraView::new(camera, width / height);
-    let uv = Vec2::new(
-        (pointer.x - rect.left()) / width,
-        (pointer.y - rect.top()) / height,
-    );
-    let spot = spot(world, assets, view.ray(uv), parts)?;
+    let path = brush
+        .stroke
+        .as_ref()
+        .and_then(|stroke| stroke.path.as_ref());
+    // The ring is where the brush is: behind the mouse with Steady.
+    let at = path.map_or(pointer, BrushStroke::brush);
+    let spot = spot_at(world, assets, camera, rect, at, parts)?;
     let screen = axcenity_editor_kit::screen::Screen::new(camera, rect);
     let painter = ctx
         .layer_painter(egui::LayerId::new(
@@ -598,6 +659,23 @@ pub fn overlay(
             painter.add(egui::Shape::line(ring, egui::Stroke::new(width, color)));
         }
     }
+    // Steady's string to the mouse, or the line a Line stroke will lay.
+    let guide = |from: egui::Pos2, to: egui::Pos2| {
+        painter.line_segment([from, to], egui::Stroke::new(2.0, egui::Color32::WHITE));
+        painter.line_segment([from, to], egui::Stroke::new(1.0, color));
+    };
+    let radius_points = brush.radius / screen.studs_per_point(spot.point).max(1e-6);
+    match path.map(|path| path.guide(radius_points)) {
+        Some(StrokeGuide::String { brush, mouse }) => {
+            guide(brush, mouse);
+            painter.circle_filled(mouse, 3.0, color);
+        }
+        Some(StrokeGuide::Line { from, to }) => {
+            guide(from, to);
+            painter.circle_stroke(to, radius_points, egui::Stroke::new(1.0, color));
+        }
+        _ => {}
+    }
     let what = match (&brush.layer, erase) {
         (BrushLayer::Look(look), false) => look.name.clone(),
         _ => tr("Own look").to_owned(),
@@ -612,32 +690,63 @@ pub fn overlay(
     Some(spot)
 }
 
-/// How far a stroke moves before its next dab, and whether a held still
-/// stroke dabs again, `seconds` after the last frame: the points to dab
-/// on the way from the last dab to `point`.
-pub fn stroke_points(stroke: &mut Stroke, point: Vec3, radius: f32, seconds: f32) -> Vec<Vec3> {
-    let spacing = (radius * SPACING).max(0.01);
-    let Some(last) = stroke.last else {
-        stroke.last = Some(point);
+/// What the brush is over at `at`, a position in the Scene view's
+/// `rect`.
+pub fn spot_at(
+    world: &World,
+    assets: &axcenity_assets::Assets,
+    camera: axcenity_render::Camera,
+    rect: egui::Rect,
+    at: egui::Pos2,
+    parts: &[InstanceId],
+) -> Option<Spot> {
+    let width = rect.width().max(1.0);
+    let height = rect.height().max(1.0);
+    let view = CameraView::new(camera, width / height);
+    let uv = Vec2::new((at.x - rect.left()) / width, (at.y - rect.top()) / height);
+    spot(world, assets, view.ray(uv), parts)
+}
+
+/// The dabs a stroke lays this frame, on the view: from its path as the
+/// mouse moves to `mouse` (or, with `released`, as the button comes up),
+/// for a brush `radius` points across. Held still `seconds` after the
+/// last frame, Freehand and Spray dab again where the brush is every
+/// [`HOLD_EVERY`].
+pub fn stroke_dabs(
+    stroke: &mut Stroke,
+    style: StrokeStyle,
+    mouse: egui::Pos2,
+    radius: f32,
+    seconds: f32,
+    released: bool,
+) -> Vec<StrokeDab> {
+    let step = (radius * SPACING).max(1.0);
+    let Some(path) = &mut stroke.path else {
+        let (path, dabs) = BrushStroke::begin(style, mouse, radius);
+        stroke.path = Some(path);
         stroke.held = 0.0;
-        return vec![point];
+        return dabs;
     };
-    let distance = last.distance(point);
-    if distance < spacing {
-        stroke.held += seconds;
-        if stroke.held >= HOLD_EVERY {
-            stroke.held = 0.0;
-            return vec![last];
-        }
+    if released {
+        return path.finish(step, radius);
+    }
+    let dabs = path.move_to(mouse, step, radius);
+    if !dabs.is_empty() || style.kind.on_release() {
+        stroke.held = 0.0;
+        return dabs;
+    }
+    stroke.held += seconds;
+    if stroke.held < HOLD_EVERY {
         return Vec::new();
     }
-    let steps = ((distance / spacing).floor() as usize).min(64);
-    let points: Vec<Vec3> = (1..=steps)
-        .map(|step| last.lerp(point, step as f32 * spacing / distance))
-        .collect();
-    stroke.last = points.last().copied();
     stroke.held = 0.0;
-    points
+    vec![StrokeDab {
+        at: path.brush(),
+        heading: 0.0,
+        spin: 0.0,
+        size: 1.0,
+        strength: 1.0,
+    }]
 }
 
 #[cfg(test)]

@@ -897,7 +897,7 @@ declare extern type GuiService with
 	function EditTouchControls(self): ()
 end
 
---- A game played in a VR headset, from `game:GetService("XRService")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller. The engine moves the player itself, by teleport or smoothly on the stick, and turns them with the other stick: `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.
+--- A game played in a VR headset, from `game:GetService("XRService")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller; `GetPinch` and `Pinched` are each hand's pinch, a bare hand's or a controller trigger's. The engine moves the player itself, by teleport or smoothly on the stick (or by pinching with bare hands), and turns them with the other stick (or a pinched swipe): `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.
 declare extern type XRService with
 	--- Read only. Whether the game is being played in a VR headset (the same as `UserGameSettings.XRActive`).
 	Enabled: boolean
@@ -909,12 +909,16 @@ declare extern type XRService with
 	MovementEnabled: boolean
 	--- Fires when the built-in teleport has moved the player, with where their feet now are: `function(position: Vector3) ... end`.
 	Teleported: Signal
+	--- Fires as a hand's pinch closes, with which hand: `function(hand: EnumXRHand) ... end`. A bare hand pinches when its thumb and index tips meet (1.5 cm), and opens again past 3 cm; a controller pinches when its trigger is pulled. A pinch clicking the screen UI doesn't fire it. The built-in moving and turning use pinches too, so a game that gives the pinch its own meaning sets `MovementEnabled = false`.
+	Pinched: Signal
 	--- Where the player's head is in the world this frame (the point between their eyes; -Z is the way they look), or nil outside a headset or while the headset has lost tracking.
 	function GetHeadTransform(self): Transform?
 	--- Where `hand` is in the world this frame: the grip of the controller it holds (in the closed hand, where a held thing sits), or its palm when the headset tracks the bare hand. Nil outside a headset or while that hand isn't tracked. `XRService:GetHandTransform(Enum.XRHand.Right)`.
 	function GetHandTransform(self, hand: EnumXRHand): Transform?
-	--- Where `hand`'s controller points this frame: a Transform at the controller looking along its aim (-Z), for pointing at things and shooting. Nil outside a headset, while the controller isn't tracked, and for a bare hand.
+	--- Where `hand` points this frame: a Transform looking along its aim (-Z), for pointing at things and shooting. For a controller it is at the controller; for a bare hand it is the hand's ray, from the shoulder through the hand, the one it points at the screen UI with. Nil outside a headset and while that hand isn't tracked.
 	function GetAimTransform(self, hand: EnumXRHand): Transform?
+	--- How closed `hand`'s pinch is this frame, from 0 (open) to 1 (pinched): a bare hand's thumb and index tips (1 when they touch), or how far the controller's trigger is pulled. 0 outside a headset and while that hand isn't tracked.
+	function GetPinch(self, hand: EnumXRHand): number
 	--- Buzzes the controller in `hand`: `strength` from 0 to 1 (0.5 when left out) for `seconds` (0.1 when left out, 2 at most). Does nothing outside a headset.
 	function Vibrate(self, hand: EnumXRHand, strength: number?, seconds: number?): ()
 end
@@ -7064,9 +7068,15 @@ declare extern type Ragdoll extends Instance with
 	BlendTime: number
 	--- The name of the Animator's state to play (with no blend of its own) when Enabled turns false, such as a getting-up clip, or empty to carry on with the state playing.
 	GetUpState: string
+	--- The state to play instead of GetUpState when the ragdoll lies face down as Enabled turns false (a getting-up clip that starts on the front), or empty to use GetUpState either way.
+	GetUpFaceDownState: string
+	--- How strongly the character flinches from a Hit while the ragdoll is off: 1 as a body of its weight would, 0 not at all, 2 twice as far.
+	HitReaction: number
 	[string]: any
 	--- Pushes the body of the bone named `bone` (`"Head"` finds `rig:Head`) through its center of mass: its velocity changes by `impulse` over its mass. Turn the ragdoll on in the same frame (or before) for the push to knock it.
 	function ApplyImpulse(self, bone: string, impulse: Vector3): ()
+	--- A blow of `impulse` (mass times velocity) to the body of the bone named `bone`, landing at `point` in the world (or the body's middle when nil). While the ragdoll is off, the character flinches away from it as a body of its weight would, joint by joint from that body up to the waist, and springs back to its animation in about half a second (scaled by HitReaction; a flinch never turns a joint more than about 35°). While it's on, it's a push at that point, like ApplyImpulseAtPosition. To knock the character down, turn the ragdoll on and hit it.
+	function Hit(self, bone: string, impulse: Vector3, point: Vector3?): ()
 end
 
 --- Inverse kinematics during the game, for the skinned MeshPart it's in (or its Animator). After the Animator and before drawing, it turns the bones from ChainRoot down to EndEffector toward its Target, by its Type. Weight and Enabled fade in and out over SmoothTime.

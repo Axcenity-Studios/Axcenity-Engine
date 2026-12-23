@@ -1,6 +1,6 @@
 # Hand-back: RA1, R1 step 2 part 2 (`r1-studio-2`)
 
-Branched from `refinement-r1-wave1` (6267cb98). Plan: section 0 decision 7, [section 11](../../../../../plans/axcenity-engine-character-studio.md) (11.3 presets, randomizer and editor-only state; 11.5 R1's "Done when"). Brief §11 and §12. Audit: [audit-studio-ui.md](../audit-studio-ui.md); patterns: [references/ux/patterns.md](../../references/ux/patterns.md) P13, P15, P17, sections 5 and 6. Contract: architecture.md §15a to §15c.
+Branched from `refinement-r1-wave1` (6267cb98). Plan: section 0 decision 7, [section 11](../../../../plans/axcenity-engine-character-studio.md) (11.3 presets, randomizer and editor-only state; 11.5 R1's "Done when"). Brief §11 and §12. Audit: [audit-studio-ui.md](../audit-studio-ui.md); patterns: [references/ux/patterns.md](../../references/ux/patterns.md) P13, P15, P17, sections 5 and 6. Contract: architecture.md §15a to §15c.
 
 ## What changed
 

@@ -244,7 +244,7 @@ Related prior work, checked so this file doesn't repeat it: the audit at `8f4c24
   - Fake backend: Steam (`player-hosted-multiplayer.md:136, 157`).
   - `Server::emulate` affects only loopback links. "UDP connections are as the network is" (`crates/net/src/transport.rs:478-484`). `axcenity-bots` has no latency or loss option.
   - Still pending:
-    - Two-computer LAN search, unticked (`plans/axcenity-engine-unified-done.md:1930`).
+    - Two-computer LAN search, unticked (`docs/plans/axcenity-engine-unified-done.md:1930`).
     - G13/MP7, 16–32 clients on real machines (`wiki/Roadmap/Current-Roadmap.md:78`, `multiplayer-readiness.md:182`).
     - MP4's PC–Mac join over Tailscale (`:91`).
     - MP5's real cross-network join and Paul's router (`:107, 124`).
@@ -465,7 +465,7 @@ Related prior work, checked so this file doesn't repeat it: the audit at `8f4c24
 
 | Claim | Local/loopback evidence | Real machines / internet |
 |---|---|---|
-| Host and join, replication, RemoteEvents | Unit tests plus real UDP on one container | **None** for games (LAN search check unticked, `plans/axcenity-engine-unified-done.md:1930`) |
+| Host and join, replication, RemoteEvents | Unit tests plus real UDP on one container | **None** for games (LAN search check unticked, `docs/plans/axcenity-engine-unified-done.md:1930`) |
 | 32 players | 32 bots, one container, loopback RTT (`multiplayer-readiness.md:190-200`) | **G13/MP7 pending** |
 | Encryption / TOFU (MP4) | One machine | PC–Mac over Tailscale pending (`multiplayer-readiness.md:91`) |
 | Relay, punching, port mapping (MP5) | Namespaces on one kernel, miniupnpd | Real cross-ISP join and Paul's router pending (`:107, :124`) |

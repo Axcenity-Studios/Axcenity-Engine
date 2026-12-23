@@ -6,6 +6,7 @@ Meshes and parts that stand in a Terrain (rocks, walls, posts, a house's footing
 
 - A Part's or MeshPart's `TerrainBlend` (Appearance, units, 0 by default) is how far up from the ground the terrain's look reaches. 0 blends nothing. About 0.5 to 1 suits a rock or a wall; more makes a boulder look half buried.
 - Blend into Terrain (ribbon, Combine group) levels and paints the ground under the selection as before, and also gives every selected part that stands on the ground (its bottom within `BLEND_HEIGHT`, 0.75 units, of the selection's) a `TerrainBlend` of 0.75 if it has none (`editor/src/app/terrain_objects.rs`). One undo step.
+- A rock or stone inserted from Insert ▸ Nature ▸ Rocks and wood or the Debris Studio gets a third of its height (at most 0.75); sticks and logs none (`editor/src/app/debris.rs` `terrain_blend`, [debris.md](../editor/debris.md)).
 - Scripts set it like any property: `rock.TerrainBlend = 1`.
 
 Only a solid part of the standard material that doesn't sway in the wind or move with a pose blends (not glass, water, a surface shader's material, a character, or a model drawn by its clusters with virtual geometry). A part blends into whichever terrain chunks are under it.

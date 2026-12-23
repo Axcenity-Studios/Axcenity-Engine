@@ -40,7 +40,7 @@ flowchart LR
   I --> J[Paul merges]
 ```
 
-- **Plans**: a roadmap phase is one heading in `plans/axcenity-engine-unified.md`; the `implement` skill resolves it with `.claude/skills/implement/scripts/plan.py`. Tick a criterion only when a passing test or an inspected screenshot proves it.
+- **Plans**: a roadmap phase is one heading in `docs/plans/axcenity-engine-unified.md`; the `implement` skill resolves it with `.claude/skills/implement/scripts/plan.py`. Tick a criterion only when a passing test or an inspected screenshot proves it.
 - **Branches**: one branch per item (`m4-retained-draw-list`, `l2-cooked-textures`); several agents often work in parallel on separate worktrees under `Documents/Axcenity Engine Worktrees/`, so keep changes to your own files.
 - **Commits**: short title in the repo's style ("Cooked BC7 textures (roadmap L2, part 1)"), a body when useful, the attribution line the session asks for. After a finished `implement` phase, commit and push automatically (owner's standing preference).
 - **Pull requests**: what changed, why, what was measured (before/after with machine and method), and exactly which checks ran on which OS. Nothing runs on GitHub for a pull request. A user-visible change adds an entry to `releases/unreleased/` ([Release process](Release-Process.md)).

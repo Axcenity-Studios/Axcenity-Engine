@@ -5,6 +5,11 @@
 //! texture count toward the budget but keep their size. Levels no view can
 //! read (`texture_need.rs`) are left out whatever the budget, and counted
 //! as not wanted.
+//!
+//! A cooked texture may hold only its smaller levels in memory, its larger
+//! ones left in its cooked file (`TextureSource::levels_left_out`): it goes
+//! up without them, and when a view wants them they're read back on a
+//! thread ([`LevelReads`]) and the texture goes up again with them.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
@@ -14,7 +19,80 @@ use crate::draw_list::{DrawList, TextureSource};
 
 use super::gpu::{shrink_texture, texture_bytes, upload_texture};
 use super::lighting::material_textures;
+use super::texture_jobs::TextureJobs;
 use super::{ScenePipeline, Texels};
+
+/// Levels read back from a texture's file: the first one's number, then
+/// each, largest first.
+type ReadLevels = (u32, Vec<Vec<u8>>);
+
+/// Textures' left-out levels being read back from their files, one texture
+/// at a time on a thread, and those read and not uploaded yet.
+pub(super) struct LevelReads {
+    jobs: TextureJobs<Option<ReadLevels>, u32>,
+    read: HashMap<u64, ReadLevels>,
+    /// Textures whose levels couldn't be read: they stay as they are.
+    failed: HashSet<u64>,
+}
+
+impl Default for LevelReads {
+    fn default() -> Self {
+        Self {
+            jobs: TextureJobs::with_argument("texture levels from files", |texture, from| {
+                texture.read_left_out(from).map(|levels| (from, levels))
+            }),
+            read: HashMap::new(),
+            failed: HashSet::new(),
+        }
+    }
+}
+
+impl LevelReads {
+    /// `source`'s left-out levels from `from` on, if they've been read;
+    /// otherwise they're asked for and this is `None` until they come.
+    /// `None` too, and never asked again, if they can't be read.
+    fn take(&mut self, source: &Arc<dyn TextureSource>, from: u32) -> Option<ReadLevels> {
+        for (key, done) in self.jobs.done() {
+            match done {
+                Some(read) => {
+                    self.read.insert(key, read);
+                }
+                None => {
+                    self.failed.insert(key);
+                }
+            }
+        }
+        let key = source.key();
+        if self.failed.contains(&key) {
+            return None;
+        }
+        match self.read.remove(&key) {
+            // Read from as far up as wanted now, or further.
+            Some(read) if read.0 <= from => return Some(read),
+            _ => {}
+        }
+        if !self.jobs.waits_for(key) {
+            self.jobs.start_with(source, from);
+        }
+        None
+    }
+
+    /// Whether `key`'s levels couldn't be read.
+    fn failed(&self, key: u64) -> bool {
+        self.failed.contains(&key)
+    }
+
+    /// How many textures' levels are being read.
+    pub(super) fn waiting(&self) -> usize {
+        self.jobs.waiting()
+    }
+
+    /// Forgets what was read for textures `held` says are gone.
+    fn retain(&mut self, held: impl Fn(u64) -> bool) {
+        self.read.retain(|key, _| held(*key));
+        self.failed.retain(|key| held(*key));
+    }
+}
 
 /// A surface texture as the budget sees it.
 #[derive(Clone, Copy, Debug)]
@@ -109,6 +187,8 @@ impl ScenePipeline {
         let held = &self.textures;
         self.texture_needs
             .retain(|key| held.get(&key).is_some_and(|cached| cached.gpu.is_some()));
+        self.level_reads
+            .retain(|key| held.get(&key).is_some_and(|cached| cached.gpu.is_some()));
         // Exact textures (data, not pictures) are never shrunk: their
         // bytes are fixed.
         let keys: Vec<u64> = self
@@ -168,7 +248,12 @@ impl ScenePipeline {
                 );
                 *gpu = smaller;
                 changed.insert(key);
-            } else if target < gpu.dropped && cached.last_drawn == self.frame {
+            } else if target < gpu.dropped
+                && cached.last_drawn == self.frame
+                && !self.level_reads.failed(key)
+            {
+                // A texture whose file couldn't be read again stays as it
+                // is (else the list would be walked for it every frame).
                 restore.insert(key, target);
             }
         }
@@ -186,8 +271,29 @@ impl ScenePipeline {
             let Some(target) = restore.remove(&key) else {
                 continue;
             };
-            // Freed first, so the old and new copies are never both held.
             let cached = self.textures.get_mut(&key).expect("listed above");
+            // Levels in the texture's file are read back first; until then
+            // it stays as it is.
+            let left_out = source.levels_left_out();
+            let gpu = cached.gpu.as_ref().expect("restored");
+            let (width, height) = source.size();
+            let levels = 32 - width.max(height).max(1).leading_zeros();
+            let first = levels.saturating_sub(gpu.base.2) + target;
+            let read = if first < left_out && gpu.texels != Texels::Rgba8 {
+                if self.level_reads.failed(key) {
+                    continue;
+                }
+                match self.level_reads.take(source, first) {
+                    Some(read) => Some(read),
+                    None => continue,
+                }
+            } else {
+                None
+            };
+            let read = read
+                .as_ref()
+                .map_or((0, &[][..]), |(from, levels)| (*from, &levels[..]));
+            // Freed first, so the old and new copies are never both held.
             cached.gpu = None;
             cached.gpu = upload_texture(
                 &self.device,
@@ -199,7 +305,7 @@ impl ScenePipeline {
                     self.capabilities.max_texture_size,
                 ),
                 target,
-                true,
+                Some(read),
             );
             changed.insert(key);
         }

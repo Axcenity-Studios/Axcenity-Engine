@@ -1311,8 +1311,8 @@ impl HostIo for PlayHost<'_> {
             wearer.vr.set_covered(covered);
             session.head = wearer.vr.head_camera(standing);
             // What the game's scripts read of the wearer this frame
-            // (`XRService`): their head and hands in the world, and a
-            // teleport that has just stood them somewhere.
+            // (`XRService`): their head and hands in the world, a
+            // teleport that has just stood them somewhere, and pinches.
             let tracked = wearer.vr.tracked(session.wearer_standing());
             session.sim.scripts.set_xr_tracked(tracked);
             if let Some(at) = wearer.vr.take_teleported() {
@@ -1320,6 +1320,9 @@ impl HostIo for PlayHost<'_> {
                     &mut session.sim.world,
                     axcenity_core::Vector3::new(at.x, at.y, at.z),
                 );
+            }
+            for hand in wearer.vr.take_pinched() {
+                session.sim.scripts.xr_pinched(&mut session.sim.world, hand);
             }
         }
         let seen = session.script_camera(self.camera);

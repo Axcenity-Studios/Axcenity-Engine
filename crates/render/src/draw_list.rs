@@ -2854,6 +2854,20 @@ pub trait TextureSource: Send + Sync {
     fn bc5_levels(&self) -> &[Vec<u8>] {
         &[]
     }
+    /// How many of the largest levels [`bc7_levels`](Self::bc7_levels) or
+    /// [`bc5_levels`](Self::bc5_levels) leave out: they start that many
+    /// levels down from [`size`](Self::size). 0 (the default) when they
+    /// hold every level. The renderer reads the rest with
+    /// [`read_left_out`](Self::read_left_out) when a view wants them.
+    fn levels_left_out(&self) -> u32 {
+        0
+    }
+    /// The left-out levels from `from` on, largest first, read from
+    /// storage, or `None` if they can't be. Slow: the renderer calls it on
+    /// a thread of its own.
+    fn read_left_out(&self, _from: u32) -> Option<Vec<Vec<u8>>> {
+        None
+    }
     /// Whether its texels are values to read exactly rather than a picture
     /// (a water surface's ground map, [`crate::WaterGround`]): then it's
     /// drawn at its own size whatever the texture quality, and the texture
