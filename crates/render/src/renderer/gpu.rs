@@ -335,11 +335,12 @@ pub(super) const ONE_AT_A_TIME: bool = axcenity_render_types::PHONE;
 pub const BUILDS_ENV: &str = "AXCENITY_PIPELINE_BUILDS";
 
 /// The computer's memory a driver may take for each pipeline building at
-/// once, and what's left for the game and everything else. Building all
-/// eight at once with nothing cached (after the shaders change, the first
-/// start of a new version) took Desert Homestead from 3.1 GB to 8.6 GB on
-/// the PC (RADV, 2026-12-23), about 0.7 GB a build, and lavapipe to 13.1
-/// GB against 9.1 GB one at a time.
+/// once, and what's left for the game and everything else. With nothing
+/// cached (the first start of every new version: its shaders' fingerprint
+/// is new) Desert Homestead's start peaked at 3.4 GB building one at a
+/// time, 4.3 GB two, 5.5 GB four and 7.6 to 8.2 GB eight, about 0.65 GB a
+/// build, and its pipelines took 31, 26, 24 and 19 to 21 s (the PC, RADV,
+/// 1440p Ultra, 2026-12-23). Warm, 0.2 s and 2.9 GB.
 const BUILD_MEMORY: u64 = 1 << 30;
 const MEMORY_KEPT: u64 = 4 << 30;
 
