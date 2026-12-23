@@ -21,18 +21,37 @@ pub(super) fn take_typed(ui: &egui::Ui) -> [Option<Change>; 3] {
 /// and notes a typed change for `axis`. True if its value changed.
 fn math_box(ui: &mut egui::Ui, axis: usize, drag: egui::DragValue<'_>, current: f64) -> bool {
     let (response, typed) = axcenity_editor_kit::number_math::add(ui, drag, current);
-    if let Some(change) = typed {
-        ui.data_mut(|d| {
-            let noted: &mut [Option<Change>; 3] = d.get_temp_mut_or_default(typed_id());
-            noted[axis] = Some(change);
-        });
-    }
+    noted(ui, axis, typed);
     response
         .on_hover_text(axcenity_locale::tr(
             "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as \
              +=5) to change each selected object's own value.",
         ))
         .changed()
+}
+
+/// [`math_box`] for a length: it shows the value in the unit chosen for
+/// lengths, and a number typed without a unit is in that unit.
+fn length_box(ui: &mut egui::Ui, axis: usize, drag: egui::DragValue<'_>, current: f64) -> bool {
+    let (response, typed) = axcenity_editor_kit::number_math::add_length(ui, drag, current);
+    noted(ui, axis, typed);
+    response
+        .on_hover_text(axcenity_locale::tr(
+            "Drag, or type a length or math such as 2.5+1. A number without a unit is in the \
+             unit chosen in Settings > Viewport > Units, and 30cm, 2m or 6' works too. Type \
+             +=, -=, *= or /= to change each selected object's own value.",
+        ))
+        .changed()
+}
+
+/// Notes `typed` (what was typed into `axis`'s box) for [`take_typed`].
+fn noted(ui: &egui::Ui, axis: usize, typed: Option<Change>) {
+    if let Some(change) = typed {
+        ui.data_mut(|d| {
+            let noted: &mut [Option<Change>; 3] = d.get_temp_mut_or_default(typed_id());
+            noted[axis] = Some(change);
+        });
+    }
 }
 
 /// Whether `name` is one of a UI element's transparencies, each from 0
@@ -71,6 +90,18 @@ pub(super) fn number_limits(name: &str) -> Option<(f64, std::ops::RangeInclusive
 /// Draws the control for a property's value and returns its new value if
 /// the user changed it this frame.
 pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<Value> {
+    edit(ui, name, value, false)
+}
+
+/// [`value_edit`] for a length ([`super::lengths::is_length`]): its number
+/// boxes show the unit chosen for lengths.
+pub(super) fn length_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<Value> {
+    edit(ui, name, value, true)
+}
+
+fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Value> {
+    // The box a number or a vector's axis goes in.
+    let number_box = if length { length_box } else { math_box };
     match value {
         Value::Bool(mut on) => ui
             .checkbox(&mut on, "")
@@ -213,7 +244,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             // types or drags, never a value that was already there, so just
             // selecting a part can't change it.
             let drag = drag.clamp_existing_to_range(false);
-            math_box(ui, 0, drag, current).then_some(Value::Number(number))
+            number_box(ui, 0, drag, current).then_some(Value::Number(number))
         }
         // Shown but not typed into: each half-typed path would be loaded
         // (and fail). Importing a model sets it.
@@ -366,7 +397,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
                         .clamp_existing_to_range(false)
                         .max_decimals(MAX_DECIMALS);
                     // `|=` keeps `changed` true once any axis changes.
-                    changed |= math_box(ui, index, drag, current);
+                    changed |= number_box(ui, index, drag, current);
                 }
             });
             changed.then_some(Value::Vector3(vector))
@@ -389,7 +420,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
                         .prefix(axis)
                         .speed(speed)
                         .max_decimals(MAX_DECIMALS);
-                    changed |= math_box(ui, index, drag, current);
+                    changed |= number_box(ui, index, drag, current);
                 }
             });
             changed.then_some(Value::Vector2(vector))
@@ -543,7 +574,7 @@ pub(super) fn cframe_control(ui: &mut egui::Ui, cf: CFrame) -> Option<CFrame> {
     let (position, turned) = ui
         .vertical(|ui| {
             (
-                value_edit(ui, "Position", Value::Vector3(cf.position)),
+                length_edit(ui, "Position", Value::Vector3(cf.position)),
                 value_edit(ui, "Orientation", Value::Vector3(orientation)),
             )
         })
