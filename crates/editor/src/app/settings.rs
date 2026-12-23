@@ -534,6 +534,16 @@ impl EditorApp {
         found(ui, &row, "Show every light's cone");
         let row = ui
             .checkbox(
+                &mut self.game_ui,
+                theme::with_icon(icons::BROWSER, tr("Show the game's UI while editing")),
+            )
+            .tip(tr(
+                "Off, the game's HUD and menus show only in Play, or while one of their elements \
+                 is selected, so they aren't over the scene you're building.",
+            ));
+        found(ui, &row, "Show the game's UI while editing");
+        let row = ui
+            .checkbox(
                 &mut self.grid,
                 theme::with_icon(icons::GRID_NINE, tr("Show the measuring grid")),
             )

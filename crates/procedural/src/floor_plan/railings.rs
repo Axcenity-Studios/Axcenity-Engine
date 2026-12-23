@@ -22,7 +22,7 @@ const RAIL: (f32, f32) = (0.3, 0.2);
 /// Units across: a baluster.
 const BALUSTER: f32 = 0.12;
 /// Units across: a post at an end or a corner.
-const POST: f32 = 0.4;
+pub(super) const POST: f32 = 0.4;
 /// The most units between balusters along a level rail.
 const SPACING: f32 = 0.5;
 
@@ -98,7 +98,7 @@ impl Sides {
 
     /// Whether the side towards `left` (the left, or else the right) has
     /// one.
-    fn has(self, left: bool) -> bool {
+    pub(super) fn has(self, left: bool) -> bool {
         if left { self.left } else { self.right }
     }
 }

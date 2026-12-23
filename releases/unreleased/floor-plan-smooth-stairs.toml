@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Smooth walking up floor plan stairs"
+details = "Characters walk up and down floor plan stairs in one smooth slope instead of bumping up each step. Turn off SmoothCollision on a staircase to climb it step by step."
+features = ["editor.floor-plans"]
+prs = [1124]
