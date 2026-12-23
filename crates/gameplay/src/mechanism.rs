@@ -459,10 +459,8 @@ impl State {
     /// Serves players' toggles on the server.
     fn serve_requests(&mut self, world: &mut World) {
         for (player, id) in std::mem::take(&mut self.requests) {
-            if let Err(why) = serve(world, id, player) {
-                if let Some(why) = why {
-                    self.denied.push((id, player, why));
-                }
+            if let Err(Some(why)) = serve(world, id, player) {
+                self.denied.push((id, player, why));
             }
         }
     }
