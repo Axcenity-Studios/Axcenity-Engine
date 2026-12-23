@@ -1836,6 +1836,8 @@ impl Viewport {
         {
             self.sketch.extrude =
                 sketch_editing.and_then(|sketch| sketch::shown_extrude(world, sketch, selected));
+            self.sketch.sized =
+                sketch_editing.and_then(|sketch| sketch::sized_profile(world, sketch, selected));
             self.sketch
                 .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
