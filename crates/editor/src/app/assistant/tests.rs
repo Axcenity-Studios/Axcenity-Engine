@@ -110,9 +110,14 @@ fn chat(open: &mut Open, ctx: &egui::Context, text: &str) {
 }
 
 fn settle(open: &mut Open, ctx: &egui::Context) {
-    for _ in 0..2_000 {
-        open.app.assistant_frame(ctx);
-        if !open.app.assistant.busy() || open.app.assistant.waiting_for_user().is_some() {
+    settle_within(&mut open.app, ctx, std::time::Duration::from_secs(5));
+}
+
+fn settle_within(app: &mut EditorApp, ctx: &egui::Context, most: std::time::Duration) {
+    let start = std::time::Instant::now();
+    while start.elapsed() < most {
+        app.assistant_frame(ctx);
+        if !app.assistant.busy() || app.assistant.waiting_for_user().is_some() {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -406,4 +411,74 @@ fn the_panel_draws_empty_chatting_and_asking() {
     ));
     draw(&mut open.app, "asking");
     assert!(open.app.assistant.waiting_for_user().is_some());
+}
+
+/// A real model: `AXCENITY_LIVE_MODEL=qwen3:8b cargo test -p axcenity-editor
+/// a_real_model -- --ignored --nocapture`, with Ollama (or set
+/// `AXCENITY_LIVE_ADDRESS` to another OpenAI-compatible server).
+/// `AXCENITY_LIVE_MODEL2` switches to a second model mid-chat. It costs
+/// nothing on a local server; it isn't run by default.
+#[test]
+#[ignore = "needs a model server"]
+fn a_real_model_places_and_edits_parts_and_undo_takes_them_back() {
+    let Ok(model) = std::env::var("AXCENITY_LIVE_MODEL") else {
+        panic!("set AXCENITY_LIVE_MODEL");
+    };
+    let folder = copy_of_example("part", "assistant-live");
+    let mut app = EditorApp::new(Some(&folder));
+    app.assistant
+        .set_store(Arc::new(MemoryCredentials::default()));
+    let mut first = Connection::new(Preset::Ollama, "first");
+    if let Ok(address) = std::env::var("AXCENITY_LIVE_ADDRESS") {
+        first.address = address;
+    }
+    first.model = model.clone();
+    let mut second = first.clone();
+    second.id = "second".into();
+    second.model = std::env::var("AXCENITY_LIVE_MODEL2").unwrap_or(model);
+    app.assistant.connections = vec![first, second];
+    app.assistant.active = "first".into();
+    let ctx = egui::Context::default();
+    app.assistant_frame(&ctx);
+    let steps_before = app.history.undo_labels().len();
+    let say = |app: &mut EditorApp, text: &str| {
+        let started = std::time::Instant::now();
+        app.assistant.input = text.into();
+        app.assistant_send(&ctx);
+        settle_within(app, &ctx, std::time::Duration::from_secs(600));
+        eprintln!("--- {text} ({:.0} s)", started.elapsed().as_secs_f32());
+        for shown in &app.assistant.shown {
+            eprintln!("{shown:?}");
+        }
+    };
+    let crate_part = |app: &EditorApp| app.world.find_first_child(app.world.workspace(), "Crate");
+
+    say(&mut app, "Add a part named Crate at position 0, 5, 0.");
+    let id = crate_part(&app).expect("the model made Crate");
+
+    say(&mut app, "Make Crate red.");
+    match app.world.get(id).unwrap().property("Color") {
+        Some(axcenity_core::Value::Color3(color)) => {
+            assert!(color.r > 0.5 && color.g < 0.4 && color.b < 0.4, "{color:?}");
+        }
+        other => panic!("Crate's color is {other:?}"),
+    }
+
+    app.assistant.active = "second".into();
+    say(&mut app, "Now make it twice as wide.");
+    let labels = app.history.undo_labels();
+    eprintln!("undo steps: {labels:?}");
+    assert!(
+        labels
+            .iter()
+            .skip(steps_before)
+            .all(|label| label.starts_with("AI (")),
+        "{labels:?}"
+    );
+
+    for _ in steps_before..labels.len() {
+        app.undo();
+    }
+    assert!(crate_part(&app).is_none(), "Undo took Crate away");
+    let _ = std::fs::remove_dir_all(&folder);
 }
