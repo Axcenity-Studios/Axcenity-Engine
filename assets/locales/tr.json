@@ -5369,7 +5369,6 @@
   "Use textures no bigger than they're seen at (2048 pixels is plenty for most props), share texture sets between materials, or raise Texture memory in the graphics settings if the card has room.": "Dokuları göründüklerinden büyük kullanmayın (çoğu nesne için 2048 piksel yeter), doku setlerini malzemeler arasında paylaşın ya da kartta yer varsa grafik ayarlarında Doku belleğini artırın.",
   "Use the GitHub CLI's sign-in": "GitHub CLI girişini kullan",
   "Use the Scene": "Sahneyi Kullan",
-  "Use the default sky: a partly cloudy midday HDR (CC0, Poly Haven), with the sun moved to match it": "Varsayılan gökyüzünü kullan: parçalı bulutlu bir öğle HDR'si (CC0, Poly Haven), güneş ona uyacak şekilde taşınmış",
   "Use the profile's settings": "Profilin ayarlarını kullan",
   "Use the repository's version": "Deponun sürümünü kullan",
   "Use the terrain's size": "Arazinin boyutunu kullan",
