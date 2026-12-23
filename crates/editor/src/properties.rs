@@ -255,6 +255,8 @@ pub fn show(
             }
             if !playing && instance.class() == ClassName::Mechanism {
                 mechanism::rows(ui, instance, &mut edit);
+            } else if !playing {
+                mechanism::assembly(ui, world, id, &mut edit);
             }
             if !playing
                 && instance.class() == ClassName::Fracture

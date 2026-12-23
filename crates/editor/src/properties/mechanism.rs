@@ -1,8 +1,14 @@
 //! A Mechanism's rows in the Properties panel, outside Play (mechanisms
 //! M4): a button that shows it open or closed in the editor, and buttons
 //! that put its Pivot on an edge of its part or point its slide a way.
+//!
+//! Anything else with Mechanisms inside (a cabinet Model, a car, a door
+//! part) gets the assembly inspector (mechanisms M5): a row for each
+//! Mechanism inside with how far open it is, as a slider you can drag,
+//! and whether it's locked, plus Open all and Close all. That's how you
+//! try out a product's configurations without pressing Play.
 
-use axcenity_core::{Instance, Value};
+use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
 use axcenity_gameplay::mechanism::PivotPlace;
 use axcenity_locale::tr;
 use eframe::egui;
@@ -53,6 +59,97 @@ pub(super) fn rows(ui: &mut egui::Ui, mechanism: &Instance, edit: &mut Option<Ed
             }
         }
     });
+}
+
+/// The assembly inspector for `root`, if it has Mechanisms inside. Drawn
+/// outside Play.
+pub(super) fn assembly(
+    ui: &mut egui::Ui,
+    world: &World,
+    root: InstanceId,
+    edit: &mut Option<Edit>,
+) {
+    use axcenity_gameplay::mechanism;
+    let inside = mechanism::inside(world, root);
+    if inside.is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    ui.label(
+        egui::RichText::new(theme::with_icon(
+            theme::class_icon(ClassName::Mechanism),
+            tr("Moving parts"),
+        ))
+        .strong(),
+    )
+    .tip(tr("The Mechanisms inside it: drag a slider to see one part way open here in the editor. It starts that way in Play."));
+    ui.horizontal(|ui| {
+        if ui
+            .small_button(theme::with_icon(icons::DOOR_OPEN, tr("Open all")))
+            .tip(tr(
+                "Move every Mechanism inside it open here in the editor.",
+            ))
+            .clicked()
+        {
+            *edit = Some(Edit::MechanismsAll(true));
+        }
+        if ui
+            .small_button(theme::with_icon(icons::DOOR, tr("Close all")))
+            .tip(tr(
+                "Move every Mechanism inside it shut here in the editor.",
+            ))
+            .clicked()
+        {
+            *edit = Some(Edit::MechanismsAll(false));
+        }
+    });
+    egui::Grid::new(("assembly", root))
+        .num_columns(3)
+        .striped(true)
+        .show(ui, |ui| {
+            // Room for the name and Locked beside it in a narrow panel.
+            ui.spacing_mut().slider_width = 80.0;
+            for id in inside {
+                let Some(instance) = world.get(id) else {
+                    continue;
+                };
+                if ui
+                    .link(mechanism::label(world, id))
+                    .tip(tr("Select this Mechanism to set its pivot, how far it opens and how long it takes."))
+                    .clicked()
+                {
+                    *edit = Some(Edit::Select(id));
+                }
+                let now = instance
+                    .property("Openness")
+                    .and_then(Value::as_number)
+                    .filter(|n| n.is_finite())
+                    .unwrap_or(0.0);
+                let mut percent = now * 100.0;
+                let slider = ui
+                    .add(
+                        egui::Slider::new(&mut percent, 0.0..=100.0)
+                            .suffix("%")
+                            .fixed_decimals(0),
+                    )
+                    .tip(tr("How far open it is: 0% shut, 100% open."));
+                if slider.changed() {
+                    *edit = Some(Edit::MechanismOpenness(id, percent / 100.0));
+                }
+                let mut locked = instance
+                    .property("IsLocked")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if ui
+                    .checkbox(&mut locked, theme::with_icon(icons::LOCK, tr("Locked")))
+                    .tip(tr("Locked ones can't be opened in Play until a script unlocks them or a player holds their KeyItem."))
+                    .changed()
+                {
+                    *edit = Some(Edit::MechanismLocked(id, locked));
+                }
+                ui.end_row();
+            }
+        });
 }
 
 /// What a place's button says, translated.

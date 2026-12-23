@@ -2,7 +2,7 @@
 //! Designer's inspector) hand the app: an [`Edit`] the user made, on a
 //! [`Field`] of an Instance. The panels never change the world themselves.
 
-use axcenity_core::Value;
+use axcenity_core::{InstanceId, Value};
 pub use axcenity_editor_kit::number_math::Change;
 
 /// Something about an Instance that can be changed: its name or one property.
@@ -82,6 +82,17 @@ pub enum Edit {
     /// place's name (`gameplay::mechanism::PivotPlace::name`), such as
     /// "LeftEdge" or "Front".
     MechanismPivot(&'static str),
+    /// Places one Mechanism inside the selection this far open (0 to 1),
+    /// from the assembly inspector's slider. A drag is one undo step.
+    MechanismOpenness(InstanceId, f64),
+    /// Locks or unlocks one Mechanism inside the selection, from the
+    /// assembly inspector.
+    MechanismLocked(InstanceId, bool),
+    /// Opens (or closes) every Mechanism inside the selection.
+    MechanismsAll(bool),
+    /// Selects this Instance instead, such as a Mechanism named in the
+    /// assembly inspector.
+    Select(InstanceId),
     /// Cuts the selected Fracture's part into its pieces and saves them.
     GenerateFracture,
     /// Turns what the selected SplineMesh or SplineScatter made into
