@@ -1,8 +1,11 @@
-//! A room's finish (world building stage 5): paint on the walls' faces
-//! round it, so each side of a wall can be its own colour, and baseboards
-//! along their feet and crown mouldings along their tops, in the plan's
-//! TrimColor. Each runs along the room's outline brought in to the walls'
-//! faces and is cut round the doors and windows in those faces.
+//! A room's finish (world building stage 5): baseboards along its walls'
+//! feet and crown mouldings along their tops, in the plan's TrimColor,
+//! each run along the room's outline brought in to the walls' faces and
+//! cut round the doors and windows in those faces; and where its paint
+//! goes on the walls' faces round it ([`room_paint`]), so each side of a
+//! wall can be its own colour. The paint isn't a part: it's drawn as the
+//! lowest of the wall's surface paint layers (`paint_frame`), so it lies on
+//! the wall itself and what's brushed on shows over it.
 //!
 //! Baseboards and crowns are their mouldings' profiles swept along the
 //! outline (`sweeps.rs`), mitred at every corner, one piece from cut to
@@ -13,8 +16,6 @@ use axcenity_mesh_edit::profile::{Moulding, Sweep};
 
 use super::*;
 
-/// How far paint stands off a wall's face.
-pub const PAINT: f32 = 0.04;
 /// A baseboard's height and depth.
 pub const BASEBOARD: (f32, f32) = (0.6, 0.15);
 /// A crown moulding's height and depth.
@@ -23,20 +24,22 @@ pub const CROWN: (f32, f32) = (0.4, 0.25);
 /// A stretch of a room's wall face: from `a` to `b` on the plan, the room
 /// on its left (anticlockwise), with the holes in it as distances along it
 /// and their sills and tops.
-struct Face {
-    a: Vec2,
-    b: Vec2,
+pub(super) struct Face {
+    pub a: Vec2,
+    pub b: Vec2,
     /// Each hole's from and to along it, sill, top and how far its trim
     /// reaches past its sides.
-    holes: Vec<(f32, f32, f32, f32, f32)>,
+    pub holes: Vec<(f32, f32, f32, f32, f32)>,
     /// Whether the room's corner at `a` (and at `b`) turns away from the
     /// room (reflex), where pieces run on past the corner to close it.
-    reflex: (bool, bool),
+    pub reflex: (bool, bool),
+    /// The wall behind it, if one runs along it.
+    pub wall: Option<usize>,
 }
 
 /// The faces of `inner` (the room's outline at the walls' faces) with the
 /// holes of `plan`'s openings in them.
-fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
+pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
     let n = inner.len();
     let corner_reflex = |k: usize| {
         let (prev, here, next) = (inner[(k + n - 1) % n], inner[k], inner[(k + 1) % n]);
@@ -52,6 +55,7 @@ fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
             let d = (b - a) / length;
             let normal = d.perp();
             let mut holes = Vec::new();
+            let mut behind = None;
             for (index, wall) in plan.walls.iter().enumerate() {
                 let wd = wall.direction();
                 // Along this face, with its middle half a wall behind it.
@@ -59,6 +63,11 @@ fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                     || ((wall.start - a).dot(normal) + wall.thickness / 2.0).abs() > 0.05
                 {
                     continue;
+                }
+                // The one whose middle line covers the face's middle.
+                let middle = (wall.start - (a + b) / 2.0).dot(wd);
+                if behind.is_none() && middle <= 0.01 && middle >= -wall.length() - 0.01 {
+                    behind = Some(index);
                 }
                 for hole in plan.holes(index) {
                     let along = |s: f32| (wall.start + wd * s - a).dot(d);
@@ -75,6 +84,7 @@ fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                 b,
                 holes,
                 reflex: (corner_reflex(i), corner_reflex((i + 1) % n)),
+                wall: behind,
             })
         })
         .collect()
@@ -121,6 +131,51 @@ fn strip(
         at = to;
     }
     piece(at, end, bottom, top);
+    out
+}
+
+/// How high a room's finish reaches: up to its ceiling, or the walls'
+/// tops.
+fn finish_top(plan: &Plan, room: &Room) -> f32 {
+    let s = &plan.settings;
+    s.wall_height
+        - if room.ceiling {
+            s.floor_thickness.max(0.0)
+        } else {
+            0.0
+        }
+}
+
+/// A stretch of wall face a room's paint covers: from `a` to `b` on the
+/// plan (the room on its left), from the floor up to `top`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaintedFace {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub top: f32,
+    pub color: Color3,
+}
+
+/// Where the paint of `plan`'s rooms (those with PaintWalls on) goes: the
+/// walls' faces round each, in its WallPaint.
+pub fn room_paint(plan: &Plan, layout: &Layout) -> Vec<PaintedFace> {
+    let mut out = Vec::new();
+    for room in &plan.rooms {
+        let Some(color) = room.paint else {
+            continue;
+        };
+        let Some(outline) = layout.room(plan, room.point) else {
+            continue;
+        };
+        let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
+        let top = finish_top(plan, room);
+        out.extend(faces(plan, &inner).into_iter().map(|face| PaintedFace {
+            a: face.a,
+            b: face.b,
+            top,
+            color,
+        }));
+    }
     out
 }
 
@@ -199,20 +254,14 @@ fn swept_trims(
         .collect()
 }
 
-/// The paint, baseboards and crown mouldings `room` (whose outline at
-/// the walls' faces is `inner`) has.
+/// The baseboards and crown mouldings `room` (whose outline at the walls'
+/// faces is `inner`) has.
 pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
-    if room.paint.is_none() && !room.baseboard && !room.crown {
+    if !room.baseboard && !room.crown {
         return Vec::new();
     }
     let s = &plan.settings;
-    // Up to the ceiling, or the walls' tops.
-    let top = s.wall_height
-        - if room.ceiling {
-            s.floor_thickness.max(0.0)
-        } else {
-            0.0
-        };
+    let top = finish_top(plan, room);
     let trim = part(Material::SmoothPlastic, s.trim_color, 0.0);
     let faces = faces(plan, inner);
     let mut out = Vec::new();
@@ -247,10 +296,6 @@ pub fn finish_blocks(plan: &Plan, inner: &[Vec2], room: &Room) -> Vec<Block> {
         }
     }
     for face in &faces {
-        if let Some(color) = room.paint {
-            let look = part(Material::SmoothPlastic, color, 0.0);
-            out.extend(strip(face, "Paint", (0.0, top), PAINT, &look));
-        }
         if baseboard {
             let (tall, deep) = BASEBOARD;
             out.extend(strip(face, "Baseboard", (0.0, tall.min(top)), deep, &trim));

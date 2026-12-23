@@ -310,7 +310,7 @@ pub(crate) fn add_instance(
     }
     // A part with a SurfacePaint is drawn with its layers over its look.
     if items.len() > first_item && instance.class().is_base_part() {
-        crate::surface_paint::paint_part(world, assets, id, instance, &mut items[first_item..]);
+        crate::surface_paint::paint_part(world, assets, id, &mut items[first_item..]);
     }
     // What a Weathering ages gets its moss, rust and grime.
     if items.len() > first_item && aging.any() {
