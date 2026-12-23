@@ -170,6 +170,15 @@ const TEXTURES: [(&str, &[u8]); 36] = [
     ),
 ];
 
+/// The built-in bark or leaf map at `file` (relative to the trees folder),
+/// if it is one: the debris baker reads the bark (`app/debris.rs`).
+pub(super) fn tree_texture_bytes(file: &str) -> Option<&'static [u8]> {
+    TEXTURES
+        .iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, bytes)| *bytes)
+}
+
 /// Writes the built-in maps `recipe` names that `folder` doesn't have yet
 /// (a map someone replaced is kept), and says how the model links them.
 fn texture_maps(folder: &Path, recipe: &TreeRecipe) -> Result<Vec<(String, MaterialMaps)>, String> {
@@ -845,7 +854,7 @@ impl EditorApp {
 
     /// Resizes every MeshPart drawing `mesh_id` by how much its model's
     /// size changed from `old` to `new`, so each keeps its own scale.
-    fn resize_trees(&mut self, mesh_id: &str, old: [f32; 3], new: [f32; 3]) {
+    pub(super) fn resize_trees(&mut self, mesh_id: &str, old: [f32; 3], new: [f32; 3]) {
         if old
             .iter()
             .zip(&new)

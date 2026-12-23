@@ -1,6 +1,6 @@
 # R4 face controls (RA2): hand-back
 
-Branch `r4-face-controls`, from `refinement-r1-wave1`. Plan 11.5 R4 (the face shape work; the UI is RA1's later) and brief §5. Red run: [r4-face-controls-red-run.txt](r4-face-controls-red-run.txt). Sheets: [refinement/r4/](../r4/).
+Branch `r4-face-controls`, from `refinement-r1-wave1`. Plan 11.5 R4 (the face shape work; the UI is RA1's later) and brief §5. Red run: [r4-face-controls-red-run.txt](r4-face-controls-red-run.txt). Sheets: `../r4/`.
 
 ## What changed
 

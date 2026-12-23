@@ -2520,62 +2520,8 @@ impl Network {
 
     fn apply(&mut self, world: &mut World, scripts: &mut ScriptRuntime, event: SessionEvent) {
         match event {
-            SessionEvent::Joined(peer) => {
-                let you = match &self.session {
-                    Session::Joined(join) => join.you().map(|you| you.id),
-                    _ => None,
-                };
-                if you == Some(peer.id) || self.players.contains_key(&peer.id) {
-                    return;
-                }
-                // A player's device gets everyone's Player with the
-                // server's world.
-                if !self.is_hosting() {
-                    return;
-                }
-                self.log.push(format!("{} joined.", peer.name));
-                // What the room it came from gave it (RP-04), read before
-                // PlayerAdded fires.
-                let arrival = match &self.session {
-                    Session::Hosting(host) => host.arrival_of(peer.id),
-                    _ => None,
-                };
-                let player = scripts.add_arriving_player(
-                    world,
-                    &peer.name,
-                    &peer.display_name,
-                    peer.user_id as f64,
-                    arrival,
-                );
-                self.players.insert(peer.id, player);
-                self.need_snapshot.insert(peer.id);
-                self.carry_over(&peer);
-            }
-            SessionEvent::Left(id) => {
-                self.need_snapshot.remove(&id);
-                // Kept for a rejoin by the same proved player (Phase 4).
-                let carry = self.carry_keys.remove(&id);
-                let at = self.moment();
-                self.shield.player_left(at, id, carry);
-                if let (Some(key), Some(check)) = (carry, self.checks.remove(&id)) {
-                    if self.departed_strikes.len() >= axcenity_shield::MOST_DEPARTED {
-                        self.departed_strikes.pop_first();
-                    }
-                    self.departed_strikes.insert(key, check.strikes());
-                }
-                self.streams.remove(id);
-                self.pushes.forget(id);
-                if let Some(player) = self.players.remove(&id) {
-                    if self.is_hosting() {
-                        let name = world
-                            .get(player)
-                            .map(|player| player.name().to_owned())
-                            .unwrap_or_default();
-                        self.log.push(format!("{name} left."));
-                    }
-                    scripts.remove_player(world, player);
-                }
-            }
+            SessionEvent::Joined(peer) => self.player_joined(world, scripts, peer),
+            SessionEvent::Left(id) => self.player_left(world, scripts, id),
             SessionEvent::Welcomed(you) => {
                 if let Session::Joined(join) = &self.session {
                     self.rejoin_key = join.rejoin_key();
@@ -2713,103 +2659,7 @@ impl Network {
             }
             SessionEvent::Remote { from, message } => self.deliver(world, scripts, from, &message),
             SessionEvent::Datagram { from, bytes } => {
-                if bytes.first() == Some(&REMOTE_TAG) {
-                    self.hear_unreliable(world, scripts, from, &bytes);
-                } else if self.is_hosting() {
-                    // Restricted by Shield: the character stays where the
-                    // server has it, and its device is told (Phase 6).
-                    if self.shield.restricted(from, Category::Movement, self.clock) {
-                        if bytes.first() == Some(&OWNED_TAG) {
-                            self.checks.entry(from).or_default().correct = true;
-                        }
-                    } else if bytes.first() == Some(&MOVES_TAG) {
-                        if server_moves_characters(world)
-                            && self.players.contains_key(&from)
-                            && let Some(moves) = moves_from_bytes(&bytes)
-                        {
-                            self.driven.entry(from).or_default().receive(moves);
-                        }
-                    } else if bytes.first() == Some(&OWNED_TAG)
-                        && let Some(mut owned) = Owned::from_bytes(&bytes)
-                        && let Some(&player) = self.players.get(&from)
-                    {
-                        // Shield's share of the frame (Phase 11).
-                        let checking = Instant::now();
-                        // The server moves a server-moved character: where
-                        // its device says it is doesn't count (MP6a).
-                        if server_moves_characters(world) {
-                            let character = character_parts(world, player);
-                            owned
-                                .motion
-                                .parts
-                                .retain(|(id, _)| !character.contains(&InstanceId::from_bits(*id)));
-                        }
-                        let assemblies = self.owned_by.get(&from).cloned().unwrap_or_default();
-                        let characters: Vec<InstanceId> = self
-                            .players
-                            .values()
-                            .filter_map(|&player| character_of(world, player))
-                            .collect();
-                        // The game's limits and this player's exceptions
-                        // (Shield Phase 2a).
-                        let policy = self.shield.policy();
-                        let flag_every = |reason: &'static str| {
-                            policy.flag_every_seconds(crate::shield_rules::rule_name(reason))
-                        };
-                        let sender = Sender {
-                            player,
-                            assemblies: &assemblies,
-                            characters: &characters,
-                            movement: &policy.movement,
-                            allowance: self.shield.movement_allowance(from, self.clock),
-                            teleport: self.shield.teleport_expected(from, self.clock),
-                            flag_every: &flag_every,
-                            frame: self.seconds,
-                        };
-                        let received = self.checks.entry(from).or_default().receive(
-                            world,
-                            &scripts.assets(),
-                            &sender,
-                            &owned,
-                            self.clock,
-                        );
-                        if received.teleported {
-                            self.shield.take_teleport(from, self.clock);
-                        }
-                        // What its character pushed, within what it could
-                        // (AP2a). A server-moved character pushes as the
-                        // server steps it.
-                        if !server_moves_characters(world)
-                            && !received.stale
-                            && !owned.pushes.is_empty()
-                        {
-                            let moved: BTreeSet<InstanceId> =
-                                self.owned_by.values().flatten().copied().collect();
-                            self.pushes.receive(
-                                world,
-                                &scripts.assets(),
-                                from,
-                                player,
-                                &owned.pushes,
-                                &moved,
-                                self.clock,
-                            );
-                        }
-                        if let Some(refusal) = received.flag {
-                            self.flag_refusal(world, scripts, from, refusal);
-                        }
-                        self.shield_time += checking.elapsed();
-                    }
-                } else if scripts.is_client_only() && bytes.first() == Some(&MOVED_TAG) {
-                    if let Some(moved) = Moved::from_bytes(&bytes) {
-                        self.predictor.heard(moved);
-                    }
-                } else if scripts.is_client_only()
-                    && let Some(motion) = Motion::from_bytes(&bytes)
-                {
-                    self.hear_clock(motion.time);
-                    self.smoother.receive(world, &motion);
-                }
+                self.hear_datagram(world, scripts, from, &bytes)
             }
             SessionEvent::Flagged {
                 from,
@@ -2828,35 +2678,7 @@ impl Network {
                 }
             }
             SessionEvent::Console { from, line } => {
-                let Some(&player) = self.players.get(&from) else {
-                    return;
-                };
-                let name = world
-                    .get(player)
-                    .map(|p| p.name().to_owned())
-                    .unwrap_or_default();
-                // AllowedUserIds means something only for a UserId the
-                // player proved (R21.3): anyone can say anyone's.
-                let verified = match &self.session {
-                    Session::Hosting(host) => host.is_verified(from),
-                    _ => false,
-                };
-                if !verified {
-                    self.log.push(format!(
-                        "warning: {name} may not run `{line}`: their UserId isn't verified \
-                         (join a secured server with this version or later, or over Steam)"
-                    ));
-                    return;
-                }
-                match scripts.run_remote_console_command(world, player, &line) {
-                    ConsoleRun::Ran => self.log.push(format!("{name} ran `{line}`")),
-                    ConsoleRun::NotAllowed => self.log.push(format!(
-                        "warning: {name} may not run `{line}`: their UserId isn't in ConsoleService.AllowedUserIds"
-                    )),
-                    ConsoleRun::Unknown => self
-                        .log
-                        .push(format!("warning: {name} typed an unknown command `{line}`")),
-                }
+                self.run_console_line(world, scripts, from, &line)
             }
             SessionEvent::ChatLine { player, text } => {
                 if !self.is_hosting() && scripts.is_client_only() {
@@ -2900,10 +2722,7 @@ impl Network {
             // what this device moved go; the new room's `Welcome` and
             // snapshot follow, as at a join.
             SessionEvent::Transferred { room, name } => {
-                self.owned.clear();
-                self.owned_sender = OwnedSender::default();
-                self.pushed.clear();
-                self.predictor = Predictor::default();
+                self.forget_what_this_device_moves();
                 self.remove_players(world, scripts);
                 self.log
                     .push(format!("Moving to room \"{name}\" ({room})..."));
@@ -2918,21 +2737,7 @@ impl Network {
             // network failed): the world stays as it was while this device
             // tries to rejoin (MP2).
             SessionEvent::Lost(reason) if self.rejoin_seconds > 0.0 && self.joined_to.is_some() => {
-                self.session = Session::Offline;
-                self.owned.clear();
-                self.owned_sender = OwnedSender::default();
-                self.pushed.clear();
-                self.predictor = Predictor::default();
-                self.log.push(format!(
-                    "warning: Lost the connection to the server: {reason} Trying to rejoin for {} seconds.",
-                    self.rejoin_seconds
-                ));
-                self.rejoining = Some(Rejoining {
-                    deadline: self.clock + self.rejoin_seconds,
-                    next_try: self.clock + 1.0,
-                    wait: 1.0,
-                    reason,
-                });
+                self.start_rejoining(reason)
             }
             // A try at rejoining that failed: the next waits longer.
             SessionEvent::Failed(reason) if self.rejoining.is_some() => {
@@ -2948,6 +2753,262 @@ impl Network {
                 scripts.fire_connection_failed(world, &reason);
             }
         }
+    }
+
+    /// A player joined the game this computer hosts: they get a Player,
+    /// a snapshot of the world and what they carried from another room.
+    fn player_joined(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        peer: crate::handshake::Peer,
+    ) {
+        let you = match &self.session {
+            Session::Joined(join) => join.you().map(|you| you.id),
+            _ => None,
+        };
+        if you == Some(peer.id) || self.players.contains_key(&peer.id) {
+            return;
+        }
+        // A player's device gets everyone's Player with the
+        // server's world.
+        if !self.is_hosting() {
+            return;
+        }
+        self.log.push(format!("{} joined.", peer.name));
+        // What the room it came from gave it (RP-04), read before
+        // PlayerAdded fires.
+        let arrival = match &self.session {
+            Session::Hosting(host) => host.arrival_of(peer.id),
+            _ => None,
+        };
+        let player = scripts.add_arriving_player(
+            world,
+            &peer.name,
+            &peer.display_name,
+            peer.user_id as f64,
+            arrival,
+        );
+        self.players.insert(peer.id, player);
+        self.need_snapshot.insert(peer.id);
+        self.carry_over(&peer);
+    }
+
+    /// A player left: their Shield record is kept for a rejoin, and
+    /// their Player goes.
+    fn player_left(&mut self, world: &mut World, scripts: &mut ScriptRuntime, id: u32) {
+        self.need_snapshot.remove(&id);
+        // Kept for a rejoin by the same proved player (Phase 4).
+        let carry = self.carry_keys.remove(&id);
+        let at = self.moment();
+        self.shield.player_left(at, id, carry);
+        if let (Some(key), Some(check)) = (carry, self.checks.remove(&id)) {
+            if self.departed_strikes.len() >= axcenity_shield::MOST_DEPARTED {
+                self.departed_strikes.pop_first();
+            }
+            self.departed_strikes.insert(key, check.strikes());
+        }
+        self.streams.remove(id);
+        self.pushes.forget(id);
+        if let Some(player) = self.players.remove(&id) {
+            if self.is_hosting() {
+                let name = world
+                    .get(player)
+                    .map(|player| player.name().to_owned())
+                    .unwrap_or_default();
+                self.log.push(format!("{name} left."));
+            }
+            scripts.remove_player(world, player);
+        }
+    }
+
+    /// An unreliable message from player `from`'s device (or, on a
+    /// player's device, from the server): an unreliable RemoteEvent, a
+    /// server-moved character's input, the parts the device moves, or
+    /// where the server has things.
+    fn hear_datagram(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        from: u32,
+        bytes: &[u8],
+    ) {
+        if bytes.first() == Some(&REMOTE_TAG) {
+            self.hear_unreliable(world, scripts, from, bytes);
+        } else if self.is_hosting() {
+            // Restricted by Shield: the character stays where the
+            // server has it, and its device is told (Phase 6).
+            if self.shield.restricted(from, Category::Movement, self.clock) {
+                if bytes.first() == Some(&OWNED_TAG) {
+                    self.checks.entry(from).or_default().correct = true;
+                }
+            } else if bytes.first() == Some(&MOVES_TAG) {
+                if server_moves_characters(world)
+                    && self.players.contains_key(&from)
+                    && let Some(moves) = moves_from_bytes(bytes)
+                {
+                    self.driven.entry(from).or_default().receive(moves);
+                }
+            } else if bytes.first() == Some(&OWNED_TAG)
+                && let Some(owned) = Owned::from_bytes(bytes)
+                && let Some(&player) = self.players.get(&from)
+            {
+                self.hear_owned(world, scripts, from, player, owned);
+            }
+        } else if scripts.is_client_only() && bytes.first() == Some(&MOVED_TAG) {
+            if let Some(moved) = Moved::from_bytes(bytes) {
+                self.predictor.heard(moved);
+            }
+        } else if scripts.is_client_only()
+            && let Some(motion) = Motion::from_bytes(bytes)
+        {
+            self.hear_clock(motion.time);
+            self.smoother.receive(world, &motion);
+        }
+    }
+
+    /// Where player `from`'s device says the parts it moves are, on the
+    /// host. Shield checks them against the game's movement limits and
+    /// this player's exceptions (Phase 2a) and flags what breaks them;
+    /// what the player's character pushed is taken within what it could
+    /// push (AP2a).
+    fn hear_owned(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        from: u32,
+        player: InstanceId,
+        mut owned: Owned,
+    ) {
+        // Shield's share of the frame (Phase 11).
+        let checking = Instant::now();
+        // The server moves a server-moved character: where
+        // its device says it is doesn't count (MP6a).
+        if server_moves_characters(world) {
+            let character = character_parts(world, player);
+            owned
+                .motion
+                .parts
+                .retain(|(id, _)| !character.contains(&InstanceId::from_bits(*id)));
+        }
+        let assemblies = self.owned_by.get(&from).cloned().unwrap_or_default();
+        let characters: Vec<InstanceId> = self
+            .players
+            .values()
+            .filter_map(|&player| character_of(world, player))
+            .collect();
+        // The game's limits and this player's exceptions
+        // (Shield Phase 2a).
+        let policy = self.shield.policy();
+        let flag_every = |reason: &'static str| {
+            policy.flag_every_seconds(crate::shield_rules::rule_name(reason))
+        };
+        let sender = Sender {
+            player,
+            assemblies: &assemblies,
+            characters: &characters,
+            movement: &policy.movement,
+            allowance: self.shield.movement_allowance(from, self.clock),
+            teleport: self.shield.teleport_expected(from, self.clock),
+            flag_every: &flag_every,
+            frame: self.seconds,
+        };
+        let received = self.checks.entry(from).or_default().receive(
+            world,
+            &scripts.assets(),
+            &sender,
+            &owned,
+            self.clock,
+        );
+        if received.teleported {
+            self.shield.take_teleport(from, self.clock);
+        }
+        // What its character pushed, within what it could
+        // (AP2a). A server-moved character pushes as the
+        // server steps it.
+        if !server_moves_characters(world) && !received.stale && !owned.pushes.is_empty() {
+            let moved: BTreeSet<InstanceId> = self.owned_by.values().flatten().copied().collect();
+            self.pushes.receive(
+                world,
+                &scripts.assets(),
+                from,
+                player,
+                &owned.pushes,
+                &moved,
+                self.clock,
+            );
+        }
+        if let Some(refusal) = received.flag {
+            self.flag_refusal(world, scripts, from, refusal);
+        }
+        self.shield_time += checking.elapsed();
+    }
+
+    /// A console command typed by player `from`, run when their UserId
+    /// is verified and in ConsoleService.AllowedUserIds.
+    fn run_console_line(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        from: u32,
+        line: &str,
+    ) {
+        let Some(&player) = self.players.get(&from) else {
+            return;
+        };
+        let name = world
+            .get(player)
+            .map(|p| p.name().to_owned())
+            .unwrap_or_default();
+        // AllowedUserIds means something only for a UserId the
+        // player proved (R21.3): anyone can say anyone's.
+        let verified = match &self.session {
+            Session::Hosting(host) => host.is_verified(from),
+            _ => false,
+        };
+        if !verified {
+            self.log.push(format!(
+                "warning: {name} may not run `{line}`: their UserId isn't verified \
+                 (join a secured server with this version or later, or over Steam)"
+            ));
+            return;
+        }
+        match scripts.run_remote_console_command(world, player, line) {
+            ConsoleRun::Ran => self.log.push(format!("{name} ran `{line}`")),
+            ConsoleRun::NotAllowed => self.log.push(format!(
+                "warning: {name} may not run `{line}`: their UserId isn't in ConsoleService.AllowedUserIds"
+            )),
+            ConsoleRun::Unknown => self
+                .log
+                .push(format!("warning: {name} typed an unknown command `{line}`")),
+        }
+    }
+
+    /// The connection to the server was lost after joining (it crashed
+    /// or stopped, or the network failed): the world stays as it was
+    /// while this device tries to rejoin (MP2).
+    fn start_rejoining(&mut self, reason: String) {
+        self.session = Session::Offline;
+        self.forget_what_this_device_moves();
+        self.log.push(format!(
+            "warning: Lost the connection to the server: {reason} Trying to rejoin for {} seconds.",
+            self.rejoin_seconds
+        ));
+        self.rejoining = Some(Rejoining {
+            deadline: self.clock + self.rejoin_seconds,
+            next_try: self.clock + 1.0,
+            wait: 1.0,
+            reason,
+        });
+    }
+
+    /// Forgets the parts this device moved and pushed, and its
+    /// predictions, for a new room or a rejoin.
+    fn forget_what_this_device_moves(&mut self) {
+        self.owned.clear();
+        self.owned_sender = OwnedSender::default();
+        self.pushed.clear();
+        self.predictor = Predictor::default();
     }
 }
 

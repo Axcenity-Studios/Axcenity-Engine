@@ -94,6 +94,7 @@ pub(crate) enum StudioId {
     Animation,
     Model,
     Tree,
+    Debris,
     Sequencer,
     CharacterStudio,
 }
@@ -347,6 +348,35 @@ impl Studio for crate::tree_studio::TreeStudio {
     }
 }
 
+/// The Debris Studio writes each edit into the project as it's made, so
+/// nothing is unsaved: closing only lets go of the recipe.
+impl Studio for crate::debris_studio::DebrisStudio {
+    fn id(&self) -> StudioId {
+        StudioId::Debris
+    }
+    fn undo_pane(&self) -> Option<Pane> {
+        Some(Pane::DebrisStudio)
+    }
+    fn has_pointer(&self) -> bool {
+        Self::has_pointer(self)
+    }
+    fn undo(&mut self) -> bool {
+        Self::undo(self)
+    }
+    fn redo(&mut self) -> bool {
+        Self::redo(self)
+    }
+    fn step_name(&self) -> &'static str {
+        "Rock or wood edit"
+    }
+    fn steps(&self) -> (usize, usize) {
+        Self::steps(self)
+    }
+    fn close(&mut self) {
+        Self::close(self);
+    }
+}
+
 /// A sequence's edits are world undo steps and its file is written as it's
 /// edited, so the Sequencer only lets go of its document.
 impl Studio for crate::sequencer::Sequencer {
@@ -372,7 +402,7 @@ impl Studio for crate::character_studio::CharacterStudio {
         let name = lip_sync
             .path
             .clone()
-            .unwrap_or_else(|| "A lip sync in the Character Studio tab".to_owned());
+            .unwrap_or_else(|| "A lip sync in the Face Studio tab".to_owned());
         vec![Modified {
             kind: DocKind::LipSync,
             name,
@@ -391,7 +421,7 @@ impl Studio for crate::character_studio::CharacterStudio {
 impl EditorApp {
     /// Every studio, in the order undo asks them and "Save changes?" lists
     /// their documents.
-    pub(crate) fn studios(&self) -> [&dyn Studio; 9] {
+    pub(crate) fn studios(&self) -> [&dyn Studio; 10] {
         [
             &self.behavior,
             &self.dialogues,
@@ -400,13 +430,14 @@ impl EditorApp {
             &*self.animation,
             &self.model_studio,
             &*self.tree_studio,
+            &*self.debris_studio,
             &self.sequencer,
             &*self.character_studio,
         ]
     }
 
     /// [`studios`](Self::studios), to change.
-    pub(crate) fn studios_mut(&mut self) -> [&mut dyn Studio; 9] {
+    pub(crate) fn studios_mut(&mut self) -> [&mut dyn Studio; 10] {
         [
             &mut self.behavior,
             &mut self.dialogues,
@@ -415,6 +446,7 @@ impl EditorApp {
             &mut *self.animation,
             &mut self.model_studio,
             &mut *self.tree_studio,
+            &mut *self.debris_studio,
             &mut self.sequencer,
             &mut *self.character_studio,
         ]

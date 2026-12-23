@@ -1,10 +1,6 @@
 use super::*;
 use axcenity_locale::tr;
 
-/// What draws the Sequencer inside the Animation workspace, when it's
-/// shown there.
-pub type SequencerUi<'a> = dyn FnMut(&mut egui::Ui, &World) + 'a;
-
 /// What draws the Rig view: the Model Studio on the model whose path it's
 /// given (a `MeshId`), in its armature modes.
 pub type RigUi<'a> = dyn FnMut(&mut egui::Ui, &str) + 'a;
@@ -110,10 +106,10 @@ impl AnimationStudio {
     }
 
     /// Draws the unified Animation workspace: `Rig` (drawn by `rig_ui`),
-    /// `Animate`, `Logic` and the embedded `Sequencer` (drawn by
-    /// `sequencer_ui`).
+    /// `Animate`, `States` and, from More, `Mocap`. The Sequencer has one
+    /// place, its own tab: a button here opens it.
     #[allow(clippy::too_many_arguments)]
-    pub fn show_with_sequencer(
+    pub fn show_workspace(
         &mut self,
         ui: &mut egui::Ui,
         project: Option<&Path>,
@@ -123,7 +119,6 @@ impl AnimationStudio {
         world: &mut World,
         stylesheets: &[axcenity_ui::Stylesheet],
         output: &mut Output,
-        mut sequencer_ui: Option<&mut SequencerUi<'_>>,
         mut rig_ui: Option<&mut RigUi<'_>>,
     ) -> Vec<StudioAction> {
         let mut actions = Vec::new();
@@ -190,7 +185,7 @@ impl AnimationStudio {
                 let open = match self.view {
                     View::Clip => self.clip.doc.is_some(),
                     View::StateMachine => self.machine.doc.is_some(),
-                    View::Sequencer | View::Rig | View::Mocap => true,
+                    View::Rig | View::Mocap => true,
                 };
                 if !open {
                     egui::ScrollArea::vertical()
@@ -272,32 +267,6 @@ impl AnimationStudio {
                         ) {
                             mocap_open = Some(path);
                         }
-                    }
-                    View::Sequencer => {
-                        egui::Panel::top("animation sequencer bar").show(ui, |ui| {
-                            responsive::toolbar(ui, |ui| {
-                                ui.strong(format!("{} Sequencer", icons::FILM_SLATE));
-                                ui.separator();
-                                if ui
-                                    .button(format!("{} Focus Scene View", icons::CUBE))
-                                    .on_hover_text(
-                                        tr("Focus the Scene View to watch cinematics alongside this timeline"),
-                                    )
-                                    .clicked()
-                                {
-                                    actions.push(StudioAction::ShowScene);
-                                }
-                            });
-                        });
-                        egui::CentralPanel::default()
-                            .frame(egui::Frame::NONE)
-                            .show(ui, |ui| {
-                                if let Some(draw_seq) = sequencer_ui.as_mut() {
-                                    draw_seq(ui, world);
-                                } else {
-                                    ui.weak(tr("Open a sequence in the Sequencer tab."));
-                                }
-                            });
                     }
                 }
             });
@@ -382,7 +351,8 @@ impl AnimationStudio {
                 }
                 ui.separator();
             }
-            // Unified workspace mode sub-tabs: Rig | Animate | Logic | Sequencer
+            // Unified workspace mode sub-tabs: Rig | Animate | States, then
+            // a button to the Sequencer's tab and More (Mocap).
             if ui
                 .selectable_label(self.view == View::Rig, format!("{} Rig", icons::BONE))
                 .on_hover_text(
@@ -414,10 +384,10 @@ impl AnimationStudio {
             if ui
                 .selectable_label(
                     self.view == View::StateMachine,
-                    format!("{} Logic", icons::GRAPH),
+                    format!("{} {}", icons::GRAPH, tr("States")),
                 )
                 .on_hover_text(tr(
-                    "State Machine node graph, live parameters, and corner 3D preview",
+                    "The state machine: which clip plays when, the rules that switch between them, and live parameters",
                 ))
                 .clicked()
             {
@@ -430,29 +400,32 @@ impl AnimationStudio {
                 }
             }
             if ui
-                .selectable_label(
-                    self.view == View::Sequencer,
-                    format!("{} Sequencer", icons::FILM_SLATE),
-                )
+                .button(format!("{} {}", icons::FILM_SLATE, tr("Sequencer")))
                 .on_hover_text(tr(
-                    "Multi-track cinematic timeline synced to the Scene View",
+                    "Open the Sequencer tab: cutscenes, with cameras, clips, sounds and events on a timeline.",
                 ))
                 .clicked()
             {
-                self.view = View::Sequencer;
+                go = Some(Go::Sequencer);
             }
-            if ui
-                .selectable_label(
-                    self.view == View::Mocap,
-                    format!("{} Mocap", icons::VIRTUAL_REALITY),
-                )
-                .on_hover_text(
-                    tr("Motion capture: connect a VR headset, watch the character copy you, record takes onto it"),
-                )
-                .clicked()
-            {
-                self.view = View::Mocap;
+            if self.view == View::Mocap {
+                let _ = ui
+                    .selectable_label(true, format!("{} {}", icons::VIRTUAL_REALITY, tr("Mocap")));
             }
+            ui.menu_button(icons::DOTS_THREE, |ui| {
+                if ui
+                    .button(format!("{} {}", icons::VIRTUAL_REALITY, tr("Motion capture")))
+                    .on_hover_text(
+                        tr("Motion capture: connect a VR headset, watch the character copy you, record takes onto it"),
+                    )
+                    .clicked()
+                {
+                    self.view = View::Mocap;
+                    ui.close();
+                }
+            })
+            .response
+            .on_hover_text(tr("More: motion capture with a VR headset"));
             ui.separator();
             let visuals = ui.visuals().clone();
             let palette = theme::palette(ui.ctx());
@@ -510,7 +483,7 @@ impl AnimationStudio {
             let open = match self.view {
                 View::Clip => self.clip_path(),
                 View::StateMachine => self.controller_path(),
-                View::Sequencer | View::Rig | View::Mocap => None,
+                View::Rig | View::Mocap => None,
             };
             let mut paths = self.files.controllers.clone();
             paths.extend(self.files.clips.iter().cloned());
@@ -547,7 +520,7 @@ impl AnimationStudio {
                 if ui
                     .button(item(AnimKind::StateMachine, tr("State machine…")))
                     .on_hover_text(tr(
-                        "Make a state machine: states, transitions and parameters",
+                        "Make a state machine: states, the rules between them and parameters",
                     ))
                     .clicked()
                 {
@@ -745,7 +718,7 @@ impl AnimationStudio {
                 ui.indent(("autoplay as state", animation.id), |ui| {
                     ui.label(
                         egui::RichText::new(format!(
-                            "{} The state {state} plays it: give it a rule in Logic.",
+                            "{} The state {state} plays it: give it a rule in States.",
                             icons::CHECK
                         ))
                         .small()
