@@ -459,3 +459,110 @@ fn a_spline_s_stretches_flatten_keeping_straight_ones_exact() {
     assert_eq!(*points.last().unwrap(), c);
     assert!(points.len() > 4, "a curve has steps");
 }
+
+#[test]
+fn a_rectangle_revolved_round_an_axis_is_a_closed_ring_of_its_volume() {
+    use crate::profile::revolve_outline;
+    // A 1 × 2 rectangle 2 to 3 out from the plane's Y axis: a ring.
+    let shape = outline(&rectangle((2.5, 0.0), (1.0, 2.0)));
+    let body = revolve_outline(&shape, DVec2::ZERO, DVec2::Y, 360.0, 8.0).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    let expected = std::f64::consts::PI * (9.0 - 4.0) * 2.0;
+    assert!(
+        (body.volume() - expected).abs() < expected * 0.02,
+        "{} against {expected}",
+        body.volume()
+    );
+    // Round the plane's Y axis (world Z): it reaches 3 up and down.
+    let high = body.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+    let low = body.positions.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+    assert!(high > 2.9 && low < -2.9, "{low} to {high}");
+    let deep = body
+        .positions
+        .iter()
+        .map(|p| p[2].abs())
+        .fold(0.0, f32::max);
+    assert!(
+        (deep - 1.0).abs() < 1e-4,
+        "it stays its own height along the axis"
+    );
+}
+
+#[test]
+fn a_part_way_revolve_is_capped_on_its_axis_and_rises_off_the_plane() {
+    use crate::profile::revolve_outline;
+    let shape = outline(&rectangle((2.5, 0.0), (1.0, 2.0)));
+    let body = revolve_outline(&shape, DVec2::ZERO, DVec2::Y, 90.0, 8.0).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    let expected = std::f64::consts::PI * (9.0 - 4.0) * 2.0 / 4.0;
+    assert!(
+        (body.volume() - expected).abs() < expected * 0.03,
+        "{} against {expected}",
+        body.volume()
+    );
+    // It starts on the plane (Y 0) and turns up off it, never below.
+    let low = body.positions.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+    let high = body.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+    assert!(low > -1e-4 && high > 2.9, "{low} to {high}");
+    // Its end is on the plane through the axis straight up.
+    let ended = body.positions.iter().filter(|p| p[0].abs() < 1e-4).count();
+    assert!(ended >= 4, "the end cap stands on the axis plane");
+    assert!(
+        revolve_outline(&shape, DVec2::new(2.5, 0.0), DVec2::Y, 360.0, 8.0)
+            .unwrap_err()
+            .contains("crosses")
+    );
+}
+
+#[test]
+fn a_sweeps_ends_can_be_cut_at_an_angle() {
+    use crate::profile::{Sweep, sweep};
+    use glam::DVec3;
+    let path = [DVec3::ZERO, DVec3::new(10.0, 0.0, 0.0)];
+    let slant = DVec3::new(1.0, 0.0, 1.0);
+    let how = Sweep {
+        ends: Some([slant, slant]),
+        ..Sweep::default()
+    };
+    let body = sweep(&square_profile(1.0), &path, &how).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    // Both ends cut on the same slant: a parallelogram bar, same volume.
+    assert!((body.volume() - 10.0).abs() < 1e-3, "{}", body.volume());
+    let far = body.positions.iter().map(|p| p[0]).fold(f32::MIN, f32::max);
+    assert!((far - 10.5).abs() < 1e-4, "{far}");
+}
+
+#[test]
+fn a_loft_from_a_square_up_to_a_circle_is_closed_between_them() {
+    use crate::profile::loft;
+    use glam::DVec3;
+    let lift = |shape: &Shape, y: f64| -> Vec<DVec3> {
+        outline(shape)
+            .into_iter()
+            .map(|p| DVec3::new(p.x, y, p.y))
+            .collect()
+    };
+    let square = lift(&rectangle((0.0, 0.0), (4.0, 4.0)), 0.0);
+    let circle = lift(
+        &Shape::Circle {
+            center: DVec2::ZERO,
+            radius: 1.0,
+        },
+        6.0,
+    );
+    let body = loft(&[square.clone(), circle], 8.0).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    // Between the square's 16 × 6 and the circle's π × 6.
+    assert!(
+        body.volume() > std::f64::consts::PI * 6.0 && body.volume() < 96.0,
+        "{}",
+        body.volume()
+    );
+    // A loft between two equal squares is a box, however each is wound.
+    let mut top = lift(&rectangle((0.0, 0.0), (4.0, 4.0)), 2.0);
+    top.reverse();
+    let block = loft(&[square, top], 8.0).unwrap();
+    assert!(closed(&block.indices, &block.positions));
+    assert!((block.volume() - 32.0).abs() < 1e-6, "{}", block.volume());
+    assert!(loft(&[lift(&rectangle((0.0, 0.0), (1.0, 1.0)), 0.0)], 8.0).is_err());
+}

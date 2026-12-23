@@ -2,7 +2,8 @@
 //! `AddCircle`, `AddPolygon`, `AddSlot` and `AddPath` draw shapes on it,
 //! `Extrude(distance)` pushes them into a solid, `AddHole` drills a hole,
 //! `AddMoulding` draws a built-in profile and `Sweep(spline)` carries the
-//! shapes along a Spline, and `ToWorld` / `ToPlane`
+//! shapes along a Spline, `Revolve` turns them round an axis, `Loft`
+//! joins them to another sketch's, and `ToWorld` / `ToPlane`
 //! turn sketch points into world positions and back. What they add is made
 //! by `procedural` on every device, as for shapes drawn in the editor.
 
@@ -258,6 +259,59 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
             Ok(profile)
         },
     )?;
+    let revolve = lua.create_function(
+        |lua, (this, axis, angle): (LuaInstance, Option<String>, Option<f64>)| {
+            let axis = axis.unwrap_or_else(|| "Y".to_owned());
+            if axis != "X" && axis != "Y" {
+                return Err(mlua::Error::runtime(format!(
+                    "Revolve turns round \"X\" or \"Y\", not \"{axis}\""
+                )));
+            }
+            let angle = angle.unwrap_or(360.0);
+            if !angle.is_finite() || angle == 0.0 {
+                return Err(mlua::Error::runtime("Revolve needs an angle that isn't 0"));
+            }
+            let mut world = world_mut(lua)?;
+            check(&world, this.0)?;
+            let name = unique(&world, this.0, "Revolve");
+            let id = add(
+                &mut world,
+                this.0,
+                ClassName::Revolve,
+                &name,
+                vec![
+                    (
+                        "Axis",
+                        Value::EnumItem(EnumItem {
+                            enum_name: "RevolveAxis".to_owned(),
+                            item: axis,
+                        }),
+                    ),
+                    ("Angle", Value::Number(angle.clamp(-360.0, 360.0))),
+                ],
+            )?;
+            Ok(LuaInstance(id))
+        },
+    )?;
+    let loft = lua.create_function(|lua, (this, to): (LuaInstance, LuaInstance)| {
+        let mut world = world_mut(lua)?;
+        check(&world, this.0)?;
+        let is_sketch = world
+            .get(to.0)
+            .is_some_and(|t| t.class() == ClassName::Sketch);
+        if !is_sketch || to.0 == this.0 {
+            return Err(mlua::Error::runtime("Loft needs another Sketch to go to"));
+        }
+        let name = unique(&world, this.0, "Loft");
+        let id = add(
+            &mut world,
+            this.0,
+            ClassName::Loft,
+            &name,
+            vec![("To", Value::Instance(Some(to.0)))],
+        )?;
+        Ok(LuaInstance(id))
+    })?;
     let sweep = lua.create_function(|lua, (this, path): (LuaInstance, LuaInstance)| {
         let mut world = world_mut(lua)?;
         check(&world, this.0)?;
@@ -352,6 +406,8 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
         (ClassName::Sketch, "AddHole", add_hole),
         (ClassName::Sketch, "AddMoulding", add_moulding),
         (ClassName::Sketch, "Sweep", sweep),
+        (ClassName::Sketch, "Revolve", revolve),
+        (ClassName::Sketch, "Loft", loft),
         (ClassName::Sketch, "ToWorld", to_world),
         (ClassName::Sketch, "ToPlane", to_plane),
     ])

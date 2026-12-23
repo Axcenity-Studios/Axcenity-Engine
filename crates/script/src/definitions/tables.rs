@@ -5050,6 +5050,24 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
         ClassName::Sketch,
         Function {
+            name: "Revolve",
+            doc: "Adds a Revolve that turns the sketch's shapes `angle` degrees (360 if left out) round its `axis`, \"X\" or \"Y\" (\"Y\" if left out), through its origin, and returns it.",
+            params: &[("axis", "string?"), ("angle", "number?")],
+            returns: "Revolve",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Loft",
+            doc: "Adds a Loft that makes a solid from this sketch's biggest shape to `to`'s (another Sketch), and returns it.",
+            params: &[("to", "Sketch")],
+            returns: "Loft",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
             name: "ToWorld",
             doc: "Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).",
             params: &[("point", "Vector2"), ("up", "number?")],
