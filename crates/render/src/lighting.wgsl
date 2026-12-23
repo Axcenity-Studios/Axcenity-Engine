@@ -170,7 +170,19 @@ struct Frame {
     section: vec4<f32>,
     // Each keeps the points where dot(xyz, point) <= w (`sectioned_out`).
     section_planes: array<vec4<f32>, 6>,
+    // x: how many of `plant_touches` there are (`plant_touch_at`).
+    plant_touch: vec4<f32>,
+    // The box round all of them: its least corner, then its greatest.
+    plant_touch_bounds: array<vec4<f32>, 2>,
+    // What pushes plants aside, two entries each: xy where its line along
+    // the ground starts and zw where it ends (world X and Z), then its
+    // bottom, top, radius and strength (below 0 along a trail).
+    plant_touches: array<vec4<f32>, 64>,
 }
+
+// The most things pushing plants aside drawn at once (`Frame::plant_touches`
+// holds two entries each). Must match `MAX_PLANT_TOUCHES` in draw_list.rs.
+const MAX_PLANT_TOUCHES: u32 = 32u;
 
 // The most rings on water drawn at once (`Frame::water_ripples` holds two
 // entries each). Must match `MAX_WATER_RIPPLES` in draw_list.rs.
@@ -2478,6 +2490,82 @@ fn wind_open(world_position: vec3<f32>) -> f32 {
     let s1 = mix(wind_shelter_cell(x0, z0 + 1, size, y), wind_shelter_cell(x0 + 1, z0 + 1, size, y),
         t.x);
     return 1.0 - saturate(mix(s0, s1, t.y)) * fade;
+}
+
+// Plants pushed aside (vegetation touch, docs/rendering/wind.md): how what
+// stands or moves among them (`Frame::plant_touches`: characters, crates, a
+// car's wheels, and the trails they leave) bends what grows at `place`
+// (world X and Z) between world heights `low` and `high` (a blade from its
+// root to its tip, or a swaying plant's corner). `soft` is how far past a
+// touch's radius it still reaches (a blade's tip leans in from beside a
+// foot). xy: which way it's pushed along the ground, as long as z, how
+// hard (0 to 1: 1 pressed right over); w: how many units inside the
+// nearest touch's reach it is, so a corner moved that far aside is clear
+// of it. All 0 with nothing near.
+//
+// Each touch is an upright capsule round its line. Within its radius and
+// out over `soft` it presses, all of it within half its radius; it presses
+// less the higher its bottom is over `low` (a body stepping over a blade
+// only brushes its tip). It pushes away from its line, and along a trail
+// it left (a negative strength) over the way it went too, so trodden grass
+// lies along a path. Right on its line, a way from `place` itself.
+fn plant_touch_at(place: vec2<f32>, low: f32, high: f32, soft: f32) -> vec4<f32> {
+    let count = min(u32(frame.plant_touch.x), MAX_PLANT_TOUCHES);
+    if count == 0u {
+        return vec4<f32>(0.0);
+    }
+    let least = frame.plant_touch_bounds[0].xyz;
+    let most = frame.plant_touch_bounds[1].xyz;
+    if place.x < least.x - soft || place.y < least.z - soft || place.x > most.x + soft
+        || place.y > most.z + soft || high < least.y || low > most.y {
+        return vec4<f32>(0.0);
+    }
+    let tall = max(high - low, 0.01);
+    var push = vec2<f32>(0.0);
+    var press = 0.0;
+    var into = 0.0;
+    for (var i = 0u; i < count; i += 1u) {
+        let line = frame.plant_touches[2u * i];
+        let body = frame.plant_touches[2u * i + 1u];
+        if high < body.x || low > body.y {
+            continue;
+        }
+        let start = line.xy;
+        let along = line.zw - start;
+        let length2 = dot(along, along);
+        let t = select(0.0, clamp(dot(place - start, along) / max(length2, 1e-8), 0.0, 1.0),
+            length2 > 1e-6);
+        let off = place - (start + along * t);
+        let d = length(off);
+        let edge = body.z + soft;
+        if d >= edge {
+            continue;
+        }
+        let over = 1.0 - smoothstep(0.35, 1.0, (body.x - low) / tall);
+        let strength = abs(body.w) * over;
+        let amount = strength * (1.0 - smoothstep(0.5 * body.z, edge, d));
+        if amount <= 0.0 {
+            continue;
+        }
+        var away: vec2<f32>;
+        if d > 1e-3 {
+            away = off / d;
+        } else {
+            let turn = fract(sin(dot(place, vec2<f32>(12.9898, 78.233))) * 43758.5453) * 6.2831853;
+            away = vec2<f32>(cos(turn), sin(turn));
+        }
+        if body.w < 0.0 && length2 > 1e-6 {
+            away = normalize(away + along * inverseSqrt(length2) * 0.8);
+        }
+        push += away * amount;
+        press = max(press, amount);
+        into = max(into, (edge - d) * strength);
+    }
+    let size = length(push);
+    if size <= 1e-5 {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(push / size * press, press, into);
 }
 
 // (exposure, footprint depth, bank, canopy) at `world_position` from

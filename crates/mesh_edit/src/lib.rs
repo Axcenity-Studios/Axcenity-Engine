@@ -98,6 +98,9 @@ mod select;
 mod shapes;
 mod sidecar;
 mod solid;
+pub mod stamp;
+#[cfg(test)]
+mod stamp_tests;
 #[cfg(test)]
 mod studio_tests;
 pub mod surface;
