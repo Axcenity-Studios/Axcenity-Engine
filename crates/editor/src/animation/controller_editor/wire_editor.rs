@@ -290,10 +290,7 @@ impl ControllerDoc {
             );
         }
         ui.separator();
-        if ui
-            .button(format!("{} Delete transition", icons::TRASH))
-            .clicked()
-        {
+        if ui.button(format!("{} Delete rule", icons::TRASH)).clicked() {
             self.delete(Selected::Transition(index));
             self.view.editing = None;
         }
