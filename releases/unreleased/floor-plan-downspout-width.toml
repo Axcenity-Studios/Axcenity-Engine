@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Floor plan downspouts no longer narrow to a point"
 details = "A floor plan roof's downspouts are now the same round pipe all the way down to their elbow, instead of tapering to a point near the ground."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1267]
