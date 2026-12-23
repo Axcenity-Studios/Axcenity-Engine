@@ -52,7 +52,7 @@ Still English on purpose: product and feature names (Model Studio, Tree Studio, 
 
 ## How it works
 
-The `locale` crate (`crates/locale`) has no egui. Catalogs are JSON objects in `assets/locales/<code>.json`, keyed by the English text, embedded with `include_str!` and parsed the first time a language is used. English has no catalog: the key is the text.
+The `locale` crate (`crates/locale`) has no egui. Catalogs are JSON objects in `assets/locales/<code>.json`, keyed by the English text, embedded with `include_str!` and parsed the first time a language is used, with the change files in `assets/locales/changes/` laid over them. English has no catalog: the key is the text.
 
 - `tr("Save")` returns the current language's text, or the English if the catalog has none.
 - `tr_args("Match my computer ({language})", &[("language", &name)])` fills `{name}` placeholders after translating, so a translation may move them.
@@ -67,13 +67,13 @@ Fonts: the bundled interface fonts cover Latin and Cyrillic. For Chinese, Japane
 Run the tools from the repository root.
 
 - `python scripts/i18n/strings.py check`: every `tr`, `tr_args`, `tr_key` and `tr_ctx` literal in the crates (outside test modules) has a non-empty entry in every catalog, and no catalog keeps keys nothing uses. Run it before committing; `cargo test -p axcenity-locale` checks that translations keep their `{placeholders}` and a closing "…".
-- `python scripts/i18n/strings.py missing de`: the strings German lacks, as JSON to fill in; `add FILE.json` merges a filled `{code: {english: text}}` file; `prune` drops unused keys.
+- `python scripts/i18n/strings.py missing de`: the strings German lacks, as JSON to fill in. Name the filled `{code: {english: text}}` file after your change (`weathering-panel.json`) and run `add weathering-panel.json`: it keeps it as `assets/locales/changes/weathering-panel.json`, which the editor reads as part of every catalog (`crates/locale/build.rs`, `entries`), so a pull request never edits the 11 catalogs and two never clash. A change file has every language and the same strings in each; one may also correct a translation the catalog has. `fold` moves every change file into the catalogs and deletes them: it runs in a pull request of its own, never in a feature one ([development.md](../development.md#changelog-entries-and-translation-changes)). `prune` drops unused keys from the catalogs and the change files.
 - `python scripts/i18n/strings.py wrap FILE…`: wraps the string literals passed to labels, buttons, tooltips and menu items in `tr(…)` and adds the import (`--also=f,g` for local helpers). It also wraps the text of icon buttons (`theme::with_icon`, `menu_button` with an icon, `toggle_value`). Text it can't see needs a hand edit: labels returned from an enum's `label()` (wrap each arm in `tr`), `const` tables (mark them `tr_key` and `tr` them where drawn) and `format!` strings. Read the diff: code samples, API names and stored keys must stay unwrapped (use `tr_key` for stored keys).
 
 Writing translations: German uses "du", French "vous", Spanish "tú", Brazilian Portuguese "você"; keep product, feature, class and API names in English; keep the trailing "…" on items that open a dialog.
 
 ## Tests
 
-- `crates/locale/src/tests.rs`: catalogs parse and share one key set, translations keep placeholders and ellipses, locale fitting, the saved choice.
+- `crates/locale/src/tests.rs`: catalogs (with their changes) parse and share one key set, every change file covers every language, translations keep placeholders and ellipses, locale fitting, the saved choice.
 - `scripts/i18n/strings.py check` (above).
 - The editor's settings tests (`app::settings::tests`, `every_searchable_setting_is_found_on_its_page`) still pass with English keys.
