@@ -624,6 +624,14 @@ impl Session {
 
     /// Whether the game holds the view (a character controller, or a
     /// CameraType other than Custom), so the fly camera stays put.
+    /// The Camera Instance the game looks through (a Sequence's cut or the
+    /// scripts' viewpoint), whose lens the view is drawn with.
+    pub fn looks_through(&self) -> Option<InstanceId> {
+        (!self.observing)
+            .then_some(self.game_camera.through)
+            .flatten()
+    }
+
     pub fn holds_camera(&self) -> bool {
         !self.observing
             && (self.sim.characters.view(&self.sim.world).is_some()

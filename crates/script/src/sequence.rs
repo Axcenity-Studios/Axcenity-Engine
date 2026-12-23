@@ -392,6 +392,7 @@ fn apply(playback: &mut Playback, world: &mut World, camera: &mut Camera, out: &
                 orientation: shot.orientation,
             };
             camera.field_of_view = shot.field_of_view;
+            camera.cut_camera = shot.camera;
         }
         None => give_back_camera(playback, camera),
     }
@@ -413,6 +414,7 @@ fn apply(playback: &mut Playback, world: &mut World, camera: &mut Camera, out: &
 
 fn give_back_camera(playback: &mut Playback, camera: &mut Camera) {
     camera.cut = false;
+    camera.cut_camera = None;
     if let Some((camera_type, field_of_view)) = playback.camera.take() {
         camera.camera_type = camera_type;
         camera.field_of_view = field_of_view;

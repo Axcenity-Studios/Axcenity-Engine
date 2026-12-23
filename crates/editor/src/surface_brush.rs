@@ -10,7 +10,7 @@
 //! `core::surface_paint` (`docs/rendering/surface-paint.md`).
 
 use axcenity_core::spline;
-use axcenity_core::surface_paint::{Dab, Face, MAX_PAINT_LAYERS, PaintMask};
+use axcenity_core::surface_paint::{Dab, MAX_PAINT_LAYERS, PaintMask};
 use axcenity_core::{ClassName, InstanceId, Material, Value, World};
 use axcenity_locale::{tr, tr_args};
 use axcenity_procedural::paint_frame;
@@ -300,15 +300,14 @@ pub fn fill(world: &mut World, parts: &[InstanceId], layer: &BrushLayer) -> bool
             continue;
         };
         let mut mask = paint_frame::mask_of(world, paint);
-        let mut here = false;
-        if index == 0 {
-            here = mask.clear(0);
-        } else {
-            for face in Face::ALL {
-                let (min, max) = frame.bounds().rect(face);
-                here |= mask.fill(face, min, max, index, 1.0, false);
-            }
+        if frame.model {
+            mask.slice_for_model();
         }
+        let here = if index == 0 {
+            mask.clear(0)
+        } else {
+            mask.fill_all(&frame.bounds(), index, 1.0, false)
+        };
         if here {
             save(world, paint, &mask);
             changed = true;
