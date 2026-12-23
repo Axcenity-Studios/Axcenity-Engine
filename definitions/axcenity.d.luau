@@ -2018,6 +2018,56 @@ declare extern type EnumSunModeItems with
 	function GetEnumItems(self): { EnumSunMode }
 end
 
+--- One choice of `Enum.CameraLensMode`.
+declare extern type EnumCameraLensMode extends EnumItem with
+end
+
+--- The choices of `Enum.CameraLensMode`.
+declare extern type EnumCameraLensModeItems with
+	Simple: EnumCameraLensMode
+	Physical: EnumCameraLensMode
+	function GetEnumItems(self): { EnumCameraLensMode }
+end
+
+--- One choice of `Enum.CameraSensorSize`.
+declare extern type EnumCameraSensorSize extends EnumItem with
+end
+
+--- The choices of `Enum.CameraSensorSize`.
+declare extern type EnumCameraSensorSizeItems with
+	FullFrame: EnumCameraSensorSize
+	Super35: EnumCameraSensorSize
+	ApsC: EnumCameraSensorSize
+	MicroFourThirds: EnumCameraSensorSize
+	Imax: EnumCameraSensorSize
+	Custom: EnumCameraSensorSize
+	function GetEnumItems(self): { EnumCameraSensorSize }
+end
+
+--- One choice of `Enum.CameraExposureMode`.
+declare extern type EnumCameraExposureMode extends EnumItem with
+end
+
+--- The choices of `Enum.CameraExposureMode`.
+declare extern type EnumCameraExposureModeItems with
+	Auto: EnumCameraExposureMode
+	Manual: EnumCameraExposureMode
+	function GetEnumItems(self): { EnumCameraExposureMode }
+end
+
+--- One choice of `Enum.CameraShake`.
+declare extern type EnumCameraShake extends EnumItem with
+end
+
+--- The choices of `Enum.CameraShake`.
+declare extern type EnumCameraShakeItems with
+	None: EnumCameraShake
+	Handheld: EnumCameraShake
+	Dolly: EnumCameraShake
+	Drone: EnumCameraShake
+	function GetEnumItems(self): { EnumCameraShake }
+end
+
 --- One choice of `Enum.ExtrudeEdges`.
 declare extern type EnumExtrudeEdges extends EnumItem with
 end
@@ -2367,6 +2417,10 @@ declare extern type EnumLibrary with
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
+	CameraLensMode: EnumCameraLensModeItems
+	CameraSensorSize: EnumCameraSensorSizeItems
+	CameraExposureMode: EnumCameraExposureModeItems
+	CameraShake: EnumCameraShakeItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
@@ -6829,8 +6883,44 @@ declare extern type Camera extends Instance with
 	Position: Vector3
 	--- Which way it looks, in degrees like a Part's: X looks up (positive) and down, Y turns left (positive) and right. Z is ignored.
 	Orientation: Vector3
-	--- How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.
+	--- How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in. With LensMode Physical it's worked out from FocalLength and the sensor instead.
 	FieldOfView: number
+	--- Simple uses FieldOfView as it is. Physical is a real camera's lens: the field of view comes from FocalLength and SensorSize (vertical field of view = 2·atan(sensor height / 2·focal length)), and a DepthOfFieldEffect in Lighting blurs by FStop and FocusDistance as a lens would.
+	LensMode: EnumCameraLensMode | "Simple" | "Physical"
+	--- The lens's focal length in millimetres, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).
+	FocalLength: number
+	--- The sensor or film gate the lens covers: FullFrame 36 × 24 mm, Super35 24.89 × 18.66, ApsC 23.6 × 15.7, MicroFourThirds 17.3 × 13, Imax 70.41 × 52.63, or Custom (SensorWidth × SensorHeight).
+	SensorSize: EnumCameraSensorSize | "FullFrame" | "Super35" | "ApsC" | "MicroFourThirds" | "Imax" | "Custom"
+	--- The sensor's width in millimetres, for SensorSize Custom.
+	SensorWidth: number
+	--- The sensor's height in millimetres, for SensorSize Custom: with FocalLength it sets the field of view.
+	SensorHeight: number
+	--- The aperture as an f-number (2.8 to start with): smaller lets in more light and blurs what's out of focus more. Used by LensMode Physical's depth of field and ExposureMode Manual.
+	FStop: number
+	--- How far away, in units, what's sharp is, for LensMode Physical.
+	FocusDistance: number
+	--- Auto keeps the scene's own exposure. Manual sets it from ShutterSpeed, ISO and FStop as a camera would (f/16, 1/100 s and ISO 100 look like Auto's starting exposure on a sunny day).
+	ExposureMode: EnumCameraExposureMode | "Auto" | "Manual"
+	--- Seconds the shutter is open, for ExposureMode Manual (1/50 to start with): twice as long is twice as bright.
+	ShutterSpeed: number
+	--- The sensor's sensitivity, for ExposureMode Manual (100 to start with): twice the ISO is twice as bright.
+	ISO: number
+	--- How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.
+	ShutterAngle: number
+	--- An Instance this Camera follows while the game runs (a Part, a Model, a character): it moves to the target's place plus FollowOffset. nil follows nothing.
+	FollowTarget: Instance?
+	--- Where the Camera sits from its FollowTarget, in units along the world's axes ((0, 6, 16) to start with: above and behind).
+	FollowOffset: Vector3
+	--- Seconds the Camera takes to catch up about two thirds of the way to where its FollowTarget puts it (0.3 to start with); 0 follows rigidly.
+	FollowDamping: number
+	--- An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.
+	LookAtTarget: Instance?
+	--- How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.
+	Shake: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
+	--- How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.
+	ShakeAmount: number
+	--- Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.
+	ShakeSeed: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	--- Its Position and Orientation as one Transform. `world.CurrentCamera.Transform = viewpoint.Transform` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.

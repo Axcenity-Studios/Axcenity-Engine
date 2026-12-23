@@ -660,6 +660,44 @@ fn a_character_s_parts_are_marked_when_it_becomes_one_and_unmarked_after() {
     let _ = body;
 }
 
+/// A headset hides its wearer's own body by its items' IDs, so a
+/// character's plain Parts have them (each capsule piece its own); other
+/// Parts stay anonymous.
+#[test]
+fn a_character_s_plain_parts_have_ids_a_headset_can_leave_out() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let model = child(&mut world, workspace, ClassName::Model);
+    let body = part(&mut world, model);
+    let limb = part(&mut world, model);
+    set(
+        &mut world,
+        limb,
+        "Shape",
+        Value::PartType(PartType::Capsule),
+    );
+    let floor = part(&mut world, workspace);
+    let assets = Assets::default();
+    let mut cache = retained();
+    let ids = |items: &[DrawItem]| items.iter().map(|item| item.id).collect::<Vec<_>>();
+    let before = draw_checked(&world, &assets, &mut cache, "a Model");
+    assert!(ids(&before).iter().all(|&id| id == 0));
+    child(&mut world, model, ClassName::Humanoid);
+    let items = draw_checked(&world, &assets, &mut cache, "a character");
+    let ours: Vec<u64> = [body, limb].into_iter().flat_map(crate::item_ids).collect();
+    let mut drawn: Vec<u64> = ids(&items).into_iter().filter(|&id| id != 0).collect();
+    // The body's one item and the capsule's three pieces, all different.
+    assert_eq!(drawn.len(), 4, "{drawn:?}");
+    assert!(drawn.iter().all(|id| ours.contains(id)));
+    drawn.sort_unstable();
+    drawn.dedup();
+    assert_eq!(drawn.len(), 4);
+    assert!(drawn.contains(&crate::item_id(body)));
+    // The floor isn't the character's.
+    assert_eq!(ids(&items).iter().filter(|&&id| id == 0).count(), 1);
+    let _ = floor;
+}
+
 #[test]
 fn putting_away_a_tool_takes_its_parts_out_with_only_the_inventory_changing() {
     let mut world = World::new();

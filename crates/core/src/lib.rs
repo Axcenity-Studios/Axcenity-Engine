@@ -18,6 +18,7 @@ pub mod formula;
 /// Frame-stage timing, in a std-only crate of its own so the renderer can
 /// use it without linking `core` (EA01-5); this path still works.
 pub use axcenity_bench as bench;
+pub mod camera_rig;
 mod class;
 pub mod climate;
 pub mod cloth;
@@ -34,6 +35,7 @@ mod journal;
 mod material_values;
 pub mod memory;
 pub mod movement_preset;
+pub mod optics;
 pub mod prefab;
 pub mod renames;
 mod revisions;

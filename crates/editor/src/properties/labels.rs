@@ -580,6 +580,50 @@ pub const LAYOUTS: &[Layout] = &[
             ("CastShadow", tr_key("Casts a shadow")),
         ],
     },
+    // A placeable Camera: simple (a field of view) or a real camera's lens
+    // (engineering toolkit M5, `core::optics`).
+    Layout {
+        class: ClassName::Camera,
+        sections: &[
+            (
+                tr_key("Lens"),
+                &[
+                    ("LensMode", tr_key("Lens mode")),
+                    ("FieldOfView", tr_key("Field of view")),
+                    ("FocalLength", tr_key("Focal length")),
+                    ("SensorSize", tr_key("Sensor size")),
+                    ("FStop", tr_key("F-stop")),
+                    ("FocusDistance", tr_key("Focus distance")),
+                ],
+            ),
+            (
+                tr_key("Exposure"),
+                &[
+                    ("ExposureMode", tr_key("Exposure mode")),
+                    ("ShutterSpeed", tr_key("Shutter speed")),
+                    ("ISO", tr_key("ISO")),
+                    ("ShutterAngle", tr_key("Shutter angle")),
+                ],
+            ),
+            (
+                tr_key("Camera rig"),
+                &[
+                    ("FollowTarget", tr_key("Follow")),
+                    ("FollowOffset", tr_key("Follow offset")),
+                    ("FollowDamping", tr_key("Follow smoothing")),
+                    ("LookAtTarget", tr_key("Look at")),
+                    ("Shake", tr_key("Shake")),
+                    ("ShakeAmount", tr_key("Shake amount")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("SensorWidth", tr_key("Sensor width")),
+            ("SensorHeight", tr_key("Sensor height")),
+            ("ShakeSeed", tr_key("Shake seed")),
+        ],
+    },
 ];
 
 /// The layout of `class`'s settings, if it has one of its own.

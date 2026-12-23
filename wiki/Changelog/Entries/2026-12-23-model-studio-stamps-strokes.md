@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Model Studio brushes take stamps and new strokes** (new `mesh_edit` `stamp.rs` `Stamp`, `StampKind`, `StampSettings`; `editor-tools` `brush_stroke.rs` `BrushStroke`, `StrokeStyle`; `editor-model-studio` `stamps.rs`; `SculptDab::up`, `Sculpt::set_stamp`, `Brush::stamp`, `SculptBrush::stamp`; Paul 2026-12-23, ZBrush-style sculpting and painting stage 1 of 8; `docs/editor/model-studio.md`): every sculpt brush but the dragging ones and Smooth, and every paint brush but Fill, can take a grey stamp (ten built-ins made in code, or any project image) turned upright, along the stroke or at random, and a stroke kind: Freehand, Spray, Drag a stamp or Line, with Steady to trail the mouse on a string. Sculpt stamps lie on the surface's plane with a zero level (darker pushes Draw-like brushes the other way); paint stamps lie on the view. The stroke helper is in `editor-tools` so the Scene view's Paint Surfaces brush can use it too.
