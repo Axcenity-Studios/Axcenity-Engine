@@ -1782,6 +1782,11 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a Decal into the selected part: a picture on one of its faces (Face). \
              Pick its Texture, and set UnitsPerTileU and UnitsPerTileV to repeat it."
         }
+        Insertable::SurfacePaint => {
+            "Insert Surface Paint into the selected part: layers of other materials (brick, \
+             plaster, moss...) painted over its own look with soft edges. Set its PaintLayer's \
+             Material, then paint with the Paint Surfaces brush."
+        }
         Insertable::ProjectedDecal => {
             "Insert a Projected Decal at the camera's focus point: a box that lays its picture \
              on whatever is inside it, following its shape, for puddles, road markings and dirt. \
