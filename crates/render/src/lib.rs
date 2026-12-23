@@ -45,6 +45,7 @@ pub use draw_list::{
     VerticalAlign, Vignette, WATER_RIPPLE_LIFE, WEATHER_FIELD_SIZE, WaterRipple, Weather,
     WeatherBox, WeatherField, curve_at, is_turned, turn_point, turned_bounds,
 };
+pub use draw_list::{MAX_PLANT_TOUCHES, PlantTouch, TOUCH_REACH};
 pub use draw_list::{MAX_SECTION_PLANES, Section, SectionPlane};
 pub use draw_list::{
     WEATHER_PRINT_CELLS_PER_STUD, WEATHER_PRINT_LEVELS, WEATHER_PRINT_MOST, WEATHER_PRINT_SIZE,

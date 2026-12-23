@@ -401,6 +401,9 @@ const GRASS_DEEP_SKY: f32 = 0.5;
 // speed of 9 and the flutter alone, grass in a breeze of 4.5 moved its tips
 // a hand's breadth in two seconds and looked still (Paul's showcase review,
 // 2026-12-14: "Grass is also not swaying lightly or to the wind").
+// How far over, in radians, grass right under something standing in it is
+// pressed (vegetation touch): nearly flat.
+const GRASS_TOUCH_BEND: f32 = 1.4;
 const GRASS_WIND_SPEED: f32 = 6.5;
 const GRASS_WIND_BEND: f32 = 0.95;
 fn grass_wind_bend(root: vec2<f32>, strength: f32, phase: f32) -> f32 {
@@ -523,21 +526,49 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     // or seed head rides on its stem.
     let strength = grass_field.look.x * select(1.0, 0.3, kind == KIND_DEAD);
     let phase = f32(tuft_seed(tuft.packed) % 97u) * 0.37 + f32(k) * 1.3;
+    // How tall its plant stands (a stalk's head rides over its tuft).
+    let reach = select(height, height * 1.5, kind == KIND_STALK);
+    // Pushed aside by what stands or moves in the grass (`plant_touch_at`),
+    // the blade's tip reaching in from beside it; the wind moves it that
+    // much less, held as it is.
+    let touch = plant_touch_at(blade.root.xz, tuft.root.y, tuft.root.y + reach,
+        0.1 + 0.45 * reach);
     // Less of it, or none, behind a wall or a house upwind (`wind_open`).
     let bend = grass_wind_bend(tuft.root.xz, strength, phase)
-        * wind_open(tuft.root + vec3<f32>(0.0, 0.2, 0.0));
+        * wind_open(tuft.root + vec3<f32>(0.0, 0.2, 0.0)) * (1.0 - touch.z);
     var world = rest;
     var normal = rested;
     if bend != 0.0 {
         let wind = frame.clock.yw;
         let downwind = vec3<f32>(wind.x, 0.0, wind.y) / max(length(wind), 1e-4);
         // How far up its plant this corner is, 0 at the ground to 1 at the top.
-        let reach = select(height, height * 1.5, kind == KIND_STALK);
         let up = clamp((rest.y - tuft.root.y) / max(reach, 0.05), 0.0, 1.0);
         let pushed = reach * sin(bend * up) * up;
         let drop = min(0.5 * pushed * pushed / max(reach * up, 0.02), rest.y - tuft.root.y);
         world = rest + downwind * pushed - vec3<f32>(0.0, max(drop, 0.0), 0.0);
         normal = normalize(rested + downwind * (bend * up * 0.9));
+    }
+    if touch.z > 0.0 {
+        // Laid over from its root away from what pushes it: in the plane
+        // up and along the push, each corner turns from where it leans
+        // toward `GRASS_TOUCH_BEND` from upright (its tip there, its foot
+        // most of the way), so a blade leaning the other way is swung
+        // right over too; never into the ground.
+        let side = vec3<f32>(touch.x, 0.0, touch.y) / touch.z;
+        let axis = cross(vec3<f32>(0.0, 1.0, 0.0), side);
+        let from_root = world - blade.root;
+        let along = dot(from_root, side);
+        let lean = atan2(along, max(from_root.y, 0.0));
+        let up = clamp(length(vec2<f32>(along, from_root.y)) / max(reach, 0.05), 0.0, 1.0);
+        let flat = GRASS_TOUCH_BEND * (0.7 + 0.3 * up);
+        let angle = (max(lean, flat) - lean) * touch.z;
+        let c = cos(angle);
+        let s = sin(angle);
+        var turned = from_root * c + cross(axis, from_root) * s
+            + axis * dot(axis, from_root) * (1.0 - c);
+        turned.y = max(turned.y, 0.01 + 0.03 * up * reach);
+        world = blade.root + turned;
+        normal = normalize(normal * c + cross(axis, normal) * s + axis * dot(axis, normal) * (1.0 - c));
     }
 
     var out: VertexOut;

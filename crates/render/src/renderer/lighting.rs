@@ -172,6 +172,8 @@ pub(super) fn frame_uniform(
     let (weather_boxes, weather_box_count) = weather_boxes_uniform(list, camera.position);
     let (water_ripples, water_ripple_count) = water_ripples_uniform(list, camera.position);
     let (section, section_planes) = section_uniform(list);
+    let (plant_touches, plant_touch_bounds, plant_touch_count) =
+        plant_touches_uniform(list, camera.position);
 
     FrameUniform {
         view_proj: view_proj.to_cols_array_2d(),
@@ -259,7 +261,65 @@ pub(super) fn frame_uniform(
         water_ripples,
         section,
         section_planes,
+        plant_touch: [plant_touch_count as f32, 0.0, 0.0, 0.0],
+        plant_touch_bounds,
+        plant_touches,
     }
+}
+
+/// What pushes plants aside as `Frame::plant_touches` holds it, the box
+/// round them all and how many: the [`crate::MAX_PLANT_TOUCHES`] nearest
+/// `camera` (along the ground), leaving out any that aren't valid.
+pub(super) fn plant_touches_uniform(
+    list: &DrawList,
+    camera: Vec3,
+) -> (
+    [[f32; 4]; 2 * crate::MAX_PLANT_TOUCHES],
+    [[f32; 4]; 2],
+    usize,
+) {
+    let mut out = [[0.0; 4]; 2 * crate::MAX_PLANT_TOUCHES];
+    let mut touches: Vec<&crate::PlantTouch> = list
+        .plant_touches
+        .iter()
+        .filter(|touch| touch.is_valid())
+        .collect();
+    let eye = Vec2::new(camera.x, camera.z);
+    let away = |touch: &crate::PlantTouch| {
+        let line = touch.to - touch.from;
+        let along = line.length_squared();
+        let t = if along > 1e-8 {
+            ((eye - touch.from).dot(line) / along).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (touch.from + line * t).distance_squared(eye)
+    };
+    if touches.len() > crate::MAX_PLANT_TOUCHES {
+        touches.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        touches.truncate(crate::MAX_PLANT_TOUCHES);
+    }
+    let mut low = Vec3::splat(f32::INFINITY);
+    let mut high = Vec3::splat(f32::NEG_INFINITY);
+    for (i, touch) in touches.iter().enumerate() {
+        let strength = touch.strength.min(1.0);
+        out[2 * i] = [touch.from.x, touch.from.y, touch.to.x, touch.to.y];
+        out[2 * i + 1] = [
+            touch.bottom,
+            touch.top,
+            touch.radius,
+            if touch.trodden { -strength } else { strength },
+        ];
+        let (min, max) = touch.level_bounds();
+        low = low.min(Vec3::new(min.x, touch.bottom, min.y));
+        high = high.max(Vec3::new(max.x, touch.top, max.y));
+    }
+    let bounds = if touches.is_empty() {
+        [[0.0; 4]; 2]
+    } else {
+        [low.extend(0.0).to_array(), high.extend(0.0).to_array()]
+    };
+    (out, bounds, touches.len())
 }
 
 /// `DrawList::section` as `Frame::section` and `Frame::section_planes`

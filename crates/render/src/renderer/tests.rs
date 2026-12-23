@@ -189,6 +189,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         weather_field: None,
         weather_boxes: Vec::new(),
         water_ripples: Vec::new(),
+        plant_touches: Vec::new(),
         season: crate::Season::default(),
         camera: Camera {
             position: Vec3::ZERO,
