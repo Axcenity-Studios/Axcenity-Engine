@@ -31,7 +31,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use axcenity_assets::Assets;
-use axcenity_core::surface_paint::{Face, MAX_PAINT_LAYERS, PaintMask};
+use axcenity_core::surface_paint::{DEFAULT_DETAIL, Face, MAX_PAINT_LAYERS, PaintMask};
 use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
 use axcenity_render::glam::{Mat3, Mat4, Vec2, Vec3};
 use axcenity_render::{
@@ -39,7 +39,7 @@ use axcenity_render::{
     TerrainView, TextureSource,
 };
 
-use crate::orientation::rotation_from_orientation;
+use axcenity_procedural::paint_frame;
 
 /// The most texels a painted item's weights hold (a side 1,024 square):
 /// a part bigger than this at its `Detail` is drawn coarser.
@@ -97,7 +97,23 @@ fn paint_of<'a>(world: &'a World, part: &Instance) -> Option<Paint<'a>> {
 /// The instances what a part's paint is read from, for the retained draw
 /// cache: its SurfacePaints and their PaintLayers.
 pub(crate) fn paint_dependencies(world: &World, part: &Instance, found: &mut Vec<InstanceId>) {
-    for &child in part.children() {
+    let wall = part
+        .parent()
+        .and_then(|parent| world.get(parent))
+        .filter(|parent| parent.class() == ClassName::PlanWall);
+    let walls = wall.map(Instance::children).unwrap_or_default();
+    // Its rooms' paint lies under it.
+    if let Some(plan) = wall
+        .and_then(|wall| wall.parent())
+        .and_then(|plan| world.get(plan))
+    {
+        found.extend(plan.children().iter().copied().filter(|&room| {
+            world
+                .get(room)
+                .is_some_and(|room| room.class() == ClassName::PlanRoom)
+        }));
+    }
+    for &child in part.children().iter().chain(walls) {
         let Some(instance) = world.get(child) else {
             continue;
         };
@@ -113,39 +129,91 @@ pub(crate) fn paint_dependencies(world: &World, part: &Instance, found: &mut Vec
     }
 }
 
-/// The part's frame: its middle, turned with it, not scaled.
-pub(crate) fn part_frame(part: &Instance) -> Option<Mat4> {
-    let position = part.property("Position").and_then(Value::as_vector3)?;
-    let orientation = part.property("Orientation").and_then(Value::as_vector3)?;
-    Some(Mat4::from_rotation_translation(
-        rotation_from_orientation(orientation),
-        Vec3::new(position.x, position.y, position.z),
-    ))
+/// The floor plan wall `id` is a piece of, if it is one.
+fn generator_wall(world: &World, id: InstanceId) -> Option<InstanceId> {
+    let parent = world.get(id)?.parent()?;
+    (world.get(parent)?.class() == ClassName::PlanWall
+        && axcenity_core::spline::is_generated(world, id))
+    .then_some(parent)
 }
 
-/// Makes the items `part` (the Instance `id`) just drew, `items[first..]`,
-/// painted ones, if it has paint. See the module docs.
-pub(crate) fn paint_part(
-    world: &World,
-    assets: &Assets,
-    id: InstanceId,
-    part: &Instance,
-    items: &mut [DrawItem],
-) {
+/// A room's wall paint as a layer: SmoothPlastic in its colour.
+fn color_layer(color: axcenity_core::Color3, index: usize) -> TerrainLayer {
+    let preset = axcenity_core::Material::SmoothPlastic.preset();
+    let mut out = own_layer(&Material {
+        base_color: [color.r, color.g, color.b],
+        metalness: preset.metalness as f32,
+        roughness: preset.roughness as f32,
+        ..Material::default()
+    });
+    out.mesh_uv = false;
+    out.triplanar = true;
+    out.tile_size = 8.0;
+    out.debug_color = DEBUG_COLORS[index % DEBUG_COLORS.len()];
+    out
+}
+
+/// Makes the items the part `id` just drew, `items[first..]`, painted
+/// ones, if it has paint (or is a piece of a painted floor plan wall). See
+/// the module docs.
+pub(crate) fn paint_part(world: &World, assets: &Assets, id: InstanceId, items: &mut [DrawItem]) {
     if items.is_empty() {
         return;
     }
-    let Some(paint) = paint_of(world, part) else {
+    // A floor plan wall's pieces share the wall's paint, in its frame, and
+    // its rooms' paint lies under it.
+    let wall = generator_wall(world, id);
+    let Some(owner) = paint_frame::paint_owner(world, id).or(wall) else {
         return;
     };
-    let Some(frame) = part_frame(part) else {
+    let brushed = world.get(owner).and_then(|owner| paint_of(world, owner));
+    let fills = if Some(owner) == wall {
+        paint_frame::room_fills(world, owner)
+    } else {
+        Vec::new()
+    };
+    if brushed.is_none() && fills.is_empty() {
+        return;
+    }
+    let Some(frame) = paint_frame::frame_of(world, owner).map(|frame| frame.matrix()) else {
         return;
     };
-    let painted: Vec<TerrainLayer> = paint
-        .layers
+    let detail = brushed
+        .as_ref()
+        .map_or(DEFAULT_DETAIL, |paint| paint.mask.detail());
+    let brush_layers = brushed.as_ref().map_or(0, |paint| paint.layers.len());
+    let (rooms, colors) = paint_frame::room_mask(&fills, detail, MAX_PAINT_LAYERS - brush_layers);
+    let mut hasher = DefaultHasher::new();
+    format!("{fills:?}").hash(&mut hasher);
+    let (mask, layers) = match &brushed {
+        Some(paint) => {
+            paint.mask_key.hash(&mut hasher);
+            (
+                paint.mask.over(&rooms, colors.len()),
+                paint.layers.as_slice(),
+            )
+        }
+        None => (rooms, &[][..]),
+    };
+    if mask.is_empty() {
+        return;
+    }
+    let paint = Paint {
+        mask,
+        layers: layers.to_vec(),
+        mask_key: hasher.finish(),
+    };
+    let painted: Vec<TerrainLayer> = colors
         .iter()
         .enumerate()
-        .map(|(index, layer)| paint_layer(layer, assets, index + 1))
+        .map(|(index, &color)| color_layer(color, index + 1))
+        .chain(
+            paint
+                .layers
+                .iter()
+                .enumerate()
+                .map(|(index, layer)| paint_layer(layer, assets, colors.len() + index + 1)),
+        )
         .collect();
     for (index, item) in items.iter_mut().enumerate() {
         if item.material.opacity < 1.0

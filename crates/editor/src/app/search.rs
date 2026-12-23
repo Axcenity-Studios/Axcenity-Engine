@@ -327,6 +327,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::TerrainStudio
         | Command::ModelStudio
         | Command::TreeStudio
+        | Command::CharacterStudio
         | Command::Scatter
         | Command::PlanTool(_)
         | Command::AddPlanRoof
@@ -339,7 +340,7 @@ pub(super) fn command_category(command: &Command) -> Category {
 
 /// The panels that are tools of their own (editors, studios, monitors),
 /// rather than the Explorer, Properties, Console and Assets.
-const TOOL_PANES: [Pane; 28] = [
+const TOOL_PANES: [Pane; 29] = [
     Pane::Animation,
     Pane::UiDesigner,
     Pane::Terrain,
@@ -354,6 +355,7 @@ const TOOL_PANES: [Pane; 28] = [
     Pane::Material,
     Pane::Tags,
     Pane::FloorPlan,
+    Pane::Quantities,
     Pane::Layers,
     Pane::Levels,
     Pane::Sequencer,
@@ -494,6 +496,9 @@ fn command_description(command: &Command) -> String {
         Command::Import => {
             tr_key("Bring models, images, sounds or prefabs into the project's assets.")
         }
+        Command::ExportQuantities(_) => tr_key(
+            "Write the Quantities panel's wall areas, room areas, door and window schedule, stairs and part counts to a file.",
+        ),
         Command::BuildGame(_) => {
             tr_key("Package the game so it runs without the editor, for the chosen computer.")
         }
@@ -643,6 +648,9 @@ fn command_description(command: &Command) -> String {
         Command::InsertTree(species) => return species.description().to_owned(),
         Command::TreeStudio => tr_key(
             "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview.",
+        ),
+        Command::CharacterStudio => tr_key(
+            "Change how the selected character looks: body, clothes, hair and face. Done brings it back here as one undo step.",
         ),
         Command::PluginButton { .. } => tr_key("A button a plugin added."),
         Command::PluginAction { .. } => tr_key("A command a plugin added."),

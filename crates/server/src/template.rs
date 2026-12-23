@@ -96,6 +96,36 @@ pub struct RoomStart {
 }
 
 impl WorldTemplate {
+    /// Starts loading the models a player's character is made of on a
+    /// thread of its own and returns at once, so the first player to join
+    /// doesn't wait for them in the frame they join (production readiness
+    /// P5: a second on a debug build, half a second in release). A join
+    /// while they load waits only for what is still being read. The thread
+    /// gives their `MeshId`s; `None` if it couldn't start.
+    pub fn load_character_models(&self) -> Option<std::thread::JoinHandle<Vec<String>>> {
+        let world = self.world.clone();
+        let assets = self.assets.clone();
+        std::thread::Builder::new()
+            .name("character models".to_owned())
+            .spawn(move || {
+                let started = std::time::Instant::now();
+                let models =
+                    axcenity_gameplay::description::load_starter_character_models(world, &assets);
+                if !models.is_empty() {
+                    output::server(
+                        Level::Info,
+                        &format!(
+                            "Loaded the {} models of a player's character in {:.1} s",
+                            models.len(),
+                            started.elapsed().as_secs_f32()
+                        ),
+                    );
+                }
+                models
+            })
+            .ok()
+    }
+
     /// A room's simulation: a copy of the template's world and levels,
     /// with its Scripts started.
     pub fn sim(&self, start: &RoomStart) -> Sim {

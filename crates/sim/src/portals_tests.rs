@@ -148,6 +148,20 @@ fn a_shut_door_keeps_the_sound_back_and_an_open_one_lets_it_through() {
 }
 
 #[test]
+fn a_shut_window_keeps_the_sound_back_and_an_open_casement_lets_it_through() {
+    let (shut_house, _) = house("Window", &[]);
+    let casement = enum_item("PlanWindowType", "Casement");
+    let (open_house, _) = house(
+        "Window",
+        &[("WindowType", casement), ("Open", Value::Number(90.0))],
+    );
+    let (shut, _) = heard(&shut_house, true);
+    let (open, _) = heard(&open_house, true);
+    // Its glass and sashes close it.
+    assert!(shut > open + 0.1, "shut {shut}, open {open}");
+}
+
+#[test]
 fn a_door_swinging_open_lets_more_through_as_it_goes() {
     let (world, door) = house("Door", &[]);
     let walls_at = |openness: f32| {

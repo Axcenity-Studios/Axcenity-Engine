@@ -1,4 +1,5 @@
-//! The Character Studio tab (facial animation F6, decision D9;
+//! The Face Studio tab (the Character Studio tab until 2026-12-23;
+//! facial animation F6, decision D9;
 //! `docs/research/facial-animation.md`): the selected character's face in
 //! a preview of its own, and its Face workspace, in three sections:
 //!

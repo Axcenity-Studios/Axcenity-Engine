@@ -19,7 +19,7 @@
 //!   Ctrl+D duplicates a state, and Ctrl+C, X and V copy, cut and paste
 //!   one. Drag a node to move it; drag the background with any button, or
 //!   the wheel, to pan; Ctrl + wheel zooms around the mouse. Right-click a
-//!   state for Make Transition, Set as Default State, Rename and Delete,
+//!   state for Make Rule, Set as Default State, Rename and Delete,
 //!   and the background to add a state. A state machine selects one thing
 //!   at a time, so a left-drag pans rather than drawing a box.
 //!
@@ -749,7 +749,7 @@ impl GraphView {
             }
             if node != Node::Entry {
                 response.context_menu(|ui| {
-                    if ui.button(tr("Make Transition")).clicked() {
+                    if ui.button(tr("Make Rule")).clicked() {
                         self.linking = Some(node);
                         ui.close();
                     }
@@ -810,7 +810,7 @@ impl GraphView {
                 .on_hover_cursor(egui::CursorIcon::Crosshair)
                 .on_hover_text(match node {
                     Node::Entry => tr("Drag to the state the Animator starts in"),
-                    _ => tr("Drag to another state to make a transition"),
+                    _ => tr("Drag to another state to make a rule"),
                 });
             if pin.drag_started() {
                 self.wiring = Some(node);
@@ -979,7 +979,7 @@ impl GraphView {
             hint(
                 &painter,
                 rect,
-                tr("Click the state the transition goes to (Escape cancels)"),
+                tr("Click the state the rule goes to (Escape cancels)"),
             );
         } else if chip.is_some() {
             hint(&painter, rect, tr("Drop it on a wire to test it there"));

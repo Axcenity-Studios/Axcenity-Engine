@@ -442,6 +442,88 @@ impl PaintMask {
             .retain(|_, texels| texels.iter().any(|t| t.iter().any(|&w| w > 0)));
     }
 
+    /// This paint laid over `base`: its layers moved up by `shift` (any
+    /// moved past [`MAX_PAINT_LAYERS`] are left out), and where it leaves
+    /// its own look showing, `base` shows. For a floor plan wall, whose
+    /// rooms' paint (layers 1 to `shift` of `base`) lies under what's
+    /// brushed on it. Texels are matched by number, so both should have
+    /// the same detail; the result has `base`'s.
+    pub fn over(&self, base: &PaintMask, shift: usize) -> PaintMask {
+        let mut out = base.clone();
+        for (key, texels) in &self.tiles {
+            for ty in 0..TILE {
+                for tx in 0..TILE {
+                    let painted = texels[texel_index(tx, ty)];
+                    if painted.iter().all(|&w| w == 0) {
+                        continue;
+                    }
+                    let (x, y) = (key.x * TILE + tx, key.y * TILE + ty);
+                    let under = base.texel(key.face, x, y);
+                    let own = 255 - painted.iter().map(|&w| w as u32).sum::<u32>().min(255);
+                    out.change_texel(key.face, x, y, |texel| {
+                        let mut next = [0u8; MAX_PAINT_LAYERS];
+                        for (layer, &weight) in under.iter().enumerate() {
+                            next[layer] = (weight as u32 * own / 255) as u8;
+                        }
+                        for (layer, &weight) in painted.iter().enumerate() {
+                            if let Some(slot) = next.get_mut(layer + shift) {
+                                *slot = slot.saturating_add(weight);
+                            }
+                        }
+                        let changed = *texel != next;
+                        *texel = next;
+                        changed
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// The paint as it lies on another box, `bounds` in another frame, at
+    /// `detail`: each texel of that box's sides reads this mask where
+    /// `map` takes it (its middle and the way its side faces, from the
+    /// other frame to this one). For a part baked out of a painted floor
+    /// plan wall, whose paint lies in the wall's frame. Only texels with
+    /// paint are kept.
+    pub fn resampled(
+        &self,
+        bounds: &Bounds,
+        detail: f32,
+        map: impl Fn([f32; 3], [f32; 3]) -> ([f32; 3], [f32; 3]),
+    ) -> PaintMask {
+        let mut out = PaintMask::new(detail);
+        let detail = out.detail;
+        for face in Face::ALL {
+            let (min, max) = bounds.rect(face);
+            let depth = bounds.depth(face);
+            let x0 = (min[0] * detail).floor() as i32;
+            let x1 = (max[0] * detail).ceil() as i32;
+            let y0 = (min[1] * detail).floor() as i32;
+            let y1 = (max[1] * detail).ceil() as i32;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let coords = [(x as f32 + 0.5) / detail, (y as f32 + 0.5) / detail];
+                    let (point, normal) = map(face.point(coords, depth), face.direction());
+                    let from = Face::facing(normal);
+                    let [u, v] = from.coords(point);
+                    let weights = self.texel(
+                        from,
+                        (u * self.detail).floor() as i32,
+                        (v * self.detail).floor() as i32,
+                    );
+                    if weights.iter().any(|&w| w > 0) {
+                        out.change_texel(face, x, y, |texel| {
+                            *texel = weights;
+                            true
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// The same paint at `detail` texels a unit: each new texel takes the
     /// old texel its middle is in.
     pub fn with_detail(&self, detail: f32) -> PaintMask {

@@ -8,7 +8,7 @@ tags: [history, meta]
 
 # Documentation history
 
-Every change to this wiki, newest first: one line each. Keep the five newest also on the [Home](../Home.md#recently-updated) page.
+Every change to this wiki, newest first: one line each, with the five newest also on the [Home](../Home.md#recently-updated) page. From 2026-12-23 a change writes its line as `history:` in its file in [Entries/](Entries/README.md) instead of adding a row here; `scripts/changelog.py fold` adds the rows and Home's.
 
 | Date | Pages | Change | By |
 |---|---|---|---|
