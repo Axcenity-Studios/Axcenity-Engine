@@ -236,30 +236,7 @@ impl PullInput {
         if ui.ctx().egui_wants_keyboard_input() {
             return None;
         }
-        let typed = &mut self.typed;
-        ui.input_mut(|input| {
-            input.events.retain(|event| match event {
-                egui::Event::Text(text) => {
-                    let starts = |c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '(');
-                    let before = typed.len();
-                    for c in text.chars().filter(|c| !c.is_control()) {
-                        if !typed.is_empty() || starts(c) {
-                            typed.push(c);
-                        }
-                    }
-                    typed.len() == before
-                }
-                egui::Event::Key {
-                    key: egui::Key::Backspace,
-                    pressed: true,
-                    ..
-                } if !typed.is_empty() => {
-                    typed.pop();
-                    false
-                }
-                _ => true,
-            })
-        });
+        take_typed(ui, &mut self.typed);
         let pressed = |key| ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key));
         if pressed(egui::Key::Escape) {
             if !self.typed.is_empty() {
@@ -289,6 +266,86 @@ impl PullInput {
         }
         None
     }
+}
+
+/// Moves the characters of a distance typed this frame into `typed` (it
+/// starts with a digit, `.`, `-` or `(`), and Backspace takes one back;
+/// the keys it takes go no further.
+pub fn take_typed(ui: &egui::Ui, typed: &mut String) {
+    ui.input_mut(|input| {
+        input.events.retain(|event| match event {
+            egui::Event::Text(text) => {
+                let starts = |c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '(');
+                let before = typed.len();
+                for c in text.chars().filter(|c| !c.is_control()) {
+                    if !typed.is_empty() || starts(c) {
+                        typed.push(c);
+                    }
+                }
+                typed.len() == before
+            }
+            egui::Event::Key {
+                key: egui::Key::Backspace,
+                pressed: true,
+                ..
+            } if !typed.is_empty() => {
+                typed.pop();
+                false
+            }
+            _ => true,
+        })
+    });
+}
+
+/// The cap of Extrude `id` that its Distance reaches (a Symmetric one's
+/// upper cap), as a face to pull: its anchor in the middle of its shapes.
+/// `None` for a Cut or an Extrude whose sketch has no closed shape.
+pub fn far_cap(world: &World, id: InstanceId) -> Option<Face> {
+    let instance = world.get(id)?;
+    if instance.class() != ClassName::Extrude || sketches::is_cut(instance) {
+        return None;
+    }
+    let sketch = sketches::sketch_of(world, id)?;
+    let outlines: Vec<Vec<DVec2>> = sketches::outlines(world, sketch)
+        .into_iter()
+        .map(|(_, outline)| outline)
+        .filter(|outline| outline.len() >= 3)
+        .collect();
+    if outlines.is_empty() {
+        return None;
+    }
+    let number = |name, default| {
+        instance
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap_or(default)
+    };
+    let symmetric = matches!(instance.property("Direction"),
+        Some(Value::EnumItem(item)) if item.item == "Symmetric");
+    let distance = number("Distance", 4.0);
+    let (low, high) = pull::cap_heights(symmetric, distance, number("StartOffset", 0.0));
+    let up = symmetric || distance >= 0.0;
+    let height = if up { low.max(high) } else { low.min(high) };
+    let (origin, turn) = sketches::frame(world, sketch);
+    let lift = |p: DVec2| origin + turn * Vec3::new(p.x as f32, height as f32, p.y as f32);
+    let (mut min, mut max) = (DVec2::splat(f64::MAX), DVec2::splat(f64::MIN));
+    for point in outlines.iter().flatten() {
+        min = min.min(*point);
+        max = max.max(*point);
+    }
+    let normal = turn * if up { Vec3::Y } else { Vec3::NEG_Y };
+    Some(Face {
+        target: Target::Cap {
+            extrude: id,
+            end: true,
+        },
+        anchor: lift((min + max) / 2.0),
+        normal: normal.normalize(),
+        loops: outlines
+            .iter()
+            .map(|outline| outline.iter().map(|&p| lift(p)).collect())
+            .collect(),
+    })
 }
 
 /// Draws the face under the mouse, or the face being pulled where it
