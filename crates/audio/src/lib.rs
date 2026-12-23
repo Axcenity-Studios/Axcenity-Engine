@@ -163,6 +163,9 @@ pub struct GameAudio {
     /// The walls between each spatial Sound and the listener, as the host
     /// last found them ([`set_walls`](Self::set_walls)).
     walls: HashMap<InstanceId, f32>,
+    /// Where the spatial Sounds heard round a corner come from, as the
+    /// host last found them ([`set_heard_from`](Self::set_heard_from)).
+    heard_from: HashMap<InstanceId, Vector3>,
     /// The room reverb the host heard around the listener, and how far
     /// in it is ([`set_auto_reverb`](Self::set_auto_reverb)).
     auto_reverb: Option<(Reverb, f64)>,
@@ -229,6 +232,7 @@ impl GameAudio {
         };
         engine.monitor.clone_from(&self.monitor);
         engine.walls.clone_from(&self.walls);
+        engine.heard_from.clone_from(&self.heard_from);
         engine.auto_reverb = self.auto_reverb;
         engine.outside = self.outside;
         engine.weather = self.weather;
@@ -249,6 +253,15 @@ impl GameAudio {
     /// A Sound left out has none. Applied from the next update.
     pub fn set_walls(&mut self, walls: &HashMap<InstanceId, f32>) {
         self.walls.clone_from(walls);
+    }
+
+    /// Where each spatial Sound heard through a doorway or window is heard
+    /// from (`sim::Occlusion::heard_from`): out along the way to the
+    /// opening, as far off as the way round is long, so it pans to the
+    /// door and fades by the longer way. A Sound left out is heard from
+    /// its own place. Applied from the next update.
+    pub fn set_heard_from(&mut self, from: &HashMap<InstanceId, Vector3>) {
+        self.heard_from.clone_from(from);
     }
 
     /// The reverb of the room around the listener, as the host's rays heard
@@ -669,6 +682,9 @@ pub struct AudioEngine<B: Backend = DefaultBackend> {
     monitor: Monitor,
     /// The walls in front of each spatial Sound ([`GameAudio::set_walls`]).
     walls: HashMap<InstanceId, f32>,
+    /// Where Sounds heard round a corner come from
+    /// ([`GameAudio::set_heard_from`]).
+    heard_from: HashMap<InstanceId, Vector3>,
     /// The room reverb heard around the listener ([`GameAudio::set_auto_reverb`]).
     auto_reverb: Option<(Reverb, f64)>,
     /// How far out of doors the listener is ([`GameAudio::set_outside`]).
@@ -780,6 +796,7 @@ where
             },
             monitor: Monitor::default(),
             walls: HashMap::new(),
+            heard_from: HashMap::new(),
             auto_reverb: None,
             outside: Outside::default(),
             weather: WeatherLayers::default(),
@@ -931,7 +948,13 @@ where
                 let mut settings = world
                     .get(instance)
                     .filter(|sound| sound.class() == ClassName::Sound)
-                    .map(|sound| SoundProperties::read(world, instance, sound))
+                    .map(|sound| {
+                        let mut read = SoundProperties::read(world, instance, sound);
+                        if let Some(from) = self.heard_from.get(&instance) {
+                            read.position = vector3(*from);
+                        }
+                        read
+                    })
                     .unwrap_or_else(|| SoundProperties {
                         sound_id: String::new(),
                         volume: 1.0,
@@ -1001,7 +1024,10 @@ where
         self.one_shots
             .retain(|shot| shot.handle.state() != PlaybackState::Stopped);
         for (id, sound) in sounds(world) {
-            let wanted = SoundProperties::read(world, id, sound);
+            let mut wanted = SoundProperties::read(world, id, sound);
+            if let Some(from) = self.heard_from.get(&id) {
+                wanted.position = vector3(*from);
+            }
             self.sync_one(id, wanted, assets, update);
         }
         self.attenuate();
