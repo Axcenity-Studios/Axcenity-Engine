@@ -3708,6 +3708,9 @@ impl ClassName {
                 // into the ground (only on the ground floor).
                 ("Foundation", Value::Bool(false)),
                 ("FoundationDepth", Value::Number(4.0)),
+                // Units its footing goes below the lowest terrain under
+                // the house, reaching further down on a slope.
+                ("FoundationBelowGround", Value::Number(2.0)),
                 ("FoundationMaterial", Value::Material(Material::Concrete)),
                 (
                     "FoundationColor",

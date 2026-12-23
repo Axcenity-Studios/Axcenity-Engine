@@ -8664,8 +8664,10 @@ declare extern type FloorPlan extends Instance with
 	PlinthColor: Color
 	--- If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
 	Foundation: boolean
-	--- How far below the floors' undersides the foundation reaches, in units (4 by default).
+	--- How far below the floors' undersides the foundation reaches, in units (4 by default), at least: over terrain it reaches further down when the ground is lower (see FoundationBelowGround).
 	FoundationDepth: number
+	--- How far below the lowest terrain under the house the foundation's footing goes, in units (2 by default), so on a slope no corner stands over a gap. Over no terrain, FoundationDepth alone counts.
+	FoundationBelowGround: number
 	--- What the foundation is made of (Concrete by default).
 	FoundationMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- The foundation's colour.
