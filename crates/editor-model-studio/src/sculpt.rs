@@ -16,7 +16,11 @@
 //! The mask isn't an undo step; it's kept on the object and saved in the
 //! sidecar (R15.1b), so it's there again after reopening. Hide Masked
 //! hides the masked triangles until Show All. Voxel Remesh and Subdivide replace the
-//! mesh, as an undo step each.
+//! mesh, as an undo step each (carrying its Vertex Paint across).
+//!
+//! Vertex Paint (`vertex_paint.rs`): the same strokes paint color,
+//! roughness and metalness onto the vertices, and the chunks are drawn
+//! with it.
 
 use axcenity_locale::{tr, tr_args};
 use std::sync::Arc;
@@ -26,10 +30,13 @@ use axcenity_mesh_edit::paint::BrushFalloff;
 use axcenity_mesh_edit::sculpt::{MeshFilter, Sculpt, SculptBrush, SculptDab, SculptTool};
 use axcenity_mesh_edit::{subdivide, voxel_remesh};
 use axcenity_render::glam::{Mat4, Vec3};
-use axcenity_render::{DrawItem, Material, MeshSource, Shape};
+use axcenity_render::{
+    Channel, ChannelMap, DrawItem, Material, MeshSource, Shape, TextureMaps, TextureSource,
+};
 use eframe::egui;
 
 use super::stamps::{StampThumbs, stroke_ui};
+use super::vertex_paint::{PaintChannels, chunk_textures, new_paint};
 use super::{Mode, ModelStudio, Snapshot, StudioAction, StudioDoc};
 use crate::screen::Screen;
 use crate::theme::{self, icons};
@@ -53,6 +60,8 @@ pub struct SculptState {
     pub stroke_style: StrokeStyle,
     /// The stamps' buttons' pictures.
     thumbs: StampThumbs,
+    /// What strokes change: the shape, and Vertex Paint's channels.
+    pub paint: PaintChannels,
     /// Voxel Remesh's voxel size, in units.
     pub voxel_size: f32,
     /// The Mesh Filter picked, and how much it does (R15.1).
@@ -72,6 +81,7 @@ impl Default for SculptState {
             brush: SculptBrush::default(),
             stroke_style: StrokeStyle::default(),
             thumbs: StampThumbs::default(),
+            paint: PaintChannels::default(),
             voxel_size: 0.05,
             filter: MeshFilter::Smooth,
             filter_amount: 0.5,
@@ -84,13 +94,16 @@ impl Default for SculptState {
 }
 
 /// The active object's mesh being sculpted, and the meshes drawn for it.
-struct SculptCache {
-    object: usize,
+pub(super) struct SculptCache {
+    pub(super) object: usize,
     /// The document's revision the sculpt matches.
-    revision: u64,
-    sculpt: Sculpt,
+    pub(super) revision: u64,
+    pub(super) sculpt: Sculpt,
     /// Each chunk's meshes: its triangles not masked, and masked.
     meshes: Vec<[Option<Arc<ChunkMesh>>; 2]>,
+    /// Each chunk's Vertex Paint textures (color, roughness and
+    /// metalness), while the object has Vertex Paint.
+    textures: Vec<Option<[Arc<dyn TextureSource>; 2]>>,
 }
 
 /// A stroke under way.
@@ -116,6 +129,8 @@ struct ChunkMesh {
     version: u64,
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
+    /// Into the chunk's Vertex Paint textures (empty without).
+    uvs: Vec<[f32; 2]>,
     indices: Vec<u32>,
 }
 
@@ -130,7 +145,7 @@ impl MeshSource for ChunkMesh {
         &self.normals
     }
     fn uvs(&self) -> &[[f32; 2]] {
-        &[]
+        &self.uvs
     }
     fn indices(&self) -> &[u32] {
         &self.indices
@@ -181,13 +196,31 @@ impl SculptState {
         });
     }
 
-    /// The meshes of the chunks a dab (or the mask) changed, made again.
+    /// The meshes of the chunks a dab (or the mask, or paint) changed,
+    /// made again.
     fn refresh_meshes(cache: &mut SculptCache) {
         for chunk in cache.sculpt.take_dirty_chunks() {
-            let (positions, normals) = cache.sculpt.chunk_corners(chunk);
-            let lists = {
-                let chunk = &cache.sculpt.chunks()[chunk];
-                [&chunk.clay, &chunk.masked]
+            let (positions, normals, uvs, lists) = match cache.sculpt.painted_chunk(chunk) {
+                Some(mut painted) => {
+                    cache.textures[chunk] = Some(chunk_textures(&mut painted));
+                    (
+                        painted.positions,
+                        painted.normals,
+                        painted.uvs,
+                        [painted.clay, painted.masked],
+                    )
+                }
+                None => {
+                    cache.textures[chunk] = None;
+                    let (positions, normals) = cache.sculpt.chunk_corners(chunk);
+                    let chunk = &cache.sculpt.chunks()[chunk];
+                    (
+                        positions,
+                        normals,
+                        Vec::new(),
+                        [chunk.clay.clone(), chunk.masked.clone()],
+                    )
+                }
             };
             for (kind, indices) in lists.into_iter().enumerate() {
                 let old = &cache.meshes[chunk][kind];
@@ -195,7 +228,9 @@ impl SculptState {
                     // The GPU's copy keeps its triangles and takes new
                     // corners; different triangles need a new key.
                     let key = match old {
-                        Some(old) if old.indices == *indices => old.key,
+                        Some(old) if old.indices == indices && old.uvs.len() == uvs.len() => {
+                            old.key
+                        }
                         _ => NEXT_KEY.fetch_add(1, Ordering::Relaxed),
                     };
                     Arc::new(ChunkMesh {
@@ -203,7 +238,8 @@ impl SculptState {
                         version: NEXT_VERSION.fetch_add(1, Ordering::Relaxed),
                         positions: positions.clone(),
                         normals: normals.clone(),
-                        indices: indices.clone(),
+                        uvs: uvs.clone(),
+                        indices,
                     })
                 });
             }
@@ -224,13 +260,17 @@ fn sculpt_of<'a>(
         .is_some_and(|cache| cache.object == doc.active && cache.revision == doc.revision);
     if !fresh {
         let mut sculpt = Sculpt::new(mesh);
-        if let Some(mask) = doc.model.objects.get(doc.active).and_then(|o| o.mask()) {
-            sculpt.set_mask(mask);
+        if let Some(object) = doc.model.objects.get(doc.active) {
+            if let Some(mask) = object.mask() {
+                sculpt.set_mask(mask);
+            }
+            sculpt.set_vertex_paint(object.vertex_paint().map(|paint| (**paint).clone()));
         }
         *cache = Some(SculptCache {
             object: doc.active,
             revision: doc.revision,
             meshes: vec![[None, None]; sculpt.chunks().len()],
+            textures: vec![None; sculpt.chunks().len()],
             sculpt,
         });
     }
@@ -244,9 +284,17 @@ impl StudioDoc {
         let Some(object) = self.model.objects.get_mut(self.active) else {
             return;
         };
+        // New vertices: the paint is carried over by where they are, and
+        // the old mask doesn't fit them.
+        object.vertex_paint = object
+            .vertex_paint()
+            .zip(object.mesh.as_ref())
+            .and_then(|(paint, old)| paint.carried(old, &mesh))
+            .map(Arc::new);
         object.mesh = Some(mesh);
-        // New vertices: the old mask doesn't fit them.
         object.mask.clear();
+        // Not a level of the old ones: they go (and come back with undo).
+        object.detail = None;
         self.selection.clear();
         self.record(label, before);
     }
@@ -262,24 +310,55 @@ impl ModelStudio {
         }
         let cache = sculpt_of(&mut self.sculpt.cache, doc)?;
         SculptState::refresh_meshes(cache);
-        let material = |color| Material {
+        let plain = |color| Material {
             base_color: color,
             roughness: 0.55,
+            ..Material::default()
+        };
+        // Painted: white (or the masked grey) under the paint's color,
+        // with its roughness and metalness.
+        let painted = |textures: &[Arc<dyn TextureSource>; 2], masked: bool| Material {
+            base_color: if masked { [0.45; 3] } else { [1.0; 3] },
+            base_color_texture: Some(textures[0].clone()),
+            roughness: 1.0,
+            metalness: 1.0,
+            maps: TextureMaps {
+                roughness: Some(ChannelMap {
+                    texture: textures[1].clone(),
+                    channel: Channel::Red,
+                    invert: false,
+                }),
+                metalness: Some(ChannelMap {
+                    texture: textures[1].clone(),
+                    channel: Channel::Green,
+                    invert: false,
+                }),
+                ..TextureMaps::default()
+            },
             ..Material::default()
         };
         let items = cache
             .meshes
             .iter()
-            .flatten()
-            .zip([CLAY, MASKED].into_iter().cycle())
-            .filter_map(|(mesh, color)| {
+            .zip(&cache.textures)
+            .flat_map(|(meshes, textures)| {
+                meshes
+                    .iter()
+                    .enumerate()
+                    .map(move |(kind, mesh)| (mesh, textures, kind))
+            })
+            .filter_map(|(mesh, textures, kind)| {
                 let mesh: Arc<dyn MeshSource> = mesh.clone()?;
+                let material = match textures {
+                    Some(textures) => painted(textures, kind == 1),
+                    None => plain([CLAY, MASKED][kind]),
+                };
                 Some(DrawItem {
                     lod_bias: 1.0,
                     shape: Shape::Mesh(mesh),
                     // The corners are in the object's own space already.
                     transform: Mat4::IDENTITY,
-                    material: material(color),
+                    material,
                     uv_tile: 0.0,
                     casts_shadow: true,
                     id: 0,
@@ -321,6 +400,16 @@ impl ModelStudio {
         };
         cache.sculpt.begin_stroke();
         cache.sculpt.set_stamp(&self.sculpt.brush.stamp);
+        let paint = self.sculpt.paint.brush();
+        cache.sculpt.set_vertex_brush(&paint);
+        // The first stroke that paints starts the object's Vertex Paint
+        // (part of its undo step).
+        if paint.paints()
+            && cache.sculpt.vertex_paint().is_none()
+            && let (Some(object), Some(mesh)) = (doc.model.objects.get(cache.object), doc.mesh())
+        {
+            cache.sculpt.set_vertex_paint(Some(new_paint(object, mesh)));
+        }
         self.sculpt.status = None;
         let (radius, _) = self.sculpt.radius_and_strength();
         let (path, dabs) = if tool.drags() {
@@ -483,19 +572,34 @@ impl ModelStudio {
             doc.set_mask(cache.object, cache.sculpt.mask());
             return;
         };
-        let Some(mesh) = doc
-            .model
-            .objects
-            .get_mut(cache.object)
-            .and_then(|object| object.mesh.as_mut())
-        else {
+        let Some(object) = doc.model.objects.get_mut(cache.object) else {
             return;
         };
-        if cache.sculpt.write_back(mesh) {
-            doc.record(tr("Sculpt Stroke"), before);
+        let moved = object
+            .mesh
+            .as_mut()
+            .is_some_and(|mesh| cache.sculpt.write_back(mesh));
+        let painted = cache.sculpt.take_painted();
+        if painted {
+            object.vertex_paint = cache.sculpt.vertex_paint().cloned().map(Arc::new);
+        }
+        if moved || painted {
+            let label = if moved {
+                tr("Sculpt Stroke")
+            } else {
+                tr("Vertex Paint Stroke")
+            };
+            doc.record(label, before);
             // The sculpt is the mesh as it is now.
             cache.revision = doc.revision;
         }
+    }
+
+    /// The document and the active object's sculpt, made if need be.
+    pub(super) fn sculpt_and_doc(&mut self) -> Option<(&mut StudioDoc, &mut SculptCache)> {
+        let doc = self.doc.as_mut()?;
+        let cache = sculpt_of(&mut self.sculpt.cache, doc)?;
+        Some((doc, cache))
     }
 
     /// A whole stroke through `points` in the 3D view, as dragging the
@@ -703,6 +807,8 @@ impl ModelStudio {
                 actions,
             );
             ui.add_space(8.0);
+            self.vertex_paint_ui(ui);
+            ui.add_space(8.0);
             widgets::section_label(ui, tr("Mask"));
             let mut mask_action: Option<fn(&mut Sculpt)> = None;
             responsive::toolbar(ui, |ui| {
@@ -800,7 +906,10 @@ impl ModelStudio {
                 }
                 if ui
                     .button(theme::with_icon(icons::SQUARES_FOUR, tr("Subdivide")))
-                    .on_hover_text(tr("Split every face into four, smoothing the surface"))
+                    .on_hover_text(tr(
+                        "Split every face into four, smoothing the surface (for good: Add Level \
+                         keeps the level below to step back to)",
+                    ))
                     .clicked()
                 {
                     detail = Some(false);
@@ -809,6 +918,7 @@ impl ModelStudio {
             if let Some(remesh) = detail {
                 self.sculpt_detail(remesh);
             }
+            self.detail_levels_ui(ui);
         });
         if let Some(status) = &self.sculpt.status {
             ui.weak(status);

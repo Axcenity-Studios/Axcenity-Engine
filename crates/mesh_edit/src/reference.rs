@@ -129,6 +129,11 @@ impl Reference {
             .occluded(&self.positions, &self.triangles, origin, direction, limit)
     }
 
+    /// Triangle `t`'s corners' vertices.
+    pub fn triangle(&self, t: u32) -> [u32; 3] {
+        self.triangles[t as usize]
+    }
+
     /// Triangle `t`'s corners.
     pub fn corners(&self, t: u32) -> [Vec3; 3] {
         self.triangles[t as usize].map(|v| self.positions[v as usize])

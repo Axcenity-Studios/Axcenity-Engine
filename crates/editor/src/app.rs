@@ -22,6 +22,7 @@
 //! - `assets.rs` — Assets panel drops, prefabs, and imported files
 //! - `asset_fixes.rs` — the Asset Check scan and its fixes
 //! - `advisor.rs` — the Performance Advisor's analysis, its fixes and the Play test it watches
+//! - `assistant.rs` — the Assistant panel: chatting with an AI model that uses the MCP tools; its models are `assistant_settings.rs`
 
 mod advisor;
 mod animation_list;
@@ -29,6 +30,8 @@ mod animator_inspector;
 mod asset_fixes;
 mod asset_refs;
 mod assets;
+mod assistant;
+mod assistant_settings;
 mod autorecover;
 mod behavior_trees;
 mod block_undo;
@@ -105,6 +108,7 @@ pub(crate) mod settings;
 mod status_bar;
 mod studios;
 mod update_scripts;
+mod variants;
 
 mod bake_breakable;
 mod bake_meshes;
@@ -117,6 +121,7 @@ mod collab_project;
 mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
+mod debris;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
@@ -540,6 +545,8 @@ pub struct EditorApp {
     section: Option<crate::viewport::section::SectionCut>,
     /// The Quantities panel's tab, scope and takeoff (`app/quantities.rs`).
     quantities: quantities::QuantitiesPanel,
+    /// The Variant being recorded in the Layers panel (`app/variants.rs`).
+    variant_recording: Option<variants::Recording>,
     /// A model file waiting for its objects to be chosen.
     importing: Option<ImportDialog>,
     /// Model files imported together, waiting for the dialog to be free.
@@ -630,6 +637,18 @@ pub struct EditorApp {
     object_viewer: Box<axcenity_editor_tools::object_viewer::ObjectViewer>,
     /// The Tree Studio tab (`tree_studio.rs`).
     tree_studio: Box<crate::tree_studio::TreeStudio>,
+    /// The environment Insert ▸ Nature ▸ Rocks and wood makes pieces for,
+    /// once picked (`app/debris.rs`; else the scene's own).
+    debris_environment: Option<axcenity_procedural::debris::Environment>,
+    /// How many pieces of each kind and environment were inserted, so each
+    /// insert takes the next variant.
+    debris_inserts: HashMap<
+        (
+            axcenity_procedural::debris::Kind,
+            axcenity_procedural::debris::Environment,
+        ),
+        u32,
+    >,
     /// The Effect tab (roadmap R17.3).
     effect_editor: Box<crate::effect_editor::EffectEditor>,
     /// The Character Studio tab (facial animation F6).
@@ -727,6 +746,8 @@ pub struct EditorApp {
     /// Settings > AI connections: MCP clients working in this window
     /// (`mcp/live.rs`).
     ai: mcp::AiConnections,
+    /// The Assistant panel: chatting with an AI model (`assistant.rs`).
+    assistant: assistant::AssistantUi,
     /// Whether the viewport shows the measuring grid (saved between runs).
     grid: bool,
     /// Viewport > Movement Guide: the line, snap points and distance drawn
@@ -868,6 +889,7 @@ impl DockViewer<'_> {
             Pane::AssetCheck => self.app.asset_check_pane(ui),
             Pane::LodInspector => self.app.lod_inspector_pane(ui),
             Pane::PerformanceAdvisor => self.app.advisor_pane(ui),
+            Pane::Assistant => self.app.assistant_pane(ui),
             Pane::BehaviorTree => self.app.behavior_tree_pane(ui),
             Pane::Dialogue => self.app.dialogue_pane(ui),
             Pane::DataTable => self.app.data_table_pane(ui),
@@ -1091,6 +1113,11 @@ const AI_CONNECTIONS_KEY: &str = "ai connections";
 const AI_MOST_MODE_KEY: &str = "ai connections most mode";
 /// Whether AI clients' `--allow-import` folders are used (`on`/`off`).
 const AI_IMPORTS_KEY: &str = "ai connections imports";
+/// The Assistant panel's models (JSON, without keys), the one in use and
+/// what it may do.
+const ASSISTANT_MODELS_KEY: &str = "assistant models";
+const ASSISTANT_ACTIVE_KEY: &str = "assistant active";
+const ASSISTANT_MODE_KEY: &str = "assistant mode";
 const GRID_KEY: &str = "grid";
 const VIEWPORT_BAR_KEY: &str = "viewport bar";
 const MOVE_GUIDE_KEY: &str = "movement guide";
@@ -1374,6 +1401,7 @@ impl EditorApp {
             clearances: None,
             section: None,
             quantities: Default::default(),
+            variant_recording: None,
             importing: None,
             import_queue: VecDeque::new(),
             converted: HashMap::new(),
@@ -1415,6 +1443,8 @@ impl EditorApp {
             model_studio: Default::default(),
             object_viewer: Default::default(),
             tree_studio: Default::default(),
+            debris_environment: None,
+            debris_inserts: HashMap::new(),
             effect_editor: Default::default(),
             character_studio: Default::default(),
             character_workspace: None,
@@ -1455,6 +1485,7 @@ impl EditorApp {
             viewport_bar_state: Default::default(),
             ray_badge: true,
             ai: Default::default(),
+            assistant: Default::default(),
             move_guide: true,
             grid: true,
             grid_strength: DEFAULT_GRID_STRENGTH,
@@ -1588,6 +1619,19 @@ impl EditorApp {
                 self.ai.most_mode = mode;
             }
             self.ai.allow_imports = storage.get_string(AI_IMPORTS_KEY).as_deref() == Some("on");
+            if let Some(text) = storage.get_string(ASSISTANT_MODELS_KEY) {
+                self.assistant.connections =
+                    axcenity_assistant::provider::connections_from_text(&text);
+            }
+            if let Some(text) = storage.get_string(ASSISTANT_ACTIVE_KEY) {
+                self.assistant.active = text;
+            }
+            if let Some(mode) = storage
+                .get_string(ASSISTANT_MODE_KEY)
+                .and_then(|text| axcenity_mcp::Mode::from_name(&text))
+            {
+                self.assistant.mode = mode;
+            }
             if let Some(text) = storage.get_string(team_panel::TEAM_CREATE_KEY) {
                 self.team_panel.read_text(&text);
             }
@@ -1789,6 +1833,12 @@ impl eframe::App for EditorApp {
         storage.set_string(AI_MOST_MODE_KEY, self.ai.most_mode.name().to_owned());
         let imports = if self.ai.allow_imports { "on" } else { "off" };
         storage.set_string(AI_IMPORTS_KEY, imports.to_owned());
+        storage.set_string(
+            ASSISTANT_MODELS_KEY,
+            axcenity_assistant::provider::connections_to_text(&self.assistant.connections),
+        );
+        storage.set_string(ASSISTANT_ACTIVE_KEY, self.assistant.active.clone());
+        storage.set_string(ASSISTANT_MODE_KEY, self.assistant.mode.name().to_owned());
         storage.set_string(team_panel::TEAM_CREATE_KEY, self.team_panel.to_text());
         let grid = if self.grid { "on" } else { "off" };
         storage.set_string(GRID_KEY, grid.to_owned());
@@ -2251,6 +2301,8 @@ impl EditorApp {
         // AI clients' calls (Settings > AI connections), before this frame's
         // input, so what they change is drawn now.
         self.ai_frame(ctx);
+        // The Assistant panel's chat: its answers and tool calls.
+        self.assistant_frame(ctx);
         let seconds = ctx
             .input(|input| f64::from(input.stable_dt))
             .min(MAX_FRAME_SECONDS);

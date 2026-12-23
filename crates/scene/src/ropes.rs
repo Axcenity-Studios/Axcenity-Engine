@@ -115,8 +115,8 @@ pub(crate) fn at_rest(
     Some(points.into_iter().map(vec3).collect())
 }
 
-/// `rope`'s look: its Color in its Material, as a part's would be.
-fn material(rope: &Instance) -> Material {
+/// `rope`'s (or a cloth's) look: its Color in its Material, as a part's would be.
+pub(crate) fn material(rope: &Instance) -> Material {
     let color = rope
         .property("Color")
         .and_then(Value::as_color3)
@@ -284,7 +284,7 @@ impl MeshSource for RopeMesh {
 }
 
 /// A version for a rope at rest: the same for the same points.
-fn hash_points(points: &[Vec3]) -> u64 {
+pub(crate) fn hash_points(points: &[Vec3]) -> u64 {
     let mut hasher = rustc_hash::FxHasher::default();
     for point in points {
         point.to_array().map(f32::to_bits).hash(&mut hasher);
@@ -293,11 +293,11 @@ fn hash_points(points: &[Vec3]) -> u64 {
     hasher.finish() | 1
 }
 
-fn vec3(v: Vector3) -> Vec3 {
+pub(crate) fn vec3(v: Vector3) -> Vec3 {
     Vec3::new(v.x, v.y, v.z)
 }
 
-fn vector3(v: Vec3) -> Vector3 {
+pub(crate) fn vector3(v: Vec3) -> Vector3 {
     Vector3::new(v.x, v.y, v.z)
 }
 
@@ -375,6 +375,7 @@ mod tests {
         let shape = axcenity_core::rope::SoftShape {
             points,
             version: 42,
+            columns: 0,
         };
         world.set_soft_shape(id, Some(Arc::new(shape)));
         let item = drawn(&world, id).pop().expect("drawn");
@@ -556,6 +557,7 @@ mod tests {
         let shape = axcenity_core::rope::SoftShape {
             points: vec![Vector3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 5.0, 0.0)],
             version: 7,
+            columns: 0,
         };
         world.set_soft_shape(id, Some(Arc::new(shape)));
         let moved = drawn_with(&world, id, &assets);
