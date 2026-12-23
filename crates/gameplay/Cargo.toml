@@ -14,6 +14,7 @@ axcenity-character.workspace = true
 axcenity-core.workspace = true
 axcenity-nav.workspace = true
 axcenity-physics.workspace = true
+axcenity-procedural.workspace = true
 axcenity-save.workspace = true
 axcenity-script.workspace = true
 glam.workspace = true
