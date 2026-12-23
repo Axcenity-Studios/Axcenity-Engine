@@ -4951,6 +4951,90 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Sketch,
+        Function {
+            name: "AddRectangle",
+            doc: "Draws a rectangle `size` across (width, depth) round `center` on the sketch, its corners rounded by `cornerRadius` (0 if left out), and returns its SketchProfile. A shape inside another is a hole.",
+            params: &[
+                ("center", "Vector2"),
+                ("size", "Vector2"),
+                ("cornerRadius", "number?"),
+            ],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddCircle",
+            doc: "Draws a circle of `radius` round `center` on the sketch and returns its SketchProfile.",
+            params: &[("center", "Vector2"), ("radius", "number")],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddPolygon",
+            doc: "Draws a regular polygon of `sides` (3 to 64), its corners `radius` from `center`, and returns its SketchProfile.",
+            params: &[
+                ("center", "Vector2"),
+                ("radius", "number"),
+                ("sides", "number"),
+            ],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddSlot",
+            doc: "Draws a slot (a rectangle with round ends) `length` end to end and `width` across, along the sketch's X through `center` (set the profile's Rotation to turn it), and returns its SketchProfile.",
+            params: &[
+                ("center", "Vector2"),
+                ("length", "number"),
+                ("width", "number"),
+            ],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "AddPath",
+            doc: "Draws a closed path through `corners` (at least three), straight from one to the next and back to the first, and returns its SketchProfile with a SketchPoint for each corner. Set a point's TangentMode to Auto or Free to curve it.",
+            params: &[("corners", "{Vector2}")],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Extrude",
+            doc: "Adds an Extrude that pushes every closed shape of the sketch `distance` units off its plane (below it when negative), and returns it. Set its Direction, Taper, Material and Color as for any Extrude.",
+            params: &[("distance", "number")],
+            returns: "Extrude",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "ToWorld",
+            doc: "Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).",
+            params: &[("point", "Vector2"), ("up", "number?")],
+            returns: "Vector3",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "ToPlane",
+            doc: "Where `position` in the world is on the sketch, however far off its plane.",
+            params: &[("position", "Vector3")],
+            returns: "Vector2",
+        },
+    ),
+    (
         ClassName::NavigationAgent,
         Function {
             name: "Patrol",

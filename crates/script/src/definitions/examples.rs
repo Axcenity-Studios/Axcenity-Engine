@@ -1016,6 +1016,16 @@ room.Point = Vector2.new(10, 8)
 room.Parent = plan"#,
     ),
     (
+        "Sketch.Extrude",
+        r#"local sketch = Instance.new("Sketch")
+sketch.Position = Vector3.new(0, 1, 0)
+sketch.Parent = world
+sketch:AddRectangle(Vector2.new(0, 0), Vector2.new(8, 6), 1)
+sketch:AddCircle(Vector2.new(0, 0), 1.5) -- a hole through the plate
+local plate = sketch:Extrude(0.5)
+plate.Material = Enum.Material.Metal"#,
+    ),
+    (
         "Spline.GetPositionAt",
         r#"local track = world.Track
 local cart = world.Cart

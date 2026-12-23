@@ -554,6 +554,8 @@ pub enum EnumType {
     ClimateLengthUnit,
     SplineTangentMode,
     SplineFollowMode,
+    SketchShape,
+    ExtrudeDirection,
     BuildingRoofStyle,
     WeatherSurface,
     EffectOperation,
@@ -642,6 +644,8 @@ impl EnumType {
         EnumType::ClimateLengthUnit,
         EnumType::SplineTangentMode,
         EnumType::SplineFollowMode,
+        EnumType::SketchShape,
+        EnumType::ExtrudeDirection,
         EnumType::BuildingRoofStyle,
         EnumType::WeatherSurface,
         EnumType::EffectOperation,
@@ -727,6 +731,8 @@ impl EnumType {
             EnumType::ClimateLengthUnit => "ClimateLengthUnit",
             EnumType::SplineTangentMode => "SplineTangentMode",
             EnumType::SplineFollowMode => "SplineFollowMode",
+            EnumType::SketchShape => "SketchShape",
+            EnumType::ExtrudeDirection => "ExtrudeDirection",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
             EnumType::WeatherSurface => "WeatherSurface",
             EnumType::EffectOperation => "EffectOperation",
@@ -806,6 +812,8 @@ impl EnumType {
             | EnumType::ClimateLengthUnit
             | EnumType::SplineTangentMode
             | EnumType::SplineFollowMode
+            | EnumType::SketchShape
+            | EnumType::ExtrudeDirection
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation
@@ -975,6 +983,8 @@ impl LuaEnumItem {
             | EnumType::ClimateLengthUnit
             | EnumType::SplineTangentMode
             | EnumType::SplineFollowMode
+            | EnumType::SketchShape
+            | EnumType::ExtrudeDirection
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation

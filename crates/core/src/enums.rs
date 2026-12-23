@@ -103,6 +103,9 @@ pub struct MaterialPreset {
     pub glows: bool,
 }
 
+/// See [`Material::model_material_name`].
+const BUILT_IN_MODEL_MATERIAL: &str = ":built-in/";
+
 impl Material {
     pub const ALL: [Material; 16] = [
         Material::Plastic,
@@ -146,6 +149,20 @@ impl Material {
 
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|item| item.as_str() == name)
+    }
+
+    /// The name a made-up model's material takes so a MeshPart drawing
+    /// it gets this material's built-in look, as a Part of it would (a
+    /// Sketch's Extrude, sketch modeling). A baked `.sketch.glb` keeps it
+    /// as its material's name, so it still looks the same.
+    pub fn model_material_name(self) -> String {
+        format!("{BUILT_IN_MODEL_MATERIAL}{}", self.as_str())
+    }
+
+    /// The material a model's material named by [`Material::model_material_name`]
+    /// stands for, or `None` for any other name.
+    pub fn of_model_material(name: &str) -> Option<Self> {
+        Self::from_name(name.strip_prefix(BUILT_IN_MODEL_MATERIAL)?)
     }
 
     pub fn preset(self) -> MaterialPreset {

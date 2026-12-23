@@ -91,6 +91,13 @@ fn what_a_rows_insert_menu_offers_lands_inside_that_row() {
                 what,
                 near: Some(row),
             });
+            // New Sketch waits for a click on a face or the ground.
+            if what == Insertable::Sketch {
+                app.sketch_action(crate::viewport::sketch::SketchAction::Place {
+                    origin: axcenity_render::glam::Vec3::ZERO,
+                    turn: axcenity_render::glam::Quat::IDENTITY,
+                });
+            }
             let new = app.selected.filter(|&id| id != row);
             if !new.is_some_and(|id| inside(&app.world, id, row)) {
                 let at = new

@@ -1240,6 +1240,7 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
+ "axcenity-mesh-edit",
  "axcenity-terrain",
  "axcenity-workspace-hack",
  "glam 0.34.3",

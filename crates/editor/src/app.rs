@@ -110,6 +110,7 @@ mod floor_plans;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
+mod sketches;
 mod sky;
 mod solid;
 mod spline_content;
@@ -734,6 +735,7 @@ struct RibbonClicks {
     insert_controls: bool,
     /// Interface ▸ Game Menu: the templates' game menu kit.
     insert_game_menu: bool,
+    new_sketch: bool,
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
@@ -2501,6 +2503,10 @@ impl EditorApp {
             self.plan_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.sketch.take() {
+            self.sketch_action(action);
+            ctx.request_repaint();
+        }
         if let Some(mouse) = output.plugin_mouse.take() {
             self.plugin_mouse(mouse);
         }
@@ -2560,6 +2566,7 @@ impl EditorApp {
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
             self.floor_plan_panel(ctx, rect);
+            self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
         }
 
@@ -2781,6 +2788,8 @@ mod round_trip_tests;
 mod scene_tools_tests;
 #[cfg(test)]
 mod search_tests;
+#[cfg(test)]
+mod sketch_tests;
 #[cfg(test)]
 mod spline_content_tests;
 #[cfg(test)]
