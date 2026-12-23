@@ -136,3 +136,16 @@ grip.Transform = rest * Transform.Angles(math.rad(recoil.Pitch), math.rad(recoil
 ```
 
 `cargo run -p axcenity-gameplay --example firearm_profile -- gun.json` prints a gun's numbers (ballistics, slide timing, both hands' curves at 120 Hz, downrange at 10, 25, 50 and 100 m) for an animator to key by. Tests: `crates/gameplay/src/firearm_tests.rs`.
+
+## Mechanisms
+
+Doors, drawers, lids, hatches, valves and shutters that open and close during Play (interactive props, 2026-12-23). Code: `crates/gameplay/src/mechanism.rs` (`MechanismSystem`); tests `mechanism_tests.rs`; sample `crates/samples/projects/mechanisms` (a door, a drawer, a locked hatch and its key, a shutter on a lever) with its game tests in `tests/`.
+
+A `Mechanism` goes inside the part or Model that moves. It turns the parts around its `Pivot` Attachment's X axis (`Motion` Hinge) or slides them along it (Slide) by `OpenAmount` (degrees, or units) while `IsOpen`, over `OpenTime` seconds, eased in and out. With no Pivot, a Hinge turns like a door around the left edge (-X side) of its part, upright, and a Slide moves toward the front (LookVector). The parts' placed pose is `Openness` open: 0, closed, unless the editor left it open. Its parts should be Anchored.
+
+- **Who moves it.** The server, in the system's `step`; a device following a server leaves the parts to replication, so every player sees the same door. A Pivot on a part the Mechanism doesn't move (a frame, or a part an outer Mechanism moves) is followed each step, so a drawer in a cabinet door swings with the door; one on its own moving part is fixed where it was at the start.
+- **States.** `IsOpen` (target), `IsLocked` (plain `Locked` is the editor lock every Instance has), `NeedsPower` with `IsPowered` (no power: it stops where it is), `AutoCloseDelay` (seconds after it's fully open). `Openness` is read-only to scripts.
+- **Players.** With `Interactive`, the first step makes an InteractPrompt named `MechanismPrompt` in its part (a Model's PrimaryPart, else its first part) and sets `Prompt`; its ActionText follows the state (Open, Close, Locked, Unlock, No power). A prompt you set yourself keeps its own text. Triggering it sends `ToggleMechanism` to the server (`MessageKind::Request`), which checks the player is within the prompt's reach (plus 5 units), the lock and the power. A player holding `KeyItem` (an item in one of their or their character's ItemContainers, or a Tool of that name) unlocks and opens a locked one. A refusal fires `Denied(player, "Locked" | "NoPower")` on the server.
+- **Scripts.** `Open()`, `Close()` and `Toggle()` return whether it's going there (false while locked, for Open and Toggle, or without power); `Lock()` and `Unlock()`. Scripts only: a LocalScript gets an error. Setting `IsOpen` directly skips the lock.
+- **Events.** `Opened` and `Closed` as IsOpen changes, `StateChanged("Open" | "Closed" | "Locked" | "Unlocked")`; each side fires them as it sees the values change, so they fire on players' devices too.
+- **Floor-plan doors** share the names (`IsOpen`, `IsLocked`, `Interactive`) and the prompt texts, but their leaves are generated on every device, so they swing themselves from the replicated `IsOpen` ([../editor/floor-plans.md](../editor/floor-plans.md)). Their `DoorSystem` refuses a locked toggle with `gameplay::mechanism::deny` and may use `has_key`.

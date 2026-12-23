@@ -7098,6 +7098,55 @@ declare extern type Clickable extends Instance with
 	[string]: any
 end
 
+--- Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored.
+declare extern type Mechanism extends Instance with
+	--- Hinge turns the parts around the Pivot's X axis, as a door, lid or valve does; Slide moves them along it, as a drawer or a sliding hatch does.
+	Motion: any
+	--- The Attachment it turns around or slides along: on the frame it hangs in, or on its own moving part, such as one at a door's hinge edge with its X axis pointing up. nil: a Hinge turns like a door around the left edge (-X side) of its part (a Model's PrimaryPart), upright, and a Slide moves toward the front (LookVector).
+	Pivot: Instance?
+	--- How far it goes when open: degrees for a Hinge (negative turns the other way), units for a Slide (negative slides back).
+	OpenAmount: number
+	--- Seconds to go all the way open or closed. It eases in and out; 0 jumps there.
+	OpenTime: number
+	--- Whether it's open or opening. Setting it opens or closes it, as Open and Close do but without checking IsLocked. With it on when the game starts, a closed one swings open.
+	IsOpen: boolean
+	--- On, it stays as it is: its prompt says Locked, Open and Toggle return false, and players who try get Denied. A player holding its KeyItem unlocks it with the prompt.
+	IsLocked: boolean
+	--- On, it only moves while IsPowered is on too, such as a shutter on a switch or a lift gate; players who try without power get Denied with "NoPower".
+	NeedsPower: boolean
+	--- Whether its power is on, for one that NeedsPower. Turning it off stops it where it is; on again, it carries on.
+	IsPowered: boolean
+	--- Seconds after it's fully open before it closes itself, such as a self-closing door. 0 stays open.
+	AutoCloseDelay: number
+	--- On, players open and close it with its Prompt during Play. Off, only scripts move it.
+	Interactive: boolean
+	--- The InteractPrompt players use it with. nil: one is made in its part (its Model's PrimaryPart, or first part) when the game starts, saying Open, Close, Locked or Unlock.
+	Prompt: Instance?
+	--- An item name, such as "Cellar Key". While it's locked, a player who holds one (in one of their item containers, or as a Tool of that name) unlocks and opens it with the prompt. Empty: no key unlocks it.
+	KeyItem: string
+	--- Read-only: how far open it is now, from 0 (closed) to 1 (OpenAmount). The server moves it over OpenTime. Its parts are placed at this much open: 0, closed, unless the editor left it open.
+	Openness: number
+	--- Fires as IsOpen turns on (it starts opening), on the server and on every player's device.
+	Opened: Signal
+	--- Fires as IsOpen turns off (it starts closing), on the server and on every player's device.
+	Closed: Signal
+	--- Fires with what it became: "Open", "Closed", "Locked" or "Unlocked", on the server and on every player's device.
+	StateChanged: Signal
+	--- Fires on the server with the Player and why ("Locked" or "NoPower") when a player tries to open or close it and can't, such as to play a rattle.
+	Denied: Signal
+	[string]: any
+	--- Scripts only: opens it, unless it's locked or needs power it hasn't got. Returns whether it's opening (true if it already was).
+	function Open(self): boolean
+	--- Scripts only: closes it, unless it needs power it hasn't got (a locked one can still be closed by a script). Returns whether it's closing.
+	function Close(self): boolean
+	--- Scripts only: opens it if it's closed and closes it if it's open, as a player's prompt does but with no Denied. Returns whether it moved.
+	function Toggle(self): boolean
+	--- Scripts only: turns IsLocked on, so it stays as it is. Fires StateChanged with "Locked".
+	function Lock(self): ()
+	--- Scripts only: turns IsLocked off. Fires StateChanged with "Unlocked".
+	function Unlock(self): ()
+end
+
 --- Something a character carries: a Model of parts with a Handle. Touching a dropped Tool puts it in the character's Inventory, if there's room; equipping it holds its Grip in the right hand (a skinned character's right hand bone, a part named RightHand, or beside the body). Activated fires on the Primary action while it's in hand. Drop with the Drop action (Backspace, or Y) or tool:Drop().
 declare extern type Tool extends Instance with
 	--- The part held in the hand and touched to pick the Tool up. nil uses its child part named "Handle".
@@ -8690,6 +8739,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Health") -> Health)
 		& ((className: "InteractPrompt") -> InteractPrompt)
 		& ((className: "Clickable") -> Clickable)
+		& ((className: "Mechanism") -> Mechanism)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)
 		& ((className: "ItemContainer") -> ItemContainer)
