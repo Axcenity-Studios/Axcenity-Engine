@@ -56,6 +56,11 @@ pub struct BuildProfile {
     /// Leave each texture's source out when its cooked copy ships (G12).
     #[serde(default = "yes")]
     pub cooked_only: bool,
+    /// Leave out the character skins and items no look in the game uses
+    /// (production readiness P2.3). Turn it off for a game whose scripts
+    /// make or change looks with items no look in the world wears.
+    #[serde(default = "yes")]
+    pub used_character_parts_only: bool,
     /// zstd's level for the game file, 1 (fastest) to 19 (smallest); 0 is
     /// the usual 3.
     #[serde(default)]
@@ -91,6 +96,7 @@ impl Default for BuildProfile {
         BuildProfile {
             target: None,
             cooked_only: true,
+            used_character_parts_only: true,
             compression_level: 0,
             developer_console: None,
             stop_on_problems: false,
@@ -105,6 +111,7 @@ impl BuildProfile {
     pub fn pack_options(&self) -> PackOptions {
         PackOptions {
             cooked_only: self.cooked_only,
+            used_character_parts_only: self.used_character_parts_only,
             compression_level: self.compression_level,
             developer_console: self.developer_console,
         }
@@ -124,6 +131,11 @@ impl BuildProfile {
             "cooked textures only"
         } else {
             "texture sources kept"
+        };
+        let characters = if self.used_character_parts_only {
+            ", only the character parts its looks use"
+        } else {
+            ""
         };
         let console = match self.developer_console {
             Some(true) => ", Game Console on",
@@ -149,7 +161,7 @@ impl BuildProfile {
         } else {
             ""
         };
-        format!("For {target}, {sources}{level}{console}{stop}{steam}{signed}.")
+        format!("For {target}, {sources}{characters}{level}{console}{stop}{steam}{signed}.")
     }
 }
 
@@ -162,6 +174,7 @@ pub fn built_in_profiles() -> [(&'static str, BuildProfile); 2] {
             BuildProfile {
                 target: None,
                 cooked_only: false,
+                used_character_parts_only: false,
                 compression_level: 1,
                 developer_console: Some(true),
                 stop_on_problems: false,
@@ -313,6 +326,10 @@ pub struct BuildReport {
     /// the bytes they'd have been.
     pub left_out_files: usize,
     pub left_out_bytes: u64,
+    /// Character skins and items no look uses, left out (P2.3), by their
+    /// paths, with the bytes of their sources.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unused_character_parts: Vec<ReportFile>,
     /// Asset Check's problems before packing, one line each.
     pub problems: Vec<String>,
     /// Textures that ship as they are, and why.
@@ -407,6 +424,15 @@ impl BuildReport {
             largest,
             left_out_files: pack.left_out.len(),
             left_out_bytes: pack.left_out.iter().map(|(_, bytes)| bytes).sum(),
+            unused_character_parts: pack
+                .unused_character_parts
+                .iter()
+                .map(|(path, bytes)| ReportFile {
+                    path: path.clone(),
+                    bytes: *bytes,
+                    stored: 0,
+                })
+                .collect(),
             problems: Vec::new(),
             uncooked: Vec::new(),
             notes: Vec::new(),
@@ -441,6 +467,18 @@ impl BuildReport {
                 "Left out {} texture sources ({}) for their cooked copies.",
                 self.left_out_files,
                 size_text(self.left_out_bytes)
+            ));
+        }
+        if !self.unused_character_parts.is_empty() {
+            let bytes: u64 = self
+                .unused_character_parts
+                .iter()
+                .map(|file| file.bytes)
+                .sum();
+            line(format!(
+                "Left out {} character files ({}, and their cooked copies) that no look uses.",
+                self.unused_character_parts.len(),
+                size_text(bytes)
             ));
         }
         line(String::new());
@@ -575,6 +613,7 @@ mod tests {
             release.pack_options(),
             PackOptions {
                 cooked_only: true,
+                used_character_parts_only: true,
                 ..PackOptions::default()
             }
         );
@@ -698,6 +737,10 @@ mod tests {
                 entry("assets/models/crate.glb", 50_000, 30_000),
             ],
             left_out: vec![("assets/textures/wood.png".to_owned(), 1_500_000)],
+            unused_character_parts: vec![(
+                "assets/characters/human/skins/old_asian_male.jpg".to_owned(),
+                570_000,
+            )],
         };
         let mut report = BuildReport::new(
             &project,
@@ -726,6 +769,10 @@ mod tests {
         assert!(text.contains("using the Release profile"), "{text}");
         assert!(
             text.contains("Left out 1 texture sources (1.4 MB)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Left out 1 character files (556.6 KB, and their cooked copies)"),
             "{text}"
         );
         assert!(text.contains("Asset Check problems (1):"), "{text}");
