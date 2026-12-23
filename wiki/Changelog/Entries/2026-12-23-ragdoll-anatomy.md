@@ -1,0 +1,7 @@
+---
+date: 2026-12-23
+history: Ragdolls rebuilt on the anatomy table; ball sockets limited each way and the twist-off-the-bone limitation
+pages: Engine-Systems/Animation, Engine-Systems/Physics
+by: Claude
+---
+- **Ragdolls rebuilt on the anatomy table, and ball sockets limited each way** (new `anim` `ragdoll/humanoid.rs`; `ragdoll::build` tries it first; BallSocketConstraint `SwingLimitsEnabled`, `SwingUpAngle`/`SwingDownAngle`/`SwingLeftAngle`/`SwingRightAngle`, `AngularStiffness`, `AngularDamping` in `physics/src/joints.rs`; vendored rapier patch in `joint_constraint_helper.rs`, `vendor/README.md`; character realism plan stage 2b, Paul 2026-12-23). A humanoid's ragdoll is its 16 body capsules, weighed by Dempster's segment shares, joined with the IK anatomy table's limits (hinges for elbows, knees, ankles; a 130° cone for shoulders; each way on its own, from neutral with the twist along the bone, for hips, waist, chest and neck-and-head), damped by the moved part's inertia, with muscle tone on the spine and neck (the head lolled back 65° and twisted before: Paul's VR check). rapier read each swing axis on the whole turn and used the plain axis as each limit row's gradient, so several limits at once slid 20° to 70° past; the patch reads swing with the twist taken out and uses the exact gradient. `pose_from_bodies` shares the bend between two bodies over the bones between them. Tests: `physics` `joint_tests.rs` (4 new), `player` `ragdoll_tests.rs`.

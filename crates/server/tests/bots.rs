@@ -162,9 +162,12 @@ fn bots_measure_the_round_trip_the_server_emulates() {
 #[test]
 fn bots_drawing_240_frames_a_second_swing_their_swords_on_a_dedicated_server_and_stay() {
     let folder = scratch("arena-clicks");
-    let project =
-        axcenity_project::create_project_from(&folder, "Arena", axcenity_project::Template::Arena)
-            .unwrap();
+    let project = axcenity_project::create_project_from_sample(
+        &folder,
+        "Arena",
+        &axcenity_samples::project("arena"),
+    )
+    .unwrap();
     // The Arena's rules, saying each swing.
     let rules = project.join("scripts/Arena.server.lua");
     let source = std::fs::read_to_string(&rules).unwrap();

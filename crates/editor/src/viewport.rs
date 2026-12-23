@@ -65,6 +65,7 @@ use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 mod acoustics_view;
 mod box_select;
 pub mod clearance;
+pub mod face_tool;
 pub mod floor_plan;
 mod game_input;
 mod grid;
@@ -77,6 +78,7 @@ mod overlays;
 mod plugin_drawings;
 mod plugin_handles;
 mod probe_overlay;
+pub mod pull;
 pub(crate) mod ray_badge;
 pub mod section;
 mod skeleton_overlay;
@@ -236,6 +238,12 @@ pub struct ViewportOutput {
     /// With the Measure tool on: a point clicked, or the path closed or
     /// ended (`measure.rs`).
     pub measure: Option<measure::MeasureAction>,
+    /// With the Pull tool on: a face pulled, or a typed distance
+    /// (`pull.rs`).
+    pub pull: Option<pull::PullAction>,
+    /// With the Offset tool or Sweep Around on: an outline offset or a
+    /// face picked (`face_tool.rs`).
+    pub face_tool: Option<face_tool::FaceAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
@@ -343,6 +351,12 @@ pub struct PlayCamera {
     /// Whether the game holds the view (a character controller, or a
     /// script's CameraType), so the fly camera doesn't fly.
     pub holds: bool,
+    /// The Camera Instance it looks through, whose lens draws the view
+    /// (`scene::look_through_camera`).
+    pub through: Option<InstanceId>,
+    /// The game's or the sequence's time, which that Camera's Shake is
+    /// drawn at.
+    pub shake_at: Option<f64>,
 }
 
 /// The chat window during Play (Phase 67): its lines (who said each,
@@ -462,6 +476,10 @@ pub struct ViewportScene<'a> {
     /// The Measure tool, when it's on: like the Constraint tool, the left
     /// button puts points instead of selecting or dragging.
     pub measure: Option<measure::MeasureView<'a>>,
+    /// Whether the Pull tool is on: the left button pulls faces.
+    pub pull: bool,
+    /// The face tool on, if one is: the left button offsets or picks faces.
+    pub face_tool: Option<face_tool::FaceToolKind>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -946,6 +964,12 @@ pub struct Viewport {
     pub plan: floor_plan::PlanInput,
     /// The Sketch tools: the tool picked, its grid, what's being drawn.
     pub sketch: sketch::SketchInput,
+    /// The Pull tool: the face under the mouse or being pulled, a typed
+    /// distance.
+    pub pull: pull::PullInput,
+    /// The Offset tool and Sweep Around: the face under the mouse, an
+    /// outline being offset.
+    pub face_tool: face_tool::FaceToolInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag).
     box_drag: Option<box_select::BoxDrag>,
 }
@@ -1098,6 +1122,8 @@ impl Viewport {
             handle_drag: None,
             plan: floor_plan::PlanInput::default(),
             sketch: sketch::SketchInput::default(),
+            pull: pull::PullInput::default(),
+            face_tool: face_tool::FaceToolInput::default(),
             box_drag: None,
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
@@ -1443,6 +1469,8 @@ impl Viewport {
             terrain_brush,
             constraint_pick,
             measure: measuring,
+            pull: pulling,
+            face_tool: face_tool_kind,
             clearances,
             section: section_cut,
             spline_editing,
@@ -1465,6 +1493,13 @@ impl Viewport {
         // And the Measure tool, which puts points.
         let measuring = measuring.filter(|_| tool.is_some());
         let picking = picking.or(measuring.map(|view| view.points.last().copied()));
+        // And the Pull tool, which pulls faces.
+        let pulling = pulling && tool.is_some() && !game_playing && picking.is_none();
+        let picking = picking.or(pulling.then_some(None));
+        // And the Offset tool or Sweep Around, which take faces.
+        let face_tool_kind =
+            face_tool_kind.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(face_tool_kind.map(|_| None));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -1737,7 +1772,7 @@ impl Viewport {
             && !box_taken
         {
             self.sketch
-                .input(ui, &response, &screen, world, sketch_editing)
+                .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
             self.sketch.stop();
             (None, false)
@@ -1854,6 +1889,7 @@ impl Viewport {
             target.renderer.set_graphics(graphics);
         }
         target.renderer.set_debug_view(view_mode.debug_view());
+        target.renderer.set_illuminance(legend::illuminance());
         target.renderer.preview_lod(self.lod_preview);
         self.frozen_culling = (overlays.culling || view_mode.holds_culling())
             .then(|| self.frozen_culling.unwrap_or(camera));
@@ -1928,6 +1964,16 @@ impl Viewport {
             axcenity_scene::build_draw_list_posed(world, assets, camera, poses, &mut self.terrain);
         // In Play, a camera scripts rolled tilts the picture as the player's does.
         draw_list.view.up = play_camera.and_then(|play| play.shown.up());
+        // Looking through a Camera draws with its lens (physical depth of
+        // field, manual exposure, shutter angle).
+        // Placing a Camera (Look through while editing), it doesn't shake.
+        let (through, shake_at) = match play_camera {
+            Some(play) => (play.through, play.shake_at),
+            None => (self.looking_through.map(|(id, _)| id), None),
+        };
+        if let Some(through) = through {
+            axcenity_scene::look_through_camera(&mut draw_list, world, through, shake_at);
+        }
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);
         if !game_playing && let Some(cut) = self.section {
@@ -2187,7 +2233,7 @@ impl Viewport {
         if legend::paint(
             ui,
             below_bar,
-            view_mode,
+            (view_mode, world),
             &render.stats,
             self.overdraw.as_ref(),
         ) {
@@ -2348,6 +2394,7 @@ impl Viewport {
         }
         let surface = match measuring {
             Some(_) => None,
+            None if pulling || face_tool_kind.is_some() => None,
             None => picking.and_then(|first| {
                 self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
             }),
@@ -2355,6 +2402,28 @@ impl Viewport {
         let measure = measuring.and_then(|view| {
             self.measure_input(ui, &response, rect, &screen, world, (view, snap.points))
         });
+        let pull = if pulling {
+            let step = if snap.move_on { snap.move_step } else { 0.0 };
+            let action = self
+                .pull
+                .input(ui, &response, &screen, world, section_cut, step);
+            pull::paint(&ui.painter_at(rect), &screen, &self.pull);
+            action
+        } else {
+            self.pull.stop();
+            None
+        };
+        let face_action = if let Some(kind) = face_tool_kind {
+            let step = if snap.move_on { snap.move_step } else { 0.0 };
+            let action =
+                self.face_tool
+                    .input(ui, &response, &screen, world, section_cut, kind, step);
+            face_tool::paint(&ui.painter_at(rect), &screen, &self.face_tool);
+            action
+        } else {
+            self.face_tool.stop();
+            None
+        };
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
@@ -2376,6 +2445,8 @@ impl Viewport {
             terrain,
             surface,
             measure,
+            pull,
+            face_tool: face_action,
             spline,
             plan,
             sketch,

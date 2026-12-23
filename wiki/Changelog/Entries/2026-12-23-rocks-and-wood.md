@@ -1,0 +1,7 @@
+---
+date: 2026-12-23
+history: Specialized editors lists Rocks and wood
+pages: Editor/Specialized-Editors
+by: Claude
+---
+- **Rocks and wood: generated boulders, rocks, stones, pebbles, slabs, outcrops, sticks, branches and logs for six environments** (new `procedural` `debris/` (`recipe.rs`, `rock.rs`, `wood.rs`, `bake.rs`, `looks.rs`, `noise.rs`), `.axdebris` recipes; editor `app/debris.rs`; new `assets/debris/textures/` (CC0 Poly Haven, `bake.py`); Paul 2026-12-23: debris generators like the trees, easy to change between environments). A rock is a signed-distance shape sampled on a cube-sphere grid; wood is tubes on rotation-minimizing frames; each makes three nested copies (`Debris_LOD1`, `_LOD2`) and its own colour, normal and ORM maps, baked once from photographed stone and bark with the environment's moss, sand, snow or ash blended by height. **Decision:** looks are baked into each piece's textures rather than layered while drawing (the Weathering shader), because scattered foliage instances draw a model's own materials only; the renderer reads three ordinary maps. High and Cinematic rocks pass the 16,384-triangle virtualized geometry threshold. Insert ▸ Nature ▸ Rocks and wood (four variants a kind), a Rocks and Wood scatter palette per environment, and Switch all to <environment>, which makes each piece's twin and repoints parts, terrain foliage, scatter rules and palettes in one undo step. `docs/editor/debris.md`.

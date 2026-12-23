@@ -117,9 +117,54 @@ pub struct BrushImage {
     pub path: String,
     pub image: Arc<Image>,
     pub mode: ImageMode,
-    /// A stencil's middle on the view, and how many points wide it is.
+    /// A stencil's middle on the view, how many points wide it is, and how
+    /// far it's turned (radians, clockwise on the view).
     pub center: Vec2,
     pub width: f32,
+    pub turn: f32,
+}
+
+impl BrushImage {
+    /// Its size on the view as a stencil: its width, and its height kept
+    /// to the image's shape.
+    pub fn stencil_size(&self) -> Vec2 {
+        let across = self.width.max(1.0);
+        let (width, height) = (self.image.width.max(1) as f32, self.image.height as f32);
+        Vec2::new(across, across * height / width)
+    }
+
+    /// Where `at` (on the view) is on the image as a stencil, 0 to 1 each
+    /// way; `None` outside it.
+    pub fn stencil_uv(&self, at: Vec2) -> Option<Vec2> {
+        if !at.is_finite() || !self.center.is_finite() {
+            return None;
+        }
+        // Turned back by the stencil's turn, about its middle.
+        let (sin, cos) = self.turn.sin_cos();
+        let d = at - self.center;
+        let local = Vec2::new(d.x * cos + d.y * sin, -d.x * sin + d.y * cos);
+        let uv = local / self.stencil_size() + 0.5;
+        (uv.cmpge(Vec2::ZERO).all() && uv.cmple(Vec2::ONE).all()).then_some(uv)
+    }
+
+    /// The stencil's corners on the view: top left, top right, bottom
+    /// right, bottom left of the image.
+    pub fn stencil_corners(&self) -> [Vec2; 4] {
+        let half = self.stencil_size() / 2.0;
+        let (sin, cos) = self.turn.sin_cos();
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| {
+            let local = Vec2::new(x * half.x, y * half.y);
+            self.center + Vec2::new(local.x * cos - local.y * sin, local.x * sin + local.y * cos)
+        })
+    }
+
+    /// The image at `at` on the view as a stencil, 0 to 1 per channel
+    /// (sRGB color, then alpha); `None` outside it.
+    pub fn stencil_rgba(&self, at: Vec2) -> Option<[f32; 4]> {
+        let uv = self.stencil_uv(at)?;
+        let image = &self.image;
+        Some(sample(image.rgba(), image.width, image.height, uv, false).map(|c| c / 255.0))
+    }
 }
 
 /// The brush's settings.
@@ -143,6 +188,9 @@ pub struct Brush {
     pub pressure_radius: bool,
     pub pressure_strength: bool,
     pub image: Option<BrushImage>,
+    /// The grey shape each dab takes, and how it turns (its zero level
+    /// isn't used: grey only lessens the paint).
+    pub stamp: crate::stamp::StampSettings,
 }
 
 impl Default for Brush {
@@ -159,6 +207,7 @@ impl Default for Brush {
             pressure_radius: false,
             pressure_strength: true,
             image: None,
+            stamp: crate::stamp::StampSettings::default(),
         }
     }
 }
@@ -559,17 +608,11 @@ fn brush_color(
     if !touch.at.is_finite() {
         return (plain, 0.0);
     }
-    let (width, height) = (image.image.width as f32, image.image.height as f32);
     let uv = match image.mode {
-        ImageMode::Stencil => {
-            let across = image.width.max(1.0);
-            let down = across * height / width.max(1.0);
-            let uv = (touch.at - image.center) / Vec2::new(across, down) + 0.5;
-            if uv.cmplt(Vec2::ZERO).any() || uv.cmpgt(Vec2::ONE).any() {
-                return (plain, 0.0);
-            }
-            uv
-        }
+        ImageMode::Stencil => match image.stencil_uv(touch.at) {
+            Some(uv) => uv,
+            None => return (plain, 0.0),
+        },
         ImageMode::Texture => (touch.at - view.center) / (view.radius.max(1e-3) * 2.0) + 0.5,
     };
     let wrap = image.mode == ImageMode::Texture;

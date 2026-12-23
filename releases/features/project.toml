@@ -86,9 +86,9 @@ source = "commit ceda19b2 (Save Slots and Checkpoints), after v0.1.0-alpha.3"
 
 [[feature]]
 id = "project.templates"
-name = "Genre templates"
+name = "Templates"
 subsystem = "project"
-description = "New Project starts from a genre template."
+description = "New Project starts from Ground or Empty, each with the game menu kit and a character to play as."
 status = "active"
 docs = "docs/project/templates.md"
 [feature.introduced]

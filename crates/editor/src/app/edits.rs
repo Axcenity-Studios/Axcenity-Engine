@@ -89,6 +89,7 @@ impl EditorApp {
             Edit::PickTexture(_)
             | Edit::PickGradingFile(_)
             | Edit::PickAudio
+            | Edit::PickLinkMesh
             | Edit::PickController
             | Edit::PickBehaviorTree
             | Edit::PickSourceFile
@@ -123,6 +124,21 @@ impl EditorApp {
             }
             Edit::OpenController => {
                 self.open_animator_controller(id);
+                return;
+            }
+            Edit::UseMaterialFile(path) => {
+                let path = path.clone();
+                let name = crate::asset_browser::display_name(&path);
+                self.use_material(&path, &name, vec![id]);
+                return;
+            }
+            &Edit::BuiltInMaterial(material) => {
+                self.use_built_in_material(&[id], material);
+                return;
+            }
+            Edit::OpenMaterial(path) => {
+                let path = path.clone();
+                self.open_material(&path);
                 return;
             }
             Edit::PickSkyImage => {
@@ -335,6 +351,9 @@ impl EditorApp {
             Edit::PickAudio => self
                 .pick_audio()
                 .map(|path| ("SoundId", self.reference_to(path))),
+            Edit::PickLinkMesh => self
+                .pick_model()
+                .map(|path| ("LinkMesh", self.reference_to(path))),
             Edit::PickController => self.pick_controller().map(|path| ("StateMachine", path)),
             Edit::PickBehaviorTree => self.pick_behavior_tree().map(|path| ("BehaviorTree", path)),
             Edit::PickSourceFile => self.pick_source_file().map(|path| ("SourceFile", path)),
@@ -1642,6 +1661,14 @@ impl EditorApp {
         if files.is_empty() {
             return;
         }
+        // A scatter palette put back (switching rocks and wood rewrites
+        // them): the Scatter panel reads them again.
+        if files.iter().any(|file| {
+            file.path
+                .ends_with(&format!(".{}", axcenity_project::SCATTER_PALETTE_EXTENSION))
+        }) {
+            self.scatter.read_for = None;
+        }
         if let Err(err) = crate::animation::store::apply_file_diffs(&project, &files) {
             self.output
                 .error(format!("Could not restore a project file: {err}"));
@@ -1858,8 +1885,12 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::PickTexture(_)
         | Edit::PickGradingFile(_)
         | Edit::PickAudio
+        | Edit::PickLinkMesh
         | Edit::PickController
         | Edit::OpenController
+        | Edit::BuiltInMaterial(_)
+        | Edit::UseMaterialFile(_)
+        | Edit::OpenMaterial(_)
         | Edit::PickBehaviorTree
         | Edit::PickSourceFile
         | Edit::OpenSourceFile

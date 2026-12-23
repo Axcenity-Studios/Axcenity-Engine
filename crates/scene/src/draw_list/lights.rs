@@ -299,7 +299,11 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
     Some(Light {
         position,
         color: [color.r, color.g, color.b],
-        brightness: number("Brightness")? as f32,
+        // Its Brightness, or its Lumens' in physical light units.
+        brightness: axcenity_core::photometry::lamp_brightness(
+            axcenity_core::photometry::LightUnits::of(world),
+            instance,
+        )? as f32,
         range: number("Range")? as f32,
         cone,
         rect,
@@ -421,7 +425,7 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
                 range: 0.0,
                 cone: None,
                 rect: None,
-                view: Some((rotation, number("FieldOfView").clamp(1.0, 120.0))),
+                view: Some((rotation, axcenity_core::optics::field_of_view_of(instance))),
             });
             continue;
         }

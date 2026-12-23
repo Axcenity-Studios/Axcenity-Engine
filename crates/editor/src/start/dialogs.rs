@@ -52,14 +52,13 @@ pub(super) fn dialog_buttons(
 /// How big a template's tile is in the New Project dialog.
 pub(super) const TEMPLATE_TILE: egui::Vec2 = vec2(148.0, 128.0);
 
-/// A template to pick in the New Project dialog: its picture (or its icon,
-/// for the blank templates), its name and a line of what it is.
+/// A template to pick in the New Project dialog: its icon, its name and a
+/// line of what it is.
 pub(super) fn template_choice(
     ui: &mut egui::Ui,
     palette: &Palette,
     template: Template,
     picked: bool,
-    picture: Option<&egui::TextureHandle>,
 ) -> egui::Response {
     tile_choice(
         ui,
@@ -70,7 +69,7 @@ pub(super) fn template_choice(
             template_icon(template),
         ),
         picked,
-        picture,
+        None,
     )
 }
 
@@ -161,8 +160,6 @@ pub(super) fn tile_choice(
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// A template's picture in `rect`: the built-in screenshot of a genre
-/// template, or a tile with the template's icon.
 /// A template's picture, or its icon on a tile when it has none. `float`
 /// is the hover's parallax: the picture pans inside its frame (zoomed in a
 /// little so no edge shows) and the icon drifts, both toward the pointer.
@@ -222,12 +219,6 @@ pub(super) fn template_icon(template: Template) -> &'static str {
     match template {
         Template::Ground => icons::SQUARE,
         Template::Empty => icons::FILE_DASHED,
-        Template::FirstPerson => icons::CROSSHAIR,
-        Template::ThirdPerson => icons::PERSON_SIMPLE_RUN,
-        Template::Vehicle => icons::CAR_PROFILE,
-        Template::TopDown => icons::MAP_TRIFOLD,
-        Template::Arena => icons::USERS_THREE,
-        Template::VrStarter => icons::VIRTUAL_REALITY,
     }
 }
 
@@ -290,62 +281,6 @@ pub(super) fn template_card(ui: &mut egui::Ui, template: Template, width: f32) -
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// A card to start a new project from a genre template: its picture, its
-/// name and what it is.
-pub(super) fn game_template_card(
-    ui: &mut egui::Ui,
-    template: Template,
-    picture: Option<&egui::TextureHandle>,
-    width: f32,
-) -> egui::Response {
-    let image_height = (width - 16.0) * 9.0 / 16.0;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, image_height + 74.0), Sense::click());
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, template.name()));
-    let palette = theme::palette(ui.ctx());
-    let lean = tilt::lean(ui, rect, response.id, response.hovered());
-    let hover = lean.hover;
-    tilt::leaning(ui, rect, CARD_RADIUS, lean, |ui| {
-        card_surface(ui, rect, &response, hover, &palette);
-        let image =
-            Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(width - 16.0, image_height));
-        template_picture(
-            ui,
-            &palette,
-            template_icon(template),
-            image,
-            picture,
-            CornerRadius::same(6),
-            hover,
-            lean.drift(4.0),
-        );
-        let left = rect.left() + 12.0;
-        ui.painter().text(
-            pos2(left, image.bottom() + 18.0),
-            egui::Align2::LEFT_CENTER,
-            template.name(),
-            FontId::new(type_scale::BODY, theme::medium_family()),
-            palette.text_strong,
-        );
-        let description = widgets::elided(
-            ui,
-            template.description(),
-            FontId::proportional(type_scale::SMALL),
-            palette.text_secondary,
-            rect.right() - left - 12.0,
-            2,
-        );
-        ui.painter().galley(
-            pos2(left, image.bottom() + 30.0),
-            description,
-            palette.text_secondary,
-        );
-    });
-    response
-        .on_hover_text(format!("New project: {}", template.details()))
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
 impl StartScreen {
     /// Draws the open dialog, if any. Returns the folder of a project that
     /// was just created, to open it.
@@ -356,14 +291,6 @@ impl StartScreen {
     ) -> Option<PathBuf> {
         // The pictures first: the dialog borrows `self.dialog` from here on.
         let new_open = matches!(self.dialog, Some(Dialog::New { .. }));
-        let pictures: Vec<_> = if new_open {
-            Template::ALL
-                .into_iter()
-                .map(|template| self.picture(ctx, template))
-                .collect()
-        } else {
-            Vec::new()
-        };
         let user_pictures: Vec<_> = if new_open {
             (0..self.user_templates.len())
                 .map(|index| self.user_picture(ctx, index))
@@ -413,11 +340,9 @@ impl StartScreen {
                     field_label(ui, &palette, tr("Template"));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                        for (choice, picture) in Template::ALL.into_iter().zip(&pictures) {
+                        for choice in Template::ALL {
                             let picked = user_template.is_none() && *template == choice;
-                            if template_choice(ui, &palette, choice, picked, picture.as_ref())
-                                .clicked()
-                            {
+                            if template_choice(ui, &palette, choice, picked).clicked() {
                                 *template = choice;
                                 *user_template = None;
                             }

@@ -2234,7 +2234,7 @@ impl App {
                 .map(|character| {
                     axcenity_character::body_parts(world, character)
                         .into_iter()
-                        .map(axcenity_scene::item_id)
+                        .flat_map(axcenity_scene::item_ids)
                         .collect()
                 })
                 .unwrap_or_default();
@@ -2391,6 +2391,10 @@ impl App {
                 ),
                 ("cluster page items", u64::from(stats.cluster_page_items)),
                 ("mesh MB", stats.mesh_bytes >> 20),
+                // Textures by need (docs/rendering/textures.md).
+                ("texture MB", stats.texture_bytes >> 20),
+                ("textures at need", u64::from(stats.textures_at_need)),
+                ("texture MB unneeded", stats.texture_bytes_unneeded >> 20),
             ]);
             let (width, height) = renderer.size();
             bench.note_size(width, height);
