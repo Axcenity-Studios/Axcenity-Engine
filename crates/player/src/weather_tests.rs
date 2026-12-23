@@ -442,7 +442,7 @@ fn sky_occlusion_cost_against_the_world() {
         }
         assert_eq!(list.weather_field.is_some(), sky_occlusion || rain);
         let mean = spent.iter().sum::<f64>() / frames as f64;
-        let filled = spent[120..].iter().sum::<f64>() / (frames - 120) as f64;
+        let filled = spent[360..].iter().sum::<f64>() / (frames - 360) as f64;
         spent.sort_by(f64::total_cmp);
         (mean, filled, spent[frames / 2], spent[frames * 99 / 100])
     };
@@ -453,7 +453,89 @@ fn sky_occlusion_cost_against_the_world() {
     ] {
         let (mean, filled, median, slowest) = run(sky_occlusion, rain);
         println!(
-            "{name:<24} mean {mean:>6.0} us, past 2 s {filled:>6.0} us, median {median:>6.0} us, slowest in 100 {slowest:>6.0} us"
+            "{name:<24} mean {mean:>6.0} us, past 6 s {filled:>6.0} us, median {median:>6.0} us, slowest in 100 {slowest:>6.0} us"
+        );
+    }
+}
+
+/// A hall 8 wide, 6 high and 12 deep, open toward +Z, on wide ground, as
+/// anchored parts.
+fn hall_on_ground(world: &mut World) {
+    let mut block = |size: Vector3, at: Vector3| {
+        let part = world.create(ClassName::Part).unwrap();
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        for (name, value) in [
+            ("Size", Value::Vector3(size)),
+            ("Position", Value::Vector3(at)),
+            ("Anchored", Value::Bool(true)),
+        ] {
+            world.set_property(part, name, value).unwrap();
+        }
+    };
+    block(
+        Vector3::new(600.0, 1.0, 600.0),
+        Vector3::new(0.0, -0.5, 0.0),
+    );
+    // Two side walls, the back wall and the roof.
+    block(Vector3::new(0.5, 6.0, 12.5), Vector3::new(-4.25, 3.0, -6.0));
+    block(Vector3::new(0.5, 6.0, 12.5), Vector3::new(4.25, 3.0, -6.0));
+    block(Vector3::new(9.0, 6.0, 0.5), Vector3::new(0.0, 3.0, -12.25));
+    block(Vector3::new(9.0, 0.5, 12.5), Vector3::new(0.0, 6.25, -6.0));
+}
+
+/// A room's back wall seen through its open end is as dark from 60 units
+/// away as from 4 (Paul, 2026-12-23: a windowless room's light changed a
+/// lot with distance): with Lighting's `SkyOcclusion`, past the near
+/// field's 64 units the far field keeps the sky's light out of it too, so
+/// it doesn't brighten as the camera backs away. Off, the sky lights it.
+#[test]
+fn a_rooms_back_wall_is_as_dark_seen_from_far_as_from_near() {
+    let Some((device, queue)) = test_gpu() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let folder = std::env::temp_dir().join(format!("axcenity-hall-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let assets = Assets::new(&folder);
+    let mut renderer = TextureRenderer::new(&device, &queue, 96, 96);
+    let mut back_wall = |sky_occlusion: bool, distance: f32| {
+        let mut world = World::new();
+        world
+            .set_property(world.lighting(), "SkyOcclusion", Value::Bool(sky_occlusion))
+            .unwrap();
+        hall_on_ground(&mut world);
+        let camera =
+            FlyCamera::looking_at(Vec3::new(0.0, 3.0, distance), Vec3::new(0.0, 3.0, -12.0));
+        let mut particles = Particles::new();
+        let mut list = axcenity_scene::build_draw_list(&world, &assets, camera.to_render_camera());
+        // Long enough for the near grid and the far field to fill.
+        for _ in 0..320 {
+            particles.add_weather(&mut list);
+            step_against_the_world(&mut particles, &world, &assets);
+        }
+        particles.add_weather(&mut list);
+        renderer.render(&list).unwrap();
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        let middle = (48 * 96 + 48) * 4;
+        pixels[middle..middle + 3]
+            .iter()
+            .map(|&c| u32::from(c))
+            .sum::<u32>()
+    };
+    let distances = [4.0, 12.0, 24.0, 36.0, 60.0];
+    let on: Vec<u32> = distances.iter().map(|&d| back_wall(true, d)).collect();
+    let off: Vec<u32> = distances.iter().map(|&d| back_wall(false, d)).collect();
+    eprintln!("back wall from {distances:?}: SkyOcclusion on {on:?}, off {off:?}");
+    let (least, most) = (*on.iter().min().unwrap(), *on.iter().max().unwrap());
+    assert!(
+        most <= least + least / 4 + 6,
+        "as dark from far as from near: {on:?} from {distances:?}"
+    );
+    for (on, off) in on.iter().zip(&off) {
+        assert!(
+            on * 2 < *off,
+            "darker than lit by the whole sky: {on} against {off}"
         );
     }
 }

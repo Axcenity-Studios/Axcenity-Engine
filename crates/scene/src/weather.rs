@@ -113,15 +113,17 @@ const ROOF_RAYS_PER_FRAME: usize = 512;
 
 /// With nothing falling, lying or blowing, the roofs are kept only for the
 /// sky's light (Lighting's `SkyOcclusion`), so the near grid's rays go out
-/// on one update in this many (all of them while it's mostly unknown) and
-/// its look under the roofs on another, with [`ROOFS_ONLY_REFRESHED`] cells
-/// cast again in turn; the field is packed again only after one of them,
-/// without what only snow and rain read (banks, hollows, crowns), and with
-/// no far field. Each `surfaces` call walks every part near its rays
-/// (`physics::surface_hits`, about 10 µs a ray among 2,000 parts on top of
-/// 0.4 ms a call): all of the weather's work every update cost about 3 ms
-/// there in clear weather (the far field's 512 rays alone 5 ms when it
-/// fills). Roofs hardly move.
+/// on one update in this many (all of them while it's mostly unknown), its
+/// look under the roofs on another and the far field's on a third (a
+/// couple of blocks, every update while it's filling), with
+/// [`ROOFS_ONLY_REFRESHED`] cells cast again in turn; the field is packed
+/// again only after one of them, without what only snow and rain read
+/// (banks, hollows, crowns). Each `surfaces` call walks every part near its
+/// rays (`physics::surface_hits`, about 10 µs a ray among 2,000 parts on
+/// top of 0.4 ms a call): all of the weather's work every update cost
+/// about 3 ms there in clear weather (the far field's 512 rays alone 5 ms
+/// when it fills). The far field is kept so a room doesn't brighten as the
+/// camera leaves the near field's 64 units. Roofs hardly move.
 const ROOFS_ONLY_EVERY: usize = 8;
 
 /// Known cells the near grid casts again an update to keep up with roofs
@@ -129,6 +131,16 @@ const ROOFS_ONLY_EVERY: usize = 8;
 /// the sky's light.
 const ROOFS_REFRESHED: usize = 128;
 const ROOFS_ONLY_REFRESHED: usize = 32;
+
+/// Unknown far blocks past which, with only the roofs kept, the far field
+/// is cast every update: at the start, after a jump, or when the camera
+/// moves fast.
+const FAR_FILLING: usize = 48;
+
+/// Far blocks (of 64 cells) cast on the far field's update in
+/// [`ROOFS_ONLY_EVERY`] with only the roofs kept: 30 a second at 60
+/// updates a second, where walking at 16 units a second brings in 24.
+const FAR_ROOFS_ONLY_BLOCKS: usize = 4;
 /// How high above the camera sky-visibility rays start, in units.
 const SKY_RAY_HEIGHT: f32 = 128.0;
 /// How far below the camera sky-visibility rays reach, in units.
@@ -337,7 +349,7 @@ struct Target {
     /// Raw `SurfaceMask` string for change detection.
     surface_mask: String,
     /// Whether the sky's light is dimmed under roofs (Lighting's
-    /// `SkyOcclusion`): the near sky grid is kept, and the
+    /// `SkyOcclusion`): the sky grid and the far field are kept, and the
     /// field made, in clear weather too, for the renderer to read.
     sky_occlusion: bool,
 }
@@ -1295,15 +1307,27 @@ impl WeatherState {
             } else {
                 self.shelter = None;
             }
-            if weathering {
+            if weathering || roofs_only {
                 let far_origin = far::far_origin(camera);
                 let far = self
                     .far_grid
                     .get_or_insert_with(|| far::FarGrid::new(far_origin));
                 far.recenter(far_origin);
-                far.update(surfaces, camera, &passers, easing_in);
-            } else if roofs_only {
-                self.far_grid = None;
+                match turn {
+                    None => far.update(surfaces, camera, &passers, easing_in),
+                    // A couple of blocks every update while much of it is
+                    // unknown, else a few on one update in 8: enough to
+                    // keep up with a walk or a run.
+                    Some(_) if far.unknown_blocks() > FAR_FILLING => {
+                        far.update_blocks(surfaces, camera, &passers, 2);
+                        found = true;
+                    }
+                    Some(4) => {
+                        far.update_blocks(surfaces, camera, &passers, FAR_ROOFS_ONLY_BLOCKS);
+                        found = true;
+                    }
+                    Some(_) => {}
+                }
             }
         } else {
             self.far_grid = None;
@@ -1687,7 +1711,7 @@ impl WeatherState {
             .far_grid
             .as_mut()
             .filter(|_| self.occlusion_enabled)
-            .map(|far| far.field(&self.manual_mask, self.mask_changed));
+            .map(|far| far.field(&self.manual_mask, self.mask_changed, roofs_only));
         self.mask_changed = false;
         let shelter = self
             .shelter
@@ -2966,7 +2990,7 @@ mod tests {
             camera += way * 20.0 / 60.0;
             far.recenter(far::far_origin(camera));
             far.update(&mut surfaces, camera, &[], false);
-            let field = far.field(&BTreeMap::new(), false);
+            let field = far.field(&BTreeMap::new(), false, false);
             if frame % 10 == 0 || frame > 250 {
                 packs += 1;
                 assert_eq!(
@@ -2978,6 +3002,36 @@ mod tests {
         }
         assert!(far.is_filled());
         assert!(packs > 20);
+    }
+
+    /// Packed for the sky's light alone, the far field holds just the
+    /// roofs; when weather starts it's packed whole again, the same as if
+    /// it had never been packed roofs only.
+    #[test]
+    fn the_far_field_packed_for_the_roofs_alone_is_packed_whole_when_weather_starts() {
+        let solids = vec![
+            (
+                Vec3::new(-2000.0, -1.0, -2000.0),
+                Vec3::new(2000.0, 0.0, 2000.0),
+            ),
+            (Vec3::new(40.0, 0.0, 40.0), Vec3::new(52.0, 6.0, 50.0)),
+        ];
+        let mut surfaces =
+            |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
+        let camera = Vec3::new(0.0, 4.0, 0.0);
+        let mut far = far::FarGrid::new(far::far_origin(camera));
+        while !far.is_filled() {
+            far.update(&mut surfaces, camera, &[], false);
+        }
+        let roofs = far.field(&BTreeMap::new(), false, true);
+        assert!(roofs.cells.iter().all(|cell| cell[1..] == [0.0; 3]));
+        assert!(
+            roofs.cells.iter().any(|cell| cell[0] > 5.0),
+            "the house's roof"
+        );
+        let weather = far.field(&BTreeMap::new(), false, false);
+        assert!(weather.version > roofs.version);
+        assert_eq!(*weather.cells, far.packed_whole());
     }
 
     /// A storm easing in from clear (the showcase's B1 shot, 2026-12-20:
@@ -3298,8 +3352,8 @@ mod tests {
         state.note_camera(view(Vec3::new(0.0, 2.0, 0.0)));
         state.update(&world, 0.016, &mut random, &mut ground);
         assert!(state.field().is_some(), "roofs are found in clear weather");
-        assert!(state.far_grid.is_none(), "but not far off");
-        assert!(state.shelter.is_none(), "and no wind shelter in still air");
+        assert!(state.far_grid.is_some(), "and far off");
+        assert!(state.shelter.is_none(), "but no wind shelter in still air");
 
         world
             .set_property(world.lighting(), "SkyOcclusion", Value::Bool(false))
