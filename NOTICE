@@ -251,6 +251,46 @@ tile, both wallpapers and the wainscoting drawn by the script itself, and
 the concrete's form joints and tie holes drawn over its photo. Licence of
 every set: CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/).
+- Bricks059 by Lennart Demes (https://ambientcg.com/a/Bricks059):
+  brick_color.jpg, brick_normal.jpg, brick_rough_ao.jpg.
+- WoodSiding009 by Lennart Demes (https://ambientcg.com/a/WoodSiding009):
+  lap_siding_color.jpg, lap_siding_normal.jpg, lap_siding_rough_ao.jpg.
+- WoodSiding005 by Lennart Demes (https://ambientcg.com/a/WoodSiding005):
+  board_and_batten_color.jpg, board_and_batten_normal.jpg,
+  board_and_batten_rough_ao.jpg.
+- Bricks102 by Lennart Demes (https://ambientcg.com/a/Bricks102):
+  fieldstone_color.jpg, fieldstone_normal.jpg, fieldstone_rough_ao.jpg.
+- Plaster003 by Lennart Demes (https://ambientcg.com/a/Plaster003):
+  stucco_color.jpg, stucco_normal.jpg, stucco_rough_ao.jpg.
+- Concrete017 by Lennart Demes (https://ambientcg.com/a/Concrete017):
+  concrete_color.jpg, concrete_normal.jpg, concrete_rough_ao.jpg.
+- CorrugatedSteel007A by Lennart Demes
+  (https://ambientcg.com/a/CorrugatedSteel007A): metal_cladding_color.jpg,
+  metal_cladding_normal.jpg, metal_cladding_rough_ao.jpg.
+- PaintedPlaster017 by Lennart Demes
+  (https://ambientcg.com/a/PaintedPlaster017): drywall_color.jpg,
+  drywall_normal.jpg, drywall_rough_ao.jpg.
+- Bricks090 by Lennart Demes (https://ambientcg.com/a/Bricks090):
+  old_brick_color.jpg, old_brick_normal.jpg, old_brick_rough_ao.jpg.
+- WoodFloor040 by Lennart Demes (https://ambientcg.com/a/WoodFloor040):
+  wood_paneling_color.jpg, wood_paneling_normal.jpg,
+  wood_paneling_rough_ao.jpg.
+- Plaster005 by Lennart Demes (https://ambientcg.com/a/Plaster005):
+  venetian_plaster_color.jpg, venetian_plaster_normal.jpg,
+  venetian_plaster_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  wood_shingles_color.jpg, wood_shingles_normal.jpg,
+  wood_shingles_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  subway_tile_color.jpg, subway_tile_normal.jpg, subway_tile_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  floral_wallpaper_color.jpg, floral_wallpaper_normal.jpg,
+  floral_wallpaper_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  geometric_wallpaper_color.jpg, geometric_wallpaper_normal.jpg,
+  geometric_wallpaper_rough_ao.jpg.
+- Drawn by assets/finishes/bake.py (Axcenity Engine's own):
+  wainscoting_color.jpg, wainscoting_normal.jpg, wainscoting_rough_ao.jpg.
 
 Footstep sounds
 ---------------
