@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Click a size on a sketch to type a new one"
+details = "The picked shape on a sketch shows its sizes beside it: a rectangle's width and depth, a circle's radius, the length of each line of a path. Click one, type a size and press Enter."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
