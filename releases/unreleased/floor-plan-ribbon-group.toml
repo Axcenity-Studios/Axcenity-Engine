@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "An Architecture group on the ribbon"
 details = "The Create tab's ribbon has an Architecture group with Floor Plan, Wall, Room, Door, Window, Stairs, Railing and Roof, so you don't need the Insert menu to start building. Pick a tool with no floor plan selected and a new plan is made where you're looking. They're in the command palette too."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1080]
