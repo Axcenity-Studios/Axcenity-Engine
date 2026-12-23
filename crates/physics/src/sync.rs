@@ -500,6 +500,9 @@ impl Physics {
         self.unwritten.extend(moved.iter().copied());
         // Joints go between the bodies just made, so they come after them.
         joints::sync(world, &mut self.rapier, &self.parts, &mut self.joints);
+        // Ropes hang from those bodies too (AP6).
+        crate::ropes::sync(world, &mut self.rapier, &self.parts, &mut self.ropes);
+        self.rope_ends = crate::ropes::EndBodies::of(&self.ropes);
         // Movers act on those bodies too, read again every frame since
         // they keep no state.
         self.movers = movers::read(world, &self.parts);

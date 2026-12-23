@@ -64,7 +64,7 @@ impl EditorApp {
         }
         tool.first = None;
         let ids = match second {
-            Some(second) if class.is_joint() => {
+            Some(second) if class.is_joint() || class == ClassName::Rope => {
                 crate::constraints::new_joint(&mut self.world, class, first, second).to_vec()
             }
             _ => crate::constraints::new_mover(&mut self.world, class, first, second),

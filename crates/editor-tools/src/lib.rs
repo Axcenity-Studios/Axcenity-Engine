@@ -19,6 +19,7 @@ use axcenity_editor_kit::{screen, theme, widgets};
 pub mod animatable;
 pub mod asset_entry;
 pub mod attachments;
+pub mod brush_stroke;
 pub mod edit;
 pub mod gizmo;
 pub mod measure;

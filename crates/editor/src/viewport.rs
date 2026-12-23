@@ -355,6 +355,12 @@ pub struct PlayCamera {
     /// Whether the game holds the view (a character controller, or a
     /// script's CameraType), so the fly camera doesn't fly.
     pub holds: bool,
+    /// The Camera Instance it looks through, whose lens draws the view
+    /// (`scene::look_through_camera`).
+    pub through: Option<InstanceId>,
+    /// The game's or the sequence's time, which that Camera's Shake is
+    /// drawn at.
+    pub shake_at: Option<f64>,
 }
 
 /// The chat window during Play (Phase 67): its lines (who said each,
@@ -1972,6 +1978,16 @@ impl Viewport {
             axcenity_scene::build_draw_list_posed(world, assets, camera, poses, &mut self.terrain);
         // In Play, a camera scripts rolled tilts the picture as the player's does.
         draw_list.view.up = play_camera.and_then(|play| play.shown.up());
+        // Looking through a Camera draws with its lens (physical depth of
+        // field, manual exposure, shutter angle).
+        // Placing a Camera (Look through while editing), it doesn't shake.
+        let (through, shake_at) = match play_camera {
+            Some(play) => (play.through, play.shake_at),
+            None => (self.looking_through.map(|(id, _)| id), None),
+        };
+        if let Some(through) = through {
+            axcenity_scene::look_through_camera(&mut draw_list, world, through, shake_at);
+        }
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);
         if !game_playing && let Some(cut) = self.section {

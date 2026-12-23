@@ -190,6 +190,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         weather_field: None,
         weather_boxes: Vec::new(),
         water_ripples: Vec::new(),
+        plant_touches: Vec::new(),
         season: crate::Season::default(),
         camera: Camera {
             position: Vec3::ZERO,
@@ -1708,6 +1709,7 @@ fn a_terrains_chunks_share_one_working_out_of_their_layers_key() {
             grid_origin: [0.0, 0.0],
             grid_cell: [1.0, 1.0],
             on_mesh: false,
+            aging: Vec::new(),
         })
     };
     let chunk = |layers: &Arc<crate::TerrainLayers>, key| crate::TerrainSurface {
@@ -1760,6 +1762,7 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
         grid_origin: [-10.0, -10.0],
         grid_cell: [1.0, 1.0],
         on_mesh: false,
+        aging: Vec::new(),
     });
     let ground = |weights: [u8; 4], key| {
         let mut list = list_of(vec![DrawItem {
@@ -2219,6 +2222,7 @@ fn one_of_everything() -> (DrawList, Vec<Probe>) {
         grid_origin: [-10.0, -10.0],
         grid_cell: [1.0, 1.0],
         on_mesh: false,
+        aging: Vec::new(),
     });
     let ground = DrawItem {
         lod_bias: 1.0,
@@ -2904,6 +2908,7 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
             far_intensity: 1.0,
             blades: 0,
             blade_rotation: 0.0,
+            lens: None,
         }),
         vignette: Some(crate::Vignette {
             intensity: 0.5,
