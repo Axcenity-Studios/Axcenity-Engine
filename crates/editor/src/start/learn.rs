@@ -344,7 +344,7 @@ fn find_sample_name(folder: Option<&Path>) -> Option<String> {
 /// as with `CARGO_TARGET_DIR`), then in a package's `samples/` beside the
 /// program (`packaging/stage.py`, RP-22), then in the source tree this editor
 /// was built from. Open a packaged one through [`writable_sample`].
-pub(super) fn find_sample(name: &str) -> Option<PathBuf> {
+pub(crate) fn find_sample(name: &str) -> Option<PathBuf> {
     let mut roots = Vec::new();
     if let Ok(folder) = std::env::current_dir() {
         roots.push(folder);

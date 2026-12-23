@@ -380,11 +380,29 @@ impl BodyCapsules {
 
     /// The capsules in the rest pose of `rig`, in its file's space.
     pub fn at_rest(&self, rig: &Rig) -> Vec<Capsule> {
+        self.parts_at_rest(rig)
+            .into_iter()
+            .map(|(_, _, capsule)| capsule)
+            .collect()
+    }
+
+    /// Each capsule in the rest pose of `rig` (file space) with the part it
+    /// stands for and its bone's index: what the ragdoll builds from.
+    pub fn parts_at_rest(&self, rig: &Rig) -> Vec<(BodyPart, usize, Capsule)> {
         let places: Vec<Vec3> = rig
             .world(&rig.rest_pose())
             .iter()
             .map(|m| m.w_axis.truncate())
             .collect();
-        self.place(&places, Mat4::IDENTITY)
+        let kept = self.capsules.iter().filter(|shape| {
+            shape
+                .a
+                .iter()
+                .chain(&shape.b)
+                .all(|(bone, _)| *bone < places.len())
+        });
+        kept.zip(self.place(&places, Mat4::IDENTITY))
+            .map(|(shape, capsule)| (shape.part, shape.bone, capsule))
+            .collect()
     }
 }

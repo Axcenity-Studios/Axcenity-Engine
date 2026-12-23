@@ -122,7 +122,8 @@ pub(super) const TERRAIN_SHADER: &str = concat!(
     include_str!("../cloud_fill.wgsl"),
     include_str!("../lighting.wgsl"),
     include_str!("../aging.wgsl"),
-    include_str!("../terrain.wgsl")
+    include_str!("../terrain.wgsl"),
+    include_str!("../terrain_blend.wgsl")
 );
 /// Projected decals' shader: the sky's colors, the fog and the shared
 /// lighting (for the frame's bindings), then `decal.wgsl`.

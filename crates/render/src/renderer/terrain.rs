@@ -172,6 +172,8 @@ pub(super) struct TerrainPass {
     /// [`TerrainLayers::key`] it holds.
     uniforms: HashMap<u64, Cached<(u64, wgpu::Buffer)>>,
     groups: HashMap<TerrainKey, Cached<wgpu::BindGroup>>,
+    /// What stands in a terrain, blended into it (renderer/terrain_blend.rs).
+    pub(super) blend: super::terrain_blend::TerrainBlendPass,
     /// The scene's texture bytes, which the arrays are counted in.
     texture_bytes: GpuBytes,
     /// How many times the arrays are halved, by the texture quality.
@@ -247,6 +249,8 @@ impl TerrainPass {
             ..Default::default()
         });
         let pipeline = terrain_pipeline(device, frame_layout, &layout, samples);
+        let blend =
+            super::terrain_blend::TerrainBlendPass::new(device, frame_layout, &layout, samples);
         let prepass = super::gpu::create_pipeline(
             device,
             &super::gpu::shader_module(device, "terrain prepass", super::gpu::TERRAIN_SHADER),
@@ -266,6 +270,7 @@ impl TerrainPass {
             arrays: HashMap::new(),
             uniforms: HashMap::new(),
             groups: HashMap::new(),
+            blend,
             texture_bytes,
             skipped_levels: 0,
         }
@@ -279,6 +284,8 @@ impl TerrainPass {
         samples: u32,
     ) {
         self.pipeline = terrain_pipeline(device, frame_layout, &self.layout, samples);
+        self.blend
+            .set_samples(device, frame_layout, &self.layout, samples);
     }
 
     /// Halves the layer arrays `skipped_levels` times (the texture quality),
@@ -430,6 +437,7 @@ impl TerrainPass {
             .retain(|_, cached| within(cached.last_drawn, KEEP_TERRAIN_GROUPS));
         self.arrays
             .retain(|_, cached| within(cached.last_drawn, KEEP_UNDRAWN_FRAMES));
+        self.blend.forget(frame);
     }
 }
 

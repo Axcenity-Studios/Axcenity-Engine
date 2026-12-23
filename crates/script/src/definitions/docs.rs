@@ -484,6 +484,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.",
     ),
     (
+        ClassName::ClothSimulation,
+        "Enabled",
+        "When false the garment is drawn moving with the body only, as it is without a ClothSimulation.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Looseness",
+        "From 0 to 1: how far the cloth may swing from where it's worn, for each unit it hangs off the body. At 0 nothing swings. The default is 0.5. Parts of the garment that sit on the skin, such as a waistband or cuffs, stay on it whatever this is.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Stiffness",
+        "From 0 (stretches like jersey) to 1 (hardly stretches). The default is 0.8.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Damping",
+        "From 0 to 1: how quickly its swinging dies down. The default is 0.15.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows the loose cloth.",
+    ),
+    (
         ClassName::Rope,
         "LinkMesh",
         "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
@@ -3150,6 +3175,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Part,
+        "TerrainBlend",
+        "How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.",
+    ),
+    (
+        ClassName::Part,
         "Transparency",
         "From 0 (as solid as its material) to 1 (invisible).",
     ),
@@ -3282,6 +3312,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::MeshPart,
         "WeatherSurface",
         "Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.",
+    ),
+    (
+        ClassName::MeshPart,
+        "TerrainBlend",
+        "How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.",
     ),
     (
         ClassName::MeshPart,
@@ -7440,6 +7475,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "While TwistLimitsEnabled is on, the farthest it twists the other way, in degrees.",
     ),
     (
+        ClassName::BallSocketConstraint,
+        "SwingLimitsEnabled",
+        "On, Attachment1's axis leans within four angles of its own instead of the UpperAngle cone: SwingUpAngle toward Attachment0's Y axis, SwingDownAngle away from it, SwingRightAngle toward its Z axis and SwingLeftAngle away. For joints that bend further one way than the other, like a hip or a neck.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingUpAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Y axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingDownAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Y axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingLeftAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Z axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingRightAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Z axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "AngularDamping",
+        "Slows how fast the two parts turn against each other: torque per radian a second. 0 lets them swing freely; a ragdoll's joints use some so its limbs don't flop. It slows leaning only with SwingLimitsEnabled or no limit; with the UpperAngle cone it slows only the twist.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "AngularStiffness",
+        "Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.",
+    ),
+    (
         ClassName::PrismaticConstraint,
         "Attachment0",
         "The Attachment on the first part. The joint's axis is this attachment's X axis (its `Axis`).",
@@ -9686,7 +9756,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it, Spring pulls it back toward TargetAngle (a self-closing door); with no actuator, AngularFriction keeps it where it's left. `CurrentAngle` (read-only) is how far it's turned, in degrees."
         }
         ClassName::BallSocketConstraint => {
-            "Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's; TwistLimitsEnabled limits twisting around it."
+            "Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's, or SwingLimitsEnabled within an angle each way; TwistLimitsEnabled limits twisting around it, and AngularDamping slows its turning."
         }
         ClassName::PrismaticConstraint => {
             "Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition, Spring pulls it back toward TargetPosition; with no actuator, Friction keeps it where it's left. `CurrentPosition` (read-only) is how far along it is, in units. Visible draws a piston: a rod in a barrel as long as its travel."
@@ -9705,6 +9775,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Cloth => {
             "A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins."
+        }
+        ClassName::ClothSimulation => {
+            "Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."

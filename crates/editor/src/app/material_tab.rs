@@ -15,6 +15,7 @@ use crate::material_editor::{
     MaterialAction, MaterialScene, SelectedLook, material_path, new_material,
 };
 use crate::opener::{Create, Picked};
+use axcenity_locale::{tr, tr_args};
 
 impl EditorApp {
     /// The Material tab, then what was asked for in it.
@@ -56,6 +57,7 @@ impl EditorApp {
         let open = self.materials.current().map(|doc| doc.path.clone());
         self.note_opened(Editor::Material, 0, open.clone());
         if open.is_none() {
+            self.selected_part_material(ui);
             let creates = [Create::new(
                 icons::PLUS,
                 "New material",
@@ -75,6 +77,56 @@ impl EditorApp {
                 None => {}
             }
         }
+    }
+
+    /// With nothing open: the selected part's material, one click away
+    /// (ease-of-use M5). A part drawn with a material file gets a button
+    /// that opens it; a built-in material says where to pick a file.
+    fn selected_part_material(&mut self, ui: &mut egui::Ui) {
+        let Some((name, variant, material)) = self.selection.iter().find_map(|&id| {
+            let instance = self.world.get(id)?;
+            instance.class().is_base_part().then(|| {
+                let variant = instance
+                    .property("MaterialVariant")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let material = match instance.property("Material") {
+                    Some(Value::Material(material)) => material.as_str(),
+                    _ => "Plastic",
+                };
+                (instance.name().to_owned(), variant, material)
+            })
+        }) else {
+            return;
+        };
+        ui.add_space(theme::space::M);
+        ui.horizontal(|ui| {
+            ui.add_space(theme::space::M);
+            if variant.is_empty() {
+                ui.weak(tr_args(
+                    "{name} uses the built-in {material}, which can't be changed. Pick a \
+                     material file for it on Properties' Material row, or make a new one below.",
+                    &[("name", &name), ("material", &tr(material))],
+                ));
+                return;
+            }
+            let path = self.assets.asset_path(&variant).unwrap_or(variant);
+            if ui
+                .button(format!(
+                    "{} {}",
+                    icons::PENCIL_SIMPLE,
+                    tr_args(
+                        "Edit {name}'s material, {file}",
+                        &[("name", &name), ("file", &display_name(&path))],
+                    )
+                ))
+                .on_hover_text(path.as_str())
+                .clicked()
+            {
+                self.open_material(&path);
+            }
+        });
     }
 
     pub(in crate::app) fn material_action(&mut self, action: MaterialAction) {

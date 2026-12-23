@@ -546,148 +546,16 @@ impl Host {
         }
         match message {
             ToHost::Hello { have } => self.hello(member, have),
-            ToHost::Submit(transaction) => {
-                let m = self.members.get_mut(&member).expect("checked above");
-                if !m.connected || transaction.client_seq <= m.last_client_seq {
-                    // Not joined yet, or a resend of one already handled.
-                    return Vec::new();
-                }
-                // Leaving, or gathering a lost host's transactions first.
-                if self.hold(member, &transaction) {
-                    return Vec::new();
-                }
-                let m = self.members.get_mut(&member).expect("checked above");
-                m.last_client_seq = transaction.client_seq;
-                let role = m.role;
-                if let Err(reason) = self.check_files(member, role, &transaction.ops) {
-                    if reason == Refusal::Permission {
-                        self.denied(member, "an edit", now);
-                    }
-                    return self.refuse(member, transaction.client_seq, reason);
-                }
-                let m = self.members.get_mut(&member).expect("checked above");
-                let blocks = m.blocks.clone();
-                let owns = |id| blocks.iter().any(|block: &IdBlock| block.contains(id));
-                match apply::apply(&mut self.doc.view(), &transaction.ops, &owns) {
-                    Ok(applied) => {
-                        let saved: Vec<String> = applied
-                            .ops
-                            .iter()
-                            .filter_map(|op| match op {
-                                Op::FileVersion { path, .. } => Some(path.clone()),
-                                _ => None,
-                            })
-                            .collect();
-                        let mut out =
-                            self.commit(member, transaction.client_seq, transaction.label, applied);
-                        // A live document's file saved some other way (an
-                        // older editor, or an edit outside the session):
-                        // the document takes the file's text as a change.
-                        for path in saved {
-                            out.extend(self.doc_follows_file(&path, member));
-                        }
-                        out
-                    }
-                    Err(reason) => self.refuse(member, transaction.client_seq, reason),
-                }
-            }
-            ToHost::Presence(presence) => {
-                let m = self.members.get_mut(&member).expect("checked above");
-                if !m.connected {
-                    return Vec::new();
-                }
-                let presence = presence.tidied();
-                if m.presence == presence {
-                    return Vec::new();
-                }
-                m.presence = presence.clone();
-                self.members
-                    .iter()
-                    .filter(|&(&to, m)| m.connected && to != member)
-                    .map(|(&to, _)| Outgoing {
-                        to,
-                        message: ToClient::Presence {
-                            member,
-                            presence: presence.clone(),
-                        },
-                    })
-                    .collect()
-            }
+            ToHost::Submit(transaction) => self.submit(member, transaction, now),
+            ToHost::Presence(presence) => self.update_presence(member, presence),
             ToHost::Upload {
                 hash,
                 at,
                 total,
                 bytes,
-            } => {
-                let m = self.members.get_mut(&member).expect("checked above");
-                if !m.connected || self.store.has(hash) {
-                    return Vec::new();
-                }
-                if !may_change_files(m.role) {
-                    self.denied(member, "a file upload", now);
-                    return Vec::new();
-                }
-                if at == 0 && m.uploads.len() >= limits::UPLOADS_AT_ONCE {
-                    log::warn!(
-                        "Collaborate: member {} started too many uploads at once; one was dropped",
-                        member.0
-                    );
-                    return Vec::new();
-                }
-                match Assembly::add(&mut m.uploads, hash, at, total, &bytes.0) {
-                    Ok(Some(file)) => self.store.keep(hash, file),
-                    Ok(None) => {}
-                    Err(()) => log::warn!(
-                        "Collaborate: member {} sent a file that doesn't fit together",
-                        member.0
-                    ),
-                }
-                Vec::new()
-            }
-            ToHost::Fetch(hashes) => {
-                let m = self.members.get_mut(&member).expect("checked above");
-                if !m.connected {
-                    return Vec::new();
-                }
-                let room = limits::FETCH_QUEUED_MOST.saturating_sub(m.fetching.len());
-                if hashes.len() > room {
-                    log::warn!(
-                        "Collaborate: member {} asked for too many files at once; {} weren't sent",
-                        member.0,
-                        hashes.len() - room
-                    );
-                }
-                m.fetching.extend(hashes.into_iter().take(room));
-                self.serve_fetches(member, now)
-            }
-            ToHost::Lock { path } => {
-                let m = &self.members[&member];
-                if !m.connected || files::check_path(&path).is_err() {
-                    return Vec::new();
-                }
-                if !may_edit_file(m.role, &path) {
-                    self.denied(member, "a document lock", now);
-                    return Vec::new();
-                }
-                match self.locks.get(&path) {
-                    Some(lock) if lock.member == member => Vec::new(),
-                    // Taken: tell the asker who has it.
-                    Some(_) => vec![Outgoing {
-                        to: member,
-                        message: ToClient::Locks(self.locks()),
-                    }],
-                    None => {
-                        self.locks.insert(
-                            path,
-                            Lock {
-                                member,
-                                away_since: None,
-                            },
-                        );
-                        self.locks_to_everyone()
-                    }
-                }
-            }
+            } => self.upload(member, hash, at, total, bytes, now),
+            ToHost::Fetch(hashes) => self.fetch(member, hashes, now),
+            ToHost::Lock { path } => self.lock(member, path, now),
             ToHost::Unlock { path } => {
                 if self
                     .locks
@@ -714,43 +582,224 @@ impl Host {
             ToHost::Chat(text) => self.chat(member, &text),
             ToHost::Checkpoint(label) => self.save_checkpoint(member, &label),
             ToHost::Restore(id) => self.restore(member, id),
-            ToHost::NeedIds => {
-                let m = &self.members[&member];
-                if !m.connected {
-                    return Vec::new();
-                }
-                if !m.role.can(Capability::EditWorld) {
-                    self.denied(member, "new Instance IDs", now);
-                    return Vec::new();
-                }
-                let Some(block) = self.ids.block() else {
-                    log::error!("Collaborate: the session has run out of Instance IDs");
-                    return Vec::new();
-                };
-                let m = self.members.get_mut(&member).expect("checked above");
-                m.blocks.push(block);
-                vec![Outgoing {
-                    to: member,
-                    message: ToClient::Ids(block),
-                }]
-            }
+            ToHost::NeedIds => self.need_ids(member, now),
             ToHost::HostCard { address, cert } => self.receive_card(member, address, cert),
             ToHost::Tail(entries) => self.receive_tail(member, entries),
-            ToHost::AuditLog => {
-                let m = &self.members[&member];
-                if !m.connected {
-                    return Vec::new();
+            ToHost::AuditLog => self.send_audit_log(member, now),
+        }
+    }
+
+    /// A member's transaction: checked against their role, the files they
+    /// may change and the IDs they own, then applied and sent to everyone,
+    /// or refused.
+    /// `receive` has checked that `member` is a member.
+    fn submit(
+        &mut self,
+        member: MemberId,
+        transaction: crate::op::Transaction,
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let m = self.members.get_mut(&member).expect("checked above");
+        if !m.connected || transaction.client_seq <= m.last_client_seq {
+            // Not joined yet, or a resend of one already handled.
+            return Vec::new();
+        }
+        // Leaving, or gathering a lost host's transactions first.
+        if self.hold(member, &transaction) {
+            return Vec::new();
+        }
+        let m = self.members.get_mut(&member).expect("checked above");
+        m.last_client_seq = transaction.client_seq;
+        let role = m.role;
+        if let Err(reason) = self.check_files(member, role, &transaction.ops) {
+            if reason == Refusal::Permission {
+                self.denied(member, "an edit", now);
+            }
+            return self.refuse(member, transaction.client_seq, reason);
+        }
+        let m = self.members.get_mut(&member).expect("checked above");
+        let blocks = m.blocks.clone();
+        let owns = |id| blocks.iter().any(|block: &IdBlock| block.contains(id));
+        match apply::apply(&mut self.doc.view(), &transaction.ops, &owns) {
+            Ok(applied) => {
+                let saved: Vec<String> = applied
+                    .ops
+                    .iter()
+                    .filter_map(|op| match op {
+                        Op::FileVersion { path, .. } => Some(path.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                let mut out =
+                    self.commit(member, transaction.client_seq, transaction.label, applied);
+                // A live document's file saved some other way (an
+                // older editor, or an edit outside the session):
+                // the document takes the file's text as a change.
+                for path in saved {
+                    out.extend(self.doc_follows_file(&path, member));
                 }
-                if m.role != Role::Owner {
-                    self.denied(member, "the audit log", now);
-                    return Vec::new();
-                }
-                vec![Outgoing {
-                    to: member,
-                    message: ToClient::AuditLog(self.audit_log()),
-                }]
+                out
+            }
+            Err(reason) => self.refuse(member, transaction.client_seq, reason),
+        }
+    }
+
+    /// Where a member is and what they have selected, passed on to the
+    /// others when it changed.
+    /// `receive` has checked that `member` is a member.
+    fn update_presence(&mut self, member: MemberId, presence: Presence) -> Vec<Outgoing> {
+        let m = self.members.get_mut(&member).expect("checked above");
+        if !m.connected {
+            return Vec::new();
+        }
+        let presence = presence.tidied();
+        if m.presence == presence {
+            return Vec::new();
+        }
+        m.presence = presence.clone();
+        self.members
+            .iter()
+            .filter(|&(&to, m)| m.connected && to != member)
+            .map(|(&to, _)| Outgoing {
+                to,
+                message: ToClient::Presence {
+                    member,
+                    presence: presence.clone(),
+                },
+            })
+            .collect()
+    }
+
+    /// A piece of a file a member uploads, kept once the whole file is in.
+    /// Only roles that may change files upload, a few files at a time.
+    /// `receive` has checked that `member` is a member.
+    fn upload(
+        &mut self,
+        member: MemberId,
+        hash: FileHash,
+        at: u64,
+        total: u64,
+        bytes: Piece,
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let m = self.members.get_mut(&member).expect("checked above");
+        if !m.connected || self.store.has(hash) {
+            return Vec::new();
+        }
+        if !may_change_files(m.role) {
+            self.denied(member, "a file upload", now);
+            return Vec::new();
+        }
+        if at == 0 && m.uploads.len() >= limits::UPLOADS_AT_ONCE {
+            log::warn!(
+                "Collaborate: member {} started too many uploads at once; one was dropped",
+                member.0
+            );
+            return Vec::new();
+        }
+        match Assembly::add(&mut m.uploads, hash, at, total, &bytes.0) {
+            Ok(Some(file)) => self.store.keep(hash, file),
+            Ok(None) => {}
+            Err(()) => log::warn!(
+                "Collaborate: member {} sent a file that doesn't fit together",
+                member.0
+            ),
+        }
+        Vec::new()
+    }
+
+    /// Files a member asks for, queued up to a limit and sent as the
+    /// budget allows.
+    /// `receive` has checked that `member` is a member.
+    fn fetch(&mut self, member: MemberId, hashes: Vec<FileHash>, now: Instant) -> Vec<Outgoing> {
+        let m = self.members.get_mut(&member).expect("checked above");
+        if !m.connected {
+            return Vec::new();
+        }
+        let room = limits::FETCH_QUEUED_MOST.saturating_sub(m.fetching.len());
+        if hashes.len() > room {
+            log::warn!(
+                "Collaborate: member {} asked for too many files at once; {} weren't sent",
+                member.0,
+                hashes.len() - room
+            );
+        }
+        m.fetching.extend(hashes.into_iter().take(room));
+        self.serve_fetches(member, now)
+    }
+
+    /// A member asks to lock a document for editing. They get it when
+    /// nobody has it and their role may edit that file; otherwise they
+    /// are told who has it.
+    /// `receive` has checked that `member` is a member.
+    fn lock(&mut self, member: MemberId, path: String, now: Instant) -> Vec<Outgoing> {
+        let m = &self.members[&member];
+        if !m.connected || files::check_path(&path).is_err() {
+            return Vec::new();
+        }
+        if !may_edit_file(m.role, &path) {
+            self.denied(member, "a document lock", now);
+            return Vec::new();
+        }
+        match self.locks.get(&path) {
+            Some(lock) if lock.member == member => Vec::new(),
+            // Taken: tell the asker who has it.
+            Some(_) => vec![Outgoing {
+                to: member,
+                message: ToClient::Locks(self.locks()),
+            }],
+            None => {
+                self.locks.insert(
+                    path,
+                    Lock {
+                        member,
+                        away_since: None,
+                    },
+                );
+                self.locks_to_everyone()
             }
         }
+    }
+
+    /// A member who may edit the world asks for a block of new Instance
+    /// IDs of their own.
+    /// `receive` has checked that `member` is a member.
+    fn need_ids(&mut self, member: MemberId, now: Instant) -> Vec<Outgoing> {
+        let m = &self.members[&member];
+        if !m.connected {
+            return Vec::new();
+        }
+        if !m.role.can(Capability::EditWorld) {
+            self.denied(member, "new Instance IDs", now);
+            return Vec::new();
+        }
+        let Some(block) = self.ids.block() else {
+            log::error!("Collaborate: the session has run out of Instance IDs");
+            return Vec::new();
+        };
+        let m = self.members.get_mut(&member).expect("checked above");
+        m.blocks.push(block);
+        vec![Outgoing {
+            to: member,
+            message: ToClient::Ids(block),
+        }]
+    }
+
+    /// The session's audit log, for the owner only.
+    /// `receive` has checked that `member` is a member.
+    fn send_audit_log(&mut self, member: MemberId, now: Instant) -> Vec<Outgoing> {
+        let m = &self.members[&member];
+        if !m.connected {
+            return Vec::new();
+        }
+        if m.role != Role::Owner {
+            self.denied(member, "the audit log", now);
+            return Vec::new();
+        }
+        vec![Outgoing {
+            to: member,
+            message: ToClient::AuditLog(self.audit_log()),
+        }]
     }
 
     /// Whether `member` (with `role`) may make the transaction `ops`:

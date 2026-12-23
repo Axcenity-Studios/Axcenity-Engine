@@ -327,6 +327,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::TerrainStudio
         | Command::ModelStudio
         | Command::TreeStudio
+        | Command::DebrisStudio
         | Command::CharacterStudio
         | Command::Scatter
         | Command::PlanTool(_)
@@ -363,6 +364,7 @@ const TOOL_PANES: [Pane; 30] = [
     Pane::Tests,
     Pane::ModelStudio,
     Pane::TreeStudio,
+    Pane::DebrisStudio,
     Pane::ObjectViewer,
     Pane::Effect,
     Pane::CharacterStudio,
@@ -677,6 +679,9 @@ fn command_description(command: &Command) -> String {
         Command::DebrisPalette(environment) => return tr(environment.description()).to_owned(),
         Command::SwitchDebris(_) => tr_key(
             "Turn every rock and stick in the scene, on the terrain and in your scatter palettes into the same piece made for this environment. Undo puts them back.",
+        ),
+        Command::DebrisStudio => tr_key(
+            "Shape a rock or piece of wood with a few sliders and a live preview. Every copy in the scene changes with it.",
         ),
         Command::TreeStudio => tr_key(
             "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview.",
