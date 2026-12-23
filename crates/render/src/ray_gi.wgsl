@@ -313,11 +313,11 @@ fn gi_light_at(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>, sun: f32, la
         }
     }
     // The flat ambient light, and what the probes last found here.
-    light += frame.ambient.rgb + surrounding_diffuse(position, n, frame.sky_top.w);
+    light += surrounding_diffuse(position, n, frame.sky_top.w);
     if through <= 0.0 {
         return color * light;
     }
-    var behind = frame.ambient.rgb + surrounding_diffuse(position, -n, frame.sky_top.w);
+    var behind = surrounding_diffuse(position, -n, frame.sky_top.w);
     let back_dot_l = -n_dot_l;
     if back_dot_l > 0.0 {
         behind += frame.sun_radiance.rgb * (back_dot_l * sun / PI);

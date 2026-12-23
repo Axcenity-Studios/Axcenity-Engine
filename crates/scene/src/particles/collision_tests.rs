@@ -9,6 +9,11 @@ use super::*;
 /// fall under strong gravity.
 fn falling_emitter(speed: f64) -> (World, InstanceId, InstanceId) {
     let mut world = World::new();
+    // Only the particles' own rays here: the weather's roof rays for the
+    // sky's light (Lighting's `SkyOcclusion`) share `surfaces`.
+    world
+        .set_property(world.lighting(), "SkyOcclusion", Value::Bool(false))
+        .unwrap();
     let part = world.create(ClassName::Part).unwrap();
     world.set_parent(part, Some(world.workspace())).unwrap();
     world

@@ -2136,6 +2136,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "SkyOcclusion",
+        "If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.",
+    ),
+    (
+        ClassName::Lighting,
         "SkyTopColor",
         "The sky's color straight up.",
     ),
@@ -4567,7 +4572,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Leaves",
-        "A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.",
+        "A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides. A casement window has a pair of sashes when it's 2.",
     ),
     (
         ClassName::PlanOpening,
@@ -4587,12 +4592,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "Hinge",
-        "Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.",
+        "Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.",
     ),
     (
         ClassName::PlanOpening,
         "Open",
-        "Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.",
+        "Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).",
     ),
     (
         ClassName::PlanOpening,
@@ -4633,6 +4638,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanOpening,
         "LeafColor",
         "The colour of a door's leaves.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "WindowType",
+        "How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Glass",
+        "The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Stool",
+        "If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.",
     ),
     (
         ClassName::PlanStair,
@@ -4708,6 +4728,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanStair,
         "WellRailing",
         "If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.",
+    ),
+    (
+        ClassName::PlanStair,
+        "WallHandrail",
+        "If true (the default), each side of a flight with no railing but a wall beside it gets a handrail on the wall, on brackets, reaching on past the steps where they meet a floor, its ends returning into the wall.",
     ),
     (
         ClassName::PlanStair,
@@ -4834,6 +4859,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoof,
         "Thickness",
         "How thick its slopes are, in units.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Fascia",
+        "If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Gutters",
+        "If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Eaves",
+        "What's under a gable or hip roof's eaves (`PlanRoofEaves`): Boxed (the default) is a level soffit board from the fascia back to the wall, Open shows a rafter's tail every 2 units, Plain leaves the slope's underside. Eaves need an Overhang.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "RidgeCaps",
+        "If true (the default), a cap runs along each ridge and hip of a gable or hip roof, in the roof's own material.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "ValleyFlashing",
+        "If true (the default), a strip of metal flashing lies down each valley, where two slopes meet in an inside corner.",
     ),
     (
         ClassName::PlanRoof,

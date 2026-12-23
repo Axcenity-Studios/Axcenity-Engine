@@ -134,6 +134,14 @@ PlanStair.WellRailing: boolean
 
 If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
 
+#### WallHandrail
+
+```luau
+PlanStair.WallHandrail: boolean
+```
+
+If true (the default), each side of a flight with no railing but a wall beside it gets a handrail on the wall, on brackets, reaching on past the steps where they meet a floor, its ends returning into the wall.
+
 #### SmoothCollision
 
 ```luau
