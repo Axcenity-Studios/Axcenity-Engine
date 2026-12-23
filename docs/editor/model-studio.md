@@ -167,6 +167,16 @@ The Sculpt panel's **Layers** section keeps strokes apart from the shape under t
 - **Saving**: a `.glb` keeps only the shape. The layers and the kept shape are `<index>-sculpt-layers.bin` in the sidecar folder (`AXSL`, a version, the vertex count, the picked layer, the layer count, the base, the kept shape if any, then each layer's name, amount, shown and moves; `sidecar::sculpt_layers_file`), and the sidecar marks the object as having them.
 - Tests: `mesh_edit/src/sculpt_layers_tests.rs`, `model_studio` `sculpt_layers_tests.rs`.
 
+### Cut lines (sculpt)
+
+The Sculpt panel's **Cut Lines** section cuts the object straight through along a line drawn on the view (`model_studio/cut_lines.rs`, `mesh_edit/src/cut_lines.rs`; ZBrush-style stage 8). With **Draw cut lines** on (it turns Draw areas off, and the other way round), dragging draws a line instead of sculpting; the side to the right of the way it's drawn is shaded, and that's the side cut (hold Ctrl to cut the other side). Letting go cuts along the plane through the eye and the line, so it goes straight through the object away from the view. A line shorter than 4 points does nothing.
+
+- **Trim** cuts the shaded side away and closes the cut with a flat cap; **Split** cuts the object into two closed parts, the shaded one a new region (one more than the largest), so Regions can hide, mask or show it alone; **Hide Side** hides the shaded side's triangles (Show All brings them back). Trim and Split are one undo step each and say how many faces there are now; Hide Side isn't a step, as the areas aren't. A line that misses says "The line doesn't cross the object"; a Trim that would leave nothing says so and does nothing.
+- **How** (`cut_lines::trim`, `split`, `plane_through`): only the faces the plane goes through, or comes within a hair of, are cut: they become triangles for the fracture cut (`Mesh::cut_open`, which closes what it opens on the plane with ear-clipped caps; each triangle keeps the face it came from, so its material, smoothness and region come back). The other faces stay as they are, quads and all, and each part's vertices are joined by position. The cap is flat, takes the material and region most of the cut faces have, and has planar uvs. Vertex Paint is carried to the new vertices by nearest point; the mask, detail levels and sculpt layers go, as with Voxel Remesh (and the status says when layers were merged into the shape).
+- Straight lines only for now; a curved cut would need a cut by a swept curve rather than a plane.
+- **Performance**: trimming a 750k-face sculpt takes about 1 s in the cloud container's release build (`trimming_a_big_sculpt_prints_its_time`, ignored by default).
+- Tests: `mesh_edit/src/cut_lines_tests.rs`, `model_studio` `cut_lines_tests.rs`.
+
 ### Stamps and strokes (sculpt and paint)
 
 Both brush panels have a **Stroke** and a **Stamp** section (`stamps.rs`; Paul 2026-12-23, ZBrush-style stage 1). They shape every sculpt brush but Smooth, Grab, Elastic Grab and Snake Hook (those say so and keep the plain stroke), and every paint brush but Fill.

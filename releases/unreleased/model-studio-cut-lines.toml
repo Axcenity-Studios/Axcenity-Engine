@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio sculpting cuts along a line"
+details = "Turn on Draw cut lines in the Sculpt panel and drag a line across the view: the shaded side is cut straight through. Trim cuts it away and closes the cut, Split makes two closed parts with the shaded one a region of its own, and Hide Side hides it. Hold Ctrl to cut the other side."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

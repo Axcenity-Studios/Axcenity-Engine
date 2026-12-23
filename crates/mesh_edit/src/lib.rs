@@ -54,6 +54,9 @@ mod csg;
 #[cfg(test)]
 mod csg_tests;
 mod cut;
+pub mod cut_lines;
+#[cfg(test)]
+mod cut_lines_tests;
 pub mod detail_levels;
 #[cfg(test)]
 mod detail_levels_tests;
