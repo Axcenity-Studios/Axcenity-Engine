@@ -94,3 +94,59 @@ Sweep.CastShadow: boolean
 
 Whether the solid casts a shadow.
 
+#### Pattern
+
+```luau
+Sweep.Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+```
+
+None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+
+#### PatternCount
+
+```luau
+Sweep.PatternCount: number
+```
+
+How many copies, the original included (a Grid's count across the sketch's X).
+
+#### PatternRows
+
+```luau
+Sweep.PatternRows: number
+```
+
+A Grid's rows, along the sketch's Y.
+
+#### PatternSpacing
+
+```luau
+Sweep.PatternSpacing: Vector2
+```
+
+A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+
+#### PatternCenter
+
+```luau
+Sweep.PatternCenter: Vector2
+```
+
+The point on the sketch a Circle's copies turn round.
+
+#### PatternAngle
+
+```luau
+Sweep.PatternAngle: number
+```
+
+Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+
+#### Formulas
+
+```luau
+Sweep.Formulas: string
+```
+
+Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+

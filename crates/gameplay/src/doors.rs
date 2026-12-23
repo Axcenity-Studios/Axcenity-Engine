@@ -3,10 +3,12 @@
 //! (`procedural::doors`), so the prompt is only ever this device's: when
 //! the local player triggers it, this system asks the server to toggle the
 //! PlanOpening's `IsOpen` (or toggles it, on the server's own device). The
-//! server checks the door isn't IsLocked and the player's character is in
-//! reach; `IsOpen` then replicates like any property, and each device
-//! swings its own copy of the door. No Lua here: scripts set `IsOpen` and
-//! `IsLocked` themselves.
+//! server checks the player's character is in reach and the door isn't
+//! IsLocked: a player holding its `KeyItem` unlocks and opens it, and
+//! anyone else is refused with `Denied` (`crate::mechanism::deny`).
+//! `IsOpen` then replicates like any property, and each device swings its
+//! own copy of the door. The door's methods and events are the
+//! Mechanism's (`crate::mechanism`).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -74,7 +76,9 @@ impl GameSystem for DoorSystem {
             return false;
         }
         for (player, door) in requests {
-            toggle(world, player, door);
+            if toggle(world, player, door) == Err(Refused::Locked) {
+                crate::mechanism::deny(runtime, door, player, crate::mechanism::LOCKED);
+            }
         }
         false
     }
@@ -93,33 +97,49 @@ fn door_of(world: &World, prompt: InstanceId) -> Option<InstanceId> {
     })
 }
 
+/// Why [`toggle`] left a door as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// It's IsLocked, and the player hasn't got its KeyItem: they're told
+    /// (`Denied`).
+    Locked,
+    /// Not an interactive door, or the player is out of reach: let go
+    /// quietly, since a modified device can ask for anything.
+    Ignored,
+}
+
 /// Toggles `door`'s `IsOpen` for `player`, on the server: only an
-/// interactive door that isn't IsLocked, with the player's character in
-/// reach of it. Anything else is let go: a modified device can ask for
-/// anything.
-pub fn toggle(world: &mut World, player: InstanceId, door: InstanceId) -> bool {
-    let Some(instance) = world
+/// interactive door, with the player's character in reach of it. A locked
+/// one opens (and unlocks) only for a player holding its `KeyItem`.
+pub fn toggle(world: &mut World, player: InstanceId, door: InstanceId) -> Result<(), Refused> {
+    let instance = world
         .get(door)
         .filter(|d| d.class() == ClassName::PlanOpening)
-    else {
-        return false;
-    };
+        .ok_or(Refused::Ignored)?;
     let flag = |name| matches!(instance.property(name), Some(Value::Bool(true)));
-    if flag("IsLocked")
-        || !matches!(
-            instance.property("Interactive"),
-            Some(Value::Bool(true)) | None
-        )
-    {
-        return false;
+    if !matches!(
+        instance.property("Interactive"),
+        Some(Value::Bool(true)) | None
+    ) {
+        return Err(Refused::Ignored);
     }
-    let opened = flag("IsOpen");
+    let (opened, locked) = (flag("IsOpen"), flag("IsLocked"));
+    let key = match instance.property("KeyItem") {
+        Some(Value::String(key)) => key.trim().to_owned(),
+        _ => String::new(),
+    };
     if !in_reach(world, player, door) {
-        return false;
+        return Err(Refused::Ignored);
+    }
+    if locked {
+        if key.is_empty() || !crate::mechanism::has_key(world, player, &key) {
+            return Err(Refused::Locked);
+        }
+        let _ = world.set_property(door, "IsLocked", Value::Bool(false));
     }
     world
         .set_property(door, "IsOpen", Value::Bool(!opened))
-        .is_ok()
+        .map_err(|_| Refused::Ignored)
 }
 
 /// Whether `player`'s character stands within [`REACH`] of one of the

@@ -1,0 +1,154 @@
+//! Weatherings' looks on draw items, and kept items following them.
+
+use axcenity_assets::Assets;
+use axcenity_core::{ClassName, InstanceId, Material as PartMaterial, Value, Vector3, World};
+use axcenity_render::glam::Vec3;
+use axcenity_render::{Camera, DrawList};
+
+use crate::{Poses, TerrainCache, build_draw_list_posed};
+
+fn camera() -> Camera {
+    Camera {
+        position: Vec3::new(0.0, 20.0, 60.0),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: 60.0,
+    }
+}
+
+fn child(world: &mut World, parent: InstanceId, class: ClassName) -> InstanceId {
+    let id = world.create(class).unwrap();
+    world.set_parent(id, Some(parent)).unwrap();
+    id
+}
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+fn part_at(world: &mut World, parent: InstanceId, y: f32, material: PartMaterial) -> InstanceId {
+    let part = child(world, parent, ClassName::Part);
+    set(world, part, "Material", Value::Material(material));
+    set(
+        world,
+        part,
+        "Size",
+        Value::Vector3(Vector3::new(4.0, 2.0, 4.0)),
+    );
+    set(
+        world,
+        part,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, y, 0.0)),
+    );
+    part
+}
+
+fn draw(world: &World, cache: &mut TerrainCache) -> DrawList {
+    // One Assets for every frame: another makes every kept item again.
+    thread_local! {
+        static ASSETS: Assets = Assets::default();
+    }
+    ASSETS.with(|assets| build_draw_list_posed(world, assets, camera(), &Poses::new(), cache))
+}
+
+fn aging_of(list: &DrawList, at_y: f32) -> Option<axcenity_render::Aging> {
+    list.items
+        .iter()
+        .find(|item| (item.transform.w_axis.y - at_y).abs() < 0.01)
+        .expect("an item there")
+        .material
+        .aging
+}
+
+/// A house of a brick foundation (bottom at y 0), a metal gutter and a
+/// glass pane, aged by a Weathering in it, beside a shed with none.
+fn house() -> (World, InstanceId) {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let house = child(&mut world, workspace, ClassName::Model);
+    part_at(&mut world, house, 1.0, PartMaterial::Brick);
+    part_at(&mut world, house, 8.0, PartMaterial::Metal);
+    part_at(&mut world, house, 5.0, PartMaterial::Glass);
+    part_at(&mut world, workspace, 20.0, PartMaterial::Brick);
+    let weathering = child(&mut world, house, ClassName::Weathering);
+    set(&mut world, weathering, "Age", Value::Number(1.0));
+    set(&mut world, weathering, "Moss", Value::Number(1.0));
+    set(&mut world, weathering, "Rust", Value::Number(1.0));
+    (world, weathering)
+}
+
+#[test]
+fn a_weathering_ages_what_its_in_by_each_parts_material() {
+    let (world, _) = house();
+    let list = draw(&world, &mut TerrainCache::for_one_frame());
+    let brick = aging_of(&list, 1.0).expect("the foundation is aged");
+    assert_eq!((brick.moss, brick.rust, brick.peel), (1.0, 0.0, 0.0));
+    // Damp rises from the house's bottom, not each part's.
+    assert_eq!(brick.ground, Some(0.0));
+    let gutter = aging_of(&list, 8.0).unwrap();
+    assert_eq!(gutter.rust, 1.0);
+    assert_eq!(gutter.ground, Some(0.0));
+    let pane = aging_of(&list, 5.0).unwrap();
+    assert_eq!((pane.moss, pane.rust), (0.0, 0.0));
+    assert!(pane.grime > 0.0);
+    assert_eq!(aging_of(&list, 20.0), None, "the shed has no Weathering");
+}
+
+#[test]
+fn lightings_weathering_ages_the_whole_world_from_each_items_foot() {
+    let (mut world, weathering) = house();
+    let lighting = world.lighting();
+    world.set_parent(weathering, Some(lighting)).unwrap();
+    let list = draw(&world, &mut TerrainCache::for_one_frame());
+    let shed = aging_of(&list, 20.0).expect("the shed is aged too");
+    assert_eq!(shed.ground, None);
+    let workspace = world.workspace();
+    let off = child(&mut world, workspace, ClassName::Weathering);
+    set(&mut world, off, "Enabled", Value::Bool(false));
+    let list = draw(&world, &mut TerrainCache::for_one_frame());
+    assert_eq!(
+        aging_of(&list, 20.0),
+        None,
+        "a Weathering that's off keeps what it's in new"
+    );
+}
+
+#[test]
+fn kept_items_follow_their_weathering() {
+    let (mut world, weathering) = house();
+    let mut cache = TerrainCache::new();
+    cache.set_retained_draw_list(true);
+    let first = draw(&world, &mut cache);
+    assert_eq!(aging_of(&first, 1.0).unwrap().moss, 1.0);
+    // Four parts, the house and the Weathering.
+    assert_eq!(cache.draw_cache.rebuilt_last_frame(), 6);
+    draw(&world, &mut cache);
+    assert_eq!(cache.draw_cache.rebuilt_last_frame(), 0, "nothing changed");
+
+    set(&mut world, weathering, "Moss", Value::Number(0.25));
+    let edited = draw(&world, &mut cache);
+    assert_eq!(aging_of(&edited, 1.0).unwrap().moss, 0.25);
+
+    // Raised off the ground, the house's damp comes with it.
+    let house = world.get(weathering).unwrap().parent().unwrap();
+    for part in world.get(house).unwrap().children().to_vec() {
+        if let Some(Value::Vector3(at)) = world.get(part).unwrap().property("Position").cloned() {
+            set(
+                &mut world,
+                part,
+                "Position",
+                Value::Vector3(Vector3::new(at.x, at.y + 3.0, at.z)),
+            );
+        }
+    }
+    // Its bottom is measured again within REMEASURE_FRAMES.
+    let mut raised = draw(&world, &mut cache);
+    for _ in 0..super::REMEASURE_FRAMES {
+        raised = draw(&world, &mut cache);
+    }
+    assert_eq!(aging_of(&raised, 4.0).unwrap().ground, Some(3.0));
+
+    world.destroy(weathering).unwrap();
+    let gone = draw(&world, &mut cache);
+    assert_eq!(aging_of(&gone, 4.0), None);
+}

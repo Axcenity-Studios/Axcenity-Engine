@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Weathering: moss, damp, rust, peeling paint and grime"
+details = "A new Weathering object ages what it's in: put it in a house's Model, Folder, FloorPlan or a part, or in Lighting for the whole world. Age moves it from new to long abandoned, bringing in grime, then damp rising from the ground, rust on metal with runs streaking down, moss and lichen on tops and feet, and paint flaking off to plaster or grey wood. Moss, Damp, Rust, PeelingPaint and Grime set how far each goes, each material takes them in its own measure (stone mosses, metal rusts, glass only gets dirty), and with FollowsClimate a wet, mild Climate grows more moss, damp and rust than a dry or frozen one. Insert it from Insert > Weathering."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

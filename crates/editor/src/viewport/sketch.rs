@@ -153,6 +153,10 @@ pub struct SketchInput {
     pub hole_diameter: f64,
     pub hole_depth: f64,
     pub hole_type: usize,
+    /// The name typed for a new parameter, and the Formulas text being
+    /// typed (with the item it's for).
+    pub new_parameter: String,
+    pub formulas: Option<(InstanceId, String)>,
     /// The sketch a Line is being drawn on, and its points so far.
     path: Option<(InstanceId, Vec<PathPoint>)>,
     /// Where a shape drag started.
@@ -177,6 +181,8 @@ impl Default for SketchInput {
             hole_diameter: 1.0,
             hole_depth: 2.0,
             hole_type: 0,
+            new_parameter: String::new(),
+            formulas: None,
             path: None,
             from: None,
             drag: None,
@@ -781,6 +787,29 @@ fn center_of(world: &World, profile: InstanceId) -> Option<DVec2> {
     }
 }
 
+/// The mark a SketchPoint's held stretch shows: H or V for a Lock, its
+/// Length, a pin for a Fixed point; `None` when it holds nothing.
+fn hold_mark(world: &World, id: InstanceId) -> Option<String> {
+    let point = world.get(id)?;
+    let mut mark = String::new();
+    match point.property("Lock") {
+        Some(axcenity_core::Value::EnumItem(e)) if e.item == "Horizontal" => mark.push('H'),
+        Some(axcenity_core::Value::EnumItem(e)) if e.item == "Vertical" => mark.push('V'),
+        _ => {}
+    }
+    if let Some(length) = point
+        .property("Length")
+        .and_then(axcenity_core::Value::as_number)
+        .filter(|&l| l > 0.0)
+    {
+        if !mark.is_empty() {
+            mark.push(' ');
+        }
+        mark.push_str(&units(length));
+    }
+    (!mark.is_empty()).then_some(mark)
+}
+
 fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
     let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text, font, egui::Color32::WHITE);
@@ -796,9 +825,9 @@ fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
     );
 }
 
+/// A length in units, in the unit lengths are shown in (Settings > Units).
 fn units(value: f64) -> String {
-    let rounded = (value * 100.0).round() / 100.0;
-    format!("{rounded}")
+    axcenity_editor_kit::lengths::text(value)
 }
 
 /// Draws the sketch being edited (its plane's axes, every shape, points
@@ -859,6 +888,24 @@ pub fn paint(
                 label(painter, at, text);
             }
         }
+        // A path's held stretches: a mark at each one's middle (H, V, its
+        // length), so the constraints show where they are.
+        let corners: Vec<(InstanceId, DVec2)> = world
+            .get(profile)
+            .map(|p| p.children().to_vec())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|id| Some((id, point_of(world, id)?.position)))
+            .collect();
+        for (k, &(id, from)) in corners.iter().enumerate() {
+            let Some(mark) = hold_mark(world, id) else {
+                continue;
+            };
+            let to = corners[(k + 1) % corners.len()].1;
+            if let Some(at) = screen.point(plane.to_world((from + to) / 2.0)) {
+                label(painter, at + egui::vec2(0.0, 14.0), mark);
+            }
+        }
         // A path's points, and a Free point's handles.
         for &id in world.get(profile).map(|p| p.children()).unwrap_or_default() {
             let Some(point) = point_of(world, id) else {
@@ -913,6 +960,11 @@ pub fn paint(
             egui::Stroke::new(2.0, CUT_COLOR)
         };
         ring(hole.position, hole.radius, stroke);
+        // Its pattern's copies, fainter: they move with it.
+        let faint = egui::Stroke::new(1.0, stroke.color.gamma_multiply(0.6));
+        for copy in sketches::hole_copies(world, hole.id) {
+            ring(copy, hole.radius, faint);
+        }
         if hole.head_radius > hole.radius + 1e-6 {
             ring(
                 hole.position,

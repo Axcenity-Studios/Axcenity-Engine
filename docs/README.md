@@ -77,6 +77,8 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Axcenity Account and cloud sync: signing the editor in to axcenity.com, Sync to Axcenity, conflict copies, downloading a cloud project, what's left out, limits (`cloud` crate) | [editor/cloud-sync.md](editor/cloud-sync.md) |
 | Selection or Properties | [editor/selection.md](editor/selection.md) |
 | Move, scale, rotate, or undo | [editor/transforms.md](editor/transforms.md) |
+| How long a unit is (0.35 m), showing lengths in metres or feet, typing `2m` or `5' 6"`, importing at real size | [editor/units.md](editor/units.md) |
+| The Measure tool: distances, path lengths, areas, slopes, the selection's volume and surface area | [editor/measure.md](editor/measure.md) |
 | The Explorer tree | [editor/tree.md](editor/tree.md) |
 | Data layers: `DataLayerService`, `DataLayer`, the Layers panel, hidden and locked layers (`.axcenity/layers.json`) | [editor/layers.md](editor/layers.md) |
 | Code tabs, file watching, hot reload of scripts with their state kept, or rebuilding the engine | [editor/scripts.md](editor/scripts.md) |
@@ -99,7 +101,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Engine version, `--version`, release entries in `releases/`, or `axcenity-release` | [project/releases.md](project/releases.md); the design of the updater and Version Explorer: [research/release-system/README.md](research/release-system/README.md) |
 | Data tables, the Data Table tab, or `DataService` | [project/data-tables.md](project/data-tables.md) |
 | Dialogues, quests, `DialogueService`, `QuestService`, the Dialogue tab | [scripting/api-dialogue.md](scripting/api-dialogue.md) |
-| Gameplay conditions and `GameplayService` (feature expansion AE-01), firearms' recoil, bullets and shots (`FirearmService`) | [scripting/api-gameplay.md](scripting/api-gameplay.md) |
+| Gameplay conditions and `GameplayService` (feature expansion AE-01), firearms' recoil, bullets and shots (`FirearmService`), Mechanisms (doors, drawers, lids, valves that open and close, locks, keys, power) | [scripting/api-gameplay.md](scripting/api-gameplay.md) |
 | AutoRecover (Settings > Saving, `.axcenity/autorecover/`, the Recover unsaved work? prompt) | [project/autorecover.md](project/autorecover.md) |
 | The engine's own sample projects (`crates/samples/projects/`, the `samples` crate): where tests, benchmarks and the Learn page find them, and the rules for adding one | [project/samples.md](project/samples.md) |
 | New Project's genre templates (`templates/`) and your own (`.axtemplate`, Save as Template…) | [project/templates.md](project/templates.md) |

@@ -592,6 +592,29 @@ impl EditorApp {
             .tip(MOVE_GUIDE_HINT);
         found(ui, &row, "Show the movement guide");
         ui.add_space(space::L);
+        section(ui, tr_key("Units"));
+        let row = ui
+            .horizontal(|ui| {
+                use axcenity_core::units::LengthUnit;
+                ui.label(theme::with_icon(icons::RULER, tr("Show lengths in")));
+                let mut shown = axcenity_editor_kit::lengths::shown();
+                egui::ComboBox::from_id_salt("shown lengths")
+                    .selected_text(length_unit_label(shown))
+                    .show_ui(ui, |ui| {
+                        for unit in LengthUnit::ALL {
+                            ui.selectable_value(&mut shown, unit, length_unit_label(unit));
+                        }
+                    });
+                axcenity_editor_kit::lengths::set(shown);
+            })
+            .response
+            .tip(tr(
+                "The unit the movement guide, the grid and floor plan and sketch sizes show \
+                 lengths in. Lengths are still stored in units (1 unit = 0.35 m), and any \
+                 number box takes a unit after a length: 2m, 30 cm, 5' 6 1/2\".",
+            ));
+        found(ui, &row, "Show lengths in");
+        ui.add_space(space::L);
         section(ui, tr_key("Overlays"));
         let row = ui
             .checkbox(
@@ -1361,3 +1384,17 @@ fn keycap(ui: &mut egui::Ui, keys: &str) {
 
 #[cfg(test)]
 mod tests;
+
+/// A length unit's name in the interface language (Settings > Units).
+fn length_unit_label(unit: axcenity_core::units::LengthUnit) -> &'static str {
+    use axcenity_core::units::LengthUnit;
+    match unit {
+        LengthUnit::Units => tr("Units"),
+        LengthUnit::Millimetres => tr("Millimetres"),
+        LengthUnit::Centimetres => tr("Centimetres"),
+        LengthUnit::Metres => tr("Metres"),
+        LengthUnit::Inches => tr("Inches"),
+        LengthUnit::Feet => tr("Feet"),
+        LengthUnit::FeetAndInches => tr("Feet and inches"),
+    }
+}

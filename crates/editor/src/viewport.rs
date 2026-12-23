@@ -62,6 +62,7 @@ use crate::snapping;
 use crate::theme::{self, icons};
 use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
+mod acoustics_view;
 mod box_select;
 pub mod floor_plan;
 mod game_input;
@@ -69,6 +70,7 @@ mod grid;
 mod headset;
 mod input;
 mod legend;
+pub mod measure;
 mod move_overlay;
 mod overlays;
 mod plugin_drawings;
@@ -228,6 +230,9 @@ pub struct ViewportOutput {
     pub terrain: Option<TerrainPointer>,
     /// With the Constraint tool on: the part surface clicked, if any.
     pub surface: Option<SurfacePick>,
+    /// With the Measure tool on: a point clicked, or the path closed or
+    /// ended (`measure.rs`).
+    pub measure: Option<measure::MeasureAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
@@ -447,6 +452,9 @@ pub struct ViewportScene<'a> {
     /// surfaces instead of selecting or dragging. Holds the first surface
     /// once it's picked, to mark it.
     pub constraint_pick: Option<Option<Vec3>>,
+    /// The Measure tool, when it's on: like the Constraint tool, the left
+    /// button puts points instead of selecting or dragging.
+    pub measure: Option<measure::MeasureView<'a>>,
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
@@ -881,6 +889,8 @@ pub struct Viewport {
     frozen_culling: Option<axcenity_render::Camera>,
     /// The Streaming overlay's split of the world (roadmap R16).
     streaming_overlay: streaming_overlay::StreamingOverlay,
+    /// The Acoustics view's rooms and loudness map.
+    acoustics_view: acoustics_view::AcousticsView,
     /// What a click goes through for the data layers: hidden or locked
     /// ones (R16.2; hidden ones aren't drawn either, through
     /// `Streaming::set_also_hidden`).
@@ -1090,6 +1100,7 @@ impl Viewport {
             last_pixels: (0, 0),
             frozen_culling: None,
             streaming_overlay: Default::default(),
+            acoustics_view: Default::default(),
             layer_unpickable: Default::default(),
             overdraw: None,
             measure_overdraw: false,
@@ -1407,6 +1418,7 @@ impl Viewport {
             playing: game_playing,
             terrain_brush,
             constraint_pick,
+            measure: measuring,
             spline_editing,
             floor_plan,
             sketch: sketch_editing,
@@ -1421,6 +1433,9 @@ impl Viewport {
         let brush = terrain_brush.filter(|_| tool.is_some());
         // So does the Constraint tool, which picks surfaces.
         let picking = constraint_pick.filter(|_| tool.is_some());
+        // And the Measure tool, which puts points.
+        let measuring = measuring.filter(|_| tool.is_some());
+        let picking = picking.or(measuring.map(|view| view.points.last().copied()));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -2110,6 +2125,12 @@ impl Viewport {
             probe_overlay::paint(ui, rect, &screen, world, assets, stale_light_probes, eye);
         }
         let below_bar = egui::Rect::from_min_max(rect.min + egui::vec2(0.0, top_inset), rect.max);
+        if view_mode == ViewMode::Acoustics {
+            self.acoustics_view
+                .paint(ui, rect, below_bar, &screen, world, assets, selection, eye);
+        } else {
+            self.acoustics_view.clear();
+        }
         if legend::paint(
             ui,
             below_bar,
@@ -2272,8 +2293,14 @@ impl Viewport {
             painter.circle_stroke(at, 9.0, egui::Stroke::new(SELECTION_WIDTH, SELECTION_COLOR));
             painter.circle_filled(at, 3.0, SELECTION_COLOR);
         }
-        let surface = picking.and_then(|first| {
-            self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
+        let surface = match measuring {
+            Some(_) => None,
+            None => picking.and_then(|first| {
+                self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
+            }),
+        };
+        let measure = measuring.and_then(|view| {
+            self.measure_input(ui, &response, rect, &screen, world, (view, snap.points))
         });
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
@@ -2295,6 +2322,7 @@ impl Viewport {
             drop,
             terrain,
             surface,
+            measure,
             spline,
             plan,
             sketch,
