@@ -1,0 +1,292 @@
+{
+  "format_version": 1,
+  "workspace": {
+    "children": [
+      {
+        "class": "Part",
+        "name": "Ground",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            0,
+            -0.5,
+            0
+          ],
+          "Size": [
+            80,
+            1,
+            80
+          ],
+          "Color": [
+            0.36,
+            0.55,
+            0.3
+          ],
+          "Material": "Sand"
+        }
+      },
+      {
+        "class": "Model",
+        "name": "Planter",
+        "properties": {},
+        "attributes": {
+          "Width": 6,
+          "Depth": 3,
+          "Height": 1.5,
+          "Wall": 0.2
+        },
+        "children": [
+          {
+            "class": "Sketch",
+            "name": "Planter Sketch",
+            "properties": {
+              "Position": [
+                -8,
+                0,
+                0
+              ]
+            },
+            "children": [
+              {
+                "class": "SketchProfile",
+                "name": "Outline",
+                "properties": {
+                  "Shape": "SketchShape.Rectangle",
+                  "CornerRadius": 0.3,
+                  "Formulas": "Size.X = Width\nSize.Y = Depth"
+                }
+              },
+              {
+                "class": "Extrude",
+                "name": "Planter",
+                "properties": {
+                  "Material": "Concrete",
+                  "Color": [
+                    0.62,
+                    0.6,
+                    0.56
+                  ],
+                  "ShellOpen": "ShellOpen.Top",
+                  "Edges": "ExtrudeEdges.Fillet",
+                  "EdgeSize": 0.1,
+                  "EdgesOn": "ExtrudeEdgeEnds.Bottom",
+                  "Formulas": "Distance = Height\nShellThickness = Wall"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "class": "Model",
+        "name": "Fence",
+        "properties": {},
+        "attributes": {
+          "Posts": 9,
+          "Gap": 1.5
+        },
+        "children": [
+          {
+            "class": "Sketch",
+            "name": "Fence Sketch",
+            "properties": {
+              "Position": [
+                -10,
+                0,
+                8
+              ]
+            },
+            "children": [
+              {
+                "class": "SketchProfile",
+                "name": "Post",
+                "properties": {
+                  "Shape": "SketchShape.Rectangle",
+                  "Size": [
+                    0.3,
+                    0.3
+                  ]
+                }
+              },
+              {
+                "class": "Extrude",
+                "name": "Posts",
+                "properties": {
+                  "Distance": 2.5,
+                  "Material": "Wood",
+                  "Color": [
+                    0.55,
+                    0.4,
+                    0.26
+                  ],
+                  "Edges": "ExtrudeEdges.Chamfer",
+                  "EdgeSize": 0.08,
+                  "EdgesOn": "ExtrudeEdgeEnds.Top",
+                  "Pattern": "SketchPattern.Row",
+                  "Formulas": "PatternCount = Posts\nPatternSpacing.X = Gap"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "class": "Sketch",
+        "name": "Table Top",
+        "properties": {
+          "Position": [
+            8,
+            1,
+            0
+          ]
+        },
+        "children": [
+          {
+            "class": "SketchProfile",
+            "name": "Top",
+            "properties": {
+              "Shape": "SketchShape.Circle",
+              "Radius": 2.5
+            }
+          },
+          {
+            "class": "Extrude",
+            "name": "Top Slab",
+            "properties": {
+              "Distance": -0.2,
+              "Material": "Marble",
+              "Color": [
+                0.9,
+                0.9,
+                0.88
+              ],
+              "Edges": "ExtrudeEdges.Chamfer",
+              "EdgeSize": 0.05
+            }
+          },
+          {
+            "class": "SketchHole",
+            "name": "Hole",
+            "properties": {
+              "Position": [
+                1.8,
+                0
+              ],
+              "Diameter": 0.3,
+              "Depth": 1,
+              "Pattern": "SketchPattern.Circle",
+              "PatternCount": 8
+            }
+          }
+        ]
+      },
+      {
+        "class": "Sketch",
+        "name": "Bench",
+        "properties": {
+          "Position": [
+            2,
+            0,
+            -10
+          ]
+        },
+        "children": [
+          {
+            "class": "SketchProfile",
+            "name": "L Seat",
+            "properties": {
+              "Shape": "SketchShape.Path"
+            },
+            "children": [
+              {
+                "class": "SketchPoint",
+                "name": "Point1",
+                "properties": {
+                  "Position": [
+                    0,
+                    0
+                  ],
+                  "Lock": "SketchLock.Horizontal",
+                  "Length": 6,
+                  "Fixed": true
+                }
+              },
+              {
+                "class": "SketchPoint",
+                "name": "Point2",
+                "properties": {
+                  "Position": [
+                    6,
+                    0
+                  ],
+                  "Lock": "SketchLock.Vertical"
+                }
+              },
+              {
+                "class": "SketchPoint",
+                "name": "Point3",
+                "properties": {
+                  "Position": [
+                    6,
+                    1
+                  ],
+                  "Lock": "SketchLock.Horizontal"
+                }
+              },
+              {
+                "class": "SketchPoint",
+                "name": "Point4",
+                "properties": {
+                  "Position": [
+                    1,
+                    1
+                  ],
+                  "Lock": "SketchLock.Vertical"
+                }
+              },
+              {
+                "class": "SketchPoint",
+                "name": "Point5",
+                "properties": {
+                  "Position": [
+                    1,
+                    4
+                  ],
+                  "Lock": "SketchLock.Horizontal",
+                  "Length": 1
+                }
+              },
+              {
+                "class": "SketchPoint",
+                "name": "Point6",
+                "properties": {
+                  "Position": [
+                    0,
+                    4
+                  ],
+                  "Lock": "SketchLock.Vertical"
+                }
+              }
+            ]
+          },
+          {
+            "class": "Extrude",
+            "name": "Seat",
+            "properties": {
+              "Distance": 0.6,
+              "Material": "WoodPlanks",
+              "Color": [
+                0.6,
+                0.45,
+                0.3
+              ],
+              "Edges": "ExtrudeEdges.Fillet",
+              "EdgeSize": 0.1,
+              "EdgesOn": "ExtrudeEdgeEnds.Top"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
