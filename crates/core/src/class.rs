@@ -1521,6 +1521,9 @@ impl ClassName {
                 ),
                 ("GroundColor", Value::Color3(Color3::new(0.35, 0.33, 0.3))),
                 ("EnvironmentIntensity", Value::Number(0.6)),
+                // Under a roof, the sky's light (and the flat ambient light)
+                // is dimmed, so rooms aren't lit as if they stood in the open.
+                ("SkyOcclusion", Value::Bool(true)),
                 // A project path to an HDR picture of the whole sky, drawn
                 // and reflected in place of the colors above. Empty for none.
                 ("SkyImage", Value::String(String::new())),
@@ -3661,6 +3664,15 @@ impl ClassName {
                 // which side a window's ledge is on.
                 ("Flip", Value::Bool(false)),
                 ("LeafColor", Value::Color3(Color3::new(0.45, 0.33, 0.22))),
+                // How a window opens: Fixed glass, Casement (side-hinged
+                // sashes, Leaves of them), Awning (top-hinged), DoubleHung or
+                // Sliding. Open stands a casement or awning open.
+                ("WindowType", enum_item("PlanWindowType", "Fixed")),
+                // The glass in a window or glazed door: Clear, Tinted or
+                // Frosted.
+                ("Glass", enum_item("PlanGlass", "Clear")),
+                // A window's stool (inside sill) and the apron under it.
+                ("Stool", Value::Bool(true)),
                 // A model file stretched over the opening instead of the
                 // built-in frame, leaves and glass.
                 ("Model", Value::String(String::new())),
@@ -3727,6 +3739,9 @@ impl ClassName {
                 // A railing round its stairwell on the level above, but
                 // where it comes up.
                 ("WellRailing", Value::Bool(true)),
+                // A handrail on the wall beside each side with no railing,
+                // its ends returning into the wall.
+                ("WallHandrail", Value::Bool(true)),
                 // Walked on as one smooth slope (an unseen ramp over each
                 // flight), not a bump at each step.
                 ("SmoothCollision", Value::Bool(true)),
@@ -3788,6 +3803,18 @@ impl ClassName {
                 // top of the lowest wall round what it covers (a lower
                 // wing's roof sits on its lower walls).
                 ("Base", Value::Number(0.0)),
+                // A fascia board along its eaves (round a flat roof's edge),
+                // in the plan's TrimColor.
+                ("Fascia", Value::Bool(true)),
+                // Gutters along its eaves with downspouts down the walls.
+                ("Gutters", Value::Bool(true)),
+                // Under its eaves: a soffit (Boxed), rafter tails (Open) or
+                // nothing (Plain).
+                ("Eaves", enum_item("PlanRoofEaves", "Boxed")),
+                // Caps along its ridges and hips, in its own material.
+                ("RidgeCaps", Value::Bool(true)),
+                // Metal flashing down its valleys.
+                ("ValleyFlashing", Value::Bool(true)),
                 ("Material", Value::Material(Material::Slate)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
