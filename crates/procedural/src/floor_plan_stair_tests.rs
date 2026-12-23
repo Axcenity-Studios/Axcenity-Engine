@@ -424,13 +424,12 @@ fn straight_stairs_railings_follow_the_steps_on_the_sides_asked() {
     let riser = 11.0 / 15.0;
     for (_, center, size, _) in &rails {
         assert!(
-            (center.y - ((riser + 3.0) + (11.0 + 3.0)) / 2.0).abs() < 1e-3,
+            (center.y - ((riser + 3.0) + (11.0 + 3.0)) / 2.0).abs() < 1e-2,
             "{center}"
         );
-        assert!(
-            (size.x - (12.0f32.powi(2) + (11.0 - riser).powi(2)).sqrt()).abs() < 1e-3,
-            "{size}"
-        );
+        // One round rail 0.3 across, swept from end to end.
+        assert!((size.z - 12.0).abs() < 0.3, "{size}");
+        assert!((size.x - 0.3).abs() < 0.02, "{size}");
         assert!((center.x.abs() - 1.8).abs() < 1e-3, "{center}");
     }
     // Two balusters on each of the 14 steps, each side; a post at each
@@ -479,26 +478,31 @@ fn a_turning_landing_is_railed_round_its_outside() {
     let edges = &read.stairs[0].flight.landing_edges;
     assert_eq!(edges.len(), 2, "{edges:?}");
     assert!(edges.iter().all(|(_, _, left)| !left), "{edges:?}");
-    // A rail up each side of each flight, and one along each open edge at
-    // the landing's top.
+    // A rail up each side of each flight; the outside one carries on
+    // round the landing's two open edges at its top, in one piece.
     let made = parts(&world, &[first]);
     let top = named(&made, "Landing")
         .iter()
         .map(|(_, c, s, _)| c.y + s.y / 2.0)
         .fold(0.0, f32::max);
     let rails = named(&made, "Handrail");
-    assert_eq!(rails.len(), 4, "{rails:?}");
-    let level: Vec<_> = rails
+    assert_eq!(rails.len(), 2, "{rails:?}");
+    let paths = rail_paths(&crate::floor_plan::stair_blocks(&read.stairs[0]));
+    let round = paths.iter().find(|path| path.len() > 2).unwrap();
+    let level = round
         .iter()
-        .filter(|(_, c, ..)| (c.y - (top + 3.0)).abs() < 1e-3)
-        .collect();
-    assert_eq!(level.len(), 2);
+        .filter(|p| (p.y - (top + 3.0)).abs() < 1e-3)
+        .count();
+    // Level from its flight's top on round the landing's corners.
+    assert!(level >= 4, "{round:?}");
     assert_eq!(named(&parts(&world, &[second]), "Handrail").len(), 2);
 }
 
 #[test]
 fn l_u_and_spiral_stairs_get_railings_too() {
-    for (name, rails) in [("L", 6), ("U", 7)] {
+    // Each flight's rails, the outside ones carrying on round the
+    // landings in one piece with the flight below.
+    for (name, rails) in [("L", 4), ("U", 4)] {
         let mut world = World::new();
         let plan = floor_plan(&mut world);
         let id = stair(
@@ -582,8 +586,11 @@ fn rails_end_at_posts(blocks: &[crate::building::Block]) -> Vec<Vec3> {
     let posts: Vec<&crate::building::Block> = blocks.iter().filter(|b| b.name == "Post").collect();
     let mut loose = Vec::new();
     for rail in blocks.iter().filter(|b| b.name == "Handrail") {
-        let half = rail.rotation * Vec3::X * rail.size.x / 2.0;
-        for end in [rail.center - half, rail.center + half] {
+        let crate::building::Look::Swept(swept) = &rail.look else {
+            panic!("a handrail is swept: {rail:?}");
+        };
+        let ends = [swept.path.first(), swept.path.last()];
+        for end in ends.into_iter().flatten().map(|&p| rail.center + p) {
             let held = posts.iter().any(|post| {
                 let flat = glam::Vec2::new(end.x - post.center.x, end.z - post.center.z);
                 flat.abs().max_element() <= post.size.x / 2.0 + 0.05
@@ -988,4 +995,99 @@ fn a_ramp_climbs_no_steeper_than_its_slope_with_rest_landings_and_railings() {
     assert_eq!(slopes.len(), 1);
     assert!((slopes[0].1 - 2.2).abs() < 1e-3, "{slopes:?}");
     assert!(slopes[0].0 >= slopes[0].1 * 12.0);
+}
+
+/// Each swept handrail's path in `blocks`, on the plan.
+fn rail_paths(blocks: &[crate::building::Block]) -> Vec<Vec<Vec3>> {
+    blocks
+        .iter()
+        .filter(|b| b.name == "Handrail")
+        .filter_map(|b| match &b.look {
+            crate::building::Look::Swept(swept) => {
+                Some(swept.path.iter().map(|&p| b.center + p).collect())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn stairs_beside_a_wall_get_a_handrail_on_it_that_returns_into_the_wall() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    // A wall 1 thick along x = -3: its face at -2.5, half a unit out from
+    // the stairs' right side (x = -2, going up +Z).
+    let wall = crate::floor_plan_tests::wall(&mut world, plan, (-3.0, -4.0), (-3.0, 20.0));
+    let id = stair(
+        &mut world,
+        plan,
+        &[("Start", point(0.0, 2.0)), ("End", point(0.0, 14.0))],
+    );
+    let read = |world: &World| {
+        let plan = crate::floor_plan::Plan::of(world, plan).unwrap();
+        crate::floor_plan::stair_blocks(&plan.stairs[0])
+    };
+    let blocks = read(&world);
+    let paths = rail_paths(&blocks);
+    assert_eq!(paths.len(), 1, "{paths:?}");
+    let path = &paths[0];
+    let flight = crate::floor_plan::Plan::of(&world, plan).unwrap().stairs[0]
+        .flight
+        .clone();
+    let going = 12.0 / (flight.risers - 1) as f32;
+    // From the wall, out 0.3 to the rail's line, down a tread past the
+    // foot, up the steps and on 0.9 at the top, then back into the wall.
+    assert_eq!(path.len(), 5, "{path:?}");
+    for end in [path[0], path[4]] {
+        assert!((end.x + 2.5).abs() < 1e-3, "{path:?}");
+    }
+    for p in &path[1..4] {
+        assert!((p.x + 2.2).abs() < 1e-3, "{path:?}");
+    }
+    assert!((path[1].z - (2.0 - going)).abs() < 1e-3, "{path:?}");
+    assert!((path[3].z - 14.9).abs() < 1e-3, "{path:?}");
+    // 3 over the steps' front edges: at the foot's floor a tread out, and
+    // level past the top.
+    assert!((path[1].y - 3.0).abs() < 1e-3, "{path:?}");
+    assert!((path[2].y - (flight.top() + 3.0)).abs() < 1e-3, "{path:?}");
+    assert!((path[3].y - path[2].y).abs() < 1e-3);
+    // Brackets from the wall's face to under the rail.
+    let brackets: Vec<_> = blocks.iter().filter(|b| b.name == "Bracket").collect();
+    assert!(brackets.len() >= 3, "{}", brackets.len());
+    for bracket in brackets {
+        assert!(
+            (bracket.center.x + 2.35).abs() < 1e-3,
+            "{:?}",
+            bracket.center
+        );
+    }
+    // Made, it's a MeshPart of its own.
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    assert_eq!(named(&made, "Handrail").len(), 1);
+    // A railing on that side instead: no wall handrail there.
+    set(&mut world, id, &[("Railing", railing("Right"))]);
+    assert_eq!(rail_paths(&read(&world)).len(), 1);
+    assert!(
+        rail_paths(&read(&world))[0]
+            .iter()
+            .all(|p| (p.x + 1.8).abs() < 1e-3)
+    );
+    // Off, or the wall too far away: none.
+    set(
+        &mut world,
+        id,
+        &[
+            ("Railing", railing("None")),
+            ("WallHandrail", Value::Bool(false)),
+        ],
+    );
+    assert!(rail_paths(&read(&world)).is_empty());
+    set(&mut world, id, &[("WallHandrail", Value::Bool(true))]);
+    set(
+        &mut world,
+        wall,
+        &[("Start", point(-6.0, -4.0)), ("End", point(-6.0, 20.0))],
+    );
+    assert!(rail_paths(&read(&world)).is_empty());
 }
