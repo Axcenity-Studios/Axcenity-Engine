@@ -802,3 +802,18 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Before → after** | Slowest frame in the interval the bot joined in: 1,106 → 37 ms. Loading them at start: 1.0 s, off the frame. Memory: 216 MB from the start rather than after the first join (222 MB once joined) |
 | **Trade-offs** | The memory a character takes is held from the start, though nobody may join. A look a script sets later (another body, other clothes) is still read when it's first used; a level's own characters (NPCs) load with their level, as before |
 | **Detail** | `docs/architecture/networking.md`, the dedicated server |
+
+### Startup pipelines by memory (cinematic assets, 2026-12-23)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Cinematic assets thread, found by the CA1b PC run |
+| **Evidence** | Measured: PC (RADV) a new build's first start on Desert Homestead 17–23 s and 8.6 GB peak against 5.9 s and 3.1 GB after; cloud (lavapipe, `part`, pipeline and Mesa caches off) 13.1 GB and 392 s with all builds at once against 9.1 GB and 566 s one at a time |
+| **Problem** | The first start after the shaders change could take over 5 GB more memory for a few seconds, enough to end the game on an 8 GB computer |
+| **Root cause** | `gpu::in_parallel` built the scene's eight pipelines (one big shader each) on eight threads at once, and with nothing cached each driver compile holds its memory until done. Phones already built one at a time |
+| **Solution** | One build at once for each GB of the computer's memory past 4 GB (`gpu::builds_at_once`): all eight from 12 GB, four at 8 GB, two when it can't be read; `AXCENITY_PIPELINE_BUILDS` overrides |
+| **Affected components** | `crates/render/src/renderer/gpu.rs`, `crates/render/Cargo.toml` (`sysinfo`) |
+| **Before → after** | Unchanged from 12 GB up; below, a slower first start with less memory (to be measured on the PC at 1, 2, 4 and 8 at once) |
+| **Trade-offs** | A smaller computer's first start after an update takes longer; warm starts are unchanged |
+| **Detail** | `docs/rendering/performance.md`, the disk pipeline cache |
+
