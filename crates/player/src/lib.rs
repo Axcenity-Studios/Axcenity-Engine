@@ -2398,6 +2398,10 @@ impl App {
                 ("texture MB", stats.texture_bytes >> 20),
                 ("textures at need", u64::from(stats.textures_at_need)),
                 ("texture MB unneeded", stats.texture_bytes_unneeded >> 20),
+                (
+                    "texture reads waiting",
+                    u64::from(stats.texture_reads_waiting),
+                ),
             ]);
             let (width, height) = renderer.size();
             bench.note_size(width, height);
