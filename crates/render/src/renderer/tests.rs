@@ -51,6 +51,7 @@ mod light_probe_volumes;
 mod light_upscale;
 mod night_sky;
 mod outlines;
+mod painted;
 mod parallax;
 mod point_and_contact_shadows;
 mod ray_reflections;
@@ -1706,6 +1707,7 @@ fn a_terrains_chunks_share_one_working_out_of_their_layers_key() {
             height_range: [0.0, 1.0],
             grid_origin: [0.0, 0.0],
             grid_cell: [1.0, 1.0],
+            on_mesh: false,
         })
     };
     let chunk = |layers: &Arc<crate::TerrainLayers>, key| crate::TerrainSurface {
@@ -1757,6 +1759,7 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
         height_range: [0.0, 1.0],
         grid_origin: [-10.0, -10.0],
         grid_cell: [1.0, 1.0],
+        on_mesh: false,
     });
     let ground = |weights: [u8; 4], key| {
         let mut list = list_of(vec![DrawItem {
@@ -2215,6 +2218,7 @@ fn one_of_everything() -> (DrawList, Vec<Probe>) {
         height_range: [0.0, 1.0],
         grid_origin: [-10.0, -10.0],
         grid_cell: [1.0, 1.0],
+        on_mesh: false,
     });
     let ground = DrawItem {
         lod_bias: 1.0,

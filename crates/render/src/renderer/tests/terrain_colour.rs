@@ -27,6 +27,7 @@ fn patchiness(device: &wgpu::Device, queue: &wgpu::Queue, macro_variation: f32) 
         height_range: [0.0, 1.0],
         grid_origin: [-200.0, -200.0],
         grid_cell: [400.0, 400.0],
+        on_mesh: false,
     });
     let key = 4100 + (macro_variation * 10.0) as u64 * 2;
     let mut list = list_of(vec![DrawItem {
@@ -153,6 +154,7 @@ fn stochastic_anti_tiling_breaks_periodic_grid_repeats() {
             height_range: [0.0, 1.0],
             grid_origin: [-200.0, -200.0],
             grid_cell: [400.0, 400.0],
+            on_mesh: false,
         });
         let mut list = list_of(vec![DrawItem {
             lod_bias: 1.0,
@@ -220,6 +222,7 @@ fn field_colour(
         height_range: [0.0, 1.0],
         grid_origin: [-200.0, -200.0],
         grid_cell: [400.0, 400.0],
+        on_mesh: false,
     });
     let mut list = list_of(vec![DrawItem {
         lod_bias: 1.0,

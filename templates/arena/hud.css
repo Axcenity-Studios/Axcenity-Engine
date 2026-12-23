@@ -1,17 +1,22 @@
-/* The HUD: health, team and the hint. */
+/* The HUD: health, team and the hint.
+   The text sits on the game itself, so each rule has a dark shadow: it
+   reads on a bright sky as well as on a dark floor. */
 
 .hud-health {
     color: #fecaca;
     font-size: 26px;
     font-weight: bold;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.8), 0 0 3px #000, 0 0 8px rgba(0, 0, 0, 0.6);
 }
 
 .hud-team {
     color: #e5e7eb;
     font-size: 18px;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.8), 0 0 3px #000, 0 0 8px rgba(0, 0, 0, 0.6);
 }
 
 .hud-small {
     color: #d1d5db;
     font-size: 16px;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.8), 0 0 3px #000, 0 0 8px rgba(0, 0, 0, 0.6);
 }
