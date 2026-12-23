@@ -634,6 +634,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-assistant"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-mcp",
+ "axcenity-repo",
+ "axcenity-workspace-hack",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "axcenity-audio"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -795,6 +807,7 @@ dependencies = [
  "anyhow",
  "axcenity-anim",
  "axcenity-assets",
+ "axcenity-assistant",
  "axcenity-audio",
  "axcenity-avatar",
  "axcenity-blocks",
@@ -1186,6 +1199,7 @@ dependencies = [
  "axcenity-project",
  "axcenity-release",
  "axcenity-render",
+ "axcenity-samples",
  "axcenity-save",
  "axcenity-scene",
  "axcenity-script",
@@ -1260,6 +1274,7 @@ dependencies = [
  "axcenity-blocks-runtime",
  "axcenity-core",
  "axcenity-release",
+ "axcenity-samples",
  "axcenity-terrain",
  "axcenity-workspace-hack",
  "notify",
@@ -1419,6 +1434,7 @@ dependencies = [
  "axcenity-project",
  "axcenity-relay",
  "axcenity-release",
+ "axcenity-samples",
  "axcenity-save",
  "axcenity-script",
  "axcenity-sim",
@@ -1518,6 +1534,7 @@ dependencies = [
  "axcenity-core",
  "axcenity-perf-report",
  "axcenity-project",
+ "axcenity-samples",
  "axcenity-script",
  "axcenity-sim",
  "axcenity-workspace-hack",

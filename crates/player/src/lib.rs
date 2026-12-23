@@ -2234,7 +2234,7 @@ impl App {
                 .map(|character| {
                     axcenity_character::body_parts(world, character)
                         .into_iter()
-                        .map(axcenity_scene::item_id)
+                        .flat_map(axcenity_scene::item_ids)
                         .collect()
                 })
                 .unwrap_or_default();

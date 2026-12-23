@@ -40,12 +40,7 @@ pub fn session_world(mut world: World) -> World {
         .descendants(world.root())
         .into_iter()
         .filter(|&id| world.get(id).is_some_and(|i| is_generator(i.class())))
-        .flat_map(|id| {
-            world
-                .get(id)
-                .map(|i| i.children().to_vec())
-                .unwrap_or_default()
-        })
+        .flat_map(|id| axcenity_core::spline::made_children(&world, id))
         .collect();
     for id in generated {
         let _ = world.destroy(id);

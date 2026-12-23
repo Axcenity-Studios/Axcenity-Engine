@@ -1021,8 +1021,9 @@ fn saved(instance: &axcenity_core::Instance) -> bool {
 /// (Phase 74).
 fn saved_children(world: &World, id: InstanceId) -> Vec<InstanceId> {
     world.get(id).map_or_else(Vec::new, |instance| {
+        // What it made is made again; only its paint is its own.
         if axcenity_core::spline::is_generator(instance.class()) {
-            return Vec::new();
+            return axcenity_core::spline::kept_children(world, id);
         }
         instance
             .children()

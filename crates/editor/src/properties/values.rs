@@ -343,6 +343,38 @@ fn edit(ui: &mut egui::Ui, name: &str, value: Value, length: bool) -> Option<Val
             choice_control(ui, name, current, &["Rays", "Sweep"], |mode| mode)
                 .map(|mode| Value::String(mode.to_owned()))
         }
+        // How a Cloth's top edge is held.
+        Value::String(text) if name == "Pinned" => {
+            let current = if text.eq_ignore_ascii_case("Corners") {
+                "Corners"
+            } else {
+                "Edge"
+            };
+            choice_control(
+                ui,
+                name,
+                current,
+                &["Edge", "Corners"],
+                |pinned| match pinned {
+                    "Corners" => tr("At its two top corners"),
+                    _ => tr("All along its top edge"),
+                },
+            )
+            .map(|pinned| Value::String(pinned.to_owned()))
+        }
+        // How a Rope's LinkMesh is laid along it.
+        Value::String(text) if name == "LinkStyle" => {
+            let current = if text.eq_ignore_ascii_case("Bend") {
+                "Bend"
+            } else {
+                "Links"
+            };
+            choice_control(ui, name, current, &["Links", "Bend"], |style| match style {
+                "Bend" => tr("Bend, like a cable"),
+                _ => tr("Links, like a chain"),
+            })
+            .map(|style| Value::String(style.to_owned()))
+        }
         // A ScrollingFrame's axes.
         Value::String(text) if name == "ScrollingDirection" || name == "AutomaticCanvasSize" => {
             // What the layout makes of anything else.

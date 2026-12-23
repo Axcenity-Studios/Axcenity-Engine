@@ -477,13 +477,15 @@ mod tests {
     #[test]
     fn a_saved_template_makes_new_projects_like_its_project() {
         let parent = temp_folder("round-trip");
-        let source = create_project_from(&parent, "Shooter", Template::FirstPerson).unwrap();
+        let source = create_project_from(&parent, "Shooter", Template::Ground).unwrap();
         fs::create_dir_all(source.join(".axcenity/versions")).unwrap();
         fs::write(source.join(".axcenity/versions/old.json"), "{}").unwrap();
         fs::create_dir_all(source.join(".git")).unwrap();
         fs::write(source.join(".git/config"), "[remote]").unwrap();
         fs::write(source.join("collaborate.json"), "{}").unwrap();
         crate::write_script(&source, "scripts/Extra.server.lua", "print('mine')").unwrap();
+        // The project's picture (a PNG's first bytes are enough here).
+        fs::write(source.join(THUMBNAIL_FILE), b"\x89PNG\r\n\x1a\nmine").unwrap();
 
         let library = parent.join("My Templates");
         let file = library.join(template_file_name("My: Shooter"));

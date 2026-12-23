@@ -3519,6 +3519,24 @@ const INTERSECT_ASYNC_DOC: &str = "Keeps only where the part and all of `parts` 
 
 pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
+        ClassName::VariantSet,
+        Function {
+            name: "Activate",
+            doc: "Scripts only (engineering toolkit M6): makes the Variant named `name` the set's active one, or none for nil. What the one before changed is put back first, then the new one's overrides set their properties and its ShowLayers and HideLayers switch data layers on and off. Every player sees the change. Errors if the set has no such Variant.",
+            params: &[("name", "string?")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::VariantSet,
+        Function {
+            name: "GetActive",
+            doc: "The set's active Variant, or nil when none is. Variants stay on the server, so on a player's device this is nil: read the set's ActiveVariant for the name, which every device sees.",
+            params: &[],
+            returns: "Variant?",
+        },
+    ),
+    (
         ClassName::DataLayerService,
         Function {
             name: "SetLayerActive",
@@ -5029,6 +5047,15 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             doc: "Where `position` in the world is on the plan (X across, Y deep), whatever its height.",
             params: &[("position", "Vector3")],
             returns: "Vector2",
+        },
+    ),
+    (
+        ClassName::FloorPlan,
+        Function {
+            name: "GetQuantities",
+            doc: "How much the plan is made of (its levels inside it not included), in `unit` (\"units\" if left out; \"mm\", \"cm\" and \"m\" give metres, \"in\" inches, \"ft\" and \"ft-in\" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.",
+            params: &[("unit", "string?")],
+            returns: "{[string]: any}",
         },
     ),
     (

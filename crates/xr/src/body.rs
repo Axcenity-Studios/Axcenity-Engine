@@ -63,6 +63,18 @@ fn joint_of(role: HumanBone) -> Option<BodyJoint> {
     AT.iter().find(|(r, _)| *r == role).map(|(_, joint)| *joint)
 }
 
+/// The legs' bones, hip to toes.
+const LEGS: [HumanBone; 8] = [
+    HumanBone::LeftUpperLeg,
+    HumanBone::LeftLowerLeg,
+    HumanBone::LeftFoot,
+    HumanBone::LeftToes,
+    HumanBone::RightUpperLeg,
+    HumanBone::RightLowerLeg,
+    HumanBone::RightFoot,
+    HumanBone::RightToes,
+];
+
 /// The spine from the hips up, each bone swung onto its tracked direction.
 const SPINE: [HumanBone; 5] = [
     HumanBone::Spine,
@@ -72,7 +84,167 @@ const SPINE: [HumanBone; 5] = [
     HumanBone::Head,
 ];
 
+/// How far the body's head may sit from where the headset puts it, and its
+/// wrists from the tracked hands' (the rig's units, metres on the human).
+const HEAD_AGREES: f32 = 0.15;
+const WRIST_AGREES: f32 = 0.08;
+/// A tracked bone's length against the character's, scaled by height: a
+/// body whose limbs are much longer or shorter than the character's isn't
+/// the wearer as calibrated.
+const LENGTH_AGREES: (f32, f32) = (0.75, 1.3);
+/// Standing (the eyes at least this share of their standing height), the
+/// straighter leg reaches at least this share of its length and the hips
+/// stay at least this share of their standing height.
+const STANDING: f32 = 0.9;
+const STANDING_LEG: f32 = 0.9;
+const STANDING_HIPS: f32 = 0.88;
+
 impl Solver {
+    /// `body` as far as it agrees with the headset and the tracked hands,
+    /// which are measured, where the body is partly estimated (a Quest
+    /// infers the elbows and makes up the legs): `None` when its head or
+    /// torso disagree, so the solve goes by the head and hands alone;
+    /// otherwise without an arm whose wrist or lengths disagree, and
+    /// without the legs when they bend while the wearer stands.
+    pub(crate) fn agreeing_body(
+        &self,
+        body: &Body,
+        frame: &TrackedFrame,
+        calibration: &Calibration,
+    ) -> Option<Body> {
+        let mut body = *body;
+        let rest = |role: HumanBone| self.bone(role).map(|bone| position(&self.rest_world, bone));
+        let tracked = |body: &Body, joint: BodyJoint| {
+            body.has(joint)
+                .then(|| calibration.point(body.position(joint)))
+        };
+        let length_agrees = |body: &Body, a: HumanBone, b: HumanBone| -> Option<bool> {
+            let (ja, jb) = (joint_of(a)?, joint_of(b)?);
+            let rest = rest(a)?.distance(rest(b)?);
+            let now = tracked(body, ja)?.distance(tracked(body, jb)?);
+            Some(rest > 1e-4 && (LENGTH_AGREES.0..=LENGTH_AGREES.1).contains(&(now / rest)))
+        };
+
+        // The head where the headset is, and the torso its own length.
+        if let (Some(head), Some(head_bone), Some(at)) = (
+            frame.head,
+            self.bone(HumanBone::Head),
+            tracked(&body, BodyJoint::Head),
+        ) {
+            let to_eye = self.eye - position(&self.rest_world, head_bone);
+            if (at + to_eye).distance(calibration.point(head.position)) > HEAD_AGREES {
+                return None;
+            }
+        }
+        if length_agrees(&body, HumanBone::Hips, HumanBone::Head) == Some(false) {
+            return None;
+        }
+
+        // Each arm: its wrist on the tracked hand's, its bones their length.
+        // A body whose every wrist is off the tracked hands is in another
+        // place or turned, whatever its head says.
+        let (mut hands, mut off) = (0, 0);
+        for side in HandSide::BOTH {
+            let (upper, lower, hand, elbow, wrist) = match side {
+                HandSide::Left => (
+                    HumanBone::LeftUpperArm,
+                    HumanBone::LeftLowerArm,
+                    HumanBone::LeftHand,
+                    BodyJoint::LeftLowerArm,
+                    BodyJoint::LeftWrist,
+                ),
+                HandSide::Right => (
+                    HumanBone::RightUpperArm,
+                    HumanBone::RightLowerArm,
+                    HumanBone::RightHand,
+                    BodyJoint::RightLowerArm,
+                    BodyJoint::RightWrist,
+                ),
+            };
+            let hand_wrist = frame.hands[side.index()]
+                .as_ref()
+                .map(|hand| calibration.point(hand.position(crate::frame::HandJoint::Wrist)));
+            let wrist_off = match (hand_wrist, tracked(&body, wrist)) {
+                (Some(hand), Some(body_wrist)) => {
+                    hands += 1;
+                    let off_hand = hand.distance(body_wrist) > WRIST_AGREES;
+                    off += usize::from(off_hand);
+                    off_hand
+                }
+                _ => false,
+            };
+            let bad_length = length_agrees(&body, upper, lower) == Some(false)
+                || length_agrees(&body, lower, hand) == Some(false);
+            if wrist_off || bad_length {
+                body.valid &= !(elbow.bit() | wrist.bit());
+                body.tracked &= !(elbow.bit() | wrist.bit());
+            }
+        }
+
+        if hands > 0 && off == hands {
+            return None;
+        }
+
+        // The legs: their bones' lengths, and straight enough to stand on
+        // while the eyes are at standing height.
+        let legs = [
+            (
+                HumanBone::LeftUpperLeg,
+                HumanBone::LeftLowerLeg,
+                HumanBone::LeftFoot,
+            ),
+            (
+                HumanBone::RightUpperLeg,
+                HumanBone::RightLowerLeg,
+                HumanBone::RightFoot,
+            ),
+        ];
+        if body.has_legs() {
+            let mut keep = legs.iter().all(|&(hip, knee, ankle)| {
+                length_agrees(&body, hip, knee) != Some(false)
+                    && length_agrees(&body, knee, ankle) != Some(false)
+            });
+            let eyes = frame
+                .head
+                .map(|head| calibration.point(head.position).y - self.floor);
+            let standing = eyes.is_some_and(|eyes| eyes >= STANDING * (self.eye.y - self.floor));
+            if keep && standing {
+                let reach =
+                    |&(hip, knee, ankle): &(HumanBone, HumanBone, HumanBone)| -> Option<f32> {
+                        let length =
+                            rest(hip)?.distance(rest(knee)?) + rest(knee)?.distance(rest(ankle)?);
+                        let now = tracked(&body, joint_of(hip)?)?
+                            .distance(tracked(&body, joint_of(ankle)?)?);
+                        Some(now / length)
+                    };
+                let straighter = legs.iter().filter_map(reach).fold(0.0f32, f32::max);
+                let hips_high = match (tracked(&body, BodyJoint::Hips), rest(HumanBone::Hips)) {
+                    (Some(now), Some(rest)) => {
+                        now.y - self.floor >= STANDING_HIPS * (rest.y - self.floor)
+                    }
+                    _ => true,
+                };
+                keep = straighter >= STANDING_LEG && hips_high;
+                if !hips_high {
+                    // Hips that sink while the wearer stands: the estimate
+                    // has them crouching, so go by the head alone.
+                    return None;
+                }
+            }
+            if !keep {
+                let leg_joints = BodyJoint::LeftLowerLeg.bit()
+                    | BodyJoint::LeftAnkle.bit()
+                    | BodyJoint::LeftBall.bit()
+                    | BodyJoint::RightLowerLeg.bit()
+                    | BodyJoint::RightAnkle.bit()
+                    | BodyJoint::RightBall.bit();
+                body.valid &= !leg_joints;
+                body.tracked &= !leg_joints;
+            }
+        }
+        Some(body)
+    }
+
     /// Whether `body` has what the solver needs to place the hips.
     pub(crate) fn can_follow(&self, body: &Body) -> bool {
         body.has_all(&[
@@ -277,20 +449,20 @@ impl Solver {
 
     /// The leg bones (both legs): the legs layer.
     pub fn leg_bone_names(&self) -> Vec<&str> {
-        [
-            HumanBone::LeftUpperLeg,
-            HumanBone::LeftLowerLeg,
-            HumanBone::LeftFoot,
-            HumanBone::LeftToes,
-            HumanBone::RightUpperLeg,
-            HumanBone::RightLowerLeg,
-            HumanBone::RightFoot,
-            HumanBone::RightToes,
-        ]
-        .into_iter()
-        .filter_map(|role| self.bone(role))
-        .map(|bone| self.rig.bones[bone].name.as_str())
-        .collect()
+        self.leg_bones()
+            .map(|bone| self.rig.bones[bone].name.as_str())
+            .collect()
+    }
+
+    fn leg_bones(&self) -> impl Iterator<Item = usize> + '_ {
+        LEGS.into_iter().filter_map(|role| self.bone(role))
+    }
+
+    /// Puts the legs back as they rest (standing straight).
+    pub(crate) fn stand_legs(&self, pose: &mut [BoneTransform]) {
+        for bone in self.leg_bones() {
+            pose[bone].rotation = self.rest[bone].rotation;
+        }
     }
 }
 

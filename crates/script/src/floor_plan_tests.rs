@@ -51,3 +51,43 @@ fn a_script_builds_a_house_and_finds_its_rooms() {
         .collect();
     assert_eq!(output, ["ok"]);
 }
+
+#[test]
+fn a_script_reads_a_plan_s_quantities_in_metres() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_name(plan, "House").unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    let source = r#"
+        local house = world.House
+        local walls = house:AddWalls({
+            Vector2.new(0, 0), Vector2.new(20, 0), Vector2.new(20, 10), Vector2.new(0, 10),
+        }, true)
+        house:AddOpening(walls[1], "Panel Door", 10)
+        local room = Instance.new("PlanRoom")
+        room.Point = Vector2.new(5, 5)
+        room.Parent = house
+        local units = house:GetQuantities()
+        assert(units.unit == "u" and #units.walls == 4, "units")
+        assert(math.abs(units.rooms[1].floorArea - 171) < 1e-3, tostring(units.rooms[1].floorArea))
+        local metres = house:GetQuantities("m")
+        assert(metres.unit == "m", metres.unit)
+        assert(math.abs(metres.wallTotals[1].length - 60 * 0.35) < 1e-3, "length")
+        assert(metres.schedule[1].count == 1 and metres.schedule[1].type == "Panel Door", "schedule")
+        local ok, why = pcall(house.GetQuantities, house, "furlongs")
+        assert(not ok and string.find(tostring(why), "ft%-in"), tostring(why))
+        print("ok")
+    "#;
+    runtime.start_script(&mut world, script, "scripts/test.server.lua", source);
+    let output: Vec<String> = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(output, ["ok"]);
+}

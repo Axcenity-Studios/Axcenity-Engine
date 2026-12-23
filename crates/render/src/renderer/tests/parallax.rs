@@ -68,6 +68,7 @@ fn banded_ground(
         grid_origin: [-10.0, -10.0],
         grid_cell: [20.0, 20.0],
         on_mesh: false,
+        aging: Vec::new(),
     });
     let mut list = list_of(vec![DrawItem {
         lod_bias: 1.0,
@@ -80,6 +81,7 @@ fn banded_ground(
                     Arc::new(Weights(key + 3, [255, 0, 0, 0])),
                     Arc::new(Weights(key + 4, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },
