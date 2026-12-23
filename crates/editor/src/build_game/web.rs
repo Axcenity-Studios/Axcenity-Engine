@@ -2,7 +2,9 @@
 //! web server serves, played in a browser with WebGPU.
 //!
 //! The web player is a folder, not a program: the page (`index.html`), its
-//! answers to the C library's system calls (`wasi.js`) and wasm-bindgen's
+//! answers to the C library's system calls (`wasi.js`), what it asks of the
+//! browser (`browser.js`: kept saves, sound and the pointer lock after a
+//! click) and wasm-bindgen's
 //! output in `pkg/` (the engine, `axcenity_player_web_bg.wasm`, and the
 //! script that loads it). An installed editor ships it in `players/web/`;
 //! an editor run from the engine's source tree compiles it
@@ -31,6 +33,7 @@ const SCRIPT_PATH: &str = "pkg/axcenity_player_web.js";
 /// The page and its system calls, beside `pkg/`.
 const PAGE: &str = "index.html";
 const WASI: &str = "wasi.js";
+const BROWSER: &str = "browser.js";
 /// Where the source tree keeps the page (`crates/player-web/web`).
 const PAGE_SOURCES: &str = "crates/player-web/web";
 /// wasi-sdk's release the web player's C and C++ are compiled with
@@ -91,8 +94,9 @@ fn readme(name: &str, zip: &str) -> String {
          Linux needs WebGPU turned on in chrome://flags. The game starts when the player\n\
          clicks Play, as browsers allow sound only after a click.\n\
          \n\
-         In a browser the game runs on one thread, and its saves last until the page is\n\
-         closed.\n"
+         In a browser the game runs on one thread. Its saves and settings are kept in the\n\
+         browser for this page's address: moving the game to another address starts them\n\
+         afresh.\n"
     )
 }
 
@@ -161,6 +165,7 @@ pub(super) fn write_game(
     let page = String::from_utf8_lossy(&read(PAGE)?).into_owned();
     write(PAGE, page_for(&page, &name).as_bytes())?;
     write(WASI, &read(WASI)?)?;
+    write(BROWSER, &read(BROWSER)?)?;
     write(SCRIPT_PATH, &read(SCRIPT_PATH)?)?;
     write(ENGINE_PATH, &read(ENGINE_PATH)?)?;
     progress(Progress::new("Writing the game's files", 0.4));
@@ -363,7 +368,7 @@ pub fn finish(
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    for file in [PAGE, WASI] {
+    for file in [PAGE, WASI, BROWSER] {
         let from = workspace.join(PAGE_SOURCES).join(file);
         std::fs::copy(&from, folder.join(file))
             .map_err(|err| format!("could not copy `{}`: {err}", from.display()))?;
@@ -420,6 +425,7 @@ mod tests {
         .unwrap();
         for (file, text) in [
             (WASI, "wasi"),
+            (BROWSER, "browser"),
             (SCRIPT_PATH, "script"),
             (ENGINE_PATH, "engine"),
         ] {
@@ -455,6 +461,7 @@ mod tests {
             [
                 "LICENSES.txt",
                 "README.txt",
+                "browser.js",
                 "game.axgame",
                 "index.html",
                 "pkg/axcenity_player_web.js",
@@ -492,7 +499,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(engine, target_dir.join("game-web").join(ENGINE_PATH));
-        for file in [PAGE, WASI, SCRIPT_PATH] {
+        for file in [PAGE, WASI, BROWSER, SCRIPT_PATH] {
             assert!(target_dir.join("game-web").join(file).is_file(), "{file}");
         }
         let out = std::env::temp_dir().join(format!("axcenity-web-e2e-{}", std::process::id()));
