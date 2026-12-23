@@ -61,11 +61,11 @@ impl EditorApp {
         let Some((settings, spline, name)) = self.terrain_path(id) else {
             return;
         };
-        let Some(curve) = SplineCurve::of(&self.world, spline) else {
+        if SplineCurve::of(&self.world, spline).is_none() {
             self.output
                 .warning(format!("{name}'s Spline has no points to apply along."));
             return;
-        };
+        }
         let paints = !settings.layer.is_empty() || !settings.shoulder_layer.is_empty();
         if !settings.flatten && !paints && !settings.clear_scatter {
             self.output.warning(format!(
@@ -81,52 +81,7 @@ impl EditorApp {
             return;
         }
         let before = self.world.clone();
-        let mut changed = axcenity_procedural::Applied::default();
-        // Whether the Layer, and the Shoulder Layer, is one some terrain lacks.
-        let mut missing = [false; 2];
-        for (terrain, placement) in terrains {
-            let layers = axcenity_terrain::materials::layers(&self.world, terrain);
-            let find = |wanted: &str| {
-                layers
-                    .iter()
-                    .position(|&layer| self.world.get(layer).is_some_and(|l| l.name() == wanted))
-            };
-            let mut places = [None; 2];
-            for (index, wanted) in [&settings.layer, &settings.shoulder_layer]
-                .into_iter()
-                .enumerate()
-            {
-                if !wanted.is_empty() {
-                    places[index] = find(wanted);
-                    missing[index] |= places[index].is_none();
-                }
-            }
-            let Some(mut data) = self.world.terrain(terrain).map(|d| TerrainData::clone(d)) else {
-                continue;
-            };
-            let applied = axcenity_procedural::apply_path(
-                &mut data, &placement, &curve, &settings, places[0], places[1],
-            );
-            if applied.any() {
-                changed.samples += applied.samples;
-                changed.foliage += applied.foliage;
-                self.world.set_terrain(terrain, Arc::new(data));
-            }
-        }
-        for (index, (label, layer)) in [
-            ("Layer", &settings.layer),
-            ("Shoulder Layer", &settings.shoulder_layer),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if missing[index] {
-                self.output.warning(format!(
-                    "{name}'s {label} {layer} isn't one of the terrain's layers, so it wasn't \
-                     painted."
-                ));
-            }
-        }
+        let changed = self.apply_path_to_terrains(id, &settings, &name);
         if !changed.any() {
             self.world = before;
             self.output.warning(if settings.flatten || paints {
@@ -246,5 +201,73 @@ impl EditorApp {
             settings.max_grade
         ));
         self.generate_frame();
+    }
+
+    /// Flattens and paints every terrain under the TerrainPath `id` (with
+    /// `settings`, named `name`) along its road's line, with no undo step
+    /// of its own: what Apply and the Draw Road tool share. Warns about a
+    /// Layer or Shoulder Layer a terrain hasn't got.
+    pub(super) fn apply_path_to_terrains(
+        &mut self,
+        id: InstanceId,
+        settings: &PathSettings,
+        name: &str,
+    ) -> axcenity_procedural::Applied {
+        let mut changed = axcenity_procedural::Applied::default();
+        // Whether the Layer, and the Shoulder Layer, is one some terrain lacks.
+        let mut missing = [false; 2];
+        for (terrain, placement) in self.terrains() {
+            let layers = axcenity_terrain::materials::layers(&self.world, terrain);
+            let find = |wanted: &str| {
+                layers
+                    .iter()
+                    .position(|&layer| self.world.get(layer).is_some_and(|l| l.name() == wanted))
+            };
+            let mut places = [None; 2];
+            for (index, wanted) in [&settings.layer, &settings.shoulder_layer]
+                .into_iter()
+                .enumerate()
+            {
+                if !wanted.is_empty() {
+                    places[index] = find(wanted);
+                    missing[index] |= places[index].is_none();
+                }
+            }
+            let Some(data) = self.world.terrain(terrain) else {
+                continue;
+            };
+            // The road's line about half a sample apart, as the ground
+            // under it is.
+            let cell = placement.cell_size(data).min_element().max(1e-3);
+            let Some(line) =
+                axcenity_procedural::road_line(&self.world, id, (cell / 2.0).max(0.25))
+            else {
+                continue;
+            };
+            let mut data = TerrainData::clone(data);
+            let applied = axcenity_procedural::apply_line(
+                &mut data, &placement, &line, settings, places[0], places[1],
+            );
+            if applied.any() {
+                changed.samples += applied.samples;
+                changed.foliage += applied.foliage;
+                self.world.set_terrain(terrain, Arc::new(data));
+            }
+        }
+        for (index, (label, layer)) in [
+            ("Layer", &settings.layer),
+            ("Shoulder Layer", &settings.shoulder_layer),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if missing[index] {
+                self.output.warning(format!(
+                    "{name}'s {label} {layer} isn't one of the terrain's layers, so it wasn't \
+                     painted."
+                ));
+            }
+        }
+        changed
     }
 }

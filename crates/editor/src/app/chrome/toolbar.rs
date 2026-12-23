@@ -106,6 +106,9 @@ impl EditorApp {
         if let Some(kind) = clicks.guide {
             self.toggle_guide_tool(kind);
         }
+        if let Some(preset) = clicks.road {
+            self.toggle_road_tool(preset);
+        }
         if clicks.delete_guides {
             self.delete_all_guides();
         }
@@ -1565,6 +1568,35 @@ impl EditorApp {
                 {
                     self.open_scatter();
                 }
+                    let road = ui
+                        .add_enabled(
+                            !playing && can_play,
+                            RibbonButton::new(icons::PATH, tr("Road"))
+                                .selected(self.road_tool.is_some())
+                                .dropdown(),
+                        )
+                        .tip(tr(
+                            "Draw a road, street, path or trail: click points on the ground, \
+                             then press Enter. The ground is shaped and painted under it.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            "Press Stop to edit."
+                        } else {
+                            "Open a project first."
+                        });
+                    egui::Popup::menu(&road).show(|ui| {
+                        for preset in axcenity_procedural::PathPreset::ALL {
+                            let item = ui
+                                .selectable_label(
+                                    self.road_tool == Some(preset),
+                                    super::super::roads::preset_label(preset),
+                                )
+                                .tip(tr(super::super::roads::preset_hint(preset)));
+                            if item.clicked() {
+                                clicks.road = Some(preset);
+                            }
+                        }
+                    });
                 })
             }
             RibbonGroup::Panels => {

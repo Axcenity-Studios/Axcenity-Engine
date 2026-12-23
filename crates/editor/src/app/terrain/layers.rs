@@ -106,7 +106,7 @@ pub(super) fn write_ground_texture(folder: &Path, file: &str) -> std::io::Result
 /// of `terrain` has its name. Its built-in textures are written into the
 /// project in `folder` first; without a project, or if they can't be
 /// written, it's the preset's plain colour.
-pub(super) fn new_layer(
+pub(in crate::app) fn new_layer(
     world: &mut World,
     folder: Option<&Path>,
     terrain: InstanceId,

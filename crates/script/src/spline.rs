@@ -11,9 +11,9 @@
 //! the server, after both sides' scripts (frame step 2). It starts at the
 //! point of the curve nearest where the parent stands, keeps the parts'
 //! places relative to each other, and turns them to face along the curve
-//! when `FaceAlong` is on, `LaneOffset` units to the right of the curve
-//! (the way it goes), so cars keep to their lane. `Reached` fires with "End" or "Start" as it gets
-//! to an end: a `Loop` goes on from the start again (round a Closed spline
+//! when `FaceAlong` is on. With a `LaneOffset` it rides that many units to
+//! the right of the curve (the way it goes), so cars keep to their lane.
+//! `Reached` fires with "End" or "Start" as it gets to an end: a `Loop` goes on from the start again (round a Closed spline
 //! that's coming back to the start), a `PingPong` turns back, and `Once`
 //! stops.
 

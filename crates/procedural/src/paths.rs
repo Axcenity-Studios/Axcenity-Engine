@@ -863,6 +863,20 @@ impl PathPreset {
         ]
     }
 
+    /// How wide it is from one outer edge to the other (units): the road,
+    /// its curbs and its sidewalks, as the Draw Road tool shows it.
+    pub fn overall_width(self) -> f32 {
+        let number = |name: &str| {
+            self.properties()
+                .into_iter()
+                .find(|(n, _)| *n == name)
+                .and_then(|(_, value)| value.as_number())
+                .unwrap_or(0.0) as f32
+        };
+        let curbs = self.properties().contains(&("Curbs", Value::Bool(true)));
+        number("Width") + 2.0 * (number("SidewalkWidth") + if curbs { CURB_WIDTH } else { 0.0 })
+    }
+
     /// The preset `path` is set up as, if every setting a preset sets
     /// matches one.
     pub fn of(path: &Instance) -> Option<PathPreset> {

@@ -284,6 +284,9 @@ pub(super) enum Command {
     Guide(crate::viewport::guide_tool::GuideToolKind),
     /// Every guide taken away (the Sketch group's Guides).
     DeleteGuides,
+    /// The Draw Road tool for a kind of road, on or off (the Terrain
+    /// group's Road).
+    Road(axcenity_procedural::PathPreset),
     /// The Measure tool, on or off (the Build tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
@@ -1719,6 +1722,49 @@ impl EditorApp {
             None,
             when(project, tr_key("Open a project first.")),
         );
+        {
+            use axcenity_procedural::PathPreset;
+            for (preset, label, words) in [
+                (
+                    PathPreset::Road,
+                    tr_key("Road"),
+                    &["Draw road", "Road tool", "highway", "lane"][..],
+                ),
+                (
+                    PathPreset::Street,
+                    tr_key("Street"),
+                    &["Draw street", "curb", "kerb", "sidewalk", "pavement"][..],
+                ),
+                (
+                    PathPreset::ConcretePath,
+                    tr_key("Concrete Path"),
+                    &["Draw path", "walkway", "concrete"][..],
+                ),
+                (
+                    PathPreset::Footpath,
+                    tr_key("Footpath"),
+                    &["Draw footpath", "gravel path"][..],
+                ),
+                (
+                    PathPreset::Trail,
+                    tr_key("Trail"),
+                    &["Draw trail", "dirt path", "hiking trail"][..],
+                ),
+            ] {
+                add(
+                    Command::Road(preset),
+                    label,
+                    &ribbon(tr_key("Terrain")),
+                    words,
+                    None,
+                    if playing {
+                        Err(tr_key("Press Stop to edit."))
+                    } else {
+                        when(project, tr_key("Open a project first."))
+                    },
+                );
+            }
+        }
         for tool in [
             crate::viewport::floor_plan::PlanTool::Wall,
             crate::viewport::floor_plan::PlanTool::Room,
@@ -2064,6 +2110,7 @@ impl EditorApp {
             Command::Flip(axis) if !playing => self.flip_selected(axis),
             Command::Guide(kind) if !playing => self.toggle_guide_tool(kind),
             Command::DeleteGuides if !playing => self.delete_all_guides(),
+            Command::Road(preset) if !playing => self.toggle_road_tool(preset),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
@@ -2123,6 +2170,7 @@ impl EditorApp {
             | Command::Flip(_)
             | Command::Guide(_)
             | Command::DeleteGuides
+            | Command::Road(_)
             | Command::Measure
             | Command::Section
             | Command::MakeDrivable

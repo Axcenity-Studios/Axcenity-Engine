@@ -330,6 +330,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::DebrisStudio
         | Command::CharacterStudio
         | Command::Scatter
+        | Command::Road(_)
         | Command::PlanTool(_)
         | Command::AddPlanRoof
         | Command::Constraint(_)
@@ -653,6 +654,7 @@ fn command_description(command: &Command) -> String {
             "Click a corner, then click again to set the angle from its edge, or type degrees and press Enter.",
         ),
         Command::DeleteGuides => tr_key("Take every guide line and point away, as one undo step."),
+        Command::Road(preset) => super::roads::preset_hint(*preset),
         Command::Flip(_) => tr_key(
             "Mirror the selected parts left to right, upside down or front to back, about the middle of the selection.",
         ),

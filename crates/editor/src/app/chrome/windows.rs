@@ -538,11 +538,15 @@ impl EditorApp {
         let pulling = self.pull_tool.is_some()
             || self.face_tool.is_some()
             || self.guide_tool.is_some()
+            || self.road_tool.is_some()
             || self.viewport.sketch.drawing()
             || array_typing;
         let pull_typing = (self.pull_tool.is_some() && !self.viewport.pull.typed.is_empty())
             || (self.face_tool.is_some() && self.viewport.face_tool.typing())
             || (self.guide_tool.is_some() && self.viewport.guide_tool.typing())
+            // The Draw Road tool's Enter finishes and Backspace takes a
+            // point back once a road is started.
+            || (self.road_tool.is_some() && !self.viewport.road_tool.points.is_empty())
             || self.viewport.sketch.typing()
             || self.viewport.sketch.drawing()
             || array_typing;

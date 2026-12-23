@@ -232,3 +232,26 @@ fn patrol_sets_patrol_spline_and_checks_it_gets_a_spline() {
     assert!(output[1].starts_with("false") && output[1].contains("Spline"));
     assert_eq!(output[2], "nil");
 }
+
+#[test]
+fn a_lane_offset_rides_right_of_the_curve_and_swaps_sides_coming_back() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let source = format!(
+        "{}\nworld.Platform.SplineFollower.LaneOffset = 3",
+        platform("PingPong")
+    );
+    assert!(run(&mut runtime, &mut world, &source).is_empty());
+    let z_of = |runtime: &mut ScriptRuntime, world: &mut World| {
+        run(
+            runtime,
+            world,
+            r#"print(string.format("%.2f %.2f", world.Platform.Position.X, world.Platform.Position.Z))"#,
+        )
+    };
+    // Going +X, the right is +Z; on the way back, -Z.
+    play(&mut runtime, &mut world, 0.5);
+    assert_eq!(z_of(&mut runtime, &mut world), ["5.00 3.00"]);
+    play(&mut runtime, &mut world, 1.0);
+    assert_eq!(z_of(&mut runtime, &mut world), ["5.00 -3.00"]);
+}
