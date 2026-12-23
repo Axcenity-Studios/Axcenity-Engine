@@ -8,6 +8,11 @@
 //! do an L's and a U's two flights; a landing's open edges (those no
 //! flight leaves from) get a level rail on the side they're on. A spiral
 //! gets one round its outside, the side away from its post.
+//!
+//! A **PlanRailing** is one of its own from `Start` to `End` on the plan,
+//! standing `Base` up (0: the floor), `Height` tall with balusters at
+//! most `Spacing` apart and a post at each end; railings that meet share
+//! the post there (the one whose `Start` it is stands it).
 
 use super::stairs::{Flight, Stair};
 use super::*;
@@ -20,6 +25,56 @@ const BALUSTER: f32 = 0.12;
 const POST: f32 = 0.4;
 /// The most units between balusters along a level rail.
 const SPACING: f32 = 0.5;
+
+/// A box from `a` to `b` (on the plan, with their heights in Y),
+/// `across` wide and `up` tall, square to the line between them.
+pub(super) fn beam(
+    name: &'static str,
+    a: Vec3,
+    b: Vec3,
+    (across, up): (f32, f32),
+    look: &Look,
+) -> Option<Block> {
+    let flat = Vec2::new(b.x - a.x, b.z - a.z);
+    let d = flat.try_normalize()?;
+    let pitch = (b.y - a.y).atan2(flat.length());
+    Some(Block {
+        name,
+        center: (a + b) / 2.0,
+        rotation: turn(d) * Quat::from_rotation_z(pitch),
+        size: Vec3::new((b - a).length(), up, across),
+        look: look.clone(),
+    })
+}
+
+/// `outline` (convex) with each edge moved `by` inward: its corners where
+/// the moved edges meet, in the same order.
+fn inset(outline: &[Vec2], by: f32) -> Vec<Vec2> {
+    let n = outline.len();
+    let middle = outline.iter().copied().sum::<Vec2>() / n.max(1) as f32;
+    // Each edge's line, moved in: a point on it and its direction.
+    let lines: Vec<(Vec2, Vec2)> = (0..n)
+        .map(|i| {
+            let (a, b) = (outline[i], outline[(i + 1) % n]);
+            let d = (b - a).normalize_or_zero();
+            let mut inward = d.perp();
+            if (middle - a).dot(inward) < 0.0 {
+                inward = -inward;
+            }
+            (a + inward * by, d)
+        })
+        .collect();
+    (0..n)
+        .map(|i| {
+            let ((p, dp), (q, dq)) = (lines[(i + n - 1) % n], lines[i]);
+            let cross = dp.perp_dot(dq);
+            if cross.abs() < 1e-4 {
+                return q;
+            }
+            p + dp * (q - p).perp_dot(dq) / cross
+        })
+        .collect()
+}
 
 /// Which sides of stairs get a railing, seen walking up them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,6 +108,12 @@ pub(super) struct Rails<'a> {
     pub out: &'a mut Vec<Block>,
     pub look: &'a Look,
     pub height: f32,
+    /// The most units between balusters along a level rail.
+    pub spacing: f32,
+    /// How much higher than `height` over its floor a rail can meet a
+    /// post: a riser, where a flight's rail starts a step up from the
+    /// floor or landing the post stands on.
+    pub climb: f32,
     /// Where posts are already, not to stand two in one place.
     posts: Vec<Vec2>,
 }
@@ -63,26 +124,16 @@ impl<'a> Rails<'a> {
             out,
             look,
             height,
+            spacing: SPACING,
+            climb: 0.0,
             posts: Vec::new(),
         }
     }
 
     /// A box from `a` to `b` (on the plan, with their heights in Y),
     /// `across` wide and `up` tall.
-    fn bar(&mut self, name: &'static str, a: Vec3, b: Vec3, (across, up): (f32, f32)) {
-        let flat = Vec2::new(b.x - a.x, b.z - a.z);
-        let along = flat.length();
-        let Some(d) = flat.try_normalize() else {
-            return;
-        };
-        let pitch = (b.y - a.y).atan2(along);
-        self.out.push(Block {
-            name,
-            center: (a + b) / 2.0,
-            rotation: turn(d) * Quat::from_rotation_z(pitch),
-            size: Vec3::new((b - a).length(), up, across),
-            look: self.look.clone(),
-        });
+    fn bar(&mut self, name: &'static str, a: Vec3, b: Vec3, size: (f32, f32)) {
+        self.out.extend(beam(name, a, b, size, self.look));
     }
 
     /// An upright box at `at` from `bottom` to `top`, `across` square.
@@ -105,7 +156,8 @@ impl<'a> Rails<'a> {
             return;
         }
         self.posts.push(at);
-        self.upright("Post", at, (floor, floor + self.height + 0.3), POST);
+        let top = floor + self.height + self.climb + 0.3;
+        self.upright("Post", at, (floor, top), POST);
     }
 
     /// A rail up a flight of steps along the line from `from` going `d`
@@ -149,7 +201,7 @@ impl<'a> Rails<'a> {
         if length < 0.05 {
             return;
         }
-        let gaps = (length / SPACING).ceil().max(1.0) as u32;
+        let gaps = (length / self.spacing).ceil().max(1.0) as u32;
         for k in 1..gaps {
             let at = a.lerp(b, k as f32 / gaps as f32);
             self.upright("Baluster", at, (floor, floor + self.height), BALUSTER);
@@ -168,27 +220,66 @@ impl<'a> Rails<'a> {
         floor: f32,
         sides: Sides,
     ) {
-        let middle = outline.iter().copied().sum::<Vec2>() / outline.len().max(1) as f32;
+        // The rails run between posts at the corners of the outline moved
+        // in half a post, so where two meet they meet at one post.
+        let moved = inset(outline, POST / 2.0);
+        let corner = |p: Vec2| {
+            outline
+                .iter()
+                .position(|c| c.distance(p) < 1e-3)
+                .map(|i| moved[i])
+        };
         for &(a, b, left) in open {
             if !sides.has(left) {
                 continue;
             }
-            let Some(along) = (b - a).try_normalize() else {
+            let (Some(a), Some(b)) = (corner(a), corner(b)) else {
                 continue;
             };
-            let mut inward = along.perp();
-            if (middle - a).dot(inward) < 0.0 {
-                inward = -inward;
-            }
-            let (a, b) = (
-                a + inward * POST / 2.0 + along * POST / 2.0,
-                b + inward * POST / 2.0 - along * POST / 2.0,
-            );
             self.post(a, floor);
             self.post(b, floor);
             self.level(a, b, floor);
         }
     }
+}
+
+/// One PlanRailing, on the plan.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Railing {
+    pub id: InstanceId,
+    pub start: Vec2,
+    pub end: Vec2,
+    /// Units up it stands, on the plan.
+    pub base: f32,
+    pub height: f32,
+    pub spacing: f32,
+    pub material: Material,
+    /// A material file it's drawn with instead, if any.
+    pub variant: Option<String>,
+    pub color: Color3,
+}
+
+/// What `railing` makes, on the plan: a post at its `Start` (and at its
+/// `End`, unless another of `plan`'s railings starts there), balusters
+/// between and a level handrail.
+pub fn railing_blocks(plan: &Plan, railing: &Railing) -> Vec<Block> {
+    let look = part(railing.material, railing.color, 0.0).with_variant(railing.variant.as_deref());
+    let mut out = Vec::new();
+    if railing.start.distance(railing.end) < 0.1 {
+        return out;
+    }
+    let mut rails = Rails::new(&mut out, &look, railing.height);
+    rails.spacing = railing.spacing;
+    let shared = plan
+        .railings
+        .iter()
+        .any(|other| other.id != railing.id && other.start.distance(railing.end) <= JOIN);
+    rails.post(railing.start, railing.base);
+    if !shared {
+        rails.post(railing.end, railing.base);
+    }
+    rails.level(railing.start, railing.end, railing.base);
+    out
 }
 
 /// The railings of straight stairs placed as `f` says, from `from` going
@@ -211,9 +302,9 @@ pub(super) fn straight(
         if f.trim.0 == 0.0 {
             rails.post(foot, f.base);
         }
-        if f.landing.is_none() {
-            rails.post(top, f.top());
-        }
+        // At the top: on the floor above, or a newel on the landing that
+        // the rails round it meet.
+        rails.post(top, f.top());
         rails.up_flight(foot, d, run, (f.base, f.riser, f.risers));
     }
     if let Some(landing) = &f.landing {
@@ -260,7 +351,11 @@ pub(super) fn spiral(rails: &mut Rails, stair: &Stair, ends: &[(Vec2, f32)]) {
     }
     for pair in ends.windows(2) {
         let lift = |(p, y): (Vec2, f32)| Vec3::new(p.x, y + h, p.y);
-        rails.bar("Handrail", lift(pair[0]), lift(pair[1]), RAIL);
+        let (a, b) = (lift(pair[0]), lift(pair[1]));
+        // Each a little longer, so they overlap where they turn rather
+        // than leave a notch on the outside.
+        let longer = (b - a).normalize_or_zero() * RAIL.0 / 2.0;
+        rails.bar("Handrail", a - longer, b + longer, RAIL);
     }
     if let (Some(&(first, low)), Some(&(last, high))) = (ends.first(), ends.last()) {
         rails.post(first, low);

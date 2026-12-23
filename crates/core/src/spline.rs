@@ -437,10 +437,10 @@ pub fn facing(direction: Vector3) -> Vector3 {
 
 /// A SplineMesh or SplineScatter (Phase 74), a BuildingGenerator
 /// (procedural worlds PW6), or a FloorPlan's PlanWall, PlanOpening or
-/// PlanRoom, PlanStair or PlanRoof (world building), or a Sketch's
-/// Extrude or Sweep (sketch modeling): its children are what it made from its
-/// settings (and its spline), made again whenever they change, and never
-/// saved, sent to other devices or kept in a save slot.
+/// PlanRoom, PlanStair, PlanRoof or PlanRailing (world building), or a
+/// Sketch's Extrude or Sweep (sketch modeling): its children are what it
+/// made from its settings (and its spline), made again whenever they
+/// change, and never saved, sent to other devices or kept in a save slot.
 pub fn is_generator(class: ClassName) -> bool {
     matches!(
         class,
@@ -452,6 +452,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
+            | ClassName::PlanRailing
             | ClassName::Extrude
             | ClassName::Sweep
     )
