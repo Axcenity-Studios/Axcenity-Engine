@@ -308,6 +308,10 @@ pub(super) enum Command {
     DebrisPalette(axcenity_procedural::debris::Environment),
     /// Turn the scene's rocks and wood into that environment's.
     SwitchDebris(axcenity_procedural::debris::Environment),
+    /// Insert ▸ Decals: a wear decal (a crack, a worn line, a stain...).
+    InsertWearDecal(axcenity_procedural::wear_decals::WearDecal),
+    /// Insert ▸ Decals ▸ Road Wear scatter palette.
+    RoadWearPalette,
     /// Character Studio on the selected character (the Animate tab's
     /// Studios group).
     CharacterStudio,
@@ -369,6 +373,7 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
             all(&[
                 &Insertable::AUDIO,
                 &[Insertable::ParticleEmitter],
+                &[Insertable::ProjectedDecal, Insertable::Decal],
                 &Insertable::LENS,
                 &Insertable::VOLUMES,
             ]),
@@ -1653,6 +1658,24 @@ impl EditorApp {
                 when(!playing, tr_key("Press Stop to edit.")),
             );
         }
+        for decal in axcenity_procedural::wear_decals::WearDecal::ALL {
+            add(
+                Command::InsertWearDecal(decal),
+                &tr_args("Insert {what}", &[("what", &tr(decal.label()))]),
+                &ribbon(tr_key("Decals")),
+                &[decal.label(), "decal", "wear", "road", "damage", "dirt"],
+                None,
+                when(project && !playing, tr_key("Open a project first.")),
+            );
+        }
+        add(
+            Command::RoadWearPalette,
+            tr("Road Wear scatter palette"),
+            &ribbon(tr_key("Decals")),
+            &["road wear palette", "decals", "cracks", "scatter"],
+            None,
+            when(project && !playing, tr_key("Open a project first.")),
+        );
         for environment in axcenity_procedural::debris::Environment::ALL {
             add(
                 Command::DebrisPalette(environment),
@@ -2051,6 +2074,11 @@ impl EditorApp {
             Command::SwitchDebris(environment) if !playing => {
                 self.switch_debris_environment(environment);
             }
+            Command::InsertWearDecal(decal) if !playing => {
+                let near = self.selected;
+                self.insert_wear_decal(decal, near);
+            }
+            Command::RoadWearPalette if !playing => self.new_road_wear_palette(),
             Command::BakeProbes if !playing => self.bake_probes_asked = true,
             Command::FillProbes if !playing => {
                 self.fill_with_probes();
@@ -2112,6 +2140,8 @@ impl EditorApp {
             | Command::InsertDebris(_)
             | Command::DebrisPalette(_)
             | Command::SwitchDebris(_)
+            | Command::InsertWearDecal(_)
+            | Command::RoadWearPalette
             | Command::BakeProbes
             | Command::FillProbes
             | Command::Solid(_)

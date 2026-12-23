@@ -2745,6 +2745,21 @@ impl ClassName {
                 // On, it shows only where snow lies, pressed into it as
                 // slush: tyre ruts, trodden paths, the wet band along a curb.
                 ("OnlyOnSnow", Value::Bool(false)),
+                // Its surface, from maps laid like the picture (files
+                // relative to the project, empty for none): an OpenGL
+                // normal map of its bumps and grooves, its roughness in red
+                // (in place of Roughness) and its height in red, light high.
+                ("NormalMap", Value::String(String::new())),
+                ("RoughnessMap", Value::String(String::new())),
+                ("HeightMap", Value::String(String::new())),
+                // 0 mirror-smooth to 1 matte, where there's no RoughnessMap.
+                ("Roughness", Value::Number(0.8)),
+                // How far the NormalMap tips the surface: 1 as made, 0 flat.
+                ("NormalStrength", Value::Number(1.0)),
+                // Units the HeightMap's darkest point lies below the surface
+                // (a crack's floor, a pothole), drawn by parallax up close.
+                // 0 lays it flat.
+                ("Depth", Value::Number(0.0)),
             ],
             ClassName::Ability => vec![
                 // Seconds after activating before it can activate again.

@@ -194,6 +194,7 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Light",
         "Sky",
         "Sound",
+        "Decals",
         "Post FX",
         "Character",
         "Interact",

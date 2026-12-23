@@ -224,6 +224,76 @@ impl EditorApp {
         }
     }
 
+    /// Insert ▸ Decals: a plain decal, the built-in wear decals (cracks,
+    /// a pothole patch, lane paint, tracks, stains, curb debris, a trail)
+    /// and a Road Wear scatter palette of them.
+    fn decals_menu(&mut self, ui: &mut egui::Ui, playing: bool, chosen: &mut Option<Insertable>) {
+        let button = ui
+            .add_enabled(
+                !playing,
+                RibbonButton::new(icons::STICKER, tr("Decals")).dropdown(),
+            )
+            .on_hover_text(tr(
+                "Insert a decal: a plain one for your own picture, or a ready-made crack, \
+                 pothole patch, worn line, tyre mark, stain, curb debris or trail with its own \
+                 bumps and shine, or make a Road Wear palette to paint them on with the Scatter \
+                 brush.",
+            ))
+            .on_disabled_hover_text(tr("Press Stop to edit."));
+        let mut wear = None;
+        let mut palette = false;
+        egui::Popup::menu(&button).show(|ui| {
+            insert_items(
+                ui,
+                &[&[Insertable::ProjectedDecal, Insertable::Decal]],
+                chosen,
+            );
+            ui.separator();
+            ui.label(
+                egui::RichText::new(tr("Wear and marks"))
+                    .size(theme::type_scale::SMALL)
+                    .weak(),
+            );
+            for decal in axcenity_procedural::wear_decals::WearDecal::ALL {
+                if ui
+                    .button(theme::menu_item(
+                        ui.ctx(),
+                        crate::app::wear_decals::icon(decal),
+                        tr(decal.label()),
+                    ))
+                    .tip(tr(decal.description()))
+                    .clicked()
+                {
+                    wear = Some(decal);
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui
+                .button(theme::menu_item(
+                    ui.ctx(),
+                    icons::GRAINS,
+                    tr("Road Wear scatter palette"),
+                ))
+                .tip(tr(
+                    "Make a scatter palette of cracks, patches, tyre marks and stains, and open \
+                     the Scatter panel: paint them onto the terrain with Paint decals.",
+                ))
+                .clicked()
+            {
+                palette = true;
+                ui.close();
+            }
+        });
+        if let Some(decal) = wear {
+            let near = self.selected;
+            self.insert_wear_decal(decal, near);
+        }
+        if palette {
+            self.new_road_wear_palette();
+        }
+    }
+
     /// The Animate tab's studios, one click each: Animation, Sequencer,
     /// Character Studio on the selected character, and Face Studio.
     fn studios_ribbon(&mut self, ui: &mut egui::Ui, group: RibbonGroup) {
@@ -912,6 +982,7 @@ impl EditorApp {
                     {
                         clicks.insert = Some(particles);
                     }
+                    self.decals_menu(ui, playing, &mut clicks.insert);
                     insert_menu(
                         ui,
                         (icons::APERTURE, tr_key("Post FX")),

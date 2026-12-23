@@ -381,7 +381,7 @@ mod decal_section_tests {
         assert_eq!(titles(world.get(decal).unwrap()), ["Appearance", "Decal"]);
         assert_eq!(
             titles(world.get(projected).unwrap()),
-            ["Appearance", "Decal", "Box"]
+            ["Appearance", "Decal", "Decal Surface", "Box"]
         );
     }
 

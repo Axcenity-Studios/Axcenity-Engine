@@ -37,6 +37,54 @@ pub struct Decal {
     /// into it: its picture's color in place of the snow's, wet and
     /// smoother, on the snow's own shape (tyre ruts, a trodden path).
     pub only_on_snow: bool,
+    /// Its surface: bumps, shine and depth from maps laid like the
+    /// picture. The default is a matte, flat picture.
+    pub surface: DecalSurface,
+}
+
+/// A projected decal's surface beyond its picture (a ProjectedDecal's
+/// `NormalMap`, `RoughnessMap`, `HeightMap`, `Roughness`, `NormalStrength`
+/// and `Depth`), so a crack is a groove, an oil stain shines and gravel
+/// stands up. The maps are laid exactly like the picture.
+#[derive(Clone, Debug)]
+pub struct DecalSurface {
+    /// An OpenGL normal map (green up the picture) of its bumps and
+    /// grooves, tipping the surface's own normal under it.
+    pub normal_map: Option<Arc<dyn TextureSource>>,
+    /// How far the normal map tips the surface: 1 as authored, 0 flat.
+    pub normal_strength: f32,
+    /// How rough it is where there's no roughness map: 0 mirror-smooth,
+    /// 1 fully matte.
+    pub roughness: f32,
+    /// Its roughness in red, in place of [`roughness`](Self::roughness).
+    pub roughness_map: Option<Arc<dyn TextureSource>>,
+    /// Its height in red, light high: the low parts are shaded as hollows
+    /// (ambient light reaches less of them) and, with
+    /// [`depth`](Self::depth) above 0, drawn sunk below the surface.
+    pub height_map: Option<Arc<dyn TextureSource>>,
+    /// Units the height map's darkest point lies below the surface it's
+    /// laid on, drawn by parallax near the camera. 0 lays it flat.
+    pub depth: f32,
+}
+
+impl Default for DecalSurface {
+    fn default() -> Self {
+        Self {
+            normal_map: None,
+            normal_strength: 1.0,
+            roughness: 0.8,
+            roughness_map: None,
+            height_map: None,
+            depth: 0.0,
+        }
+    }
+}
+
+impl DecalSurface {
+    /// Its maps, in the order they're bound: normal, roughness, height.
+    pub fn maps(&self) -> [&Option<Arc<dyn TextureSource>>; 3] {
+        [&self.normal_map, &self.roughness_map, &self.height_map]
+    }
 }
 
 impl Decal {
@@ -139,6 +187,7 @@ mod tests {
             fade_angle: 60.0,
             ignore_characters: true,
             only_on_snow: false,
+            surface: DecalSurface::default(),
         };
         let (center, radius) = decal.sphere();
         assert_eq!(center, Vec3::new(5.0, 0.0, -3.0));

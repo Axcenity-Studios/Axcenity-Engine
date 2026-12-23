@@ -266,8 +266,7 @@ impl ScenePipeline {
         terrain.set_skipped_levels(graphics.texture_quality.skipped_levels());
         let sprites = sprites::SpritePass::new(&device, &white_texture.srgb, samples);
         let grid_pass = grid::GridPass::new(&device, samples);
-        let decal_pass =
-            decals::DecalPass::new(&device, &frame_layout, &white_texture.srgb, samples);
+        let decal_pass = decals::DecalPass::new(&device, &frame_layout, &white_texture, samples);
         let post = PostPasses::new(&device, color_format, capabilities.compute_shaders);
         let occlusion =
             OcclusionPasses::new(&device, [&frame_layout, &material_layout, &skinning.layout]);
@@ -1967,12 +1966,7 @@ impl ScenePipeline {
                 list,
                 (self.graphics.decals, &camera_view),
                 normals,
-                |key| {
-                    textures
-                        .get(&key)
-                        .and_then(|cached| cached.gpu.as_ref())
-                        .map(|gpu| &gpu.srgb)
-                },
+                |key| textures.get(&key).and_then(|cached| cached.gpu.as_ref()),
             )
         };
         // GPU particles, where compute shaders run.
@@ -4397,7 +4391,7 @@ impl ScenePipeline {
         }
         let emitter_textures = list.particle_emitters.iter().map(|e| &e.look.texture);
         let sprite_textures = list.sprites.iter().map(|s| &s.texture);
-        let decal_textures = list.decals.iter().map(|d| &d.texture);
+        let decal_textures = list.decals.iter().flat_map(decals::decal_sources);
         for source in sprite_textures
             .chain(emitter_textures)
             .chain(decal_textures)

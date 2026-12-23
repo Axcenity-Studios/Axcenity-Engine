@@ -161,6 +161,7 @@ pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
 mod wake_log;
+pub(crate) mod wear_decals;
 mod welcome;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
