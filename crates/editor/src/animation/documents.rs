@@ -396,6 +396,7 @@ impl AnimationStudio {
                 }
             }
             Go::Import => actions.push(StudioAction::Import),
+            Go::Sequencer => actions.push(StudioAction::ShowSequencer),
             Go::AddAsState(clip) => {
                 self.go(Go::StateMachine, project, assets, world, output, actions);
                 if let Some(doc) = self.machine.doc.as_mut()
