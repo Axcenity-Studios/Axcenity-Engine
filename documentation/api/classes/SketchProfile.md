@@ -70,3 +70,11 @@ SketchProfile.Rotation: number
 
 How far a Rectangle, Polygon or Slot is turned on the sketch, in degrees.
 
+#### Formulas
+
+```luau
+SketchProfile.Formulas: string
+```
+
+Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+

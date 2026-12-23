@@ -43,6 +43,7 @@
 * [Debugging and performance](learn/debugging-and-performance.md)
 * [Publishing your game](learn/publishing.md)
 * [Multiplayer: host on a player's computer](learn/multiplayer.md)
+* [Make a multiplayer game, start to finish](learn/make-a-multiplayer-game.md)
 
 ## Architecture
 
@@ -149,6 +150,7 @@
     * [Season](api/classes/Season.md)
     * [Climate](api/classes/Climate.md)
     * [ClimateSeason](api/classes/ClimateSeason.md)
+    * [Weathering](api/classes/Weathering.md)
     * [OutlineEffect](api/classes/OutlineEffect.md)
     * [ColorCorrectionEffect](api/classes/ColorCorrectionEffect.md)
     * [DepthOfFieldEffect](api/classes/DepthOfFieldEffect.md)
@@ -193,6 +195,7 @@
     * [Health](api/classes/Health.md)
     * [InteractPrompt](api/classes/InteractPrompt.md)
     * [Clickable](api/classes/Clickable.md)
+    * [Mechanism](api/classes/Mechanism.md)
     * [Tool](api/classes/Tool.md)
     * [Inventory](api/classes/Inventory.md)
     * [ItemContainer](api/classes/ItemContainer.md)

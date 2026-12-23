@@ -135,10 +135,6 @@ impl EditorApp {
                 self.ask_sky(path);
                 return;
             }
-            Edit::UseDefaultSky => {
-                self.ask_default_sky();
-                return;
-            }
             Edit::UseTimeOfDaySky => {
                 self.use_time_of_day_sky();
                 return;
@@ -1758,7 +1754,6 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::OpenBehaviorTree
         | Edit::PickSkyImage
         | Edit::AskSkyImage(_)
-        | Edit::UseDefaultSky
         | Edit::UseTimeOfDaySky
         | Edit::PickClip
         | Edit::OpenClip

@@ -151,6 +151,7 @@ fn every_sound_crosses_the_wire_as_it_was() {
             group: Some(id),
             walls: 0.0,
             struck: None,
+            reverb: None,
         },
     ];
     for action in actions {

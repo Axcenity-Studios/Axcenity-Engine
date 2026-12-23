@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Sketches: rounded and bevelled edges, hollow solids and patterns"
+details = "An Extrude's edges round its top and bottom can be rounded (fillet) or cut off flat (chamfer), and the solid hollowed to a wall thickness with the top, bottom or both ends open, for boxes, cups, covers and tubes. A Path's corners can be rounded in the sketch. Every sketch solid and hole can be copied in a row, a grid or round a circle, as one solid, so a ring of bolt holes or a row of posts is one setting. All of it is in the Sketch panel and settable from scripts."
+features = ["editor.sketches"]
+prs = [1092]

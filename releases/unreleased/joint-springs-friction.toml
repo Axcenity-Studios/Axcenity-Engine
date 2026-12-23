@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "physics"
+title = "Hinges and slides get springs and friction, and sliders draw as pistons"
+details = "A HingeConstraint, PrismaticConstraint or CylindricalConstraint can now use a Spring actuator: it pulls the part back toward TargetAngle or TargetPosition with AngularStiffness or Stiffness, slowed by AngularDamping or Damping, so a pushed door swings shut by itself and a plunger springs back. With no actuator, AngularFriction or Friction keeps a lid, valve wheel or drawer where it was left until it is pushed harder than that. A Visible PrismaticConstraint is drawn as a piston: a rod sliding in a barrel as long as its travel."
+features = ["physics.constraints"]
+fixes = []
+introduces_issues = []
+prs = [1099]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

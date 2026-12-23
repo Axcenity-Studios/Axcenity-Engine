@@ -162,3 +162,78 @@ fn a_script_revolves_a_sketch_and_lofts_it_to_another() {
         .collect();
     assert_eq!(output, ["ok"]);
 }
+
+#[test]
+fn a_script_rounds_hollows_and_patterns_a_sketchs_solid() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    let source = r#"
+        local tray = Instance.new("Sketch")
+        tray.Parent = world
+        tray:AddRectangle(Vector2.new(0, 0), Vector2.new(4, 4))
+        local solid = tray:Extrude(2)
+        assert(solid.Edges == Enum.ExtrudeEdges.Sharp and solid.ShellThickness == 0, "defaults")
+        solid.Edges = Enum.ExtrudeEdges.Fillet
+        solid.EdgeSize = 0.5
+        solid.EdgesOn = Enum.ExtrudeEdgeEnds.Bottom
+        solid.ShellThickness = 0.25
+        solid.ShellOpen = Enum.ShellOpen.Top
+        solid.Pattern = Enum.SketchPattern.Grid
+        solid.PatternCount = 2
+        solid.PatternRows = 3
+        solid.PatternSpacing = Vector2.new(6, 6)
+        assert(solid.Pattern == Enum.SketchPattern.Grid and solid.PatternRows == 3, "pattern")
+        local path = tray:AddPath({ Vector2.new(10, 0), Vector2.new(14, 0), Vector2.new(12, 3) })
+        path.Point2.CornerRadius = 0.5
+        assert(path.Point2.CornerRadius == 0.5, "corner")
+        local hole = tray:AddHole(Vector2.new(1, 1), 0.5, 1)
+        hole.Pattern = Enum.SketchPattern.Circle
+        hole.PatternCount = 4
+        assert(hole.PatternAngle == 360, "hole pattern")
+        print("ok")
+    "#;
+    runtime.start_script(&mut world, script, "scripts/test.server.lua", source);
+    let output: Vec<String> = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(output, ["ok"]);
+}
+
+#[test]
+fn a_script_sets_parameters_formulas_and_constraints() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    let source = r#"
+        local box = Instance.new("Sketch")
+        box.Parent = world
+        box:SetAttribute("Width", 8)
+        local outline = box:AddRectangle(Vector2.new(0, 0), Vector2.new(1, 1))
+        outline.Formulas = "Size.X = Width\nSize.Y = Width / 2"
+        local solid = box:Extrude(1)
+        solid.Formulas = "Distance = Width / 4"
+        assert(string.find(solid.Formulas, "Width / 4"), "formulas")
+        local path = box:AddPath({ Vector2.new(10, 0), Vector2.new(14, 0), Vector2.new(12, 3) })
+        path.Point1.Lock = Enum.SketchLock.Horizontal
+        path.Point1.Length = 5
+        path.Point1.Fixed = true
+        assert(path.Point1.Lock == Enum.SketchLock.Horizontal and path.Point1.Length == 5 and path.Point1.Fixed, "constraints")
+        print("ok")
+    "#;
+    runtime.start_script(&mut world, script, "scripts/test.server.lua", source);
+    let output: Vec<String> = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(output, ["ok"]);
+}

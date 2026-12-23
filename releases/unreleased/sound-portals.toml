@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "Sound comes round through open doors and windows"
+details = "A sound in the next room used to be muffled by the wall between you even with the door wide open. Now floor plan doors, doorways and windows let sound through: an open door lets it round the corner, and you hear it from the door's side, a little duller for the bend. Closing the door muffles it again as the door itself does, and a door swinging open lets more through as it goes. For a door you built yourself, give it a SoundPortal attribute (0 shut to 1 open) and set it from the door's script."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

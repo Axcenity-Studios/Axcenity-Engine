@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Floor plan doors work like Mechanisms in scripts, and can need a key"
+details = "A floor plan door (PlanOpening) now fires Opened, Closed, StateChanged and Denied like a Mechanism, and scripts call Toggle, Close, Lock and Unlock on it (set IsOpen to open it: its Open property is how far it stands ajar). Give a locked door a KeyItem and its prompt says Unlock: a player holding an item or Tool of that name unlocks and opens it, and anyone else is refused with Denied, so a script can play a rattle."
+features = ["gameplay.mechanisms"]
+fixes = []
+introduces_issues = []
+prs = [1105]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
