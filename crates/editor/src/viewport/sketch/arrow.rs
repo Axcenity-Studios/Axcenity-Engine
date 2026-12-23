@@ -21,6 +21,8 @@ use crate::screen::Screen;
 /// The arrow's colour, and while it's under the mouse or dragged.
 const ARROW_COLOR: Color32 = Color32::from_rgb(64, 156, 255);
 const HOT_COLOR: Color32 = Color32::from_rgb(255, 196, 64);
+/// A drag that turns the solid into a Cut.
+const CUT_COLOR: Color32 = Color32::from_rgb(235, 72, 64);
 const LABEL_COLOR: Color32 = crate::theme::overlay::MEASURE;
 const LABEL_BACK: Color32 = crate::theme::overlay::LABEL_BACK;
 /// The arrow's length on the screen, seen side on, in points.
@@ -243,6 +245,19 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
             None => return,
         },
     };
+    // Pushed through the sketch into a solid: it becomes a Cut, shown red.
+    let after = input
+        .dragging
+        .as_ref()
+        .and_then(|dragging| match dragging.face.target {
+            pull::Target::Cap { extrude, .. } => {
+                let length = distance_after(world, extrude, dragging.distance)?;
+                Some((length, pull::turns_into_cut(world, extrude, length)))
+            }
+            _ => None,
+        });
+    let cutting = after.is_some_and(|(_, cuts)| cuts);
+    let drag_color = if cutting { CUT_COLOR } else { HOT_COLOR };
     let shadow = Stroke::new(5.0_f32, Color32::from_black_alpha(140));
     if input.dragging.is_some() {
         for points in &face.loops {
@@ -250,7 +265,7 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
             for i in 0..count {
                 let (a, b) = (points[i] + offset, points[(i + 1) % count] + offset);
                 if let Some(line) = screen.line(a, b) {
-                    painter.line_segment(line, Stroke::new(2.0_f32, HOT_COLOR));
+                    painter.line_segment(line, Stroke::new(2.0_f32, drag_color));
                 }
             }
         }
@@ -262,7 +277,11 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
     let Some((base, tip)) = ends(screen, &moved) else {
         return;
     };
-    let color = if hot { HOT_COLOR } else { ARROW_COLOR };
+    let color = match (hot, cutting) {
+        (_, true) => CUT_COLOR,
+        (true, false) => HOT_COLOR,
+        (false, false) => ARROW_COLOR,
+    };
     let way = (tip - base).normalized();
     // The head: a triangle at the tip, or a ring when the arrow points at
     // the eye.
@@ -284,11 +303,10 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, world: &World, input: &Ar
     painter.circle_filled(base, 4.0, color);
     let text = match &input.dragging {
         Some(_) if !input.typed.is_empty() => Some(format!("{} ⏎", input.typed)),
-        Some(dragging) => match dragging.face.target {
-            pull::Target::Cap { extrude, .. } => distance_after(world, extrude, dragging.distance)
-                .map(axcenity_editor_kit::lengths::text),
-            _ => None,
-        },
+        Some(_) => after.map(|(length, cuts)| {
+            let text = axcenity_editor_kit::lengths::text(length);
+            if cuts { format!("Cut {text}") } else { text }
+        }),
         None => None,
     };
     if let Some(text) = text {
