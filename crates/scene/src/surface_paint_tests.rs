@@ -379,3 +379,67 @@ fn a_weathering_ages_each_painted_layer_by_its_own_material() {
     assert!(layers.aging.iter().all(|aging| aging.ground == Some(0.0)));
     let _ = wall;
 }
+
+#[test]
+fn a_models_sides_are_split_by_the_slices_of_its_paint() {
+    // Two squares facing +Z, one 3 units behind the other, as one mesh.
+    struct Two;
+    impl MeshSource for Two {
+        fn key(&self) -> u64 {
+            9100
+        }
+        fn positions(&self) -> &[[f32; 3]] {
+            &[
+                [-1.0, -1.0, 0.0],
+                [1.0, -1.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [-1.0, 1.0, 0.0],
+                [-1.0, -1.0, -3.0],
+                [1.0, -1.0, -3.0],
+                [1.0, 1.0, -3.0],
+                [-1.0, 1.0, -3.0],
+            ]
+        }
+        fn normals(&self) -> &[[f32; 3]] {
+            &[[0.0, 0.0, 1.0]; 8]
+        }
+        fn uvs(&self) -> &[[f32; 2]] {
+            &[[0.0; 2]; 8]
+        }
+        fn tangents(&self) -> &[[f32; 4]] {
+            &[[1.0, 0.0, 0.0, 1.0]; 8]
+        }
+        fn indices(&self) -> &[u32] {
+            &[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]
+        }
+    }
+    let source = corners_of(&Shape::Mesh(Arc::new(Two))).unwrap();
+    let mut world = World::new();
+    let (wall, _) = painted_wall(&mut world);
+    let mut item = wall_item(&world);
+    item.shape = Shape::Mesh(Arc::new(Two));
+    item.transform = Mat4::IDENTITY;
+    // Paint on the front square only, as the brush paints a model.
+    let mut mask = PaintMask::new(4.0);
+    let dab = Dab {
+        center: [0.0, 0.0, 0.0],
+        normal: [0.0, 0.0, 1.0],
+        radius: 0.8,
+        strength: 1.0,
+        hardness: 0.5,
+        layer: 1,
+        erase: false,
+    };
+    for _ in 0..4 {
+        mask.dab(&dab, None);
+    }
+    let painted = painted_mesh(&source, &item, Mat4::IDENTITY, &mask, (wall, 0)).expect("a mesh");
+    // Each square has its own rect, so the back one reads its own slice.
+    let fronts: Vec<&Rect> = painted
+        .rects
+        .iter()
+        .filter(|r| r.face == Face::PosZ)
+        .collect();
+    assert_eq!(fronts.len(), 2, "one per slice");
+    assert_ne!(fronts[0].z, fronts[1].z);
+}
