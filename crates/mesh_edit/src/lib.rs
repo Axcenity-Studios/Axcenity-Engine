@@ -92,6 +92,8 @@ pub mod profile;
 mod profile_finish_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod projector_tests;
 mod reference;
 #[cfg(test)]
 mod regions_tests;
