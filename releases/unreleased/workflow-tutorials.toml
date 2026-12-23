@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Learn: tutorials for building a room, planting a tree, tweaking a material and animating a part"
+details = "Learn has four new tutorials, one for each main workflow beyond scripting: Build a room (floor plans), Plant a tree (Tree Studio), Tweak a material (the Material row and the Material tab) and Animate a part (keys, preview and AutoPlay). The older tutorials now give the right tool keys (Move is 2, Resize 3, Rotate 4, Transform 5), and their pictures show the ribbon's current tab names."
+features = ["editor"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
