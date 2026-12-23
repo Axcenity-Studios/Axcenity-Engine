@@ -64,10 +64,12 @@ pub(crate) fn sun_and_sky_through(
     let [x, y, z] = axcenity_core::sun::lighting_sun(lighting);
     let sun = Vec3::new(x as f32, y as f32, z as f32);
     let moon = -sun;
+    // Its own strength, or SunIlluminance's in physical light units.
+    let sun_intensity = axcenity_core::photometry::sun_light(lighting) as f32;
     let atmosphere = atmosphere.map(|atmosphere| Atmosphere {
         sun_direction: sun,
         moon_direction: moon,
-        sun_intensity: SUN_INTENSITY,
+        sun_intensity,
         moon_brightness: MOON_INTENSITY / SUN_INTENSITY,
         ..air_of(atmosphere)
     });
@@ -77,7 +79,7 @@ pub(crate) fn sun_and_sky_through(
     sky.daylight = NIGHT_SKY + (1.0 - NIGHT_SKY) * smoothstep(-0.2, 0.05, sun.y);
     sky.stars = 1.0 - smoothstep(-0.15, 0.0, sun.y);
     let (direction, color, intensity) = if sun.y >= 0.0 {
-        (sun, SUN_COLOR, SUN_INTENSITY)
+        (sun, SUN_COLOR, sun_intensity)
     } else {
         (moon, MOON_COLOR, MOON_INTENSITY)
     };

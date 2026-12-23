@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use glam::{IVec3, Vec3};
+use glam::{IVec3, Vec2, Vec3};
 
 use crate::half_edge::{EditMesh, Polygon};
 use crate::paint::BrushFalloff;
@@ -154,6 +154,7 @@ fn stroke(sculpt: &mut Sculpt, settings: Stroke, from: Vec3, to: Vec3) -> bool {
             strength: settings.strength,
             motion: last.map_or(Vec3::ZERO, |last| center - last),
             invert: settings.invert,
+            up: Vec3::ZERO,
         };
         changed |= sculpt.dab(settings.tool, BrushFalloff::Smooth, settings.symmetry, &dab);
         last = Some(center);
@@ -317,6 +318,8 @@ fn masked_vertices_dont_move_under_any_brush() {
         .collect();
     assert!(masked.len() > 50, "{} masked", masked.len());
     let before = sculpt.positions().to_vec();
+    // Restore pulls back to the shape before the brushes.
+    sculpt.set_restore(Some(before.clone()));
     for tool in SculptTool::ALL {
         if tool == SculptTool::Mask {
             continue;
@@ -590,6 +593,7 @@ fn sculpting_a_500k_triangle_mesh_stays_above_30_frames_a_second() {
                 strength: 0.5,
                 motion: last.map_or(Vec3::ZERO, |last| center - last),
                 invert: false,
+                up: Vec3::ZERO,
             };
             sculpt.dab(tool, BrushFalloff::Smooth, [true, false, false], &dab);
             for chunk in sculpt.take_dirty_chunks() {
@@ -861,4 +865,102 @@ fn mesh_filters_change_the_whole_sculpt_but_what_is_masked() {
         .filter(|&v| before[v].z > 0.99)
         .all(|v| hidden.positions()[v] == before[v]);
     assert!(front_still, "hidden parts stay");
+}
+
+/// A Draw dab at the front of a dense sphere (facing +Z), its stamp's top
+/// up +Y, with `stamp`: each vertex's move toward the viewer.
+fn stamped_draw(stamp: crate::stamp::StampSettings, tool: SculptTool) -> (Vec<Vec3>, Vec<Vec3>) {
+    let mut sculpt = Sculpt::new(&cube_sphere(48));
+    let before = sculpt.positions().to_vec();
+    sculpt.set_stamp(&stamp);
+    sculpt.begin_stroke();
+    let (center, normal) = on_surface(&sculpt, Vec3::Z).expect("the front of the sphere");
+    let dab = SculptDab {
+        center,
+        normal,
+        radius: 0.4,
+        strength: 1.0,
+        up: Vec3::Y,
+        ..SculptDab::default()
+    };
+    sculpt.dab(tool, BrushFalloff::Constant, [false; 3], &dab);
+    (before, sculpt.positions().to_vec())
+}
+
+#[test]
+fn a_stamped_draw_raises_only_where_the_stamp_is_light() {
+    let stamp = crate::stamp::StampSettings {
+        stamp: Some(crate::stamp_tests::top_half()),
+        ..Default::default()
+    };
+    let (before, after) = stamped_draw(stamp, SculptTool::Draw);
+    let (mut top, mut bottom) = (0.0_f32, 0.0_f32);
+    for (p, q) in before.iter().zip(&after) {
+        let near = Vec2::new(p.x, p.y).length() < 0.3 && p.z > 0.0;
+        if !near {
+            continue;
+        }
+        let rise = (*q - *p).z;
+        if p.y > 0.05 {
+            top = top.max(rise);
+        } else if p.y < -0.05 {
+            bottom = bottom.max(rise.abs());
+        }
+    }
+    assert!(top > 0.005, "the light half rose {top}");
+    assert!(bottom < 1e-6, "the dark half moved {bottom}");
+}
+
+#[test]
+fn under_the_zero_level_a_stamped_draw_presses_in() {
+    let stamp = crate::stamp::StampSettings {
+        stamp: Some(crate::stamp_tests::top_half()),
+        zero: 0.5,
+        ..Default::default()
+    };
+    let (before, after) = stamped_draw(stamp, SculptTool::Draw);
+    let lowest = before
+        .iter()
+        .zip(&after)
+        .filter(|(p, _)| p.y < -0.05 && Vec2::new(p.x, p.y).length() < 0.3 && p.z > 0.0)
+        .map(|(p, q)| (*q - *p).z)
+        .fold(0.0_f32, f32::min);
+    assert!(lowest < -0.005, "the dark half went in by {lowest}");
+    // Flatten only does less where it's dark; it never goes the other way.
+    assert!(!SculptTool::Flatten.signed_stamp());
+    assert!(SculptTool::Draw.signed_stamp());
+}
+
+#[test]
+fn smooth_and_the_dragging_brushes_ignore_the_stamp() {
+    for tool in [SculptTool::Smooth, SculptTool::Grab, SculptTool::SnakeHook] {
+        assert!(!tool.takes_stamp(), "{tool:?}");
+    }
+    assert!(SculptTool::Mask.takes_stamp());
+}
+
+#[test]
+fn a_stamped_mask_masks_only_where_the_stamp_is_light() {
+    let mut sculpt = Sculpt::new(&cube_sphere(48));
+    sculpt.set_stamp(&crate::stamp::StampSettings {
+        stamp: Some(crate::stamp_tests::top_half()),
+        ..Default::default()
+    });
+    let (center, normal) = on_surface(&sculpt, Vec3::Z).unwrap();
+    let dab = SculptDab {
+        center,
+        normal,
+        radius: 0.4,
+        strength: 1.0,
+        up: Vec3::Y,
+        ..SculptDab::default()
+    };
+    sculpt.dab(SculptTool::Mask, BrushFalloff::Constant, [false; 3], &dab);
+    let positions = sculpt.positions();
+    for (p, &mask) in positions.iter().zip(sculpt.mask()) {
+        if Vec2::new(p.x, p.y).length() < 0.3 && p.z > 0.0 && p.y < -0.05 {
+            assert_eq!(mask, 0.0, "{p} masked under the dark half");
+        }
+    }
+    assert!(sculpt.mask().iter().any(|&m| m > 0.9));
 }

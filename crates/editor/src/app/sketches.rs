@@ -1,4 +1,4 @@
-//! Sketches in the editor (sketch modeling): New Sketch (the Shape tab's
+//! Sketches in the editor (sketch modeling): New Sketch (the Build tab's
 //! Sketch group, Insert > Sketch, the command palette), what the Sketch
 //! tools do in the viewport (`viewport::sketch`), the Sketch panel over
 //! the Scene view, and Bake. Each change is one undo step: a sketch
@@ -199,6 +199,8 @@ struct PanelAsk {
     look_at: bool,
     add_extrude: bool,
     add_sweep: bool,
+    /// Sweep Around: pick a face for the sketch's shapes to run round.
+    sweep_around: bool,
     add_revolve: bool,
     add_loft: bool,
     moulding: Option<sketches::Moulding>,
@@ -241,6 +243,13 @@ impl EditorApp {
             SketchAction::Place { origin, turn } => self.place_sketch(origin, turn),
             SketchAction::Pick(id) => self.select_from_viewport(Some(id)),
             SketchAction::AddProfile { sketch, shape } => self.add_sketch_profile(sketch, &shape),
+            SketchAction::DrawOn {
+                into,
+                origin,
+                turn,
+                shape,
+                name,
+            } => self.draw_on_surface(into, (origin, turn), &shape, name),
             SketchAction::MoveProfile { profile, center } => {
                 self.set_sketch_property(profile, "Center", vector2(center));
             }
@@ -350,6 +359,74 @@ impl EditorApp {
         self.select_from_viewport(Some(profile));
     }
 
+    /// `shape` drawn on a surface (the Sketch group's drawing tools, with
+    /// no sketch edited): into the flat sketch `into`, or a new flat sketch
+    /// at `origin` turned by `turn`, as one step. Nothing is made from it:
+    /// the Pull tool pulls it into a solid, or pushes it into a hole.
+    pub(super) fn draw_on_surface(
+        &mut self,
+        into: Option<InstanceId>,
+        (origin, turn): (Vec3, Quat),
+        shape: &Shape,
+        name: Option<&'static str>,
+    ) {
+        let before = self.world.clone();
+        let into = into.filter(|&sketch| {
+            self.world
+                .get(sketch)
+                .is_some_and(|s| s.class() == ClassName::Sketch)
+        });
+        let sketch = match into {
+            Some(sketch) => sketch,
+            None => self.flat_sketch(origin, turn),
+        };
+        let (kind, _, _) = profile_properties(shape);
+        let profile = self.add_flat_shape(sketch, shape, name.unwrap_or(kind));
+        let shown = self.world.get(profile).map_or("", |p| p.name()).to_owned();
+        self.history
+            .record_world(&mut self.world, format!("Draw {shown}"), before);
+        self.history.seal();
+        self.generate_frame();
+    }
+
+    /// The Sketch group's Line, Rectangle, Circle or Arc: drawing on any
+    /// surface with `tool`, or (picked again) not.
+    pub(super) fn toggle_draw_tool(&mut self, tool: SketchTool) {
+        let input = &mut self.viewport.sketch;
+        let on = input.anywhere && input.tool == tool;
+        input.stop();
+        input.placing = false;
+        if on {
+            input.anywhere = false;
+            return;
+        }
+        // One tool that takes the left button at a time.
+        self.put_left_button_tools_away();
+        let input = &mut self.viewport.sketch;
+        input.anywhere = true;
+        input.tool = tool;
+        self.output.info(axcenity_locale::tr(
+            "Draw on any face or the ground: the shape lies flat on the face under the mouse. \
+             Drag it, or click where it starts and again where it ends; type a size and press \
+             Enter for an exact one (3,4 for a rectangle). Points snap to corners, middles and \
+             edges, and straight along X or Z. Then use Pull to pull the shape into a solid or \
+             push it into a hole. Esc puts the tool away.",
+        ));
+    }
+
+    /// `shape` added to `sketch` as a SketchProfile named from `base`,
+    /// without an undo step and without an Extrude.
+    pub(super) fn add_flat_shape(
+        &mut self,
+        sketch: InstanceId,
+        shape: &Shape,
+        base: &str,
+    ) -> InstanceId {
+        let profile = self.new_profile(sketch, shape, base);
+        let _ = self.world.set_parent(profile, Some(sketch));
+        profile
+    }
+
     /// A SketchProfile of `shape` (with its points), named from `base`
     /// among `sketch`'s children, not yet in the sketch.
     fn new_profile(&mut self, sketch: InstanceId, shape: &Shape, base: &str) -> InstanceId {
@@ -455,6 +532,37 @@ impl EditorApp {
                 .warning("Open or save a project first: the cut parts are saved in it.");
             return;
         };
+        let before = self.world.clone();
+        let (made, problems) = self.cut_reached_parts(&tools, &folder);
+        for problem in problems {
+            self.output
+                .warning(format!("Could not cut a part: {problem}."));
+        }
+        if made.is_empty() {
+            self.output
+                .info("Cut Parts: the sketch's cuts don't reach any part, so nothing was changed.");
+            return;
+        }
+        let label = format!(
+            "Cut {} part{}",
+            made.len(),
+            if made.len() == 1 { "" } else { "s" }
+        );
+        self.history.record_world(&mut self.world, label, before);
+        for (_, path) in &made {
+            self.output.info(format!("Saved the cut part in {path}."));
+        }
+    }
+
+    /// Cuts `tools` out of every ordinary part they reach, each made a
+    /// UnionOperation saved in `folder` holding the part as it was, without
+    /// an undo step: the unions made (with their files) and what went
+    /// wrong.
+    pub(super) fn cut_reached_parts(
+        &mut self,
+        tools: &[axcenity_mesh_edit::Mesh],
+        folder: &std::path::Path,
+    ) -> (Vec<(InstanceId, String)>, Vec<String>) {
         let reach: Vec<(Vec3, Vec3)> = tools.iter().map(|tool| tool.bounds()).collect();
         let targets: Vec<InstanceId> = self
             .world
@@ -468,7 +576,6 @@ impl EditorApp {
                 })
             })
             .collect();
-        let before = self.world.clone();
         let mut made = Vec::new();
         let mut problems = Vec::new();
         for part in targets {
@@ -534,29 +641,12 @@ impl EditorApp {
                 continue;
             };
             let base = format!("{} Cut", solid.name);
-            match self.make_union(&folder, place, &base, &combined, &[part]) {
+            match self.make_union(folder, place, &base, &combined, &[part]) {
                 Ok((union, path)) => made.push((union, path)),
                 Err(problem) => problems.push(problem),
             }
         }
-        for problem in problems {
-            self.output
-                .warning(format!("Could not cut a part: {problem}."));
-        }
-        if made.is_empty() {
-            self.output
-                .info("Cut Parts: the sketch's cuts don't reach any part, so nothing was changed.");
-            return;
-        }
-        let label = format!(
-            "Cut {} part{}",
-            made.len(),
-            if made.len() == 1 { "" } else { "s" }
-        );
-        self.history.record_world(&mut self.world, label, before);
-        for (_, path) in &made {
-            self.output.info(format!("Saved the cut part in {path}."));
-        }
+        (made, problems)
     }
 
     /// Adds a Sweep, Revolve or Loft (`class`) to `sketch`, selected, as
@@ -781,6 +871,7 @@ impl EditorApp {
                                     SketchTool::Circle => icons::CIRCLE,
                                     SketchTool::Polygon => icons::HEXAGON,
                                     SketchTool::Slot => icons::PILL,
+                                    SketchTool::Arc => icons::RAINBOW,
                                     SketchTool::Hole => icons::CIRCLE_DASHED,
                                 };
                                 if ui
@@ -1019,6 +1110,13 @@ impl EditorApp {
                                     }
                                 }
                             }
+                            if ui
+                                .button(theme::with_icon(icons::SELECTION, "Around a Face"))
+                                .tip("Click a flat face next, and the sketch's shapes run all round its edge, as a moulding round a box's top. Makes the Spline and the Sweep if there isn't one.")
+                                .clicked()
+                            {
+                                ask.sweep_around = true;
+                            }
                         });
                         // The Revolve: which axis, how far round.
                         ui.horizontal_wrapped(|ui| {
@@ -1205,6 +1303,9 @@ impl EditorApp {
         }
         if ask.add_sweep {
             self.add_sketch_feature(sketch, ClassName::Sweep);
+        }
+        if ask.sweep_around {
+            self.start_sweep_around(sketch);
         }
         if ask.add_revolve {
             self.add_sketch_feature(sketch, ClassName::Revolve);
@@ -1496,7 +1597,7 @@ fn formula_settings(
 
 /// The axes (0 X, 1 Y, 2 Z) of a Vector2 or Vector3 setting that `new`
 /// changes from `old`.
-fn changed_axes(old: Option<&Value>, new: &Value) -> Vec<usize> {
+pub(super) fn changed_axes(old: Option<&Value>, new: &Value) -> Vec<usize> {
     let axes = |v: &Value| -> Vec<f32> {
         match v {
             Value::Vector2(v) => vec![v.x, v.y],

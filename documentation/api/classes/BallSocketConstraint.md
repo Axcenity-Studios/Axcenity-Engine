@@ -8,7 +8,7 @@ description: "Holds two attachments together and lets them turn any way, like a 
 Instance.new("BallSocketConstraint")
 ```
 
-Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's; TwistLimitsEnabled limits twisting around it.
+Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's, or SwingLimitsEnabled within an angle each way; TwistLimitsEnabled limits twisting around it, and AngularDamping slows its turning.
 
 It also has every member of [Instance](Instance.md).
 
@@ -109,6 +109,62 @@ BallSocketConstraint.TwistUpperAngle: number
 ```
 
 While TwistLimitsEnabled is on, the farthest it twists the other way, in degrees.
+
+#### SwingLimitsEnabled
+
+```luau
+BallSocketConstraint.SwingLimitsEnabled: boolean
+```
+
+On, Attachment1's axis leans within four angles of its own instead of the UpperAngle cone: SwingUpAngle toward Attachment0's Y axis, SwingDownAngle away from it, SwingRightAngle toward its Z axis and SwingLeftAngle away. For joints that bend further one way than the other, like a hip or a neck.
+
+#### SwingUpAngle
+
+```luau
+BallSocketConstraint.SwingUpAngle: number
+```
+
+While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Y axis, in degrees.
+
+#### SwingDownAngle
+
+```luau
+BallSocketConstraint.SwingDownAngle: number
+```
+
+While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Y axis, in degrees.
+
+#### SwingLeftAngle
+
+```luau
+BallSocketConstraint.SwingLeftAngle: number
+```
+
+While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Z axis, in degrees.
+
+#### SwingRightAngle
+
+```luau
+BallSocketConstraint.SwingRightAngle: number
+```
+
+While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Z axis, in degrees.
+
+#### AngularDamping
+
+```luau
+BallSocketConstraint.AngularDamping: number
+```
+
+Slows how fast the two parts turn against each other: torque per radian a second. 0 lets them swing freely; a ragdoll's joints use some so its limbs don't flop. It slows leaning only with SwingLimitsEnabled or no limit; with the UpperAngle cone it slows only the twist.
+
+#### AngularStiffness
+
+```luau
+BallSocketConstraint.AngularStiffness: number
+```
+
+Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.
 
 ### Events
 

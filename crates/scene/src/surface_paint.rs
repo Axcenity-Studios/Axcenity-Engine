@@ -155,17 +155,21 @@ fn color_layer(color: axcenity_core::Color3, index: usize) -> TerrainLayer {
 
 /// Makes the items the part `id` just drew, `items[first..]`, painted
 /// ones, if it has paint (or is a piece of a painted floor plan wall). See
-/// the module docs.
-pub(crate) fn paint_part(world: &World, assets: &Assets, id: InstanceId, items: &mut [DrawItem]) {
+/// the module docs. Returns its layers' built-in materials, for its
+/// Weathering (`aging.rs`): `None` for its own look, first.
+pub(crate) fn paint_part(
+    world: &World,
+    assets: &Assets,
+    id: InstanceId,
+    items: &mut [DrawItem],
+) -> Option<Vec<Option<axcenity_core::Material>>> {
     if items.is_empty() {
-        return;
+        return None;
     }
     // A floor plan wall's pieces share the wall's paint, in its frame, and
     // its rooms' paint lies under it.
     let wall = generator_wall(world, id);
-    let Some(owner) = paint_frame::paint_owner(world, id).or(wall) else {
-        return;
-    };
+    let owner = paint_frame::paint_owner(world, id).or(wall)?;
     let brushed = world.get(owner).and_then(|owner| paint_of(world, owner));
     let fills = if Some(owner) == wall {
         paint_frame::room_fills(world, owner)
@@ -173,11 +177,9 @@ pub(crate) fn paint_part(world: &World, assets: &Assets, id: InstanceId, items: 
         Vec::new()
     };
     if brushed.is_none() && fills.is_empty() {
-        return;
+        return None;
     }
-    let Some(frame) = paint_frame::frame_of(world, owner).map(|frame| frame.matrix()) else {
-        return;
-    };
+    let frame = paint_frame::frame_of(world, owner)?.matrix();
     let detail = brushed
         .as_ref()
         .map_or(DEFAULT_DETAIL, |paint| paint.mask.detail());
@@ -196,7 +198,7 @@ pub(crate) fn paint_part(world: &World, assets: &Assets, id: InstanceId, items: 
         None => (rooms, &[][..]),
     };
     if mask.is_empty() {
-        return;
+        return None;
     }
     let paint = Paint {
         mask,
@@ -238,10 +240,29 @@ pub(crate) fn paint_part(world: &World, assets: &Assets, id: InstanceId, items: 
         item.uv_tile = 0.0;
         item.sway = None;
         item.material = Material {
-            terrain: Some(TerrainSurface { layers, weights }),
+            terrain: Some(TerrainSurface {
+                layers,
+                weights,
+                ground: None,
+            }),
             ..Material::default()
         };
     }
+    let mut kinds = vec![None];
+    kinds.extend(
+        colors
+            .iter()
+            .map(|_| Some(axcenity_core::Material::SmoothPlastic)),
+    );
+    kinds.extend(paint.layers.iter().map(|layer| {
+        Some(
+            layer
+                .property("Material")
+                .and_then(Value::as_material)
+                .unwrap_or(axcenity_core::Material::Brick),
+        )
+    }));
+    Some(kinds)
 }
 
 /// A mesh's corners as painting reads them.
@@ -304,6 +325,8 @@ struct Painted {
 #[derive(Clone, Copy, Debug)]
 struct Rect {
     face: Face,
+    /// Its slice (a model's, `PaintMask::slice_of`; 0 for a part's).
+    z: i32,
     x0: i32,
     y0: i32,
     width: u32,
@@ -341,9 +364,10 @@ fn painted_mesh(
     let flipped = Mat3::from_mat4(to_frame).determinant() < 0.0;
 
     // Each triangle's side, and its corners on that side.
-    let mut corner_of: rustc_hash::FxHashMap<(u32, Face), u32> = Default::default();
+    // A model's surfaces read the slice of the mask they lie in.
+    let mut corner_of: rustc_hash::FxHashMap<(u32, Face, i32), u32> = Default::default();
     let mut out = PaintedMesh::default();
-    let mut faces_of_corners: Vec<Face> = Vec::new();
+    let mut faces_of_corners: Vec<(Face, i32)> = Vec::new();
     for triangle in source.indices.chunks_exact(3) {
         let [a, b, c] = [triangle[0], triangle[1], triangle[2]];
         let Some((&pa, &pb, &pc)) = positions
@@ -362,16 +386,17 @@ fn painted_mesh(
             continue;
         }
         let face = Face::facing(facing.normalize().to_array());
+        let z = mask.slice_of(face, ((pa + pb + pc) / 3.0).to_array());
         let corners = if flipped { [a, c, b] } else { [a, b, c] };
         for corner in corners {
-            let index = *corner_of.entry((corner, face)).or_insert_with(|| {
+            let index = *corner_of.entry((corner, face, z)).or_insert_with(|| {
                 let at = corner as usize;
                 out.positions.push(positions[at].to_array());
                 out.normals
                     .push(normals.get(at).copied().unwrap_or(Vec3::Y).to_array());
                 let own = own_uvs.get(at).copied().unwrap_or_default();
                 out.tangents.push([own.x, own.y, 0.0, 1.0]);
-                faces_of_corners.push(face);
+                faces_of_corners.push((face, z));
                 (out.positions.len() - 1) as u32
             });
             out.indices.push(index);
@@ -382,16 +407,16 @@ fn painted_mesh(
     }
 
     // Each side's stretch, at the mask's detail or coarser for a big part.
-    let mut extents: Vec<(Face, Vec2, Vec2)> = Vec::new();
-    for (corner, &face) in faces_of_corners.iter().enumerate() {
-        let [u, v] = face.coords(out.positions[corner]);
+    let mut extents: Vec<((Face, i32), Vec2, Vec2)> = Vec::new();
+    for (corner, &side) in faces_of_corners.iter().enumerate() {
+        let [u, v] = side.0.coords(out.positions[corner]);
         let at = Vec2::new(u, v);
-        match extents.iter_mut().find(|(f, _, _)| *f == face) {
+        match extents.iter_mut().find(|(f, _, _)| *f == side) {
             Some((_, low, high)) => {
                 *low = low.min(at);
                 *high = high.max(at);
             }
-            None => extents.push((face, at, at)),
+            None => extents.push((side, at, at)),
         }
     }
     let rect_at = |detail: f32, low: Vec2, high: Vec2| {
@@ -416,10 +441,11 @@ fn painted_mesh(
     }
     let mut rects: Vec<Rect> = extents
         .iter()
-        .map(|&(face, low, high)| {
+        .map(|&((face, z), low, high)| {
             let (x0, y0, width, height) = rect_at(detail, low, high);
             Rect {
                 face,
+                z,
                 x0,
                 y0,
                 width,
@@ -435,10 +461,10 @@ fn painted_mesh(
     out.uvs = faces_of_corners
         .iter()
         .enumerate()
-        .map(|(corner, &face)| {
+        .map(|(corner, &(face, z))| {
             let rect = rects
                 .iter()
-                .find(|r| r.face == face)
+                .find(|r| r.face == face && r.z == z)
                 .expect("every side has a rect");
             let [u, v] = face.coords(out.positions[corner]);
             [
@@ -456,6 +482,8 @@ fn painted_mesh(
         column.to_bits().hash(&mut hasher);
     }
     detail.to_bits().hash(&mut hasher);
+    // A model's first paint slices its mask, which splits its sides.
+    mask.is_sliced().hash(&mut hasher);
     for uv in &own_uvs {
         uv.x.to_bits().hash(&mut hasher);
         uv.y.to_bits().hash(&mut hasher);
@@ -531,7 +559,7 @@ impl Painted {
                             (((rect.y0 + cj) as f32 + 0.5) * scale).floor() as i32,
                         )
                     };
-                    let weights = mask.texel(rect.face, mx, my);
+                    let weights = mask.texel_in(rect.face, mx, my, rect.z);
                     let painted: u32 = weights.iter().map(|&w| u32::from(w)).sum();
                     let x = (rect.at_x as i32 + 1 + i) as u32;
                     let y = (rect.at_y as i32 + 1 + j) as u32;
@@ -726,6 +754,7 @@ fn surface_layers(which: (InstanceId, usize), layers: Vec<TerrainLayer>) -> Terr
         grid_origin: [0.0, 0.0],
         grid_cell: [1.0, 1.0],
         on_mesh: true,
+        aging: Vec::new(),
     }
 }
 

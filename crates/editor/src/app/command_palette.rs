@@ -271,6 +271,15 @@ pub(super) enum Command {
     Weld,
     /// New Sketch (the Build tab's Sketch group).
     NewSketch,
+    /// The Pull tool, on or off (the Sketch group's Pull).
+    Pull,
+    /// Drawing on any surface with this tool, on or off (the Sketch
+    /// group's Line, Rectangle, Circle and Arc).
+    Draw(crate::viewport::sketch::SketchTool),
+    /// The Offset tool, on or off (the Sketch group's Offset).
+    Offset,
+    /// The selection mirrored one way (the Sketch group's Flip).
+    Flip(super::flip::FlipAxis),
     /// The Measure tool, on or off (the Build tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
@@ -284,8 +293,17 @@ pub(super) enum Command {
     TerrainStudio,
     ModelStudio,
     TreeStudio,
+    /// Insert ▸ Nature ▸ Rocks and wood ▸ Debris Studio.
+    DebrisStudio,
     /// Insert ▸ Nature's species: a tree grown from that species' recipe.
     InsertTree(axcenity_procedural::tree::Preset),
+    /// Insert ▸ Nature ▸ Rocks and wood: a piece of that kind for the
+    /// environment picked there.
+    InsertDebris(axcenity_procedural::debris::Kind),
+    /// A "Rocks and Wood" scatter palette for that environment.
+    DebrisPalette(axcenity_procedural::debris::Environment),
+    /// Turn the scene's rocks and wood into that environment's.
+    SwitchDebris(axcenity_procedural::debris::Environment),
     /// Character Studio on the selected character (the Animate tab's
     /// Studios group).
     CharacterStudio,
@@ -1377,6 +1395,74 @@ impl EditorApp {
             when(!playing, tr_key("Press Stop to edit.")),
         );
         add(
+            Command::Pull,
+            tr_key("Pull"),
+            &ribbon(tr_key("Sketch")),
+            &["push", "extrude", "face", "thicken", "grow", "resize"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        {
+            use crate::viewport::sketch::SketchTool;
+            for (tool, label, words) in [
+                (
+                    SketchTool::Line,
+                    tr_key("Line"),
+                    &["draw", "path", "polyline", "shape", "face"][..],
+                ),
+                (
+                    SketchTool::Rectangle,
+                    tr_key("Rectangle"),
+                    &["draw", "square", "box", "shape", "face"][..],
+                ),
+                (
+                    SketchTool::Circle,
+                    tr_key("Circle"),
+                    &["draw", "round", "disc", "shape", "face"][..],
+                ),
+                (
+                    SketchTool::Arc,
+                    tr_key("Arc"),
+                    &["draw", "arch", "curve", "shape", "face"][..],
+                ),
+            ] {
+                add(
+                    Command::Draw(tool),
+                    label,
+                    &ribbon(tr_key("Sketch")),
+                    words,
+                    None,
+                    when(!playing, tr_key("Press Stop to edit.")),
+                );
+            }
+        }
+        let has_selection = !self.selection_roots().is_empty();
+        for axis in super::flip::FlipAxis::ALL {
+            add(
+                Command::Flip(axis),
+                tr_key(axis.label()),
+                &ribbon(tr_key("Sketch")),
+                &["mirror", "flip along", "reflect", "turn over"],
+                None,
+                when(
+                    !playing && has_selection,
+                    if playing {
+                        tr_key("Press Stop to edit.")
+                    } else {
+                        tr_key("Select the parts or models to flip first.")
+                    },
+                ),
+            );
+        }
+        add(
+            Command::Offset,
+            tr_key("Offset"),
+            &ribbon(tr_key("Sketch")),
+            &["inset", "outline", "border", "frame", "copy edge"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
             Command::Measure,
             tr_key("Measure"),
             &ribbon(tr_key("Measure")),
@@ -1490,6 +1576,22 @@ impl EditorApp {
             None,
             when(project, tr_key("Open a project first.")),
         );
+        add(
+            Command::DebrisStudio,
+            tr_key("Debris Studio"),
+            &ribbon(tr_key("Nature")),
+            &[
+                "Debris Studio",
+                "Debris Studio…",
+                "rock generator",
+                "stone",
+                "stick",
+                "log",
+                "rocks and wood",
+            ],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
         for species in axcenity_procedural::tree::Preset::ALL {
             add(
                 Command::InsertTree(species),
@@ -1498,6 +1600,50 @@ impl EditorApp {
                 &[species.name(), "tree"],
                 None,
                 when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        for kind in axcenity_procedural::debris::Kind::ALL {
+            add(
+                Command::InsertDebris(kind),
+                &tr_args("Insert {what}", &[("what", &tr(kind.name()))]),
+                &ribbon(tr_key("Nature")),
+                &[kind.name(), "Rocks and wood", "debris", "rock", "wood"],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        for environment in axcenity_procedural::debris::Environment::ALL {
+            add(
+                Command::DebrisPalette(environment),
+                &tr_args(
+                    "Scatter palette for {where}",
+                    &[("where", &tr(environment.name()))],
+                ),
+                &ribbon(tr_key("Nature")),
+                &[
+                    environment.name(),
+                    "rocks and wood palette",
+                    "debris",
+                    "scatter",
+                ],
+                None,
+                when(project && !playing, tr_key("Open a project first.")),
+            );
+            add(
+                Command::SwitchDebris(environment),
+                &tr_args(
+                    "Switch all to {where}",
+                    &[("where", &tr(environment.name()))],
+                ),
+                &ribbon(tr_key("Nature")),
+                &[
+                    environment.name(),
+                    "switch rocks and wood",
+                    "environment",
+                    "debris",
+                ],
+                None,
+                when(project && !playing, tr_key("Open a project first.")),
             );
         }
         let character = self.selected.filter(|&id| {
@@ -1854,6 +2000,16 @@ impl EditorApp {
                 let near = self.selected;
                 self.insert_tree_species(species, near);
             }
+            Command::InsertDebris(kind) if !playing => {
+                let near = self.selected;
+                self.insert_debris(kind, near);
+            }
+            Command::DebrisPalette(environment) if !playing => {
+                self.new_debris_palette(environment);
+            }
+            Command::SwitchDebris(environment) if !playing => {
+                self.switch_debris_environment(environment);
+            }
             Command::BakeProbes if !playing => self.bake_probes_asked = true,
             Command::FillProbes if !playing => {
                 self.fill_with_probes();
@@ -1861,6 +2017,10 @@ impl EditorApp {
             Command::Solid(action) if !playing => self.solid_action(action),
             Command::Weld if !playing => self.weld_selected(),
             Command::NewSketch if !playing => self.start_sketch(),
+            Command::Pull if !playing => self.toggle_pull_tool(),
+            Command::Draw(tool) if !playing => self.toggle_draw_tool(tool),
+            Command::Offset if !playing => self.toggle_offset_tool(),
+            Command::Flip(axis) if !playing => self.flip_selected(axis),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
@@ -1879,6 +2039,7 @@ impl EditorApp {
             Command::TerrainStudio => self.layout.open(Pane::Terrain),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
+            Command::DebrisStudio => self.open_debris_studio(),
             Command::CharacterStudio => {
                 if let Some(id) = self.selected {
                     // A failure is said in the Output.
@@ -1905,11 +2066,18 @@ impl EditorApp {
             Command::UpdateScripts => self.ask_update_scripts(),
             Command::Insert(_)
             | Command::InsertTree(_)
+            | Command::InsertDebris(_)
+            | Command::DebrisPalette(_)
+            | Command::SwitchDebris(_)
             | Command::BakeProbes
             | Command::FillProbes
             | Command::Solid(_)
             | Command::Weld
             | Command::NewSketch
+            | Command::Pull
+            | Command::Draw(_)
+            | Command::Offset
+            | Command::Flip(_)
             | Command::Measure
             | Command::Section
             | Command::MakeDrivable

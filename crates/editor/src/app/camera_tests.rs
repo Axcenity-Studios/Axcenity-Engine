@@ -462,3 +462,41 @@ fn looking_through_a_camera_can_be_confirmed_or_cancelled_with_enter_and_escape(
     assert_eq!(app.viewport.camera_view().0, Vector3::new(2.0, 6.0, 8.0));
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_physical_cameras_look_through_bar_sets_its_focal_length_and_cancel_puts_it_back() {
+    use super::tests::press;
+    use eframe::egui::{Key, Modifiers};
+
+    let folder = copy_of_example("camera", "camera-physical-lens");
+    let mut app = EditorApp::new(Some(&folder));
+    let camera = inserted(&mut app, Insertable::Camera, None);
+    app.world
+        .set_property(
+            camera,
+            "LensMode",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "CameraLensMode".to_owned(),
+                item: "Physical".to_owned(),
+            }),
+        )
+        .unwrap();
+    app.history.seal();
+    let lens = |app: &EditorApp| {
+        axcenity_core::optics::CameraLens::of(app.world.get(camera).unwrap()).vertical_fov()
+    };
+    // 35 mm on full frame's 24 mm height.
+    assert!((lens(&app) - 37.85).abs() < 0.01, "{}", lens(&app));
+
+    app.look_through(camera);
+    app.set_looked_through_field_of_view(camera, 20.0);
+    app.history.seal();
+    assert!((lens(&app) - 20.0).abs() < 0.01, "{}", lens(&app));
+    assert_eq!(
+        property(&app, camera, "FieldOfView"),
+        Value::Number(50.0),
+        "a Physical lens's FieldOfView isn't what changes"
+    );
+    press(&mut app, Modifiers::NONE, Key::Escape);
+    assert_eq!(property(&app, camera, "FocalLength"), Value::Number(35.0));
+}

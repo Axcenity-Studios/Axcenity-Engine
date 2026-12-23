@@ -113,15 +113,17 @@ pub(super) const SCENE_TEMPLATE: &str = concat!(
     include_str!("../hair.wgsl"),
     include_str!("../cloth.wgsl")
 );
-/// The shader for terrain chunks: the sky's colors, the fog and the
-/// shared lighting, then `terrain.wgsl`.
+/// The shader for terrain chunks: the sky's colors, the fog, the
+/// shared lighting and weathering (for painted parts), then `terrain.wgsl`.
 pub(super) const TERRAIN_SHADER: &str = concat!(
     include_str!("../sky.wgsl"),
     include_str!("../fog.wgsl"),
     include_str!("../clouds.wgsl"),
     include_str!("../cloud_fill.wgsl"),
     include_str!("../lighting.wgsl"),
-    include_str!("../terrain.wgsl")
+    include_str!("../aging.wgsl"),
+    include_str!("../terrain.wgsl"),
+    include_str!("../terrain_blend.wgsl")
 );
 /// Projected decals' shader: the sky's colors, the fog and the shared
 /// lighting (for the frame's bindings), then `decal.wgsl`.
@@ -1334,8 +1336,17 @@ pub(super) fn create_material(
     layout: &wgpu::BindGroupLayout,
     samplers: &super::types::MaterialSamplers,
     textures: [&GpuTexture; MATERIAL_TEXTURES],
-    maps: MapsUniform,
+    mut maps: MapsUniform,
 ) -> GpuMaterial {
+    // The levels the cut-out's alpha texture (its opacity map, or its base
+    // colour) has left out, so `cut_out_blur` reads the level the hardware
+    // does from the texture's full size.
+    let alpha = if maps.settings[3] > 0.5 {
+        textures[6]
+    } else {
+        textures[0]
+    };
+    maps.levels[0] = alpha.dropped as f32;
     let ramp = maps.shading[0] == SHADING_TOON && maps.shading[1] == 0.0;
     // A skin's makeup and marking masks fill the emissive map's place:
     // values, not colours.

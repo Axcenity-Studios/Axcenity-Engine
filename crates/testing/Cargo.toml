@@ -28,7 +28,12 @@ axcenity-script.workspace = true
 axcenity-sim.workspace = true
 profiling.workspace = true
 serde_json.workspace = true
+image.workspace = true
 axcenity-workspace-hack.workspace = true
+
+[dev-dependencies]
+# Tests start from the Arena sample (`create_project_from_sample`).
+axcenity-samples.workspace = true
 
 [features]
 # Sends profiler spans to Tracy (roadmap I1): `--features profile-tracy`.

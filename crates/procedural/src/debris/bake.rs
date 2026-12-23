@@ -1,0 +1,671 @@
+//! Each piece of debris gets its own textures, baked once when it's made:
+//! the photographed stone or bark laid over its surface (stone from three
+//! sides and blended, so it never stretches; bark along the grain), with
+//! moss, sand, snow or ash where they'd settle (on faces turned up, in the
+//! hollows, in patches, blended by the photographs' heights so the edges
+//! look grown rather than painted), shadowed in its cracks and where it
+//! meets the ground. Nothing of this is worked out while drawing: the
+//! renderer only reads three ordinary maps.
+
+use glam::Vec3;
+
+use super::looks::{Cover, Look, MapSet, Packing};
+use super::noise::{fbm, noise};
+use super::recipe::DebrisRecipe;
+use super::rock::{Charts, Grid, smoothstep};
+use super::wood::{self, End, Layout, Tube};
+use super::{Debris, Form};
+
+/// A picture, 8 bits a channel, rows from the top.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<[u8; 3]>,
+}
+
+impl Picture {
+    /// One colour all over (for tests and missing maps).
+    pub fn plain(color: [u8; 3]) -> Self {
+        Self {
+            width: 1,
+            height: 1,
+            pixels: vec![color],
+        }
+    }
+
+    /// Between the four nearest pixels, wrapping round: `(x, y)` in pixels.
+    fn sample(&self, x: f32, y: f32) -> Vec3 {
+        let (w, h) = (self.width as i64, self.height as i64);
+        let (x, y) = (x - 0.5, y - 0.5);
+        let (x0, y0) = (x.floor(), y.floor());
+        let (fx, fy) = (x - x0, y - y0);
+        let at = |i: i64, j: i64| {
+            let p = self.pixels[(j.rem_euclid(h) * w + i.rem_euclid(w)) as usize];
+            Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32) / 255.0
+        };
+        let (i, j) = (x0 as i64, y0 as i64);
+        let top = at(i, j).lerp(at(i + 1, j), fx);
+        let bottom = at(i, j + 1).lerp(at(i + 1, j + 1), fx);
+        top.lerp(bottom, fy)
+    }
+}
+
+/// A photographed surface, decoded ([`MapSet::files`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Photo {
+    pub color: Picture,
+    pub normal: Picture,
+    pub packed: Picture,
+    pub packing: Packing,
+    /// Units one copy covers.
+    pub tile: f32,
+}
+
+impl Photo {
+    /// A flat, featureless grey photo (for tests, and for a set the editor
+    /// couldn't read).
+    pub fn plain(color: [u8; 3]) -> Self {
+        Self {
+            color: Picture::plain(color),
+            normal: Picture::plain([128, 128, 255]),
+            packed: Picture::plain([128, 200, 255]),
+            packing: Packing::HeightRoughAo,
+            tile: 4.0,
+        }
+    }
+
+    /// The photo at `(u, v)` (in tiles; `v` up the picture).
+    fn at(&self, u: f32, v: f32) -> Read {
+        let px = |p: &Picture| p.sample(u * p.width as f32, -v * p.height as f32);
+        let color = px(&self.color);
+        let n = px(&self.normal) * 2.0 - Vec3::ONE;
+        let packed = px(&self.packed);
+        let (height, roughness, occlusion) = match self.packing {
+            Packing::HeightRoughAo => (packed.x, packed.y, packed.z),
+            Packing::Orm => (color.dot(Vec3::splat(1.0 / 3.0)), packed.y, packed.x),
+        };
+        Read {
+            color: color.map(to_linear),
+            bump: n,
+            height,
+            roughness,
+            occlusion,
+        }
+    }
+}
+
+/// What one reading of a photo gives.
+#[derive(Clone, Copy, Debug, Default)]
+struct Read {
+    /// Linear.
+    color: Vec3,
+    /// The normal map's direction: across, up the picture, out.
+    bump: Vec3,
+    height: f32,
+    roughness: f32,
+    occlusion: f32,
+}
+
+/// A surface's look at one texel, before it's written.
+#[derive(Clone, Copy, Debug, Default)]
+struct Look1 {
+    color: Vec3,
+    /// How the normal leans off the surface's own, in the world.
+    lean: Vec3,
+    height: f32,
+    roughness: f32,
+    occlusion: f32,
+}
+
+/// The baked maps: colour (sRGB), OpenGL normal map and ORM (occlusion,
+/// roughness, metalness 0), all `width` by `height`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Baked {
+    pub width: u32,
+    pub height: u32,
+    pub color: Vec<[u8; 3]>,
+    pub normal: Vec<[u8; 3]>,
+    pub orm: Vec<[u8; 3]>,
+}
+
+/// One texel's surface: where it is, its smooth normal, the texture's two
+/// directions there (as the renderer works them out) and how open it is.
+#[derive(Clone, Copy, Debug)]
+struct Spot {
+    position: Vec3,
+    normal: Vec3,
+    across: Vec3,
+    up: Vec3,
+    occlusion: f32,
+    what: What,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum What {
+    Stone,
+    Bark {
+        /// Units round and along the limb.
+        round: f32,
+        along: f32,
+        /// The bark's grain directions in the world.
+        grain_across: Vec3,
+        grain_up: Vec3,
+        radius: f32,
+    },
+    /// An end's face: rho 0 in the middle to 1 at the bark.
+    EndFace {
+        rho: f32,
+        angle: f32,
+        radius: f32,
+        broken: bool,
+        seed: u64,
+    },
+}
+
+/// Bakes `debris` (grown from `recipe`) with the photographs `photo`
+/// hands out (a set it hasn't is plain grey).
+pub fn bake(
+    debris: &Debris,
+    recipe: &DebrisRecipe,
+    photo: &(dyn Fn(MapSet) -> Option<Photo> + Sync),
+) -> Baked {
+    let look = recipe.environment.look();
+    let grey = Photo::plain([128, 128, 128]);
+    let get = |set: MapSet| photo(set).unwrap_or_else(|| grey.clone());
+    let stone = get(look.stone);
+    let bark = get(look.bark);
+    let cover = look.cover.maps.map(get);
+    let (width, height) = debris.texture_size();
+    let count = (width * height) as usize;
+    let mut color = vec![[0u8; 3]; count];
+    let mut normal = vec![[128u8, 128, 255]; count];
+    let mut orm = vec![[255u8, 230, 0]; count];
+    // Which chart each texel is in, for wood (rocks' charts tile the whole
+    // texture).
+    let charts: Option<Vec<i32>> = match &debris.form {
+        Form::Wood { layout, .. } => Some(wood_charts(layout)),
+        Form::Rock { .. } => None,
+    };
+    let ground = debris.lowest();
+    let tone_seed = recipe.seed ^ 0x70E5;
+    let painter = Painter {
+        recipe,
+        look: &look,
+        stone: &stone,
+        bark: &bark,
+        cover: cover.as_ref(),
+        tone_seed,
+        scale: recipe.size.max(1e-3),
+    };
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .clamp(1, 16);
+    let rows = (height as usize).div_ceil(threads);
+    let row_len = width as usize;
+    std::thread::scope(|scope| {
+        let chunks = color
+            .chunks_mut(rows * row_len)
+            .zip(normal.chunks_mut(rows * row_len))
+            .zip(orm.chunks_mut(rows * row_len))
+            .enumerate();
+        for (chunk, ((color, normal), orm)) in chunks {
+            let painter = &painter;
+            let charts = charts.as_ref();
+            scope.spawn(move || {
+                for (k, out) in color.iter_mut().enumerate() {
+                    let index = chunk * rows * row_len + k;
+                    let (x, y) = ((index % row_len) as u32, (index / row_len) as u32);
+                    let spot = match &debris.form {
+                        Form::Rock { grid, charts, .. } => Some(rock_spot(grid, charts, x, y)),
+                        Form::Wood { tubes, layout } => {
+                            let chart = charts.map_or(-1, |c| c[index]);
+                            wood_spot(tubes, layout, chart, x, y, ground)
+                        }
+                    };
+                    let Some(spot) = spot else {
+                        // Between wood's charts: the bark's colour, so far
+                        // smaller copies of the texture don't bleed black.
+                        let fill = painter.bark.color.sample(0.5, 0.5).map(to_linear)
+                            * Vec3::from(look.bark_tint);
+                        *out = encode_color(fill);
+                        continue;
+                    };
+                    let (c, n, o) = painter.paint(&spot);
+                    *out = c;
+                    normal[k] = n;
+                    orm[k] = o;
+                }
+            });
+        }
+    });
+    Baked {
+        width,
+        height,
+        color,
+        normal,
+        orm,
+    }
+}
+
+struct Painter<'a> {
+    recipe: &'a DebrisRecipe,
+    look: &'a Look,
+    stone: &'a Photo,
+    bark: &'a Photo,
+    cover: Option<&'a Photo>,
+    tone_seed: u64,
+    /// The debris's size, for how big its colour patches are.
+    scale: f32,
+}
+
+impl Painter<'_> {
+    /// One texel's colour, normal map and ORM.
+    fn paint(&self, spot: &Spot) -> ([u8; 3], [u8; 3], [u8; 3]) {
+        let recipe = self.recipe;
+        let look = self.look;
+        let base = match spot.what {
+            What::Stone => self.stone_at(spot),
+            What::Bark {
+                round,
+                along,
+                grain_across,
+                grain_up,
+                radius,
+            } => {
+                // Thin twigs have finer bark.
+                let tile = self.bark.tile * (radius / 0.4).clamp(0.15, 1.0);
+                let read = self.bark.at(round / tile, along / tile);
+                Look1 {
+                    color: read.color * Vec3::from(look.bark_tint),
+                    lean: (grain_across * read.bump.x + grain_up * read.bump.y) * 1.2,
+                    height: read.height,
+                    roughness: read.roughness,
+                    occlusion: read.occlusion,
+                }
+            }
+            What::EndFace {
+                rho,
+                angle,
+                radius,
+                broken,
+                seed,
+            } => end_grain(look, rho, angle, radius, broken, seed, spot),
+        };
+        // Broad, soft patches of lighter and darker colour, each piece its
+        // own.
+        let tone = 1.0 + 0.1 * fbm(spot.position * (2.5 / self.scale), self.tone_seed, 2);
+        let mut color = base.color * Vec3::from(recipe.tint) * tone;
+        let mut lean = base.lean;
+        let mut roughness = base.roughness;
+        if matches!(spot.what, What::Stone) {
+            color *= Vec3::from(look.stone_tint);
+            roughness *= look.stone_roughness;
+        }
+        let occlusion = spot.occlusion;
+        let w = cover_share(
+            &look.cover,
+            recipe.cover,
+            spot,
+            base.height,
+            self.cover_height(spot),
+            recipe.seed,
+            self.scale,
+        );
+        if w > 0.0 {
+            let (cover_color, cover_lean, cover_rough) = self.cover_at(spot);
+            color = color.lerp(cover_color, w);
+            lean = lean.lerp(cover_lean, w);
+            roughness = roughness + (cover_rough - roughness) * w;
+        }
+        // Cracks and the ground's shadow darken the colour a little too.
+        color *= 1.0 - 0.35 * (1.0 - occlusion);
+        let n = (spot.normal + lean).normalize_or(spot.normal);
+        let tangent = Vec3::new(n.dot(spot.across), n.dot(spot.up), n.dot(spot.normal));
+        let normal = (tangent.normalize_or(Vec3::Z) * 0.5 + Vec3::splat(0.5)) * 255.0;
+        let ao = (occlusion * base.occlusion.powf(0.7)).clamp(0.0, 1.0);
+        (
+            encode_color(color),
+            normal.round().to_array().map(|c| c.clamp(0.0, 255.0) as u8),
+            [
+                (ao * 255.0).round() as u8,
+                (roughness.clamp(0.04, 1.0) * 255.0).round() as u8,
+                0,
+            ],
+        )
+    }
+
+    /// The stone, read from three sides and blended by which way the
+    /// surface faces.
+    fn stone_at(&self, spot: &Spot) -> Look1 {
+        triplanar(self.stone, spot.position, spot.normal, self.stone.tile)
+    }
+
+    fn cover_height(&self, spot: &Spot) -> f32 {
+        match self.cover {
+            Some(cover) => {
+                let read = triplanar(cover, spot.position, spot.normal, cover.tile);
+                read.height
+            }
+            None => 0.5 + 0.2 * noise(spot.position * 9.0, self.tone_seed),
+        }
+    }
+
+    fn cover_at(&self, spot: &Spot) -> (Vec3, Vec3, f32) {
+        let tint = Vec3::from(self.look.cover.tint);
+        match self.cover {
+            Some(cover) => {
+                let read = triplanar(cover, spot.position, spot.normal, cover.tile);
+                (read.color * tint, read.lean * 0.7, read.roughness)
+            }
+            // Ash: a plain fine dust.
+            None => {
+                let grain = 1.0 + 0.12 * noise(spot.position * 14.0, self.tone_seed ^ 9);
+                (tint * grain, Vec3::ZERO, 0.95)
+            }
+        }
+    }
+}
+
+/// `photo` read along the three axes at `p` and blended by `n`, the
+/// normal map's leans turned into the world (each side's picture laid so
+/// it isn't mirrored seen from outside).
+fn triplanar(photo: &Photo, p: Vec3, n: Vec3, tile: f32) -> Look1 {
+    let w = n.abs().powf(4.0);
+    let w = w / w.element_sum().max(1e-6);
+    let mut out = Look1::default();
+    let s = |v: f32| if v < 0.0 { -1.0 } else { 1.0 };
+    let sides = [
+        // Seen along X: across is -Z for +X, +Z for -X; up is +Y.
+        (w.x, Vec3::new(0.0, 0.0, -s(n.x)), Vec3::Y),
+        // Along Y: across +X, up -Z for +Y, +Z for -Y.
+        (w.y, Vec3::X, Vec3::new(0.0, 0.0, -s(n.y))),
+        // Along Z: across +X for +Z, -X for -Z; up +Y.
+        (w.z, Vec3::new(s(n.z), 0.0, 0.0), Vec3::Y),
+    ];
+    for (weight, across, up) in sides {
+        if weight < 1e-3 {
+            continue;
+        }
+        let read = photo.at(p.dot(across) / tile, p.dot(up) / tile);
+        out.color += read.color * weight;
+        out.lean += (across * read.bump.x + up * read.bump.y) * weight;
+        out.height += read.height * weight;
+        out.roughness += read.roughness * weight;
+        out.occlusion += read.occlusion * weight;
+    }
+    out
+}
+
+/// How much of `spot` the cover takes, 0 to 1.
+fn cover_share(
+    cover: &Cover,
+    recipe_cover: f32,
+    spot: &Spot,
+    stone_height: f32,
+    cover_height: f32,
+    seed: u64,
+    scale: f32,
+) -> f32 {
+    let amount = cover.amount * recipe_cover * 2.0;
+    if amount <= 1e-3 {
+        return 0.0;
+    }
+    let up = spot.normal.y;
+    // Patches about a third of the piece across (and no bigger than a few
+    // units), different for every seed.
+    let patch_scale = 3.0 / scale.clamp(0.2, 6.0);
+    let patch = fbm(spot.position * patch_scale, seed ^ 0xC0FE, 3);
+    // The cover reaches further down the sides the more there is.
+    let reach = 1.0 - 1.6 * amount.min(1.0);
+    let soft = 0.08 + 0.3 * cover.softness;
+    let top = smoothstep(
+        reach - soft,
+        reach + soft,
+        up + patch * cover.patchiness * 0.6,
+    );
+    let hollow = ((1.0 - spot.occlusion) * 2.2).clamp(0.0, 1.0) * amount.min(1.0);
+    let mut w = cover.on_top * top + (1.0 - cover.on_top) * top.max(hollow).max(top * 0.5);
+    // Patchy covers come in islands.
+    w *= 1.0 - cover.patchiness * smoothstep(0.1, -0.3, patch) * 0.9;
+    if w <= 0.0 {
+        return 0.0;
+    }
+    // Blended by height: the cover first fills where the stone is low.
+    let edge = 0.06 + 0.5 * cover.softness;
+    let b = (w * 2.0 - 1.0) + (cover_height - stone_height) * (1.0 - cover.softness * 0.7);
+    smoothstep(-edge, edge, b)
+}
+
+/// The face of a sawn or broken end: growth rings, a darker heart, the
+/// bark's rim, cracks out from the middle; splintered fibres when broken.
+fn end_grain(
+    look: &Look,
+    rho: f32,
+    angle: f32,
+    radius: f32,
+    broken: bool,
+    seed: u64,
+    spot: &Spot,
+) -> Look1 {
+    let heart = Vec3::from(look.heartwood);
+    // Rings about 4 mm (0.011 units) apart, wavering.
+    let wobble = 0.6 * noise(Vec3::new(angle.cos(), angle.sin(), rho) * 2.0, seed);
+    let ring = 0.5 + 0.5 * ((rho * radius / 0.011 + wobble) * std::f32::consts::TAU).sin();
+    let mut color = heart * (0.82 + 0.2 * ring);
+    // Darker heartwood, lighter sapwood.
+    color *= 0.88 + 0.22 * smoothstep(0.2, 0.75, rho);
+    let mut roughness = 0.75;
+    let mut height = 0.5 + 0.1 * ring;
+    if broken {
+        let fibre = noise(Vec3::new(angle * 6.0, rho * 4.0, 0.0), seed ^ 0xF1);
+        color = heart * (1.05 + 0.25 * fibre);
+        roughness = 0.95;
+        height = 0.5 + 0.3 * fibre;
+    } else {
+        // Cracks running out from the middle.
+        let crack = noise(Vec3::new(angle * 3.0, rho * 1.5, 0.3), seed ^ 0xC4).abs();
+        color *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.05, crack)) * smoothstep(0.1, 0.4, rho);
+    }
+    // The bark's rim.
+    let rim = smoothstep(0.9, 0.97, rho);
+    color = color.lerp(heart * 0.35, rim);
+    let _ = spot;
+    Look1 {
+        color,
+        lean: Vec3::ZERO,
+        height,
+        roughness,
+        occlusion: 1.0,
+    }
+}
+
+/// A rock's texel: its face and place on the face, then the grid there.
+fn rock_spot(grid: &Grid, charts: &Charts, x: u32, y: u32) -> Spot {
+    let (face, a, b) = charts.angles(x, y);
+    let n = grid.cells as f32;
+    let m = grid.margin as f32;
+    let gi = (a + 1.0) * 0.5 * n + m;
+    let gj = (b + 1.0) * 0.5 * n + m;
+    let here = grid.sample(face, gi, gj);
+    let along_a =
+        grid.sample(face, gi + 0.5, gj).position - grid.sample(face, gi - 0.5, gj).position;
+    let normal = here.normal;
+    let across = along_a
+        .reject_from_normalized(normal)
+        .normalize_or(normal.any_orthonormal_vector());
+    // The renderer's up: the normal crossed with the tangent (the faces'
+    // grids are laid so that's toward +b, up the texture).
+    let up = normal.cross(across);
+    Spot {
+        position: here.position,
+        normal,
+        across,
+        up,
+        occlusion: here.occlusion,
+        what: What::Stone,
+    }
+}
+
+/// For each texel, which wood chart (in tube order: bark, start, end of
+/// each) it's in or in the gutter of, or -1.
+fn wood_charts(layout: &Layout) -> Vec<i32> {
+    let size = layout.size as usize;
+    let mut map = vec![-1i32; size * size];
+    let g = layout.gutter;
+    for (k, tube) in layout.tubes.iter().enumerate() {
+        for (part, chart) in [Some(tube.bark), tube.start, tube.end]
+            .into_iter()
+            .enumerate()
+        {
+            let Some(chart) = chart else { continue };
+            let id = (k * 3 + part) as i32;
+            let x0 = (chart.x - g).floor().max(0.0) as usize;
+            let y0 = (chart.y - g).floor().max(0.0) as usize;
+            let x1 = ((chart.x + chart.w + g).ceil() as usize).min(size);
+            let y1 = ((chart.y + chart.h + g).ceil() as usize).min(size);
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    map[y * size + x] = id;
+                }
+            }
+        }
+    }
+    map
+}
+
+/// A wood texel, from its chart.
+fn wood_spot(
+    tubes: &[Tube],
+    layout: &Layout,
+    chart: i32,
+    x: u32,
+    y: u32,
+    ground: f32,
+) -> Option<Spot> {
+    if chart < 0 {
+        return None;
+    }
+    let (k, part) = (chart as usize / 3, chart as usize % 3);
+    let tube = &tubes[k];
+    let charts = &layout.tubes[k];
+    let c = match part {
+        0 => charts.bark,
+        1 => charts.start?,
+        _ => charts.end?,
+    };
+    let (s, t) = c.point(x as f32 + 0.5, y as f32 + 0.5);
+    let open = |p: Vec3, n: Vec3, r: f32| {
+        let under = 0.6 + 0.4 * smoothstep(-0.8, 0.6, n.y);
+        let near = 0.7 + 0.3 * smoothstep(ground, ground + 2.0 * r.max(1e-3), p.y);
+        under * near
+    };
+    if part == 0 {
+        // Bark: s round, t along.
+        let t = t.clamp(0.0, 1.0);
+        let angle = s.rem_euclid(1.0) * std::f32::consts::TAU;
+        let (p, (n, b), r, dir) = tube.at(t);
+        let tip = if tube.end == End::Tip {
+            wood::tip_shape(t)
+        } else {
+            1.0
+        };
+        let radial = n * angle.cos() + b * angle.sin();
+        let relief = 1.0 + tube.bark_relief(t, angle);
+        let position = p + radial * r * relief * tip;
+        let around = (-n * angle.sin() + b * angle.cos()).normalize_or(b);
+        let normal = radial;
+        // The renderer's directions: texture across and up.
+        let (across, up) = if c.turned {
+            // Across the texture runs along the limb, down runs round it.
+            (dir, -around)
+        } else {
+            (around, -dir)
+        };
+        return Some(Spot {
+            position,
+            normal,
+            across: across.reject_from_normalized(normal).normalize_or(dir),
+            up: up.reject_from_normalized(normal).normalize_or(around),
+            occlusion: open(position, normal, r),
+            what: What::Bark {
+                round: s * std::f32::consts::TAU * tube.mean_radius(),
+                along: t * tube.length(),
+                grain_across: around,
+                grain_up: dir,
+                radius: tube.mean_radius(),
+            },
+        });
+    }
+    // An end's face: (s, t) across it.
+    let at_start = part == 1;
+    let (p, (n, b), r, dir) = tube.at(if at_start { 0.0 } else { 1.0 });
+    let outward = if at_start { -dir } else { dir };
+    let (dx, dy) = (s * 2.0 - 1.0, t * 2.0 - 1.0);
+    let rho = (dx * dx + dy * dy).sqrt().min(1.05);
+    let angle = dy.atan2(dx);
+    let end = if at_start { tube.start } else { tube.end };
+    let broken = end == End::Broken;
+    let stand = |rho: f32, angle: f32| {
+        if broken {
+            wood::splinter(tube.seed ^ at_start as u64, rho.min(1.0), angle) * r * 1.4
+        } else {
+            0.0
+        }
+    };
+    let place = |rho: f32, angle: f32| {
+        p + (n * angle.cos() + b * angle.sin()) * r * rho + outward * stand(rho, angle)
+    };
+    let position = place(rho, angle);
+    let normal = if broken {
+        let e = 0.02;
+        let (x0, y0) = (rho * angle.cos(), rho * angle.sin());
+        let at = |x: f32, y: f32| place((x * x + y * y).sqrt(), y.atan2(x));
+        let du = at(x0 + e, y0) - at(x0 - e, y0);
+        let dv = at(x0, y0 + e) - at(x0, y0 - e);
+        let mut nn = du.cross(dv).normalize_or(outward);
+        if nn.dot(outward) < 0.0 {
+            nn = -nn;
+        }
+        nn
+    } else {
+        outward
+    };
+    Some(Spot {
+        position,
+        normal,
+        across: n.reject_from_normalized(normal).normalize_or(b),
+        up: (-b).reject_from_normalized(normal).normalize_or(n),
+        occlusion: open(position, normal, r) * (0.75 + 0.25 * (1.0 - rho * rho * 0.5)),
+        what: What::EndFace {
+            rho,
+            angle,
+            radius: r,
+            broken,
+            seed: tube.seed,
+        },
+    })
+}
+
+fn to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn to_srgb(c: f32) -> f32 {
+    let c = c.clamp(0.0, 1.0);
+    if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn encode_color(linear: Vec3) -> [u8; 3] {
+    linear
+        .to_array()
+        .map(|c| (to_srgb(c) * 255.0).round().clamp(0.0, 255.0) as u8)
+}

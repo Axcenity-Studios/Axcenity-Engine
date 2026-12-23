@@ -116,8 +116,24 @@ pub(super) fn confirm(
         Some(token) => host.session.confirms.redeem(token, key),
         None => {
             let token = host.session.confirms.issue(key);
-            Err(ToolError::new(Code::NeedsConfirm, format!("preview: {preview}"))
-                .with_fix(format!("to go ahead, call again with the same arguments and \"confirm\":\"{token}\"")))
+            Err(
+                ToolError::new(Code::NeedsConfirm, format!("preview: {preview}"))
+                    .with_fix(format!("{CONFIRM_FIX}{token}\"")),
+            )
         }
     }
+}
+
+/// How a preview's fix line hands over its token.
+const CONFIRM_FIX: &str = "to go ahead, call again with the same arguments and \"confirm\":\"";
+
+/// The token a `needs_confirm` error carries ([`confirm`]), for the
+/// built-in assistant, which asks the user instead of the model.
+pub(super) fn confirm_token(error: &ToolError) -> Option<String> {
+    let token = error
+        .fix
+        .as_deref()?
+        .strip_prefix(CONFIRM_FIX)?
+        .strip_suffix('"')?;
+    (!token.is_empty()).then(|| token.to_owned())
 }
