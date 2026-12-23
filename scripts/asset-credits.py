@@ -56,6 +56,7 @@ GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
 DEBRIS = ASSETS / "debris" / "textures"
 WEAR_DECALS = ASSETS / "decals"
+ROADS = ASSETS / "roads" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
 
@@ -173,6 +174,12 @@ SURFACE_MAPS = {
     "brick": ("Red Brick 03", "red_brick_03", "Rob Tuytel"),
     "fabric": ("Rough Linen", "rough_linen", "colormass, Rico Cilliers"),
     "sand": ("Dense Sand", "dense_sand", "Dimitrios Savva"),
+}
+
+# The road surface photographs (`assets/roads/textures/`, baked by
+# `bake.py`): each file's prefix, the Poly Haven set and its authors.
+ROAD_MAPS = {
+    "asphalt": ("Clean Asphalt", "clean_asphalt", "Dimitrios Savva"),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -466,6 +473,37 @@ def surfaces(credited: set[str], problems: Problems) -> list[str]:
                 f"{', '.join(sorted(used[prefix]))}."
             )
         )
+    return out
+
+
+def roads(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Road surface photographs")
+    out.append(
+        fill(
+            "assets/roads/textures/ (built into the editor and written into a project "
+            "with the material file of a road's asphalt surface) are baked by bake.py "
+            "from Poly Haven's 1K maps (https://polyhaven.com): the colour, the OpenGL "
+            f"normal map, and roughness and ambient occlusion packed into one. Licence: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(ROADS):
+        name = Path(path).name
+        if not name.endswith(".jpg"):
+            continue
+        prefix = next((p for p in ROAD_MAPS if name.startswith(p + "_")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to ROAD_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, (title, set_id, authors) in ROAD_MAPS.items():
+        if prefix in used:
+            out.append(
+                item(
+                    f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
+                    f"{', '.join(sorted(used[prefix]))}."
+                )
+            )
     return out
 
 
@@ -786,6 +824,7 @@ def generate() -> tuple[str, Problems]:
         surfaces(credited, problems),
         debris(credited, problems),
         wear_decals(credited, problems),
+        roads(credited, problems),
         footsteps(credited, problems),
         character(credited, problems),
         samples(problems),

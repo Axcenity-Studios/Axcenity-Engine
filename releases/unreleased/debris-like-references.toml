@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Rocks and wood look like real nature: broken faces, moss cushions, splintered wood and stumps"
+details = "Rocks from Rocks and wood are cut into flat broken faces, layered rock steps back in ledges, and the black smears down their sides and the grass stretched up a boulder's foot are gone. Moss grows in soft cushions on the tops. Logs and branches snap into splinters, bark peels off in patches, and a new Stump kind spreads its roots over the ground. Branches and stumps collide as their limbs instead of a solid block. Pieces made before are made again the next time the project opens."
+features = ["editor.building-tools"]
+prs = []

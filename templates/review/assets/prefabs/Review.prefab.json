@@ -1,0 +1,209 @@
+{
+  "format_version": 1,
+  "instances": [
+    {
+      "class": "Screen",
+      "name": "Review",
+      "properties": {
+        "ScaleMode": "Scale",
+        "DesignWidth": 1280,
+        "DesignHeight": 720,
+        "DisplayOrder": 9,
+        "Id": "review"
+      },
+      "children": [
+        {
+          "class": "Button",
+          "name": "ReviewButton",
+          "properties": {
+            "Position": [
+              1,
+              -120,
+              0,
+              16
+            ],
+            "Size": [
+              0,
+              104,
+              0,
+              40
+            ],
+            "Text": "Review",
+            "Class": "rv-button"
+          }
+        },
+        {
+          "class": "Panel",
+          "name": "Panel",
+          "properties": {
+            "Position": [
+              1,
+              -376,
+              0,
+              68
+            ],
+            "Size": [
+              0,
+              360,
+              1,
+              -84
+            ],
+            "BackgroundTransparency": 0,
+            "Class": "rv-panel",
+            "Visible": false
+          },
+          "children": [
+            {
+              "class": "Label",
+              "name": "Title",
+              "properties": {
+                "Position": [
+                  0,
+                  20,
+                  0,
+                  16
+                ],
+                "Size": [
+                  1,
+                  -80,
+                  0,
+                  26
+                ],
+                "Text": "Review",
+                "BackgroundTransparency": 1,
+                "Class": "rv-title"
+              }
+            },
+            {
+              "class": "Button",
+              "name": "Close",
+              "properties": {
+                "Position": [
+                  1,
+                  -56,
+                  0,
+                  14
+                ],
+                "Size": [
+                  0,
+                  40,
+                  0,
+                  30
+                ],
+                "Text": "Close",
+                "Class": "rv-button",
+                "AccessibleName": "Close the review panel"
+              }
+            },
+            {
+              "class": "Label",
+              "name": "PinsHeading",
+              "properties": {
+                "Position": [
+                  0,
+                  20,
+                  0,
+                  56
+                ],
+                "Size": [
+                  1,
+                  -40,
+                  0,
+                  16
+                ],
+                "Text": "PINS",
+                "BackgroundTransparency": 1,
+                "Class": "rv-heading"
+              }
+            },
+            {
+              "class": "Label",
+              "name": "NoPins",
+              "properties": {
+                "Position": [
+                  0,
+                  20,
+                  0,
+                  78
+                ],
+                "Size": [
+                  1,
+                  -40,
+                  0,
+                  40
+                ],
+                "Text": "No pins yet. Add them in the editor with Build > Measure > Pin.",
+                "BackgroundTransparency": 1,
+                "Class": "rv-hint",
+                "Visible": false
+              }
+            },
+            {
+              "class": "ScrollPanel",
+              "name": "Pins",
+              "properties": {
+                "Position": [
+                  0,
+                  20,
+                  0,
+                  78
+                ],
+                "Size": [
+                  1,
+                  -32,
+                  0.5,
+                  -100
+                ],
+                "BackgroundTransparency": 1,
+                "Class": "rv-list",
+                "ScrollBarThickness": 6
+              }
+            },
+            {
+              "class": "Label",
+              "name": "OptionsHeading",
+              "properties": {
+                "Position": [
+                  0,
+                  20,
+                  0.5,
+                  -6
+                ],
+                "Size": [
+                  1,
+                  -40,
+                  0,
+                  16
+                ],
+                "Text": "DESIGN OPTIONS",
+                "BackgroundTransparency": 1,
+                "Class": "rv-heading"
+              }
+            },
+            {
+              "class": "ScrollPanel",
+              "name": "Options",
+              "properties": {
+                "Position": [
+                  0,
+                  20,
+                  0.5,
+                  16
+                ],
+                "Size": [
+                  1,
+                  -32,
+                  0.5,
+                  -32
+                ],
+                "BackgroundTransparency": 1,
+                "Class": "rv-list",
+                "ScrollBarThickness": 6
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

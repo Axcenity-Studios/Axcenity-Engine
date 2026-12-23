@@ -330,6 +330,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::DebrisStudio
         | Command::CharacterStudio
         | Command::Scatter
+        | Command::Road(_)
         | Command::PlanTool(_)
         | Command::AddPlanRoof
         | Command::Constraint(_)
@@ -653,6 +654,7 @@ fn command_description(command: &Command) -> String {
             "Click a corner, then click again to set the angle from its edge, or type degrees and press Enter.",
         ),
         Command::DeleteGuides => tr_key("Take every guide line and point away, as one undo step."),
+        Command::Road(preset) => super::roads::preset_hint(*preset),
         Command::Flip(_) => tr_key(
             "Mirror the selected parts left to right, upside down or front to back, about the middle of the selection.",
         ),
@@ -667,6 +669,9 @@ fn command_description(command: &Command) -> String {
         ),
         Command::KeepDimensions => tr_key(
             "Keep the Measure tool's path as dimension lines that stay in the scene, each labelled with its length.",
+        ),
+        Command::InsertReviewKit => tr_key(
+            "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.",
         ),
         Command::Section => tr_key(
             "Cut the Scene View open to see inside: everything above a height is cut away, like a plan drawing, or only what's inside a box is kept. Walls and floors the cut goes through are filled solid, and clicks go through what's cut away.",

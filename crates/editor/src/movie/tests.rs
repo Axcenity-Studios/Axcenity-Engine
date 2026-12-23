@@ -88,6 +88,9 @@ fn the_range_is_used_only_when_it_is_one() {
     assert_eq!(cut_warm_up(48), 12);
     assert_eq!(cut_warm_up(400), 16);
     assert_eq!(cut_warm_up(0), 0);
+    assert_eq!(cut_warm_up(2), 2, "a short warm-up still settles a cut");
+    assert_eq!(cut_warm_up(1), 1);
+    assert_eq!(cut_warm_up(12), 3);
 }
 
 #[test]

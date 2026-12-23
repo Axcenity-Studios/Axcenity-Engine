@@ -28,6 +28,18 @@ mod splash;
 mod steam;
 mod touch;
 pub use touch::set_touch_screen;
+
+/// The built-in files a web page fetches after the engine starts (the fonts
+/// but the default, and the photographed materials' maps), by their path
+/// under the repository's `assets/`, which is also their path under a web
+/// build's `engine/` folder. The page hands each over with
+/// `axcenity_platform::streamed::arrive`; until then the game draws
+/// without it. The same list on every system, for the editor's Build Game.
+pub fn streamed_files() -> Vec<&'static str> {
+    axcenity_render::streamed_font_files()
+        .chain(axcenity_scene::streamed_surface_files())
+        .collect()
+}
 mod vr_start;
 // Only Windows and Linux have a headset to place the room for.
 #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]

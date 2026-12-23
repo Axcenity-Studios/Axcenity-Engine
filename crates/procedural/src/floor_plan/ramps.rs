@@ -148,7 +148,16 @@ pub fn ramp_blocks(ramp: &Ramp) -> Vec<Block> {
     for s in &stretches {
         let (low, high) = (ramp.base + s.low, ramp.base + s.high);
         let name = if s.high > s.low { "Ramp" } else { "Landing" };
-        out.extend(frame.block(name, (s.from, s.to), (0.0, low), (-w / 2.0, w / 2.0), &look));
+        // Solid down to the floor, or to the ground its foot stands on
+        // below it.
+        let bottom = ramp.base.min(0.0);
+        out.extend(frame.block(
+            name,
+            (s.from, s.to),
+            (bottom, low),
+            (-w / 2.0, w / 2.0),
+            &look,
+        ));
         if high - low < 0.01 {
             continue;
         }

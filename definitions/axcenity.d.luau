@@ -6387,6 +6387,8 @@ declare extern type SplineFollower extends Instance with
 	FaceAlong: boolean
 	--- If false, it stops where it is; true carries on from there.
 	Enabled: boolean
+	--- Units to the right of the curve (seen the way it's going) its parent rides, so cars keep to a lane of a road drawn down its middle and turn round into the other lane when they PingPong back. 0, on the curve, by default; negative is to the left.
+	LaneOffset: number
 	--- Fires as it gets to an end of its spline, with "End" or "Start": a Loop as it comes round to the start again, a PingPong as it turns back, and a Once as it stops.
 	Reached: Signal
 	[string]: any
@@ -8572,7 +8574,7 @@ declare extern type Biome extends Instance with
 	[string]: any
 end
 
---- Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). Put a SplineMesh in the same Spline for the road's surface.
+--- Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). With a Surface it lays the road itself as anchored MeshParts, its children: asphalt or concrete with lane paint, curbs with gutters and sidewalks, made again whenever the spline or its settings change and never saved (Bake keeps them). In the editor, World > Terrain > Road draws one, and its Properties set it up as a Road, Street, Concrete Path, Footpath or Trail in one click.
 declare extern type TerrainPath extends Instance with
 	--- If false, scatter rules don't keep off it and the editor's Apply and Route do nothing. True by default.
 	Enabled: boolean
@@ -8598,6 +8600,28 @@ declare extern type TerrainPath extends Instance with
 	ClearFalloff: number
 	--- The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 	MaxGrade: number
+	--- What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt` and `Concrete` lay a paved surface Width units across, with its lines, curbs and sidewalks.
+	Surface: any
+	--- A material file the surface is drawn with, such as "assets/materials/Asphalt.material.json" (the editor's Road and Street presets write that one into the project). Empty draws it in the built-in look of its Surface.
+	SurfaceMaterialVariant: string
+	--- The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.
+	CenterLine: any
+	--- The centre line's colour. Road yellow by default; white for roads that drive on one side without a yellow line.
+	CenterLineColor: Color
+	--- Lanes each side of the centre, 1 to 8. With more than one, white dashed lines part them. 1 by default.
+	LanesEachWay: number
+	--- If true, a solid white line runs along each edge of a paved road, half a unit in from it (or from its gutter). False by default.
+	EdgeLines: boolean
+	--- If true, a concrete curb stands along each edge of a paved road with a gutter in front of it, and Apply raises the ground beyond it to the curb's top. False by default.
+	Curbs: boolean
+	--- How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default.
+	CurbHeight: number
+	--- Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.
+	SidewalkWidth: number
+	--- Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.
+	Dip: number
+	--- If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.
+	FollowGround: boolean
 	[string]: any
 	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean

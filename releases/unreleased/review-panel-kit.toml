@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "A review panel for walking a team or a client through a design"
+details = "Build > Measure > Review Panel adds a panel to your project. In Play or in a built game, the Review button at the top right lists the pins in the world (click one to go to it) and switches between the design options you set up as variants, for everyone at once when the game is hosted. Each pin is labelled in the world. The panel is ordinary project files, so you can restyle it or change what it does."
+features = ["editor.annotations"]
+prs = []

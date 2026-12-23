@@ -193,13 +193,18 @@ impl Eaves<'_> {
                     lift(wall, foot),
                     lift(outlet, foot),
                 ];
-                out.extend(sweeps::swept(
-                    "Downspout",
-                    &spout,
-                    &path,
-                    &sweeps::open(),
-                    &metal,
-                ));
+                // The whole pipe bends in one upright plane, across the
+                // wall: its profile is carried square to that plane's
+                // sideways, so it can't turn over where it goes down
+                // straight (with `up` overhead, the straight-down stretch
+                // between a bend in and a bend out had no sideways of its
+                // own, and the pipe pinched to a point there).
+                let along_wall = out_dir.perp();
+                let how = Sweep {
+                    up: glam::DVec3::new(f64::from(along_wall.x), 0.0, f64::from(along_wall.y)),
+                    ..sweeps::open()
+                };
+                out.extend(sweeps::swept("Downspout", &spout, &path, &how, &metal));
                 if roof.splash_blocks && porch_roof.is_none() {
                     out.extend(splash_block(plan, wall - out_dir * OFF_WALL, out_dir));
                 }

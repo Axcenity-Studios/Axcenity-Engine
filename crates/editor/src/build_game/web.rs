@@ -40,6 +40,17 @@ const PAGE_SOURCES: &str = "crates/player-web/web";
 /// (`scripts/web/toolchain.sh` downloads the same).
 pub const WASI_SDK_VERSION: &str = "34";
 
+/// The folder beside the page with the built-in files the page fetches
+/// after the engine starts (W4).
+const ENGINE_FILES: &str = "engine";
+
+/// Those files, by their path under the repository's `assets/` and under
+/// [`ENGINE_FILES`]: the fonts but the default, and the photographed
+/// materials' maps (`axcenity_player::streamed_files`, the same list).
+fn engine_files() -> impl Iterator<Item = &'static str> {
+    axcenity_render::streamed_font_files().chain(axcenity_scene::streamed_surface_files())
+}
+
 /// The web player's folder, from its engine's path (`<folder>/pkg/…`).
 fn player_folder(engine: &Path) -> &Path {
     engine
@@ -168,6 +179,10 @@ pub(super) fn write_game(
     write(BROWSER, &read(BROWSER)?)?;
     write(SCRIPT_PATH, &read(SCRIPT_PATH)?)?;
     write(ENGINE_PATH, &read(ENGINE_PATH)?)?;
+    for file in engine_files() {
+        let path = format!("{ENGINE_FILES}/{file}");
+        write(&path, &read(&path)?)?;
+    }
     progress(Progress::new("Writing the game's files", 0.4));
     write("game.axgame", &prepared.game)?;
     write("LICENSES.txt", game_licenses().as_bytes())?;
@@ -368,10 +383,21 @@ pub fn finish(
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    for file in [PAGE, WASI, BROWSER] {
-        let from = workspace.join(PAGE_SOURCES).join(file);
-        std::fs::copy(&from, folder.join(file))
-            .map_err(|err| format!("could not copy `{}`: {err}", from.display()))?;
+    let sources = [PAGE, WASI, BROWSER]
+        .into_iter()
+        .map(|file| (workspace.join(PAGE_SOURCES).join(file), folder.join(file)));
+    let built_in = engine_files().map(|file| {
+        (
+            workspace.join("assets").join(file),
+            folder.join(ENGINE_FILES).join(file),
+        )
+    });
+    for (from, to) in sources.chain(built_in) {
+        let copied = to
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::copy(&from, &to));
+        copied.map_err(|err| format!("could not copy `{}`: {err}", from.display()))?;
     }
     Ok(folder.join(ENGINE_PATH))
 }
@@ -431,6 +457,11 @@ mod tests {
         ] {
             std::fs::write(player.join(file), text).unwrap();
         }
+        for file in engine_files() {
+            let path = player.join(ENGINE_FILES).join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, file).unwrap();
+        }
         let engine = player.join(ENGINE_PATH);
         let build = || {
             super::super::build_game(
@@ -456,6 +487,16 @@ mod tests {
         let zip = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
         let mut names: Vec<&str> = zip.file_names().collect();
         names.sort();
+        // The built-in files the page fetches after the start, each once.
+        let engine: Vec<&str> = names
+            .iter()
+            .filter_map(|name| name.strip_prefix("engine/"))
+            .collect();
+        assert_eq!(engine.len(), engine_files().count());
+        assert!(engine.contains(&"fonts/Inter-Regular.ttf"), "{engine:?}");
+        assert!(engine.contains(&"surfaces/brick_color.jpg"), "{engine:?}");
+        assert!(!engine.contains(&"fonts/Montserrat-Regular.ttf"));
+        names.retain(|name| !name.starts_with("engine/"));
         assert_eq!(
             names,
             [
@@ -501,6 +542,10 @@ mod tests {
         assert_eq!(engine, target_dir.join("game-web").join(ENGINE_PATH));
         for file in [PAGE, WASI, BROWSER, SCRIPT_PATH] {
             assert!(target_dir.join("game-web").join(file).is_file(), "{file}");
+        }
+        for file in engine_files() {
+            let path = target_dir.join("game-web").join(ENGINE_FILES).join(file);
+            assert!(path.is_file(), "{file}");
         }
         let out = std::env::temp_dir().join(format!("axcenity-web-e2e-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&out);
