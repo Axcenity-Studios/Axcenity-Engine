@@ -112,7 +112,11 @@ pub fn loft_model(world: &World, loft: InstanceId) -> Result<Model, String> {
     let target = section(to).ok_or("its other sketch has no closed shape")?;
     let body = profile::loft(&[from, target], number(instance, "TileSize", 8.0))?;
     let (origin, turn) = super::frame(world, sketch);
-    let body = body.patterned_in(&super::places_of(instance), origin.as_dvec3(), turn.as_dquat());
+    let body = body.patterned_in(
+        &super::places_of(instance),
+        origin.as_dvec3(),
+        turn.as_dquat(),
+    );
     body_model(instance, body)
 }
 

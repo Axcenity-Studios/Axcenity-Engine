@@ -134,7 +134,10 @@ pub fn extrude(sides: &[Vec<DVec2>], extrusion: &Extrusion) -> Result<Body, Stri
         Some(Open::Bottom) => (true, false),
         Some(Open::Both) => (true, true),
     };
-    let closed_ends = [open_bottom, open_top].iter().filter(|open| !**open).count();
+    let closed_ends = [open_bottom, open_top]
+        .iter()
+        .filter(|open| !**open)
+        .count();
     if shell.is_some() && thickness * closed_ends as f64 >= height - SAME {
         return Err(format!(
             "its wall thickness of {thickness} leaves no room inside it"
@@ -205,7 +208,11 @@ pub fn extrude(sides: &[Vec<DVec2>], extrusion: &Extrusion) -> Result<Body, Stri
 
     // The inside of a shell: its sides moved in by the wall's thickness
     // (outlines shrunk, holes grown), from its floor to its ceiling.
-    let inner_bottom = if open_bottom { bottom } else { bottom + thickness };
+    let inner_bottom = if open_bottom {
+        bottom
+    } else {
+        bottom + thickness
+    };
     let inner_top = if open_top { top } else { top - thickness };
     let mut inner_heights = vec![inner_bottom];
     if slope != 0.0 && inner_bottom < -SAME && inner_top > SAME {
@@ -256,9 +263,23 @@ pub fn extrude(sides: &[Vec<DVec2>], extrusion: &Extrusion) -> Result<Body, Stri
     for (ring, open, facing) in [(0, open_bottom, -1.0), (last, open_top, 1.0)] {
         if open {
             let k = if facing < 0.0 { 0 } else { inner.len() - 1 };
-            rim(&mut body, &rings[ring], &inner[k], heights[ring], facing, tile)?;
+            rim(
+                &mut body,
+                &rings[ring],
+                &inner[k],
+                heights[ring],
+                facing,
+                tile,
+            )?;
         } else {
-            cap(&mut body, &rings[ring], &triangles, heights[ring], facing, tile);
+            cap(
+                &mut body,
+                &rings[ring],
+                &triangles,
+                heights[ring],
+                facing,
+                tile,
+            );
         }
     }
     // A shell's floor and ceiling, facing into it.
@@ -276,7 +297,13 @@ pub fn extrude(sides: &[Vec<DVec2>], extrusion: &Extrusion) -> Result<Body, Stri
     // hollow inside (run backwards, so they face into it).
     for s in 0..sides.len() {
         let outside: Vec<Vec<DVec2>> = rings.iter().map(|at| at[s].clone()).collect();
-        wall(&mut body, &outside, &heights, [Some(down), Some(DVec3::Y)], tile);
+        wall(
+            &mut body,
+            &outside,
+            &heights,
+            [Some(down), Some(DVec3::Y)],
+            tile,
+        );
         if shell.is_some() {
             let inside: Vec<Vec<DVec2>> = inner
                 .iter()
@@ -368,7 +395,10 @@ fn finish(edge: Edge, end: f64, toward: f64) -> Vec<(f64, f64)> {
             (0..=steps)
                 .map(|k| {
                     let a = std::f64::consts::FRAC_PI_2 * k as f64 / steps as f64;
-                    (end + toward * size * (1.0 - a.cos()), size * (1.0 - a.sin()))
+                    (
+                        end + toward * size * (1.0 - a.cos()),
+                        size * (1.0 - a.sin()),
+                    )
                 })
                 .collect()
         }
@@ -378,7 +408,14 @@ fn finish(edge: Edge, end: f64, toward: f64) -> Vec<(f64, f64)> {
 /// A cap over `rings` (every side at one height) at height `h`, its
 /// triangles those of the sides on the plane, facing up (`facing` 1) or
 /// down (-1).
-fn cap(body: &mut Body, rings: &[Vec<DVec2>], triangles: &[[u32; 3]], h: f64, facing: f64, tile: f64) {
+fn cap(
+    body: &mut Body,
+    rings: &[Vec<DVec2>],
+    triangles: &[[u32; 3]],
+    h: f64,
+    facing: f64,
+    tile: f64,
+) {
     let base = body.positions.len() as u32;
     for p in rings.iter().flatten() {
         body.push(
@@ -435,7 +472,13 @@ fn rim(
 /// each band is a quad, shaded smoothly across corners that hardly turn
 /// and between bands (or into the caps `ends`, bottom and top) that
 /// hardly bend: round a fillet, but not where a chamfer meets the wall.
-fn wall(body: &mut Body, rings: &[Vec<DVec2>], heights: &[f64], ends: [Option<DVec3>; 2], tile: f64) {
+fn wall(
+    body: &mut Body,
+    rings: &[Vec<DVec2>],
+    heights: &[f64],
+    ends: [Option<DVec3>; 2],
+    tile: f64,
+) {
     let n = rings[0].len();
     let bands = heights.len() - 1;
     let gentle = SMOOTH_DEGREES.to_radians().cos();
@@ -455,11 +498,13 @@ fn wall(body: &mut Body, rings: &[Vec<DVec2>], heights: &[f64], ends: [Option<DV
     }
     // Up the wall at each point: the first height, then the slant
     // distance climbed, so a rounded edge's texture isn't squashed.
-    let mut up = vec![vec![heights[0]; n]; heights.len()];
+    let mut up: Vec<Vec<f64>> = vec![vec![heights[0]; n]];
     for level in 1..heights.len() {
-        for i in 0..n {
-            up[level][i] = up[level - 1][i] + corner(level - 1, i).distance(corner(level, i));
-        }
+        let below = &up[level - 1];
+        let climbed = (0..n)
+            .map(|i| below[i] + corner(level - 1, i).distance(corner(level, i)))
+            .collect();
+        up.push(climbed);
     }
     // Each band's stretches' outward normals.
     let face: Vec<Vec<DVec3>> = (0..bands)
@@ -493,7 +538,11 @@ fn wall(body: &mut Body, rings: &[Vec<DVec2>], heights: &[f64], ends: [Option<DV
     let normal = |band: usize, level: usize, i: usize, stretch: usize| {
         let own = face[band][stretch];
         let mut sum = across(band, i, stretch);
-        let other = if level == band { band.checked_sub(1) } else { Some(band + 1).filter(|&b| b < bands) };
+        let other = if level == band {
+            band.checked_sub(1)
+        } else {
+            Some(band + 1).filter(|&b| b < bands)
+        };
         if let Some(other) = other
             && face[other][stretch].dot(own) > gentle
         {
@@ -571,4 +620,3 @@ fn same_way(side: &[DVec2], moved: &[DVec2]) -> bool {
         (side[j] - side[i]).dot(moved[j] - moved[i]) > 0.0
     })
 }
-

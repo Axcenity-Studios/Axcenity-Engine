@@ -1312,7 +1312,14 @@ fn item_of(instance: &axcenity_core::Instance, name: &str, default: &str) -> Str
 }
 
 /// A box to type a size in, `None` unless it changed.
-fn size_box(ui: &mut egui::Ui, label: &str, value: f64, range: std::ops::RangeInclusive<f64>, suffix: &str, tip: &str) -> Option<f64> {
+fn size_box(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: f64,
+    range: std::ops::RangeInclusive<f64>,
+    suffix: &str,
+    tip: &str,
+) -> Option<f64> {
     if !label.is_empty() {
         ui.label(label);
     }
@@ -1346,20 +1353,43 @@ fn finish_settings(
     ui.label(theme::with_icon(icons::SQUARE_HALF, "Edges"));
     let edges = item_of(instance, "Edges", "Sharp");
     for (name, label, tip) in [
-        ("Sharp", "Sharp", "Leave the edges round the top and bottom sharp."),
-        ("Fillet", "Round", "Round the edges round the top and bottom (a fillet)."),
-        ("Chamfer", "Bevel", "Cut the edges round the top and bottom off flat (a chamfer)."),
+        (
+            "Sharp",
+            "Sharp",
+            "Leave the edges round the top and bottom sharp.",
+        ),
+        (
+            "Fillet",
+            "Round",
+            "Round the edges round the top and bottom (a fillet).",
+        ),
+        (
+            "Chamfer",
+            "Bevel",
+            "Cut the edges round the top and bottom off flat (a chamfer).",
+        ),
     ] {
         if ui.selectable_label(edges == name, label).tip(tip).clicked() {
             edits.push((id, "Edges", item("ExtrudeEdges", name)));
         }
     }
     if edges != "Sharp" {
-        if let Some(size) = size_box(ui, "Size", read("EdgeSize"), 0.001..=100_000.0, "", "How far in the rounding or bevel reaches, in units.") {
+        if let Some(size) = size_box(
+            ui,
+            "Size",
+            read("EdgeSize"),
+            0.001..=100_000.0,
+            "",
+            "How far in the rounding or bevel reaches, in units.",
+        ) {
             edits.push((id, "EdgeSize", number(size)));
         }
         let on = item_of(instance, "EdgesOn", "Both");
-        for (name, label) in [("Both", "Top and bottom"), ("Top", "Top"), ("Bottom", "Bottom")] {
+        for (name, label) in [
+            ("Both", "Top and bottom"),
+            ("Top", "Top"),
+            ("Bottom", "Bottom"),
+        ] {
             if ui.selectable_label(on == name, label).clicked() {
                 edits.push((id, "EdgesOn", item("ExtrudeEdgeEnds", name)));
             }
@@ -1379,14 +1409,25 @@ fn finish_settings(
         edits.push((id, "ShellThickness", number(if hollow { 0.25 } else { 0.0 })));
     }
     if hollow {
-        if let Some(wall) = size_box(ui, "Wall", thickness, 0.001..=100_000.0, "", "How thick its walls are, in units.") {
+        if let Some(wall) = size_box(
+            ui,
+            "Wall",
+            thickness,
+            0.001..=100_000.0,
+            "",
+            "How thick its walls are, in units.",
+        ) {
             edits.push((id, "ShellThickness", number(wall)));
         }
         let open = item_of(instance, "ShellOpen", "Top");
         ui.label("Open");
         for (name, label, tip) in [
             ("Top", "Top", "Open at the top: a box or a cup."),
-            ("Bottom", "Bottom", "Open underneath: a cover or a lampshade."),
+            (
+                "Bottom",
+                "Bottom",
+                "Open underneath: a cover or a lampshade.",
+            ),
             ("Both", "Both ends", "Open at both ends: a tube or a frame."),
         ] {
             if ui.selectable_label(open == name, label).tip(tip).clicked() {
@@ -1420,26 +1461,56 @@ fn pattern_settings(
     let pattern = item_of(instance, "Pattern", "None");
     for (name, label, tip) in [
         ("None", "None", "Just the one."),
-        ("Row", "Row", "Copies in a line, each a step on from the last."),
-        ("Grid", "Grid", "Copies in rows and columns along the sketch's X and Y."),
-        ("Circle", "Circle", "Copies turned round a point on the sketch."),
+        (
+            "Row",
+            "Row",
+            "Copies in a line, each a step on from the last.",
+        ),
+        (
+            "Grid",
+            "Grid",
+            "Copies in rows and columns along the sketch's X and Y.",
+        ),
+        (
+            "Circle",
+            "Circle",
+            "Copies turned round a point on the sketch.",
+        ),
     ] {
-        if ui.selectable_label(pattern == name, label).tip(tip).clicked() {
+        if ui
+            .selectable_label(pattern == name, label)
+            .tip(tip)
+            .clicked()
+        {
             edits.push((id, "Pattern", item("SketchPattern", name)));
         }
     }
-    let count = |ui: &mut egui::Ui, label: &str, name: &'static str, default: f64, tip: &str, edits: &mut Vec<(InstanceId, &'static str, Value)>| {
+    let count = |ui: &mut egui::Ui,
+                 label: &str,
+                 name: &'static str,
+                 default: f64,
+                 tip: &str,
+                 edits: &mut Vec<(InstanceId, &'static str, Value)>| {
         ui.label(label);
         let mut n = read(name, default);
         if ui
-            .add(egui::DragValue::new(&mut n).range(1.0..=f64::from(axcenity_mesh_edit::profile::MOST_COPIES)).speed(0.1).max_decimals(0))
+            .add(
+                egui::DragValue::new(&mut n)
+                    .range(1.0..=f64::from(axcenity_mesh_edit::profile::MOST_COPIES))
+                    .speed(0.1)
+                    .max_decimals(0),
+            )
             .tip(tip)
             .changed()
         {
             edits.push((id, name, Value::Number(n.round())));
         }
     };
-    let pair = |ui: &mut egui::Ui, label: &str, name: &'static str, tip: &str, edits: &mut Vec<(InstanceId, &'static str, Value)>| {
+    let pair = |ui: &mut egui::Ui,
+                label: &str,
+                name: &'static str,
+                tip: &str,
+                edits: &mut Vec<(InstanceId, &'static str, Value)>| {
         let v = vector_of(name);
         if let Some(x) = size_box(ui, label, v.x, -100_000.0..=100_000.0, "", tip) {
             edits.push((id, name, vector2(DVec2::new(x, v.y))));
@@ -1450,18 +1521,71 @@ fn pattern_settings(
     };
     match pattern.as_str() {
         "Row" => {
-            count(ui, "Copies", "PatternCount", 3.0, "How many, the original included.", edits);
-            pair(ui, "Step", "PatternSpacing", "How far each copy is from the one before, along the sketch's X and Y.", edits);
+            count(
+                ui,
+                "Copies",
+                "PatternCount",
+                3.0,
+                "How many, the original included.",
+                edits,
+            );
+            pair(
+                ui,
+                "Step",
+                "PatternSpacing",
+                "How far each copy is from the one before, along the sketch's X and Y.",
+                edits,
+            );
         }
         "Grid" => {
-            count(ui, "Across", "PatternCount", 3.0, "How many along the sketch's X.", edits);
-            count(ui, "Rows", "PatternRows", 2.0, "How many along the sketch's Y.", edits);
-            pair(ui, "Spacing", "PatternSpacing", "How far apart they are along the sketch's X and Y.", edits);
+            count(
+                ui,
+                "Across",
+                "PatternCount",
+                3.0,
+                "How many along the sketch's X.",
+                edits,
+            );
+            count(
+                ui,
+                "Rows",
+                "PatternRows",
+                2.0,
+                "How many along the sketch's Y.",
+                edits,
+            );
+            pair(
+                ui,
+                "Spacing",
+                "PatternSpacing",
+                "How far apart they are along the sketch's X and Y.",
+                edits,
+            );
         }
         "Circle" => {
-            count(ui, "Copies", "PatternCount", 3.0, "How many, the original included.", edits);
-            pair(ui, "Round", "PatternCenter", "The point on the sketch they turn round.", edits);
-            if let Some(angle) = size_box(ui, "Angle", read("PatternAngle", 360.0), -360.0..=360.0, "°", "How far round they go: 360 shares a whole turn out evenly; less puts a copy at each end.") {
+            count(
+                ui,
+                "Copies",
+                "PatternCount",
+                3.0,
+                "How many, the original included.",
+                edits,
+            );
+            pair(
+                ui,
+                "Round",
+                "PatternCenter",
+                "The point on the sketch they turn round.",
+                edits,
+            );
+            if let Some(angle) = size_box(
+                ui,
+                "Angle",
+                read("PatternAngle", 360.0),
+                -360.0..=360.0,
+                "°",
+                "How far round they go: 360 shares a whole turn out evenly; less puts a copy at each end.",
+            ) {
                 edits.push((id, "PatternAngle", number(angle)));
             }
         }

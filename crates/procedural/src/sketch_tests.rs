@@ -611,7 +611,10 @@ fn an_extrudes_edges_shell_and_pattern_settings_change_its_solid() {
         .set_property(e, "ShellThickness", Value::Number(3.0))
         .unwrap();
     let problems = generators.update(&mut world, &assets);
-    assert!(problems.iter().any(|p| p.contains("wall thickness")), "{problems:?}");
+    assert!(
+        problems.iter().any(|p| p.contains("wall thickness")),
+        "{problems:?}"
+    );
     world
         .set_property(e, "ShellThickness", Value::Number(0.0))
         .unwrap();
@@ -638,11 +641,17 @@ fn an_extrudes_edges_shell_and_pattern_settings_change_its_solid() {
 fn a_patterned_hole_drills_every_copy_and_rounded_corners_round_the_plate() {
     let (mut world, assets) = (World::new(), assets());
     let s = sketch(&mut world);
-    let corner = |x, y| axcenity_mesh_edit::profile::PathPoint::rounded(glam::DVec2::new(x, y), 1.0);
+    let corner =
+        |x, y| axcenity_mesh_edit::profile::PathPoint::rounded(glam::DVec2::new(x, y), 1.0);
     path_profile(
         &mut world,
         s,
-        &[corner(-4.0, -3.0), corner(4.0, -3.0), corner(4.0, 3.0), corner(-4.0, 3.0)],
+        &[
+            corner(-4.0, -3.0),
+            corner(4.0, -3.0),
+            corner(4.0, 3.0),
+            corner(-4.0, 3.0),
+        ],
     );
     let e = extrude(&mut world, s, -2.0);
     let mut generators = Generators::default();
@@ -670,8 +679,14 @@ fn a_patterned_hole_drills_every_copy_and_rounded_corners_round_the_plate() {
     let through = std::f64::consts::PI * 0.25 * 2.0;
     // (A drill is a polygon inside its circle: a little less comes out.)
     let expected = plate - 4.0 * through;
-    assert!(drilled > expected && drilled < expected + 0.2, "{drilled} vs {expected}");
+    assert!(
+        drilled > expected && drilled < expected + 0.2,
+        "{drilled} vs {expected}"
+    );
     let copies = crate::sketch::hole_copies(&world, hole);
     assert_eq!(copies.len(), 3);
-    assert!(copies[0].distance(glam::DVec2::new(0.0, 2.0)) < 1e-6, "{copies:?}");
+    assert!(
+        copies[0].distance(glam::DVec2::new(0.0, 2.0)) < 1e-6,
+        "{copies:?}"
+    );
 }

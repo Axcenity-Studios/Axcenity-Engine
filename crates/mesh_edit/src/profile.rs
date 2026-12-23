@@ -22,9 +22,9 @@
 use std::collections::HashMap;
 
 mod cut;
+mod extrude;
 mod loft;
 mod mouldings;
-mod extrude;
 mod pattern;
 mod revolve;
 mod sweep;
@@ -264,7 +264,13 @@ fn path(points: &[PathPoint]) -> Vec<DVec2> {
     }
     let radii: Vec<f64> = points
         .iter()
-        .map(|p| if p.radius.is_finite() { p.radius.max(0.0) } else { 0.0 })
+        .map(|p| {
+            if p.radius.is_finite() {
+                p.radius.max(0.0)
+            } else {
+                0.0
+            }
+        })
         .collect();
     if starts.len() == points.len() && radii.iter().any(|&r| r > SAME) {
         return rounded_corners(&out, &starts, &radii);
@@ -302,7 +308,7 @@ fn rounded_corners(out: &[DVec2], starts: &[usize], radii: &[f64]) -> Vec<DVec2>
         let into = (before[before.len() - 1] - before[before.len() - 2]).normalize_or_zero();
         let out_of = (after[1] - after[0]).normalize_or_zero();
         let turn = into.angle_to(out_of).abs();
-        if turn < 1e-3 || turn > std::f64::consts::PI - 1e-3 {
+        if !(1e-3..=std::f64::consts::PI - 1e-3).contains(&turn) {
             continue;
         }
         let back = (radii[k] * (turn / 2.0).tan())
