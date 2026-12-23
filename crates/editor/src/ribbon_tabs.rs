@@ -76,6 +76,12 @@ pub enum RibbonGroup {
     Overlays,
     /// The toolbars the editor's Lua plugins made (Phase 54).
     Plugins,
+    /// Trees, the Tree Studio and the Scatter panel (World tab). Appended
+    /// to the saved names like Sketch.
+    Nature,
+    /// Animation, Sequencer, Character Studio and Face Studio (Animate
+    /// tab). Appended like Nature.
+    Studios,
 }
 
 impl RibbonGroup {
@@ -98,12 +104,13 @@ impl RibbonGroup {
             RibbonGroup::Constraints => Hue::Cyan,
             RibbonGroup::Ui => Hue::Magenta,
             RibbonGroup::Scripts => Hue::Violet,
-            RibbonGroup::Terrain => Hue::Teal,
+            RibbonGroup::Terrain | RibbonGroup::Nature => Hue::Teal,
+            RibbonGroup::Studios => Hue::Purple,
             RibbonGroup::Panels | RibbonGroup::Overlays | RibbonGroup::Plugins => Hue::Slate,
         }
     }
 
-    pub const ALL: [RibbonGroup; 22] = [
+    pub const ALL: [RibbonGroup; 24] = [
         RibbonGroup::Game,
         RibbonGroup::Clients,
         RibbonGroup::Tools,
@@ -126,6 +133,8 @@ impl RibbonGroup {
         RibbonGroup::Check,
         RibbonGroup::Overlays,
         RibbonGroup::Plugins,
+        RibbonGroup::Nature,
+        RibbonGroup::Studios,
     ];
 
     /// Whether its buttons act on what the Scene View shows (picking a
@@ -152,7 +161,7 @@ impl RibbonGroup {
             RibbonGroup::Game => tr("Game"),
             RibbonGroup::Clients => tr("Clients"),
             RibbonGroup::Tools => tr("Tools"),
-            RibbonGroup::Build => tr("Build"),
+            RibbonGroup::Build => tr("Part Tools"),
             RibbonGroup::Solid => tr("Combine"),
             RibbonGroup::Sketch => tr("Sketch"),
             RibbonGroup::Measure => tr("Measure"),
@@ -171,6 +180,8 @@ impl RibbonGroup {
             RibbonGroup::Check => tr("Check"),
             RibbonGroup::Overlays => tr("View"),
             RibbonGroup::Plugins => tr("Plugins"),
+            RibbonGroup::Nature => tr("Nature"),
+            RibbonGroup::Studios => tr("Studios"),
         }
     }
 
@@ -179,7 +190,10 @@ impl RibbonGroup {
             RibbonGroup::Game => "Play and Stop",
             RibbonGroup::Clients => "How many clients Play runs, and the network between them",
             RibbonGroup::Tools => "Select, Move, Scale, Rotate and Transform",
-            RibbonGroup::Build => "Paint, materials, anchor, lights and the angular tool",
+            RibbonGroup::Build => {
+                "Paint, materials and the Material editor, anchor, lights, glow, the angular tool \
+                 and Physics Drop"
+            }
             RibbonGroup::Solid => "Union, negate, intersect and separate parts",
             RibbonGroup::Sketch => {
                 "Draw shapes on a face or the ground and extrude them into solids"
@@ -198,18 +212,25 @@ impl RibbonGroup {
             RibbonGroup::Gameplay => {
                 "Insert characters, health, seats, prompts, spawns, tools, vehicles and cameras"
             }
+            RibbonGroup::Nature => "Insert trees, plants, rocks and wood, and open the Tree Studio or Scatter",
+            RibbonGroup::Studios => {
+                "Open Animation, the Sequencer, Character Studio for the selected character, \
+                 or Face Studio"
+            }
             RibbonGroup::Constraints => "Weld parts together and insert Attachments",
             RibbonGroup::Measure => {
                 "Measure distances, path lengths, areas and the selected parts' volume"
             }
             RibbonGroup::Import => {
-                "Import models, images, sounds and prefabs, or make and edit models in the Model Studio"
+                "Import models, images, sounds and prefabs, make and edit models in the Model \
+                 Studio, or get assets from the Depot"
             }
             RibbonGroup::Ui => "Insert screens, frames, text, buttons and other UI",
             RibbonGroup::Scripts => "Insert scripts",
             RibbonGroup::Terrain => "Sculpt, paint and generate terrain",
             RibbonGroup::Panels => {
-                "Show or hide the Explorer, Properties, Console and Assets panels"
+                "Show or hide the Explorer, Properties, Console and Assets panels, and Levels, \
+                 Layers and Tags"
             }
             RibbonGroup::Check => "Scan the project for missing and broken assets",
             RibbonGroup::Overlays => "Overlays, the view cube, light cones and view modes",
@@ -219,7 +240,7 @@ impl RibbonGroup {
 }
 
 /// The tabs every editor has. Their names on screen (`label`) are Create,
-/// Shape, World, Interface, Code, Playtest and Add-ons; the variants keep
+/// Build, World, Animate, Interface, Code, Playtest and Add-ons; the variants keep
 /// their first names because saved tab choices use them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuiltInTab {
@@ -228,6 +249,9 @@ pub enum BuiltInTab {
     // Gameplay and Terrain were tabs of their own; a saved one opens World.
     #[serde(alias = "Gameplay", alias = "Terrain")]
     World,
+    /// The studios for moving things: Animation, Sequencer, Character
+    /// and Face Studio.
+    Animate,
     Ui,
     Script,
     // So was View; its overlays are on Test now.
@@ -237,10 +261,11 @@ pub enum BuiltInTab {
 }
 
 impl BuiltInTab {
-    pub const ALL: [BuiltInTab; 7] = [
+    pub const ALL: [BuiltInTab; 8] = [
         BuiltInTab::Home,
         BuiltInTab::Model,
         BuiltInTab::World,
+        BuiltInTab::Animate,
         BuiltInTab::Ui,
         BuiltInTab::Script,
         BuiltInTab::Test,
@@ -250,8 +275,9 @@ impl BuiltInTab {
     pub fn label(self) -> &'static str {
         match self {
             BuiltInTab::Home => tr("Create"),
-            BuiltInTab::Model => tr("Shape"),
+            BuiltInTab::Model => tr("Build"),
             BuiltInTab::World => tr("World"),
+            BuiltInTab::Animate => tr("Animate"),
             BuiltInTab::Ui => tr("Interface"),
             BuiltInTab::Script => tr("Code"),
             BuiltInTab::Test => tr("Playtest"),
@@ -265,6 +291,7 @@ impl BuiltInTab {
             BuiltInTab::Home => icons::HAMMER,
             BuiltInTab::Model => icons::CUBE,
             BuiltInTab::World => icons::GLOBE_HEMISPHERE_WEST,
+            BuiltInTab::Animate => icons::FILM_SLATE,
             BuiltInTab::Ui => icons::LAYOUT,
             BuiltInTab::Script => icons::CODE,
             BuiltInTab::Test => icons::FLASK,
@@ -277,13 +304,17 @@ impl BuiltInTab {
         match self {
             // Play, Run and Stop are pinned beside the tabs, on every tab
             // (the Game group is still there for custom tabs).
+            // Floor plans stay here, beside the parts: with them the Build
+            // tab is wider than a 1920 px window.
             BuiltInTab::Home => &[Tools, Snapping, Parts, Architecture, Panels],
-            // Building and joining parts; what lights and fills the world,
-            // and what plays in it, are on World.
-            BuiltInTab::Model => &[Build, Sketch, Solid, Measure, Constraints, Import],
+            // Shaping parts: sketched solids, joining and finishing parts,
+            // measuring, and models. What lights and fills the world, and
+            // what plays in it, are on World.
+            BuiltInTab::Model => &[Sketch, Solid, Build, Measure, Constraints, Import],
             // Each of these is a few menus, not a wall of buttons: the
             // Explorer's Insert menu has every class too.
-            BuiltInTab::World => &[Lights, Effects, Gameplay, Terrain],
+            BuiltInTab::World => &[Terrain, Nature, Lights, Effects, Gameplay],
+            BuiltInTab::Animate => &[Studios],
             BuiltInTab::Ui => &[Ui],
             BuiltInTab::Script => &[Scripts],
             BuiltInTab::Test => &[Clients, Check, Overlays],
@@ -616,20 +647,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn home_is_only_the_everyday_groups() {
-        assert_eq!(
-            BuiltInTab::Home.groups(),
-            &[
-                RibbonGroup::Tools,
-                RibbonGroup::Snapping,
-                RibbonGroup::Parts,
-                RibbonGroup::Architecture,
-                RibbonGroup::Panels,
-            ]
-        );
-    }
-
-    #[test]
     fn tabs_saved_before_they_were_merged_open_the_tab_they_joined() {
         for (old, now) in [
             ("View", BuiltInTab::Test),
@@ -646,29 +663,56 @@ mod tests {
     }
 
     #[test]
-    fn model_is_only_building_and_insertables_have_their_own_tabs() {
+    fn the_tabs_follow_the_workflows_build_world_and_animate() {
+        use RibbonGroup::*;
+        assert_eq!(
+            BuiltInTab::Home.groups(),
+            &[Tools, Snapping, Parts, Architecture, Panels]
+        );
         assert_eq!(
             BuiltInTab::Model.groups(),
-            &[
-                RibbonGroup::Build,
-                RibbonGroup::Sketch,
-                RibbonGroup::Solid,
-                RibbonGroup::Measure,
-                RibbonGroup::Constraints,
-                RibbonGroup::Import,
-            ]
+            &[Sketch, Solid, Build, Measure, Constraints, Import]
         );
         assert_eq!(
             BuiltInTab::World.groups(),
-            &[
-                RibbonGroup::Lights,
-                RibbonGroup::Effects,
-                RibbonGroup::Gameplay,
-                RibbonGroup::Terrain,
-            ]
+            &[Terrain, Nature, Lights, Effects, Gameplay]
         );
+        assert_eq!(BuiltInTab::Animate.groups(), &[Studios]);
+        assert_eq!(BuiltInTab::Model.label(), "Build");
+        assert_eq!(BuiltInTab::Animate.label(), "Animate");
+        // The tab and the part tools on it don't share a name.
+        assert_eq!(Build.label(), "Part Tools");
         // The overlays joined Test when View went.
-        assert!(BuiltInTab::Test.groups().contains(&RibbonGroup::Overlays));
+        assert!(BuiltInTab::Test.groups().contains(&Overlays));
+        // Each group is on one built-in tab, so nothing is in two places.
+        for group in RibbonGroup::ALL {
+            let on = BuiltInTab::ALL
+                .iter()
+                .filter(|tab| tab.groups().contains(&group))
+                .count();
+            assert!(on <= 1, "{group:?} is on {on} tabs");
+        }
+    }
+
+    /// A tab saved as Model (shown as Shape until 2026-12-23) opens Build,
+    /// and a custom tab with the Gameplay group still reads.
+    #[test]
+    fn a_saved_shape_tab_opens_build_and_custom_tabs_keep_their_groups() {
+        let tabs = RibbonTabs::from_text(
+            r#"{"active":{"BuiltIn":"Model"},"custom":[{"name":"Mine","groups":["Gameplay","Build"]}]}"#,
+        );
+        assert_eq!(tabs.active, ActiveTab::BuiltIn(BuiltInTab::Model));
+        assert_eq!(BuiltInTab::Model.label(), "Build");
+        assert_eq!(
+            tabs.custom[0].groups,
+            [RibbonGroup::Gameplay, RibbonGroup::Build]
+        );
+        let animate = RibbonTabs::from_text(&{
+            let mut tabs = RibbonTabs::default();
+            tabs.set_active(ActiveTab::BuiltIn(BuiltInTab::Animate));
+            tabs.to_text()
+        });
+        assert_eq!(animate.active, ActiveTab::BuiltIn(BuiltInTab::Animate));
     }
 
     #[test]

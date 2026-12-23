@@ -23,6 +23,7 @@
 * [Lighting and rendering](learn/lighting-and-rendering.md)
 * [Ray tracing: the best look, simply](learn/ray-tracing.md)
 * [Terrain tools](learn/terrain.md)
+* [Old and breakable buildings](learn/weathering-and-breakage.md)
 * [Rocks and wood](learn/rocks-and-wood.md)
 
 ## Learn: Bringing it to life
@@ -182,6 +183,8 @@
     * [ProjectedDecal](api/classes/ProjectedDecal.md)
     * [Terrain](api/classes/Terrain.md)
     * [TerrainLayer](api/classes/TerrainLayer.md)
+    * [SurfacePaint](api/classes/SurfacePaint.md)
+    * [PaintLayer](api/classes/PaintLayer.md)
     * [ThirdPersonController](api/classes/ThirdPersonController.md)
     * [FirstPersonController](api/classes/FirstPersonController.md)
     * [NavigationAgent](api/classes/NavigationAgent.md)
@@ -246,6 +249,7 @@
     * [PlanStair](api/classes/PlanStair.md)
     * [PlanRoof](api/classes/PlanRoof.md)
     * [PlanRailing](api/classes/PlanRailing.md)
+    * [PlanRamp](api/classes/PlanRamp.md)
     * [Sketch](api/classes/Sketch.md)
     * [SketchProfile](api/classes/SketchProfile.md)
     * [SketchPoint](api/classes/SketchPoint.md)

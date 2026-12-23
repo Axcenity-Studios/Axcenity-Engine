@@ -12,7 +12,7 @@ How a world looks is set by the **Lighting** service and the objects in it, plus
 
 Select **Lighting** in the Explorer:
 
-- **ClockTime** (0 to 24 hours) and **GeographicLatitude** place the sun and moon.
+- **ClockTime** (0 to 24 hours) and **GeographicLatitude** place the sun and moon. Set **SunMode** to Geographic for the real sun of a place and day: add **GeographicLongitude**, **Date** (such as `2026-06-21`), **TimeZone** (hours ahead of UTC) and **NorthOffset** (which way north is). Select Lighting to see the day's sun path drawn over the scene.
 - Shadows have a softness setting, and the sky can be a colour gradient or an image (an HDR `.exr` or `.hdr` panorama looks best). A sky image keeps its own colours as ClockTime changes (it only darkens toward night); **Follow time of day** under the SkyImage row switches to a sky that changes with the sun.
 - **Atmosphere** (World tab, Lights & Sky) replaces the gradient with a physically based sky that changes colour with the sun, with Density, Offset, Glare and Haze.
 - **Clouds**, **Weather** (rain or snow, with wetness and snow cover) and **Fog** add to it. Lighting's Fog section sets a simple distance fog; volumetric fog with sun shafts is a graphics setting.
