@@ -4,8 +4,9 @@ use super::*;
 fn every_catalog_reads_and_has_the_same_strings_as_the_others() {
     let mut keys_of_first: Option<(&str, Vec<String>)> = None;
     for language in LANGUAGES.iter().skip(1) {
-        let entries: HashMap<String, String> = serde_json::from_str(language.catalog)
+        let _: HashMap<String, String> = serde_json::from_str(language.catalog)
             .unwrap_or_else(|error| panic!("{}.json doesn't read: {error}", language.code));
+        let entries = entries(language);
         let mut keys: Vec<String> = entries.keys().cloned().collect();
         keys.sort();
         match &keys_of_first {
@@ -27,8 +28,7 @@ fn every_catalog_reads_and_has_the_same_strings_as_the_others() {
 #[test]
 fn translations_are_filled_in_and_keep_their_placeholders() {
     for language in LANGUAGES.iter().skip(1) {
-        let entries: HashMap<String, String> = serde_json::from_str(language.catalog).unwrap();
-        for (key, translation) in &entries {
+        for (key, translation) in &entries(language) {
             // A key with a context, `[theme] Light`, is checked as its text.
             let english = match key.strip_prefix('[').and_then(|rest| rest.split_once("] ")) {
                 Some((_, text)) => text,
@@ -72,8 +72,7 @@ fn english_is_the_text_itself_and_unknown_text_comes_back_unchanged() {
 #[test]
 fn a_translated_string_is_found_in_its_catalog() {
     let german = language("de").unwrap();
-    let entries: HashMap<String, String> = serde_json::from_str(german.catalog).unwrap();
-    if let Some((english, translation)) = entries.iter().next() {
+    if let Some((english, translation)) = entries(german).iter().next() {
         assert_eq!(tr_in(german, english), translation);
     }
 }
@@ -127,4 +126,34 @@ fn the_language_list_names_each_language_in_itself_and_in_english() {
     codes.sort();
     codes.dedup();
     assert_eq!(codes.len(), LANGUAGES.len(), "two languages share a code");
+}
+
+#[test]
+fn every_translation_change_reads_and_covers_every_language() {
+    for change in CHANGES {
+        let by_language: HashMap<String, HashMap<String, String>> = serde_json::from_str(change)
+            .unwrap_or_else(|error| {
+                panic!("a file in assets/locales/changes/ doesn't read: {error}")
+            });
+        let mut first: Option<Vec<&String>> = None;
+        for language in LANGUAGES.iter().skip(1) {
+            let texts = by_language.get(language.code).unwrap_or_else(|| {
+                panic!(
+                    "a translation change has no {:?} (keys: {:?}; run `python scripts/i18n/strings.py check`)",
+                    language.code,
+                    by_language.values().next().map(|texts| texts.keys().collect::<Vec<_>>())
+                )
+            });
+            let mut keys: Vec<&String> = texts.keys().collect();
+            keys.sort();
+            match &first {
+                None => first = Some(keys),
+                Some(first) => assert_eq!(
+                    &keys, first,
+                    "a translation change's {} strings aren't the other languages'",
+                    language.code
+                ),
+            }
+        }
+    }
 }
