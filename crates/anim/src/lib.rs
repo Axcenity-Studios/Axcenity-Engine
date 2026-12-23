@@ -56,9 +56,9 @@ pub mod files;
 pub mod ik;
 mod ik_control;
 pub mod inertialize;
-mod measure;
 mod lip_sync;
 mod live_identity;
+mod measure;
 pub mod motion_db;
 pub mod motion_match;
 pub mod motion_set;
@@ -78,9 +78,6 @@ pub use animators::{
 };
 pub use blend_space::{blend_space_weights, triangulate};
 pub use body_shape::{BODY_SLIDERS, BodyShape};
-pub use measure::{
-    Measures, centimetres, feet_and_inches, height_for, measure as measure_body, parse_length,
-};
 pub use bones::{
     bone_from_numbers, bone_numbers, bone_paths, convert_to_keys, convert_to_keys_with, find_bone,
     pose_bones, take_bones,
@@ -114,6 +111,9 @@ pub use lip_sync::{
     lip_sync_from_phonemes, phoneme_viseme, viseme_weights,
 };
 pub use live_identity::{IDENTITY, identity_key, set_identity_key};
+pub use measure::{
+    Measures, centimetres, feet_and_inches, height_for, measure as measure_body, parse_length,
+};
 pub use property_clip::{
     Applied, EvaluatedProperty, Placement, PropertyClip, apply_evaluated, blend_evaluated,
     current_numbers, model_pivot, numbers_of, part_pivot, pivot_offset_of, reach_path,

@@ -17,12 +17,14 @@ This step, in plain Python, does what a real eye has:
   sits behind a clear dome and shifts against its reflections as the
   view turns.
 - **The cornea is drawn.** The shell becomes a primitive of its own with
-  the material `Cornea`: see-through (glTF `BLEND`) with no colour of its
-  own, opacity 0 and roughness 0.05, so the engine draws only what it
-  reflects (`see_through_specular`, the Standard model's) over the iris
-  and the white: the sky, the sun's glint and the lamps, sharp as on a
-  wet surface. It is one-sided, so its far half (behind the ball) isn't
-  drawn.
+  the material `Cornea`: see-through (glTF `BLEND`), black, at opacity
+  0.01 and roughness 0.05, so what the engine draws of it is almost all
+  what it reflects (`see_through_specular`, the Standard model's) over
+  the iris and the white: the sky, the sun's glint and the lamps, sharp
+  as on a wet surface. Its opacity isn't 0: the renderer leaves out an
+  item drawn at opacity 0 (a part at Transparency 1), reflections and
+  all, which is how version 1 of this step drew nothing. It is
+  one-sided, so its far half (behind the ball) isn't drawn.
 - **The ball is solid.** `Eyes` was a cut-out only for the shell's
   sake; it is opaque now, at roughness 0.35 (the iris and the white
   under the tear film). The shell sharing its corners keeps every
@@ -30,7 +32,8 @@ This step, in plain Python, does what a real eye has:
   corners, so a shape that moves the eye moves both.
 
 It rewrites `HumanParts.glb` in place and marks it (`extras.axcenity_eyes`
-on the armature), so a second run changes nothing, and adds `Cornea` to
+on the armature), so a second run changes nothing (on a file of version 1
+it sets only the cornea's material again), and adds `Cornea` to
 the materials `Human.build.json` records (run `manifests.py` after it):
 
     python eyes.py            (no Blender needed)
@@ -58,16 +61,19 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_eyes"
-VERSION = 1
+#: 2: the cornea at opacity 0.01, not 0 (which the renderer leaves out).
+VERSION = 2
 #: The ball's material: opaque now, and smoother than the build's 0.6.
 BALL_ROUGHNESS = 0.35
-#: The cornea's: what it reflects is all that's drawn of it.
+#: The cornea's: black and all but clear, so what it reflects is nearly
+#: all that's drawn of it. Not 0, or it isn't drawn at all.
+CORNEA_OPACITY = 0.01
 CORNEA = {
     "name": "Cornea",
     "alphaMode": "BLEND",
     "doubleSided": False,
     "pbrMetallicRoughness": {
-        "baseColorFactor": [1.0, 1.0, 1.0, 0.0],
+        "baseColorFactor": [0.0, 0.0, 0.0, CORNEA_OPACITY],
         "metallicFactor": 0.0,
         "roughnessFactor": 0.05,
     },
@@ -165,7 +171,7 @@ def change_eyes(model, report):
     cornea_primitive = {key: value for key, value in primitive.items() if key not in ("indices", "material")}
     cornea_primitive["attributes"] = dict(attributes)
     cornea_primitive["indices"] = writer.dense(triangles[shell].reshape(-1, 1), index_kind, target=34963)
-    model.json["materials"].append(dict(CORNEA))
+    model.json["materials"].append(json.loads(json.dumps(CORNEA)))
     cornea_primitive["material"] = len(model.json["materials"]) - 1
     mesh["primitives"].append(cornea_primitive)
     writer.done()
@@ -179,16 +185,30 @@ def change_eyes(model, report):
                    "cornea_triangles": int(shell.sum())})
 
 
+def set_cornea(model, report):
+    """Version 1 to 2: the cornea's material as `CORNEA` has it now."""
+    corneas = [m for m in model.json["materials"] if m.get("name") == CORNEA["name"]]
+    if len(corneas) != 1:
+        raise ValueError("a file of version 1 should have one Cornea material")
+    corneas[0].clear()
+    corneas[0].update(json.loads(json.dumps(CORNEA)))
+    report["cornea"] = "material set again"
+
+
 def change(path, check=False):
     model = Glb(path)
-    if marked(model) >= VERSION:
+    done = marked(model)
+    if done >= VERSION:
         return None
-    if marked(model):
-        raise ValueError(f"{path} carries an older version of this change: build it again first")
     if check:
         return {"todo": True}
     report = {}
-    change_eyes(model, report)
+    if done == 1:
+        set_cornea(model, report)
+    elif done:
+        raise ValueError(f"{path} carries an unknown version of this change: build it again first")
+    else:
+        change_eyes(model, report)
     armature(model).setdefault("extras", {})[MARK] = VERSION
     report["bytes"] = model.write(path)
     return report
@@ -205,7 +225,7 @@ def main():
         print(f"eyes: {PARTS} already has its clear corneas")
         return
     if args.check:
-        print(f"eyes: {PARTS} still has the painted, cut-out eyes")
+        print(f"eyes: {PARTS} still has the painted, cut-out eyes or an undrawn cornea")
         sys.exit(1)
     print("eyes:", json.dumps(report))
     # The base's manifest lists every material of the parts file.

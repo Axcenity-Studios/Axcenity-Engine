@@ -82,9 +82,9 @@ mod feature_tests;
 #[cfg(test)]
 mod handle_tests;
 #[cfg(test)]
-mod motion_tests;
-#[cfg(test)]
 mod measures_tests;
+#[cfg(test)]
+mod motion_tests;
 #[cfg(test)]
 mod numeric_tests;
 #[cfg(test)]
