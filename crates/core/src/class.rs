@@ -3558,6 +3558,15 @@ impl ClassName {
                 ("PlinthHeight", Value::Number(0.0)),
                 ("PlinthMaterial", Value::Material(Material::Granite)),
                 ("PlinthColor", Value::Color3(Color3::new(0.45, 0.44, 0.42))),
+                // A stem wall and footing under the outside walls, down
+                // into the ground (only on the ground floor).
+                ("Foundation", Value::Bool(false)),
+                ("FoundationDepth", Value::Number(4.0)),
+                ("FoundationMaterial", Value::Material(Material::Concrete)),
+                (
+                    "FoundationColor",
+                    Value::Color3(Color3::new(0.6, 0.6, 0.58)),
+                ),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.

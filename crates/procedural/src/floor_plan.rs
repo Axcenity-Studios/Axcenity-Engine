@@ -32,6 +32,7 @@ use crate::v3;
 
 mod cladding;
 mod finish;
+mod foundation;
 mod openings;
 mod railings;
 mod ramps;
@@ -262,6 +263,8 @@ pub struct PlanSettings {
     pub cladding: Option<cladding::Layer>,
     /// A plinth at the foot of its outside walls: how high, and its layer.
     pub plinth: Option<(f32, cladding::Layer)>,
+    /// The stem wall and footing under the outside walls, if any.
+    pub foundation: Option<foundation::Foundation>,
 }
 
 /// One wall, on the plan.
@@ -496,6 +499,11 @@ impl Plan {
                     )
                 })
             },
+            foundation: flag(instance, "Foundation", false).then(|| foundation::Foundation {
+                depth: number(instance, "FoundationDepth", 4.0).clamp(0.1, 1000.0),
+                material: material(instance, "FoundationMaterial", Material::Concrete),
+                color: color(instance, "FoundationColor", Color3::new(0.6, 0.6, 0.58)),
+            }),
             trim_sheet: match instance.property("TrimSheet") {
                 Some(Value::String(path)) if !path.trim().is_empty() => {
                     Some(path.trim().to_owned())
@@ -734,6 +742,8 @@ impl Plan {
             .filter(|&parent| world.get(parent).map(|p| p.class()) == Some(ClassName::FloorPlan))
             .and_then(|parent| Plan::of(world, parent))
         {
+            // It stands on the walls below.
+            plan.settings.foundation = None;
             plan.wells_below = below
                 .stairs
                 .iter()
@@ -1626,6 +1636,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
         }
     }
     out.extend(cladding::cladding_blocks(plan, layout, index));
+    out.extend(foundation::foundation_blocks(plan, layout, index));
     out.truncate(MAX_BLOCKS);
     out
 }

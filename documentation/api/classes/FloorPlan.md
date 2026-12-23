@@ -166,6 +166,38 @@ FloorPlan.PlinthColor: Color
 
 The plinth's colour.
 
+#### Foundation
+
+```luau
+FloorPlan.Foundation: boolean
+```
+
+If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
+
+#### FoundationDepth
+
+```luau
+FloorPlan.FoundationDepth: number
+```
+
+How far below the floors' undersides the foundation reaches, in units (4 by default).
+
+#### FoundationMaterial
+
+```luau
+FloorPlan.FoundationMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+```
+
+What the foundation is made of (Concrete by default).
+
+#### FoundationColor
+
+```luau
+FloorPlan.FoundationColor: Color
+```
+
+The foundation's colour.
+
 ### Functions
 
 #### AddWalls

@@ -4225,6 +4225,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::FloorPlan, "PlinthColor", "The plinth's colour."),
     (
+        ClassName::FloorPlan,
+        "Foundation",
+        "If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationDepth",
+        "How far below the floors' undersides the foundation reaches, in units (4 by default).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationMaterial",
+        "What the foundation is made of (Concrete by default).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationColor",
+        "The foundation's colour.",
+    ),
+    (
         ClassName::PlanWall,
         "Start",
         "One end of the wall on its FloorPlan, in units: X across, Y deep. Walls whose ends are at the same place share a corner.",
