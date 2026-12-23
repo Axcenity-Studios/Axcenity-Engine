@@ -20,14 +20,7 @@ fn drawn(rotation: Quat, size: Vec3, wedge: bool, degrees: f32, offset: Vec2, lo
         // bottom corner.
         &[(Vec3::X, Vec3::Z, Vec3::Y), (Vec3::NEG_X, Vec3::Z, Vec3::Y)]
     } else {
-        &[
-            (Vec3::X, Vec3::Y, Vec3::Z),
-            (Vec3::NEG_X, Vec3::Z, Vec3::Y),
-            (Vec3::Y, Vec3::Z, Vec3::X),
-            (Vec3::NEG_Y, Vec3::X, Vec3::Z),
-            (Vec3::Z, Vec3::X, Vec3::Y),
-            (Vec3::NEG_Z, Vec3::Y, Vec3::X),
-        ]
+        &axcenity_mesh_edit::BLOCK_FACES
     };
     let &(normal, u, v) = faces
         .iter()
@@ -141,7 +134,7 @@ fn a_floor_cut_into_wedges_shows_one_unbroken_texture() {
                         continue; // Not a corner of the wedge's triangle.
                     }
                     let on_plan = to_plan * (world_point - at);
-                    let wanted = Vec2::new(on_plan.z, on_plan.x) / TILE_SIZE;
+                    let wanted = Vec2::new(on_plan.x, -on_plan.z) / TILE_SIZE;
                     let got = drawn(rotation, size, wedge, degrees, offset, local);
                     let apart = got - wanted;
                     let whole = apart - apart.round();

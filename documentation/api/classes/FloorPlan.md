@@ -166,37 +166,13 @@ FloorPlan.PlinthColor: Color
 
 The plinth's colour.
 
-#### Foundation
+#### Breakable
 
 ```luau
-FloorPlan.Foundation: boolean
+FloorPlan.Breakable: boolean
 ```
 
-If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
-
-#### FoundationDepth
-
-```luau
-FloorPlan.FoundationDepth: number
-```
-
-How far below the floors' undersides the foundation reaches, in units (4 by default).
-
-#### FoundationMaterial
-
-```luau
-FloorPlan.FoundationMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
-```
-
-What the foundation is made of (Concrete by default).
-
-#### FoundationColor
-
-```luau
-FloorPlan.FoundationColor: Color
-```
-
-The foundation's colour.
+If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
 
 ### Functions
 

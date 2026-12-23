@@ -14,6 +14,7 @@ use super::tests::play_for;
 use super::*;
 use crate::game_tests::TestState;
 use crate::output::OutputKind;
+use crate::play::PlayView;
 
 /// A new project made from `template` in a fresh temporary folder.
 fn new_project(template: Template, test: &str) -> PathBuf {
@@ -33,6 +34,10 @@ fn problems(app: &EditorApp) -> Vec<String> {
         .lines()
         .iter()
         .filter(|line| matches!(line.kind, OutputKind::Warning | OutputKind::Error))
+        // A machine with no sound device (a headless test box) plays the
+        // game silent with this one warning: that's about the machine, not
+        // the template.
+        .filter(|line| !line.text.ends_with("The game plays without sound."))
         .map(|line| line.text.clone())
         .collect()
 }
@@ -205,5 +210,276 @@ fn undoing_and_deleting_a_screen_of_ones_own_keeps_the_game_menu() {
     app.delete_selected();
     assert!(app.world.get(screen).is_none_or(|i| i.parent().is_none()));
     assert!(game_menu(&app).is_some(), "delete");
+    let _ = std::fs::remove_dir_all(folder.parent().unwrap());
+}
+
+/// The Player called `name` in `world`.
+fn player_named(world: &World, name: &str) -> InstanceId {
+    world
+        .find_first_child(world.players(), name)
+        .unwrap_or_else(|| panic!("{name} has joined"))
+}
+
+fn character_of(world: &World, player: InstanceId) -> Option<InstanceId> {
+    world.get(player)?.property("Character")?.as_instance()
+}
+
+/// The Tool in `name`'s character's hand (its Inventory's Equipped).
+fn in_hand(world: &World, name: &str) -> Option<InstanceId> {
+    let player = world.find_first_child(world.players(), name)?;
+    let inventory = world.find_first_child(character_of(world, player)?, "Inventory")?;
+    world.get(inventory)?.property("Equipped")?.as_instance()
+}
+
+/// `player`'s scoreboard value `stat`, where this world has it.
+fn stat(world: &World, player: InstanceId, stat: &str) -> Option<f64> {
+    let stats = world.find_first_child(player, "scoreboard")?;
+    let value = world.find_first_child(stats, stat)?;
+    world.get(value)?.property("Value")?.as_number()
+}
+
+/// Where `character`'s first part is.
+fn character_at(world: &World, character: InstanceId) -> axcenity_core::Vector3 {
+    let parts = axcenity_character::body_parts(world, character);
+    world
+        .get(parts[0])
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap()
+}
+
+/// Moves every part of `character` by `offset`, as a teleport would.
+fn move_character(world: &mut World, character: InstanceId, offset: axcenity_core::Vector3) {
+    for part in axcenity_character::body_parts(world, character) {
+        let at = world
+            .get(part)
+            .unwrap()
+            .property("Position")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        world
+            .set_property(
+                part,
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(
+                    at.x + offset.x,
+                    at.y + offset.y,
+                    at.z + offset.z,
+                )),
+            )
+            .unwrap();
+    }
+}
+
+fn click(pressed: bool) -> InputEvent {
+    InputEvent::new(InputKind::MouseButton {
+        button: UserInputType::MouseButton1,
+        pressed,
+        position: [640.0, 360.0],
+    })
+}
+
+/// One editor Play frame, with `input` for the shown device.
+fn frame(app: &mut EditorApp, input: &[InputEvent]) {
+    app.play_frame(1.0 / 60.0, input, None, None);
+}
+
+/// The server's world and client 2's.
+fn worlds(app: &EditorApp) -> (&World, &World) {
+    let play = app.play.as_ref().unwrap();
+    (play.server().world(), play.device(1).unwrap().world())
+}
+
+/// Plays frames until `done`, for at most `seconds`.
+fn play_until(app: &mut EditorApp, seconds: f64, what: &str, done: &dyn Fn(&EditorApp) -> bool) {
+    for _ in 0..(seconds * 60.0) as u32 {
+        if done(app) {
+            return;
+        }
+        frame(app, &[]);
+    }
+    assert!(done(app), "{what} within {seconds} s: {:#?}", problems(app));
+}
+
+/// Production readiness P3.3: Play with two clients in the editor, the
+/// keyboard and mouse given to client 2 (the Playtest tab's device
+/// picker), uses the paths a joined computer does: client 2's Sword swings
+/// at the first player, and its prompt key reaches the server's
+/// InteractPrompt, as `--join` does in the player (template test
+/// `joined_players_swing_their_swords_at_each_other_on_a_host_and_a_dedicated_server`).
+#[test]
+fn client_2_in_editor_play_swings_its_sword_and_uses_prompts() {
+    let folder = new_project(Template::Arena, "play-client-2");
+    std::fs::write(
+        folder.join("scripts/PromptProbe.server.lua"),
+        "local probe = Instance.new(\"Part\")\n\
+         probe.Name = \"PromptProbe\"\n\
+         probe.Anchored = true\n\
+         probe.CanCollide = false\n\
+         probe.Position = Vector3.new(0, -200, 0)\n\
+         probe.Parent = world\n\
+         local prompt = Instance.new(\"InteractPrompt\")\n\
+         prompt.HoldDuration = 0\n\
+         prompt.RequiresLineOfSight = false\n\
+         prompt.Parent = probe\n\
+         prompt.Triggered:Connect(function(player)\n\
+         \tprint(\"prompt used by \" .. player.Name)\n\
+         end)\n",
+    )
+    .unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.play_settings.clients = 2;
+    app.play();
+    assert!(app.playing(), "{:#?}", problems(&app));
+    let play = app.play.as_mut().unwrap();
+    play.set_view(PlayView::Client(1));
+    let (first, second) = ("Player", "Player2");
+    play_until(
+        &mut app,
+        10.0,
+        "both players have a Sword in hand",
+        &|app| {
+            let (server, client) = worlds(app);
+            [server, client]
+                .iter()
+                .all(|world| in_hand(world, first).is_some() && in_hand(world, second).is_some())
+        },
+    );
+    let names: Vec<String> = app
+        .play
+        .as_ref()
+        .unwrap()
+        .views()
+        .into_iter()
+        .map(|(_, n)| n)
+        .collect();
+    assert_eq!(
+        names,
+        ["Server", first, second],
+        "client 2 plays as {second}"
+    );
+    {
+        let (server, _) = worlds(&app);
+        let team = |name| {
+            server
+                .get(player_named(server, name))
+                .unwrap()
+                .property("Team")
+                .cloned()
+        };
+        assert_ne!(
+            team(first),
+            team(second),
+            "the Arena puts them on two teams"
+        );
+    }
+    // Spawn ForceFields last three seconds.
+    for _ in 0..240 {
+        frame(&mut app, &[]);
+    }
+
+    // The prompt: the server puts it beside client 2's character, and
+    // client 2 presses E.
+    {
+        let world = app.play.as_mut().unwrap().server_mut().world_mut();
+        let character = character_of(world, player_named(world, second)).unwrap();
+        let at = character_at(world, character);
+        let probe = world
+            .find_first_child(world.workspace(), "PromptProbe")
+            .unwrap();
+        world
+            .set_property(
+                probe,
+                "Position",
+                Value::Vector3(axcenity_core::Vector3::new(at.x + 2.0, at.y, at.z)),
+            )
+            .unwrap();
+    }
+    play_until(&mut app, 2.0, "client 2 sees the prompt", &|app| {
+        !app.play.as_ref().unwrap().prompts().is_empty()
+    });
+    frame(&mut app, &[key(KeyCode::E, true)]);
+    frame(&mut app, &[key(KeyCode::E, false)]);
+    let used = format!("prompt used by {second}");
+    play_until(
+        &mut app,
+        2.0,
+        "the server heard client 2's prompt",
+        &|app| app.output.lines().iter().any(|line| line.text == used),
+    );
+
+    // The Sword: the server puts client 2 beside the first player, and
+    // client 2 clicks every third of a second.
+    {
+        let world = app.play.as_mut().unwrap().server_mut().world_mut();
+        let (mine, theirs) = (
+            character_of(world, player_named(world, second)).unwrap(),
+            character_of(world, player_named(world, first)).unwrap(),
+        );
+        let (to, from) = (character_at(world, theirs), character_at(world, mine));
+        move_character(
+            world,
+            mine,
+            axcenity_core::Vector3::new(to.x - from.x, to.y - from.y, to.z + 3.0 - from.z),
+        );
+    }
+    play_until(&mut app, 2.0, "client 2's device took the move", &|app| {
+        let (_, world) = worlds(app);
+        let (mine, theirs) = (
+            character_of(world, player_named(world, second)).unwrap(),
+            character_of(world, player_named(world, first)).unwrap(),
+        );
+        let (a, b) = (character_at(world, mine), character_at(world, theirs));
+        (a.x - b.x).hypot(a.z - b.z) < 4.0
+    });
+    for _ in 0..12 {
+        frame(&mut app, &[]);
+    }
+    let knocked_out = |app: &EditorApp| {
+        let (server, _) = worlds(app);
+        stat(server, player_named(server, second), "Kills") >= Some(1.0)
+            && stat(server, player_named(server, first), "Deaths") == Some(1.0)
+    };
+    let mut frames = 0u32;
+    while !knocked_out(&app) {
+        assert!(
+            frames < 300,
+            "{first} knocked out by client 2's swings within 5 s: {:#?}",
+            problems(&app)
+        );
+        let input = match frames % 20 {
+            0 => vec![click(true)],
+            1 => vec![click(false)],
+            _ => Vec::new(),
+        };
+        frame(&mut app, &input);
+        frames += 1;
+    }
+
+    // The hotbar drawn is client 2's own, and its key 1 puts the Sword away
+    // on the server too.
+    {
+        let hotbar = app.play.as_ref().unwrap().hotbar();
+        let (_, client) = worlds(&app);
+        assert_eq!(
+            hotbar.and_then(|inventory| client.get(inventory)?.parent()),
+            character_of(client, player_named(client, second)),
+            "the hotbar of client 2's character"
+        );
+    }
+    frame(&mut app, &[key(KeyCode::One, true)]);
+    frame(&mut app, &[key(KeyCode::One, false)]);
+    play_until(
+        &mut app,
+        2.0,
+        "the server put client 2's Sword away",
+        &|app| in_hand(worlds(app).0, second).is_none(),
+    );
+    assert!(
+        in_hand(worlds(&app).0, first).is_some(),
+        "the first player's Sword stays in hand"
+    );
+    app.stop();
     let _ = std::fs::remove_dir_all(folder.parent().unwrap());
 }

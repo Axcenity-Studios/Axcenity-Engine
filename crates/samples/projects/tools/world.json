@@ -53,7 +53,7 @@
             "properties": {
               "Position": [0, 0.2, -8],
               "Size": [0.4, 0.4, 4],
-              "Color": [0.8, 0.82, 0.86],
+              "Color": [0.8091, 0.8293, 0.8752],
               "Material": "Metal"
             },
             "children": [

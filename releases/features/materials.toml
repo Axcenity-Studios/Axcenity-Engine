@@ -23,3 +23,15 @@ docs = "docs/rendering/models.md"
 version = "unreleased"
 evidence = "reconstructed"
 source = "commit 46cf196c (Material Graph), after v0.1.0-alpha.3"
+
+[[feature]]
+id = "materials.surface-paint"
+name = "Surface paint"
+subsystem = "materials"
+description = "Paint other materials (brick, plaster, moss...) onto parts in the scene, blended over their own look with soft edges."
+status = "experimental"
+docs = "docs/rendering/surface-paint.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "Scene paint stage 1"
