@@ -378,6 +378,36 @@ pub(super) fn source_file_control(ui: &mut egui::Ui, path: &str) -> Option<Edit>
     edit
 }
 
+/// A Rope's `LinkMesh`: the model drawn along it, with buttons to pick
+/// one and to go back to the plain round rope.
+pub(super) fn link_mesh_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> Option<Edit> {
+    let mut edit = None;
+    ui.horizontal(|ui| {
+        if ui
+            .small_button(icons::FOLDER_OPEN)
+            .on_hover_text(tr(
+                "Choose a model to draw along the rope, such as a chain link or a piece of cable",
+            ))
+            .clicked()
+        {
+            edit = Some(Edit::PickLinkMesh);
+        }
+        if path.is_empty() {
+            ui.weak(tr("None: a round rope"));
+            return;
+        }
+        if ui
+            .small_button(icons::X)
+            .on_hover_text(tr("Draw a round rope again"))
+            .clicked()
+        {
+            edit = Some(Edit::Property("LinkMesh", Value::String(String::new())));
+        }
+        file_label(ui, assets, path);
+    });
+    edit
+}
+
 /// A Sound's file, with buttons to pick another, and to hear it.
 pub(super) fn sound_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> Option<Edit> {
     let mut edit = None;

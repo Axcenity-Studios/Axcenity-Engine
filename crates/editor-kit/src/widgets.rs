@@ -122,10 +122,22 @@ pub fn reset_button(ui: &mut egui::Ui, tooltip: &str) -> bool {
 /// hovered and keeps one while `selected`. `tooltip` names it for the mouse
 /// and for screen readers.
 pub fn icon_button(ui: &mut egui::Ui, icon: &str, tooltip: &str, selected: bool) -> egui::Response {
+    named_icon_button(ui, icon, tooltip, tooltip, selected)
+}
+
+/// An [`icon_button`] whose `name` (for screen readers and the command
+/// palette) is shorter than its `tooltip`, which explains it.
+pub fn named_icon_button(
+    ui: &mut egui::Ui,
+    icon: &str,
+    name: &str,
+    tooltip: &str,
+    selected: bool,
+) -> egui::Response {
     let size = ui.spacing().interact_size.y;
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, tooltip)
+        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, name)
     });
     if ui.is_rect_visible(rect) {
         let palette = theme::palette(ui.ctx());

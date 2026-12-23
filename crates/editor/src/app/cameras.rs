@@ -35,6 +35,8 @@ struct Shot {
     position: Vector3,
     orientation: Vector3,
     field_of_view: f32,
+    /// Millimetres: what a Physical lens's field of view comes from.
+    focal_length: f64,
 }
 
 impl Shot {
@@ -44,11 +46,9 @@ impl Shot {
         Some(Self {
             position: vector("Position")?,
             orientation: vector("Orientation")?,
-            field_of_view: instance
-                .property("FieldOfView")
-                .and_then(Value::as_number)
-                .unwrap_or(f64::from(axcenity_script::DEFAULT_FIELD_OF_VIEW))
-                .clamp(1.0, 120.0) as f32,
+            // A physical lens's comes from its focal length and sensor.
+            field_of_view: axcenity_core::optics::field_of_view_of(instance),
+            focal_length: axcenity_core::optics::CameraLens::of(instance).focal_length,
         })
     }
 }
@@ -181,10 +181,12 @@ impl EditorApp {
             // Only a lens that changed is put back, so an untouched
             // FieldOfView keeps its exact number.
             if now.field_of_view != start.field_of_view {
-                edits.push(Edit::Property(
-                    "FieldOfView",
-                    Value::Number(f64::from(start.field_of_view)),
-                ));
+                edits.push(match lens_edit(&self.world, look.id, start.field_of_view) {
+                    Edit::Property("FocalLength", _) => {
+                        Edit::Property("FocalLength", Value::Number(start.focal_length))
+                    }
+                    edit => edit,
+                });
             }
             self.history.seal();
             self.change(
@@ -207,14 +209,16 @@ impl EditorApp {
         degrees: f32,
     ) {
         let name = self.world.get(id).map_or("Camera", |i| i.name()).to_owned();
+        let edit = lens_edit(&self.world, id, degrees.clamp(1.0, 120.0));
+        let field = match &edit {
+            Edit::Property(name, _) => Field::Property(name),
+            _ => Field::Property("FieldOfView"),
+        };
         self.change(
             id,
-            Field::Property("FieldOfView"),
+            field,
             format!("Change {name}'s field of view"),
-            vec![Edit::Property(
-                "FieldOfView",
-                Value::Number(f64::from(degrees.clamp(1.0, 120.0))),
-            )],
+            vec![edit],
         );
     }
 
@@ -463,5 +467,22 @@ impl EditorApp {
                 .get(id)
                 .is_some_and(|i| i.class() == ClassName::Camera)
         })
+    }
+}
+
+/// The edit that gives the Camera `id` a field of view of `degrees`: its
+/// FieldOfView, or for a Physical lens the FocalLength that makes it on
+/// its sensor (`core::optics`), since that lens works FieldOfView out.
+fn lens_edit(world: &axcenity_core::World, id: InstanceId, degrees: f32) -> Edit {
+    let lens = world.get(id).map(axcenity_core::optics::CameraLens::of);
+    match lens.filter(|lens| lens.physical) {
+        Some(lens) => {
+            let focal = axcenity_core::optics::focal_for_fov(f64::from(degrees), lens.sensor.1);
+            Edit::Property(
+                "FocalLength",
+                Value::Number((focal * 100.0).round() / 100.0),
+            )
+        }
+        None => Edit::Property("FieldOfView", Value::Number(f64::from(degrees))),
     }
 }

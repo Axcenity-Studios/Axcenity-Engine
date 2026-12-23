@@ -33,7 +33,7 @@ fn moss_brush() -> SurfaceBrush {
 /// The share of `layer` on the wall's front at (x, y) in its frame.
 fn share(world: &World, part: InstanceId, x: f32, y: f32, layer: usize) -> f32 {
     let paint = paint_of(world, part).unwrap();
-    let mask = super::mask_of(world, paint);
+    let mask = axcenity_procedural::paint_frame::mask_of(world, paint);
     mask.shares_at([x, y, 0.25], [0.0, 0.0, 1.0])[layer]
 }
 
@@ -55,7 +55,7 @@ fn a_dab_makes_the_paint_and_its_layer_and_builds_up() {
     // Painting the same look again uses the same layer.
     assert_eq!(layers_in(&world, paint).len(), 1);
     // The back of the wall isn't painted.
-    let mask = super::mask_of(&world, paint);
+    let mask = axcenity_procedural::paint_frame::mask_of(&world, paint);
     assert_eq!(mask.shares_at([0.0, 0.0, -0.25], [0.0, 0.0, -1.0])[1], 0.0);
 }
 
@@ -86,7 +86,8 @@ fn fill_and_clear_cover_and_bare_every_selected_part() {
     assert!(fill(&mut world, &[first, second], &brush.layer));
     for part in [first, second] {
         assert_eq!(share(&world, part, 3.5, 1.5, 1), 1.0);
-        let mask = super::mask_of(&world, paint_of(&world, part).unwrap());
+        let mask =
+            axcenity_procedural::paint_frame::mask_of(&world, paint_of(&world, part).unwrap());
         assert_eq!(mask.shares_at([0.0, 0.0, -0.25], [0.0, 0.0, -1.0])[1], 1.0);
     }
     // The layer row shows the one look the two walls share.
@@ -136,4 +137,44 @@ fn a_stroke_dabs_every_quarter_radius_and_again_while_held() {
         .map(|_| stroke_points(&mut stroke, Vec3::new(1.0, 0.0, 0.0), 1.0, 0.02).len())
         .sum();
     assert_eq!(held, 2);
+}
+
+#[test]
+fn a_floor_plan_wall_is_painted_as_one_and_keeps_its_paint() {
+    let mut world = World::new();
+    let plan = world.create(ClassName::FloorPlan).unwrap();
+    world.set_parent(plan, Some(world.workspace())).unwrap();
+    let wall = world.create(ClassName::PlanWall).unwrap();
+    for (name, x) in [("Start", 0.0), ("End", 12.0)] {
+        world
+            .set_property(
+                wall,
+                name,
+                Value::Vector2(axcenity_core::Vector2::new(x, 0.0)),
+            )
+            .unwrap();
+    }
+    world.set_parent(wall, Some(plan)).unwrap();
+    let assets = axcenity_assets::Assets::default();
+    let mut generators = axcenity_procedural::Generators::default();
+    generators.update(&mut world, &assets);
+    // Selecting the wall paints the wall, not one of its pieces.
+    assert!(paintable(&world, wall));
+    assert_eq!(parts(&world, &[wall]), vec![wall]);
+    let brush = moss_brush();
+    let front = Vec3::new(6.0, 4.0, 0.5);
+    assert!(dab(&mut world, wall, front, Vec3::Z, &brush, false));
+    let paint = paint_of(&world, wall).expect("the wall's own SurfacePaint");
+    assert!(!spline::is_generated(&world, paint), "saved with the wall");
+    // The plan making its pieces again leaves the paint.
+    world
+        .set_property(
+            wall,
+            "End",
+            Value::Vector2(axcenity_core::Vector2::new(14.0, 0.0)),
+        )
+        .unwrap();
+    generators.update(&mut world, &assets);
+    assert_eq!(paint_of(&world, wall), Some(paint));
+    assert!(!paint_frame::mask_of(&world, paint).is_empty());
 }

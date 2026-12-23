@@ -54,6 +54,9 @@ mod csg;
 #[cfg(test)]
 mod csg_tests;
 mod cut;
+pub mod detail_levels;
+#[cfg(test)]
+mod detail_levels_tests;
 mod fill;
 mod fracture;
 mod fracture_graph;
@@ -98,6 +101,9 @@ mod select;
 mod shapes;
 mod sidecar;
 mod solid;
+pub mod stamp;
+#[cfg(test)]
+mod stamp_tests;
 #[cfg(test)]
 mod studio_tests;
 pub mod surface;
@@ -106,6 +112,9 @@ mod tests;
 pub mod uv;
 #[cfg(test)]
 mod uv_tests;
+pub mod vertex_paint;
+#[cfg(test)]
+mod vertex_paint_tests;
 
 pub use bake::{BakeReport, BakeSettings, Overlap};
 pub use csg::{Operation, boolean};

@@ -11,7 +11,8 @@
 //! a name made from what they're cut from, so every device cuts the same
 //! file under the same name and panes alike share one. A piece that breaks
 //! is noted on what made it (`core::breakable::BROKEN_PIECES`), which is
-//! sent to every device, so it isn't made again (`left_out`). An aged
+//! sent to every device, so it isn't made again (`left_out`), though its
+//! pieces are still cut, for devices that join after it broke. An aged
 //! Weathering over the plan weakens its wood.
 
 use std::collections::HashMap;
@@ -65,26 +66,35 @@ pub(crate) fn keys(blocks: &[Block]) -> Vec<String> {
         .collect()
 }
 
-/// Leaves out of `blocks` (and their `keys`) the ones `item` has noted
-/// broke.
+/// Takes out of `results` (made from blocks with `keys`, in order) the
+/// parts `item` has noted broke, and returns the rest. They're made and
+/// marked first, so their pieces are cut on this device too: a player
+/// who joins after a pane broke loads its pieces from that cut.
 pub(crate) fn left_out(
-    world: &World,
+    world: &mut World,
     item: InstanceId,
-    blocks: Vec<Block>,
-    keys: Vec<String>,
-) -> (Vec<Block>, Vec<String>) {
+    results: Vec<InstanceId>,
+    keys: &[String],
+) -> Vec<InstanceId> {
     let broken = world
         .get(item)
         .map(core_breakable::broken_pieces)
         .unwrap_or_default();
-    if broken.is_empty() {
-        return (blocks, keys);
+    if broken.is_empty() || results.len() != keys.len() {
+        return results;
     }
-    blocks
+    results
         .into_iter()
         .zip(keys)
-        .filter(|(_, key)| !broken.contains(key))
-        .unzip()
+        .filter_map(|(part, key)| {
+            if broken.contains(key) {
+                let _ = world.destroy(part);
+                None
+            } else {
+                Some(part)
+            }
+        })
+        .collect()
 }
 
 /// Gives the breakable pieces among `results` (made from blocks with

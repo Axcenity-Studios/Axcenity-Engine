@@ -494,16 +494,16 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             },
             Step {
                 title: "Add a light",
-                text: "Select a part, then press PointLight, SpotLight or RectLight in the \
+                text: "Select a part, then press Point Light, Spot Light or Rect Light in the \
                        Lights & Sky group of the World tab. The light goes into the part. With \
                        nothing selected, it stands on its own where the camera looks, shown as \
                        an icon: drag the icon, or use Move and Rotate, to place it.",
                 picture: Some(Picture::Ribbon {
                     tab: "World",
                     buttons: &[
-                        (icons::LIGHTBULB, "PointLight"),
-                        (icons::FLASHLIGHT, "SpotLight"),
-                        (icons::FRAME_CORNERS, "RectLight"),
+                        (icons::LIGHTBULB, "Point Light"),
+                        (icons::FLASHLIGHT, "Spot Light"),
+                        (icons::FRAME_CORNERS, "Rect Light"),
                         (icons::SUN, "Atmosphere"),
                         (icons::SPARKLE, "Particles"),
                     ],
