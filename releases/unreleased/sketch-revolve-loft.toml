@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Sketches: revolve shapes round an axis and loft between sketches"
 details = "A Revolve turns a sketch's shapes round its X or Y axis, all the way or part way with flat ends, for columns, balusters and vases. A Loft makes a solid from one sketch's shape to another's, such as a square base rising into a round top. Both are remade as the sketches change and bake like other sketch solids. Scripts use Sketch:Revolve and Sketch:Loft."
 features = ["editor.sketches"]
-prs = []
+prs = [1085]
