@@ -567,3 +567,61 @@ fn following_a_car_from_its_driver_seat_chases_it_from_behind() {
         "{kept:?}"
     );
 }
+
+#[test]
+fn a_rigged_camera_follows_and_looks_at_its_targets_and_scripts_see_it() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let car = add(
+        &mut world,
+        ClassName::Part,
+        "Car",
+        Vector3::new(0.0, 1.0, 0.0),
+    );
+    let camera = add(
+        &mut world,
+        ClassName::Camera,
+        "Chase",
+        Vector3::new(0.0, 0.0, 0.0),
+    );
+    for (name, value) in [
+        ("FollowTarget", Value::Instance(Some(car))),
+        ("FollowOffset", Value::Vector3(Vector3::new(0.0, 5.0, 20.0))),
+        ("FollowDamping", Value::Number(0.0)),
+        ("LookAtTarget", Value::Instance(Some(car))),
+    ] {
+        world.set_property(camera, name, value).unwrap();
+    }
+    start(
+        &mut runtime,
+        &mut world,
+        "workspace.CurrentCamera = workspace.Chase",
+    );
+    runtime.step(&mut world, FRAME);
+    world
+        .set_property(
+            car,
+            "Position",
+            Value::Vector3(Vector3::new(40.0, 1.0, 0.0)),
+        )
+        .unwrap();
+    runtime.step(&mut world, FRAME);
+    let vector = |name| {
+        world
+            .get(camera)
+            .unwrap()
+            .property(name)
+            .and_then(Value::as_vector3)
+            .unwrap()
+    };
+    assert_eq!(vector("Position"), Vector3::new(40.0, 6.0, 20.0));
+    // Looking down at the car, along -Z.
+    let turned = vector("Orientation");
+    assert!(turned.x < 0.0 && turned.y.abs() < 1e-3, "{turned:?}");
+    let view = runtime.step_camera(&world, FRAME);
+    assert_eq!(view.through, Some(camera));
+    assert_eq!(
+        view.view(CameraState::default()).position,
+        Vector3::new(40.0, 6.0, 20.0)
+    );
+}

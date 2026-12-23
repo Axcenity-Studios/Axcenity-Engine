@@ -8,10 +8,11 @@ tags: [history, meta]
 
 # Documentation history
 
-Every change to this wiki, newest first: one line each. Keep the five newest also on the [Home](../Home.md#recently-updated) page.
+Every change to this wiki, newest first: one line each, with the five newest also on the [Home](../Home.md#recently-updated) page. From 2026-12-23 a change writes its line as `history:` in its file in [Entries/](Entries/README.md) instead of adding a row here; `scripts/changelog.py fold` adds the rows and Home's.
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-23 | Engine-Systems/Rendering, Roadmap/Known-Limitations, Changelog/Engineering-Changelog | Vegetation touch: grass and swaying plants pushed aside by characters and objects, with trails | Claude |
 | 2026-12-23 | Engine-Systems/Animation, Roadmap/Known-Limitations | The human base's finger correctives: the backs of the four fingers' joints, no thumb (`correctives.py`) | Claude |
 | 2026-12-22 | Engine-Systems/Animation, Engine-Systems/Characters, Roadmap/Known-Limitations | The human base's corrective shapes: shoulders, elbows and knees (`correctives.py`) | Claude |
 | 2026-12-21 | Engine-Systems/Vehicles (new), Architecture/System-Inventory | Added creator vehicle guide (`documentation/learn/vehicles.md`), wiki system page, and ribbon/Command Palette access to Make Drivable | Antigravity |

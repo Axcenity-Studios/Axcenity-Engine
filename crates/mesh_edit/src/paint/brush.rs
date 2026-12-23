@@ -143,6 +143,9 @@ pub struct Brush {
     pub pressure_radius: bool,
     pub pressure_strength: bool,
     pub image: Option<BrushImage>,
+    /// The grey shape each dab takes, and how it turns (its zero level
+    /// isn't used: grey only lessens the paint).
+    pub stamp: crate::stamp::StampSettings,
 }
 
 impl Default for Brush {
@@ -159,6 +162,7 @@ impl Default for Brush {
             pressure_radius: false,
             pressure_strength: true,
             image: None,
+            stamp: crate::stamp::StampSettings::default(),
         }
     }
 }

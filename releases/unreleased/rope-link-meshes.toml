@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "physics"
+title = "Ropes can be drawn with your own model: chains, cables, beads"
+details = "Give a Rope a LinkMesh (any model in the project, picked in Properties) and it's drawn with that model instead of a round rope. With LinkStyle Links you get stiff copies one after another, each turned a quarter turn from the last like a chain's links; with Bend the model bends along the rope like a cable or braid. The model is sized to the rope's Thickness, LinkLength sets the spacing, and it still swings, sags and collides as a Rope does."
+features = ["physics.constraints"]
+fixes = []
+introduces_issues = []
+prs = [1168]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
