@@ -40,16 +40,8 @@ use super::stage::{Backdrop, Lighting, ViewPreset};
 use super::wardrobe::Ask;
 use super::{Category, Start};
 
-/// Where a change is in its gesture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gesture {
-    /// Part of a drag that goes on: the drag's first change opens one undo
-    /// step, and the preview may lag a little (each apply bakes).
-    Drag,
-    /// The last change of a drag, or a change on its own (a click, a typed
-    /// number): closes the step and shows it at once.
-    Commit,
-}
+/// Where a change is in its gesture (the editor's number rule, `numeric`).
+pub use axcenity_editor_kit::numeric::Gesture;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {

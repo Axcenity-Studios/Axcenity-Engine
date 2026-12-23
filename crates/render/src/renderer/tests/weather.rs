@@ -4205,6 +4205,7 @@ fn leaf_decals_on_the_ground_are_buried_by_the_snow() {
         fade_angle: 90.0,
         ignore_characters: true,
         only_on_snow: false,
+        surface: Default::default(),
     };
     // Ground shaded by its own occlusion map, as a road's is.
     let mut ground = terrain_ground_with(|_x| [-1.0e9, 0.0, 0.0, 0.0]);
