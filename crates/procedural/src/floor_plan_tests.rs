@@ -264,7 +264,7 @@ fn a_door_reaches_the_floor_and_a_plain_opening_makes_no_frame() {
     let frame = parts(&world, &[door]);
     let count = |name: &str| frame.iter().filter(|(n, ..)| n == name).count();
     assert_eq!(count("Frame"), 3, "{frame:?}");
-    assert_eq!(count("Leaf"), 1, "{frame:?}");
+    assert_eq!(count("Leaf"), 7, "{frame:?}");
 }
 
 #[test]

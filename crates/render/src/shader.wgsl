@@ -1131,11 +1131,33 @@ fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
     // off, any cut-out's: `cut_threshold`).
     let blur = cut_out_blur(in.uv);
     let cut = cut_threshold(in, in.surface.z, data_texel.g, blur);
-    if shaded.opacity < cut || dithered_out(in.fade, in.clip_position.xy) {
+    if shaded.opacity < cut || dithered_out(in.fade, in.clip_position.xy)
+        || sectioned_out(drawn.world_position) {
         discard;
     }
     return lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel, footprint,
         see_through);
+}
+
+// How bright a section's fill is, as a share of the light falling on the
+// scene: the cut faces of walls and floors read as solid, flat and a
+// little darker than what's lit beside them.
+const SECTION_FILL: f32 = 0.35;
+
+// `fs_main` for solid one-sided items while a section cuts the scene open
+// (`ItemPipelines::capped`, drawn from both sides). Where the cut opens an
+// item, its back faces show through the opening: they're filled flat in
+// the item's colour, so a cut wall reads as solid rather than hollow.
+@fragment
+fn fs_capped(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    // Lit first, as its textures must be sampled before anything branches.
+    let lit = main_pixel(in, front, false);
+    if front {
+        return lit;
+    }
+    let light = frame.ambient.rgb + frame.sun_radiance.rgb * max(frame.sun_direction.y, 0.0);
+    let fill = in.base_color.rgb * light * SECTION_FILL;
+    return vec4<f32>(fogged(frame.fog, frame.camera_position.xyz, in.world_position, fill), 1.0);
 }
 
 // A surface every pixel of which is drawn, in the scene pass
@@ -1266,7 +1288,8 @@ fn fs_depth_only(in: VertexOut) -> @location(0) vec4<f32> {
     let strand = textureSample(metalness_texture, material_sampler, in.uv).g;
     let blur = cut_out_blur(in.uv);
     let cut = cut_threshold(in, in.surface.z, strand, blur);
-    if cut_out_opacity(in) < cut || dithered_out(in.fade, in.clip_position.xy) {
+    if cut_out_opacity(in) < cut || dithered_out(in.fade, in.clip_position.xy)
+        || sectioned_out(in.world_position) {
         discard;
     }
     return vec4<f32>(0.0);
@@ -1288,7 +1311,8 @@ fn fs_depth_coverage(in: VertexOut) -> @location(0) vec4<f32> {
     if maps.shading.x == SHADING_HAIR {
         coverage = select(opacity, 0.0, opacity < 0.002);
     }
-    if coverage <= 0.0 || dithered_out(in.fade, in.clip_position.xy) {
+    if coverage <= 0.0 || dithered_out(in.fade, in.clip_position.xy)
+        || sectioned_out(in.world_position) {
         discard;
     }
     return vec4<f32>(0.0, 0.0, 0.0, min(coverage, 1.0));
@@ -1957,7 +1981,8 @@ fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
     let strand = textureSample(metalness_texture, material_sampler, in.uv).g;
     let blur = cut_out_blur(in.uv);
     let cut = cut_threshold(in, in.surface.z, strand, blur);
-    if shaded.opacity < cut || dithered_out(in.fade, in.clip_position.xy) {
+    if shaded.opacity < cut || dithered_out(in.fade, in.clip_position.xy)
+        || sectioned_out(in.world_position) {
         discard;
     }
     // As the weather leaves it: wet, it's smoother, and rain rings it.

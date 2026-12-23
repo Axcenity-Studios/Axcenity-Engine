@@ -85,6 +85,14 @@ Weather.CanopySnowShare: number
 
 The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
 
+#### Icicles
+
+```luau
+Weather.Icicles: number
+```
+
+How long the icicles hanging from the eaves of roofs are, from 0 (none, the default) to 1 (up to about 1.4 units). They hang wherever a roof's edge stands well over the ground beside it near the camera. A Climate grows them while roof snow melts in sunny frost and melts them in a thaw, when they drip.
+
 #### Lightning
 
 ```luau
