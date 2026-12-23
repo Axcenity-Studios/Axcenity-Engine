@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "build"
+title = "Build Game makes your game's dedicated server"
+details = "File > Build Game has Dedicated server boxes (and --build-game takes --server linux): each writes a Server folder with the game, axcenity-server, a start script, a README on hosting it and the systemd, Docker and game panel samples, plus a zip that unzips straight into a Pterodactyl or Pelican server. Every editor package now ships the server, and Windows and macOS packages also carry the Linux one, so hosting no longer needs a build from source."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

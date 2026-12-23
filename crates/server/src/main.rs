@@ -854,6 +854,20 @@ impl Drop for Unpacked {
     }
 }
 
+/// The game a path names: a folder that holds only a built game (Build
+/// Game's server folder `game/`, with `game.axgame` and no project file)
+/// serves that file, so the egg's, the systemd unit's and the Dockerfile's
+/// `game` folder takes a built game as it is. Anything else is served as
+/// given.
+fn game_file_in(path: PathBuf) -> PathBuf {
+    let built = path.join("game.axgame");
+    if path.is_dir() && !path.join(axcenity_project::MANIFEST_FILE).exists() && built.is_file() {
+        built
+    } else {
+        path
+    }
+}
+
 fn main() -> Result<()> {
     // `--version` (and `--version --json`): this build's version, channel,
     // commit and toolchain, then exit.
@@ -894,6 +908,7 @@ fn main() -> Result<()> {
     let Some(game) = arguments.game.clone() else {
         bail!("no game to serve\n\n{USAGE}");
     };
+    let game = game_file_in(game);
     let mut _unpacked = None;
     let folder = if game.is_file() {
         let folder = std::env::temp_dir().join(format!("axcenity-server-{}", std::process::id()));
@@ -2830,5 +2845,28 @@ mod tests {
         assert!(err.to_string().contains("--max-players takes"), "{err}");
         let err = parse(&["castle", "--stats-file", "s.jsonl"]).unwrap_err();
         assert!(err.to_string().contains("only goes with --stats"), "{err}");
+    }
+
+    #[test]
+    fn a_folder_holding_only_a_built_game_serves_that_game() {
+        let root = std::env::temp_dir().join(format!("axc-game-file-in-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // Build Game's server folder: `game/game.axgame`, no project file.
+        let built = root.join("built/game");
+        std::fs::create_dir_all(&built).unwrap();
+        std::fs::write(built.join("game.axgame"), b"packed").unwrap();
+        assert_eq!(game_file_in(built.clone()), built.join("game.axgame"));
+        // A project folder is served as a project, even with a packed game
+        // left in it.
+        let project = root.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join(axcenity_project::MANIFEST_FILE), b"{}").unwrap();
+        std::fs::write(project.join("game.axgame"), b"packed").unwrap();
+        assert_eq!(game_file_in(project.clone()), project);
+        // A file, or a folder without one, is as given.
+        let file = built.join("game.axgame");
+        assert_eq!(game_file_in(file.clone()), file);
+        assert_eq!(game_file_in(root.join("missing")), root.join("missing"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -18,6 +18,11 @@ Documentation name (a tutorial's sample, a page's `samples:` list, a link to
 (`start/learn.rs` `find_sample`), copying one into the user's projects folder
 first, so the install folder is never written (Roblox parity RP-22, EA09-01).
 
+`axcenity-server` is the dedicated server Build Game puts beside a game
+when asked (production readiness P2.1): this OS's beside the editor, and
+Linux's in `servers/linux/` on Windows and macOS, since most hosts run Linux
+(`ExportTarget::program_beside`).
+
 `install.json` says how the copy was installed, so the editor knows whether it
 can update itself (`crates/release/src/install.rs`). The stage gets its OS's
 main kind; `packaging/linux/build-packages.sh` rewrites it for the AppImage and
@@ -176,6 +181,14 @@ def stage(args: argparse.Namespace) -> None:
         updater_name = "axcenity-updater.exe" if args.os == "windows" else "axcenity-updater"
         copy_file(Path(args.updater), out / updater_name, executable=args.os != "windows")
 
+    server_name = "axcenity-server.exe" if args.os == "windows" else "axcenity-server"
+    copy_file(Path(args.server_native), out / server_name, executable=args.os != "windows")
+    if args.os != "linux":
+        if args.server_linux is None:
+            print("no linux server: Build Game > Linux server won't work from this package")
+        else:
+            copy_file(Path(args.server_linux), out / "servers" / "linux" / "axcenity-server", executable=True)
+
     players = (
         ("windows", args.player_windows, "axcenity-player.exe"),
         ("macos", args.player_macos, "axcenity-player"),
@@ -224,6 +237,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--updater",
         help="path to the host axcenity-updater (required on Windows and Linux, which update in-app)",
     )
+    p.add_argument("--server-native", required=True, help="path to the host axcenity-server")
+    p.add_argument(
+        "--server-linux",
+        help="path to the Linux axcenity-server, for Windows and macOS packages (Build Game's Linux server)",
+    )
     p.add_argument("--player-windows")
     p.add_argument("--player-macos")
     p.add_argument("--player-linux")
@@ -252,6 +270,8 @@ if __name__ == "__main__":
     if arguments.os in ("windows", "linux") and not arguments.updater:
         parser.error("--updater is required on Windows and Linux: their installs update in-app")
     if not arguments.allow_missing_players:
+        if arguments.os != "linux" and arguments.server_linux is None:
+            parser.error("--server-linux is required on Windows and macOS (or --allow-missing-players)")
         for flag in ("player_windows", "player_macos", "player_linux"):
             if getattr(arguments, flag) is None:
                 parser.error(f"--{flag.replace('_', '-')} is required (or --allow-missing-players)")
