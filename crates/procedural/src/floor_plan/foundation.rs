@@ -46,6 +46,15 @@ pub(super) fn wall_along(plan: &Plan, a: Vec2, b: Vec2) -> Option<usize> {
     })
 }
 
+/// Whether the wall at `index` is an outside wall: along one of the
+/// plan's outlines.
+pub(super) fn is_outside(plan: &Plan, layout: &Layout, index: usize) -> bool {
+    layout.outlines(plan).iter().any(|outline| {
+        let n = outline.len();
+        (0..n).any(|i| wall_along(plan, outline[i], outline[(i + 1) % n]) == Some(index))
+    })
+}
+
 /// `outline` (anticlockwise) with each edge moved out by `by(i)` (in for
 /// a negative one), mitred at the corners.
 fn moved(outline: &[Vec2], by: impl Fn(usize) -> f32) -> Vec<Vec2> {
