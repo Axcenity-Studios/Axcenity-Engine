@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Guide lines and guide points to draw against"
+details = "The Build tab's Sketch group has Guides: Guide drags a dashed line off an edge (or a point off a corner) at the distance you drag or type, and Angle Guide turns one from a corner at the angle you click or type. Lines, rectangles, circles and arcs drawn in a sketch snap along guides and to where they cross. Guides are kept in the Workspace's Guides folder and saved with the place; Delete All Guides clears them in one undo step."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = [1208]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

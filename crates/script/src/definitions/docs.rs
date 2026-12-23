@@ -2241,6 +2241,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "LightUnits",
+        "How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).",
+    ),
+    (
+        ClassName::Lighting,
+        "SunIlluminance",
+        "The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.",
+    ),
+    (
+        ClassName::Lighting,
         "PostProcessingEnabled",
         "If false, the scene is drawn with no tone mapping or bloom.",
     ),
@@ -2318,7 +2328,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PointLight,
         "Brightness",
-        "How bright the light is.",
+        "How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.",
+    ),
+    (
+        ClassName::PointLight,
+        "Lumens",
+        "How much light it gives off in lumens (shining the same every way), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
     ),
     (
         ClassName::PointLight,
@@ -2336,6 +2351,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
     ),
     (
+        ClassName::PointLight,
+        "SourceRadius",
+        "How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.",
+    ),
+    (
         ClassName::SpotLight,
         "Enabled",
         "If false, the light is off.",
@@ -2344,7 +2364,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SpotLight,
         "Brightness",
-        "How bright the light is.",
+        "How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.",
+    ),
+    (
+        ClassName::SpotLight,
+        "Lumens",
+        "How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
     ),
     (
         ClassName::SpotLight,
@@ -2370,6 +2395,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SpotLight,
         "ShadowStart",
         "Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
+    ),
+    (
+        ClassName::SpotLight,
+        "SourceRadius",
+        "How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.",
     ),
     (
         ClassName::PointLight,
@@ -2420,7 +2450,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RectLight,
         "Brightness",
-        "How bright the light is.",
+        "How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one. From afar it lights as a PointLight of the same Brightness does; up close its light is spread over its whole rectangle, so a bigger one is gentler near it, as a window is, and shiny surfaces reflect its whole shape.",
+    ),
+    (
+        ClassName::RectLight,
+        "Lumens",
+        "How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
     ),
     (
         ClassName::RectLight,
@@ -2650,7 +2685,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::DepthOfFieldEffect,
         "FocusDistance",
-        "How far from the camera, in units, the middle of what's sharp is (20 by default).",
+        "How far from the camera, in units, the middle of what's sharp is (20 by default). Not used while AutoFocus is on.",
     ),
     (
         ClassName::DepthOfFieldEffect,
@@ -2676,6 +2711,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::DepthOfFieldEffect,
         "BladeRotation",
         "How far the ApertureBlades' shape is turned, in degrees. 0 by default.",
+    ),
+    (
+        ClassName::DepthOfFieldEffect,
+        "AutoFocus",
+        "If true, the camera focuses by itself on whatever is in the middle of the view, easing to it in a fraction of a second as a real camera's focus does, and FocusDistance isn't used. InFocusRadius and the intensities still say how much stays sharp around it. False by default.",
     ),
     (
         ClassName::VignetteEffect,
@@ -2771,6 +2811,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::MotionBlurEffect,
         "Intensity",
         "How much of the way something moved across the view in a frame it streaks over, from 0 (none) to 1 (all of it, a shutter open the whole frame). 0.5 by default. Streaks are at most 1/18 of the view's height long.",
+    ),
+    (
+        ClassName::MotionBlurEffect,
+        "CameraBlur",
+        "How much the camera's own turning and moving streaks the view, from 0 to 1 (the default). At 0 only what moves in the world streaks (moving parts, characters, vehicles, plants in the wind), and the world stays sharp however fast the view turns, as many games offer for players who find full motion blur too much. Something the camera follows, or that moves with it, such as a held tool, stays sharp at any setting.",
     ),
     (
         ClassName::Weather,
@@ -4588,7 +4633,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FloorPlan,
         "FoundationDepth",
-        "How far below the floors' undersides the foundation reaches, in units (4 by default).",
+        "How far below the floors' undersides the foundation reaches, in units (4 by default), at least: over terrain it reaches further down when the ground is lower (see FoundationBelowGround).",
+    ),
+    (
+        ClassName::FloorPlan,
+        "FoundationBelowGround",
+        "How far below the lowest terrain under the house the foundation's footing goes, in units (2 by default), so on a slope no corner stands over a gap. Over no terrain, FoundationDepth alone counts.",
     ),
     (
         ClassName::FloorPlan,
@@ -5045,7 +5095,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoof,
         "Gutters",
-        "If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).",
+        "If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof). Each downspout reaches the ground under it (the terrain there, over terrain) and a square elbow at its foot turns it out from the wall.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "SplashBlocks",
+        "If true (the default), a concrete splash block lies on the ground under each downspout's outlet, tilted with the ground.",
     ),
     (
         ClassName::PlanRoof,
@@ -5194,6 +5249,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SketchHole,
         "Position",
         "Where the hole is on its sketch's plane.",
+    ),
+    (
+        ClassName::Guide,
+        "Point",
+        "A point the guide line goes through, or the guide point itself, in the world.",
+    ),
+    (
+        ClassName::Guide,
+        "Direction",
+        "Which way the guide line runs, any length; zero makes it a guide point.",
     ),
     (ClassName::SketchHole, "Diameter", "How wide the hole is."),
     (
@@ -9381,6 +9446,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::Loft => {
             "Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. Each shape is resampled to the same number of points and lined up with the other. It's a MeshPart named Body, made again on every device whenever either sketch changes and never saved. Add one with Sketch:Loft."
         }
+        ClassName::Guide => {
+            "A guide to draw and place against: an endless line through Point along Direction, or a guide point at Point when Direction is zero. The editor's Guide and Angle Guide tools make them, in a Guides folder in the Workspace; the sketch drawing tools snap to them. Saved with the world, shown only while editing, never in a game."
+        }
         ClassName::SketchHole => {
             "Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. Add one with Sketch:AddHole or the editor's Hole tool."
         }
@@ -9651,7 +9719,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside Lighting: the sun and bright lamps leave a row of tinted ghosts and a halo ring mirrored across the middle of the picture, as light bouncing inside a camera's lens does, and can light up smudges on the lens (Dirt). Drawn from the bloom, so it shows only with bloom on and only around what's brighter than the bloom's threshold. The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.LensFlare)."
         }
         ClassName::MotionBlurEffect => {
-            "Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves. What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low."
+            "Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves (CameraBlur 0 streaks only what moves in the world). What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low."
         }
         ClassName::OutlineEffect => {
             "Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. A material file's outline draws a line around its own parts instead (see docs/rendering/stylized.md)."

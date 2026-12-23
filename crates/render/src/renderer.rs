@@ -39,7 +39,7 @@ use bytemuck::{Pod, Zeroable};
 pub use cpu_timer::CpuSection;
 pub use culling::CullingBounds;
 #[cfg(feature = "debug-views")]
-pub use debug_views::DebugView;
+pub use debug_views::{DebugView, Illuminance};
 use glyphon::{
     Buffer, Cache as GlyphCache, FontSystem, Resolution, SwashCache, TextArea, TextAtlas,
     TextBounds, TextRenderer as GlyphTextRenderer, Viewport as TextViewport,
@@ -119,6 +119,7 @@ mod terrain_blend;
 pub(crate) mod text;
 mod texture_budget;
 mod texture_jobs;
+mod texture_need;
 mod ui_pass;
 mod undrawn;
 mod uploads;
@@ -370,6 +371,11 @@ pub struct RenderStats {
     /// texture memory budget: more than the budget when a scene's
     /// textures don't fit it ([`RenderStats::memory_warnings`]).
     pub texture_bytes_wanted: u64,
+    /// Surface textures on the GPU without the levels no view can read
+    /// (`texture_need.rs`), and those levels' bytes: what reading textures
+    /// by need saves.
+    pub textures_at_need: u32,
+    pub texture_bytes_unneeded: u64,
     /// How many meshes and textures have been freed to fit the memory
     /// budgets since the renderer was made or its graphics settings last
     /// changed, in a renderer that keeps what stops being drawn
@@ -1388,6 +1394,30 @@ impl TextureRenderer {
     /// `wgpu::Device` and `wgpu::Queue` are cheap handles to shared GPU
     /// objects, so cloning them here doesn't copy anything big.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32) -> Self {
+        Self::with_graphics(
+            device,
+            queue,
+            (width, height),
+            // MSAA 4× until a host says otherwise: an offline renderer often
+            // draws a frame once (a thumbnail, a still), and TAA, the High
+            // preset's since 2026-12-06, needs frames of history.
+            GraphicsSettings {
+                anti_aliasing: Some(crate::AntiAliasing::Msaa4),
+                ..GraphicsSettings::default()
+            },
+        )
+    }
+
+    /// A renderer drawing into a texture of `width` × `height` with
+    /// `settings` from the start, so its pipelines are built once rather
+    /// than again by a [`TextureRenderer::set_graphics`] after
+    /// [`TextureRenderer::new`].
+    pub fn with_graphics(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        (width, height): (u32, u32),
+        settings: GraphicsSettings,
+    ) -> Self {
         let (width, height) = (width.max(1), height.max(1));
         let scene = ScenePipeline::new(
             device.clone(),
@@ -1396,13 +1426,7 @@ impl TextureRenderer {
             width,
             height,
             read_capabilities(device, None),
-            // MSAA 4× until a host says otherwise: an offline renderer often
-            // draws a frame once (a thumbnail, a still), and TAA, the High
-            // preset's since 2026-12-06, needs frames of history.
-            GraphicsSettings {
-                anti_aliasing: Some(crate::AntiAliasing::Msaa4),
-                ..GraphicsSettings::default()
-            },
+            settings,
         );
         let (texture, draw_view, view) = create_target_texture(device, width, height);
         Self {
@@ -1604,6 +1628,14 @@ impl TextureRenderer {
     #[cfg(feature = "debug-views")]
     pub fn set_debug_view(&mut self, view: Option<DebugView>) {
         self.scene.set_debug_view(view);
+    }
+
+    /// How the Illuminance view turns the renderer's light into lux and
+    /// colors it, while a debug view is shown: call it each frame the view
+    /// is.
+    #[cfg(feature = "debug-views")]
+    pub fn set_illuminance(&mut self, illuminance: Illuminance) {
+        self.scene.set_illuminance(illuminance);
     }
 
     /// Whether anything is kept for a debug view: only while one is shown.

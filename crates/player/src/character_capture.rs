@@ -74,6 +74,15 @@
 //!   reach), or with `all` ray traced ambient occlusion and reflections
 //!   too, on a GPU with ray queries (CO8: they trace the posed characters).
 //!   Every preset has them off, so unset nothing is ray traced.
+//! - `AXCENITY_CAPTURE_PASSES=headset,no-shadows` ([`passes`]): draws
+//!   with the settings a VR headset's renderer uses (`headset`: MSAA 4x for
+//!   TAA, no screen-space or ray traced effects), or with one pass left out
+//!   (`no-shadows`, `no-contact-shadows`, `no-ambient-occlusion`), to tell
+//!   which one a fault in the picture comes from. Several are separated by
+//!   `,`; `headset` is applied last.
+//! - `AXCENITY_CAPTURE_DEBUG_VIEW=unlit` (or `normals`, `overdraw`): draws
+//!   that debug view in place of the lit scene, to tell a fault in the
+//!   light from one in the surface.
 //! - `AXCENITY_CAPTURE_FILM=Walk:12,Jump` ([`capture_film`]): motion, where
 //!   a pose shows one moment. Each named clip of the default character
 //!   (a state's name: `assets/animations/Humanoid/<name>.anim.json`) is
@@ -1110,6 +1119,42 @@ fn anti_aliasing() -> AntiAliasing {
     }
 }
 
+/// `graphics` with the passes `AXCENITY_CAPTURE_PASSES` names left out,
+/// and as a headset draws when it names `headset`; as they are when it's
+/// unset. A name it doesn't know is ignored.
+fn passes(mut graphics: GraphicsSettings) -> GraphicsSettings {
+    let Ok(names) = std::env::var("AXCENITY_CAPTURE_PASSES") else {
+        return graphics;
+    };
+    let names: Vec<&str> = names.split(',').map(str::trim).collect();
+    for name in &names {
+        match *name {
+            "no-shadows" => graphics.shadow_quality = Some(axcenity_render::ShadowQuality::Off),
+            "no-contact-shadows" => graphics.contact_shadows = Some(false),
+            "no-ambient-occlusion" => {
+                graphics.ambient_occlusion = Some(axcenity_render::AmbientOcclusion::Off)
+            }
+            _ => {}
+        }
+    }
+    if names.contains(&"headset") {
+        graphics = graphics.for_headset();
+    }
+    graphics
+}
+
+/// The debug view `AXCENITY_CAPTURE_DEBUG_VIEW` names, drawn in place of
+/// the lit scene: none when it's unset.
+fn debug_view() -> Option<axcenity_render::DebugView> {
+    use axcenity_render::DebugView;
+    match std::env::var("AXCENITY_CAPTURE_DEBUG_VIEW").as_deref() {
+        Ok("unlit") => Some(DebugView::Unlit),
+        Ok("normals") => Some(DebugView::Normals),
+        Ok("overdraw") => Some(DebugView::Overdraw),
+        _ => None,
+    }
+}
+
 /// Turns on the ray traced effects `AXCENITY_CAPTURE_RT` names
 /// (`shadows` or `all`), none when it's unset.
 fn ray_traced(graphics: &mut GraphicsSettings) {
@@ -1160,6 +1205,7 @@ pub(crate) fn draw_staged(
     let mut graphics = GraphicsSettings::preset(Quality::High);
     graphics.anti_aliasing = Some(anti_aliasing());
     ray_traced(&mut graphics);
+    let graphics = passes(graphics);
     let mut shots = Vec::with_capacity(lights.len() * views.len());
     let lift = head_lift(world, assets, animators);
     for lit in lights {
@@ -1184,6 +1230,7 @@ pub(crate) fn draw_staged(
             // it left behind (temporal history, exposure) reaches it.
             let mut renderer = TextureRenderer::new(device, queue, width, height);
             renderer.set_graphics(&graphics);
+            renderer.set_debug_view(debug_view());
             // `AXCENITY_CAPTURE_FULL_DETAIL=<part name>`: that part drawn
             // at full detail whatever its size (the editor's LOD preview),
             // to tell a simpler copy's fault from the part's own.

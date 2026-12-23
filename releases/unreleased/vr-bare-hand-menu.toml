@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: use the screen and the game menu with bare hands"
+details = "With the controllers put down, point a hand at the game's screen and pinch (thumb tip to index tip) to click, the way the trigger clicks. With the game menu open, pinch and move up or down to scroll a list. To open or close the menu, turn the palm of the hand you turn with (the left one if you move with your right) toward your eyes, and touch the round button that appears over it with your other index finger."
+features = ["player.standalone"]
+fixes = []
+introduces_issues = []
+prs = [1201]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

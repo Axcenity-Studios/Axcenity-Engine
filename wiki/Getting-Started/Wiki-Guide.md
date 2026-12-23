@@ -80,7 +80,7 @@ Trivial changes (a renamed local, a test, a tooltip) don't need a wiki edit.
 `python scripts/check-wiki.py` (from the repository root; `--wiki <folder>` if the vault is elsewhere) checks:
 
 - every relative link between pages resolves, including `#heading` anchors;
-- every backticked repo path (`crates/…`, `docs/…`, `plans/…`, `scripts/…`, `benchmarks/…`) and every `source`/`docs` frontmatter path exists;
+- every backticked repo path (`crates/…`, `docs/…`, `scripts/…`, `benchmarks/…`) and every `source`/`docs` frontmatter path exists;
 - pages whose `source` files changed since their `verified_commit` (reported as "may be stale");
 - ADR numbers are unique and every ADR is in the ADR index;
 - pages no other page links to (orphans).

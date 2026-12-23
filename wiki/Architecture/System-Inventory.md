@@ -145,7 +145,7 @@ The repository already documents a lot. The wiki links to it and does not copy i
 | `docs/development-policy.md` | Paul's standing rules of 2026-11-10 | [ADR-0011](Architecture-Decisions/ADR-0011-Desktop-First-Local-Verification.md), [Contribution workflow](../Development/Contribution-Workflow.md) |
 | `docs/benchmarks.md`, `docs/rendering/performance.md`, `benchmarks/` | Methods, baselines, before/after tables | [Optimization log](../Performance/Optimization-Log.md), [Benchmark history](../Performance/Benchmark-History.md) |
 | `docs/research/usability/` | Usability audit (U*), design-system audit (DS1–DS27, V1–V26) | [Current roadmap](../Roadmap/Current-Roadmap.md#editor-usability-and-design-system) |
-| `plans/` and `prd/` | Phased plans with acceptance criteria and "Architectural decisions" sections | [Architecture decisions](Architecture-Decisions/ADR-Index.md) |
+| `docs/plans/` and `docs/prd/` | Phased plans with acceptance criteria and "Architectural decisions" sections | [Architecture decisions](Architecture-Decisions/ADR-Index.md) |
 
 ## Documentation priorities
 

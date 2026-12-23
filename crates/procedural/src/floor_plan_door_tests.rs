@@ -282,3 +282,56 @@ fn opening_a_door_leaves_the_rest_of_the_plan_alone() {
         .collect();
     assert_eq!(before, after);
 }
+
+#[test]
+fn a_doors_threshold_sits_at_the_floor_and_caps_an_outside_wall_and_its_grain_runs_along() {
+    let mut generators = Generators::default();
+    let (mut world, door) = house(&mut generators, &[]);
+    // In the outside wall at z 0 (1 thick, the house on +z): on the floor,
+    // from 0.12 past the outside face to the inside face.
+    let threshold = at(&world, door, "Threshold");
+    let (center, size) = threshold[0];
+    assert!((center.y - size.y / 2.0).abs() < 1e-3, "{threshold:?}");
+    assert!(
+        (center.z - size.z / 2.0 + 0.62).abs() < 1e-3,
+        "{threshold:?}"
+    );
+    assert!(
+        (center.z + size.z / 2.0 - 0.5).abs() < 1e-3,
+        "{threshold:?}"
+    );
+    // Pieces lying across have their texture turned a quarter, so wood's
+    // grain runs along them; the jambs standing up don't.
+    let turned = |name: &str| -> Vec<f64> {
+        world
+            .get(door)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| world.get(id).unwrap())
+            .filter(|part| part.name() == name)
+            .map(|part| {
+                part.property("TextureRotation")
+                    .and_then(Value::as_number)
+                    .unwrap_or(0.0)
+            })
+            .collect()
+    };
+    assert_eq!(turned("Threshold"), [90.0]);
+    let mut frames = turned("Frame");
+    frames.sort_by(f64::total_cmp);
+    assert_eq!(frames, [0.0, 0.0, 90.0], "two jambs and a head");
+    // An inside wall's door: no nose.
+    let plan = world.get(door).unwrap().parent().unwrap();
+    let inside = crate::floor_plan_tests::wall(&mut world, plan, (10.0, 0.0), (10.0, 20.0));
+    let through = crate::floor_plan_tests::opening(&mut world, plan, inside, "Door");
+    world
+        .set_property(through, "Offset", Value::Number(10.0))
+        .unwrap();
+    world
+        .set_property(through, "Sill", Value::Number(0.0))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets()).is_empty());
+    let threshold = at(&world, through, "Threshold");
+    assert!((threshold[0].1.z - 1.0).abs() < 1e-3, "{threshold:?}");
+}

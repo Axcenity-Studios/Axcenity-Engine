@@ -38,6 +38,10 @@ SHOTS = {
     "character-studio": "character-studio/workspace",
     "collaborate-panel": "collaborate/panel",
     "collaborate-board": "collaborate/board",
+    "weathering-house": "weathering-and-breakage/house",
+    "weathering-new": "weathering-and-breakage/new",
+    "weathering-icicles": "weathering-and-breakage/icicles",
+    "weathering-broken": "weathering-and-breakage/broken",
 }
 
 

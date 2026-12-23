@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Depth of field: soft foregrounds, auto focus and smoother blur under TAA"
+details = "A blurred object in front of the focus now spreads softly over the sharp scene behind it, as a real lens draws a branch in front of a face, instead of stopping at its own outline. DepthOfFieldEffect has AutoFocus: it focuses on whatever is in the middle of the view and eases there in about a sixth of a second, at any frame rate. With TAA on, depth of field is drawn before TAA, so its blur is smooth instead of grainy."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

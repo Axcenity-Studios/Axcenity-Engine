@@ -47,7 +47,7 @@ mod play_input;
 
 pub use display::Shown;
 pub use play::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep, adopt_installed_runtime};
-pub use play_input::PlayController;
+pub use play_input::{Holding, PlayController};
 
 /// How often the thread reads the headset.
 const TICK: Duration = Duration::from_micros(11_111);

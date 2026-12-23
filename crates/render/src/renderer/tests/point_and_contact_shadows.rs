@@ -178,6 +178,7 @@ fn only_the_nearest_shadow_casting_point_lights_get_shadow_faces() {
     let mut list = list_of(vec![]);
     let point = |z: f32, shadows: bool| Light {
         point_shadows: shadows.then_some(crate::PointShadows { near: [0.0; 6] }),
+        radius: 0.0,
         ..point_light(Vec3::new(0.0, 0.0, z), 5.0)
     };
     // Farthest first, so the order they're listed in doesn't decide.
@@ -468,4 +469,69 @@ fn with_taa_the_shadow_noise_moves_every_frame() {
     for pair in steps.windows(2) {
         assert_ne!(pair[0], pair[1], "the noise moves each frame: {steps:?}");
     }
+}
+
+/// How many pixels of `pixels` within `columns` and `rows` stand out
+/// from the four around them by more than `levels` of red: lone bright or
+/// dark dots, the stipple a fixed per-pixel noise leaves.
+fn lone_dots(
+    pixels: &[u8],
+    columns: std::ops::Range<usize>,
+    rows: std::ops::Range<usize>,
+    levels: u8,
+) -> usize {
+    let red = |x: usize, y: usize| i32::from(red_at(pixels, (x, y)));
+    let levels = i32::from(levels);
+    let mut dots = 0;
+    for y in rows.start.max(1)..rows.end.min(SIZE as usize - 1) {
+        for x in columns.start.max(1)..columns.end.min(SIZE as usize - 1) {
+            let here = red(x, y);
+            let around = [red(x - 1, y), red(x + 1, y), red(x, y - 1), red(x, y + 1)];
+            if around.iter().all(|&a| here - a > levels)
+                || around.iter().all(|&a| a - here > levels)
+            {
+                dots += 1;
+            }
+        }
+    }
+    dots
+}
+
+/// A floor, a block resting on it and a slab held 3 units over it, seen
+/// from above. The slab's sun shadow, drawn in the frame's upper left,
+/// has soft edges, and the block's contact shadow a short one.
+fn soft_shadows_on_a_floor() -> DrawList {
+    let mut list = block_resting_on_a_floor();
+    list.items
+        .push(block(Vec3::new(-2.0, 3.0, -1.0), Vec3::new(2.0, 0.2, 2.0)));
+    list.sun.direction = Vec3::new(0.3, 1.0, 0.2);
+    list.camera = Camera {
+        position: Vec3::new(-2.5, 6.0, 2.0),
+        look_at: Vec3::new(-2.0, 0.0, -0.5),
+        fov_y_degrees: 60.0,
+    };
+    list
+}
+
+#[test]
+fn without_taa_soft_shadow_edges_are_smooth_not_dotted() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // MSAA, as a VR headset draws. The shadow filters used to turn their
+    // samples by a per-pixel noise that only TAA averages away, which left
+    // the edge as single bright and dark pixels (Paul's Quest run,
+    // 2026-12-23: the hand's shadow looked pixelated and the skin dotted).
+    // 14 such dots here then; now none.
+    let list = soft_shadows_on_a_floor();
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(crate::AntiAliasing::Msaa4),
+        ..with_contact(ShadowQuality::High, true)
+    });
+    let pixels = frame(&mut renderer, &list);
+    let size = SIZE as usize;
+    let dots = lone_dots(&pixels, 0..size * 3 / 4, 0..size / 2, 4);
+    assert!(dots <= 2, "{dots} lone dots in the slab's soft shadow");
 }

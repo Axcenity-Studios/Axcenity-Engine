@@ -180,7 +180,7 @@ impl Pane {
 
     /// Every closable panel organized into tidy categories for the `View` menu
     /// (instead of one long flat list).
-    pub const GROUPS: [PaneGroup; 7] = [
+    pub const GROUPS: &[PaneGroup] = &[
         PaneGroup {
             label: "Core",
             icon: icons::SQUARES_FOUR,
@@ -252,7 +252,7 @@ impl Pane {
     ];
 
     /// The panels that can be closed and opened again, in menu order.
-    pub const CLOSABLE: [Pane; 36] = [
+    pub const CLOSABLE: &[Pane] = &[
         Pane::Explorer,
         Pane::Properties,
         Pane::Console,
@@ -1083,7 +1083,7 @@ mod tests {
     #[test]
     fn every_panel_starts_open() {
         let layout = Layout::default();
-        for pane in Pane::CLOSABLE.into_iter().chain([Pane::Scene]) {
+        for pane in Pane::CLOSABLE.iter().copied().chain([Pane::Scene]) {
             if matches!(
                 pane,
                 Pane::AssetCheck
@@ -1126,7 +1126,7 @@ mod tests {
     #[test]
     fn closed_panels_open_again_and_the_scene_does_not_toggle() {
         let mut layout = Layout::default();
-        for pane in Pane::CLOSABLE {
+        for &pane in Pane::CLOSABLE {
             if layout.is_open(pane) {
                 layout.toggle(pane);
             }
@@ -1134,7 +1134,7 @@ mod tests {
         }
         layout.toggle(Pane::Scene);
         assert!(layout.is_open(Pane::Scene));
-        for pane in Pane::CLOSABLE {
+        for &pane in Pane::CLOSABLE {
             layout.toggle(pane);
             assert!(layout.is_open(pane), "{pane:?}");
         }
@@ -1349,7 +1349,7 @@ mod tests {
                 );
             }
         }
-        for pane in Pane::CLOSABLE {
+        for &pane in Pane::CLOSABLE {
             assert!(
                 seen.contains(&pane),
                 "{pane:?} is in Pane::CLOSABLE but missing from Pane::GROUPS"

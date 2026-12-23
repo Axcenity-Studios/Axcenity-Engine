@@ -286,6 +286,22 @@ Lighting.NorthOffset: number
 
 Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
 
+#### LightUnits
+
+```luau
+Lighting.LightUnits: EnumLightUnits | "Artistic" | "Physical"
+```
+
+How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).
+
+#### SunIlluminance
+
+```luau
+Lighting.SunIlluminance: number
+```
+
+The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.
+
 ### Functions
 
 #### TransitionToPreset

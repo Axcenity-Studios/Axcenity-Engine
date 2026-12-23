@@ -36,7 +36,15 @@ The light's color.
 SpotLight.Brightness: number
 ```
 
-How bright the light is.
+How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
+
+#### Lumens
+
+```luau
+SpotLight.Lumens: number
+```
+
+How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
 
 #### Range
 
@@ -77,6 +85,14 @@ SpotLight.ShadowStart: number
 ```
 
 Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
+
+#### SourceRadius
+
+```luau
+SpotLight.SourceRadius: number
+```
+
+How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.
 
 #### Position
 

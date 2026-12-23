@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan door and window trim grain runs along each piece"
+details = "The wood grain on a floor plan door's and window's head, sill pieces and threshold now runs along each piece, as on its rails. An outside door's threshold reaches out over the wall's plinth, and the plinth stops at the door casing so the casing runs down to the threshold."
+features = ["editor.floor-plans"]
+prs = [1222]

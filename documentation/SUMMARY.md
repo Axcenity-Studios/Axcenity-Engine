@@ -267,6 +267,7 @@
     * [Sweep](api/classes/Sweep.md)
     * [Revolve](api/classes/Revolve.md)
     * [Loft](api/classes/Loft.md)
+    * [Guide](api/classes/Guide.md)
   * [Data types](api/types.md)
     * [Vector3](api/types/Vector3.md)
     * [Vector2](api/types/Vector2.md)

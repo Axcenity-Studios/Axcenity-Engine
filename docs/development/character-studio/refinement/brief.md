@@ -1,6 +1,6 @@
 # Axcenity Character Studio — Comprehensive Character Creator Refinement Plan
 
-> Paul's brief of 2026-11-16, kept as given. The plan that carries it out is [plans/axcenity-engine-character-studio.md](../../../../plans/axcenity-engine-character-studio.md) (its section 11 maps this brief's Stages 0 to 11 onto the plan's milestones). Sections are numbered as in the brief, so "brief §5.2" is a stable reference.
+> Paul's brief of 2026-11-16, kept as given. The plan that carries it out is [docs/plans/axcenity-engine-character-studio.md](../../../plans/axcenity-engine-character-studio.md) (its section 11 maps this brief's Stages 0 to 11 onto the plan's milestones). Sections are numbered as in the brief, so "brief §5.2" is a stable reference.
 
 **Project:** Axcenity Engine
 **Subsystem:** Character Studio

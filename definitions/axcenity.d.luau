@@ -2018,6 +2018,17 @@ declare extern type EnumSunModeItems with
 	function GetEnumItems(self): { EnumSunMode }
 end
 
+--- One choice of `Enum.LightUnits`.
+declare extern type EnumLightUnits extends EnumItem with
+end
+
+--- The choices of `Enum.LightUnits`.
+declare extern type EnumLightUnitsItems with
+	Artistic: EnumLightUnits
+	Physical: EnumLightUnits
+	function GetEnumItems(self): { EnumLightUnits }
+end
+
 --- One choice of `Enum.CameraLensMode`.
 declare extern type EnumCameraLensMode extends EnumItem with
 end
@@ -2417,6 +2428,7 @@ declare extern type EnumLibrary with
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
+	LightUnits: EnumLightUnitsItems
 	CameraLensMode: EnumCameraLensModeItems
 	CameraSensorSize: EnumCameraSensorSizeItems
 	CameraExposureMode: EnumCameraExposureModeItems
@@ -2789,6 +2801,10 @@ declare extern type Lighting extends Instance with
 	TimeZone: number
 	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
 	NorthOffset: number
+	--- How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).
+	LightUnits: EnumLightUnits | "Artistic" | "Physical"
+	--- The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.
+	SunIlluminance: number
 	[string]: any
 	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
 	function TransitionToPreset(self, name: string, seconds: number?, clock: string?): ()
@@ -5121,14 +5137,18 @@ declare extern type PointLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
 	Brightness: number
+	--- How much light it gives off in lumens (shining the same every way), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
+	Lumens: number
 	--- How far the light reaches, in units.
 	Range: number
 	--- If true, parts around the light cast shadows on every side of it. Only the few point lights nearest the camera do, as the graphics settings allow.
 	Shadows: boolean
 	--- Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 	ShadowStart: number
+	--- How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.
+	SourceRadius: number
 	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
@@ -5144,8 +5164,10 @@ declare extern type SpotLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
 	Brightness: number
+	--- How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
+	Lumens: number
 	--- How far the light reaches, in units.
 	Range: number
 	--- The full width of the cone, in degrees.
@@ -5156,6 +5178,8 @@ declare extern type SpotLight extends Instance with
 	Shadows: boolean
 	--- Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 	ShadowStart: number
+	--- How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.
+	SourceRadius: number
 	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
@@ -5171,8 +5195,10 @@ declare extern type RectLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one. From afar it lights as a PointLight of the same Brightness does; up close its light is spread over its whole rectangle, so a bigger one is gentler near it, as a window is, and shiny surfaces reflect its whole shape.
 	Brightness: number
+	--- How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
+	Lumens: number
 	--- How far the light reaches, in units.
 	Range: number
 	--- How wide the rectangle the light shines from is, in units.
@@ -5521,7 +5547,7 @@ end
 declare extern type DepthOfFieldEffect extends Instance with
 	--- Whether it blurs anything. Off (or with no DepthOfFieldEffect in Lighting) it costs nothing.
 	Enabled: boolean
-	--- How far from the camera, in units, the middle of what's sharp is (20 by default).
+	--- How far from the camera, in units, the middle of what's sharp is (20 by default). Not used while AutoFocus is on.
 	FocusDistance: number
 	--- How far either side of FocusDistance stays sharp, in units (10 by default).
 	InFocusRadius: number
@@ -5533,6 +5559,8 @@ declare extern type DepthOfFieldEffect extends Instance with
 	ApertureBlades: number
 	--- How far the ApertureBlades' shape is turned, in degrees. 0 by default.
 	BladeRotation: number
+	--- If true, the camera focuses by itself on whatever is in the middle of the view, easing to it in a fraction of a second as a real camera's focus does, and FocusDistance isn't used. InFocusRadius and the intensities still say how much stays sharp around it. False by default.
+	AutoFocus: boolean
 	[string]: any
 end
 
@@ -5600,12 +5628,14 @@ declare extern type LensFlareEffect extends Instance with
 	[string]: any
 end
 
---- Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves. What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low.
+--- Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves (CameraBlur 0 streaks only what moves in the world). What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low.
 declare extern type MotionBlurEffect extends Instance with
 	--- Whether it's drawn. Off (or with no MotionBlurEffect in Lighting) it costs nothing.
 	Enabled: boolean
 	--- How much of the way something moved across the view in a frame it streaks over, from 0 (none) to 1 (all of it, a shutter open the whole frame). 0.5 by default. Streaks are at most 1/18 of the view's height long.
 	Intensity: number
+	--- How much the camera's own turning and moving streaks the view, from 0 to 1 (the default). At 0 only what moves in the world streaks (moving parts, characters, vehicles, plants in the wind), and the world stays sharp however fast the view turns, as many games offer for players who find full motion blur too much. Something the camera follows, or that moves with it, such as a held tool, stays sharp at any setting.
+	CameraBlur: number
 	[string]: any
 end
 
@@ -8642,8 +8672,10 @@ declare extern type FloorPlan extends Instance with
 	PlinthColor: Color
 	--- If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
 	Foundation: boolean
-	--- How far below the floors' undersides the foundation reaches, in units (4 by default).
+	--- How far below the floors' undersides the foundation reaches, in units (4 by default), at least: over terrain it reaches further down when the ground is lower (see FoundationBelowGround).
 	FoundationDepth: number
+	--- How far below the lowest terrain under the house the foundation's footing goes, in units (2 by default), so on a slope no corner stands over a gap. Over no terrain, FoundationDepth alone counts.
+	FoundationBelowGround: number
 	--- What the foundation is made of (Concrete by default).
 	FoundationMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- The foundation's colour.
@@ -8837,8 +8869,10 @@ declare extern type PlanRoof extends Instance with
 	Base: number
 	--- If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
 	Fascia: boolean
-	--- If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).
+	--- If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof). Each downspout reaches the ground under it (the terrain there, over terrain) and a square elbow at its foot turns it out from the wall.
 	Gutters: boolean
+	--- If true (the default), a concrete splash block lies on the ground under each downspout's outlet, tilted with the ground.
+	SplashBlocks: boolean
 	--- What's under a gable or hip roof's eaves (`PlanRoofEaves`): Boxed (the default) is a level soffit board from the fascia back to the wall, Open shows a rafter's tail every 2 units, Plain leaves the slope's underside. Eaves need an Overhang.
 	Eaves: any
 	--- If true (the default), a cap runs along each ridge and hip of a gable or hip roof, in the roof's own material.
@@ -9239,6 +9273,15 @@ declare extern type Loft extends Instance with
 	[string]: any
 end
 
+--- A guide to draw and place against: an endless line through Point along Direction, or a guide point at Point when Direction is zero. The editor's Guide and Angle Guide tools make them, in a Guides folder in the Workspace; the sketch drawing tools snap to them. Saved with the world, shown only while editing, never in a game.
+declare extern type Guide extends Instance with
+	--- A point the guide line goes through, or the guide point itself, in the world.
+	Point: Vector3
+	--- Which way the guide line runs, any length; zero makes it a guide point.
+	Direction: Vector3
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -9432,6 +9475,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Sweep") -> Sweep)
 		& ((className: "Revolve") -> Revolve)
 		& ((className: "Loft") -> Loft)
+		& ((className: "Guide") -> Guide)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

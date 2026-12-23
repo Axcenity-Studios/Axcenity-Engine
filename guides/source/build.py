@@ -27,6 +27,7 @@ ORDER = [
     "sequencer-and-film",
     "materials",
     "terrain",
+    "weathering-and-breakage",
     "ui-designer",
     "character-studio",
     "collaborate",

@@ -668,6 +668,11 @@ pub enum ClassName {
     /// the Sketch `To` (a square base rising into a round top). Made
     /// again whenever either sketch changes and never saved.
     Loft,
+    /// A guide for drawing and placing (the editor's Guide tools): an
+    /// endless line through `Point` along `Direction`, or a guide point
+    /// at `Point` when `Direction` is zero. Shown only while editing, never
+    /// in a game; drawing snaps to it.
+    Guide,
 }
 
 impl ClassName {
@@ -867,6 +872,7 @@ impl ClassName {
         ClassName::Sweep,
         ClassName::Revolve,
         ClassName::Loft,
+        ClassName::Guide,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1052,6 +1058,7 @@ impl ClassName {
             ClassName::Sweep => "Sweep",
             ClassName::Revolve => "Revolve",
             ClassName::Loft => "Loft",
+            ClassName::Guide => "Guide",
         }
     }
 
@@ -1638,12 +1645,24 @@ impl ClassName {
                 ("TimeZone", Value::Number(0.0)),
                 // Degrees north is turned from -Z, clockwise seen from above.
                 ("NorthOffset", Value::Number(0.0)),
+                // How lights are set (`photometry.rs`): lamps by Brightness
+                // (Artistic), or by Lumens with the sun SunIlluminance lux
+                // (Physical).
+                ("LightUnits", enum_item("LightUnits", "Artistic")),
+                // The sun overhead, in lux, when LightUnits is Physical.
+                (
+                    "SunIlluminance",
+                    Value::Number(crate::photometry::DEFAULT_SUN_LUX),
+                ),
             ],
             ClassName::PointLight => [
                 vec![
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
+                    // Its light in lumens, used when Lighting's LightUnits
+                    // is Physical (in place of Brightness).
+                    ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
                     // How far the light reaches, in units.
                     ("Range", Value::Number(16.0)),
                     // Whether parts around it cast shadows. Off, so worlds
@@ -1654,6 +1673,9 @@ impl ClassName {
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
                     ("ShadowStart", Value::Number(0.0)),
+                    // The bulb's radius in units: 0 shines from one point;
+                    // bigger spreads its highlights and softens its shadows.
+                    ("SourceRadius", Value::Number(0.0)),
                 ],
                 free_standing_properties(),
             ]
@@ -1663,6 +1685,9 @@ impl ClassName {
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
+                    // Its light in lumens, used when Lighting's LightUnits
+                    // is Physical (in place of Brightness).
+                    ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
                     ("Range", Value::Number(32.0)),
                     // The width of the cone in degrees.
                     ("Angle", Value::Number(60.0)),
@@ -1677,6 +1702,9 @@ impl ClassName {
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
                     ("ShadowStart", Value::Number(0.0)),
+                    // The bulb's radius in units: 0 shines from one point;
+                    // bigger spreads its highlights and softens its shadows.
+                    ("SourceRadius", Value::Number(0.0)),
                 ],
                 free_standing_properties(),
             ]
@@ -1686,6 +1714,9 @@ impl ClassName {
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
+                    // Its light in lumens, used when Lighting's LightUnits
+                    // is Physical (in place of Brightness).
+                    ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
                     ("Range", Value::Number(24.0)),
                     // The rectangle it shines from, in units: across (along
                     // its X) and up.
@@ -2078,6 +2109,9 @@ impl ClassName {
                 // lens's blade count (3 to 12), and their turn in degrees.
                 ("ApertureBlades", Value::Number(0.0)),
                 ("BladeRotation", Value::Number(0.0)),
+                // Focus on what's in the middle of the view by itself, in
+                // place of FocusDistance. Off, so worlds look as they did.
+                ("AutoFocus", Value::Bool(false)),
             ],
             ClassName::VignetteEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -2126,6 +2160,10 @@ impl ClassName {
                 // How much of the way something moved in a frame it streaks
                 // over, 0 to 1 (a shutter open for that share of the frame).
                 ("Intensity", Value::Number(0.5)),
+                // How much the camera's own turning and moving streaks the
+                // view, 0 (only what moves in the world) to 1 (all of it,
+                // as worlds saved without it had).
+                ("CameraBlur", Value::Number(1.0)),
             ],
             ClassName::ExposureEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3683,6 +3721,9 @@ impl ClassName {
                 // into the ground (only on the ground floor).
                 ("Foundation", Value::Bool(false)),
                 ("FoundationDepth", Value::Number(4.0)),
+                // Units its footing goes below the lowest terrain under
+                // the house, reaching further down on a slope.
+                ("FoundationBelowGround", Value::Number(2.0)),
                 ("FoundationMaterial", Value::Material(Material::Concrete)),
                 (
                     "FoundationColor",
@@ -3931,6 +3972,9 @@ impl ClassName {
                 ("Fascia", Value::Bool(true)),
                 // Gutters along its eaves with downspouts down the walls.
                 ("Gutters", Value::Bool(true)),
+                // A concrete splash block on the ground under each
+                // downspout's outlet.
+                ("SplashBlocks", Value::Bool(true)),
                 // Under its eaves: a soffit (Boxed), rafter tails (Open) or
                 // nothing (Plain).
                 ("Eaves", enum_item("PlanRoofEaves", "Boxed")),
@@ -4092,6 +4136,12 @@ impl ClassName {
             .into_iter()
             .chain(pattern_properties())
             .collect(),
+            ClassName::Guide => vec![
+                // A point it goes through, in the world, in units.
+                ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Which way the line runs; zero makes it a guide point.
+                ("Direction", Value::Vector3(Vector3::new(1.0, 0.0, 0.0))),
+            ],
             ClassName::Loft => vec![
                 // The Sketch whose shape it goes to.
                 ("To", Value::Instance(None)),
@@ -5046,6 +5096,7 @@ impl ClassName {
             | ClassName::Sweep
             | ClassName::Revolve
             | ClassName::Loft
+            | ClassName::Guide
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint
