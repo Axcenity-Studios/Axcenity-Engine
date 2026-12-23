@@ -3,14 +3,20 @@
 //! the same however many Sounds play; `audio` muffles each by how many
 //! plain walls they count as ([`axcenity_core::sound::muffle`]): by each
 //! wall's material and thickness ([`axcenity_core::sound::wall_weight`],
-//! 2026-12-06; before, every wall counted one).
+//! 2026-12-06; before, every wall counted one), or by its material file
+//! (`soundInsulation`, 2026-12-23).
 
 use std::collections::HashMap;
 
 use axcenity_assets::Assets;
-use axcenity_core::sound::{MAX_WALLS, emitter_part, emitter_position, impact_weight, wall_weight};
+use axcenity_core::sound::{
+    MAX_WALLS, absorption, emitter_part, emitter_position, impact_share, insulation_walls,
+    wall_weight,
+};
 use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3, World};
 use axcenity_physics::{QueryParams, RayHit};
+
+use crate::portals::{Legs, Portal, Portals, through_portals};
 
 /// The most Sounds checked in one frame. With more playing, each is
 /// checked every few frames; the audio glides between counts.
@@ -20,10 +26,15 @@ pub const SOUNDS_PER_FRAME: usize = 8;
 /// more to pass loose parts (characters, props) that don't count.
 pub const RAYS_PER_SOUND: usize = MAX_WALLS as usize + 3;
 
-/// The walls in front of each spatial Sound, kept between frames.
+/// The walls in front of each spatial Sound, kept between frames, and the
+/// doorways and windows sound comes through ([`Portals`]).
 #[derive(Debug, Default)]
 pub struct Occlusion {
     walls: HashMap<InstanceId, f32>,
+    /// Where each Sound heard through a portal seems to come from.
+    from: HashMap<InstanceId, Vector3>,
+    portals: Portals,
+    legs: Legs,
     /// Where the next frame's checks start in the list of Sounds.
     next: usize,
     /// Rays cast in the last [`step`](Self::step), for tests and stats.
@@ -31,9 +42,34 @@ pub struct Occlusion {
 }
 
 impl Occlusion {
+    /// Brings the doorways and windows sound comes through up to date
+    /// ([`Portals::refresh`]); hosts call it before [`step`](Self::step)
+    /// with the script runtime's `door_openness`.
+    pub fn refresh_portals(
+        &mut self,
+        world: &World,
+        assets: &Assets,
+        openness: impl Fn(InstanceId) -> Option<f32>,
+    ) {
+        self.portals.refresh(world, assets, openness);
+    }
+
+    /// The doorways and windows as last refreshed.
+    pub fn portals(&self) -> &[Portal] {
+        self.portals.list()
+    }
+
+    /// Where each spatial Sound heard through a doorway or window seems to
+    /// come from, as the last [`step`](Self::step) found
+    /// (`GameAudio::set_heard_from`).
+    pub fn heard_from(&self) -> &HashMap<InstanceId, Vector3> {
+        &self.from
+    }
+
     /// Checks the next few spatial Sounds playing within earshot of
     /// `listener` (at most [`SOUNDS_PER_FRAME`]) and returns every Sound's
-    /// walls. Empty while `SoundService.Occlusion` is off.
+    /// walls: the fewest of straight through or round through a portal
+    /// ([`through_portals`]). Empty while `SoundService.Occlusion` is off.
     pub fn step(
         &mut self,
         world: &World,
@@ -47,27 +83,46 @@ impl Occlusion {
             .is_none_or(|value| *value != Value::Bool(false));
         if !on {
             self.walls.clear();
+            self.from.clear();
             return &self.walls;
         }
-        let heard: Vec<(InstanceId, Vector3)> = world
+        let heard: Vec<(InstanceId, Vector3, f32)> = world
             .all_of(ClassName::Sound)
             .filter_map(|id| in_earshot(world, id, listener))
             .collect();
         self.walls
-            .retain(|id, _| heard.iter().any(|(sound, _)| sound == id));
+            .retain(|id, _| heard.iter().any(|(sound, ..)| sound == id));
+        self.from
+            .retain(|id, _| heard.iter().any(|(sound, ..)| sound == id));
         if heard.is_empty() {
             return &self.walls;
         }
+        self.legs.clear();
         let start = self.next % heard.len();
-        for &(sound, at) in heard
+        for &(sound, at, reach) in heard
             .iter()
             .cycle()
             .skip(start)
             .take(SOUNDS_PER_FRAME.min(heard.len()))
         {
-            let (walls, rays) = walls_between(world, assets, sound, listener, at);
-            self.rays += rays;
-            self.walls.insert(sound, walls);
+            let own: Vec<InstanceId> = own_object(world, sound).into_iter().collect();
+            let (direct, rays) = walls_on_the_way(world, assets, listener, at, &own, None);
+            let (way, round) = through_portals(
+                world,
+                assets,
+                self.portals.list(),
+                &mut self.legs,
+                (listener, at),
+                (&own, None),
+                direct,
+                reach,
+            );
+            self.rays += rays + round;
+            self.walls.insert(sound, way.walls);
+            match way.from {
+                Some(from) => self.from.insert(sound, from),
+                None => self.from.remove(&sound),
+            };
         }
         self.next = start + SOUNDS_PER_FRAME;
         &self.walls
@@ -79,13 +134,13 @@ impl Occlusion {
     }
 }
 
-/// `sound` and where it's heard from, if it's spatial, playing and close
-/// enough to `listener` to be heard at all.
+/// `sound`, where it's heard from and how far off it's heard at all, if
+/// it's spatial, playing and close enough to `listener` to be heard.
 fn in_earshot(
     world: &World,
     sound: InstanceId,
     listener: Vector3,
-) -> Option<(InstanceId, Vector3)> {
+) -> Option<(InstanceId, Vector3, f32)> {
     let instance = world.get(sound)?;
     let flag = |name| instance.property(name) == Some(&Value::Bool(true));
     if !flag("Spatial") || !flag("Playing") || !world.is_descendant_of(sound, world.workspace()) {
@@ -97,23 +152,7 @@ fn in_earshot(
     };
     let at = emitter_position(world, sound);
     let to = between(listener, at);
-    (to.x * to.x + to.y * to.y + to.z * to.z < max * max).then_some((sound, at))
-}
-
-/// How many plain walls the anchored, solid parts a ray from `listener`
-/// to `at` passes through count as (up to [`MAX_WALLS`] parts, each by its
-/// material and thickness), and the rays it took. The Sound's own object is
-/// passed by, and so are loose parts, which move, and characters
-/// ([`is_wall`]): a character walking past shouldn't muffle the music.
-fn walls_between(
-    world: &World,
-    assets: &Assets,
-    sound: InstanceId,
-    listener: Vector3,
-    at: Vector3,
-) -> (f32, usize) {
-    let own: Vec<InstanceId> = own_object(world, sound).into_iter().collect();
-    walls_on_the_way(world, assets, listener, at, &own, None)
+    (to.x * to.x + to.y * to.y + to.z * to.z < max * max).then_some((sound, at, max))
 }
 
 /// How many plain walls the anchored, solid parts a ray from `listener`
@@ -145,11 +184,11 @@ pub(crate) fn walls_on_the_way(
         };
         if is_wall(world, hit.instance) {
             parts += 1;
-            let (material, thickness) = wall_of(world, hit.instance);
+            let wall = wall_of(world, assets, hit.instance);
             walls += if struck == Some(hit.instance) {
-                impact_weight(material, thickness)
+                wall.impact()
             } else {
-                wall_weight(material, thickness)
+                wall.weight
             };
         }
         params.filter.push(hit.instance);
@@ -157,14 +196,44 @@ pub(crate) fn walls_on_the_way(
     (walls.min(MAX_WALLS as f32), rays)
 }
 
-/// A wall's `Material` (`None` for terrain) and how thick it is: its
-/// thinnest side.
-pub(crate) fn wall_of(world: &World, part: InstanceId) -> (Option<Material>, f32) {
+/// How a part treats sound: what it's made of (`None` for terrain), how
+/// many plain walls it counts as for sound through it ([`muffle`]'s scale)
+/// and the share of the sound reaching it that it soaks up.
+///
+/// [`muffle`]: axcenity_core::sound::muffle
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Wall {
+    pub material: Option<Material>,
+    pub weight: f32,
+    pub absorption: f32,
+}
+
+impl Wall {
+    /// What it counts as for a knock on itself (a footstep on a floor),
+    /// heard on its other side ([`impact_share`]).
+    pub fn impact(&self) -> f32 {
+        impact_share(self.material) * self.weight
+    }
+}
+
+/// How `part` treats sound: by its `MaterialVariant`'s material file where
+/// that says (`soundInsulation`, `soundAbsorption`), else by its
+/// `Material` and thickness, its thinnest side ([`wall_weight`],
+/// [`absorption`]).
+pub(crate) fn wall_of(world: &World, assets: &Assets, part: InstanceId) -> Wall {
     let Some(instance) = world.get(part) else {
-        return (Some(Material::Plastic), 1.0);
+        return Wall {
+            material: Some(Material::Plastic),
+            weight: wall_weight(Some(Material::Plastic), 1.0),
+            absorption: absorption(Some(Material::Plastic)),
+        };
     };
     if instance.class() == ClassName::Terrain {
-        return (None, 3.0);
+        return Wall {
+            material: None,
+            weight: wall_weight(None, 3.0),
+            absorption: absorption(None),
+        };
     }
     let material = match instance.property("Material") {
         Some(Value::Material(material)) => *material,
@@ -174,12 +243,26 @@ pub(crate) fn wall_of(world: &World, part: InstanceId) -> (Option<Material>, f32
         Some(Value::Vector3(size)) => size.x.abs().min(size.y.abs()).min(size.z.abs()),
         _ => 1.0,
     };
-    (Some(material), thickness)
+    let file = instance
+        .property("MaterialVariant")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+        .and_then(|path| assets.material(path));
+    let file = file.as_deref();
+    Wall {
+        material: Some(material),
+        weight: file
+            .and_then(|file| file.sound_insulation)
+            .map_or_else(|| wall_weight(Some(material), thickness), insulation_walls),
+        absorption: file
+            .and_then(|file| file.sound_absorption)
+            .unwrap_or_else(|| absorption(Some(material))),
+    }
 }
 
 /// What a Sound belongs to: its emitter's top-level object in the
 /// Workspace (a whole Model or a lone part), never a wall in front of it.
-fn own_object(world: &World, sound: InstanceId) -> Option<InstanceId> {
+pub(crate) fn own_object(world: &World, sound: InstanceId) -> Option<InstanceId> {
     let workspace = world.workspace();
     let mut id = emitter_part(world, sound)?;
     while let Some(parent) = world.get(id)?.parent() {

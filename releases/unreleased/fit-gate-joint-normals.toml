@@ -1,11 +1,11 @@
 category = "fix"
 subsystem = "animation"
-title = "The clothing fit check passes again with the corrected joint shading"
-details = "The clothing fit check measures skin through cloth along the surfaces' normals. When the bent joints' shading was corrected, no skin or cloth moved, but the check's readings moved by the armpits where the arms hang, so it failed. Its records now hold the new readings: five rose (by up to 3.8 mm, the sixth men's casual suit) and two fell."
+title = "The clothing checks pass again with the corrected joint shading"
+details = "The clothing fit check measures skin through cloth along the surfaces' normals. When the bent joints' shading was corrected, no skin or cloth moved, but the check's readings moved by the armpits where the arms hang, so it failed. Their records now hold the new readings: five of the fit check's rose (by up to 3.8 mm, the sixth men's casual suit) and two fell, and the walk's hidden skin check rose 46.3 to 48.2 mm."
 features = []
 fixes = []
 introduces_issues = []
-prs = [1083]
+prs = [1083, 1096]
 commits = []
 stability = "stable"
 public = false

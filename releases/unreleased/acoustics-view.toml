@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "See how rooms sound: the Acoustics view"
+details = "View > View Mode > Acoustics colours each room you drew with a floor plan by how long it echoes, from blue for a dry room to red for a long echo, with the time written in the room. Select a Sound and the rooms show how loud it is everywhere instead, through walls and round through open doors, the way Play will sound. Handy for checking that a bedroom is quiet before you play."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
