@@ -8426,7 +8426,7 @@ declare extern type PlanOpening extends Instance with
 	Height: number
 	--- How far above the floor its hole starts, in units. A door's is 0.
 	Sill: number
-	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.
+	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides. A casement window has a pair of sashes when it's 2.
 	Leaves: number
 	--- Whether a door's leaves have glass in them, split into PanesAcross by PanesUp panes, instead of solid wood with panels.
 	Glazed: boolean
@@ -8434,9 +8434,9 @@ declare extern type PlanOpening extends Instance with
 	PanesAcross: number
 	--- How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.
 	PanesUp: number
-	--- Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
+	--- Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.
 	Hinge: any
-	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.
+	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).
 	Open: number
 	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
 	Operation: any
@@ -8454,6 +8454,12 @@ declare extern type PlanOpening extends Instance with
 	Flip: boolean
 	--- The colour of a door's leaves.
 	LeafColor: Color
+	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
+	WindowType: any
+	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
+	Glass: any
+	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
+	Stool: boolean
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
@@ -8536,6 +8542,8 @@ declare extern type PlanStair extends Instance with
 	LandingDepth: number
 	--- If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
 	WellRailing: boolean
+	--- If true (the default), each side of a flight with no railing but a wall beside it gets a handrail on the wall, on brackets, reaching on past the steps where they meet a floor, its ends returning into the wall.
+	WallHandrail: boolean
 	--- If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
 	SmoothCollision: boolean
 	--- What its steps are made of.
@@ -8559,6 +8567,16 @@ declare extern type PlanRoof extends Instance with
 	Thickness: number
 	--- The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
 	Base: number
+	--- If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
+	Fascia: boolean
+	--- If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).
+	Gutters: boolean
+	--- What's under a gable or hip roof's eaves (`PlanRoofEaves`): Boxed (the default) is a level soffit board from the fascia back to the wall, Open shows a rafter's tail every 2 units, Plain leaves the slope's underside. Eaves need an Overhang.
+	Eaves: any
+	--- If true (the default), a cap runs along each ridge and hip of a gable or hip roof, in the roof's own material.
+	RidgeCaps: boolean
+	--- If true (the default), a strip of metal flashing lies down each valley, where two slopes meet in an inside corner.
+	ValleyFlashing: boolean
 	--- What it's covered with; walled-up gable ends are the walls' material.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
@@ -8587,6 +8605,37 @@ declare extern type PlanRailing extends Instance with
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
 	--- The colour of its posts, balusters and handrail.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRamp extends Instance with
+	--- The middle of its foot, on the plan (X across, Y deep, in units).
+	Start: Vector2
+	--- The middle of its top, on the plan.
+	End: Vector2
+	--- How wide it is, in units (4).
+	Width: number
+	--- How high on the plan its foot stands, in units: 0 is the floor.
+	Base: number
+	--- How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.
+	Rise: number
+	--- The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).
+	Slope: number
+	--- The most it climbs before a flat rest landing, in units (2.2).
+	MostRise: number
+	--- How long each rest landing is, in units (4.4).
+	LandingLength: number
+	--- Which sides have a railing, seen going up: None, Left, Right or Both (the default).
+	Railing: any
+	--- How high its handrail is above the ramp, in units (2.6).
+	RailingHeight: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
 	Color: Color
 	[string]: any
 end
@@ -9038,6 +9087,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
 		& ((className: "PlanRailing") -> PlanRailing)
+		& ((className: "PlanRamp") -> PlanRamp)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

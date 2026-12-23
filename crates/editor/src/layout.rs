@@ -313,7 +313,8 @@ impl Pane {
             Pane::TreeStudio => tr("Tree Studio"),
             Pane::ObjectViewer => tr("Object Viewer"),
             Pane::Effect => tr("Effect"),
-            Pane::CharacterStudio => tr("Character Studio"),
+            // The face tab; Character Studio is the body workspace.
+            Pane::CharacterStudio => tr("Face Studio"),
             Pane::Toolbox => tr("Depot"),
             Pane::Inventory => tr("Downloaded / Imported Assets"),
             Pane::VersionExplorer => tr("Version Explorer"),

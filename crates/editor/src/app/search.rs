@@ -327,6 +327,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::TerrainStudio
         | Command::ModelStudio
         | Command::TreeStudio
+        | Command::CharacterStudio
         | Command::Scatter
         | Command::PlanTool(_)
         | Command::AddPlanRoof
@@ -644,6 +645,9 @@ fn command_description(command: &Command) -> String {
         Command::InsertTree(species) => return species.description().to_owned(),
         Command::TreeStudio => tr_key(
             "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview.",
+        ),
+        Command::CharacterStudio => tr_key(
+            "Change how the selected character looks: body, clothes, hair and face. Done brings it back here as one undo step.",
         ),
         Command::PluginButton { .. } => tr_key("A button a plugin added."),
         Command::PluginAction { .. } => tr_key("A command a plugin added."),
