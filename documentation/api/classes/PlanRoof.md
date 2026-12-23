@@ -54,6 +54,22 @@ PlanRoof.Base: number
 
 The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
 
+#### Fascia
+
+```luau
+PlanRoof.Fascia: boolean
+```
+
+If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), in the plan's TrimColor. Eaves need an Overhang.
+
+#### Gutters
+
+```luau
+PlanRoof.Gutters: boolean
+```
+
+If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).
+
 #### Material
 
 ```luau

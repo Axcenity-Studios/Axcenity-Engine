@@ -82,6 +82,10 @@ pub struct Roof {
     /// The height it stands on, above the plan's ground; 0 is the top of
     /// the lowest wall round what it covers.
     pub base: f32,
+    /// A fascia board along its eaves (and round a flat roof's edge).
+    pub fascia: bool,
+    /// Gutters along its eaves, with downspouts down the walls.
+    pub gutters: bool,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest
@@ -328,7 +332,7 @@ fn reflex(front: &[Corner], k: usize) -> bool {
 
 /// How fast a corner between an edge `a` and the next, `b` (each its
 /// inward normal and speed) moves so it stays on both.
-fn velocity((na, wa): (Vec2, f32), (nb, wb): (Vec2, f32)) -> Vec2 {
+pub(super) fn velocity((na, wa): (Vec2, f32), (nb, wb): (Vec2, f32)) -> Vec2 {
     let det = na.perp_dot(nb);
     if det.abs() < 1e-6 {
         // Running straight on: in with the edge.
@@ -495,6 +499,10 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                     is_rectangle(&over),
                     &look,
                 ));
+                // A fascia round its edge, over the slab's side.
+                if roof.fascia {
+                    super::roof_edges::flat_fascia(&mut out, plan, &over, top + thickness);
+                }
             }
             RoofShape::Shed => {
                 // Rising from the longest wall across the plan.
@@ -630,6 +638,13 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                             &look,
                         );
                     }
+                    let eaves = super::roof_edges::Eaves {
+                        outer: &outer,
+                        ends: &ends,
+                        overhang: o,
+                        top: height(-o) + lift_off,
+                    };
+                    eaves.blocks(&mut out, plan, roof);
                 }
             }
         }

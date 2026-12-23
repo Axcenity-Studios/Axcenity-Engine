@@ -4676,6 +4676,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanRoof,
+        "Fascia",
+        "If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), in the plan's TrimColor. Eaves need an Overhang.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Gutters",
+        "If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).",
+    ),
+    (
+        ClassName::PlanRoof,
         "Material",
         "What it's covered with; walled-up gable ends are the walls' material.",
     ),
