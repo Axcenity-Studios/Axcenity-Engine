@@ -165,7 +165,7 @@ pub fn roof_base(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> f32 {
 
 /// `outline` without corners where it runs straight on (a T-join on an
 /// outside wall).
-fn straightened(outline: &[Vec2]) -> Vec<Vec2> {
+pub(super) fn straightened(outline: &[Vec2]) -> Vec<Vec2> {
     let mut out: Vec<Vec2> = outline.to_vec();
     loop {
         let n = out.len();
@@ -492,6 +492,39 @@ fn grown(outline: &[Vec2], amounts: &[f32]) -> Vec<Vec2> {
         .collect()
 }
 
+/// A gable or hip roof's slopes over one outline: the outline moved out
+/// to where they start (`outer`), which of its edges are gable ends, and
+/// the faces each edge sweeps.
+pub(super) struct Pitched {
+    pub outer: Vec<Vec2>,
+    pub ends: Vec<bool>,
+    pub faces: Vec<Slope>,
+}
+
+/// `roof`'s slopes over `outline` (straightened, anticlockwise), its
+/// walls `half` thick each side: from the walls' outer faces, run on past
+/// the gable ends by the overhang (the rakes).
+pub(super) fn pitched(outline: &[Vec2], roof: &Roof, half: f32) -> Pitched {
+    let n = outline.len();
+    let ends = if roof.shape == RoofShape::Gable {
+        gable_ends(outline)
+    } else {
+        vec![false; n]
+    };
+    let speeds: Vec<f32> = ends
+        .iter()
+        .map(|&end| if end { 0.0 } else { 1.0 })
+        .collect();
+    let rake = roof.overhang.max(0.0);
+    let amounts: Vec<f32> = ends
+        .iter()
+        .map(|&end| if end { half + rake } else { half })
+        .collect();
+    let outer = grown(outline, &amounts);
+    let faces = slopes(&outer, &speeds);
+    Pitched { outer, ends, faces }
+}
+
 /// What `roof` makes over `plan`'s walls (`outlines`, their middle
 /// lines), on the plan.
 pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Block> {
@@ -585,24 +618,16 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                 }
             }
             RoofShape::Gable | RoofShape::Hip => {
-                let ends = if roof.shape == RoofShape::Gable {
-                    gable_ends(&outline)
-                } else {
-                    vec![false; n]
-                };
-                let speeds: Vec<f32> = ends
-                    .iter()
-                    .map(|&end| if end { 0.0 } else { 1.0 })
-                    .collect();
-                // The slopes start at the walls' outer faces, and run on
-                // past the gable ends by the overhang (the rakes).
+                let pitch = pitched(&outline, roof, half);
                 let rake = roof.overhang.max(0.0);
-                let amounts: Vec<f32> = ends
+                // The skylights' holes in each slope.
+                let holes: Vec<(usize, [Vec2; 4])> = plan
+                    .skylights
                     .iter()
-                    .map(|&end| if end { half + rake } else { half })
+                    .filter_map(|skylight| skylight.place(&pitch, roof))
+                    .map(|placed| (placed.edge, placed.hole))
                     .collect();
-                let outer = grown(&outline, &amounts);
-                let faces = slopes(&outer, &speeds);
+                let Pitched { outer, ends, faces } = pitch;
                 for &(corners, edge) in &faces {
                     if ends[edge] {
                         // A gable end: wall from the walls' tops up to the
@@ -618,7 +643,40 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         continue;
                     }
                     let at = |(p, inwards): (Vec2, f32)| lift(p, height(inwards));
-                    triangle(&mut out, "Roof", corners.map(at), thickness, &look);
+                    let cut: Vec<&[Vec2; 4]> = holes
+                        .iter()
+                        .filter(|(e, _)| *e == edge)
+                        .map(|(_, hole)| hole)
+                        .collect();
+                    if cut.is_empty() {
+                        triangle(&mut out, "Roof", corners.map(at), thickness, &look);
+                        continue;
+                    }
+                    // Cut round the holes on the plan: a point's height is
+                    // how far in it is from the slope's eave line.
+                    let (a, b) = (outer[edge], outer[(edge + 1) % n]);
+                    let inward = (b - a).normalize_or_zero().perp();
+                    let up = |p: Vec2| lift(p, height((p - a).dot(inward)));
+                    let mut piece: Vec<Vec2> = corners.iter().map(|&(p, _)| p).collect();
+                    if area(&piece) < 0.0 {
+                        piece.reverse();
+                    }
+                    let mut pieces = vec![piece];
+                    for hole in cut {
+                        pieces = pieces
+                            .into_iter()
+                            .flat_map(|piece| super::stairs::subtract(piece, hole))
+                            .collect();
+                    }
+                    for piece in pieces {
+                        for i in 1..piece.len() - 1 {
+                            let (p, q, r) = (piece[0], piece[i], piece[i + 1]);
+                            if (q - p).perp_dot(r - p).abs() < 1e-4 {
+                                continue;
+                            }
+                            triangle(&mut out, "Roof", [up(p), up(q), up(r)], thickness, &look);
+                        }
+                    }
                 }
                 // Caps on its ridges and hips, flashing down its valleys
                 // and boards up its rakes.
