@@ -19,7 +19,7 @@
 //! ignores what no one would see ([`CharacterState::matches`]).
 
 use std::collections::{BTreeMap, VecDeque};
-use std::time::Instant;
+use web_time::Instant;
 
 use axcenity_assets::Assets;
 use axcenity_character::climb::{Hold, HoldKind};

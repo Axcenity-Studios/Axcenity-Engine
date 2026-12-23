@@ -101,7 +101,7 @@ fn read(folder: &Path, path: &str, what: &str, example: &str) -> Result<Vec<u8>,
     let relative = safe_path(path).ok_or_else(|| {
         format!("{what} must be a file inside the project folder, such as \"{example}\"")
     })?;
-    std::fs::read(folder.join(relative)).map_err(|err| match err.kind() {
+    axcenity_platform::fs::read(folder.join(relative)).map_err(|err| match err.kind() {
         std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
         _ => err.to_string(),
     })

@@ -12,7 +12,7 @@
 //! volume) with no Instances involved, as the deformables phase's starting
 //! point. Results: `docs/research/advanced-physics/ap0-audit.md`.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use axcenity_assets::Assets;
 use axcenity_core::{CFrame, ClassName, InstanceId, PartType, Value, Vector3, World};

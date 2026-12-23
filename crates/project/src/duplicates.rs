@@ -3,8 +3,8 @@
 //! lists each extra copy, and Merge points everything at one copy and
 //! deletes the other (`asset_refs::plan_merge`). Nothing here writes.
 
+use axcenity_platform::fs;
 use std::collections::HashMap;
-use std::fs;
 use std::hash::{DefaultHasher, Hasher};
 use std::io::{self, Read};
 use std::path::Path;

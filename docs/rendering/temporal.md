@@ -62,7 +62,7 @@ The result goes into `BlurTargets`' HDR target and is copied over the scene's. M
 
 ## The render graph
 
-The Audit in `plans/axcenity-engine-graphics.md` reopened the question here. It's still not built. The two features add a fixed stretch to the frame: the motion passes after the prepass, then depth of field, TAA and motion blur (or motion blur, depth of field and TAA while TAA upscales), each decided once per frame by what `FrameTargets` holds. What's kept between frames is in one place (`History`, and the paired targets it picks by parity), made and freed with the other frame targets by use, so the frame stays one readable function with a fixed order.
+The Audit in `docs/plans/axcenity-engine-graphics.md` reopened the question here. It's still not built. The two features add a fixed stretch to the frame: the motion passes after the prepass, then depth of field, TAA and motion blur (or motion blur, depth of field and TAA while TAA upscales), each decided once per frame by what `FrameTargets` holds. What's kept between frames is in one place (`History`, and the paired targets it picks by parity), made and freed with the other frame targets by use, so the frame stays one readable function with a fixed order.
 
 ## Tests
 

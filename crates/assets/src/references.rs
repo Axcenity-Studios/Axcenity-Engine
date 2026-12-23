@@ -10,8 +10,9 @@
 //! Build Game writes them all into [`ASSET_INDEX_FILE`] instead. Paths are
 //! still taken everywhere: older projects and scripts don't change.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{BTreeMap, HashMap};
-use std::fs;
 use std::ops::Deref;
 use std::path::Path;
 use std::sync::Arc;
@@ -218,7 +219,7 @@ impl Assets {
             return;
         };
         // Read outside the lock, as `id_index` does.
-        let id = (is_id_file(file) && folder.join(file).is_file())
+        let id = (is_id_file(file) && folder.join(file).fs_is_file())
             .then(|| read_asset_id(&folder, file))
             .flatten();
         let ids = &mut self.lock().ids;
@@ -269,8 +270,10 @@ mod tests {
     use crate::{encode_import_file, import_path};
 
     fn project(name: &str) -> std::path::PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-refs-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-refs-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join("assets/textures")).unwrap();
         folder

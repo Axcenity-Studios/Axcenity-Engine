@@ -9,6 +9,8 @@ authors.workspace = true
 # Shared by the player (`--vr`) and the editor (Play > VR Headset), so it
 # knows neither: no windowing or UI toolkit crates.
 [dependencies]
+axcenity-platform.workspace = true
+web-time.workspace = true
 axcenity-assets.workspace = true
 axcenity-character.workspace = true
 axcenity-core.workspace = true

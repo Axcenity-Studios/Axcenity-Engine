@@ -1954,7 +1954,7 @@ impl Animators {
             });
         }
         let rig = running.face.as_ref()?.rig.clone()?;
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let lod = self.face_lod(world, face, owner);
         let lod_run = &mut running.face_lod;
         lod_run.waited += dt;

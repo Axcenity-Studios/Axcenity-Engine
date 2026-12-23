@@ -6,7 +6,7 @@
 /// `name`'s number in the repository's `releases/formats.toml`.
 pub(crate) fn released(name: &str) -> u32 {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../releases/formats.toml");
-    let text = std::fs::read_to_string(&path).unwrap();
+    let text = axcenity_platform::fs::read_to_string(&path).unwrap();
     text.lines()
         .find_map(|line| {
             let (key, value) = line.split_once('=')?;

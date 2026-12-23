@@ -821,8 +821,10 @@ fn a_mesh_parts_detail_scale_is_its_items_level_of_detail_bias() {
 /// A project folder with `file` copied in from the examples, deleted by
 /// the caller.
 fn project_with(name: &str, source: &Path, file: &str) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-retained-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-retained-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     let target = folder.join(file);
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
@@ -918,8 +920,10 @@ fn a_texture_finishing_loading_on_a_worker_appears_on_a_kept_item() {
 #[test]
 fn editing_a_material_file_or_forgetting_a_texture_updates_kept_items() {
     const PATH: &str = "assets/materials/test.material.json";
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-retained-material-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-retained-material-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("assets/materials")).unwrap();
     let mut world = World::new();

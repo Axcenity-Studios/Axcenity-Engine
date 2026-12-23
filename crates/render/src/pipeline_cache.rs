@@ -15,13 +15,13 @@
 //! Every pipeline in the renderer passes [`of`]`(device)` as its `cache`:
 //! `None` until a cache is open for that device, which is always correct.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use web_time::Instant;
 
 /// A folder to keep pipeline caches in instead of the user's cache folder,
 /// or `off` for none.
@@ -184,7 +184,7 @@ fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     let partial = path.with_extension(format!(
         "{}-{}.partial",
-        std::process::id(),
+        axcenity_platform::process_id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let written = fs::write(&partial, bytes).and_then(|()| fs::rename(&partial, path));

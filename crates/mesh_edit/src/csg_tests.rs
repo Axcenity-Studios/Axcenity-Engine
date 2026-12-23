@@ -146,7 +146,10 @@ fn part(world: &mut World, name: &str, class: ClassName, size: Vec3, at: Vec3) -
 }
 
 fn temp_project(name: &str) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("axcenity-csg-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-csg-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("a temp folder");
     folder
@@ -651,7 +654,7 @@ fn imported_models_combine_with_parts_measured() {
             native * 0.3,
         );
         let solid = solid_of(&world, &assets, mesh).unwrap();
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         let combined =
             combine_parts(&world, &assets, &[mesh, slab, hole], Operation::Union).unwrap();
         println!(

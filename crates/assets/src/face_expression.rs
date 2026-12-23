@@ -18,8 +18,8 @@
 //! out by default. The control names are `core`'s; `anim` checks and plays
 //! them.
 
+use axcenity_platform::fs;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -196,8 +196,10 @@ mod tests {
         assert!(FaceExpression::from_json(r#"{"format_version":2}"#).is_err());
         assert!(FaceExpression::from_json(r#"{"format_version":1,"control":{}}"#).is_err());
 
-        let project =
-            std::env::temp_dir().join(format!("axcenity-expressions-{}", std::process::id()));
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-expressions-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&project);
         write_face_expression(
             &project,

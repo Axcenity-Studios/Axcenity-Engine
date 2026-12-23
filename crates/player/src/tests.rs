@@ -1161,8 +1161,10 @@ pub(super) fn test_gpu() -> Option<(axcenity_render::wgpu::Device, axcenity_rend
 /// A new, empty project folder for one test, with `stripes.png`: 64×64,
 /// red on its left half and blue on its right.
 fn stripes_project(name: &str) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-player-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-player-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
     let pixels: Vec<u8> = (0..64 * 64)
@@ -1510,7 +1512,7 @@ pub(super) fn start_example_in(name: &str) -> (World, ScriptRuntime, TempCopy) {
         &example,
         &format!(
             "axcenity-player-{name}-{}-{:?}",
-            std::process::id(),
+            axcenity_platform::process_id(),
             std::thread::current().id()
         ),
     );
@@ -2561,7 +2563,7 @@ fn start_hello_saves(copy: &str, saves: &Path) -> (World, ScriptRuntime, TempCop
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/saves");
     let folder = TempCopy::of(
         &example,
-        &format!("axcenity-player-{copy}-{}", std::process::id()),
+        &format!("axcenity-player-{copy}-{}", axcenity_platform::process_id()),
     );
     let project = axcenity_project::load(&folder).unwrap();
     let mut world = project.world;
@@ -2589,7 +2591,10 @@ fn script_lines(scripts: &mut ScriptRuntime) -> Vec<String> {
 #[test]
 fn hello_saves_saves_loads_and_restores_its_checkpoint_from_lua_and_blocks_outside_the_project() {
     use axcenity_core::KeyCode as K;
-    let saves = std::env::temp_dir().join(format!("axcenity-player-saves-{}", std::process::id()));
+    let saves = std::env::temp_dir().join(format!(
+        "axcenity-player-saves-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&saves);
     let (mut world, mut scripts, folder) = start_hello_saves("saves-sample", &saves);
     let project_files = files_in(&folder);
@@ -2689,8 +2694,10 @@ fn hello_saves_saves_loads_and_restores_its_checkpoint_from_lua_and_blocks_outsi
 #[test]
 fn hello_saves_loading_a_missing_slot_from_blocks_fails_and_leaves_the_world_alone() {
     use axcenity_core::KeyCode as K;
-    let saves =
-        std::env::temp_dir().join(format!("axcenity-player-no-saves-{}", std::process::id()));
+    let saves = std::env::temp_dir().join(format!(
+        "axcenity-player-no-saves-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&saves);
     let (mut world, mut scripts, _copy) = start_hello_saves("saves-missing", &saves);
     script_lines(&mut scripts);

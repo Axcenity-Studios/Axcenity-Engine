@@ -2,7 +2,7 @@
 //! game's player data folder (`axcenity_save::game_folder`), never in the
 //! game's own folder.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::Path;
 
 use axcenity_render::{Capabilities, GraphicsSettings};
@@ -105,8 +105,10 @@ mod tests {
     };
 
     fn temp_folder(test: &str) -> std::path::PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-graphics-{test}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-graphics-{test}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         folder
     }

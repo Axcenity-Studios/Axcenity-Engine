@@ -4,7 +4,7 @@
 //! written to JSON Lines files that are removed after the policy's
 //! retention.
 
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use crate::*;
 
@@ -35,7 +35,8 @@ fn finding(name: &str, severity: Severity, confidence: Confidence) -> Finding {
 }
 
 fn scratch(name: &str) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("shield-{name}-{}", std::process::id()));
+    let folder =
+        std::env::temp_dir().join(format!("shield-{name}-{}", axcenity_platform::process_id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     folder
@@ -381,7 +382,7 @@ fn evidence_files_older_than_the_retention_are_removed_and_nothing_else() {
     for path in [&old, &new, &notes, &other] {
         std::fs::write(path, "{}\n").unwrap();
     }
-    let now = SystemTime::now();
+    let now = axcenity_platform::system_now();
     let fifteen_days_ago = now - Duration::from_secs(15 * 24 * 60 * 60);
     for path in [&old, &notes, &other] {
         std::fs::File::options()

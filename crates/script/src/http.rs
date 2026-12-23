@@ -118,7 +118,7 @@ fn table_to_json(lua: &Lua, table: &Table, tables: &mut BTreeSet<usize>) -> Resu
     let length = table.raw_len();
     let is_list = pairs.len() == length
         && pairs.iter().all(|(key, _)| match key {
-            Value::Integer(n) => (1..=length as i64).contains(n),
+            Value::Integer(n) => usize::try_from(*n).is_ok_and(|n| (1..=length).contains(&n)),
             Value::Number(n) => n.fract() == 0.0 && *n >= 1.0 && *n <= length as f64,
             _ => false,
         });

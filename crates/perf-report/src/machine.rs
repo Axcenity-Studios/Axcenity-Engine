@@ -88,15 +88,17 @@ fn read() -> Machine {
     };
     match std::env::consts::OS {
         "linux" => {
-            let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+            let cpuinfo =
+                axcenity_platform::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
             machine.cpu = linux_cpu_name(&cpuinfo);
             machine.cpu_cores = linux_cores(&cpuinfo);
             machine.cpu_logical = linux_threads(&cpuinfo);
-            machine.memory_bytes = std::fs::read_to_string("/proc/meminfo")
+            machine.memory_bytes = axcenity_platform::fs::read_to_string("/proc/meminfo")
                 .ok()
                 .and_then(|text| linux_memory(&text));
-            let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-            let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").ok();
+            let release =
+                axcenity_platform::fs::read_to_string("/etc/os-release").unwrap_or_default();
+            let kernel = axcenity_platform::fs::read_to_string("/proc/sys/kernel/osrelease").ok();
             machine.os_version = linux_version(&release, kernel.as_deref());
         }
         "windows" => {

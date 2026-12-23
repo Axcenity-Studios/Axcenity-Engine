@@ -2,7 +2,8 @@
 //! process and over TCP on loopback) within 500 ms, presence that clears
 //! when a server dies, a wrong secret refused, and the limits.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use serde_json::json;
 

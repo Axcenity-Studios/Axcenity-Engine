@@ -8,7 +8,8 @@
 //! cargo test -p axcenity-ui --release --test bench_inventory_ui -- --ignored --nocapture
 //! ```
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_core::{ClassName, InstanceId, UDim2, Value, World};
 use axcenity_ui::{UiInput, UiInteraction, layout_ui, parse_stylesheet};

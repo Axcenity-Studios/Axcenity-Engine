@@ -146,7 +146,7 @@ impl Creases<'_> {
     /// The caps, flashing and rake boards `roof` asks for, in `out`;
     /// caps drawn as `look` (the roof's own).
     pub fn blocks(&self, out: &mut Vec<Block>, plan: &Plan, roof: &Roof, look: &Look) {
-        if !(roof.ridge_caps || roof.flashing || roof.fascia) {
+        if !(roof.ridge_caps || roof.flashing || roof.fascia || roof.gable_accent.is_some()) {
             return;
         }
         let creases = self.creases();
@@ -227,6 +227,8 @@ impl Creases<'_> {
         if roof.fascia {
             self.rake_boards(out, plan, &creases);
         }
+        let peaks = self.gable_peaks(roof.fascia, roof.thickness);
+        gable_accents::gable_accent_blocks(out, roof, &peaks);
     }
 
     /// A board up each gable's edge and down the other side, in from the
@@ -272,5 +274,50 @@ impl Creases<'_> {
             let path: Vec<Vec3> = points.into_iter().map(|p| self.on_top(p)).collect();
             out.extend(sweeps::swept("Rake", &fascia, &path, &how, &trim));
         }
+    }
+}
+
+impl Creases<'_> {
+    /// The peak of each gable, for the ornaments there
+    /// (`gable_accents.rs`): where its rake boards (or, with `fascia`
+    /// off, the roof slab `thickness` thick) meet over the ridge, on the
+    /// underside, in the gable's edge plane.
+    pub(super) fn gable_peaks(&self, fascia: bool, thickness: f32) -> Vec<gable_accents::Peak> {
+        let n = self.outer.len();
+        let creases = self.creases();
+        let pitch = self.rise.atan();
+        (0..n)
+            .filter(|&i| self.ends[i])
+            .filter_map(|edge| {
+                let start = self.outer[edge];
+                let along = (self.outer[(edge + 1) % n] - start).normalize_or_zero();
+                let points: Vec<(Vec2, f32)> = creases
+                    .iter()
+                    .filter(|c| c.kind == Kind::Rake(edge))
+                    .flat_map(|c| c.ends)
+                    .collect();
+                let peak = points.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1))?;
+                let reach = |p: &(Vec2, f32)| (p.0 - start).dot(along);
+                let (low, high) = points.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+                    (lo.min(reach(p)), hi.max(reach(p)))
+                });
+                let width = high - low;
+                if width < 0.5 || peak.1 < 0.05 {
+                    return None;
+                }
+                let top = self.on_top(peak);
+                let apex = Vec3::new(
+                    top.x,
+                    gable_accents::under_rake(top.y, pitch, fascia, thickness),
+                    top.z,
+                );
+                Some(gable_accents::Peak {
+                    apex,
+                    along,
+                    width,
+                    pitch,
+                })
+            })
+            .collect()
     }
 }

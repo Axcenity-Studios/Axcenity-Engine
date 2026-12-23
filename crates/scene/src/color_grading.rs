@@ -185,10 +185,12 @@ mod tests {
 
     #[test]
     fn a_lookup_table_and_a_palette_come_from_the_projects_files() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-scene-grading-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-scene-grading-{}",
+            axcenity_platform::process_id()
+        ));
         let grading_folder = folder.join("assets/grading");
-        std::fs::create_dir_all(&grading_folder).unwrap();
+        axcenity_platform::fs::create_dir_all(&grading_folder).unwrap();
         let mut cube = "LUT_3D_SIZE 2\n".to_owned();
         for blue in 0..2 {
             for green in 0..2 {
@@ -197,7 +199,7 @@ mod tests {
                 }
             }
         }
-        std::fs::write(grading_folder.join("invert.cube"), cube).unwrap();
+        axcenity_platform::fs::write(grading_folder.join("invert.cube"), cube).unwrap();
         let palette = axcenity_assets::Image::new(2, 1, vec![0, 0, 0, 255, 255, 0, 0, 255]);
         image_file(&grading_folder.join("two.png"), &palette);
 
@@ -230,7 +232,7 @@ mod tests {
         let errors = assets.take_errors();
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("gone.cube"));
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 
     fn image_file(path: &std::path::Path, image: &axcenity_assets::Image) {
@@ -244,6 +246,6 @@ mod tests {
             image::ImageFormat::Png,
         )
         .unwrap();
-        std::fs::write(path, bytes).unwrap();
+        axcenity_platform::fs::write(path, bytes).unwrap();
     }
 }

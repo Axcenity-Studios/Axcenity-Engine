@@ -3,7 +3,7 @@
 //! editor makes as one undo step. The old names keep working, so nothing
 //! has to be updated; this only tidies scripts. Nothing here writes.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::Path;
 
 use axcenity_blocks_runtime::BlockScript;

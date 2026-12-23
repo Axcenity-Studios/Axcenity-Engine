@@ -35,7 +35,10 @@ fn floor_world() -> World {
 /// `world` from high above the floor, `time` seconds in.
 fn frame(renderer: &mut TextureRenderer, world: &World, time: f32) -> Vec<u8> {
     // An empty project: these worlds read no files.
-    let folder = std::env::temp_dir().join(format!("axcenity-clouds-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-clouds-{}",
+        axcenity_platform::process_id()
+    ));
     std::fs::create_dir_all(&folder).unwrap();
     let assets = Assets::new(&folder);
     let camera = FlyCamera::looking_at(CLOUDY + Vec3::new(0.0, 600.0, 0.5), CLOUDY);

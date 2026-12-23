@@ -518,7 +518,7 @@ fn a_preset_file_round_trips_and_a_bad_one_says_why() {
 fn project(test: &str) -> (std::path::PathBuf, Assets) {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-environment-{test}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join(ENVIRONMENTS_FOLDER)).unwrap();

@@ -64,7 +64,7 @@ fn keep_old_physics(json: &mut Json) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use axcenity_platform::fs;
 
     use axcenity_core::{Value, World};
 
@@ -79,8 +79,10 @@ mod tests {
 
     #[test]
     fn an_upgrade_keeps_old_metal_parts_physics_and_leaves_the_rest() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-migrate-physics-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-migrate-physics-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join("assets/prefabs")).unwrap();
         fs::write(

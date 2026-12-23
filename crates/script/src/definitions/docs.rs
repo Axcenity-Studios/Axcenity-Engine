@@ -5134,6 +5134,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::PlanRoof, "Color", "Its colour."),
     (
+        ClassName::PlanRoof,
+        "Brackets",
+        "A model file in the project set along a gable or hip roof's eaves as brackets or corbels, its back on the wall's face and its top under the soffit (or the slope), reaching out to just inside the fascia. The model faces out along its -Z with its back on +Z and Y up, as a PlanOpening's Model does. Empty (the default) for none. Eaves need an Overhang.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "BracketSpacing",
+        "The most units between two brackets' middles along an eave (4 by default). There's one near each end of every eave, and the rest are spread evenly between.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "BracketHeight",
+        "Each bracket's height in units. 0 (the default) keeps the model's own proportions as it's scaled to reach out under the eaves; anything else stretches it to that height.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "GableAccent",
+        "A model file in the project hung at the peak of each gable, in the bargeboards' plane under the rake boards where they meet over the ridge. Its `Accent` object (the arms, under the peak, falling at 45° in the file) is stretched to the roof's Pitch; its `Finial` object (the post above the peak) keeps its proportions. A model without those objects is all accent. It faces out along its -Z with its back on +Z and Y up. Empty (the default) for none.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "GableAccentWidth",
+        "How wide the gable accent is, in units. 0 (the default) makes it 0.3 of its gable's width, from 2 to 8 units.",
+    ),
+    (
         ClassName::Sketch,
         "Position",
         "Where its plane's origin is, in world units.",

@@ -180,7 +180,10 @@ fn a_report_reads_as_markdown_and_csv() {
 
 #[test]
 fn reports_are_saved_and_read_back_oldest_first() {
-    let folder = std::env::temp_dir().join(format!("axcenity-perf-report-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-perf-report-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&folder);
     let mut second = report("02", 10, 10);
     let mut first = report("01", 10, 20);

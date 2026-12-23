@@ -238,7 +238,7 @@ fn frame_table() -> String {
 
 #[test]
 fn the_frame_loop_doc_lists_the_schedule() {
-    let doc = std::fs::read_to_string(concat!(
+    let doc = axcenity_platform::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/architecture/frame-loop.md"
     ))

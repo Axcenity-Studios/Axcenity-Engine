@@ -9,6 +9,7 @@
 //!
 //! The release workflow also runs `plan`, `notes`, `history` and `manifest`.
 
+use axcenity_platform::fs::PathExt as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -193,7 +194,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
             let version = Version::parse(version).map_err(|e| e.to_string())?;
             let history = load(&root)?;
             let install = match args.option("install") {
-                Some(path) => std::fs::read_to_string(path)
+                Some(path) => axcenity_platform::fs::read_to_string(path)
                     .map_err(|e| format!("could not read `{path}`: {e}"))?,
                 None => String::new(),
             };
@@ -338,7 +339,8 @@ fn pretty<T: Serialize>(value: &T) -> String {
 fn emit(args: &Args, text: &str) -> Result<ExitCode, String> {
     match args.option("out") {
         Some(path) => {
-            std::fs::write(path, text).map_err(|e| format!("could not write `{path}`: {e}"))?;
+            axcenity_platform::fs::write(path, text)
+                .map_err(|e| format!("could not write `{path}`: {e}"))?;
             eprintln!("wrote {path}");
         }
         None => print!("{text}"),
@@ -384,7 +386,7 @@ fn plain(value: &serde_json::Value, depth: usize) -> String {
 fn find_root() -> Option<PathBuf> {
     let mut dir: &Path = &std::env::current_dir().ok()?;
     loop {
-        if dir.join(RELEASES_DIR).is_dir() && dir.join("Cargo.toml").is_file() {
+        if dir.join(RELEASES_DIR).fs_is_dir() && dir.join("Cargo.toml").fs_is_file() {
             return Some(dir.to_owned());
         }
         dir = dir.parent()?;

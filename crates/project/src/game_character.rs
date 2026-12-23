@@ -18,6 +18,7 @@
 //! its `Character` prefab (its players stay what they were) and its
 //! library's own packages.
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::{Path, PathBuf};
 
 use axcenity_avatar::{Description, LIBRARY_FOLDER, Library, WornItem};
@@ -50,7 +51,7 @@ pub fn shipped_character_library() -> Option<PathBuf> {
     library_roots()
         .into_iter()
         .map(|root| root.join(LIBRARY_FOLDER))
-        .find(|folder| folder.join("catalogue.json").is_file())
+        .find(|folder| folder.join("catalogue.json").fs_is_file())
 }
 
 /// Where [`shipped_character_library`] looks, first to last. The source
@@ -63,7 +64,7 @@ fn library_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     // `CARGO_MANIFEST_DIR` is `<workspace>/crates/project` at build time.
     if let Some(workspace) = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)
-        && workspace.join("crates/project/Cargo.toml").is_file()
+        && workspace.join("crates/project/Cargo.toml").fs_is_file()
     {
         roots.push(workspace.to_path_buf());
     }
@@ -191,7 +192,7 @@ mod tests {
     fn temp(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-game-character-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

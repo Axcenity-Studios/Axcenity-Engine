@@ -12,6 +12,7 @@
 //! texture is left out and noted in [`Model::warnings`]; the model still
 //! loads, drawn with its materials' colors.
 
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1274,7 +1275,7 @@ impl Reader<'_> {
         }
         let image = if texture.content.is_empty() {
             match texture_path(texture, self.folder) {
-                Some(path) => match std::fs::read(self.folder.join(&path)) {
+                Some(path) => match axcenity_platform::fs::read(self.folder.join(&path)) {
                     Ok(bytes) => decode_image(&bytes, &name).map(|image| Image {
                         file: Some(slash_path(&path)),
                         origin: file_origin(self.project(), self.folder, Some(&slash_path(&path))),
@@ -1324,7 +1325,7 @@ fn texture_path(texture: &ufbx::Texture, folder: &Path) -> Option<PathBuf> {
     candidates
         .into_iter()
         .flatten()
-        .find(|path| folder.join(path).is_file())
+        .find(|path| folder.join(path).fs_is_file())
 }
 
 /// `path` with `/` between folders, whatever the OS.

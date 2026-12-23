@@ -73,7 +73,7 @@ impl InstallKind {
     /// The kind recorded in `dir`'s `install.json`; [`InstallKind::Source`]
     /// when there is none or it can't be read.
     pub fn of_folder(dir: &Path) -> InstallKind {
-        std::fs::read_to_string(dir.join(INSTALL_FILE))
+        axcenity_platform::fs::read_to_string(dir.join(INSTALL_FILE))
             .ok()
             .and_then(|text| serde_json::from_str::<InstallMarker>(&text).ok())
             .map_or(InstallKind::Source, |marker| marker.kind)
@@ -94,12 +94,15 @@ mod tests {
 
     #[test]
     fn the_marker_names_how_it_was_installed() {
-        let dir = std::env::temp_dir().join(format!("axcenity-install-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "axcenity-install-{}",
+            axcenity_platform::process_id()
+        ));
+        axcenity_platform::fs::create_dir_all(&dir).unwrap();
         assert_eq!(InstallKind::of_folder(&dir), InstallKind::Source);
 
         // The exact text packaging/stage.py writes.
-        std::fs::write(
+        axcenity_platform::fs::write(
             dir.join(INSTALL_FILE),
             "{\"schema\": 1, \"kind\": \"windows-setup\"}\n",
         )
@@ -107,7 +110,7 @@ mod tests {
         assert_eq!(InstallKind::of_folder(&dir), InstallKind::WindowsSetup);
         assert!(InstallKind::WindowsSetup.updates_itself());
 
-        std::fs::write(
+        axcenity_platform::fs::write(
             dir.join(INSTALL_FILE),
             "{\"schema\": 1, \"kind\": \"deb\", \"later\": true}",
         )
@@ -117,9 +120,9 @@ mod tests {
         assert!(InstallKind::Deb.updates_in_place());
         assert!(!InstallKind::MacosDmg.updates_in_place());
 
-        std::fs::write(dir.join(INSTALL_FILE), "not json").unwrap();
+        axcenity_platform::fs::write(dir.join(INSTALL_FILE), "not json").unwrap();
         assert_eq!(InstallKind::of_folder(&dir), InstallKind::Source);
-        std::fs::remove_dir_all(&dir).unwrap();
+        axcenity_platform::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

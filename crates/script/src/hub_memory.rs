@@ -19,7 +19,8 @@
 //! error at the script's line.
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_core::InstanceId;
 use axcenity_hub::{Answer, Call, Entry, SortKey};

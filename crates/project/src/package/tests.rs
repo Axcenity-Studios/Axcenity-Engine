@@ -16,8 +16,10 @@ fn example(name: &str) -> PathBuf {
 
 /// An empty project folder for `name`.
 fn empty_project(name: &str) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-package-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-package-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
     fs::write(
@@ -37,7 +39,10 @@ fn empty_project(name: &str) -> PathBuf {
 fn noodle_package(name: &str) -> Package {
     let source = example("animation");
     let contents = package_contents(&source, &[MACHINE.to_owned()], &[]).unwrap();
-    let file = std::env::temp_dir().join(format!("axcenity-{name}-{}.axpkg", std::process::id()));
+    let file = std::env::temp_dir().join(format!(
+        "axcenity-{name}-{}.axpkg",
+        axcenity_platform::process_id()
+    ));
     write_package(&file, "noodle", &[MACHINE.to_owned()], &contents.files).unwrap();
     let package = read_package(&file).unwrap();
     let _ = fs::remove_file(&file);
@@ -507,7 +512,10 @@ fn a_package_without_its_scripts_leaves_out_their_files_and_their_script_nodes()
 #[test]
 fn a_zip_bomb_or_a_link_in_a_package_is_refused() {
     use std::io::Write;
-    let folder = std::env::temp_dir().join(format!("axcenity-package-bomb-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-package-bomb-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
     let write = |name: &str, files: &[(&str, usize)], link: bool| {

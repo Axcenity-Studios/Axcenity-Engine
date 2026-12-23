@@ -1,6 +1,7 @@
 //! The room manager's rules on their own (multi-room server).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use super::manager::*;
 

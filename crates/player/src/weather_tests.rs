@@ -50,7 +50,10 @@ fn floor_brightness(
     world: &World,
     seconds: f32,
 ) -> u32 {
-    let folder = std::env::temp_dir().join(format!("axcenity-weather-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-weather-{}",
+        axcenity_platform::process_id()
+    ));
     std::fs::create_dir_all(&folder).unwrap();
     let assets = Assets::new(&folder);
     // Particles move at most a quarter of a second a frame.
@@ -242,7 +245,10 @@ fn a_crate_leaves_its_own_print_in_the_snow_on_a_floor() {
     };
     let mut renderer = TextureRenderer::new(&device, &queue, 160, 90);
     let (mut world, _, crate_) = crate_in_the_snow();
-    let folder = std::env::temp_dir().join(format!("axcenity-prints-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-prints-{}",
+        axcenity_platform::process_id()
+    ));
     std::fs::create_dir_all(&folder).unwrap();
     let assets = Assets::new(&folder);
     let mut particles = Particles::new();
@@ -321,7 +327,10 @@ fn prints_cost_against_the_world() {
         world
             .set_property(weather, "FootprintsEnabled", Value::Bool(footprints))
             .unwrap();
-        let folder = std::env::temp_dir().join(format!("axcenity-prints-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-prints-{}",
+            axcenity_platform::process_id()
+        ));
         std::fs::create_dir_all(&folder).unwrap();
         let assets = Assets::new(&folder);
         let mut crates = vec![first];
@@ -368,7 +377,7 @@ fn prints_cost_against_the_world() {
                     .set_property(part, "Position", Value::Vector3(at))
                     .unwrap();
             }
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             step_against_the_world(&mut particles, &world, &assets);
             spent += started.elapsed();
         }

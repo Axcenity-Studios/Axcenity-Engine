@@ -3,7 +3,7 @@
 //! and, online, the round trip and lost packets, so a player's log says
 //! how their game ran without anyone opening the Game Console's Stats.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use axcenity_net::PeerStats;
 
