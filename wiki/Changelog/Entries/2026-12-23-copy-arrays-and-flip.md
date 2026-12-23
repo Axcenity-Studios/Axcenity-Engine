@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Copy arrays and Flip: SketchUp-style rows of copies, and mirroring parts** (editor `app/copy_array.rs` (`CopyRun`, `typed_count`, `copy_array`, `move_by` moved here from the MCP `object_duplicate` tool, which uses it), `app/flip.rs` (`FlipAxis`, `flipped_part`), `Command::Flip`, Build ▸ Sketch ▸ Flip; stage 4 of the SketchUp tools plan). Duplicate, move the copy, then `x5` or `/5` and Enter: one undo step, replaced by the next count typed straight after (the array's step is undone first). Ctrl already means "move without snapping" while dragging, so copying starts from Duplicate rather than a Ctrl-drag. Flip mirrors a part as the proper turn `M·R·N` (`N` a mirror of the part's own shape: any axis for a block, X for a wedge, the X–Z diagonal for a corner wedge with its sizes swapped); MeshParts are only turned. `docs/editor/transforms.md`.
