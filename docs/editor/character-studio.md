@@ -1,6 +1,6 @@
 # Character Studio
 
-Character Studio has two places: a **workspace** of its own, opened from the start screen with no project (`docs/research/character-studio.md` CS2, decision D9), for making and dressing characters; and the **tab** in the Game Editor, for a character's face.
+**Character Studio** is the **workspace** of its own, opened from the start screen with no project (`docs/research/character-studio.md` CS2, decision D9), for making and dressing characters. The Game Editor's tab for a character's face is **Face Studio** (it was also called Character Studio until ease-of-use M4, 2026-12-23, so one name meant two tools; the code keeps `Pane::CharacterStudio` and `character_studio.rs`, and saved layouts still open it).
 
 ## The workspace
 
@@ -52,9 +52,9 @@ Code: `start/characters.rs` (the page and what its buttons do) with `start/chara
 
 Code: `crates/editor/src/app/character_round_trip.rs` (opening, Done and Cancel, Insert's character), `app/edit_characters.rs` (edit mode), `character_workspace/game.rs` (the link, what's editable), `project::game_character` (the default game character and its library). Tests: `app/round_trip_tests.rs` (Insert > Character places the human character with its base in the library, one undo step; an older project keeps its characters and prefab and gains the human base; insert, edit, Done, undo and redo, then Play wearing the edit with its identity; Cancel changes nothing and leaves the recovery file; a character without a description opens on the library's default base and an imported one isn't offered; a saved described character posed with its identity and parts in edit mode without becoming unsaved, and again after the same project is opened a second time in one run (the edit-mode state is reset with the world, `replace_world`); a placed copy of the described `Character` prefab with no overrides from edit mode, before and after saving and reopening; Revert all, undo and redo of the placement, and a whole-world undo to before it was shown, each leaving it shown; the studio's keys inside the editor) and `project`'s `game_character::tests`.
 
-## The tab
+## Face Studio (the tab)
 
-Character Studio's tab is a document tab beside the Scene (View > Character Studio, the ribbon's Panels menu, or Ctrl+K "Character Studio"). It shows the selected character's face in a preview of its own, with the **Face** workspace (facial animation F6, decision D9 in [research/facial-animation.md](../research/facial-animation.md)). The default-humanoid work adds its body and customization workspaces to the same tab.
+Face Studio is a document tab beside the Scene (View > Face Studio, or Ctrl+K "Face Studio"). It shows the selected character's face in a preview of its own, with the **Face** workspace (facial animation F6, decision D9 in [research/facial-animation.md](../research/facial-animation.md)). The default-humanoid work adds its body and customization workspaces to the same tab.
 
 Code: `crates/editor/src/character_studio.rs` (state, preview, the tab) with `character_studio/rig.rs`, `expressions.rs` and `lip_sync.rs` (one per section); the editor's side, which applies what the tab asks for, is `app/character_studio.rs`.
 
