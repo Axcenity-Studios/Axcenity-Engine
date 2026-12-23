@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Closed rooms no longer glow with sky light from far away under ray traced GI"
+details = "With ray traced global illumination on, the far end of a narrow room is lit by the camera's coarser probes, which all stand outside its walls. Where none of them could see a spot, it was given the open sky's light instead, so a windowless room's far wall showed blue-white patches from across the room and went dark up close. Probes that can't see a surface now give it no light, so a closed room looks the same from near and far."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -415,16 +415,15 @@ pub(crate) fn look_of(instance: &axcenity_core::Instance) -> ModelMaterial {
         .and_then(Value::as_color3)
         .unwrap_or(Color3::new(0.64, 0.66, 0.7));
     let preset = material.preset();
+    // A part's Color is sRGB; a model's colours are linear light (the
+    // scene turns them back), so the solid matches a Part of its Color.
+    let [r, g, b] = [color.r, color.g, color.b].map(axcenity_assets::srgb_to_linear);
     ModelMaterial {
         name: material.model_material_name(),
-        base_color: [color.r, color.g, color.b, preset.opacity],
+        base_color: [r, g, b, preset.opacity],
         metalness: preset.metalness as f32,
         roughness: preset.roughness as f32,
-        emissive: if preset.glows {
-            [color.r, color.g, color.b]
-        } else {
-            [0.0; 3]
-        },
+        emissive: if preset.glows { [r, g, b] } else { [0.0; 3] },
         alpha_mode: if preset.opacity < 1.0 {
             AlphaMode::Blend
         } else {

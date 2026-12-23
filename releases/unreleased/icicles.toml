@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Icicles along snowy eaves"
+details = "Icicles now hang from the edges of roofs, porch roofs and ledges near the camera: set the Weather's new Icicles (0 to 1) by hand, or let a Climate grow them on sunny days of frost, when the roof's snow melts and freezes again as it drips. In a thaw they shrink and drip. They follow any roof that collides, including floor plan roofs and houses baked into meshes, and most are short with a few long ones."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

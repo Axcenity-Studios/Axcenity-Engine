@@ -48,6 +48,7 @@ mod reload_tests;
 mod retained;
 mod skin_tone;
 mod streaming;
+mod surface_paint;
 mod surface_pick;
 mod surfaces;
 pub use surfaces::{BuiltInMaps, built_in_maps};

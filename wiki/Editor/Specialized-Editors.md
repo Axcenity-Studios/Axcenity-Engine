@@ -13,7 +13,7 @@ tags: [system/editor, tools]
 
 # Specialized editors
 
-The editor's tabs beyond the Scene, Explorer and Properties. Each is a module (often a parent file plus a folder) in `crates/editor/src/` with its actions in `app/<name>.rs`; most keep **their own undo** used while the pointer is over the tab. The usability pass of 2026-11-10 (U*, BL*, UD*, AN*, MS* items in `docs/research/usability/`) reworked several of them.
+The editor's tabs beyond the Scene, Explorer and Properties. Each is a module (often a parent file plus a folder) in `crates/editor/src/` with its actions in `app/<name>.rs`; most keep **their own undo**, used while their tab is the one in use (last clicked; `app/undo_target.rs`, P3.1). The usability pass of 2026-11-10 (U*, BL*, UD*, AN*, MS* items in `docs/research/usability/`) reworked several of them.
 
 | Tab | Module | Edits | Saves as | Engine side |
 |---|---|---|---|---|
@@ -86,6 +86,10 @@ Three tabs, Sculpt, Materials and Terrain, each with its tools and the sections 
 A pane opened from the ribbon's Models group: a per-project palette of props and models picked from the Assets panel (`Picking::Scatter`), each with its share of the mix, size range, collide, turn, lean and sink, and a brush (size, density per 100 square units, spacing, erase everything). Paint arms the brush through the same viewport plumbing as a terrain brush (`TerrainBrush`, `TerrainPointer`); arming it puts a terrain tool down and the other way round. A stroke is one terrain undo step ("Scatter N Items", "Erase Scatter"). It edits the world's undo, not its own. See `docs/editor/scatter.md`.
 
 Since 2026-11-23: each item has **Masks** (folded; noise patches, slope, height, moisture from the terrain's shape: [Terrain](../Engine-Systems/Terrain.md)); a button makes a **Ground Clutter** palette (small built-in rocks that lie to the slope and sink); and the palette holds **decals**, pictures picked from Assets (`Picking::ScatterDecals`) that **Paint decals** lays with the same brush as ProjectedDecals in a "Scattered Decals" Folder, Shift taking them away. A decal stroke changes Instances, not terrain data, so it keeps the world as it was when it began (`DecalStroke::before`) and records one whole-world step when it ends (`History::record_world`), as a TerrainPath's Apply does. The brush follows the terrain through parts; decals lie on it or, with Land on parts, on the first surface under a point 20 units up. It has a budget from `Quality::decal_limits` (Medium's 128 within 150 units by default, else Ultra's), because the renderer draws only the nearest projected decals and none at Low: [Known limitations](../Roadmap/Known-Limitations.md).
+
+## Paint Surfaces
+
+A brush in the Scene view (scene paint stage 2, `surface_brush.rs`, `app/surface_brush.rs`), turned on from the Build group or its Properties section, that paints PaintLayers onto the selected parts ([Rendering](../Engine-Systems/Rendering.md) has how they're drawn). It isn't a pane: its settings live in Properties under the part's own, and while it's on the viewport's tool is none, as for the weather surface brush, so the left button paints rather than selects. A brush layer is a look, matched against each part's PaintLayers, so one stroke covers several parts. Like a decal stroke, a stroke keeps the world as it began and records one whole-world step when it ends. See `docs/editor/building.md`.
 
 ## Shared pieces
 
