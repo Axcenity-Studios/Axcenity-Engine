@@ -167,6 +167,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanRoofShape",
         items: &["Flat", "Shed", "Gable", "Hip"],
     },
+    // A PlanColumn's shaft across (world building).
+    PropertyEnum {
+        name: "PlanColumnShape",
+        items: &["Square", "Round"],
+    },
     // What's under a PlanRoof's eaves (world building).
     PropertyEnum {
         name: "PlanRoofEaves",

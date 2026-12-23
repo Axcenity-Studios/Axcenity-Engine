@@ -4506,6 +4506,71 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
     ),
     (ClassName::PlanRamp, "Color", "Its colour."),
+    (
+        ClassName::PlanColumn,
+        "Point",
+        "The middle of its foot, on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Base",
+        "How high on the plan its foot stands: 0 (the default) is the floor.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Height",
+        "How tall it is. 0 (the default) stands it as high as the plan's walls.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Width",
+        "How wide its shaft is across, in units (1 by default); its base and cap are a third wider.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Shape",
+        "Its shaft across: Round (the default, turned, narrowing a little towards its top) or Square.",
+    ),
+    (
+        ClassName::PlanColumn,
+        "Trim",
+        "If true (the default), it has a wider base at its foot and a cap at its top, when it's tall enough for them.",
+    ),
+    (ClassName::PlanColumn, "Material", "What it's made of."),
+    (
+        ClassName::PlanColumn,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material. Empty for none.",
+    ),
+    (ClassName::PlanColumn, "Color", "Its colour."),
+    (
+        ClassName::PlanBeam,
+        "Start",
+        "One end, on the plan (X across, Y deep, in units).",
+    ),
+    (ClassName::PlanBeam, "End", "Its other end, on the plan."),
+    (
+        ClassName::PlanBeam,
+        "Top",
+        "How high its top is on the plan. 0 (the default) is the walls' tops.",
+    ),
+    (
+        ClassName::PlanBeam,
+        "Depth",
+        "How tall it is, top to bottom, in units (1 by default).",
+    ),
+    (
+        ClassName::PlanBeam,
+        "Width",
+        "How wide it is across, in units (0.6 by default).",
+    ),
+    (ClassName::PlanBeam, "Material", "What it's made of."),
+    (
+        ClassName::PlanBeam,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material. Empty for none.",
+    ),
+    (ClassName::PlanBeam, "Color", "Its colour."),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -8705,6 +8770,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanRamp => {
             "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanColumn => {
+            "Inside a FloorPlan: a column standing at Point on the plan, from Base (0: the floor) up to Height (0: as high as the plan's walls), Width across, Round or Square, with a wider base and a cap unless Trim is off. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanBeam => {
+            "Inside a FloorPlan: a beam from Start to End on the plan, its top at Top (0: the walls' tops), Depth tall and Width wide, for a porch's header, a span across an open room or ceiling beams. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."

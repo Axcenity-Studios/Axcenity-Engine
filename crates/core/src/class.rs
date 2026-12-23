@@ -584,6 +584,15 @@ pub enum ClassName {
     /// than its `Slope`, with rest landings. Made again whenever the plan
     /// changes and never saved.
     PlanRamp,
+    /// Inside a FloorPlan: a column standing at `Point` on the plan, from
+    /// `Base` up to `Height` (0: the walls' height), square or round,
+    /// with a base and a cap. Made again whenever the plan changes and
+    /// never saved.
+    PlanColumn,
+    /// Inside a FloorPlan: a beam from `Start` to `End` on the plan, its
+    /// top at `Top` (0: the walls' tops). Made again whenever the plan
+    /// changes and never saved.
+    PlanBeam,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -798,6 +807,8 @@ impl ClassName {
         ClassName::PlanRoof,
         ClassName::PlanRailing,
         ClassName::PlanRamp,
+        ClassName::PlanColumn,
+        ClassName::PlanBeam,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -971,6 +982,8 @@ impl ClassName {
             ClassName::PlanRoof => "PlanRoof",
             ClassName::PlanRailing => "PlanRailing",
             ClassName::PlanRamp => "PlanRamp",
+            ClassName::PlanColumn => "PlanColumn",
+            ClassName::PlanBeam => "PlanBeam",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -3728,6 +3741,36 @@ impl ClassName {
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.62, 0.62, 0.6))),
             ],
+            ClassName::PlanColumn => vec![
+                // The middle of its foot, on the plan.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
+                // How tall it is; 0 for as high as the plan's walls.
+                ("Height", Value::Number(0.0)),
+                ("Width", Value::Number(1.0)),
+                ("Shape", enum_item("PlanColumnShape", "Round")),
+                // A base at its foot and a cap at its top.
+                ("Trim", Value::Bool(true)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.89))),
+            ],
+            ClassName::PlanBeam => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(10.0, 0.0))),
+                // How high its top is; 0 for the walls' tops.
+                ("Top", Value::Number(0.0)),
+                // How tall and how wide it is across.
+                ("Depth", Value::Number(1.0)),
+                ("Width", Value::Number(0.6)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.5, 0.36, 0.24))),
+            ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
                 // Degrees its slopes rise.
@@ -4693,6 +4736,8 @@ impl ClassName {
             | ClassName::PlanRoof
             | ClassName::PlanRailing
             | ClassName::PlanRamp
+            | ClassName::PlanColumn
+            | ClassName::PlanBeam
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint

@@ -21,8 +21,8 @@
 
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_procedural::floor_plan::{
-    JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, Stair, StairShape, plan_of, swings,
-    well,
+    ColumnShape, JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, Stair, StairShape,
+    plan_of, swings, well,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
@@ -49,6 +49,7 @@ const DOOR_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 150, 80);
 const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
 const STAIR_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 170, 255);
 const RAILING_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 200, 140);
+const STRUCTURE_COLOR: egui::Color32 = egui::Color32::from_rgb(190, 150, 110);
 const PART_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 120, 200);
 const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
@@ -65,10 +66,12 @@ pub enum PlanTool {
     Stairs,
     Ramp,
     Railing,
+    Column,
+    Beam,
 }
 
 impl PlanTool {
-    pub const ALL: [PlanTool; 9] = [
+    pub const ALL: [PlanTool; 11] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -78,6 +81,8 @@ impl PlanTool {
         PlanTool::Stairs,
         PlanTool::Ramp,
         PlanTool::Railing,
+        PlanTool::Column,
+        PlanTool::Beam,
     ];
 
     pub fn label(self) -> &'static str {
@@ -91,6 +96,8 @@ impl PlanTool {
             PlanTool::Stairs => "Stairs",
             PlanTool::Ramp => "Ramp",
             PlanTool::Railing => "Railing",
+            PlanTool::Column => "Column",
+            PlanTool::Beam => "Beam",
         }
     }
 
@@ -116,6 +123,12 @@ impl PlanTool {
             PlanTool::Railing => {
                 "Click to place a railing's posts, for a balcony, a porch or round a stairwell. Enter, Escape or double-click stops. Type a length and press Enter to place the next post that far towards the mouse. Shift: free angles."
             }
+            PlanTool::Column => {
+                "Click to stand a column there, as high as the walls, for a porch or an open room. Square or round, its height and its base and cap are in Properties."
+            }
+            PlanTool::Beam => {
+                "Drag from one end of a beam to the other, column to column or wall to wall. Its top is at the walls' tops; set Top, Depth and Width in Properties."
+            }
         }
     }
 
@@ -132,6 +145,8 @@ impl PlanTool {
             PlanTool::Stairs => icons::LADDER,
             PlanTool::Ramp => icons::TREND_UP,
             PlanTool::Railing => icons::COLUMNS,
+            PlanTool::Column => icons::CYLINDER,
+            PlanTool::Beam => icons::ROWS,
         }
     }
 
@@ -195,8 +210,17 @@ pub enum PlanAction {
         start: Vec2,
         end: Vec2,
     },
+    /// A column standing at `at` (a click with the Column tool).
+    AddColumn { plan: InstanceId, at: Vec2 },
+    /// A beam from `start` to `end` (a drag with the Beam tool).
+    AddBeam {
+        plan: InstanceId,
+        start: Vec2,
+        end: Vec2,
+    },
     /// Move ends of stairs (a drag: one step): each stair, whether it's
-    /// its Start (else its End), and where it goes.
+    /// its Start (else its End), and where it goes. A column's only point
+    /// is its Start here.
     SetStairPoints(Vec<((InstanceId, bool), Vec2)>),
     /// A railing from `start` to `end` on the plan, as one step.
     AddRailing {
@@ -988,6 +1012,63 @@ impl PlanInput {
                     true,
                 )
             }
+            PlanTool::Column => {
+                self.hover = over.and_then(|p| {
+                    self.stair_point_under(screen, &plan, p, &[])
+                        .map(|at| Snapped {
+                            at,
+                            kind: SnapKind::Corner,
+                        })
+                        .or_else(|| self.snap(screen, &plan, p, None, &[], modifiers.shift))
+                });
+                if !clicked {
+                    return (None, over.is_some() || was_pressed);
+                }
+                match self.hover {
+                    Some(hover) => (
+                        Some(PlanAction::AddColumn {
+                            plan: plan_id,
+                            at: hover.at,
+                        }),
+                        true,
+                    ),
+                    None => (None, true),
+                }
+            }
+            PlanTool::Beam => {
+                let from = self.room_from;
+                self.hover = over.and_then(|p| {
+                    self.stair_point_under(screen, &plan, p, &[])
+                        .map(|at| Snapped {
+                            at,
+                            kind: SnapKind::Corner,
+                        })
+                        .or_else(|| self.snap(screen, &plan, p, from, &[], modifiers.shift))
+                });
+                if pressed && over.is_some() {
+                    self.room_from = self.hover.map(|h| h.at);
+                    return (None, true);
+                }
+                let Some(from) = from else {
+                    return (None, over.is_some());
+                };
+                if down {
+                    return (None, true);
+                }
+                self.room_from = None;
+                let to = self.hover.map_or(from, |h| h.at);
+                if from.distance(to) < 0.5 {
+                    return (None, true);
+                }
+                (
+                    Some(PlanAction::AddBeam {
+                        plan: plan_id,
+                        start: from,
+                        end: to,
+                    }),
+                    true,
+                )
+            }
             PlanTool::Railing => {
                 let from = self.chain.map(|(_, at)| at);
                 self.hover = over.and_then(|p| {
@@ -1348,7 +1429,19 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .ramps
         .iter()
         .flat_map(|ramp| [((ramp.id, true), ramp.start), ((ramp.id, false), ramp.end)]);
-    stairs.chain(railings).chain(ramps)
+    let beams = plan
+        .beams
+        .iter()
+        .flat_map(|beam| [((beam.id, true), beam.start), ((beam.id, false), beam.end)]);
+    let columns = plan
+        .columns
+        .iter()
+        .map(|column| ((column.id, true), column.at));
+    stairs
+        .chain(railings)
+        .chain(ramps)
+        .chain(beams)
+        .chain(columns)
 }
 
 /// A typed length in units: math with lengths in any unit (`3.5m`,
@@ -1808,6 +1901,62 @@ pub fn paint(
             }
         }
     }
+    // Beams: a broad line, columns a square or a circle their size.
+    for beam in &plan.beams {
+        let color = if selection.contains(&beam.id) {
+            SELECTED_COLOR
+        } else {
+            STRUCTURE_COLOR
+        };
+        if let Some(segment) = line(beam.start, beam.end) {
+            painter.line_segment(segment, egui::Stroke::new(4.0, color));
+            if matches!(input.tool, PlanTool::Select | PlanTool::Beam) {
+                for at in segment {
+                    painter.circle_filled(at, 3.5, color);
+                }
+            }
+            if selection.contains(&beam.id) {
+                label(
+                    painter,
+                    segment[0].lerp(segment[1], 0.5),
+                    length_text(beam.start.distance(beam.end)),
+                );
+            }
+        }
+    }
+    for column in &plan.columns {
+        let color = if selection.contains(&column.id) {
+            SELECTED_COLOR
+        } else {
+            STRUCTURE_COLOR
+        };
+        let stroke = egui::Stroke::new(2.0, color);
+        let half = column.width / 2.0;
+        match column.shape {
+            ColumnShape::Square => {
+                let corners = [
+                    Vec2::new(-half, -half),
+                    Vec2::new(half, -half),
+                    Vec2::new(half, half),
+                    Vec2::new(-half, half),
+                ]
+                .map(|c| column.at + c);
+                outline_on(painter, &line, &corners, stroke);
+            }
+            ColumnShape::Round => {
+                let ring: Vec<Vec2> = (0..16)
+                    .map(|k| {
+                        let a = std::f32::consts::TAU * k as f32 / 16.0;
+                        column.at + Vec2::new(a.cos(), a.sin()) * half
+                    })
+                    .collect();
+                outline_on(painter, &line, &ring, stroke);
+            }
+        }
+        if let Some(at) = screen.point(plan.to_world(column.at, lift)) {
+            painter.circle_filled(at, 3.0, color);
+        }
+    }
     // Doors: each leaf's swing, as on a drawn plan.
     let layout = Layout::of(&plan);
     for opening in &plan.openings {
@@ -1892,6 +2041,21 @@ pub fn paint(
                     format!("{} × {}", length_text(size.x), length_text(size.y)),
                 );
             }
+        }
+        if let (Some(from), PlanTool::Beam) = (input.room_from, input.tool)
+            && let Some(segment) = line(from, hover.at)
+        {
+            painter.line_segment(segment, egui::Stroke::new(5.0, GHOST_COLOR));
+            label(
+                painter,
+                segment[0].lerp(segment[1], 0.5),
+                length_text(from.distance(hover.at)),
+            );
+        }
+        if input.tool == PlanTool::Column
+            && let Some(at) = screen.point(plan.to_world(hover.at, lift))
+        {
+            painter.circle_stroke(at, 7.0, egui::Stroke::new(2.5, GHOST_COLOR));
         }
         if let (Some(from), PlanTool::Ramp) = (input.room_from, input.tool) {
             let side = (hover.at - from).normalize_or_zero().perp() * 2.0;
@@ -2353,6 +2517,44 @@ mod tests {
         };
         assert!(start.distance(Vec2::new(2.0, 0.0)) < 1e-3, "{start}");
         assert!(end.distance(Vec2::new(8.0, 0.0)) < 1e-3, "{end}");
+    }
+
+    #[test]
+    fn the_column_tool_stands_a_column_at_a_click_and_a_beam_drag_starts_on_it() {
+        let (ctx, mut world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Column,
+            ..PlanInput::default()
+        };
+        let made = click(&ctx, &mut input, &world, plan, (4.0, 2.0));
+        let [PlanAction::AddColumn { at, .. }] = made.as_slice() else {
+            panic!("{made:?}");
+        };
+        assert!(at.distance(Vec2::new(4.0, 2.0)) < 1e-3, "{at}");
+        let column = world.create(ClassName::PlanColumn).unwrap();
+        world
+            .set_property(column, "Point", Value::Vector2(Vector2::new(4.3, 2.2)))
+            .unwrap();
+        world.set_parent(column, Some(plan)).unwrap();
+        // A beam dragged from near the column starts on it.
+        input.tool = PlanTool::Beam;
+        let beam = drag_on(
+            &ctx,
+            (&screen(), &[]),
+            &mut input,
+            &world,
+            plan,
+            (spot((4.4, 2.3)), spot((12.0, 2.0))),
+        );
+        let Some(PlanAction::AddBeam { start, end, .. }) = beam else {
+            panic!("{beam:?}");
+        };
+        assert!(start.distance(Vec2::new(4.3, 2.2)) < 1e-3, "{start}");
+        // Its length snaps from its start.
+        assert!(
+            (end.y - 2.2).abs() < 1e-3 && (end.x - 12.0).abs() < 0.5,
+            "{end}"
+        );
     }
 
     #[test]
