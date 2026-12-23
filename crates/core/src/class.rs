@@ -349,6 +349,15 @@ pub enum ClassName {
     /// Inside a Terrain: one material it can be painted with, and the rule
     /// that lays it down by itself (by height and slope).
     TerrainLayer,
+    /// Inside a part: paints its PaintLayers over the part's own look, by
+    /// brush (the Paint Surfaces tool) or script, as a terrain's layers
+    /// are painted over its ground. Where each shows is kept in `Data`,
+    /// `Detail` texels a unit over the part's surface.
+    SurfacePaint,
+    /// Inside a SurfacePaint: one look it paints with (a built-in
+    /// material, a material file or texture maps), tiled `TileSize` units
+    /// a copy, and how it blends where it meets the others.
+    PaintLayer,
     /// Walks and runs a character kinematically during Play, and owns the
     /// camera from behind it. Parented to the character Model, or to a
     /// Part. Not a physics body.
@@ -733,6 +742,8 @@ impl ClassName {
         ClassName::ProjectedDecal,
         ClassName::Terrain,
         ClassName::TerrainLayer,
+        ClassName::SurfacePaint,
+        ClassName::PaintLayer,
         ClassName::ThirdPersonController,
         ClassName::FirstPersonController,
         ClassName::NavigationAgent,
@@ -910,6 +921,8 @@ impl ClassName {
             ClassName::SplineScatter => "SplineScatter",
             ClassName::Terrain => "Terrain",
             ClassName::TerrainLayer => "TerrainLayer",
+            ClassName::SurfacePaint => "SurfacePaint",
+            ClassName::PaintLayer => "PaintLayer",
             ClassName::ThirdPersonController => "ThirdPersonController",
             ClassName::FirstPersonController => "FirstPersonController",
             ClassName::NavigationAgent => "NavigationAgent",
@@ -1532,6 +1545,20 @@ impl ClassName {
                 // it was before the time of day could be set.
                 ("ClockTime", Value::Number(DEFAULT_CLOCK_TIME)),
                 ("GeographicLatitude", Value::Number(DEFAULT_LATITUDE)),
+                // How the sun is placed (`Enum.SunMode`): Simple, an
+                // equinox day from the two above, as worlds saved before
+                // had; or Geographic, the real sun for the Date, the place
+                // (latitude, GeographicLongitude) and the clock's TimeZone,
+                // with the world's north NorthOffset degrees from -Z.
+                ("SunMode", enum_item("SunMode", "Simple")),
+                // Degrees east of Greenwich (west is negative).
+                ("GeographicLongitude", Value::Number(0.0)),
+                // The day, as "YYYY-MM-DD".
+                ("Date", Value::String(crate::sun::DEFAULT_DATE.to_owned())),
+                // Hours ClockTime is ahead of UTC (New York in winter: -5).
+                ("TimeZone", Value::Number(0.0)),
+                // Degrees north is turned from -Z, clockwise seen from above.
+                ("NorthOffset", Value::Number(0.0)),
             ],
             ClassName::PointLight => [
                 vec![
@@ -3244,6 +3271,20 @@ impl ClassName {
             // (advanced physics AP1, `docs/architecture/water.md`).
             .chain(water_physics_properties())
             .collect(),
+            ClassName::SurfacePaint => vec![
+                ("Enabled", Value::Bool(true)),
+                // Texels a unit the paint is kept at (2 to 64): 16 is a
+                // texel about 6 cm across. Changing it keeps what's painted
+                // where it is, finer or coarser.
+                (
+                    "Detail",
+                    Value::Number(crate::surface_paint::DEFAULT_DETAIL.into()),
+                ),
+                // Where each PaintLayer shows (`surface_paint::PaintMask`'s
+                // text). The brush and scripts write it; empty is none.
+                ("Data", Value::String(String::new())),
+            ],
+            ClassName::PaintLayer => paint_layer_properties(),
             ClassName::TerrainLayer => vec![
                 // The material: a tint, the texture maps (files relative to
                 // the project, empty for none) and how they're read, as on a
@@ -3548,6 +3589,9 @@ impl ClassName {
                 // 0 takes the FloorPlan's WallHeight and WallThickness.
                 ("Height", Value::Number(0.0)),
                 ("Thickness", Value::Number(0.0)),
+                // How much higher its top is at End than at Start: a
+                // sloping top (negative slopes down).
+                ("Rise", Value::Number(0.0)),
             ],
             ClassName::PlanOpening => vec![
                 // The PlanWall it's cut into.
@@ -3630,6 +3674,8 @@ impl ClassName {
                 // Which way L and U stairs turn, and a spiral winds.
                 ("Turn", enum_item("PlanStairTurn", "Left")),
                 ("Width", Value::Number(4.0)),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
                 // How high they climb; 0 is up to the floor above (the
                 // plan's WallHeight and FloorThickness). Straight stairs
                 // starting where others end carry on from them, a landing
@@ -3644,6 +3690,21 @@ impl ClassName {
                 // Filled in down to the floor; off, open treads on a
                 // stringer each side, and landings on posts.
                 ("Solid", Value::Bool(true)),
+                // Units each tread reaches out over the riser below it.
+                ("Nosing", Value::Number(0.1)),
+                // Open stairs (Solid off) have nothing between their
+                // treads; off, a riser board closes each step.
+                ("OpenRisers", Value::Bool(true)),
+                // How deep the landing at its top is, along the way up,
+                // where another flight carries on; 0 is as deep as the
+                // wider flight is wide.
+                ("LandingDepth", Value::Number(0.0)),
+                // A railing round its stairwell on the level above, but
+                // where it comes up.
+                ("WellRailing", Value::Bool(true)),
+                // Walked on as one smooth slope (an unseen ramp over each
+                // flight), not a bump at each step.
+                ("SmoothCollision", Value::Bool(true)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -3655,6 +3716,9 @@ impl ClassName {
                 ("End", Value::Vector2(Vector2::new(10.0, 0.0))),
                 // How high on the plan it stands: 0 is the floor.
                 ("Base", Value::Number(0.0)),
+                // How much higher its End stands than its Start: a
+                // sloping railing.
+                ("Rise", Value::Number(0.0)),
                 // Its handrail's height above what it stands on.
                 ("Height", Value::Number(3.0)),
                 // The most units between balusters.
@@ -4619,6 +4683,8 @@ impl ClassName {
             | ClassName::ParticleEmitter
             | ClassName::Terrain
             | ClassName::TerrainLayer
+            | ClassName::SurfacePaint
+            | ClassName::PaintLayer
             | ClassName::ScatterRule
             | ClassName::Biome
             | ClassName::TerrainPath
@@ -5092,6 +5158,55 @@ pub const DEFAULT_ANGULAR_DRAG: f64 = 0.5;
 /// Unreal, where a light needs no mesh: its place and turn in the world, in
 /// a Part's terms (units; degrees, Z then X then Y). Inside a part it
 /// shines from the part and these aren't used.
+/// A PaintLayer's properties: its look (a built-in `Material`, or a
+/// material file in `MaterialVariant`, or texture maps, which win over the
+/// `Material` when `ColorMap` is set), read as a TerrainLayer's maps are,
+/// and how it tiles and blends.
+fn paint_layer_properties() -> Vec<(&'static str, Value)> {
+    vec![
+        ("Material", Value::Material(Material::Brick)),
+        // A material file (`assets/materials/…`) drawn instead, as on a part.
+        ("MaterialVariant", Value::String(String::new())),
+        // Tints the look (white keeps its own colours).
+        ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+        ("ColorMap", Value::String(String::new())),
+        ("NormalMap", Value::String(String::new())),
+        ("RoughnessMap", Value::String(String::new())),
+        ("MetalnessMap", Value::String(String::new())),
+        ("AmbientOcclusionMap", Value::String(String::new())),
+        // Light means high: where layers meet, the higher one shows
+        // through (moss in the joints of brick, not over its faces).
+        ("HeightMap", Value::String(String::new())),
+        ("Metalness", Value::Number(0.0)),
+        ("Roughness", Value::Number(0.8)),
+        ("NormalStrength", Value::Number(1.0)),
+        ("NormalMapDirectX", Value::Bool(false)),
+        (
+            "RoughnessChannel",
+            Value::TextureChannel(TextureChannel::Red),
+        ),
+        ("InvertRoughness", Value::Bool(false)),
+        (
+            "MetalnessChannel",
+            Value::TextureChannel(TextureChannel::Red),
+        ),
+        (
+            "AmbientOcclusionChannel",
+            Value::TextureChannel(TextureChannel::Red),
+        ),
+        // Units one copy of the textures covers (as a part's TileSize, so a
+        // Brick layer's bricks are a Brick part's size), and its turn in
+        // degrees.
+        ("TileSize", Value::Number(8.0)),
+        ("TextureRotation", Value::Number(0.0)),
+        // 0 to 1: mixes in a larger, turned copy so repeats show less.
+        ("AntiTiling", Value::Number(0.5)),
+        // 0 to 1: how sharply it meets the layers under it where they have
+        // height maps (0 fades evenly).
+        ("HeightBlend", Value::Number(0.5)),
+    ]
+}
+
 pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
         ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),

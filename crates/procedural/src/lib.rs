@@ -476,10 +476,20 @@ fn make_plan_item(
             Err(why) => problem = Some(format!("The floor plan's {why}.")),
         }
     }
+    // Stairs walked on by their unseen ramps: their steps don't collide.
+    let ramped = blocks.iter().any(|block| block.name == "Ramp");
     // What broke in Play is left out; what can break gets its Fracture.
     let keys = breakable::keys(&blocks);
     let (blocks, keys) = breakable::left_out(world, item, blocks, keys);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
+    if ramped {
+        for &id in &results {
+            let name = world.get(id).map(|part| part.name().to_owned());
+            if name.is_some_and(|name| floor_plan::under_ramp(&name)) {
+                let _ = world.set_property(id, "CanCollide", Value::Bool(false));
+            }
+        }
+    }
     if let Some(plan) = floor_plan::plan_of(world, item) {
         breakable::mark(world, assets, plan, &results, &keys);
     }

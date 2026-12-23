@@ -22,7 +22,7 @@ const RAIL: (f32, f32) = (0.3, 0.2);
 /// Units across: a baluster.
 const BALUSTER: f32 = 0.12;
 /// Units across: a post at an end or a corner.
-const POST: f32 = 0.4;
+pub(super) const POST: f32 = 0.4;
 /// The most units between balusters along a level rail.
 const SPACING: f32 = 0.5;
 
@@ -197,17 +197,25 @@ impl<'a> Rails<'a> {
 
     /// A level rail from `a` to `b` over a floor at `floor`.
     pub fn level(&mut self, a: Vec2, b: Vec2, floor: f32) {
+        self.sloped(a, b, (floor, floor));
+    }
+
+    /// A rail from `a` to `b` over a floor rising evenly from `floors.0`
+    /// at `a` to `floors.1` at `b`: balusters upright between.
+    pub fn sloped(&mut self, a: Vec2, b: Vec2, floors: (f32, f32)) {
         let length = a.distance(b);
         if length < 0.05 {
             return;
         }
+        let floor = |t: f32| floors.0 + (floors.1 - floors.0) * t;
         let gaps = (length / self.spacing).ceil().max(1.0) as u32;
         for k in 1..gaps {
-            let at = a.lerp(b, k as f32 / gaps as f32);
-            self.upright("Baluster", at, (floor, floor + self.height), BALUSTER);
+            let t = k as f32 / gaps as f32;
+            let at = a.lerp(b, t);
+            self.upright("Baluster", at, (floor(t), floor(t) + self.height), BALUSTER);
         }
-        let lift = |p: Vec2| Vec3::new(p.x, floor + self.height, p.y);
-        self.bar("Handrail", lift(a), lift(b), RAIL);
+        let lift = |p: Vec2, y: f32| Vec3::new(p.x, y + self.height, p.y);
+        self.bar("Handrail", lift(a, floors.0), lift(b, floors.1), RAIL);
     }
 
     /// The rails round a convex landing's `open` edges (each with whether
@@ -249,8 +257,10 @@ pub struct Railing {
     pub id: InstanceId,
     pub start: Vec2,
     pub end: Vec2,
-    /// Units up it stands, on the plan.
+    /// Units up it stands, on the plan, at its `start`, and how much
+    /// higher its `end` stands (a sloping railing).
     pub base: f32,
+    pub rise: f32,
     pub height: f32,
     pub spacing: f32,
     pub material: Material,
@@ -261,7 +271,7 @@ pub struct Railing {
 
 /// What `railing` makes, on the plan: a post at its `Start` (and at its
 /// `End`, unless another of `plan`'s railings starts there), balusters
-/// between and a level handrail.
+/// between and a handrail, sloping if its ends stand at different heights.
 pub fn railing_blocks(plan: &Plan, railing: &Railing) -> Vec<Block> {
     let look = part(railing.material, railing.color, 0.0).with_variant(railing.variant.as_deref());
     let mut out = Vec::new();
@@ -274,11 +284,12 @@ pub fn railing_blocks(plan: &Plan, railing: &Railing) -> Vec<Block> {
         .railings
         .iter()
         .any(|other| other.id != railing.id && other.start.distance(railing.end) <= JOIN);
+    let top = railing.base + railing.rise;
     rails.post(railing.start, railing.base);
     if !shared {
-        rails.post(railing.end, railing.base);
+        rails.post(railing.end, top);
     }
-    rails.level(railing.start, railing.end, railing.base);
+    rails.sloped(railing.start, railing.end, (railing.base, top));
     out
 }
 

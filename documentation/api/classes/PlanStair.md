@@ -54,6 +54,14 @@ PlanStair.Width: number
 
 How wide its flights and landing are, in units. A spiral's size comes from End.
 
+#### Base
+
+```luau
+PlanStair.Base: number
+```
+
+How high on the plan its foot stands, in units: 0 (the default) is the floor. Stairs climbing to the floor above climb that much less. Straight stairs carrying on from another start at its top.
+
 #### Rise
 
 ```luau
@@ -93,6 +101,46 @@ PlanStair.Solid: boolean
 ```
 
 Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
+
+#### Nosing
+
+```luau
+PlanStair.Nosing: number
+```
+
+How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.
+
+#### OpenRisers
+
+```luau
+PlanStair.OpenRisers: boolean
+```
+
+Open stairs (Solid off) have nothing between their treads (the default); off, a riser board closes each step.
+
+#### LandingDepth
+
+```luau
+PlanStair.LandingDepth: number
+```
+
+How deep the landing at its top is along the way up, in units, where another flight carries on from it. 0 (the default) is as deep as the wider flight is wide.
+
+#### WellRailing
+
+```luau
+PlanStair.WellRailing: boolean
+```
+
+If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
+
+#### SmoothCollision
+
+```luau
+PlanStair.SmoothCollision: boolean
+```
+
+If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
 
 #### Material
 
