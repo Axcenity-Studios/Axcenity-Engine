@@ -1,0 +1,601 @@
+{
+  "format_version": 1,
+  "workspace": {
+    "children": [
+      {
+        "class": "Part",
+        "name": "Ground",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            0,
+            -0.5,
+            0
+          ],
+          "Size": [
+            80,
+            1,
+            80
+          ],
+          "Color": [
+            0.3712,
+            0.4979,
+            0.1941
+          ],
+          "Material": "Sand"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Shed",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            0,
+            3,
+            0
+          ],
+          "Size": [
+            10,
+            6,
+            8
+          ],
+          "Color": [
+            0.6038,
+            0.2961,
+            0.2122
+          ],
+          "Material": "Brick"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Roof Front",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            0,
+            7.25,
+            -2.25
+          ],
+          "Size": [
+            11,
+            2.5,
+            4.5
+          ],
+          "Color": [
+            0.2051,
+            0.2051,
+            0.2232
+          ],
+          "Material": "Slate",
+          "Shape": "Wedge"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Roof Back",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            0,
+            7.25,
+            2.25
+          ],
+          "Size": [
+            11,
+            2.5,
+            4.5
+          ],
+          "Color": [
+            0.2051,
+            0.2051,
+            0.2232
+          ],
+          "Material": "Slate",
+          "Shape": "Wedge",
+          "Orientation": [
+            0,
+            180,
+            0
+          ]
+        }
+      },
+      {
+        "class": "Sketch",
+        "name": "Window",
+        "properties": {
+          "Position": [
+            2.5,
+            3.5,
+            -4
+          ],
+          "Orientation": [
+            -90,
+            0,
+            0
+          ]
+        },
+        "children": [
+          {
+            "class": "SketchProfile",
+            "name": "Outside",
+            "properties": {
+              "Shape": "SketchShape.Rectangle",
+              "Size": [
+                2.6,
+                2.6
+              ]
+            }
+          },
+          {
+            "class": "SketchProfile",
+            "name": "Opening",
+            "properties": {
+              "Shape": "SketchShape.Rectangle",
+              "Size": [
+                2,
+                2
+              ]
+            }
+          },
+          {
+            "class": "Extrude",
+            "name": "Frame",
+            "properties": {
+              "Distance": 0.2,
+              "Material": "Wood",
+              "Color": [
+                0.9,
+                0.9,
+                0.88
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "class": "Sketch",
+        "name": "Window Pane",
+        "properties": {
+          "Position": [
+            2.5,
+            3.5,
+            -4
+          ],
+          "Orientation": [
+            -90,
+            0,
+            0
+          ]
+        },
+        "children": [
+          {
+            "class": "SketchProfile",
+            "name": "Pane",
+            "properties": {
+              "Shape": "SketchShape.Rectangle",
+              "Size": [
+                2,
+                2
+              ]
+            }
+          },
+          {
+            "class": "Extrude",
+            "name": "Pane",
+            "properties": {
+              "Distance": 0.05,
+              "Material": "Glass",
+              "Color": [
+                0.65,
+                0.8,
+                0.9
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "class": "Sketch",
+        "name": "Door",
+        "properties": {
+          "Position": [
+            -2.5,
+            2,
+            -4
+          ],
+          "Orientation": [
+            -90,
+            0,
+            0
+          ]
+        },
+        "children": [
+          {
+            "class": "SketchProfile",
+            "name": "Outside",
+            "properties": {
+              "Shape": "SketchShape.Rectangle",
+              "Size": [
+                2.6,
+                4.3
+              ],
+              "Center": [
+                0,
+                0.15
+              ]
+            }
+          },
+          {
+            "class": "SketchProfile",
+            "name": "Opening",
+            "properties": {
+              "Shape": "SketchShape.Rectangle",
+              "Size": [
+                2,
+                4
+              ]
+            }
+          },
+          {
+            "class": "Extrude",
+            "name": "Door Frame",
+            "properties": {
+              "Distance": 0.2,
+              "Material": "Wood",
+              "Color": [
+                0.9,
+                0.9,
+                0.88
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "class": "Sketch",
+        "name": "Door Leaf",
+        "properties": {
+          "Position": [
+            -2.5,
+            2,
+            -4
+          ],
+          "Orientation": [
+            -90,
+            0,
+            0
+          ]
+        },
+        "children": [
+          {
+            "class": "SketchProfile",
+            "name": "Leaf",
+            "properties": {
+              "Shape": "SketchShape.Rectangle",
+              "Size": [
+                2,
+                4
+              ]
+            }
+          },
+          {
+            "class": "Extrude",
+            "name": "Leaf",
+            "properties": {
+              "Distance": 0.1,
+              "Material": "Wood",
+              "Color": [
+                0.4397,
+                0.2208,
+                0.074
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "Post",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            -8,
+            1.25,
+            -10
+          ],
+          "Size": [
+            0.3,
+            2.5,
+            0.3
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Post",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            -6,
+            1.25,
+            -10
+          ],
+          "Size": [
+            0.3,
+            2.5,
+            0.3
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Post",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            -4,
+            1.25,
+            -10
+          ],
+          "Size": [
+            0.3,
+            2.5,
+            0.3
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Post",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            -2,
+            1.25,
+            -10
+          ],
+          "Size": [
+            0.3,
+            2.5,
+            0.3
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Post",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            0,
+            1.25,
+            -10
+          ],
+          "Size": [
+            0.3,
+            2.5,
+            0.3
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Post",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            2,
+            1.25,
+            -10
+          ],
+          "Size": [
+            0.3,
+            2.5,
+            0.3
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Post",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            4,
+            1.25,
+            -10
+          ],
+          "Size": [
+            0.3,
+            2.5,
+            0.3
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Post",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            6,
+            1.25,
+            -10
+          ],
+          "Size": [
+            0.3,
+            2.5,
+            0.3
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Post",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            8,
+            1.25,
+            -10
+          ],
+          "Size": [
+            0.3,
+            2.5,
+            0.3
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Rail",
+        "properties": {
+          "Anchored": true,
+          "Position": [
+            0,
+            2,
+            -10
+          ],
+          "Size": [
+            16.6,
+            0.2,
+            0.1
+          ],
+          "Color": [
+            0.4397,
+            0.2208,
+            0.074
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Folder",
+        "name": "Guides",
+        "properties": {},
+        "children": [
+          {
+            "class": "Guide",
+            "name": "Fence Line",
+            "properties": {
+              "Point": [
+                0,
+                0,
+                -10
+              ],
+              "Direction": [
+                1,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "class": "Guide",
+            "name": "Path Edge",
+            "properties": {
+              "Point": [
+                5,
+                0,
+                -4
+              ],
+              "Direction": [
+                0.7071068,
+                0,
+                -0.7071068
+              ]
+            }
+          },
+          {
+            "class": "Guide",
+            "name": "Path Edge",
+            "properties": {
+              "Point": [
+                -5,
+                0,
+                -4
+              ],
+              "Direction": [
+                -0.7071068,
+                0,
+                -0.7071068
+              ]
+            }
+          },
+          {
+            "class": "Guide",
+            "name": "Guide Point",
+            "properties": {
+              "Point": [
+                -8,
+                0,
+                -10
+              ],
+              "Direction": [
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
