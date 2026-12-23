@@ -690,3 +690,72 @@ fn a_patterned_hole_drills_every_copy_and_rounded_corners_round_the_plate() {
         "{copies:?}"
     );
 }
+
+#[test]
+fn formulas_work_settings_out_from_parameters_and_follow_them() {
+    let (mut world, assets) = (World::new(), assets());
+    // Height on the Model the sketch is in, Width on the sketch itself.
+    let house = world.create(ClassName::Model).unwrap();
+    world.set_parent(house, Some(world.workspace())).unwrap();
+    world
+        .set_attribute(house, "Height", Some(Value::Number(3.0)))
+        .unwrap();
+    let s = sketch(&mut world);
+    world.set_parent(s, Some(house)).unwrap();
+    world
+        .set_attribute(s, "Width", Some(Value::Number(8.0)))
+        .unwrap();
+    let p = profile(&mut world, s, "Rectangle", &[]);
+    let formulas = |text: &str| Value::String(text.to_owned());
+    world
+        .set_property(p, "Formulas", formulas("Size.X = Width\n-- half as deep\nSize.Y = Width / 2"))
+        .unwrap();
+    let e = extrude(&mut world, s, 1.0);
+    world
+        .set_property(e, "Formulas", formulas("Distance = Height * 2"))
+        .unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, e), "Size");
+    assert!((size - Vec3::new(8.0, 6.0, 4.0)).length() < 1e-4, "{size}");
+
+    // A parameter changes: everything worked out from it follows.
+    world
+        .set_attribute(s, "Width", Some(Value::Number(10.0)))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, e), "Size");
+    assert!((size - Vec3::new(10.0, 6.0, 5.0)).length() < 1e-4, "{size}");
+
+    // A misspelt parameter is reported once, until it's put right.
+    world
+        .set_property(e, "Formulas", formulas("Distance = Hieght * 2"))
+        .unwrap();
+    let problems = generators.update(&mut world, &assets);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("no parameter named Hieght"), "{problems:?}");
+    assert!(generators.update(&mut world, &assets).is_empty(), "once");
+    // A setting that isn't a number, or a vector without its axis, says so.
+    world
+        .set_property(e, "Formulas", formulas("Edges = 2\nPatternSpacing = 3"))
+        .unwrap();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems[0].contains("isn't a number") && problems[0].contains("name its axis"), "{problems:?}");
+}
+
+#[test]
+fn a_formula_line_is_read_and_dropped_when_its_setting_is_set_by_hand() {
+    use crate::sketch::formulas::{read, without};
+    let lines = read("Size.X = Width\n\n-- a note\nDistance=2*Height\nbroken");
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0].as_ref().unwrap().target(), "Size.X");
+    assert_eq!(lines[1].as_ref().unwrap().math, "2*Height");
+    assert!(lines[2].is_err());
+    let text = "Size.X = Width\nSize.Y = Width / 2\nDistance = Height";
+    assert_eq!(
+        without(text, "Size", &[1]).as_deref(),
+        Some("Size.X = Width\nDistance = Height")
+    );
+    assert_eq!(without(text, "Distance", &[]).as_deref(), Some("Size.X = Width\nSize.Y = Width / 2"));
+    assert_eq!(without(text, "Taper", &[]), None);
+}
