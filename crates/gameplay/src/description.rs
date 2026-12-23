@@ -809,3 +809,41 @@ impl DescriptionSync {
         errors
     }
 }
+
+/// Loads every model a player's character is made of, as the
+/// StarterCharacter is once its look is applied (its body, the clothes and
+/// hair the look picks, and the StarterCharacter's other MeshParts), and
+/// returns their `MeshId`s, each once. `world` is a copy to work on: the
+/// look is applied to its StarterCharacter there. A dedicated server
+/// calls this on a thread of its own as it starts, so the first player to
+/// join doesn't wait while they load (production readiness P5: a second
+/// on a debug build). Parts of one file are read together.
+pub fn load_starter_character_models(mut world: World, assets: &Assets) -> Vec<String> {
+    let starter_player = world.starter_player();
+    let Some(character) = world.find_first_child(starter_player, axcenity_core::STARTER_CHARACTER)
+    else {
+        return Vec::new();
+    };
+    // A look is applied to a character in the Workspace, as a spawned one.
+    let workspace = world.workspace();
+    if world.set_parent(character, Some(workspace)).is_err() {
+        return Vec::new();
+    }
+    let _ = DescriptionSync::default().step(&mut world, assets);
+    let mut seen = BTreeSet::new();
+    let models: Vec<String> = world
+        .descendants_iter(character)
+        .filter(|&id| world.get(id).map(|part| part.class()) == Some(ClassName::MeshPart))
+        .map(|part| text_property(&world, part, "MeshId"))
+        .filter(|mesh_id| !mesh_id.is_empty() && seen.insert(mesh_id.clone()))
+        .collect();
+    let mut by_file: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for mesh_id in &models {
+        let file = mesh_id.split('#').next().unwrap_or(mesh_id);
+        by_file.entry(file).or_default().push(mesh_id);
+    }
+    for mesh_ids in by_file.values() {
+        assets.models_blocking(mesh_ids);
+    }
+    models
+}

@@ -2070,6 +2070,11 @@ pub struct AmbientLight {
     /// (not at all) to 2. 1 is normal. Only drawn while the graphics
     /// settings' ambient occlusion is on.
     pub occlusion: f32,
+    /// How much a roof over a surface (the weather field's, `weather_field`)
+    /// hides the sky's light and this light from it, from 0 (not at all) to
+    /// 1 (Lighting's `SkyOcclusion`): rooms aren't lit as if they stood in
+    /// the open where nothing else (light probes) says what lights them.
+    pub sky_occlusion: f32,
 }
 
 /// A procedural sky: a gradient from the ground up through the horizon to
@@ -3519,6 +3524,11 @@ pub struct TerrainLayers {
     /// samples, for the Grid view.
     pub grid_origin: [f32; 2],
     pub grid_cell: [f32; 2],
+    /// Placed in the item's mesh's own space, not the world's: a painted
+    /// part's layers (`SurfacePaint`), which go where the part goes and
+    /// tile along each of its sides. Its mesh must be at the part's size
+    /// (the transform only turns and moves it). Snow doesn't lift it.
+    pub on_mesh: bool,
 }
 
 /// How a terrain is shown: shaded, or one of the editor's views of it.
@@ -3571,4 +3581,10 @@ pub struct TerrainLayer {
     pub parallax_depth: f32,
     /// Its sRGB color in the Weights view.
     pub debug_color: [f32; 3],
+    /// Read at the mesh's own texture coordinates, which a painted part's
+    /// mesh carries in its tangents' `xy` already placed by its material,
+    /// in place of placing it by position (`tile_size`, `rotation_degrees`
+    /// and `triplanar` are then not used): the part's own look under its
+    /// paint, drawn as it is without paint.
+    pub mesh_uv: bool,
 }

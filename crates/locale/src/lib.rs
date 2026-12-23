@@ -213,14 +213,34 @@ type Catalog = HashMap<&'static str, &'static str>;
 /// read once, so nothing builds up.
 fn catalog(index: usize) -> &'static Catalog {
     static CATALOGS: [OnceLock<Catalog>; 12] = [const { OnceLock::new() }; 12];
-    CATALOGS[index].get_or_init(|| parse(LANGUAGES[index].catalog))
+    CATALOGS[index].get_or_init(|| parse(entries(&LANGUAGES[index])))
 }
 
-fn parse(json: &str) -> Catalog {
-    if json.is_empty() {
-        return Catalog::new();
+/// The translation changes not folded into the catalogs yet: each file of
+/// `assets/locales/changes/`, `{code: {english: text}}`, in name order
+/// (`build.rs`). A pull request adds one rather than editing the catalogs,
+/// so two never change the same lines (`docs/editor/translations.md`).
+static CHANGES: &[&str] = include!(concat!(env!("OUT_DIR"), "/changes.rs"));
+
+/// `language`'s catalog with the changes laid over it (a change may also
+/// correct a translation): English text to the translation.
+pub(crate) fn entries(language: &Language) -> HashMap<String, String> {
+    if language.catalog.is_empty() {
+        return HashMap::new();
     }
-    let entries: HashMap<String, String> = serde_json::from_str(json).unwrap_or_default();
+    let mut entries: HashMap<String, String> =
+        serde_json::from_str(language.catalog).unwrap_or_default();
+    for change in CHANGES {
+        let mut by_language: HashMap<String, HashMap<String, String>> =
+            serde_json::from_str(change).unwrap_or_default();
+        if let Some(texts) = by_language.remove(language.code) {
+            entries.extend(texts);
+        }
+    }
+    entries
+}
+
+fn parse(entries: HashMap<String, String>) -> Catalog {
     entries
         .into_iter()
         .filter(|(_, translation)| !translation.is_empty())

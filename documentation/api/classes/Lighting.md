@@ -78,6 +78,14 @@ Lighting.EnvironmentIntensity: number
 
 How strongly the sky lights and is reflected by parts. 0 turns it off.
 
+#### SkyOcclusion
+
+```luau
+Lighting.SkyOcclusion: boolean
+```
+
+If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.
+
 #### SkyImage
 
 ```luau
@@ -237,6 +245,46 @@ Lighting.GeographicLatitude: number
 ```
 
 How far north of the equator the world is, in degrees (negative is south). The noon sun stands this far from straight up, toward +Z north of the equator.
+
+#### SunMode
+
+```luau
+Lighting.SunMode: EnumSunMode | "Simple" | "Geographic"
+```
+
+How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
+
+#### GeographicLongitude
+
+```luau
+Lighting.GeographicLongitude: number
+```
+
+How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.
+
+#### Date
+
+```luau
+Lighting.Date: string
+```
+
+The day the sun is worked out for, as "YYYY-MM-DD" (such as "2026-06-21"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.
+
+#### TimeZone
+
+```luau
+Lighting.TimeZone: number
+```
+
+How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.
+
+#### NorthOffset
+
+```luau
+Lighting.NorthOffset: number
+```
+
+Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
 
 ### Functions
 
