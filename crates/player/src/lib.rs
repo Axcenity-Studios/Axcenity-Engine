@@ -21,6 +21,7 @@ mod host_io;
 mod icon;
 mod input;
 mod logs;
+pub use logs::GAME_OUTPUT;
 mod perf_log;
 mod preload;
 mod replay_view;
