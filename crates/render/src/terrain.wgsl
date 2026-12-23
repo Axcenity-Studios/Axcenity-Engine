@@ -407,6 +407,11 @@ struct LayerSample {
     surface: vec4<f32>,
 }
 
+// Set to draw every layer triplanar, planar ones too: a terrain's look
+// blended up what stands in it (terrain_blend.wgsl), whose sides a layer
+// seen only from above would streak.
+var<private> terrain_triplanar: bool = false;
+
 // Layer `index` at `world`, on ground facing `n`. `dpx` and `dpy` are how
 // `world` changes across the screen.
 fn sample_layer(
@@ -448,7 +453,7 @@ fn sample_layer(
     let top_uv = parallax_uv(index, turn(world.xz, angle) / tile, top_ddx, top_ddy, world, n,
         angle, tile);
     let top = taps(index, top_uv, top_ddx, top_ddy, anti);
-    if layer.options.y < 0.5 {
+    if layer.options.y < 0.5 && !terrain_triplanar {
         // Planar: the normal map tips the surface's own frame.
         let t = normalize(along - n * dot(n, along));
         let b = cross(n, t);
@@ -508,6 +513,92 @@ fn height_ramp(t: f32) -> vec3<f32> {
     return mix(mid, vec3<f32>(0.97, 0.97, 0.97), smoothstep(0.7, 1.0, t));
 }
 
+// The terrain's layers blended by `weights` (`count` of them, at least
+// one) at `placed` (where they're placed), on ground facing `n_placed` in
+// the layers' space; `place` is the world X and Z, for the patches that
+// vary them. Its normal is in the layers' space, unnormalised (zero where
+// nothing blended a normal), for the caller to turn into the world's.
+struct GroundLook {
+    base_color: vec3<f32>,
+    normal: vec3<f32>,
+    roughness: f32,
+    metalness: f32,
+    occlusion: f32,
+    height: f32,
+    // A painted part's Weathering and grime, blended as the layers are.
+    aging: vec4<f32>,
+    grime: f32,
+}
+
+fn blended_layers(
+    weights: array<f32, 8>, placed: vec3<f32>, dpx: vec3<f32>, dpy: vec3<f32>,
+    n_placed: vec3<f32>, place: vec2<f32>, mixing: f32, mesh: MeshUv,
+) -> GroundLook {
+    let count = u32(terrain.info.x);
+    // Indexed by a number only known as it runs, so held in a variable.
+    var w = weights;
+    var samples: array<LayerSample, 8>;
+    var shares = array<f32, 8>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    var sharpness = 0.0;
+    for (var i = 0u; i < count; i++) {
+        if w[i] > 0.003 {
+            samples[i] = sample_layer(i, placed, dpx, dpy, n_placed, mixing, mesh);
+            // Where layers meet, the one standing higher (by its height
+            // map) shows through: stones poking out of sand.
+            let height_blend = terrain.layers[i].options.w;
+            shares[i] = w[i] * exp2(height_blend * 8.0 * (samples[i].surface.a - 0.5));
+            sharpness = max(sharpness, height_blend);
+        }
+    }
+    var total = 0.0;
+    for (var i = 0u; i < count; i++) {
+        shares[i] = pow(shares[i], 1.0 + 3.0 * sharpness);
+        total += shares[i];
+    }
+    if total <= 0.0 {
+        samples[0] = sample_layer(0u, placed, dpx, dpy, n_placed, mixing, mesh);
+        shares[0] = 1.0;
+        total = 1.0;
+    }
+    var base_color = vec3<f32>(0.0);
+    var blended_normal = vec3<f32>(0.0);
+    var roughness = 0.0;
+    var metalness = 0.0;
+    var occlusion = 0.0;
+    var height = 0.0;
+    var aging = vec4<f32>(0.0);
+    var grime = 0.0;
+    for (var i = 0u; i < count; i++) {
+        let share = shares[i] / total;
+        if share <= 0.0 {
+            continue;
+        }
+        let layer = terrain.layers[i];
+        let s = samples[i];
+        let drift = macro_drift(place, i, layer.variation.x);
+        let tinted = s.albedo * layer.tint_tile.rgb * drift.x;
+        let grey = dot(tinted, vec3<f32>(0.2126, 0.7152, 0.0722));
+        base_color += share * max(mix(vec3<f32>(grey), tinted, drift.y), vec3<f32>(0.0));
+        blended_normal += share * s.normal;
+        metalness += share * s.surface.g * layer.surface.x;
+        roughness += share * s.surface.r * layer.surface.y * drift.z;
+        occlusion += share * s.surface.b;
+        height += share * s.surface.a;
+        aging += share * layer.aging;
+        grime += share * layer.variation.w;
+    }
+    var look: GroundLook;
+    look.base_color = base_color;
+    look.normal = blended_normal;
+    look.roughness = roughness;
+    look.metalness = metalness;
+    look.occlusion = occlusion;
+    look.height = height;
+    look.aging = aging;
+    look.grime = grime;
+    return look;
+}
+
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // Everything that needs the neighbouring pixels comes first, before
@@ -553,56 +644,17 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     var aging = vec4<f32>(0.0);
     var grime = 0.0;
     if count > 0u {
-        var samples: array<LayerSample, 8>;
-        var shares = array<f32, 8>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-        var sharpness = 0.0;
-        for (var i = 0u; i < count; i++) {
-            if weights[i] > 0.003 {
-                samples[i] = sample_layer(i, placed, dpx, dpy, n_placed, mixing, mesh);
-                // Where layers meet, the one standing higher (by its height
-                // map) shows through: stones poking out of sand.
-                let height_blend = terrain.layers[i].options.w;
-                shares[i] = weights[i] * exp2(height_blend * 8.0 * (samples[i].surface.a - 0.5));
-                sharpness = max(sharpness, height_blend);
-            }
-        }
-        var total = 0.0;
-        for (var i = 0u; i < count; i++) {
-            shares[i] = pow(shares[i], 1.0 + 3.0 * sharpness);
-            total += shares[i];
-        }
-        if total <= 0.0 {
-            samples[0] = sample_layer(0u, placed, dpx, dpy, n_placed, mixing, mesh);
-            shares[0] = 1.0;
-            total = 1.0;
-        }
-        base_color = vec3<f32>(0.0);
-        var blended_normal = vec3<f32>(0.0);
-        roughness = 0.0;
-        metalness = 0.0;
-        occlusion = 0.0;
-        height = 0.0;
-        for (var i = 0u; i < count; i++) {
-            let share = shares[i] / total;
-            if share <= 0.0 {
-                continue;
-            }
-            let layer = terrain.layers[i];
-            let s = samples[i];
-            let drift = macro_drift(in.world_position.xz, i, layer.variation.x);
-            let tinted = s.albedo * layer.tint_tile.rgb * drift.x;
-            let grey = dot(tinted, vec3<f32>(0.2126, 0.7152, 0.0722));
-            base_color += share * max(mix(vec3<f32>(grey), tinted, drift.y), vec3<f32>(0.0));
-            blended_normal += share * s.normal;
-            metalness += share * s.surface.g * layer.surface.x;
-            roughness += share * s.surface.r * layer.surface.y * drift.z;
-            occlusion += share * s.surface.b;
-            height += share * s.surface.a;
-            aging += share * layer.aging;
-            grime += share * layer.variation.w;
-        }
-        if dot(blended_normal, blended_normal) > 1e-8 {
-            let b = normalize(blended_normal);
+        let look = blended_layers(weights, placed, dpx, dpy, n_placed, in.world_position.xz,
+            mixing, mesh);
+        base_color = look.base_color;
+        roughness = look.roughness;
+        metalness = look.metalness;
+        occlusion = look.occlusion;
+        height = look.height;
+        aging = look.aging;
+        grime = look.grime;
+        if dot(look.normal, look.normal) > 1e-8 {
+            let b = normalize(look.normal);
             shading_normal = normalize(in.axis_x * b.x + in.axis_y * b.y + in.axis_z * b.z);
         }
         base_color = seasoned_ground(base_color, in.world_position.xz);

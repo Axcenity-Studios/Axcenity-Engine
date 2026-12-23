@@ -854,7 +854,7 @@ impl EditorApp {
 
     /// Resizes every MeshPart drawing `mesh_id` by how much its model's
     /// size changed from `old` to `new`, so each keeps its own scale.
-    fn resize_trees(&mut self, mesh_id: &str, old: [f32; 3], new: [f32; 3]) {
+    pub(super) fn resize_trees(&mut self, mesh_id: &str, old: [f32; 3], new: [f32; 3]) {
         if old
             .iter()
             .zip(&new)

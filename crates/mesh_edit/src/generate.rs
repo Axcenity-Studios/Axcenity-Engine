@@ -256,7 +256,34 @@ pub fn pieces_of_part(part: &Instance, settings: &Settings) -> Result<Vec<u8>, S
     if !part.class().is_base_part() || part.class() == ClassName::MeshPart {
         return Err(not_in_a_part());
     }
-    let source = part_source(part)?;
+    pieces_of_source(part, part_source(part)?, settings)
+}
+
+/// Cuts the MeshPart `part`, whose model `assets` already holds (such as a
+/// floor plan's swept handrail, made while running), as
+/// [`pieces_of_part`] cuts a Part. Its model's colours are kept; texture
+/// files aren't, as such a model has none.
+pub fn pieces_of_mesh_part(
+    part: &Instance,
+    assets: &Assets,
+    settings: &Settings,
+) -> Result<Vec<u8>, String> {
+    if part.class() != ClassName::MeshPart {
+        return Err(not_in_a_part());
+    }
+    let mut source = mesh_part(part, assets, Path::new(""))?;
+    for material in &mut source.materials {
+        material.base_color_texture = None;
+    }
+    pieces_of_source(part, source, settings)
+}
+
+/// `source` (`part`'s mesh and looks) cut by `settings`, as a `.glb` file.
+fn pieces_of_source(
+    part: &Instance,
+    source: Source,
+    settings: &Settings,
+) -> Result<Vec<u8>, String> {
     let focus: Vec<Vec3> = settings
         .focus
         .iter()
