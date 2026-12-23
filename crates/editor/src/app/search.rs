@@ -311,6 +311,7 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::EditPivot => icons::CROSSHAIR_SIMPLE,
         Command::ResetPivot => icons::ARROW_COUNTER_CLOCKWISE,
         Command::PhysicsDrop => icons::ARROW_LINE_DOWN,
+        Command::PaintSurfaces => icons::PAINT_ROLLER,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
         _ => icons::COMMAND,
@@ -458,6 +459,10 @@ fn command_description(command: &Command) -> String {
         Command::PhysicsDrop => tr_key(
             "Drop the selected parts with physics: they fall and settle without Play, then \
              Apply keeps where they landed or Discard puts them back.",
+        ),
+        Command::PaintSurfaces => tr_key(
+            "Paint other materials onto the selected parts with a brush, blended over their own \
+             look. Its layers and settings are in Properties.",
         ),
         Command::NewProject => tr_key("Start a project from a template."),
         Command::OpenProject => tr_key("Open a project folder."),

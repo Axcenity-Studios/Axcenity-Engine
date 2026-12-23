@@ -1,6 +1,6 @@
 # Surface paint
 
-Materials painted onto parts in the scene (Paul's request of 2026-12-23: blend brick, plaster, moss and the like onto walls and models without opening Model Studio). A `SurfacePaint` inside a part holds up to 7 `PaintLayer`s; each is blended over the part's own look wherever it's painted, with soft edges. `core` keeps the paint, `scene` turns a painted part into a layered draw item, and `render` draws it with the terrain pipeline. Stage 1 (this file) is the classes, the saved paint, drawing and the script API; the Scene view brush, floor plan walls and models come next.
+Materials painted onto parts in the scene (Paul's request of 2026-12-23: blend brick, plaster, moss and the like onto walls and models without opening Model Studio). A `SurfacePaint` inside a part holds up to 7 `PaintLayer`s; each is blended over the part's own look wherever it's painted, with soft edges. `core` keeps the paint, `scene` turns a painted part into a layered draw item, and `render` draws it with the terrain pipeline. Stage 1 is the classes, the saved paint, drawing and the script API; stage 2 the Scene view's Paint Surfaces brush ([editor/building.md](../editor/building.md)); floor plan walls and models come next.
 
 ## The classes
 
