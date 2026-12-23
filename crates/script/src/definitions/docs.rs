@@ -7794,6 +7794,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.",
     ),
     (
+        ClassName::Camera,
+        "FollowTarget",
+        "An Instance this Camera follows while the game runs (a Part, a Model, a character): it moves to the target's place plus FollowOffset. nil follows nothing.",
+    ),
+    (
+        ClassName::Camera,
+        "FollowOffset",
+        "Where the Camera sits from its FollowTarget, in units along the world's axes ((0, 6, 16) to start with: above and behind).",
+    ),
+    (
+        ClassName::Camera,
+        "FollowDamping",
+        "Seconds the Camera takes to catch up about two thirds of the way to where its FollowTarget puts it (0.3 to start with); 0 follows rigidly.",
+    ),
+    (
+        ClassName::Camera,
+        "LookAtTarget",
+        "An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.",
+    ),
+    (
+        ClassName::Camera,
+        "Shake",
+        "How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.",
+    ),
+    (
+        ClassName::Camera,
+        "ShakeAmount",
+        "How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.",
+    ),
+    (
+        ClassName::Camera,
+        "ShakeSeed",
+        "Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.",
+    ),
+    (
         ClassName::Frame,
         "ZIndex",
         "Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.",

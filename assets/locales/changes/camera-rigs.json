@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Camera rig": "Kamera-Rig",
+    "Follow": "Folgen",
+    "Follow offset": "Folgeabstand",
+    "Follow smoothing": "Folgeglättung",
+    "Look at": "Blick auf",
+    "Shake": "Wackeln",
+    "Shake amount": "Wackelstärke",
+    "Shake seed": "Wackel-Seed"
+  },
+  "es": {
+    "Camera rig": "Rig de cámara",
+    "Follow": "Seguir",
+    "Follow offset": "Desfase de seguimiento",
+    "Follow smoothing": "Suavizado del seguimiento",
+    "Look at": "Mirar a",
+    "Shake": "Vibración",
+    "Shake amount": "Intensidad de vibración",
+    "Shake seed": "Semilla de vibración"
+  },
+  "fr": {
+    "Camera rig": "Rig de caméra",
+    "Follow": "Suivre",
+    "Follow offset": "Décalage de suivi",
+    "Follow smoothing": "Lissage du suivi",
+    "Look at": "Regarder",
+    "Shake": "Tremblement",
+    "Shake amount": "Intensité du tremblement",
+    "Shake seed": "Graine du tremblement"
+  },
+  "it": {
+    "Camera rig": "Rig della telecamera",
+    "Follow": "Segui",
+    "Follow offset": "Scostamento di inseguimento",
+    "Follow smoothing": "Morbidezza dell'inseguimento",
+    "Look at": "Guarda verso",
+    "Shake": "Tremolio",
+    "Shake amount": "Intensità del tremolio",
+    "Shake seed": "Seme del tremolio"
+  },
+  "ja": {
+    "Camera rig": "カメラリグ",
+    "Follow": "追従",
+    "Follow offset": "追従オフセット",
+    "Follow smoothing": "追従のなめらかさ",
+    "Look at": "注視",
+    "Shake": "揺れ",
+    "Shake amount": "揺れの強さ",
+    "Shake seed": "揺れのシード"
+  },
+  "ko": {
+    "Camera rig": "카메라 리그",
+    "Follow": "따라가기",
+    "Follow offset": "따라가기 오프셋",
+    "Follow smoothing": "따라가기 부드러움",
+    "Look at": "바라보기",
+    "Shake": "흔들림",
+    "Shake amount": "흔들림 세기",
+    "Shake seed": "흔들림 시드"
+  },
+  "pl": {
+    "Camera rig": "Rig kamery",
+    "Follow": "Podążaj za",
+    "Follow offset": "Przesunięcie podążania",
+    "Follow smoothing": "Wygładzanie podążania",
+    "Look at": "Patrz na",
+    "Shake": "Drgania",
+    "Shake amount": "Siła drgań",
+    "Shake seed": "Ziarno drgań"
+  },
+  "pt-BR": {
+    "Camera rig": "Rig de câmera",
+    "Follow": "Seguir",
+    "Follow offset": "Deslocamento do seguimento",
+    "Follow smoothing": "Suavização do seguimento",
+    "Look at": "Olhar para",
+    "Shake": "Tremor",
+    "Shake amount": "Intensidade do tremor",
+    "Shake seed": "Semente do tremor"
+  },
+  "ru": {
+    "Camera rig": "Операторская установка",
+    "Follow": "Следовать за",
+    "Follow offset": "Смещение следования",
+    "Follow smoothing": "Плавность следования",
+    "Look at": "Смотреть на",
+    "Shake": "Тряска",
+    "Shake amount": "Сила тряски",
+    "Shake seed": "Зерно тряски"
+  },
+  "tr": {
+    "Camera rig": "Kamera teçhizatı",
+    "Follow": "Takip et",
+    "Follow offset": "Takip uzaklığı",
+    "Follow smoothing": "Takip yumuşaklığı",
+    "Look at": "Bak",
+    "Shake": "Sarsıntı",
+    "Shake amount": "Sarsıntı miktarı",
+    "Shake seed": "Sarsıntı tohumu"
+  },
+  "zh-Hans": {
+    "Camera rig": "摄像机装置",
+    "Follow": "跟随",
+    "Follow offset": "跟随偏移",
+    "Follow smoothing": "跟随平滑",
+    "Look at": "注视",
+    "Shake": "抖动",
+    "Shake amount": "抖动强度",
+    "Shake seed": "抖动种子"
+  }
+}
