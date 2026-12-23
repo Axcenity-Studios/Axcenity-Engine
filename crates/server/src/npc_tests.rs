@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use axcenity_core::{InstanceId, Value, Vector3};
+use axcenity_core::{ClassName, InstanceId, Value, Vector3};
 
 use super::*;
 

@@ -197,3 +197,71 @@ fn a_world_step_made_from_a_tab_is_undone_there_in_turn() {
     assert_eq!(app.world.get(pad).unwrap().name(), "Brick Pad");
     remove_copy(&app);
 }
+
+/// The menu bar's undo chip as drawn: the text after its undo arrow.
+fn undo_chip_text(app: &mut EditorApp) -> Option<String> {
+    let ctx = theme::test_context();
+    let input = || egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1600.0, 900.0),
+        )),
+        ..Default::default()
+    };
+    let mut output = None;
+    for _ in 0..3 {
+        output = Some(crate::theme::run(&ctx, input(), |ui| app.frame(ui, None)));
+    }
+    let arrow = theme::with_icon(icons::ARROW_COUNTER_CLOCKWISE, "");
+    output
+        .unwrap()
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.pos.y < 40.0 => {
+                text.galley.text().strip_prefix(&arrow).map(str::to_owned)
+            }
+            _ => None,
+        })
+}
+
+#[test]
+fn the_menu_bar_names_the_history_ctrl_z_uses_and_follows_the_tab_in_use() {
+    let mut app = material_and_world_edited("undo-target-chip");
+    assert_eq!(undo_chip_text(&mut app).as_deref(), Some("Material"));
+    assert_eq!(app.undo_target_name(), "Material");
+    if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let path = std::path::PathBuf::from(snapshots).join("undo-chip.png");
+        crate::snapshot::snapshot(
+            &path,
+            egui::vec2(1600.0, 900.0),
+            vec![Vec::new(); 3],
+            |ui| app.frame(ui, None),
+        );
+    }
+    click(&mut app, Pane::Scene);
+    assert_eq!(undo_chip_text(&mut app).as_deref(), Some("Scene"));
+    // The Explorer, Properties and every other tab without an undo of its
+    // own are the scene's.
+    click(&mut app, Pane::Explorer);
+    assert_eq!(app.undo_target_name(), "Scene");
+    remove_copy(&app);
+}
+
+#[test]
+fn every_tab_with_its_own_undo_is_named_when_it_is_the_tab_in_use() {
+    let folder = copy_of_example("touched", "undo-target-names");
+    let mut app = EditorApp::new(Some(&folder));
+    let panes: Vec<Pane> = app
+        .studios()
+        .into_iter()
+        .filter_map(|studio| studio.undo_pane())
+        .collect();
+    assert!(panes.len() >= 7, "studios with their own undo: {panes:?}");
+    for pane in panes {
+        app.layout.open(pane);
+        click(&mut app, pane);
+        assert_eq!(app.undo_target_name(), pane.label(), "{pane:?}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
