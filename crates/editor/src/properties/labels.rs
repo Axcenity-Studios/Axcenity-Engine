@@ -62,11 +62,33 @@ pub const LAYOUTS: &[Layout] = &[
                     ("TrimColor", tr_key("Frame color")),
                 ],
             ),
+            (
+                tr_key("Outside walls"),
+                &[
+                    ("Cladding", tr_key("Clad the outside")),
+                    ("CladdingMaterial", tr_key("Cladding material")),
+                    ("CladdingColor", tr_key("Cladding color")),
+                    ("CladdingThickness", tr_key("Cladding thickness")),
+                    ("PlinthHeight", tr_key("Plinth height")),
+                    ("PlinthMaterial", tr_key("Plinth material")),
+                    ("PlinthColor", tr_key("Plinth color")),
+                ],
+            ),
+            (
+                tr_key("Foundation"),
+                &[
+                    ("Foundation", tr_key("Foundation under the walls")),
+                    ("FoundationDepth", tr_key("Foundation depth")),
+                    ("FoundationMaterial", tr_key("Foundation material")),
+                    ("FoundationColor", tr_key("Foundation color")),
+                ],
+            ),
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[
             ("WallMaterialVariant", tr_key("Wall material file")),
             ("TrimSheet", tr_key("Trim sheet")),
+            ("CladdingMaterialVariant", tr_key("Cladding material file")),
             ("FloorThickness", tr_key("Floor and ceiling thickness")),
             ("CanCollide", tr_key("Can collide")),
         ],
@@ -345,6 +367,58 @@ pub const LAYOUTS: &[Layout] = &[
             ("Base", tr_key("Foot stands at")),
             ("Start", tr_key("Foot")),
             ("End", tr_key("Top")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::PlanColumn,
+        sections: &[
+            (
+                tr_key("Column"),
+                &[
+                    ("Shape", tr_key("Shape")),
+                    ("Width", tr_key("Width")),
+                    ("Height", tr_key("Height (0: the walls')")),
+                    ("Trim", tr_key("Base and cap")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Base", tr_key("Foot stands at")),
+            ("Point", tr_key("Stands at")),
+            MATERIAL_FILE,
+        ],
+    },
+    Layout {
+        class: ClassName::PlanSkylight,
+        sections: &[(
+            tr_key("Skylight"),
+            &[
+                ("Width", tr_key("Width along the eave")),
+                ("Length", tr_key("Length up the slope")),
+                ("Glass", tr_key("Glass type")),
+                ("Color", tr_key("Curb color")),
+            ],
+        )],
+        advanced: &[("Point", tr_key("Stands at"))],
+    },
+    Layout {
+        class: ClassName::PlanBeam,
+        sections: &[
+            (
+                tr_key("Beam"),
+                &[
+                    ("Top", tr_key("Top at (0: the walls')")),
+                    ("Depth", tr_key("Depth")),
+                    ("Width", tr_key("Width")),
+                ],
+            ),
+            (LOOK, &[MATERIAL, COLOR]),
+        ],
+        advanced: &[
+            ("Start", tr_key("Start point")),
+            ("End", tr_key("End point")),
             MATERIAL_FILE,
         ],
     },
