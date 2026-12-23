@@ -4815,6 +4815,18 @@ impl ClassName {
                 ("ISO", Value::Number(100.0)),
                 // Degrees of a frame the shutter is open: motion blur's length.
                 ("ShutterAngle", Value::Number(180.0)),
+                // A rig (`camera_rig.rs`): follow an Instance at an offset
+                // (world axes, units), catching up over FollowDamping
+                // seconds (0 is rigid), and look at another.
+                ("FollowTarget", Value::Instance(None)),
+                ("FollowOffset", Value::Vector3(Vector3::new(0.0, 6.0, 16.0))),
+                ("FollowDamping", Value::Number(0.3)),
+                ("LookAtTarget", Value::Instance(None)),
+                // Shaking the picture, never the Camera: a handheld camera,
+                // a dolly or a drone, by ShakeAmount, varied by ShakeSeed.
+                ("Shake", enum_item("CameraShake", "None")),
+                ("ShakeAmount", Value::Number(1.0)),
+                ("ShakeSeed", Value::Number(0.0)),
             ],
             ClassName::SurfaceAppearance => {
                 let map = |name| (name, Value::String(String::new()));
