@@ -86,7 +86,10 @@ fn shutters_hang_outside_each_side_of_a_window_painted_their_color() {
         // Each half the window wide, 0.04 clear of it, as tall as it.
         let x = 10.0 + if left { 1.0 } else { -1.0 } * (2.0 + 0.04 + 1.0);
         assert!((at.x - x).abs() < 1e-3, "{mesh} at {at}");
-        assert!((size.x - 2.0).abs() < 1e-4 && (size.y - 4.0).abs() < 1e-4, "{size}");
+        assert!(
+            (size.x - 2.0).abs() < 1e-4 && (size.y - 4.0).abs() < 1e-4,
+            "{size}"
+        );
         assert!((at.y - 5.0).abs() < 1e-4, "from the sill to the head: {at}");
         // Its depth keeps the model's proportions: 0.2 deep for 4 tall.
         assert!((size.z - 0.2).abs() < 1e-4, "{size}");
@@ -159,27 +162,52 @@ fn door_hardware_models_go_on_both_faces_of_the_leaf_and_swing_with_it() {
     let built_in = made(&world, id, "Handle").len();
     assert!(built_in >= 4, "the built-in lever: {built_in}");
     set(&mut world, id, "HandleModel", Value::String(HANDLE.into()));
-    set(&mut world, id, "DeadboltModel", Value::String(DEADBOLT.into()));
-    set(&mut world, id, "KickplateModel", Value::String(KICKPLATE.into()));
+    set(
+        &mut world,
+        id,
+        "DeadboltModel",
+        Value::String(DEADBOLT.into()),
+    );
+    set(
+        &mut world,
+        id,
+        "KickplateModel",
+        Value::String(KICKPLATE.into()),
+    );
     make_with(&mut world, &assets);
     let handles = made(&world, id, "Handle");
     assert_eq!(handles.len(), 2, "one each face: {handles:?}");
     assert!(handles.iter().all(|h| h.0.starts_with(HANDLE)));
     // One faces out (-Z), one in, each at its own size.
     assert!(handles.iter().any(|h| h.3.z < -0.999) && handles.iter().any(|h| h.3.z > 0.999));
-    assert!(handles.iter().all(|h| (h.2 - Vec3::new(0.4, 0.6, 0.15)).length() < 1e-4));
+    assert!(
+        handles
+            .iter()
+            .all(|h| (h.2 - Vec3::new(0.4, 0.6, 0.15)).length() < 1e-4)
+    );
     // Seen from either face, its lever points to the hinge, so the two
     // faces take opposite hands.
     assert_ne!(handles[0].0, handles[1].0);
     let bolts = made(&world, id, "Deadbolt");
     assert_eq!(bolts.len(), 2, "{bolts:?}");
-    assert!(bolts.iter().all(|b| b.1.y > handles[0].1.y + 0.3), "over the handle");
+    assert!(
+        bolts.iter().all(|b| b.1.y > handles[0].1.y + 0.3),
+        "over the handle"
+    );
     let kick = made(&world, id, "Kickplate");
     assert_eq!(kick.len(), 1);
     assert!(kick[0].3.z < -0.999, "on the outside: {:?}", kick[0]);
-    assert!(kick[0].2.x > 2.0 && kick[0].2.x < 3.0, "across the leaf: {:?}", kick[0]);
+    assert!(
+        kick[0].2.x > 2.0 && kick[0].2.x < 3.0,
+        "across the leaf: {:?}",
+        kick[0]
+    );
     // Its foot is well under the handle, whatever height the floor is at.
-    assert!(kick[0].1.y < handles[0].1.y - 2.5, "at its foot: {:?}", kick[0]);
+    assert!(
+        kick[0].1.y < handles[0].1.y - 2.5,
+        "at its foot: {:?}",
+        kick[0]
+    );
 
     // The other hinge swaps the hands.
     let outside = |world: &World| {

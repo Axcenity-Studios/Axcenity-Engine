@@ -1131,7 +1131,13 @@ impl Leaf {
             let spindle = w - 0.34;
             let hinge = -frame.x;
             for (z, facing) in [(-LEAF, outward), (0.0, -outward)] {
-                out.extend(shutters::handle(&self.fit, on_face(spindle, z), at, facing, hinge));
+                out.extend(shutters::handle(
+                    &self.fit,
+                    on_face(spindle, z),
+                    at,
+                    facing,
+                    hinge,
+                ));
             }
         } else if w > 1.0 {
             let at = self.handle_height();

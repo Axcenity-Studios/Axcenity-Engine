@@ -187,7 +187,11 @@ pub(super) fn shutter_blocks(
         };
         // Along the wall from its Start: the window's edge on that side.
         let towards = left * way;
-        let edge = if towards.dot(d) > 0.0 { hole.to } else { hole.from };
+        let edge = if towards.dot(d) > 0.0 {
+            hole.to
+        } else {
+            hole.from
+        };
         let step = towards.dot(d);
         let (a, b) = (
             edge + step * SHUTTER_GAP,
@@ -227,10 +231,22 @@ pub(super) fn leaf_fittings(
     if bolt_at < top - 0.2 {
         let [outer, inner] = &fit.deadbolt;
         if let Some(piece) = outer {
-            out.push(placed("Deadbolt", piece, on_face(spindle, outside), bolt_at, out_dir));
+            out.push(placed(
+                "Deadbolt",
+                piece,
+                on_face(spindle, outside),
+                bolt_at,
+                out_dir,
+            ));
         }
         if let Some(piece) = inner {
-            out.push(placed("Deadbolt", piece, on_face(spindle, inside), bolt_at, -out_dir));
+            out.push(placed(
+                "Deadbolt",
+                piece,
+                on_face(spindle, inside),
+                bolt_at,
+                -out_dir,
+            ));
         }
     }
     if let Some((id, piece)) = &fit.kickplate {
@@ -282,8 +298,7 @@ mod tests {
         let out = -Vec2::Y;
         // Facing -Y, the model's -X (a Right lever) points along -perp.
         let right_points = -out.perp();
-        let made = |hinge: Vec2| match handle(&fit, Vec2::ZERO, 3.0, out, hinge).map(|b| b.look)
-        {
+        let made = |hinge: Vec2| match handle(&fit, Vec2::ZERO, 3.0, out, hinge).map(|b| b.look) {
             Some(Look::Model(id)) => id,
             _ => String::new(),
         };

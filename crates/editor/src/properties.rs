@@ -1289,7 +1289,11 @@ fn value_control(
         Value::String(path) if name == "Clip" => clip_control(ui, &path, assets),
         Value::String(path)
             if (class == ClassName::PlanRoof && matches!(name, "Brackets" | "GableAccent"))
-                || (class == ClassName::PlanOpening && name == "Model") =>
+                || (class == ClassName::PlanOpening
+                    && matches!(
+                        name,
+                        "Model" | "Shutters" | "HandleModel" | "DeadboltModel" | "KickplateModel"
+                    )) =>
         {
             model_control(ui, name, &path, assets)
         }
