@@ -544,6 +544,17 @@ pub enum ClassName {
     /// together, hidden or locked in the editor and turned on and off in a
     /// game.
     DataLayer,
+    /// Design options (engineering toolkit M6), inside DataLayerService:
+    /// its Variants are the choices, one active at a time
+    /// (`variants.rs`).
+    VariantSet,
+    /// One choice of a VariantSet: its VariantOverrides set properties, and
+    /// it switches data layers on and off, while it's active.
+    Variant,
+    /// Inside a Variant: sets `Target`'s `Property` to its `Value`
+    /// attribute while the Variant is active (its `Base` attribute keeps
+    /// what it was).
+    VariantOverride,
     /// Inside a Terrain (or a Biome): a rule that places plants, props or
     /// models over the ground by itself, by height, slope, material layer
     /// and noise (procedural worlds PW1). What it places is made on every
@@ -824,6 +835,9 @@ impl ClassName {
         ClassName::ObjectValue,
         ClassName::DataLayerService,
         ClassName::DataLayer,
+        ClassName::VariantSet,
+        ClassName::Variant,
+        ClassName::VariantOverride,
         ClassName::ScatterRule,
         ClassName::Biome,
         ClassName::TerrainPath,
@@ -1005,6 +1019,9 @@ impl ClassName {
             ClassName::ObjectValue => "ObjectValue",
             ClassName::DataLayerService => "DataLayerService",
             ClassName::DataLayer => "DataLayer",
+            ClassName::VariantSet => "VariantSet",
+            ClassName::Variant => "Variant",
+            ClassName::VariantOverride => "VariantOverride",
             ClassName::ScatterRule => "ScatterRule",
             ClassName::Biome => "Biome",
             ClassName::TerrainPath => "TerrainPath",
@@ -1443,6 +1460,21 @@ impl ClassName {
                 // Read-only for scripts: whether the layer is on in a
                 // running game (`DataLayerService:SetLayerActive`).
                 ("Active", Value::Bool(true)),
+            ],
+            ClassName::VariantSet => vec![
+                // Read-only for scripts: the Name of the Variant now
+                // applied, "" for none (`VariantSet:Activate`).
+                ("ActiveVariant", Value::String(String::new())),
+            ],
+            ClassName::Variant => vec![
+                // Data layers it switches on and off while active, their
+                // names split by commas.
+                ("ShowLayers", Value::String(String::new())),
+                ("HideLayers", Value::String(String::new())),
+            ],
+            ClassName::VariantOverride => vec![
+                ("Target", Value::Instance(None)),
+                ("Property", Value::String(String::new())),
             ],
             ClassName::Team => vec![
                 ("TeamColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
@@ -4886,6 +4918,9 @@ impl ClassName {
             | ClassName::Teams
             | ClassName::Team
             | ClassName::DataLayer
+            | ClassName::VariantSet
+            | ClassName::Variant
+            | ClassName::VariantOverride
             | ClassName::SoundService
             | ClassName::SoundGroup
             | ClassName::ReverbSoundEffect

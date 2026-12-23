@@ -8295,6 +8295,35 @@ declare extern type DataLayer extends Instance with
 	[string]: any
 end
 
+--- Design options (engineering toolkit M6), inside DataLayerService: its Variants are the choices, and at most one is active (ActiveVariant). Switch with set:Activate(name) or the editor's Layers panel; switching back puts back everything the last one changed.
+declare extern type VariantSet extends Instance with
+	--- The Name of the set's active Variant, "" for none. Read-only for scripts: set:Activate(name) switches it.
+	ActiveVariant: string
+	[string]: any
+	--- Scripts only (engineering toolkit M6): makes the Variant named `name` the set's active one, or none for nil. What the one before changed is put back first, then the new one's overrides set their properties and its ShowLayers and HideLayers switch data layers on and off. Every player sees the change. Errors if the set has no such Variant.
+	function Activate(self, name: string?): ()
+	--- The set's active Variant, or nil when none is. Variants stay on the server, so on a player's device this is nil: read the set's ActiveVariant for the name, which every device sees.
+	function GetActive(self): Variant?
+end
+
+--- One option of a VariantSet: while it's active, each VariantOverride inside it sets a property, and the data layers it names in ShowLayers and HideLayers are switched on and off.
+declare extern type Variant extends Instance with
+	--- Data layers this Variant switches on while it's active, their names split by commas. In the editor it sets each one's ActiveOnStart.
+	ShowLayers: string
+	--- Data layers this Variant switches off while it's active, their names split by commas.
+	HideLayers: string
+	[string]: any
+end
+
+--- Inside a Variant: while the Variant is active, sets Target's Property to this override's Value attribute (any value an attribute can hold; not an Instance). Its Base attribute keeps what the property was, to put back.
+declare extern type VariantOverride extends Instance with
+	--- The Instance whose property this override sets.
+	Target: Instance?
+	--- The name of the property it sets, such as "Color" or "Material".
+	Property: string
+	[string]: any
+end
+
 --- Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage.
 declare extern type ScatterRule extends Instance with
 	--- If false, the rule places nothing. True by default.
@@ -9332,6 +9361,9 @@ declare extern type InstanceLibrary with
 		& ((className: "TransformValue") -> TransformValue)
 		& ((className: "ObjectValue") -> ObjectValue)
 		& ((className: "DataLayer") -> DataLayer)
+		& ((className: "VariantSet") -> VariantSet)
+		& ((className: "Variant") -> Variant)
+		& ((className: "VariantOverride") -> VariantOverride)
 		& ((className: "ScatterRule") -> ScatterRule)
 		& ((className: "Biome") -> Biome)
 		& ((className: "TerrainPath") -> TerrainPath)
