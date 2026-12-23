@@ -1071,8 +1071,8 @@ fn write_template_pictures() {
 }
 
 /// Draws the game menu as players see it, for checking its look by eye:
-/// the rail, each Settings page, Players and the Leave dialog, over the
-/// Third Person template at 1280 × 720. The pictures go to
+/// the rail, each Settings page, Players, Multiplayer and the Leave
+/// dialog, over the Third Person template at 1280 × 720. The pictures go to
 /// `AXCENITY_SHOTS` (default `target/game-menu-shots`):
 /// `cargo test -p axcenity-player write_game_menu_shots -- --ignored`.
 #[test]
@@ -1206,14 +1206,17 @@ fn write_game_menu_shots() {
         );
     };
     shoot(&app, "1-paused");
-    let steps: [(&str, &[&str]); 7] = [
+    // Third Person leaves Multiplayer out (MenuSettings), so its button
+    // is pressed hidden: the card is the Arena's.
+    let steps: [(&str, &[&str]); 8] = [
         ("2-settings-graphics", &["Pause", "Buttons", "Settings"]),
         ("3-settings-sound", &["Settings", "Tabs", "Sound"]),
         ("4-settings-chat", &["Settings", "Tabs", "Chat"]),
         ("5-settings-controls", &["Settings", "Tabs", "Controls"]),
         ("6-settings-interface", &["Settings", "Tabs", "Interface"]),
         ("7-players", &["Pause", "Buttons", "Players"]),
-        ("8-leave", &["Pause", "Leave"]),
+        ("8-multiplayer", &["Pause", "Buttons", "Multiplayer"]),
+        ("9-leave", &["Pause", "Leave"]),
     ];
     for (name, path) in steps {
         let button = find(&app.sim.world, path);

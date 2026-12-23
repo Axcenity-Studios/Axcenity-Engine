@@ -369,6 +369,7 @@
     border: 1px solid var(--gm-border);
     border-radius: 8px;
     padding: 0 12px;
+    vertical-align: middle;
 }
 
 .gm-input:focus {
