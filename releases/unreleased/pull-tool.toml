@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Pull faces out or push them in: the Pull tool"
+details = "Shape > Sketch > Pull lets you grab any flat face and drag it straight out or push it in: a part's side, the top or side of a sketch solid, or a flat shape you sketched. Type a distance like 2 or 30cm and press Enter for an exact one, even right after a pull to change it. Hold Ctrl to make a new solid from the face instead, and double-click a face to pull it as far as the last one. Draw a shape on a wall and push it in, and it cuts a hole."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

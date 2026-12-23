@@ -263,6 +263,8 @@ pub(super) enum Command {
     Weld,
     /// New Sketch (the Shape tab's Sketch group).
     NewSketch,
+    /// The Pull tool, on or off (the Sketch group's Pull).
+    Pull,
     /// The Measure tool, on or off (the Shape tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
@@ -1316,6 +1318,14 @@ impl EditorApp {
             when(!playing, tr_key("Press Stop to edit.")),
         );
         add(
+            Command::Pull,
+            tr_key("Pull"),
+            &ribbon(tr_key("Sketch")),
+            &["push", "extrude", "face", "thicken", "grow", "resize"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
             Command::Measure,
             tr_key("Measure"),
             &ribbon(tr_key("Measure")),
@@ -1769,6 +1779,7 @@ impl EditorApp {
             Command::Solid(action) if !playing => self.solid_action(action),
             Command::Weld if !playing => self.weld_selected(),
             Command::NewSketch if !playing => self.start_sketch(),
+            Command::Pull if !playing => self.toggle_pull_tool(),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
@@ -1812,6 +1823,7 @@ impl EditorApp {
             | Command::Solid(_)
             | Command::Weld
             | Command::NewSketch
+            | Command::Pull
             | Command::Measure
             | Command::Section
             | Command::MakeDrivable

@@ -27,6 +27,7 @@ pub mod orbit;
 pub mod posing;
 pub mod preview;
 pub mod props;
+pub mod pull;
 pub mod selection;
 pub mod shortcuts;
 pub mod snapping;
