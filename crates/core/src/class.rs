@@ -1702,6 +1702,10 @@ impl ClassName {
                 // snow depths).
                 ("OpenSnowShare", Value::Number(1.0)),
                 ("CanopySnowShare", Value::Number(0.35)),
+                // How long the icicles hanging from the eaves of snowy roofs
+                // are, from 0 (none) to 1 (a Climate grows them in sunny
+                // frost and melts them in a thaw).
+                ("Icicles", Value::Number(0.0)),
                 // How often lightning flashes, from 0 (never) to 1.
                 ("Lightning", Value::Number(0.0)),
                 // Seconds a change takes to ease in: rain wetting surfaces,
@@ -3502,9 +3506,11 @@ impl ClassName {
                 ("DoorModel", Value::String(String::new())),
                 ("CornerModel", Value::String(String::new())),
                 ("WallMaterial", Value::Material(Material::Brick)),
-                ("WallColor", Value::Color3(Color3::new(0.86, 0.78, 0.66))),
-                ("TrimColor", Value::Color3(Color3::new(0.55, 0.52, 0.48))),
-                ("RoofColor", Value::Color3(Color3::new(0.45, 0.24, 0.2))),
+                // Red brick, grey concrete and a dark roof: the colours the
+                // patterns gave before they turned grey (format 7).
+                ("WallColor", Value::Color3(Color3::new(0.65, 0.36, 0.25))),
+                ("TrimColor", Value::Color3(Color3::new(0.43, 0.41, 0.36))),
+                ("RoofColor", Value::Color3(Color3::new(0.17, 0.09, 0.08))),
                 ("CanCollide", Value::Bool(true)),
             ],
             ClassName::FloorPlan => vec![
@@ -3530,6 +3536,10 @@ impl ClassName {
                 // ceilings (on top of the walls).
                 ("FloorThickness", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
+                // In Play, glass shatters, door leaves come off their
+                // hinges and railings break when hit hard enough (its
+                // pieces get Fractures; an aged Weathering weakens wood).
+                ("Breakable", Value::Bool(false)),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.

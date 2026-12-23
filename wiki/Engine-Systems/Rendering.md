@@ -143,6 +143,7 @@ Since rendering Phase 1 (PR #83): frame rate with 1% lows, CPU- or GPU-bound, pe
 ## Limitations
 
 - Overlapping see-through items can blend in the wrong order (sorted by center).
+- Section views ([ADR-0067](../Architecture/Architecture-Decisions/ADR-0067-Section-Views-Cut-In-The-Pixel-Shader-And-Fill-Back-Faces.md), `DrawList::section`): shadow passes aren't cut, so what a plane goes through still casts its whole shadow; open meshes and see-through, cut-out or two-sided items aren't filled where cut; grass, water and the sky aren't cut.
 - AMD/Vulkan/Windows: sky clear not sRGB-encoded through an sRGB view (`docs/rendering/pipeline.md`).
 - The item shader uses all 16 sampled textures and all 16 vertex attributes (wgpu defaults): a new frame texture must share or replace a binding; a new per-item value must pack into an existing attribute.
 - Items' textures are filtered anisotropically at Full texture quality (4 texels at glancing angles, RP10 of the realism pass, 2026-11-30; they had none, and none below Full; `TextureQuality::anisotropy`, `AXCENITY_ANISOTROPY` to compare). 16× was measured at 0.25–0.76 ms and Paul chose 4×. Terrain keeps 8 and decals 4.

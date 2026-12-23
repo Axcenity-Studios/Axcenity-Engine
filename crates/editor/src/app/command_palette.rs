@@ -265,6 +265,8 @@ pub(super) enum Command {
     NewSketch,
     /// The Measure tool, on or off (the Shape tab's Measure group).
     Measure,
+    /// The section view, on or off (the Measure group's Section).
+    Section,
     MakeDrivable,
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
@@ -730,21 +732,20 @@ impl EditorApp {
 
         // Edit.
         let busy = self.viewport.is_dragging() || playing;
-        let undo = self
-            .history
-            .undo_label()
-            .map(|label| format!("Undo {label}"));
-        let redo = self
-            .history
-            .redo_label()
-            .map(|label| format!("Redo {label}"));
+        // A step of the tab in use (`undo_target.rs`).
+        let steps = self.undo_steps();
+        let undo = steps.undo.first().map(|label| format!("Undo {label}"));
+        let redo = steps.redo.first().map(|label| format!("Redo {label}"));
         add(
             Command::Undo,
             undo.as_deref().unwrap_or(tr_key("Undo")),
             tr_key("Edit"),
             &["Undo"],
             None,
-            when(undo.is_some() && !busy, tr_key("Nothing to undo.")),
+            when(
+                undo.is_some() && !self.undo_busy(),
+                tr_key("Nothing to undo."),
+            ),
         );
         add(
             Command::Redo,
@@ -752,7 +753,10 @@ impl EditorApp {
             tr_key("Edit"),
             &["Redo"],
             None,
-            when(redo.is_some() && !busy, tr_key("Nothing to redo.")),
+            when(
+                redo.is_some() && !self.undo_busy(),
+                tr_key("Nothing to redo."),
+            ),
         );
         let selected = self.selected;
         let renamable = selected
@@ -1328,6 +1332,23 @@ impl EditorApp {
             None,
             when(!playing, tr_key("Press Stop to edit.")),
         );
+        add(
+            Command::Section,
+            tr_key("Section"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "cut",
+                "cutaway",
+                "plan view",
+                "clip",
+                "slice",
+                "inside",
+                "x-ray",
+                "section box",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
         let can_weld = !crate::constraints::weld_pairs(&self.world, &self.tool_parts()).is_empty();
         add(
             Command::Weld,
@@ -1749,6 +1770,7 @@ impl EditorApp {
             Command::Weld if !playing => self.weld_selected(),
             Command::NewSketch if !playing => self.start_sketch(),
             Command::Measure if !playing => self.toggle_measure_tool(),
+            Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
                     self.make_drivable(id);
@@ -1791,6 +1813,7 @@ impl EditorApp {
             | Command::Weld
             | Command::NewSketch
             | Command::Measure
+            | Command::Section
             | Command::MakeDrivable
             | Command::InsertScript(_)
             | Command::InsertControls

@@ -19,7 +19,16 @@ pub(crate) trait Studio {
     /// Which studio it is, for what the app does after its undo.
     fn id(&self) -> StudioId;
 
-    /// While true, Ctrl+Z and Ctrl+Y are this studio's.
+    /// Its tab, and whether that tab keeps an undo of its own: while it's
+    /// the tab in use, Ctrl+Z and Edit ▸ Undo are this studio's
+    /// (`undo_target.rs`). A studio whose edits go into the world's undo
+    /// (Animation, Sequencer, Character Studio) has `None`.
+    fn undo_pane(&self) -> Option<Pane> {
+        None
+    }
+
+    /// Whether the mouse was over it last frame. Only used while no tab
+    /// has been clicked yet (`undo_target.rs`).
     fn has_pointer(&self) -> bool {
         false
     }
@@ -38,6 +47,25 @@ pub(crate) trait Studio {
 
     fn redo(&mut self) -> bool {
         false
+    }
+
+    /// What one of its steps is called in Edit ▸ Undo ("Material edit"),
+    /// for a studio whose steps have no names of their own.
+    fn step_name(&self) -> &'static str {
+        "Edit"
+    }
+
+    /// How many steps Undo and Redo have in its open document.
+    fn steps(&self) -> (usize, usize) {
+        (0, 0)
+    }
+
+    /// Its open document's steps: those Undo can undo, newest first, then
+    /// those Redo can redo, the next first (EA03-1).
+    fn step_labels(&self) -> (Vec<String>, Vec<String>) {
+        let (undo, redo) = self.steps();
+        let name = self.step_name();
+        (vec![name.to_owned(); undo], vec![name.to_owned(); redo])
     }
 
     /// Its documents with changes to save, for "Save changes?" and the
@@ -81,6 +109,9 @@ impl Studio for BehaviorTreeStudio {
     fn id(&self) -> StudioId {
         StudioId::BehaviorTree
     }
+    fn undo_pane(&self) -> Option<Pane> {
+        Some(Pane::BehaviorTree)
+    }
     fn has_pointer(&self) -> bool {
         BehaviorTreeStudio::has_pointer(self)
     }
@@ -89,6 +120,12 @@ impl Studio for BehaviorTreeStudio {
     }
     fn redo(&mut self) -> bool {
         BehaviorTreeStudio::redo(self)
+    }
+    fn step_name(&self) -> &'static str {
+        "Behavior tree edit"
+    }
+    fn steps(&self) -> (usize, usize) {
+        Self::steps(self)
     }
     fn unsaved(&self) -> Vec<Modified> {
         modified(DocKind::BehaviorTree, self.unsaved_paths())
@@ -102,6 +139,9 @@ impl Studio for crate::dialogue_editor::DialogueStudio {
     fn id(&self) -> StudioId {
         StudioId::Dialogue
     }
+    fn undo_pane(&self) -> Option<Pane> {
+        Some(Pane::Dialogue)
+    }
     fn has_pointer(&self) -> bool {
         Self::has_pointer(self)
     }
@@ -110,6 +150,12 @@ impl Studio for crate::dialogue_editor::DialogueStudio {
     }
     fn redo(&mut self) -> bool {
         Self::redo(self)
+    }
+    fn step_name(&self) -> &'static str {
+        "Dialogue edit"
+    }
+    fn steps(&self) -> (usize, usize) {
+        Self::steps(self)
     }
     fn unsaved(&self) -> Vec<Modified> {
         modified(DocKind::Dialogue, self.unsaved_paths())
@@ -123,6 +169,9 @@ impl Studio for DataTableStudio {
     fn id(&self) -> StudioId {
         StudioId::DataTable
     }
+    fn undo_pane(&self) -> Option<Pane> {
+        Some(Pane::DataTable)
+    }
     fn has_pointer(&self) -> bool {
         Self::has_pointer(self)
     }
@@ -134,6 +183,12 @@ impl Studio for DataTableStudio {
     }
     fn redo(&mut self) -> bool {
         Self::redo(self)
+    }
+    fn step_name(&self) -> &'static str {
+        "Table edit"
+    }
+    fn steps(&self) -> (usize, usize) {
+        Self::steps(self)
     }
     fn unsaved(&self) -> Vec<Modified> {
         modified(DocKind::DataTable, self.unsaved_paths())
@@ -147,6 +202,9 @@ impl Studio for crate::material_editor::MaterialStudio {
     fn id(&self) -> StudioId {
         StudioId::Material
     }
+    fn undo_pane(&self) -> Option<Pane> {
+        Some(Pane::Material)
+    }
     fn has_pointer(&self) -> bool {
         Self::has_pointer(self)
     }
@@ -158,6 +216,12 @@ impl Studio for crate::material_editor::MaterialStudio {
     }
     fn redo(&mut self) -> bool {
         Self::redo(self)
+    }
+    fn step_name(&self) -> &'static str {
+        "Material edit"
+    }
+    fn steps(&self) -> (usize, usize) {
+        Self::steps(self)
     }
     fn unsaved(&self) -> Vec<Modified> {
         modified(DocKind::Material, self.unsaved_paths())
@@ -189,6 +253,9 @@ impl Studio for crate::model_studio::ModelStudio {
     fn id(&self) -> StudioId {
         StudioId::Model
     }
+    fn undo_pane(&self) -> Option<Pane> {
+        Some(Pane::ModelStudio)
+    }
     fn has_pointer(&self) -> bool {
         Self::has_pointer(self)
     }
@@ -202,6 +269,18 @@ impl Studio for crate::model_studio::ModelStudio {
     }
     fn redo(&mut self) -> bool {
         Self::redo(self)
+    }
+    fn steps(&self) -> (usize, usize) {
+        let (undo, redo) = self.step_labels();
+        (undo.len(), redo.len())
+    }
+    fn step_labels(&self) -> (Vec<String>, Vec<String>) {
+        let Some(doc) = &self.doc else {
+            return (Vec::new(), Vec::new());
+        };
+        let (undo, redo) = doc.step_labels();
+        let owned = |labels: Vec<&str>| labels.into_iter().map(str::to_owned).collect();
+        (owned(undo), owned(redo))
     }
     fn unsaved(&self) -> Vec<Modified> {
         let Some(doc) = self.doc.as_ref().filter(|doc| doc.unsaved()) else {
@@ -231,6 +310,9 @@ impl Studio for crate::tree_studio::TreeStudio {
     fn id(&self) -> StudioId {
         StudioId::Tree
     }
+    fn undo_pane(&self) -> Option<Pane> {
+        Some(Pane::TreeStudio)
+    }
     fn has_pointer(&self) -> bool {
         Self::has_pointer(self)
     }
@@ -239,6 +321,12 @@ impl Studio for crate::tree_studio::TreeStudio {
     }
     fn redo(&mut self) -> bool {
         Self::redo(self)
+    }
+    fn step_name(&self) -> &'static str {
+        "Tree edit"
+    }
+    fn steps(&self) -> (usize, usize) {
+        Self::steps(self)
     }
     fn unsaved(&self) -> Vec<Modified> {
         let Some(document) = self.document.as_ref().filter(|doc| doc.unsaved()) else {
@@ -330,22 +418,5 @@ impl EditorApp {
             &mut self.sequencer,
             &mut *self.character_studio,
         ]
-    }
-
-    /// Undoes (or redoes) in the studio under the pointer, if one is and
-    /// has a step; which one did, so the caller can follow it up.
-    pub(super) fn step_studio(&mut self, undo: bool) -> Option<StudioId> {
-        let playing = self.playing();
-        let id = self.studios_mut().into_iter().find_map(|studio| {
-            let allowed = studio.has_pointer() && (!playing || studio.undoes_in_play());
-            let stepped = allowed && if undo { studio.undo() } else { studio.redo() };
-            stepped.then(|| studio.id())
-        })?;
-        match id {
-            StudioId::DataTable => self.hand_over_tables(),
-            StudioId::Material => self.hand_over_materials(),
-            _ => {}
-        }
-        Some(id)
     }
 }

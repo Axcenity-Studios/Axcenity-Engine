@@ -222,6 +222,13 @@ impl TreeStudio {
         self.level = 0;
     }
 
+    /// How many steps Undo and Redo have in the open recipe (EA03-1).
+    pub fn steps(&self) -> (usize, usize) {
+        self.document
+            .as_ref()
+            .map_or((0, 0), |doc| (doc.undo.len(), doc.redo.len()))
+    }
+
     pub fn undo(&mut self) -> bool {
         let Some(document) = &mut self.document else {
             return false;

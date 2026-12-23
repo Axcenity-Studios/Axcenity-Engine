@@ -209,6 +209,9 @@ struct Shared {
     /// The project folder, or `None` when no project is open (then there
     /// are no models).
     folder: Option<PathBuf>,
+    /// Model files made while running, never written to disk (see
+    /// [`Assets::insert_model_file`]): their bytes, by path.
+    made_files: HashMap<String, Arc<Vec<u8>>>,
     /// Every model asked for so far, by its `MeshId`. `None` means it
     /// couldn't be loaded, so it isn't tried again.
     models: HashMap<String, Option<Arc<Model>>>,
@@ -907,6 +910,9 @@ impl Assets {
     pub fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
         let resolved = self.resolve(path);
         let path: &str = &resolved;
+        if let Some(bytes) = self.lock().made_files.get(path) {
+            return Ok(bytes.as_ref().clone());
+        }
         let relative = safe_path(path)
             .ok_or_else(|| "asset paths must name a file inside the project folder".to_owned())?;
         let folder = self
@@ -918,6 +924,45 @@ impl Assets {
             std::io::ErrorKind::NotFound => format!("the file `{path}` isn't there"),
             _ => err.to_string(),
         })
+    }
+
+    /// Keeps the model file `bytes` at `path` (a name of its own, such as
+    /// `:runtime/breakable-….glb`) for as long as these assets live, never
+    /// writing it to disk: [`read_file`](Self::read_file) gives its bytes,
+    /// and the whole file and each object with a mesh in it (`path#Name`)
+    /// load as models, as a file on disk would. Made the same on every
+    /// device from the same inputs, it gives the same models (a floor
+    /// plan's breakable pieces). Does nothing if `path` is already kept.
+    pub fn insert_model_file(&self, path: &str, bytes: Vec<u8>) -> Result<(), String> {
+        if self.lock().made_files.contains_key(path) {
+            return Ok(());
+        }
+        let format = ModelFormat::of(Path::new(path))
+            .ok_or_else(|| format!("`{path}` isn't named as a model file"))?;
+        let names: Vec<String> = list_objects(&bytes, format)
+            .map_err(|err| with_causes(&err))?
+            .into_iter()
+            .filter(|object| object.has_mesh())
+            .map(|object| object.path)
+            .collect();
+        let ids: Vec<String> = std::iter::once(path.to_owned())
+            .chain(names.iter().map(|name| format!("{path}#{name}")))
+            .collect();
+        let picks: Vec<Pick> = ids.iter().map(|id| Pick::of_mesh_id(id).1).collect();
+        let models = model::load_models_in(&bytes, Path::new(""), None, format, &picks)
+            .map_err(|err| with_causes(&err))?;
+        let mut shared = self.lock();
+        for (id, model) in ids.into_iter().zip(models) {
+            shared.models.insert(id, Some(Arc::new(model)));
+        }
+        shared.made_files.insert(path.to_owned(), Arc::new(bytes));
+        Ok(())
+    }
+
+    /// Whether `path` is a model file kept by
+    /// [`insert_model_file`](Self::insert_model_file).
+    pub fn has_model_file(&self, path: &str) -> bool {
+        self.lock().made_files.contains_key(path)
     }
 
     /// Adds `model` as the one at `mesh_id`, for a model just imported, so

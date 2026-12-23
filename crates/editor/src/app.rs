@@ -92,6 +92,7 @@ mod project_upgrade;
 mod save_template;
 mod scatter_pane;
 mod search;
+mod sections;
 mod sequencer;
 mod session;
 pub(crate) mod settings;
@@ -99,6 +100,7 @@ mod status_bar;
 mod studios;
 mod update_scripts;
 
+mod bake_breakable;
 mod bake_meshes;
 mod breakable;
 mod buildings;
@@ -138,6 +140,7 @@ pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_lin
 mod ui_graphs;
 mod ui_links;
 mod ui_selection;
+mod undo_target;
 mod update_install;
 mod updates;
 mod version_history;
@@ -514,6 +517,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
+    /// How the Scene view is cut open (Model > Measure > Section), if it
+    /// is. Not saved: a project always opens whole.
+    section: Option<crate::viewport::section::SectionCut>,
     /// A model file waiting for its objects to be chosen.
     importing: Option<ImportDialog>,
     /// Model files imported together, waiting for the dialog to be free.
@@ -619,6 +625,13 @@ pub struct EditorApp {
     /// The block script whose tab is under the mouse, set as it's drawn:
     /// Ctrl+Z and Ctrl+Y are its then, and the world's keys aren't taken.
     block_tab_pointer: Option<String>,
+    /// The floating window with the keyboard, and its tab in use as of its
+    /// last frame; `None` while the main window has it (`undo_target.rs`).
+    window_focus: Option<(u64, Option<Pane>)>,
+    /// Which tab each world step was made from, by step number, and the
+    /// newest step number noted (`undo_target.rs`).
+    world_step_origins: HashMap<u64, undo_target::WorldStepOrigin>,
+    world_steps_seen: u64,
     /// The frame (`theme::frame_number`) a Scene View was last drawn in:
     /// the ribbon's scene tools and their keys work only while one shows.
     scene_drawn_pass: Option<u64>,
@@ -745,6 +758,8 @@ struct RibbonClicks {
     new_sketch: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
+    /// Shape ▸ Measure ▸ Section.
+    section: bool,
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
@@ -1310,6 +1325,7 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             clearances: None,
+            section: None,
             importing: None,
             import_queue: VecDeque::new(),
             converted: HashMap::new(),
@@ -1358,6 +1374,9 @@ impl EditorApp {
             characters_folder: None,
             edit_characters: Default::default(),
             block_tab_pointer: None,
+            window_focus: None,
+            world_step_origins: HashMap::new(),
+            world_steps_seen: 0,
             scene_drawn_pass: None,
             ui_designer: UiDesigner::default(),
             terrain: TerrainStudio::default(),
@@ -2214,6 +2233,11 @@ impl EditorApp {
         self.physics_drop_frame(ctx);
         self.palette_frame(ctx);
         self.css_shortcut(ctx);
+        // The main window has the keyboard, so its tab in use is undo's.
+        if ctx.input(|input| input.viewport().focused != Some(false)) {
+            self.window_focus = None;
+        }
+        self.note_world_steps();
         if !studio {
             self.shortcuts(ctx);
         }
@@ -2604,6 +2628,7 @@ impl EditorApp {
             self.floor_plan_panel(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
+            self.section_panel(ctx, rect);
         }
 
         // A drag or a typed value is one undo step: it ends when the mouse
@@ -2870,6 +2895,8 @@ mod level_tests;
 #[cfg(test)]
 mod make_drivable_tests;
 #[cfg(test)]
+mod mechanism_tests;
+#[cfg(test)]
 mod model_studio_tests;
 #[cfg(test)]
 mod properties_show_tests;
@@ -2921,6 +2948,8 @@ mod ui_selection_tests;
 mod ui_styles_tests;
 #[cfg(test)]
 mod ui_text_style_tests;
+#[cfg(test)]
+mod undo_target_tests;
 #[cfg(test)]
 mod undo_tests;
 #[cfg(test)]

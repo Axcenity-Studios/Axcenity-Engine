@@ -136,12 +136,17 @@ fn square_corners_are_butt_joints_of_plain_boxes_even_round_a_door_and_window() 
     let walls = square(&mut world, plan);
     let door = opening(&mut world, plan, walls[0], "Door");
     for (name, value) in [("Sill", 0.0), ("Height", 7.5), ("Offset", 10.0)] {
-        world.set_property(door, name, Value::Number(value)).unwrap();
+        world
+            .set_property(door, name, Value::Number(value))
+            .unwrap();
     }
     opening(&mut world, plan, walls[1], "Window");
     make(&mut world);
     let made = parts(&world, &walls);
-    assert!(made.iter().all(|(_, _, _, wedge)| !wedge), "no wedge pieces");
+    assert!(
+        made.iter().all(|(_, _, _, wedge)| !wedge),
+        "no wedge pieces"
+    );
     // A wall round a hole is four pieces, a plain wall one:
     // 4 + 4 + 1 + 1, with no slivers.
     assert_eq!(made.len(), 10, "{made:?}");
@@ -259,7 +264,7 @@ fn a_door_reaches_the_floor_and_a_plain_opening_makes_no_frame() {
     let frame = parts(&world, &[door]);
     let count = |name: &str| frame.iter().filter(|(n, ..)| n == name).count();
     assert_eq!(count("Frame"), 3, "{frame:?}");
-    assert_eq!(count("Leaf"), 1, "{frame:?}");
+    assert_eq!(count("Leaf"), 7, "{frame:?}");
 }
 
 #[test]

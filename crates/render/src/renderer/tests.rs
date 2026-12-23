@@ -62,6 +62,7 @@ mod reflection_probes;
 mod screen_reflections;
 mod screen_space_gi;
 mod seasons;
+mod section;
 mod see_through;
 mod shading;
 mod shadows;
@@ -222,6 +223,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         light_probe_volumes: Vec::new(),
         time: 0.0,
         grid: None,
+        section: None,
         wind: Vec3::ZERO,
         edges: None,
         grading: None,

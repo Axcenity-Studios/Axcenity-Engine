@@ -21,8 +21,8 @@
 
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_procedural::floor_plan::{
-    JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, Stair, StairShape, inside_side,
-    plan_of, well,
+    JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, Stair, StairShape, plan_of, swings,
+    well,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
@@ -1301,38 +1301,6 @@ fn slot(kind: OpeningKind) -> usize {
     }
 }
 
-/// Each leaf of the door `opening` as drawn on the plan: its hinge (on the
-/// inside face of the wall), the way it reaches when shut, how far, and
-/// the way it opens.
-pub fn swings(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<(Vec2, Vec2, f32, Vec2)> {
-    let (Some(hole), Some(wall)) = (
-        plan.hole(opening),
-        plan.walls.iter().find(|w| Some(w.id) == opening.wall),
-    ) else {
-        return Vec::new();
-    };
-    let leaves = opening.leaves.min(2);
-    if leaves == 0 {
-        return Vec::new();
-    }
-    let d = wall.direction();
-    let side = inside_side(plan, layout, opening);
-    let n = d.perp() * side;
-    let width = hole.to - hole.from;
-    let reach = width / f32::from(leaves);
-    let face = wall.start + d * (hole.from + hole.to) / 2.0 + n * (wall.thickness / 2.0);
-    // Seen from outside, looking in, its left is this way.
-    let left = d * side;
-    let mut out = Vec::new();
-    if leaves == 2 || !opening.hinge_right {
-        out.push((face + left * width / 2.0, -left, reach, n));
-    }
-    if leaves == 2 || opening.hinge_right {
-        out.push((face - left * width / 2.0, left, reach, n));
-    }
-    out
-}
-
 /// A length in units, in the unit lengths are shown in (Settings > Units).
 fn length_text(length: f32) -> String {
     axcenity_editor_kit::lengths::text(f64::from(length))
@@ -1536,7 +1504,8 @@ pub fn paint(
         if opening.kind != OpeningKind::Door || opening.model.is_some() {
             continue;
         }
-        for (hinge, towards, reach, n) in swings(&plan, &layout, opening) {
+        for swing in swings(&plan, &layout, opening) {
+            let (hinge, towards, reach, n) = (swing.hinge, swing.shut, swing.width, swing.n);
             let points: Vec<egui::Pos2> = (0..=12)
                 .filter_map(|step| {
                     let angle = std::f32::consts::FRAC_PI_2 * step as f32 / 12.0;
@@ -2214,12 +2183,16 @@ mod tests {
         let layout = Layout::of(&read);
         let swings = swings(&read, &layout, &read.openings[0]);
         assert_eq!(swings.len(), 1);
-        let (hinge, towards, reach, n) = swings[0];
+        let swing = swings[0];
         // Hung on the left seen from outside (+x looking in), opening
-        // into the house (+y on the plan).
-        assert!((hinge - Vec2::new(12.0, 0.5)).length() < 1e-3, "{hinge}");
-        assert!((towards - Vec2::NEG_X).length() < 1e-3, "{towards}");
-        assert!((n - Vec2::Y).length() < 1e-3, "{n}");
-        assert!((reach - 4.0).abs() < 1e-3);
+        // into the house (+y on the plan): the leaf as made, inside its
+        // jambs.
+        assert!(
+            (swing.hinge - Vec2::new(11.85, 0.5)).length() < 1e-3,
+            "{swing:?}"
+        );
+        assert!((swing.shut - Vec2::NEG_X).length() < 1e-3, "{swing:?}");
+        assert!((swing.n - Vec2::Y).length() < 1e-3, "{swing:?}");
+        assert!((swing.width - 3.7).abs() < 1e-3, "{swing:?}");
     }
 }

@@ -294,6 +294,12 @@ impl MaterialStudio {
         self.hovered
     }
 
+    /// As if the mouse moved onto (or off) the tab.
+    #[cfg(test)]
+    pub fn set_pointer(&mut self, over: bool) {
+        self.hovered = over;
+    }
+
     pub fn current(&self) -> Option<&MaterialDocument> {
         self.document(self.current.as_deref()?)
     }
@@ -454,6 +460,14 @@ impl MaterialStudio {
 
     pub fn redo(&mut self) -> bool {
         self.history(false)
+    }
+
+    /// How many steps Undo and Redo have in the open document (EA03-1).
+    pub fn steps(&self) -> (usize, usize) {
+        self.current
+            .as_deref()
+            .and_then(|path| self.document(path))
+            .map_or((0, 0), |doc| (doc.undo.len(), doc.redo.len()))
     }
 
     fn history(&mut self, undo: bool) -> bool {
