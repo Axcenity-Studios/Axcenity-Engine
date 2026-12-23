@@ -63,6 +63,7 @@ use crate::theme::{self, icons};
 use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
 mod acoustics_view;
+pub mod annotations;
 mod box_select;
 pub mod clearance;
 pub mod face_tool;
@@ -87,6 +88,7 @@ mod skeleton_overlay;
 pub mod sketch;
 mod streaming_overlay;
 pub mod sun_path;
+pub mod typed_line;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
@@ -1801,6 +1803,8 @@ impl Viewport {
             && !handle_taken
             && !box_taken
         {
+            self.sketch.extrude =
+                sketch_editing.and_then(|sketch| sketch::shown_extrude(world, sketch, selected));
             self.sketch
                 .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
@@ -2211,6 +2215,10 @@ impl Viewport {
             && let Some(clearances) = clearances
         {
             clearance::paint(&ui.painter_at(rect), &screen, rect, clearances);
+        }
+        // Review pins' labels and dimension lines, while editing.
+        if !game_playing && play_camera.is_none() {
+            annotations::paint(&ui.painter_at(rect), &screen, world, selection);
         }
         if !game_playing && let Some(cut) = section_cut {
             section::paint(&ui.painter_at(rect), &screen, cut);

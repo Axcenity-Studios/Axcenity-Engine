@@ -23,6 +23,7 @@
 
 use super::studios::StudioId;
 use super::*;
+use axcenity_locale::tr;
 
 /// The undo history that Ctrl+Z, Ctrl+Y and Edit ▸ Undo act on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +88,25 @@ impl EditorApp {
         match self.tab_in_use() {
             Some(pane) => self.target_of(pane),
             None => self.target_under_pointer(),
+        }
+    }
+
+    /// The name of the history Ctrl+Z acts on now, as the menu bar's undo
+    /// chip and Edit ▸ Undo show it (ease-of-use M6): "Scene" for the
+    /// world's, the tab's name for a studio's ("Material", "Tree Studio"),
+    /// a block script's file name, or "Event Graph".
+    pub(crate) fn undo_target_name(&self) -> String {
+        let scene = || tr("Scene").to_owned();
+        match self.undo_target() {
+            UndoTarget::World => scene(),
+            UndoTarget::Studio(id) => self
+                .studios()
+                .into_iter()
+                .find(|studio| studio.id() == id)
+                .and_then(|studio| studio.undo_pane())
+                .map_or_else(scene, |pane| pane.label().to_owned()),
+            UndoTarget::Blocks(path) => path.rsplit('/').next().unwrap_or(&path).to_owned(),
+            UndoTarget::EventGraph => tr("Event Graph").to_owned(),
         }
     }
 

@@ -88,6 +88,12 @@ pub struct TerrainCache {
     pub(crate) water_ground: crate::water_ground::WaterGrounds,
     /// What the world's Weatherings do, measured again when they change.
     pub(crate) aging: crate::aging::AgingCache,
+    /// Every part's draw items carry its ID ([`crate::item_ids`]), not
+    /// only meshes' and characters': for a capture's object labels (Render
+    /// Movie's ground truth). Off, plain parts have none, which keeps the
+    /// renderer's per-item memory to what moves or switches level. Set it
+    /// before the first frame: items kept between frames keep their IDs.
+    pub label_parts: bool,
 }
 
 impl Default for TerrainCache {
@@ -107,6 +113,7 @@ impl Default for TerrainCache {
             grass: Default::default(),
             water_ground: Default::default(),
             aging: Default::default(),
+            label_parts: false,
         }
     }
 }

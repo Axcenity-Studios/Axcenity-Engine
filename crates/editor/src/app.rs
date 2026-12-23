@@ -27,6 +27,7 @@
 mod advisor;
 mod animation_list;
 mod animator_inspector;
+mod annotations;
 mod asset_fixes;
 mod asset_refs;
 mod assets;
@@ -126,6 +127,8 @@ mod floor_plans;
 mod group_mesh;
 mod inventory;
 mod physics_drop;
+mod plan_drawing;
+mod plan_sheet;
 mod roads;
 mod sketches;
 mod sky;
@@ -831,6 +834,10 @@ struct RibbonClicks {
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
     section: bool,
+    /// Shape ▸ Measure ▸ Pin.
+    pin: bool,
+    /// Shape ▸ Measure ▸ Keep as Dimensions.
+    keep_dimensions: bool,
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
@@ -2990,6 +2997,8 @@ mod open_tests;
 mod opener_tests;
 #[cfg(test)]
 mod palette_tests;
+#[cfg(test)]
+mod plan_drawing_tests;
 #[cfg(test)]
 mod play_tests;
 #[cfg(test)]

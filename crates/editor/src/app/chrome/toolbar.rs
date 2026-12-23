@@ -118,6 +118,12 @@ impl EditorApp {
         if clicks.section {
             self.toggle_section();
         }
+        if clicks.pin {
+            self.add_pin();
+        }
+        if clicks.keep_dimensions {
+            self.keep_dimensions();
+        }
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
         }
@@ -1277,6 +1283,34 @@ impl EditorApp {
                          surface area. Lengths show in the unit chosen in Settings.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let button = RibbonButton::new(icons::MAP_PIN, tr("Pin"));
+                    clicks.pin = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Leave a review note: a pin above the selected object, about it, or \
+                         where the view is centred. Type its label and note in Properties. Pins \
+                         are saved with the world and shown only while editing.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let measured = self
+                        .measure_tool
+                        .as_ref()
+                        .is_some_and(|tool| tool.points.len() > 1);
+                    let button =
+                        RibbonButton::new(icons::ARROWS_HORIZONTAL, tr("Keep as Dimensions"));
+                    clicks.keep_dimensions = ui
+                        .add_enabled(!playing && measured, button)
+                        .tip(tr(
+                            "Keep the Measure tool's path as dimension lines that stay in the \
+                         scene, each labelled with its length.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Turn on Measure and click two or more points first.")
+                        })
                         .clicked();
                     let button = RibbonButton::new(icons::SCISSORS, tr("Section"))
                         .selected(self.section_cut().is_some());

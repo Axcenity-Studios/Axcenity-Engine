@@ -761,6 +761,7 @@ pub fn roof_blocks(plan: &Plan, outlines: &[Vec<Vec2>], roof: &Roof) -> Vec<Bloc
                         top: height(-o) + lift_off,
                         base: top,
                         pitch: roof.pitch,
+                        porch: false,
                     };
                     eaves.blocks(&mut out, plan, roof);
                 }

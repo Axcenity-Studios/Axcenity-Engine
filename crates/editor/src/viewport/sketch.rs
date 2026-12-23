@@ -46,6 +46,7 @@ use eframe::egui;
 
 use crate::screen::Screen;
 
+mod arrow;
 mod draw;
 mod surface;
 #[cfg(test)]
@@ -179,6 +180,9 @@ pub enum SketchAction {
     AddHole { sketch: InstanceId, at: DVec2 },
     /// A hole dragged here.
     MoveHole { hole: InstanceId, position: DVec2 },
+    /// The extrude arrow let go: pull the Extrude's cap `face` this far
+    /// (in when less than 0).
+    PullCap { face: pull::Face, distance: f32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -215,6 +219,10 @@ pub struct SketchInput {
     pub anywhere: bool,
     /// A size being typed while a shape is drawn.
     pub typed: String,
+    /// The Extrude the Sketch panel shows, whose cap carries the extrude
+    /// arrow (set by the viewport each frame).
+    pub extrude: Option<InstanceId>,
+    arrow: arrow::ArrowInput,
     /// The sketch a Line is being drawn on (none: on `surface`), and its
     /// points so far.
     path: Option<(Option<InstanceId>, Vec<PathPoint>)>,
@@ -256,6 +264,8 @@ impl Default for SketchInput {
             formulas: None,
             anywhere: false,
             typed: String::new(),
+            extrude: None,
+            arrow: arrow::ArrowInput::default(),
             path: None,
             from: None,
             press_at: None,
@@ -401,12 +411,19 @@ impl SketchInput {
         self.snapped = None;
         self.typed.clear();
         self.drag = None;
+        self.arrow.stop();
     }
 
     /// Whether a size is being typed, so Enter and Backspace are the
     /// sketch's.
     pub fn typing(&self) -> bool {
-        !self.typed.is_empty()
+        !self.typed.is_empty() || !self.arrow.typed.is_empty()
+    }
+
+    /// Whether the extrude arrow is being dragged, so number keys, Enter
+    /// and Escape are its.
+    pub fn arrow_busy(&self) -> bool {
+        self.arrow.busy()
     }
 
     /// Whether the drawing tools draw on any surface now.
@@ -792,6 +809,20 @@ impl SketchInput {
             && let Some(done) = self.keys(ui, target)
         {
             return (done, true);
+        }
+        // The extrude arrow comes before the sketch's own handles and
+        // tools, until a shape is being drawn.
+        if !self.draws_anywhere() && !self.drawing() && self.drag.is_none() {
+            if let Some(pulled) =
+                self.arrow
+                    .input(ui, response, screen, world, self.extrude, self.grid)
+            {
+                let action =
+                    pulled.map(|(face, distance)| SketchAction::PullCap { face, distance });
+                return (action, true);
+            }
+        } else {
+            self.arrow.stop();
         }
         // Alt+left-drag orbits the camera, whatever the tool.
         if modifiers.alt && self.drag.is_none() && !self.drawing() {
@@ -1301,6 +1332,9 @@ pub fn paint(
     flat_sketches(painter, screen, world, editing);
     if let Some(sketch) = editing {
         paint_sketch(painter, screen, world, sketch, selection);
+        if !input.draws_anywhere() && !input.drawing() {
+            arrow::paint(painter, screen, world, &input.arrow);
+        }
     }
     let Some(plane) = input.drawing_plane(world, editing) else {
         return;
@@ -1494,6 +1528,30 @@ fn add_guide_lines(world: &World, plane: &Plane, guides: &mut Guides) {
             }
         }
     }
+}
+
+/// The Extrude in `sketch` the panel shows: the selected one, else its
+/// first.
+pub fn shown_extrude(
+    world: &World,
+    sketch: InstanceId,
+    selected: Option<InstanceId>,
+) -> Option<InstanceId> {
+    let extrudes: Vec<InstanceId> = world
+        .get(sketch)?
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| {
+            world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::Extrude)
+        })
+        .collect();
+    let picked = selected.map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id));
+    picked
+        .filter(|id| extrudes.contains(id))
+        .or_else(|| extrudes.first().copied())
 }
 
 /// What the point under the mouse snapped to: a mark (green for an

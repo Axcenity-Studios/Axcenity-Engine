@@ -438,7 +438,7 @@ pub fn facing(direction: Vector3) -> Vector3 {
 /// A SplineMesh or SplineScatter (Phase 74), a BuildingGenerator
 /// (procedural worlds PW6), or a FloorPlan's PlanWall, PlanOpening or
 /// PlanRoom, PlanStair, PlanRoof, PlanRailing, PlanRamp, PlanColumn,
-/// PlanBeam or PlanSkylight (world building), or a
+/// PlanBeam, PlanSkylight or PlanPorch (world building), or a
 /// Sketch's Extrude, Sweep, Revolve or Loft (sketch modeling), or a
 /// TerrainPath's road surface, curbs, sidewalks and lane paint: its
 /// children are what it made from its settings (and its spline), made
@@ -460,6 +460,7 @@ pub fn is_generator(class: ClassName) -> bool {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanPorch
             | ClassName::Extrude
             | ClassName::Sweep
             | ClassName::Revolve

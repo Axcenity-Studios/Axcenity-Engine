@@ -6,10 +6,12 @@
 //!
 //! Like the Angular tool, each turn snaps to whole steps of the Rotate
 //! snap (15° unless it's set otherwise; the first leg's heading snaps
-//! too), and Shift draws freely. While drawing, the leg's length and turn
-//! show at the mouse, and typing a length (it starts with a digit, so the
-//! camera's W, A, S and D keys still fly) places the next point that far
-//! along the snapped heading on Enter. Backspace takes the last point
+//! too), and Shift draws freely. While drawing, the leg's length and its
+//! angle to the leg before show at the mouse, and a typed length places
+//! the next point that far along the snapped heading on Enter (`12<90`
+//! at an angle to the leg before), as a floor plan wall's does
+//! (`typed_line.rs`: it starts only with a digit, so the camera's W, A, S
+//! and D keys still fly). Backspace takes the last point
 //! back; Escape forgets the road, or puts the tool away when there's
 //! none. Alt-drag still orbits.
 
@@ -17,7 +19,7 @@ use axcenity_core::World;
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui::{self, Color32, Stroke};
 
-use super::floor_plan::typed_length_of;
+use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
 /// The road being drawn: its line and its strip's edges.
@@ -73,38 +75,33 @@ impl RoadToolInput {
                     snapped(world, &self.points, at, step)
                 }
             });
-        let mut typed_length = None;
+        // A length (and an angle) typed for the next leg, as the floor
+        // plan's walls take one: only once a road is started, and only
+        // from a digit, so the camera's keys still fly.
+        if !self.points.is_empty() {
+            typed_line::take_typing(ui, &mut self.typed);
+        }
+        let mut typed = None;
         let mut finish = false;
         let mut escape = false;
         let mut back = false;
         ui.input(|input| {
             for event in &input.events {
-                match event {
-                    egui::Event::Text(text) => {
-                        // A length starts with a digit, so letters alone
-                        // (the camera's keys) never start one.
-                        let starts = self.typed.is_empty()
-                            && text.starts_with(|c: char| c.is_ascii_digit() || c == '.');
-                        if !self.points.is_empty() && (starts || !self.typed.is_empty()) {
-                            self.typed.extend(text.chars().filter(|c| !c.is_control()));
-                        }
-                    }
-                    egui::Event::Key {
-                        key, pressed: true, ..
-                    } => match key {
+                if let egui::Event::Key {
+                    key, pressed: true, ..
+                } = event
+                {
+                    match key {
+                        egui::Key::Enter if self.typed.is_empty() => finish = true,
                         egui::Key::Enter => {
-                            if self.typed.is_empty() {
-                                finish = true;
-                            } else {
-                                typed_length = typed_length_of(&self.typed);
-                                self.typed.clear();
-                            }
+                            typed = TypedLine::of(&self.typed);
+                            self.typed.clear();
                         }
                         egui::Key::Escape => escape = true,
-                        egui::Key::Backspace if self.typed.pop().is_none() => back = true,
+                        // Typing takes Backspace while there's text.
+                        egui::Key::Backspace => back = true,
                         _ => {}
-                    },
-                    _ => {}
+                    }
                 }
             }
         });
@@ -122,14 +119,13 @@ impl RoadToolInput {
         if back {
             self.points.pop();
         }
-        if let (Some(length), Some(&last), Some(hover)) =
-            (typed_length, self.points.last(), self.hover)
-        {
-            let way = Vec2::new(hover.x - last.x, hover.z - last.z).normalize_or_zero();
-            if way != Vec2::ZERO {
-                let at = Vec2::new(last.x, last.z) + way * length;
-                self.points.push(on_ground(world, at, last.y));
-            }
+        if let (Some(line), Some(&last)) = (typed, self.points.last()) {
+            let toward = self
+                .hover
+                .map(|hover| Vec2::new(hover.x - last.x, hover.z - last.z));
+            let way = line.direction(reference(&self.points), toward);
+            let at = Vec2::new(last.x, last.z) + way * line.length;
+            self.points.push(on_ground(world, at, last.y));
         }
         let alt = ui.input(|input| input.modifiers.alt);
         if response.clicked()
@@ -205,20 +201,15 @@ pub fn snapped(world: &World, points: &[Vec3], at: Vec3, step: f32) -> Vec3 {
     on_ground(world, to, at.y)
 }
 
-/// The turn at the end of the last leg towards `next`, in degrees (left
-/// positive, seen from above), if there's a leg before it.
-pub fn turn_degrees(points: &[Vec3], next: Vec3) -> Option<f32> {
-    let [.., a, b] = points else {
-        return None;
-    };
-    let before = Vec2::new(b.x - a.x, b.z - a.z);
-    let after = Vec2::new(next.x - b.x, next.z - b.z);
-    if before.length() < 1e-3 || after.length() < 1e-3 {
-        return None;
+/// What a typed angle and the label's angle are measured from: the last
+/// leg, or the X axis before there is one.
+fn reference(points: &[Vec3]) -> Vec2 {
+    match points {
+        [.., a, b] => Vec2::new(b.x - a.x, b.z - a.z)
+            .try_normalize()
+            .unwrap_or(Vec2::X),
+        _ => Vec2::X,
     }
-    // Seen from above with Z towards the viewer, a left turn is clockwise
-    // in X and Z, so it's the negative of the plane's angle.
-    Some(-before.angle_to(after).to_degrees())
 }
 
 /// Draws the road being drawn: its points, its line (on to the mouse) and
@@ -256,15 +247,13 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &RoadToolInput, wi
     let Some(at) = screen.point(last.lerp(hover, 0.5)) else {
         return;
     };
-    let length = Vec2::new(hover.x - last.x, hover.z - last.z).length();
-    let mut text = if input.typed.is_empty() {
-        axcenity_editor_kit::lengths::text(f64::from(length))
-    } else {
-        format!("{}▏ ⏎", input.typed)
-    };
-    if let Some(turn) = turn_degrees(&input.points, hover) {
-        text.push_str(&format!(" · {:.0}°", turn));
-    }
+    // The same label as a floor plan wall's: what's typed, or the leg's
+    // length and its angle to the leg before.
+    let text = typed_line::label(
+        &input.typed,
+        (Vec2::new(last.x, last.z), Vec2::new(hover.x, hover.z)),
+        reference(&input.points),
+    );
     let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text, font, Color32::WHITE);
     let rect = egui::Rect::from_center_size(
@@ -278,6 +267,22 @@ pub fn paint(painter: &egui::Painter, screen: &Screen, input: &RoadToolInput, wi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The turn at the end of the last leg towards `next`, in degrees (left
+    /// positive, seen from above), if there's a leg before it.
+    fn turn_degrees(points: &[Vec3], next: Vec3) -> Option<f32> {
+        let [.., a, b] = points else {
+            return None;
+        };
+        let before = Vec2::new(b.x - a.x, b.z - a.z);
+        let after = Vec2::new(next.x - b.x, next.z - b.z);
+        if before.length() < 1e-3 || after.length() < 1e-3 {
+            return None;
+        }
+        // Seen from above with Z towards the viewer, a left turn is clockwise
+        // in X and Z, so it's the negative of the plane's angle.
+        Some(-before.angle_to(after).to_degrees())
+    }
 
     #[test]
     fn turns_snap_to_whole_steps_from_the_leg_before_and_keep_their_length() {

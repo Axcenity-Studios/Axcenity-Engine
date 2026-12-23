@@ -2033,6 +2033,18 @@ declare extern type EnumLightUnitsItems with
 	function GetEnumItems(self): { EnumLightUnits }
 end
 
+--- One choice of `Enum.AnnotationStatus`.
+declare extern type EnumAnnotationStatus extends EnumItem with
+end
+
+--- The choices of `Enum.AnnotationStatus`.
+declare extern type EnumAnnotationStatusItems with
+	Open: EnumAnnotationStatus
+	InProgress: EnumAnnotationStatus
+	Resolved: EnumAnnotationStatus
+	function GetEnumItems(self): { EnumAnnotationStatus }
+end
+
 --- One choice of `Enum.CameraLensMode`.
 declare extern type EnumCameraLensMode extends EnumItem with
 end
@@ -2433,6 +2445,7 @@ declare extern type EnumLibrary with
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
 	LightUnits: EnumLightUnitsItems
+	AnnotationStatus: EnumAnnotationStatusItems
 	CameraLensMode: EnumCameraLensModeItems
 	CameraSensorSize: EnumCameraSensorSizeItems
 	CameraExposureMode: EnumCameraExposureModeItems
@@ -7074,6 +7087,8 @@ declare extern type Ragdoll extends Instance with
 	GetUpFaceDownState: string
 	--- How strongly the character flinches from a Hit while the ragdoll is off: 1 as a body of its weight would, 0 not at all, 2 twice as far.
 	HitReaction: number
+	--- While Enabled, how hard its joints pull toward the pose the Animator is playing under it (a powered ragdoll): 0 limp, 1 holding the pose against gravity, as stiff as the heavier side of each joint needs. Set it high as a character is hit and back to 0 as it gives way, so it falls stiffly, then slumps.
+	Strength: number
 	[string]: any
 	--- Pushes the body of the bone named `bone` (`"Head"` finds `rig:Head`) through its center of mass: its velocity changes by `impulse` over its mass. Turn the ragdoll on in the same frame (or before) for the push to knock it.
 	function ApplyImpulse(self, bone: string, impulse: Vector3): ()
@@ -7095,6 +7110,8 @@ declare extern type IKControl extends Instance with
 	Target: Instance?
 	--- A Part or Attachment that the elbow or knee of a Position or Transform chain bends toward. With none, the limb bends the way it already bends.
 	Pole: Instance?
+	--- For a humanoid's hand or foot with no ChainRoot: when its arm or leg can't reach the Target alone, the spine bends and turns toward it within a back's limits and the hips move for the rest, while feet with no reach of their own stay where they stand (a body reaching low crouches). Off, the limb reaches alone and stops short.
+	ReachWithBody: boolean
 	--- How much of the solved pose is used, from 0 (the plain animation) to 1. A change fades in over SmoothTime.
 	Weight: number
 	--- Seconds a change in Weight or Enabled takes, and about how long the IK trails its Target. 0 follows at once.
@@ -7852,8 +7869,10 @@ declare extern type BallSocketConstraint extends Instance with
 	SwingRightAngle: number
 	--- Slows how fast the two parts turn against each other: torque per radian a second. 0 lets them swing freely; a ragdoll's joints use some so its limbs don't flop. It slows leaning only with SwingLimitsEnabled or no limit; with the UpperAngle cone it slows only the twist.
 	AngularDamping: number
-	--- Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.
+	--- Pulls Attachment1's frame toward TargetOrientation from Attachment0's (lined up, unless that's set): torque per radian it's off. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.
 	AngularStiffness: number
+	--- The turn (degrees, YXZ as Orientation) of Attachment1's frame from Attachment0's that AngularStiffness pulls toward: zero is lined up. Each way is read as the limits read it, so with the cone on only its twist counts. A powered Ragdoll sets it every frame to its animated pose.
+	TargetOrientation: Vector3
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
 	[string]: any
@@ -8409,6 +8428,48 @@ declare extern type VariantOverride extends Instance with
 	[string]: any
 end
 
+--- A review pin: a note at Position, about Adornee when it's set, with a Label drawn beside it, its Text, a Status (Open, InProgress, Resolved), a Color, free Metadata and who made it when. The editor's Pin tool makes them in an Annotations folder in the Workspace. Saved with the world and shared in Collaborate like any Instance; shown only while editing, never in a game.
+declare extern type Annotation extends Instance with
+	--- Where the pin is, in the world, wherever the Annotation sits in the tree.
+	Position: Vector3
+	--- The pin's turn, for the editor's Move handles; it doesn't change how the pin looks.
+	Orientation: Vector3
+	--- What the note is about, if anything: selecting the pin's object in the editor shows it.
+	Adornee: Instance?
+	--- A short title drawn beside the pin in the Scene View.
+	Label: string
+	--- The note itself.
+	Text: string
+	--- Where the review stands: Open, InProgress or Resolved. A resolved pin is drawn faded.
+	Status: EnumAnnotationStatus | "Open" | "InProgress" | "Resolved"
+	--- The pin's colour.
+	Color: Color
+	--- Free text for tools and scripts, usually JSON, kept with the pin.
+	Metadata: string
+	--- Who made the pin.
+	Author: string
+	--- When the pin was made, as YYYY-MM-DDTHH:MM:SSZ in UTC.
+	Created: string
+	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
+	Locked: boolean
+	[string]: any
+end
+
+--- A measured line from Start to End, drawn Offset away from them and labelled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game.
+declare extern type Dimension extends Instance with
+	--- Where the measured line starts, in the world.
+	Start: Vector3
+	--- Where the measured line ends, in the world.
+	End: Vector3
+	--- How far the drawn line stands off the points it measures, in the world, so it doesn't sit on the surface.
+	Offset: Vector3
+	--- Drawn in place of the length when set.
+	Text: string
+	--- The line's and label's colour.
+	Color: Color
+	[string]: any
+end
+
 --- Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage.
 declare extern type ScatterRule extends Instance with
 	--- If false, the rule places nothing. True by default.
@@ -8788,12 +8849,22 @@ declare extern type PlanOpening extends Instance with
 	Flip: boolean
 	--- The colour of a door's leaves.
 	LeafColor: Color
+	--- A model file in the project used as a door leaf's handle, one on each face at the lock side, its spindle at its origin, in place of the built-in lever. A file with `Right` and `Left` objects (seen from the front, the side its lever points to) is turned so each face's lever points to the hinges; any other file is used whole. Empty (the default) for the built-in lever.
+	HandleModel: string
+	--- A model file in the project put 0.45 units over each leaf's handle, at its spindle: its `Outside` object on the outside face and its `Inside` object on the inside face, or the whole file on both. Empty (the default) for none.
+	DeadboltModel: string
+	--- A model file in the project stretched across the foot of each leaf's outside face, 0.12 units in from its edges and 0.03 above its foot, as tall as the model (at most a quarter of the leaf). Its `Kickplate` object is used if it has one. Empty (the default) for none.
+	KickplateModel: string
 	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
 	WindowType: any
 	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
 	Glass: any
 	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
 	Stool: boolean
+	--- A model file in the project hung on each side of a window, outside, as tall as the window and half as wide, 0.04 units off its edge and just off the wall's face: the model's `Left` and `Right` objects (as seen from the front) if it has them, else the whole file on both sides. It faces out along its -Z with its back on +Z and Y up. A shutter that would run off its wall is left off. Empty (the default) for none.
+	Shutters: string
+	--- The shutters' paint: multiplies the colour of their model's `Paint` material, keeping its grain.
+	ShutterColor: Color
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
@@ -9042,6 +9113,45 @@ declare extern type PlanSkylight extends Instance with
 	Glass: any
 	--- Its curb's colour.
 	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanPorch extends Instance with
+	--- One end, along the outside of a wall, on the plan. It reaches out from the wall's face on the side away from the house; an end at a corner reaches round to the corner's outside.
+	Start: Vector2
+	--- Its other end, along the same wall, on the plan.
+	End: Vector2
+	--- How far it reaches out from the wall's face to its posts' outside, in units (6 by default).
+	Depth: number
+	--- A deck at the floor (its top level with the rooms' floors), its boards running out from the wall.
+	Deck: boolean
+	--- What the deck and steps are made of (WoodPlanks by default).
+	DeckMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file the deck is drawn with instead of DeckMaterial. Empty for none.
+	DeckMaterialVariant: string
+	--- The deck's and steps' colour.
+	DeckColor: Color
+	--- Closes in under the deck's three open edges, down into the ground, in the plinth's or foundation's material. Off, the deck stands on a pier under each post.
+	Skirt: boolean
+	--- Steps down from the middle of its front to the ground, each no taller than 0.6, where the deck stands higher than that over the ground there.
+	Steps: boolean
+	--- The most units between its posts' middles (8 by default). With steps, the bays are an odd number so the steps meet the middle one.
+	PostSpacing: number
+	--- How wide its posts and beam are, in units.
+	PostWidth: number
+	--- Its posts' shape: Square (the default) or Round, each with a base and a cap.
+	PostShape: any
+	--- What its posts and beam are made of (painted Wood by default).
+	PostMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file its posts and beam are drawn with instead of PostMaterial. Empty for none.
+	PostMaterialVariant: string
+	--- Its posts' and beam's colour.
+	PostColor: Color
+	--- A shed roof from under the main roof's eaves out over its beam, in the main roof's material, with flashing up the wall, boards up its sides and the main roof's fascia, gutter and soffit along its eave. Its downspouts come down past the deck's ends; the main roof's downspouts over it stop on it.
+	Roof: boolean
+	--- Degrees its roof falls from the wall (14 by default), flatter where that would bring its beam lower than 6.5 over the deck.
+	RoofPitch: number
 	[string]: any
 end
 
@@ -9495,6 +9605,8 @@ declare extern type InstanceLibrary with
 		& ((className: "VariantSet") -> VariantSet)
 		& ((className: "Variant") -> Variant)
 		& ((className: "VariantOverride") -> VariantOverride)
+		& ((className: "Annotation") -> Annotation)
+		& ((className: "Dimension") -> Dimension)
 		& ((className: "ScatterRule") -> ScatterRule)
 		& ((className: "Biome") -> Biome)
 		& ((className: "TerrainPath") -> TerrainPath)
@@ -9511,6 +9623,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanColumn") -> PlanColumn)
 		& ((className: "PlanBeam") -> PlanBeam)
 		& ((className: "PlanSkylight") -> PlanSkylight)
+		& ((className: "PlanPorch") -> PlanPorch)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

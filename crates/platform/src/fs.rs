@@ -8,7 +8,10 @@
 //! call fails and `Path::exists` is always false. There this module is a
 //! small in-memory file system with the same functions and types, so the
 //! player can unpack a game it fetched and load it as from a folder. It
-//! lives as long as the page; nothing is written to the visitor's disk.
+//! lives as long as the page, except the files under a folder the page
+//! asks to keep ([`memory::keep`]): it is told of each change to them and
+//! stores them in the browser (the web player keeps its data folder, where
+//! saves and settings go).
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use std::fs::*;
@@ -56,6 +59,58 @@ pub mod memory {
 
     static NODES: Mutex<BTreeMap<PathBuf, Node>> = Mutex::new(BTreeMap::new());
 
+    /// A change to a file in the folder given to [`keep`].
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Change<'a> {
+        /// The file now holds these bytes.
+        Wrote(&'a Path, &'a [u8]),
+        Removed(&'a Path),
+    }
+
+    type Keeper = Box<dyn Fn(Change<'_>) + Send>;
+
+    static KEEPER: Mutex<Option<(PathBuf, Keeper)>> = Mutex::new(None);
+
+    /// Tells `keeper` of every file written in `folder` (and its folders)
+    /// from now on, and of every one removed, so a host can store them
+    /// outside the page and put them back next time with [`write`]. One
+    /// folder at a time: a second call replaces the first.
+    pub fn keep(folder: impl AsRef<Path>, keeper: impl Fn(Change<'_>) + Send + 'static) {
+        *KEEPER
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+            Some((key(folder.as_ref()), Box::new(keeper)));
+    }
+
+    /// Tells the keeper of `changes` (a file's new bytes, or `None` once
+    /// removed) in its folder. Called with the files' lock let go.
+    fn tell(changes: &[(PathBuf, Option<Arc<Vec<u8>>>)]) {
+        let keeper = KEEPER
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some((folder, keeper)) = keeper.as_ref() else {
+            return;
+        };
+        for (path, bytes) in changes {
+            if !path.starts_with(folder) {
+                continue;
+            }
+            keeper(match bytes {
+                Some(bytes) => Change::Wrote(path, bytes),
+                None => Change::Removed(path),
+            });
+        }
+    }
+
+    /// The files at or under `path`.
+    fn files_under(nodes: &BTreeMap<PathBuf, Node>, path: &Path) -> Vec<PathBuf> {
+        nodes
+            .iter()
+            .filter(|(at, node)| at.starts_with(path) && matches!(node, Node::File(_)))
+            .map(|(at, _)| at.clone())
+            .collect()
+    }
+
     fn nodes() -> MutexGuard<'static, BTreeMap<PathBuf, Node>> {
         NODES
             .lock()
@@ -102,7 +157,10 @@ pub mod memory {
         if matches!(nodes.get(&path), Some(Node::Dir)) {
             return Err(io::Error::new(io::ErrorKind::IsADirectory, "is a folder"));
         }
-        nodes.insert(path, Node::File(Arc::new(bytes)));
+        let bytes = Arc::new(bytes);
+        nodes.insert(path.clone(), Node::File(bytes.clone()));
+        drop(nodes);
+        tell(&[(path, Some(bytes))]);
         Ok(())
     }
 
@@ -171,6 +229,8 @@ pub mod memory {
         match nodes.get(&path) {
             Some(Node::File(_)) => {
                 nodes.remove(&path);
+                drop(nodes);
+                tell(&[(path, None)]);
                 Ok(())
             }
             Some(Node::Dir) => Err(io::Error::new(io::ErrorKind::IsADirectory, "is a folder")),
@@ -205,7 +265,13 @@ pub mod memory {
         if !nodes.contains_key(&path) {
             return Err(not_found(&path));
         }
+        let removed: Vec<_> = files_under(&nodes, &path)
+            .into_iter()
+            .map(|at| (at, None))
+            .collect();
         nodes.retain(|at, _| !at.starts_with(&path));
+        drop(nodes);
+        tell(&removed);
         Ok(())
     }
 
@@ -221,17 +287,22 @@ pub mod memory {
             .map(|(at, node)| (at.clone(), node.clone()))
             .collect();
         nodes.retain(|at, _| !at.starts_with(&from));
+        let mut changes = Vec::new();
         for (at, node) in moved {
             let rest = at.strip_prefix(&from).unwrap_or(Path::new(""));
-            nodes.insert(
-                if rest.as_os_str().is_empty() {
-                    to.clone()
-                } else {
-                    to.join(rest)
-                },
-                node,
-            );
+            let place = if rest.as_os_str().is_empty() {
+                to.clone()
+            } else {
+                to.join(rest)
+            };
+            if let Node::File(bytes) = &node {
+                changes.push((at, None));
+                changes.push((place.clone(), Some(bytes.clone())));
+            }
+            nodes.insert(place, node);
         }
+        drop(nodes);
+        tell(&changes);
         Ok(())
     }
 
@@ -619,6 +690,45 @@ mod tests {
         assert_eq!(entry.path(), Path::new("listed/a/b/two.bin"));
         assert_eq!(entry.metadata().unwrap().len(), 2);
         assert!(fs::metadata("/listed/a/b").unwrap().is_dir());
+    }
+
+    /// A kept folder's changes reach its keeper: writes (also through an
+    /// open file), removals, renames, and nothing outside it.
+    #[test]
+    fn a_kept_folders_changes_reach_its_keeper() {
+        use std::sync::{Arc, Mutex};
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let log = seen.clone();
+        fs::keep("/kept", move |change| {
+            log.lock().unwrap().push(match change {
+                fs::Change::Wrote(path, bytes) => {
+                    format!("wrote {} {}", path.display(), bytes.len())
+                }
+                fs::Change::Removed(path) => format!("removed {}", path.display()),
+            })
+        });
+        fs::create_dir_all("/kept/saves").unwrap();
+        fs::create_dir_all("/not-kept").unwrap();
+        fs::write("/kept/saves/one.json", "{}").unwrap();
+        fs::write("/not-kept/two.json", "{}").unwrap();
+        let mut file = fs::File::create("/kept/saves/log.txt").unwrap();
+        file.write_all(b"abc").unwrap();
+        drop(file);
+        fs::rename("/kept/saves/one.json", "/kept/saves/renamed.json").unwrap();
+        fs::remove_file("/kept/saves/log.txt").unwrap();
+        fs::remove_dir_all("/kept").unwrap();
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                "wrote /kept/saves/one.json 2",
+                "wrote /kept/saves/log.txt 0",
+                "wrote /kept/saves/log.txt 3",
+                "removed /kept/saves/one.json",
+                "wrote /kept/saves/renamed.json 2",
+                "removed /kept/saves/log.txt",
+                "removed /kept/saves/renamed.json",
+            ]
+        );
     }
 
     #[test]
