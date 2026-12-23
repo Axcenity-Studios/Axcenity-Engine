@@ -1040,55 +1040,7 @@ impl RayScene {
         laps.lap(RayCpuStep::Wanted);
 
         // New or changed meshes get a BLAS, built within the budget.
-        let mut budget = BLAS_TRIANGLES_PER_FRAME;
-        let mut to_build: Vec<(BlasKey, &'a GpuMesh)> = Vec::new();
-        let mut waiting = 0;
-        // Whether each wanted item's BLAS is built, or is being this frame:
-        // found here, so the 25,000 items of a meadow look their mesh up
-        // once a frame, not twice.
-        let mut ready = Vec::with_capacity(wanted.len());
-        for &(key, gpu, _, _) in &wanted {
-            let blas = self.blases.entry(key);
-            let entry = match blas {
-                std::collections::hash_map::Entry::Occupied(entry)
-                    if entry.get().version == gpu.version =>
-                {
-                    entry.into_mut()
-                }
-                blas => {
-                    let size = size_of_mesh(gpu, key.1);
-                    let fresh = MeshBlas {
-                        blas: create_blas(device, &size, self.compacts),
-                        size,
-                        version: gpu.version,
-                        built: false,
-                        last_used: frame,
-                        compaction: Compaction::No,
-                    };
-                    match blas {
-                        std::collections::hash_map::Entry::Occupied(mut entry) => {
-                            entry.insert(fresh);
-                            entry.into_mut()
-                        }
-                        std::collections::hash_map::Entry::Vacant(entry) => entry.insert(fresh),
-                    }
-                }
-            };
-            entry.last_used = frame;
-            if entry.built || to_build.iter().any(|(queued, _)| *queued == key) {
-                ready.push(true);
-                continue;
-            }
-            let triangles = u64::from(gpu.index_count / 3);
-            if triangles > budget && budget < BLAS_TRIANGLES_PER_FRAME {
-                waiting += 1;
-                ready.push(false);
-                continue;
-            }
-            budget = budget.saturating_sub(triangles);
-            to_build.push((key, gpu));
-            ready.push(true);
-        }
+        let (to_build, ready, waiting) = self.queue_blas_builds(device, frame, &wanted);
         // The groups taken whole keep their items' meshes in use, as their
         // items would.
         for key in self.still.reused_meshes(&plan.reused) {
@@ -1106,31 +1058,8 @@ impl RayScene {
             .collect();
         // Meshes and groups built in earlier frames are compacted, and
         // their TLAS instances pointed at the compacted copies.
-        let mut budget = COMPACTED_TRIANGLES_PER_FRAME;
-        let (compacted, groups_compacted) = if self.compacts {
-            let meshes = compact(
-                &mut self.blases,
-                &mut self.compacting,
-                (queue, frame),
-                &mut budget,
-            );
-            (meshes, self.groups.compact((queue, frame), &mut budget))
-        } else {
-            (Vec::new(), 0)
-        };
-        for (key, gpu) in &to_build {
-            if let Some(entry) = self.blases.get_mut(key) {
-                entry.built = true;
-                if self.compacts {
-                    entry.compaction = Compaction::Built(frame);
-                    self.compacting.push(*key);
-                }
-            }
-            // A cut-out mesh's texture coordinates, for its holes.
-            if key.1 {
-                self.cut_outs.add_mesh(device, encoder, key.0, gpu);
-            }
-        }
+        let (compacted, groups_compacted) =
+            self.compact_and_mark_built((device, queue), encoder, frame, &to_build);
 
         // The frame's slots: items whose BLAS is (or is being) built.
         let in_slots: Vec<usize> = (0..wanted.len()).filter(|&index| ready[index]).collect();
@@ -1321,36 +1250,7 @@ impl RayScene {
         let scene_changed = changed_besides_bending || any_moved;
         let changed = scene_changed || !compacted.is_empty() || groups_compacted > 0;
         if changed {
-            for (index, instance) in instances.iter().enumerate() {
-                let blas = match (&instance.blas, &self.bent) {
-                    (InstanceBlas::Mesh(key), _) => {
-                        // An instance whose mesh was built again needs its
-                        // new BLAS.
-                        let rebuilt = to_build.iter().any(|(built, _)| built == key)
-                            || compacted.contains(key);
-                        if self.built && !rebuilt && self.instances.get(index) == Some(instance) {
-                            continue;
-                        }
-                        self.blases.get(key).map(|entry| &entry.blas)
-                    }
-                    // A copy's instance is set again: its BLAS may be new.
-                    (InstanceBlas::Posed(key), Some(bent)) => bent.posed_blas(key),
-                    (InstanceBlas::Bundle(key), Some(bent)) => bent.bundle_blas(key),
-                    (InstanceBlas::Group(key), _) => self.groups.blas(key),
-                    (InstanceBlas::Posed(_) | InstanceBlas::Bundle(_), None) => None,
-                };
-                self.tlas[index] = blas.map(|blas| {
-                    wgpu::TlasInstance::new(
-                        blas,
-                        instance.transform,
-                        instance.first_slot,
-                        instance.mask,
-                    )
-                });
-            }
-            for index in instances.len()..self.instances.len().min(self.capacity as usize) {
-                self.tlas[index] = None;
-            }
+            self.point_tlas_at(&instances, &to_build, &compacted);
         }
 
         laps.lap(RayCpuStep::Instances);
@@ -1436,13 +1336,7 @@ impl RayScene {
         self.built = true;
         laps.lap(RayCpuStep::Recording);
 
-        // Meshes nothing has wanted for a while are freed.
-        self.blases
-            .retain(|_, entry| frame.saturating_sub(entry.last_used) < FORGET_AFTER);
-        if let Some(bent) = &mut self.bent {
-            bent.forget_unused(frame);
-        }
-        self.groups.forget_unused(frame);
+        self.forget_unused(frame);
         let (groups, groups_built, groups_compacted) = self.groups.counts();
         let (bundles, bundles_built) = self.bent.as_ref().map_or((0, 0), BentMeshes::bundle_counts);
         let grouped = laid
@@ -1494,6 +1388,158 @@ impl RayScene {
         };
         laps.lap(RayCpuStep::After);
         self.cpu_steps = laps.0.map(|(_, times)| times);
+    }
+
+    /// Finds or makes each wanted item's BLAS and queues the new or
+    /// changed ones to build within this frame's triangle budget. Returns
+    /// the queue; whether each wanted item's BLAS is built, or is being
+    /// this frame (found here, so the 25,000 items of a meadow look their
+    /// mesh up once a frame, not twice); and how many wait for a later
+    /// frame's budget.
+    fn queue_blas_builds<'a>(
+        &mut self,
+        device: &wgpu::Device,
+        frame: u64,
+        wanted: &[Wanted<'a>],
+    ) -> (Vec<(BlasKey, &'a GpuMesh)>, Vec<bool>, u32) {
+        let mut budget = BLAS_TRIANGLES_PER_FRAME;
+        let mut to_build: Vec<(BlasKey, &'a GpuMesh)> = Vec::new();
+        let mut waiting = 0;
+        let mut ready = Vec::with_capacity(wanted.len());
+        for &(key, gpu, _, _) in wanted {
+            let blas = self.blases.entry(key);
+            let entry = match blas {
+                std::collections::hash_map::Entry::Occupied(entry)
+                    if entry.get().version == gpu.version =>
+                {
+                    entry.into_mut()
+                }
+                blas => {
+                    let size = size_of_mesh(gpu, key.1);
+                    let fresh = MeshBlas {
+                        blas: create_blas(device, &size, self.compacts),
+                        size,
+                        version: gpu.version,
+                        built: false,
+                        last_used: frame,
+                        compaction: Compaction::No,
+                    };
+                    match blas {
+                        std::collections::hash_map::Entry::Occupied(mut entry) => {
+                            entry.insert(fresh);
+                            entry.into_mut()
+                        }
+                        std::collections::hash_map::Entry::Vacant(entry) => entry.insert(fresh),
+                    }
+                }
+            };
+            entry.last_used = frame;
+            if entry.built || to_build.iter().any(|(queued, _)| *queued == key) {
+                ready.push(true);
+                continue;
+            }
+            let triangles = u64::from(gpu.index_count / 3);
+            if triangles > budget && budget < BLAS_TRIANGLES_PER_FRAME {
+                waiting += 1;
+                ready.push(false);
+                continue;
+            }
+            budget = budget.saturating_sub(triangles);
+            to_build.push((key, gpu));
+            ready.push(true);
+        }
+        (to_build, ready, waiting)
+    }
+
+    /// Compacts meshes and groups built in earlier frames, within this
+    /// frame's budget, and marks the meshes queued this frame built
+    /// (adding a cut-out mesh's texture coordinates, for its holes).
+    /// Returns the meshes compacted now and how many groups were.
+    fn compact_and_mark_built(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        encoder: &mut wgpu::CommandEncoder,
+        frame: u64,
+        to_build: &[(BlasKey, &GpuMesh)],
+    ) -> (Vec<BlasKey>, u32) {
+        let mut budget = COMPACTED_TRIANGLES_PER_FRAME;
+        let (compacted, groups_compacted) = if self.compacts {
+            let meshes = compact(
+                &mut self.blases,
+                &mut self.compacting,
+                (queue, frame),
+                &mut budget,
+            );
+            (meshes, self.groups.compact((queue, frame), &mut budget))
+        } else {
+            (Vec::new(), 0)
+        };
+        for (key, gpu) in to_build {
+            if let Some(entry) = self.blases.get_mut(key) {
+                entry.built = true;
+                if self.compacts {
+                    entry.compaction = Compaction::Built(frame);
+                    self.compacting.push(*key);
+                }
+            }
+            // A cut-out mesh's texture coordinates, for its holes.
+            if key.1 {
+                self.cut_outs.add_mesh(device, encoder, key.0, gpu);
+            }
+        }
+        (compacted, groups_compacted)
+    }
+
+    /// Points the TLAS's instances at this frame's BLASes: every instance
+    /// that is new, moved or whose mesh was built again, and none past
+    /// the last.
+    fn point_tlas_at(
+        &mut self,
+        instances: &[Instance],
+        to_build: &[(BlasKey, &GpuMesh)],
+        compacted: &[BlasKey],
+    ) {
+        for (index, instance) in instances.iter().enumerate() {
+            let blas = match (&instance.blas, &self.bent) {
+                (InstanceBlas::Mesh(key), _) => {
+                    // An instance whose mesh was built again needs its
+                    // new BLAS.
+                    let rebuilt =
+                        to_build.iter().any(|(built, _)| built == key) || compacted.contains(key);
+                    if self.built && !rebuilt && self.instances.get(index) == Some(instance) {
+                        continue;
+                    }
+                    self.blases.get(key).map(|entry| &entry.blas)
+                }
+                // A copy's instance is set again: its BLAS may be new.
+                (InstanceBlas::Posed(key), Some(bent)) => bent.posed_blas(key),
+                (InstanceBlas::Bundle(key), Some(bent)) => bent.bundle_blas(key),
+                (InstanceBlas::Group(key), _) => self.groups.blas(key),
+                (InstanceBlas::Posed(_) | InstanceBlas::Bundle(_), None) => None,
+            };
+            self.tlas[index] = blas.map(|blas| {
+                wgpu::TlasInstance::new(
+                    blas,
+                    instance.transform,
+                    instance.first_slot,
+                    instance.mask,
+                )
+            });
+        }
+        for index in instances.len()..self.instances.len().min(self.capacity as usize) {
+            self.tlas[index] = None;
+        }
+    }
+
+    /// Frees the meshes, bent copies and groups nothing has wanted for a
+    /// while.
+    fn forget_unused(&mut self, frame: u64) {
+        self.blases
+            .retain(|_, entry| frame.saturating_sub(entry.last_used) < FORGET_AFTER);
+        if let Some(bent) = &mut self.bent {
+            bent.forget_unused(frame);
+        }
+        self.groups.forget_unused(frame);
     }
 
     /// Builds this frame's posed items from their posed corners (`posing`)

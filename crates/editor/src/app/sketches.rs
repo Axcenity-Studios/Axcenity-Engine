@@ -241,6 +241,11 @@ impl EditorApp {
                 self.set_sketch_property(hole, "Position", vector2(position));
             }
             SketchAction::PullCap { face, distance } => self.pull(face, distance, false),
+            SketchAction::SetSize {
+                target,
+                property,
+                value,
+            } => self.set_sketch_property(target, property, value),
             SketchAction::MoveHandles {
                 point,
                 in_tangent,

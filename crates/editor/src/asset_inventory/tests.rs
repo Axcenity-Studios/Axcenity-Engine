@@ -117,7 +117,14 @@ fn items(folder: &Path, library: Vec<(AssetRecord, Vec<Download>)>) -> Vec<Item>
     let files = scan(folder);
     let packages = packages(&files);
     let snapshot = Snapshot::read(folder).unwrap();
-    let origins = Origins::work_out(Some(folder), &files, &[], &packages, &snapshot);
+    let origins = Origins::work_out(
+        Some(folder),
+        &files,
+        &[],
+        &|_| Origin::Global,
+        &packages,
+        &snapshot,
+    );
     let rock = record("ambientcg", "Rock030", Kind::Texture, "CC0");
     let installs = ["1K", "2K"]
         .iter()

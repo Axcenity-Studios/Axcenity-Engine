@@ -89,19 +89,32 @@ mod web {
             .is_some_and(|query| query.matches())
     }
 
-    /// Writes log records to the browser's console.
+    /// Writes log records to the browser's console: warnings and errors,
+    /// what the game prints (its scripts' `print`, as on desktop's standard
+    /// output), and the engine's other lines with `?verbose`.
     struct Console;
+
+    /// Whether the page asked for the engine's own lines (`?verbose`).
+    static VERBOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
     impl log::Log for Console {
         fn enabled(&self, metadata: &log::Metadata) -> bool {
-            metadata.level() <= log::max_level()
+            metadata.level() <= log::Level::Warn
+                || metadata.target() == axcenity_player::GAME_OUTPUT
+                || (VERBOSE.load(std::sync::atomic::Ordering::Relaxed)
+                    && metadata.level() <= log::Level::Info)
         }
 
         fn log(&self, record: &log::Record) {
             if !self.enabled(record.metadata()) {
                 return;
             }
-            let text = JsValue::from_str(&format!("[{}] {}", record.target(), record.args()));
+            let text = if record.target() == axcenity_player::GAME_OUTPUT {
+                record.args().to_string()
+            } else {
+                format!("[{}] {}", record.target(), record.args())
+            };
+            let text = JsValue::from_str(&text);
             match record.level() {
                 log::Level::Error => web_sys::console::error_1(&text),
                 log::Level::Warn => web_sys::console::warn_1(&text),
@@ -139,12 +152,10 @@ mod web {
         std::panic::set_hook(Box::new(|info| {
             web_sys::console::error_1(&JsValue::from_str(&format!("panic: {info}")));
         }));
+        VERBOSE.store(verbose, std::sync::atomic::Ordering::Relaxed);
         if log::set_logger(&CONSOLE).is_ok() {
-            log::set_max_level(if verbose {
-                log::LevelFilter::Info
-            } else {
-                log::LevelFilter::Warn
-            });
+            // Info for the game's prints; `Console` drops the engine's own.
+            log::set_max_level(log::LevelFilter::Info);
         }
         axcenity_platform::set_clock(|| {
             std::time::Duration::from_secs_f64(js_sys::Date::now() / 1000.0)

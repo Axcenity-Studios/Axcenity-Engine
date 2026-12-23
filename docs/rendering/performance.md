@@ -947,6 +947,17 @@ None of this reaches the owner's targets (120 fps for standard Ultra, 90 with tr
 - **Where**: one file per card, named by `wgpu::util::pipeline_cache_key`, in `%LOCALAPPDATA%\Axcenity\Cache\Pipelines` (Windows), `~/Library/Caches/Axcenity/Pipelines` (macOS) or `$XDG_CACHE_HOME/axcenity/pipelines`, else `~/.cache/axcenity/pipelines` (Linux): `pipelines` in the platform's cache folder ([portability](../architecture/portability.md#folders)), which an Android or iOS host sets. `AXCENITY_PIPELINE_CACHE=<folder>` moves it; `AXCENITY_PIPELINE_CACHE=off` turns it off.
 - **What's checked**: our header in front of wgpu's data names the engine version, a fingerprint of the renderer's shaders (`build.rs` hashes `src/*.wgsl`), the card and the driver, and a CRC-32 covers it and the data. A file another build wrote is started again (it would only grow); a damaged one is never handed to the driver. wgpu checks its own header (version, backend, card, the driver's cache key, length) and Vulkan the driver's; data either turns down is replaced by an empty cache (`Found::Refused`), caught with error scopes so it can't panic.
 - **Writing**: a `.partial` file of the process's own is renamed over the old file, so instances running at once each leave a whole file (the last wins) and nothing half-written is read. The player saves as soon as its startup pipelines are built, after its first frame, after 300 frames, when a phone app goes to the background and when it closes (a phone may end an app without a first frame, or while it's away: a Quest 3 started asleep lost its cache, 2026-12-22); the editor when it closes; hosts can call `Renderer::save_pipeline_cache` after a level loads. A cache past 256 MB (`MAX_BYTES`) is deleted, to start again next run (Vulkan can't shrink one).
+- **How many build at once** (`gpu::builds_at_once`, 2026-12-23): the scene's startup pipelines are eight builds of one big shader, and a driver building one with nothing cached holds its compiler's memory until it's done. Every new version's first start is such a cold start, since its shaders' fingerprint is new to the pipeline cache. Measured on the PC (RADV, Desert Homestead, 1440p Ultra, both caches off, 2026-12-23):
+
+| Builds at once | Pipelines built | First frame | Peak memory |
+|---|---|---|---|
+| 1 | 31.1 s | 36.9 s | 3.4 GB |
+| 2 | 25.6 s | 31.2 s | 4.3 GB |
+| 4 | 23.8 s | 29.5 s | 5.5 GB |
+| 8 | 18.9 to 20.6 s | 24.5 to 26.3 s | 7.6 to 8.2 GB |
+| 8, warm caches | 0.23 s | 5.8 s | 2.9 GB |
+
+Each build at once costs about 0.65 GB. On lavapipe it was 13.1 GB against 9.1 GB one at a time (392 s against 566 s, `part`). So `gpu::in_parallel` runs one build for each GB of the computer's memory past 4 GB (`BUILD_MEMORY`, `MEMORY_KEPT`; read with `sysinfo`): all eight from 12 GB, four on an 8 GB computer, two when the memory can't be read, and one at a time on a phone, as before. `AXCENITY_PIPELINE_BUILDS=<n>` picks the number. A warm start is unchanged: the driver takes cached pipelines in milliseconds either way.
 - **What it says**: the log's `pipeline cache <file>: <found> (<MB> in <ms>)` line, `Renderer::pipeline_cache_stats` (what was found, loaded and saved bytes, saves and failed saves) and, in `--bench-report`'s notes, the startup pipelines' time with the cache's state, so cold and warm starts are told apart. Vulkan doesn't say per pipeline whether the cache had it, so hits and misses are counted by start, not by pipeline.
 
 Measured in the container (release player, `part` at 640 × 360, lavapipe on 4 vCPUs, 2026-11-29):

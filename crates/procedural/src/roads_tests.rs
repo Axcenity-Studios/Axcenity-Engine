@@ -1,0 +1,330 @@
+//! What a TerrainPath lays on the ground: surface, paint, curbs, sidewalks,
+//! the ground it follows and what Apply does round them.
+
+use std::sync::Arc;
+
+use axcenity_assets::Assets;
+use axcenity_core::{ClassName, InstanceId, TerrainData, Value, Vector3, World};
+use axcenity_terrain::Placement;
+use glam::Vec3;
+
+use crate::Generators;
+use crate::paths::{PathSettings, SURFACE_RISE, apply_line, road_line};
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+fn item(enum_name: &str, item: &str) -> Value {
+    Value::EnumItem(axcenity_core::EnumItem {
+        enum_name: enum_name.to_owned(),
+        item: item.to_owned(),
+    })
+}
+
+/// A 256-unit terrain round the origin (129 samples, 2 apart) with these
+/// heights, by world X and Z.
+fn terrain(world: &mut World, height: impl Fn(f32, f32) -> f32) -> InstanceId {
+    let workspace = world.workspace();
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(terrain, Some(workspace)).unwrap();
+    set(
+        world,
+        terrain,
+        "Position",
+        Value::Vector3(Vector3::default()),
+    );
+    set(
+        world,
+        terrain,
+        "Size",
+        Value::Vector3(Vector3::new(256.0, 100.0, 256.0)),
+    );
+    let mut data = TerrainData::flat(129, 129, 0.0).unwrap();
+    let all = data.bounds();
+    let heights = data.heights_mut_in(all);
+    for z in 0..129 {
+        for x in 0..129 {
+            let (wx, wz) = (x as f32 * 2.0 - 128.0, z as f32 * 2.0 - 128.0);
+            heights[z * 129 + x] = height(wx, wz) / 100.0;
+        }
+    }
+    world.set_terrain(terrain, Arc::new(data));
+    terrain
+}
+
+/// A Spline through `points` with a TerrainPath in it.
+fn road(world: &mut World, points: &[(f32, f32, f32)]) -> InstanceId {
+    let workspace = world.workspace();
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(workspace)).unwrap();
+    for &(x, y, z) in points {
+        let point = world.create(ClassName::SplinePoint).unwrap();
+        set(
+            world,
+            point,
+            "Position",
+            Value::Vector3(Vector3::new(x, y, z)),
+        );
+        world.set_parent(point, Some(spline)).unwrap();
+    }
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(spline)).unwrap();
+    path
+}
+
+/// A two-lane street: asphalt 20 wide, a double yellow line, curbs and
+/// 5-unit sidewalks.
+fn street(world: &mut World, path: InstanceId) {
+    set(world, path, "Width", Value::Number(20.0));
+    set(
+        world,
+        path,
+        "Surface",
+        item("TerrainPathSurface", "Asphalt"),
+    );
+    set(
+        world,
+        path,
+        "CenterLine",
+        item("TerrainPathLine", "DoubleSolid"),
+    );
+    set(world, path, "Curbs", Value::Bool(true));
+    set(world, path, "SidewalkWidth", Value::Number(5.0));
+}
+
+fn made(world: &World, path: InstanceId) -> Vec<(String, InstanceId)> {
+    world
+        .get(path)
+        .unwrap()
+        .children()
+        .iter()
+        .map(|&id| (world.get(id).unwrap().name().to_owned(), id))
+        .collect()
+}
+
+fn vector(world: &World, id: InstanceId, name: &str) -> Vec3 {
+    let v = world
+        .get(id)
+        .unwrap()
+        .property(name)
+        .and_then(Value::as_vector3)
+        .unwrap();
+    Vec3::new(v.x, v.y, v.z)
+}
+
+#[test]
+fn a_path_with_no_surface_lays_nothing_and_a_street_lays_its_pieces() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = road(&mut world, &[(-60.0, 5.0, 0.0), (60.0, 5.0, 0.0)]);
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    assert!(made(&world, path).is_empty(), "a plain path is only paint");
+
+    street(&mut world, path);
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["Surface", "Curbs", "Sidewalks", "CenterLine"]);
+    let pieces = made(&world, path);
+    let piece = |name: &str| pieces.iter().find(|(n, _)| n == name).unwrap().1;
+
+    // The surface runs the road's length between the gutters, its top a
+    // little above the line.
+    let (center, size) = (
+        vector(&world, piece("Surface"), "Position"),
+        vector(&world, piece("Surface"), "Size"),
+    );
+    assert!((size.x - 120.0).abs() < 0.1, "{size}");
+    assert!(
+        (size.z - (20.0 - 2.0 * crate::paths::GUTTER)).abs() < 0.05,
+        "{size}"
+    );
+    let top = center.y + size.y / 2.0;
+    assert!((top - (5.0 + SURFACE_RISE)).abs() < 1e-3, "{top}");
+    // The curbs and sidewalks reach out to the span, standing higher.
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let walks = vector(&world, piece("Sidewalks"), "Size");
+    assert!((walks.z - 2.0 * settings.span()).abs() < 0.05, "{walks}");
+    let curbs =
+        vector(&world, piece("Curbs"), "Position") + vector(&world, piece("Curbs"), "Size") / 2.0;
+    assert!(
+        (curbs.y - (5.0 + SURFACE_RISE + 0.45)).abs() < 1e-3,
+        "{curbs}"
+    );
+    // Only the paint lets things through.
+    let collides = |id| world.get(id).unwrap().property("CanCollide") == Some(&Value::Bool(true));
+    assert!(collides(piece("Surface")) && collides(piece("Curbs")));
+    assert!(!collides(piece("CenterLine")));
+
+    // Nothing is made again until it changes.
+    let before = made(&world, path);
+    generators.update(&mut world, &assets);
+    assert_eq!(made(&world, path), before);
+    set(&mut world, path, "SidewalkWidth", Value::Number(0.0));
+    generators.update(&mut world, &assets);
+    let names: Vec<String> = made(&world, path).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["Surface", "Curbs", "CenterLine"]);
+}
+
+#[test]
+fn a_dashed_line_is_dashes_and_lanes_and_edges_get_white_lines() {
+    let mut world = World::new();
+    let assets = Assets::new(std::env::temp_dir());
+    let path = road(&mut world, &[(-100.0, 0.0, 0.0), (100.0, 0.0, 0.0)]);
+    set(&mut world, path, "Width", Value::Number(40.0));
+    set(
+        &mut world,
+        path,
+        "Surface",
+        item("TerrainPathSurface", "Asphalt"),
+    );
+    set(
+        &mut world,
+        path,
+        "CenterLine",
+        item("TerrainPathLine", "Dashed"),
+    );
+    set(&mut world, path, "LanesEachWay", Value::Number(2.0));
+    set(&mut world, path, "EdgeLines", Value::Bool(true));
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let lines = crate::roads::painted_lines(&settings);
+    // The middle, one between the two lanes each side, an edge each side.
+    assert_eq!(lines.len(), 5);
+    assert_eq!(
+        lines.iter().filter(|l| l.1).count(),
+        3,
+        "dashed: middle and lanes"
+    );
+    let edge = lines.iter().map(|l| l.0).fold(0.0f64, f64::max);
+    assert!((edge - 19.5).abs() < 1e-6, "{edge}");
+
+    // Kept: dropping it forgets the models it made.
+    let mut generators = Generators::default();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.is_empty(), "{problems:?}");
+    let pieces = made(&world, path);
+    let middle = pieces.iter().find(|(n, _)| n == "CenterLine").unwrap().1;
+    let mesh = world
+        .get(middle)
+        .unwrap()
+        .property("MeshId")
+        .and_then(Value::as_str)
+        .unwrap()
+        .to_owned();
+    let model = assets.model_blocking(&mesh).unwrap();
+    // 200 units of 8.6 dashes 25.7 apart: 6 dashes, told apart by the
+    // gaps between their corners along the road.
+    let mut xs: Vec<f32> = model
+        .primitives
+        .iter()
+        .flat_map(|p| p.positions.iter().map(|c| c[0]))
+        .collect();
+    xs.sort_by(f32::total_cmp);
+    // (In the model's own frame, whatever its scale: gaps are a tenth of
+    // the run, dashes and the joins in them far less.)
+    let run = xs.last().unwrap() - xs[0];
+    let dashes = 1 + xs.windows(2).filter(|w| w[1] - w[0] > run / 10.0).count();
+    assert_eq!(dashes, 6, "{xs:?}");
+}
+
+#[test]
+fn following_the_ground_reads_it_beside_the_road_so_apply_doesnt_move_the_line() {
+    let mut world = World::new();
+    // A gentle hill across the road's way.
+    let land = terrain(&mut world, |x, _| 20.0 + 10.0 * (x / 60.0).sin());
+    let path = road(&mut world, &[(-90.0, 0.0, 0.0), (90.0, 0.0, 0.0)]);
+    street(&mut world, path);
+    set(&mut world, path, "FollowGround", Value::Bool(true));
+    let line = road_line(&world, path, 1.0).unwrap();
+    // On the ground (near enough, it's smoothed), not at the points' 0.
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    for p in &line {
+        let ground = placement
+            .ground_y(world.terrain(land).unwrap(), p.x, p.z)
+            .unwrap();
+        assert!((p.y - ground).abs() < 1.0, "{p} over {ground}");
+    }
+    // Apply lays the ground to it; the line read again is the same.
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let mut data = TerrainData::clone(world.terrain(land).unwrap());
+    let applied = apply_line(&mut data, &placement, &line, &settings, None, None);
+    assert!(applied.samples > 0);
+    world.set_terrain(land, Arc::new(data));
+    let again = road_line(&world, path, 1.0).unwrap();
+    for (a, b) in line.iter().zip(&again) {
+        assert!((a.y - b.y).abs() < 1e-3, "{a} then {b}");
+    }
+    // Under the surface the ground is at the line; behind the curb, at the
+    // curb's top, so the sidewalk meets the verge.
+    let data = world.terrain(land).unwrap();
+    let mid = line[line.len() / 2];
+    let ground = |z: f32| placement.ground_y(data, mid.x, mid.z + z).unwrap();
+    assert!(
+        (ground(0.0) - mid.y).abs() < 0.05,
+        "{} {}",
+        ground(0.0),
+        mid.y
+    );
+    let verge = ground(settings.span() + 0.5) - mid.y;
+    assert!(
+        (verge - (SURFACE_RISE + 0.45 - 0.04)).abs() < 0.1,
+        "{verge}"
+    );
+}
+
+#[test]
+fn a_trails_dip_sinks_its_middle_and_applying_again_sinks_it_no_further() {
+    let mut world = World::new();
+    let land = terrain(&mut world, |_, _| 10.0);
+    let path = road(&mut world, &[(-80.0, 0.0, 0.0), (80.0, 0.0, 0.0)]);
+    set(&mut world, path, "Width", Value::Number(4.0));
+    set(&mut world, path, "Dip", Value::Number(0.3));
+    set(&mut world, path, "FollowGround", Value::Bool(true));
+    let placement = Placement::of(world.get(land).unwrap()).unwrap();
+    let apply = |world: &mut World| {
+        let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        let line = road_line(world, path, 1.0).unwrap();
+        let mut data = TerrainData::clone(world.terrain(land).unwrap());
+        apply_line(&mut data, &placement, &line, &settings, None, None);
+        world.set_terrain(land, Arc::new(data));
+    };
+    let at = |world: &World, z: f32| {
+        placement
+            .ground_y(world.terrain(land).unwrap(), 0.0, z)
+            .unwrap()
+    };
+    apply(&mut world);
+    let middle = at(&world, 0.0);
+    assert!((middle - (10.0 - 0.3)).abs() < 0.05, "{middle}");
+    assert!(
+        (at(&world, 10.0) - 10.0).abs() < 1e-3,
+        "outside it's untouched"
+    );
+    apply(&mut world);
+    assert!(
+        (at(&world, 0.0) - middle).abs() < 1e-3,
+        "{}",
+        at(&world, 0.0)
+    );
+}
+
+#[test]
+fn every_preset_sets_real_properties_and_is_told_apart() {
+    use crate::paths::PathPreset;
+    let mut world = World::new();
+    let path = road(&mut world, &[(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)]);
+    assert_eq!(PathPreset::of(world.get(path).unwrap()), None);
+    for preset in PathPreset::ALL {
+        for (name, value) in preset.properties() {
+            set(&mut world, path, name, value);
+        }
+        assert_eq!(PathPreset::of(world.get(path).unwrap()), Some(preset));
+        let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+        assert_eq!(
+            settings.builds(),
+            !matches!(preset, PathPreset::Footpath | PathPreset::Trail)
+        );
+    }
+}

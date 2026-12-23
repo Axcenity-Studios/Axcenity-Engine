@@ -61,6 +61,9 @@ pub(super) enum SettingsPage {
     Saving,
     /// Programs the editor opens files in: Blender (`blender.rs`).
     Tools,
+    /// Git repositories of assets for every project
+    /// (`app/asset_libraries.rs`).
+    Libraries,
     /// What the Scene view draws while editing (the menu bar's Viewport).
     Viewport,
     Graphics,
@@ -91,6 +94,7 @@ impl SettingsPage {
         SettingsPage::Layout,
         SettingsPage::Saving,
         SettingsPage::Tools,
+        SettingsPage::Libraries,
         SettingsPage::Viewport,
         SettingsPage::Graphics,
         SettingsPage::Shortcuts,
@@ -111,6 +115,7 @@ impl SettingsPage {
             SettingsPage::Layout => tr("Layout & ribbon"),
             SettingsPage::Saving => tr("Saving"),
             SettingsPage::Tools => tr("External tools"),
+            SettingsPage::Libraries => tr("Asset libraries"),
             SettingsPage::Viewport => tr("Viewport"),
             SettingsPage::Graphics => tr("Graphics"),
             SettingsPage::Shortcuts => tr("Shortcuts"),
@@ -132,6 +137,7 @@ impl SettingsPage {
             SettingsPage::Layout => icons::LAYOUT,
             SettingsPage::Saving => icons::FLOPPY_DISK,
             SettingsPage::Tools => icons::WRENCH,
+            SettingsPage::Libraries => icons::BOOKS,
             SettingsPage::Viewport => icons::CUBE_FOCUS,
             SettingsPage::Graphics => icons::MONITOR,
             SettingsPage::Shortcuts => icons::KEYBOARD,
@@ -260,6 +266,7 @@ impl EditorApp {
                                 SettingsPage::Layout => self.layout_page(ui, &mut appearance),
                                 SettingsPage::Saving => self.saving_page(ui),
                                 SettingsPage::Tools => self.tools_page(ui),
+                                SettingsPage::Libraries => self.asset_libraries_page(ui),
                                 SettingsPage::Viewport => self.viewport_page(ui),
                                 SettingsPage::Graphics => {
                                     let capabilities = self.capabilities.unwrap_or_default();

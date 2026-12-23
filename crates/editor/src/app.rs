@@ -29,6 +29,7 @@ mod animation_list;
 mod animator_inspector;
 mod annotations;
 mod asset_fixes;
+mod asset_libraries;
 mod asset_refs;
 mod assets;
 mod assistant;
@@ -91,6 +92,7 @@ mod native_menu;
 mod nav_overlay;
 mod open;
 mod openers;
+mod option_pictures;
 mod people_history;
 mod plugins;
 mod prefabs;
@@ -100,6 +102,7 @@ mod probes;
 mod project_upgrade;
 mod pull;
 mod quantities;
+mod review_kit;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -109,6 +112,7 @@ mod session;
 pub(crate) mod settings;
 mod status_bar;
 mod studios;
+mod style_pictures;
 mod update_scripts;
 mod variants;
 
@@ -130,6 +134,7 @@ mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_sheet;
+mod roads;
 mod sketches;
 mod sky;
 mod solid;
@@ -163,6 +168,7 @@ mod update_install;
 mod updates;
 mod version_history;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
+pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
 mod wake_log;
@@ -543,6 +549,9 @@ pub struct EditorApp {
     copy_run: Option<copy_array::CopyRun>,
     /// The Guide or Angle Guide tool, while one is on (`app/guides.rs`).
     guide_tool: Option<crate::viewport::guide_tool::GuideToolKind>,
+    /// The Draw Road tool, while it's on, and what it draws
+    /// (`app/roads.rs`).
+    road_tool: Option<axcenity_procedural::PathPreset>,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -755,6 +764,8 @@ pub struct EditorApp {
     ai: mcp::AiConnections,
     /// The Assistant panel: chatting with an AI model (`assistant.rs`).
     assistant: assistant::AssistantUi,
+    /// Settings > Asset libraries (`asset_libraries.rs`).
+    libraries: asset_libraries::LibrariesUi,
     /// Whether the viewport shows the measuring grid (saved between runs).
     grid: bool,
     /// Viewport > Movement Guide: the line, snap points and distance drawn
@@ -823,6 +834,8 @@ struct RibbonClicks {
     flip: Option<flip::FlipAxis>,
     /// Build ▸ Sketch ▸ Guides: a guide tool picked.
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
+    /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
+    road: Option<axcenity_procedural::PathPreset>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
@@ -833,6 +846,8 @@ struct RibbonClicks {
     pin: bool,
     /// Shape ▸ Measure ▸ Keep as Dimensions.
     keep_dimensions: bool,
+    /// Shape ▸ Measure ▸ Review Panel.
+    review_kit: bool,
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
@@ -1410,6 +1425,7 @@ impl EditorApp {
             face_tool: None,
             copy_run: None,
             guide_tool: None,
+            road_tool: None,
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -1499,6 +1515,7 @@ impl EditorApp {
             ray_badge: true,
             ai: Default::default(),
             assistant: Default::default(),
+            libraries: Default::default(),
             move_guide: true,
             grid: true,
             grid_strength: DEFAULT_GRID_STRENGTH,
@@ -2245,6 +2262,7 @@ impl EditorApp {
         // lay out the panels below.
         let ctx = &ui.ctx().clone();
         color_palette::install(ctx, &self.colors);
+        style_pictures::keep_gpu(ctx, render_state);
         // The window's close button: stop it and ask first if there are
         // unsaved changes. `closing` lets the close through once allowed.
         if ctx.input(|input| input.viewport().close_requested()) {
@@ -2698,6 +2716,10 @@ impl EditorApp {
             self.guide_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.road_tool.take() {
+            self.road_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -2860,6 +2882,7 @@ impl EditorApp {
         self.join_requests_window(ctx);
         self.collab_setup_windows(ctx);
         self.repo_ui_frame(ctx);
+        self.asset_libraries_frame(ctx);
         self.cloud_frame(ctx);
         self.team_board_frame(ctx);
         let textures = self.assets.texture_progress().map(|progress| {
@@ -2986,6 +3009,8 @@ mod open_tests;
 #[cfg(test)]
 mod opener_tests;
 #[cfg(test)]
+mod option_picture_tests;
+#[cfg(test)]
 mod palette_tests;
 #[cfg(test)]
 mod plan_drawing_tests;
@@ -3004,6 +3029,8 @@ mod pull_tests;
 #[cfg(test)]
 mod ribbon_editor_tests;
 #[cfg(test)]
+mod roads_tests;
+#[cfg(test)]
 mod round_trip_tests;
 #[cfg(test)]
 mod scene_tools_tests;
@@ -3015,6 +3042,8 @@ mod sketch_tests;
 mod spline_content_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod style_picture_tests;
 #[cfg(test)]
 mod surface_paint_tests;
 #[cfg(test)]

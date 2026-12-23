@@ -188,6 +188,17 @@ pub fn packages(files: &[AssetEntry]) -> Vec<Package> {
         let Some(key) = key(&entry.path, entry.kind) else {
             continue;
         };
+        // A model deeper in folders of sets (an asset library's
+        // `assets/models/fixtures/porch/Bench.glb`) is a tile of its own,
+        // not an import's folder.
+        let in_sets = entry
+            .path
+            .to_lowercase()
+            .strip_prefix(MODELS)
+            .is_some_and(|rest| rest.matches('/').count() > 1);
+        if in_sets {
+            continue;
+        }
         if packages.iter().any(|(known, _)| *known == key) {
             continue;
         }
