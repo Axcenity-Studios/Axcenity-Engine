@@ -87,6 +87,7 @@ mod skeleton_overlay;
 pub mod sketch;
 mod streaming_overlay;
 pub mod sun_path;
+pub mod typed_line;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;

@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan window resizing, typed lengths and wall angles"
+details = "Dragging a window's or door's left or right edge past a wall corner now stops there instead of sliding the whole window along. While you draw walls, the length box only opens when you type a number, so W, A, S, D, Q and E keep moving the camera, also while you hold the right mouse button. The line you're drawing now shows its angle to the wall before it, and you can type a length and an angle such as 12<90."
+features = ["editor.floor-plans"]
+prs = [1255]
