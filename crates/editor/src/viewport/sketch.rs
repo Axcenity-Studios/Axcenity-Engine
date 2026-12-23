@@ -787,6 +787,29 @@ fn center_of(world: &World, profile: InstanceId) -> Option<DVec2> {
     }
 }
 
+/// The mark a SketchPoint's held stretch shows: H or V for a Lock, its
+/// Length, a pin for a Fixed point; `None` when it holds nothing.
+fn hold_mark(world: &World, id: InstanceId) -> Option<String> {
+    let point = world.get(id)?;
+    let mut mark = String::new();
+    match point.property("Lock") {
+        Some(axcenity_core::Value::EnumItem(e)) if e.item == "Horizontal" => mark.push('H'),
+        Some(axcenity_core::Value::EnumItem(e)) if e.item == "Vertical" => mark.push('V'),
+        _ => {}
+    }
+    if let Some(length) = point
+        .property("Length")
+        .and_then(axcenity_core::Value::as_number)
+        .filter(|&l| l > 0.0)
+    {
+        if !mark.is_empty() {
+            mark.push(' ');
+        }
+        mark.push_str(&units(length));
+    }
+    (!mark.is_empty()).then_some(mark)
+}
+
 fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
     let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text, font, egui::Color32::WHITE);
@@ -863,6 +886,24 @@ pub fn paint(
             painter.circle_filled(at, 4.0, stroke.color);
             if picked && let Some(text) = size_text(world, profile) {
                 label(painter, at, text);
+            }
+        }
+        // A path's held stretches: a mark at each one's middle (H, V, its
+        // length), so the constraints show where they are.
+        let corners: Vec<(InstanceId, DVec2)> = world
+            .get(profile)
+            .map(|p| p.children().to_vec())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|id| Some((id, point_of(world, id)?.position)))
+            .collect();
+        for (k, &(id, from)) in corners.iter().enumerate() {
+            let Some(mark) = hold_mark(world, id) else {
+                continue;
+            };
+            let to = corners[(k + 1) % corners.len()].1;
+            if let Some(at) = screen.point(plane.to_world((from + to) / 2.0)) {
+                label(painter, at + egui::vec2(0.0, 14.0), mark);
             }
         }
         // A path's points, and a Free point's handles.

@@ -207,6 +207,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "ShellOpen",
         items: &["Top", "Bottom", "Both"],
     },
+    // How the stretch from a SketchPoint to the next is held (sketch modeling).
+    PropertyEnum {
+        name: "SketchLock",
+        items: &["None", "Horizontal", "Vertical"],
+    },
     // How a sketch feature's or hole's copies are set out (sketch modeling).
     PropertyEnum {
         name: "SketchPattern",

@@ -3651,6 +3651,13 @@ impl ClassName {
                 // Rounds the corner at a Linear point by an arc of this
                 // radius, in units (a sketch fillet). 0 keeps it sharp.
                 ("CornerRadius", Value::Number(0.0)),
+                // Constraints on the stretch from this point to the next:
+                // kept Horizontal (along the sketch's X) or Vertical (along
+                // its Y), and Length units long (0 for any). Fixed points
+                // never move to keep them; the others share the moves.
+                ("Lock", enum_item("SketchLock", "None")),
+                ("Length", Value::Number(0.0)),
+                ("Fixed", Value::Bool(false)),
                 // One line a setting, worked out from parameters (number
                 // attributes of this or any ancestor): `Distance = Height * 2`,
                 // `Size.X = Width`. "" for none.

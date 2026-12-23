@@ -685,6 +685,11 @@ impl EditorApp {
                 .get(id)
                 .is_some_and(|i| i.class() == ClassName::SketchProfile)
         });
+        let point = self.selected.filter(|&id| {
+            self.world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::SketchPoint)
+        });
         let hole = self.selected.filter(|&id| {
             self.world
                 .get(id)
@@ -1147,6 +1152,13 @@ impl EditorApp {
                                 }
                             });
                         }
+                        if let Some(id) = point
+                            && let Some(instance) = world.get(id)
+                        {
+                            ui.horizontal_wrapped(|ui| {
+                                point_settings(ui, id, instance, &mut ask.edits);
+                            });
+                        }
                         if let Some(id) = hole
                             && let Some(instance) = world.get(id)
                         {
@@ -1323,6 +1335,48 @@ impl EditorApp {
             },
             files.join(", ")
         ));
+    }
+}
+
+/// A picked path point's constraints on the stretch to the next point
+/// (Lock, Length), whether it's Fixed, and its corner's radius.
+fn point_settings(
+    ui: &mut egui::Ui,
+    id: InstanceId,
+    instance: &axcenity_core::Instance,
+    edits: &mut Vec<(InstanceId, &'static str, Value)>,
+) {
+    let read = |name| {
+        instance
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap_or(0.0)
+    };
+    ui.label(theme::with_icon(icons::DOT_OUTLINE, instance.name()));
+    ui.label("To the next point");
+    let lock = item_of(instance, "Lock", "None");
+    for (name, label, tip) in [
+        ("None", "Free", "The stretch to the next point can go any way."),
+        ("Horizontal", "Horizontal", "Keep the stretch to the next point along the sketch's X."),
+        ("Vertical", "Vertical", "Keep the stretch to the next point along the sketch's Y."),
+    ] {
+        if ui.selectable_label(lock == name, label).tip(tip).clicked() {
+            edits.push((id, "Lock", item("SketchLock", name)));
+        }
+    }
+    if let Some(length) = size_box(ui, "Length", read("Length"), 0.0..=100_000.0, "", "Keep the stretch to the next point this long, in units (0 for any). The other points move to fit; drag one and the rest follow.") {
+        edits.push((id, "Length", number(length)));
+    }
+    let mut fixed = instance.property("Fixed") == Some(&Value::Bool(true));
+    if ui
+        .checkbox(&mut fixed, "Fixed")
+        .tip("Never move this point to keep the constraints: the others move instead.")
+        .changed()
+    {
+        edits.push((id, "Fixed", Value::Bool(fixed)));
+    }
+    if let Some(radius) = size_box(ui, "Corner", read("CornerRadius"), 0.0..=100_000.0, "", "Round the corner at this point by an arc of this radius (0 for sharp).") {
+        edits.push((id, "CornerRadius", number(radius)));
     }
 }
 

@@ -138,10 +138,13 @@ pub fn parameters(world: &World, id: InstanceId) -> Vec<(String, f64, InstanceId
 }
 
 /// Works out each sketch item's formulas and writes the settings they
-/// set. A problem is reported once, until it changes or goes.
+/// set, then solves path constraints. A problem is reported once, until it changes or goes.
 #[derive(Default)]
 pub struct Formulas {
     reported: HashMap<InstanceId, String>,
+    /// Path points held by constraints, solved after the formulas.
+    constraints: super::constraints::Constraints,
+    unsolved: Vec<String>,
 }
 
 impl Formulas {
@@ -191,6 +194,15 @@ impl Formulas {
             still.insert(id, message);
         }
         self.reported = still;
+        let unsolved = self.constraints.update(world);
+        for name in &unsolved {
+            if !self.unsolved.contains(name) {
+                problems.push(format!(
+                    "The constraints of the Path `{name}` can't all hold: it's as near as it can be. Free a Lock, a Length or a Fixed point."
+                ));
+            }
+        }
+        self.unsolved = unsolved;
         problems
     }
 }

@@ -24,6 +24,7 @@ use glam::{DVec2, Vec3};
 
 use super::*;
 
+pub mod constraints;
 pub mod formulas;
 mod sweep;
 mod turned;

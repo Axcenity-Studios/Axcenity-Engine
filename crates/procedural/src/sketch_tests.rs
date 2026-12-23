@@ -759,3 +759,58 @@ fn a_formula_line_is_read_and_dropped_when_its_setting_is_set_by_hand() {
     assert_eq!(without(text, "Distance", &[]).as_deref(), Some("Size.X = Width\nSize.Y = Width / 2"));
     assert_eq!(without(text, "Taper", &[]), None);
 }
+
+#[test]
+fn path_constraints_hold_and_the_point_dragged_stays_where_it_was_put() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    let corner = |x, y| axcenity_mesh_edit::profile::PathPoint::corner(glam::DVec2::new(x, y));
+    // A wonky four-sided shape.
+    let p = path_profile(
+        &mut world,
+        s,
+        &[corner(0.0, 0.0), corner(4.1, 0.3), corner(3.8, 3.0), corner(0.2, 2.7)],
+    );
+    let points = world.get(p).unwrap().children().to_vec();
+    let lock = |world: &mut World, id, item| set_item(world, id, "Lock", "SketchLock", item);
+    // Made a rectangle 4 wide: across, up, across, up; the first corner fixed.
+    lock(&mut world, points[0], "Horizontal");
+    lock(&mut world, points[1], "Vertical");
+    lock(&mut world, points[2], "Horizontal");
+    lock(&mut world, points[3], "Vertical");
+    world
+        .set_property(points[0], "Length", Value::Number(4.0))
+        .unwrap();
+    world
+        .set_property(points[0], "Fixed", Value::Bool(true))
+        .unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let at = |world: &World, id| {
+        let v = world.get(id).unwrap().property("Position").and_then(Value::as_vector2).unwrap();
+        glam::DVec2::new(v.x.into(), v.y.into())
+    };
+    let [a, b, c, d] = [0, 1, 2, 3].map(|k| at(&world, points[k]));
+    assert!(a.distance(glam::DVec2::ZERO) < 1e-6, "fixed: {a}");
+    assert!((b - a).y.abs() < 1e-5 && ((b - a).x - 4.0).abs() < 1e-5, "{a} {b}");
+    assert!((c - b).x.abs() < 1e-5 && (d - c).y.abs() < 1e-5 && (a - d).x.abs() < 1e-5, "{b} {c} {d}");
+
+    // Dragging the far corner up: it stays, and the corners beside it follow.
+    world
+        .set_property(points[2], "Position", Value::Vector2(Vector2::new(4.0, 5.0)))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let [a, b, c, d] = [0, 1, 2, 3].map(|k| at(&world, points[k]));
+    assert!(c.distance(glam::DVec2::new(4.0, 5.0)) < 1e-5, "dragged: {c}");
+    assert!(a.distance(glam::DVec2::ZERO) < 1e-6);
+    assert!(b.distance(glam::DVec2::new(4.0, 0.0)) < 1e-4, "{b}");
+    assert!(d.distance(glam::DVec2::new(0.0, 5.0)) < 1e-4, "{d}");
+
+    // Asking for the impossible says so once.
+    world
+        .set_property(points[2], "Length", Value::Number(9.0))
+        .unwrap();
+    let problems = generators.update(&mut world, &assets);
+    assert!(problems.iter().any(|p| p.contains("can't all hold")), "{problems:?}");
+    assert!(generators.update(&mut world, &assets).is_empty(), "once");
+}
