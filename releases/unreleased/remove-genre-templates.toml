@@ -1,0 +1,12 @@
+category = "breaking"
+subsystem = "project"
+title = "New Project offers Ground and Empty only; the Arena is a Learn sample"
+details = "The genre templates are gone from New Project and the start screen: First Person, Third Person, Vehicle, Top Down and VR Starter were removed, and the Multiplayer Arena is now the Arena sample, opened from Learn > Make a multiplayer game. Ground and Empty still come with the game menu and a character to play as, and your own .axtemplate templates still list in New Project. Projects made from the old templates open and play as before. On the command line, --new-project --template arena still makes the Arena; the other genre template names are refused."
+features = ["project.templates"]
+fixes = []
+introduces_issues = []
+prs = [1190]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

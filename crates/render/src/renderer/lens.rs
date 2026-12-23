@@ -2,13 +2,16 @@
 //! chromatic aberration and sharpening.
 //!
 //! Depth of field is its own pass (`depth_of_field.wgsl`). It blurs the
-//! scene by the prepass's depth into a target that bloom and the composite
-//! pass then read in the scene's place, and that target exists only while
-//! it's drawn. The other four are worked out in the composite pass
-//! (`post.wgsl`) from [`PostUniform`]'s lens values, so they need no target,
-//! and while they're off the shader skips them.
+//! scene by the prepass's depth into a target that TAA (or without it,
+//! bloom and the composite pass) then reads in the scene's place, and that
+//! target exists only while it's drawn. With auto focus, a one-thread
+//! compute pass first eases the focus toward what's in the middle of the
+//! view (`auto_focus.wgsl`), kept on the GPU from frame to frame. The
+//! other four are worked out in the composite pass (`post.wgsl`) from
+//! [`PostUniform`]'s lens values, so they need no target, and while they're
+//! off the shader skips them.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use bytemuck::{Pod, Zeroable};
 
@@ -43,6 +46,25 @@ pub(super) struct DepthOfFieldUniform {
     noise: [f32; 4],
 }
 
+/// How long auto focus takes to go most of the way (63%) to a new
+/// distance, in seconds: a quick pull, as a camera's focus motor makes.
+pub(super) const AUTO_FOCUS_SECONDS: f32 = 0.15;
+
+/// The nearest auto focus focuses, in units: a camera's closest focus.
+const AUTO_FOCUS_NEAREST: f32 = 0.3;
+
+/// This frame's share of the way to auto focus's new distance, `elapsed`
+/// seconds after the last: 1 - e^(-elapsed / AUTO_FOCUS_SECONDS), so the
+/// pull takes as long at any frame rate. A first frame (`None`) snaps.
+pub(super) fn auto_focus_share(elapsed: Option<f32>) -> f32 {
+    match elapsed {
+        Some(seconds) if seconds.is_finite() => {
+            1.0 - (-seconds.clamp(0.0, 1.0) / AUTO_FOCUS_SECONDS).exp()
+        }
+        _ => 1.0,
+    }
+}
+
 /// The blade count depth of field's shader draws with: 0 (round) below
 /// 3, at most 12, past which a polygon is as good as round.
 pub(super) fn aperture_blades(blades: u32) -> u32 {
@@ -50,18 +72,29 @@ pub(super) fn aperture_blades(blades: u32) -> u32 {
 }
 
 /// The depth of field pass's pipeline and uniform, which don't depend on
-/// the scene's size.
+/// the scene's size, and auto focus's pass and the focus it keeps.
 pub(super) struct DepthOfFieldPass {
     pub(super) layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
+    /// Where auto focus settled (`AutoFocus` in auto_focus.wgsl): the
+    /// focus distance, then 1 once it's set. Its distance is copied into
+    /// the uniform's focus distance before depth of field is drawn.
+    focus: wgpu::Buffer,
+    focus_layout: wgpu::BindGroupLayout,
+    focus_pipeline: wgpu::ComputePipeline,
+    /// Whether this frame focuses by itself, and the draw list's time the
+    /// last frame that did was drawn at (`None` until one is, and again
+    /// after a frame that doesn't, so it starts by snapping).
+    auto: Mutex<(bool, Option<f32>)>,
 }
 
 /// The blurred scene, at the scene's size, while depth of field is drawn,
-/// and the pass's binding of what it reads.
+/// and the passes' bindings of what they read.
 pub(super) struct DepthOfFieldTarget {
     pub(super) view: wgpu::TextureView,
     group: wgpu::BindGroup,
+    focus_group: wgpu::BindGroup,
     /// A clone of [`super::TargetsAlive::depth_of_field`].
     pub(super) _alive: Arc<()>,
 }
@@ -111,6 +144,63 @@ impl DepthOfFieldPass {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let focus = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("auto focus"),
+            size: 16,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let compute = wgpu::ShaderStages::COMPUTE;
+        let focus_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("auto focus"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: compute,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: compute,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: compute,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: false },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let focus_shader = device.create_shader_module(wgpu::include_wgsl!("../auto_focus.wgsl"));
+        let focus_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("auto focus"),
+                bind_group_layouts: &[Some(&focus_layout)],
+                immediate_size: 0,
+            });
+        let focus_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("auto focus"),
+            layout: Some(&focus_pipeline_layout),
+            module: &focus_shader,
+            entry_point: Some("cs_auto_focus"),
+            compilation_options: Default::default(),
+            cache: crate::pipeline_cache::of(device).as_ref(),
+        });
         let shader = device.create_shader_module(wgpu::include_wgsl!("../depth_of_field.wgsl"));
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("depth of field"),
@@ -142,6 +232,10 @@ impl DepthOfFieldPass {
             layout,
             pipeline,
             uniform,
+            focus,
+            focus_layout,
+            focus_pipeline,
+            auto: Mutex::new((false, None)),
         }
     }
 
@@ -156,12 +250,32 @@ impl DepthOfFieldPass {
         quality: DepthOfFieldQuality,
         turn: f32,
     ) {
+        let mut auto = self
+            .auto
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let Some(blur) = &list.lens.depth_of_field else {
+            *auto = (false, None);
             return;
         };
+        // Auto focus eases by the time since the last frame that focused,
+        // and snaps on its first (or when the clock went back).
+        let share = if blur.auto_focus {
+            let elapsed = auto
+                .1
+                .replace(list.time)
+                .map(|before| list.time - before)
+                .filter(|elapsed| *elapsed >= 0.0);
+            auto_focus_share(elapsed)
+        } else {
+            auto.1 = None;
+            1.0
+        };
+        auto.0 = blur.auto_focus;
+        drop(auto);
         let (_, projection) = list_matrices(list, aspect);
         let number = |value: f32| if value.is_finite() { value } else { 0.0 };
-        let uniform = DepthOfFieldUniform {
+        let mut uniform = DepthOfFieldUniform {
             inv_projection: projection.inverse().to_cols_array_2d(),
             focus: [
                 number(blur.focus_distance).max(0.0),
@@ -184,11 +298,31 @@ impl DepthOfFieldPass {
                 0.0,
             ],
         };
+        // For auto focus (auto_focus.wgsl): this frame's share of the way to
+        // its new distance (1 snaps to it), and the nearest it focuses.
+        uniform.noise[2] = share;
+        uniform.noise[3] = AUTO_FOCUS_NEAREST;
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
     }
 
-    /// Blurs the scene into `target`.
+    /// Blurs the scene into `target`, after auto focus finds its distance
+    /// if it's on.
     pub(super) fn draw(&self, encoder: &mut wgpu::CommandEncoder, target: &DepthOfFieldTarget) {
+        let auto = self.auto.lock().is_ok_and(|auto| auto.0);
+        if auto {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("auto focus"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.focus_pipeline);
+            pass.set_bind_group(0, &target.focus_group, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+            drop(pass);
+            // The settled distance becomes the focus distance (`focus.x`,
+            // the uniform's first number after its matrix).
+            let focus_at = std::mem::offset_of!(DepthOfFieldUniform, focus) as u64;
+            encoder.copy_buffer_to_buffer(&self.focus, 0, &self.uniform, focus_at, 4);
+        }
         fullscreen_pass(
             encoder,
             "depth of field",
@@ -228,9 +362,28 @@ impl DepthOfFieldTarget {
                 },
             ],
         });
+        let focus_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("auto focus"),
+            layout: &pass.focus_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(depth),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: pass.uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: pass.focus.as_entire_binding(),
+                },
+            ],
+        });
         Self {
             view,
             group,
+            focus_group,
             _alive: alive.clone(),
         }
     }

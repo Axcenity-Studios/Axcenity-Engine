@@ -34,7 +34,7 @@ tags: [reference, glossary]
 | **Pinning** | Running a benchmark on the 9950X3D's V-cache CCD (CPUs 0–15) |
 | **Topic file** | One short `docs/` file per kind of change |
 | **Roadmap IDs** | I1–I11 (immediate), M1–M14 (medium), L1–L8 (long) from the modernization report; U1–U20 usability items; DS1–DS27 design-system problems and V1–V26 improvements |
-| **Phase / Milestone** | Units of the plans in `plans/` (unified Phases 1–93; graphics Phases 1–38) |
+| **Phase / Milestone** | Units of the plans in `docs/plans/` (unified Phases 1–93; graphics Phases 1–38) |
 | **ADR** | Architecture decision record in this wiki |
 | **Block script / Graph view / UI Event Graph** | Visual scripting formats; all compile to Lua |
 | **Fracture, UnionOperation** | Pre-generated breakable pieces; a boolean-combined solid |

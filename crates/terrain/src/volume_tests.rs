@@ -2,7 +2,7 @@
 //! benchmark whose numbers decide whether to build volumes fully.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use web_time::Instant;
 
 use glam::{IVec3, Vec3};
 

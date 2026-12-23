@@ -822,6 +822,7 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
                     std::sync::Arc::new(super::Weights(4700, [255, 0, 0, 0])),
                     std::sync::Arc::new(super::Weights(4701, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },
@@ -2687,7 +2688,7 @@ fn print_map_upload_cost() {
                 let version = cells.version;
                 cells.row_versions[..rows].fill(version);
             }
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             renderer
                 .scene
                 .upload_weather_prints(cells, field.cells.len());
@@ -3386,6 +3387,7 @@ fn split_terrain_is_pressed_into_the_prints_shape() {
                         Arc::new(Weights(9111, [255, 0, 0, 0])),
                         Arc::new(Weights(9112, [0; 4])),
                     ],
+                    ground: None,
                 }),
                 ..Material::default()
             },
@@ -4171,4 +4173,89 @@ fn a_roof_in_the_weather_field_keeps_the_skys_light_off_what_is_under_it() {
             "{name}: {t} {w} against {top} {wall}"
         );
     }
+}
+
+/// Fallen-leaf decals on the ground lie under the snow: where snow lies
+/// on the ground, a decal painted on it is buried and the ground's own
+/// snow shows unchanged, shaded as the ground's maps shade it. Until
+/// 2026-12-23 a decal drew snow of its own over itself, lit without the
+/// ground's occlusion map, so it lay paler than the ground's snow round
+/// it: Paul's Overgrown Street, under falling snow, was strewn with round,
+/// pale blotches wherever its 49 leaf decals lay.
+#[test]
+fn leaf_decals_on_the_ground_are_buried_by_the_snow() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&crate::GraphicsSettings {
+        ambient_occlusion: Some(crate::graphics::AmbientOcclusion::Off),
+        ..msaa_preset(crate::graphics::Quality::High)
+    });
+    let leaves = crate::Decal {
+        transform: Mat4::from_scale_rotation_translation(
+            Vec3::new(6.0, 6.0, 2.0),
+            glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            Vec3::ZERO,
+        ),
+        texture: None,
+        color: [0.35, 0.22, 0.1],
+        opacity: 1.0,
+        fade_angle: 90.0,
+        ignore_characters: true,
+        only_on_snow: false,
+    };
+    // Ground shaded by its own occlusion map, as a road's is.
+    let mut ground = terrain_ground_with(|_x| [-1.0e9, 0.0, 0.0, 0.0]);
+    if let Some(terrain) = &mut ground.items[0].material.terrain {
+        let mut layers = (*terrain.layers).clone();
+        layers.id = 48;
+        layers.key = 48;
+        // A road's occlusion map: dark in its cracks and pits.
+        layers.layers[0].occlusion = Some(crate::ChannelMap {
+            texture: std::sync::Arc::new(super::Painted::new(32, |x, y| {
+                let pit = (x * 7 + y * 13) % 5 == 0;
+                let value = if pit { 40 } else { 150 };
+                [value, value, value, 255]
+            })),
+            channel: crate::Channel::Red,
+            invert: false,
+        });
+        layers.layers[0].tile_size = 2.0;
+        terrain.layers = std::sync::Arc::new(layers);
+    }
+    ground.camera.position = Vec3::new(0.0, 11.0, 0.01);
+    // How many pixels the decal changes, under `weather`.
+    let mut changed = |weather: Weather| -> usize {
+        let mut list = ground.clone();
+        list.weather = weather;
+        renderer.render(&list).unwrap();
+        let bare = renderer.read_pixels();
+        list.decals = vec![leaves.clone()];
+        renderer.render(&list).unwrap();
+        let strewn = renderer.read_pixels();
+        bare.chunks(4)
+            .zip(strewn.chunks(4))
+            .filter(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 4))
+            .count()
+    };
+    let shown = changed(Weather::default());
+    assert!(
+        shown > 300,
+        "the leaves show on bare ground: {shown} pixels"
+    );
+    // Paul's: snow falling and lying, a thin coat of it.
+    let buried = changed(Weather {
+        snow: 1.0,
+        snow_thickness: 0.06,
+        wetness: 0.5,
+        snowfall: 1.0,
+        ..Weather::default()
+    });
+    eprintln!("{shown} pixels changed on bare ground, {buried} under snow");
+    assert!(
+        buried < 40,
+        "{buried} pixels of the leaves show through the snow lying over them"
+    );
 }

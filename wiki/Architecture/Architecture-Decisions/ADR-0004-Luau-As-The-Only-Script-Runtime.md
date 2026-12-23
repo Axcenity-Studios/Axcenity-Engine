@@ -7,7 +7,7 @@ date: 2026-10-25
 supersedes: "v1 plan: mlua with Lua 5.4 (vendored)"
 affects: [script, blocks-runtime, blocks, project, editor]
 source: [Cargo.toml, crates/script/src/luau_pin_tests.rs, crates/blocks-runtime/src/translate.rs, crates/project/src/ui_graphs.rs]
-docs: [docs/scripting/language.md, docs/scripting/blocks.md, docs/scripting/graphs.md, plans/axcenity-engine-v1.md, plans/axcenity-engine-graphics.md]
+docs: [docs/scripting/language.md, docs/scripting/blocks.md, docs/scripting/graphs.md, docs/plans/axcenity-engine-v1.md, docs/plans/axcenity-engine-graphics.md]
 tags: [adr, scripting]
 ---
 

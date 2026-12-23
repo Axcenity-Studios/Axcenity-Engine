@@ -54,6 +54,9 @@ mod csg;
 #[cfg(test)]
 mod csg_tests;
 mod cut;
+pub mod cut_lines;
+#[cfg(test)]
+mod cut_lines_tests;
 pub mod detail_levels;
 #[cfg(test)]
 mod detail_levels_tests;
@@ -68,6 +71,9 @@ mod group;
 #[cfg(test)]
 mod group_tests;
 mod half_edge;
+pub mod live_detail;
+#[cfg(test)]
+mod live_detail_tests;
 mod low_poly;
 mod merge;
 mod model_doc;
@@ -89,12 +95,19 @@ pub mod profile;
 mod profile_finish_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod projector_tests;
 mod reference;
+#[cfg(test)]
+mod regions_tests;
 mod remesh;
 pub mod rig;
 #[cfg(test)]
 mod rig_tests;
 pub mod sculpt;
+pub mod sculpt_layers;
+#[cfg(test)]
+mod sculpt_layers_tests;
 #[cfg(test)]
 mod sculpt_tests;
 mod select;
@@ -123,7 +136,9 @@ pub use fracture::{
     voronoi_pieces,
 };
 pub use fracture_graph::{SUPPORT_REACH, fracture_graph};
-pub use generate::{Settings, generate, generate_for, pieces_of_part, signature, weak_spots};
+pub use generate::{
+    Settings, generate, generate_for, pieces_of_mesh_part, pieces_of_part, signature, weak_spots,
+};
 pub use glb::{
     EmbeddedImage, EmbeddedMaps, GlbMaterial, MaterialMaps, write_glb, write_objects_glb,
 };

@@ -3,6 +3,9 @@
 //! made by other loading code, or other versions of the glTF and FBX
 //! readers, is never taken for a current one.
 
+// A build script runs on the computer that builds, where std has files.
+#![allow(clippy::disallowed_methods)]
+
 use std::path::{Path, PathBuf};
 
 fn main() {

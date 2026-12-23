@@ -18,7 +18,7 @@ use crate::theme::{self, icons};
 use crate::widgets::{self, Role};
 
 /// How big the window opens (it can be resized; its content scrolls).
-const WINDOW_SIZE: egui::Vec2 = egui::vec2(500.0, 740.0);
+const WINDOW_SIZE: egui::Vec2 = egui::vec2(500.0, 780.0);
 /// The widest the frame shown while rendering is, in pixels.
 const PREVIEW_WIDTH: usize = 400;
 /// Seconds between two frames shown while rendering.
@@ -576,6 +576,28 @@ impl MovieWindow {
                     "Off: the world's Screens are hidden. The sequence's fades, bars and \
                      subtitles are always drawn.",
                 ));
+        });
+        ui.horizontal_wrapped(|ui| {
+            let passes = &mut settings.passes;
+            ui.label(tr("Also write"));
+            ui.checkbox(&mut passes.depth, tr("Depth"))
+                .on_hover_text(tr(
+                    "Each frame's distance ahead of the camera, in metres: a 16-bit PNG in \
+                     millimetres, or EXR. The sky is 0.",
+                ));
+            ui.checkbox(&mut passes.normals, tr("Normals"))
+                .on_hover_text(tr("Which way each pixel's surface faces, in the world."));
+            ui.checkbox(&mut passes.ids, tr("Object IDs"))
+                .on_hover_text(tr(
+                    "A 16-bit PNG numbering what each pixel shows. The frame's JSON says \
+                     which object each number is, with its box in the picture and in the \
+                     world, and the camera's lens and position.",
+                ));
+            ui.add_enabled(
+                passes.depth || passes.normals,
+                egui::Checkbox::new(&mut passes.exr, tr("As EXR")),
+            )
+            .on_hover_text(tr("Depth and normals as 32-bit float EXR files, not PNG."));
         });
         ui.weak(tr(
             "Depth of field and the other lens effects come from the world, as in the game.",

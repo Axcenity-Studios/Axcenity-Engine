@@ -189,6 +189,8 @@ impl EditorApp {
             self.pick_constraint_tool(None);
             self.pull_tool = None;
             self.viewport.sketch.anywhere = false;
+            self.face_tool = None;
+            self.guide_tool = None;
             self.measure_tool = Some(MeasureTool::default());
             self.output.info(tr(
                 "Measure: click points to measure between them. Click the first point again \

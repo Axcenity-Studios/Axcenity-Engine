@@ -6,7 +6,10 @@ use super::*;
 
 /// An empty folder in the system's temporary folder, unique to this test run.
 fn temp_folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("axcenity-{name}-test-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-{name}-test-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
     folder

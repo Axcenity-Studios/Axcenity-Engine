@@ -7,6 +7,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+web-time.workspace = true
 axcenity-anim.workspace = true
 axcenity-assets.workspace = true
 axcenity-audio.workspace = true
@@ -48,6 +49,13 @@ axcenity-workspace-hack.workspace = true
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 rfd.workspace = true
 
+# The web player (`crates/player-web`): the renderer is made on the page's
+# task queue, as WebGPU answers asynchronously.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures.workspace = true
+# Sizing the canvas the game draws on.
+web-sys = { workspace = true, features = ["HtmlCanvasElement"] }
+
 [dev-dependencies]
 # Tests apply character descriptions and capture them (character_capture.rs).
 axcenity-avatar.workspace = true
@@ -56,6 +64,8 @@ axcenity-mesh-edit.workspace = true
 # `bench_project_frame_thread` can draw on wgpu's no-op backend
 # (`AXCENITY_BENCH_NOOP`), to time the frame thread without a GPU.
 wgpu = { workspace = true, features = ["noop"] }
+# Tests start from the Arena sample (`create_project_from_sample`).
+axcenity-samples.workspace = true
 
 [features]
 # Sends profiler spans to Tracy (roadmap I1): `--features profile-tracy`.

@@ -1561,6 +1561,11 @@ pub struct LensEffects {
     /// Ghosts and a halo of the brightest lights, and smudges on the lens
     /// they light up. Drawn from the bloom, so only while bloom is on.
     pub lens_flare: Option<LensFlare>,
+    /// How much of motion blur's streaks the camera's own motion makes, 0
+    /// to 1: at 1 (or `None`) everything streaks as the camera turns and
+    /// moves; at 0 only what moves in the world does (parts, characters,
+    /// plants in the wind), so turning the view leaves the world sharp.
+    pub motion_blur_camera: Option<f32>,
 }
 
 /// A lens flare: the bloom's light mirrored through the middle of the
@@ -1589,12 +1594,15 @@ pub struct SunRays {
 /// in_focus_radius` to `focus_distance + in_focus_radius` units, blurring
 /// toward the camera by `near_intensity` and away from it by
 /// `far_intensity` (each 0 none, 1 full).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DepthOfField {
     pub focus_distance: f32,
     pub in_focus_radius: f32,
     pub near_intensity: f32,
     pub far_intensity: f32,
+    /// Focus on what's in the middle of the view, easing to it as a
+    /// camera's focus does, in place of `focus_distance`.
+    pub auto_focus: bool,
     /// The shape a blurred point of light takes (bokeh): 0 round, or the
     /// aperture's blade count, 3 to 12 (a hexagon at 6), as a real lens's
     /// iris makes it.
@@ -2218,6 +2226,11 @@ pub struct Light {
     /// `Some` for a rect light: it shines from a rectangle centered on
     /// `position`, out of its front only. Ignored with a `cone`.
     pub rect: Option<RectArea>,
+    /// A point or spot light's bulb, in units (its `SourceRadius`): 0 shines
+    /// from one point, as lights always did; bigger spreads its highlights
+    /// over the bulb's reflection and wraps its light a little round what
+    /// it lights. Unused by a rect light, whose size is its rectangle.
+    pub radius: f32,
     /// `Some` if a point light (or a rect light) casts shadows (a
     /// PointLight's `Shadows`), from `position`. Only the nearest few to
     /// the camera do, as the graphics settings allow. A spot light's
@@ -2841,6 +2854,20 @@ pub trait TextureSource: Send + Sync {
     fn bc5_levels(&self) -> &[Vec<u8>] {
         &[]
     }
+    /// How many of the largest levels [`bc7_levels`](Self::bc7_levels) or
+    /// [`bc5_levels`](Self::bc5_levels) leave out: they start that many
+    /// levels down from [`size`](Self::size). 0 (the default) when they
+    /// hold every level. The renderer reads the rest with
+    /// [`read_left_out`](Self::read_left_out) when a view wants them.
+    fn levels_left_out(&self) -> u32 {
+        0
+    }
+    /// The left-out levels from `from` on, largest first, read from
+    /// storage, or `None` if they can't be. Slow: the renderer calls it on
+    /// a thread of its own.
+    fn read_left_out(&self, _from: u32) -> Option<Vec<Vec<u8>>> {
+        None
+    }
     /// Whether its texels are values to read exactly rather than a picture
     /// (a water surface's ground map, [`crate::WaterGround`]): then it's
     /// drawn at its own size whatever the texture quality, and the texture
@@ -2922,6 +2949,13 @@ pub struct Material {
     /// shallow (a WaterVolume's ground map). Without one, the depth is
     /// read from what's on the screen.
     pub water_ground: Option<crate::WaterGround>,
+    /// How far up from the ground a terrain it stands in blends over it,
+    /// in units (a part's `TerrainBlend`): the terrain's own look covers
+    /// it where it meets the ground and fades out over this height, so a
+    /// rock or a wall seems to grow out of the ground rather than stand
+    /// on it. Only a solid, still item of the standard material blends
+    /// (renderer/terrain_blend.rs); 0, the default, blends nothing.
+    pub terrain_blend: f32,
     /// How it's lit. Water and terrain ignore it.
     pub shading: Shading,
     /// How much light from behind passes through it, from 0 (none) to 1,
@@ -3347,6 +3381,7 @@ impl Default for Material {
             surface_parameters: [[0.0; 4]; SURFACE_PARAMETERS],
             water: None,
             water_ground: None,
+            terrain_blend: 0.0,
             shading: Shading::Standard,
             translucency: 0.0,
             glossy_leaf: false,
@@ -3473,6 +3508,32 @@ pub struct TerrainSurface {
     /// The weights of layers 1 to 4 (red, green, blue, alpha) and 5 to 8,
     /// as plain values adding up to 1 at each texel.
     pub weights: [Arc<dyn TextureSource>; 2],
+    /// The chunk's ground heights, which what stands on it blends into it
+    /// by ([`Material::terrain_blend`]). `None` blends nothing into it.
+    pub ground: Option<TerrainGround>,
+}
+
+/// A terrain chunk's ground, sample for sample, for what stands on it to
+/// blend into it ([`Material::terrain_blend`]).
+#[derive(Clone, Debug)]
+pub struct TerrainGround {
+    /// Each sample's height, from 0 at [`TerrainLayers::height_range`]'s
+    /// first to 1 at its second, in 24 bits ([`terrain_ground_texel`]).
+    /// Texel (0, 0) is the chunk's first sample (the one its weights'
+    /// first texel is), rows from the lowest world Z. Read
+    /// [exactly](TextureSource::exact).
+    pub heights: Arc<dyn TextureSource>,
+    /// The world X and Z of texel (0, 0)'s sample, and the units between
+    /// samples along X and Z.
+    pub origin: [f32; 2],
+    pub cell: [f32; 2],
+}
+
+/// A [`TerrainGround::heights`] texel for `height` (0 to 1): red the
+/// highest 8 of its 24 bits, then green, then blue; alpha 255.
+pub fn terrain_ground_texel(height: f32) -> [u8; 4] {
+    let bits = (height.clamp(0.0, 1.0) * 16_777_215.0).round() as u32;
+    [(bits >> 16) as u8, (bits >> 8) as u8, bits as u8, 255]
 }
 
 /// A grass layer (`GrassLayer` in a Terrain, foliage plan G1–G2): ground

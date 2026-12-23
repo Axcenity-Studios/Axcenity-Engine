@@ -140,6 +140,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
             ..Water::default()
         }),
         water_ground: None,
+        terrain_blend: 0.0,
         shading: match standard.shading {
             FileShading::Standard => Shading::Standard,
             FileShading::Unlit => Shading::Unlit,
@@ -754,17 +755,18 @@ mod tests {
     fn project(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-scene-material-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/textures")).unwrap();
-        std::fs::create_dir_all(folder.join(MATERIALS_FOLDER)).unwrap();
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/textures")).unwrap();
+        axcenity_platform::fs::create_dir_all(folder.join(MATERIALS_FOLDER)).unwrap();
         let image = image::RgbaImage::from_pixel(1, 1, image::Rgba([200, 40, 40, 255]));
         let mut png = std::io::Cursor::new(Vec::new());
         image::DynamicImage::ImageRgba8(image)
             .write_to(&mut png, image::ImageFormat::Png)
             .unwrap();
-        std::fs::write(folder.join("assets/textures/swatch.png"), png.into_inner()).unwrap();
+        axcenity_platform::fs::write(folder.join("assets/textures/swatch.png"), png.into_inner())
+            .unwrap();
         folder
     }
 
@@ -946,7 +948,7 @@ mod tests {
         assert_eq!((worn.metalness, worn.roughness), (0.0, 0.9));
         assert_eq!((red.metalness, red.roughness), (0.0, 0.1));
         assert_eq!(red.base_color, [0.5, 0.0, 0.0]);
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 
     #[test]
@@ -994,7 +996,7 @@ mod tests {
         assert!((sway.height - 6.0).abs() < 1e-4, "{sway:?}");
         assert_eq!(sway.strength, 0.7);
         assert_eq!(list.items[1].sway, None, "brick doesn't sway");
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 
     #[test]
@@ -1035,7 +1037,7 @@ mod tests {
         assert_eq!(mesh.key(), axcenity_render::water_surface().key());
         assert_eq!(list.items[1].material.water, None, "brick isn't water");
         assert!(matches!(list.items[1].shape, axcenity_render::Shape::Block));
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 
     #[test]
@@ -1084,7 +1086,7 @@ mod tests {
             "a material file without shading is standard"
         );
         assert!(matches!(items[3].material.shading, Shading::Standard));
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 
     #[test]
@@ -1118,7 +1120,7 @@ mod tests {
         );
         assert_eq!(items[1].material.outline, None);
         assert_eq!(items[2].material.outline, None);
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 
     fn blueprint_on() -> (&'static str, Value) {
@@ -1227,7 +1229,7 @@ mod tests {
         let errors = assets.take_errors();
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("gone.material.json"), "{errors:?}");
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 
     /// The parts of `a` and `b` that make a look, side by side.
@@ -1383,6 +1385,6 @@ mod tests {
             .unwrap();
         assert_same_look(&before[0], &items(&tinted, &assets)[0], "instance");
         assert!(assets.take_errors().is_empty());
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 }

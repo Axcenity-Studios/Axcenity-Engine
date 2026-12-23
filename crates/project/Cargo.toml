@@ -7,6 +7,8 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+axcenity-platform.workspace = true
+web-time.workspace = true
 axcenity-anim.workspace = true
 axcenity-assets.workspace = true
 axcenity-avatar.workspace = true
@@ -22,6 +24,10 @@ thiserror.workspace = true
 zip.workspace = true
 zstd.workspace = true
 axcenity-workspace-hack.workspace = true
+
+[dev-dependencies]
+# Tests start from the Arena sample (`create_project_from_sample`).
+axcenity-samples.workspace = true
 
 [lints]
 workspace = true

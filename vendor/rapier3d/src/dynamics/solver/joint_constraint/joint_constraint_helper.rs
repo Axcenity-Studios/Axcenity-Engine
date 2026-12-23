@@ -457,6 +457,59 @@ impl<N: ScalarType> JointConstraintHelper<N> {
         }
     }
 
+    /// AXCENITY PATCH (vendor/README.md): the two parts `(sin, cos)` (up to
+    /// a common factor) of half the angle an angular limit row reads about
+    /// `axis`, from the relative turn `r = (w, x, y, z)` in the first frame.
+    /// The twist (X) is `r`'s own, `(x, w)`. A swing axis (Y or Z) is read
+    /// on the turn's swing, with its twist about X taken out first
+    /// (`r = swing * twist`): `(w y - x z, w² + x²)` and `(w z + x y, w² +
+    /// x²)`. Upstream read every axis on the whole turn, where a twist
+    /// mixes into both swings and a joint limited on several axes at once
+    /// (each way on its own: a hip, a shoulder) slid tens of degrees past
+    /// its twist limit. With X locked or untwisted the two agree.
+    #[cfg(feature = "dim3")]
+    fn angle_parts(&self, axis: usize) -> (N, N) {
+        let imag = self.ang_err.imag();
+        let (w, x, y, z) = (self.ang_err.real(), imag[0], imag[1], imag[2]);
+        match axis {
+            1 => (w * y - x * z, w * w + x * x),
+            2 => (w * z + x * y, w * w + x * x),
+            _ => (x, w),
+        }
+    }
+
+    /// AXCENITY PATCH (vendor/README.md): the gradient (in the world) of
+    /// the angle `2 atan2(A, B)` an angular limit row reads about `axis`
+    /// ([`Self::angle_parts`]) with respect to the bodies' relative spin.
+    /// `r` changes as `½ u ⊗ r` for a spin `u` in the first frame, so for
+    /// each of the frame's axes `e_k`: `dw = -½ v_k` and `dv = ½ (w e_k +
+    /// e_k × v)`, and the angle by `2 (B dA - A dB) / (A² + B²)`.
+    #[cfg(feature = "dim3")]
+    fn angle_gradient(&self, axis: usize) -> N::Vector {
+        let imag = self.ang_err.imag();
+        let (w, x, y, z) = (self.ang_err.real(), imag[0], imag[1], imag[2]);
+        let half = N::splat(0.5);
+        let two = N::splat(2.0);
+        let (a, b) = self.angle_parts(axis);
+        let scale = two / (a * a + b * b).simd_max(N::splat(1.0e-12));
+        let mut gradient = self.basis.column(0) * N::zero();
+        for k in 0..3 {
+            let dw = -half * [x, y, z][k];
+            let (dx, dy, dz) = [
+                (half * w, -half * z, half * y),
+                (half * z, half * w, -half * x),
+                (-half * y, half * x, half * w),
+            ][k];
+            let (da, db) = match axis {
+                1 => (y * dw + w * dy - z * dx - x * dz, two * (w * dw + x * dx)),
+                2 => (z * dw + w * dz + y * dx + x * dy, two * (w * dw + x * dx)),
+                _ => (dx, dw),
+            };
+            gradient += self.basis.column(k) * ((b * da - a * db) * scale);
+        }
+        gradient
+    }
+
     /// The relative rotation's angle around `_limited_axis`, measured from `limit`'s center
     /// and wrapped to (-π, π] — the quantity an angular limit row compares against
     /// [`AngularLimitParams::half_range`].
@@ -483,8 +536,8 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             // Only the limited axis' imaginary part and the real part of
             // `conj(center) * ang_err` are needed; the two other imaginary components only
             // mix with each other.
-            let x = self.ang_err.imag()[_limited_axis];
-            let w = self.ang_err.real();
+            // AXCENITY PATCH (vendor/README.md): see `angle_parts`.
+            let (x, w) = self.angle_parts(_limited_axis);
             let sin_half = c_cos * x - c_sin * w;
             let cos_half = c_cos * w + c_sin * x;
             // The re-centered HALF angle, in (-π, π]. Doubling it must wrap back to
@@ -526,8 +579,11 @@ impl<N: ScalarType> JointConstraintHelper<N> {
         // The angle measure's gradient is the plain joint axis (like the angular motor row).
         #[cfg(feature = "dim2")]
         let ang_jac = N::AngVector::one();
+        // AXCENITY PATCH (vendor/README.md): the row's gradient is the angle
+        // measure's own (`angle_gradient`), not the plain axis, which is it
+        // only while the joint is turned about that axis alone (a hinge).
         #[cfg(feature = "dim3")]
-        let ang_jac = self.basis.column(_limited_axis).into();
+        let ang_jac = self.angle_gradient(_limited_axis).into();
         let rhs_wo_bias = N::zero();
         // Like the contact solver, cap the bias so a deep limit violation recovers over a
         // few steps instead of catapulting the bodies (the erp gain is ~1/dt and the wrapped

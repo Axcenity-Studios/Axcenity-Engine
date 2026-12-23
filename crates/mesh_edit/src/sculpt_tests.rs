@@ -3,7 +3,8 @@
 //! way, the hierarchy's picking, chunks, and the 500k-triangle benchmark.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use glam::{IVec3, Vec2, Vec3};
 
@@ -318,6 +319,8 @@ fn masked_vertices_dont_move_under_any_brush() {
         .collect();
     assert!(masked.len() > 50, "{} masked", masked.len());
     let before = sculpt.positions().to_vec();
+    // Restore pulls back to the shape before the brushes.
+    sculpt.set_restore(Some(before.clone()));
     for tool in SculptTool::ALL {
         if tool == SculptTool::Mask {
             continue;

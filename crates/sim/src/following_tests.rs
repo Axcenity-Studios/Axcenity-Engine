@@ -42,7 +42,7 @@ impl HostIo for Joined {
 fn project(tag: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-sim-following-{}-{tag}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let animations = folder.join("assets/animations/Character");
     std::fs::create_dir_all(&animations).unwrap();

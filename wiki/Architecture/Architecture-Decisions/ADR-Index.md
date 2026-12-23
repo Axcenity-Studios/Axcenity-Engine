@@ -81,6 +81,7 @@ Decisions with long-term consequences, so later work doesn't silently reverse th
 | [ADR-0065](ADR-0065-Editor-Signs-In-To-Axcenity-By-Device-Code-And-Syncs-Cloud-Projects-By-Hand.md) | The editor signs in to axcenity.com by a device code approved in the browser (token in Git's credential store) and syncs projects with private cloud projects by hand: three-way against the last sync, conflicts kept both ways, each file stored once on the Hub | Accepted | 2026-12-22 |
 | [ADR-0066](ADR-0066-One-World-Unit-Of-0.35-m-With-Lengths-Shown-In-Any-Unit.md) | One world unit of 0.35 m (`core::units::UNITS_PER_METRE`), stored everywhere; lengths shown in a chosen unit and typed with a unit; imports offer Real size | Accepted | 2026-12-23 |
 | [ADR-0067](ADR-0067-Section-Views-Cut-In-The-Pixel-Shader-And-Fill-Back-Faces.md) | Section views (`DrawList::section`, up to six planes) cut by `discard` in the pixel shaders; solid one-sided items draw from both sides with back faces filled flat (`fs_capped`); only the editor sets one | Accepted | 2026-12-23 |
+| [ADR-0068](ADR-0068-Web-Player-On-WebGPU-With-A-Platform-File-Layer.md) | Web player: `wasm32-unknown-unknown` on WebGPU (`crates/player-web`), Luau's C++ through wasi-sdk; player crates use `axcenity_platform::fs`, `web_time::Instant`, `system_now`, `process_id`; the web check lints std calls | Accepted | 2026-12-23 |
 
 ## Superseded and changed decisions found in the plans
 
@@ -88,11 +89,11 @@ Earlier decisions that later work replaced. They live in the plans' "Architectur
 
 | Original decision | Where | Replaced by | When |
 |---|---|---|---|
-| `mlua` with **Lua 5.4** (vendored) | `plans/axcenity-engine-v1.md` | Luau ([ADR-0004](ADR-0004-Luau-As-The-Only-Script-Runtime.md)) | 2026-10-25 |
-| "CI builds and tests all three OSes from Phase 1; a phase isn't done unless CI is green" | `plans/axcenity-engine-v1.md` | Local verification ([ADR-0011](ADR-0011-Desktop-First-Local-Verification.md)) | 2026-11-10 |
+| `mlua` with **Lua 5.4** (vendored) | `docs/plans/axcenity-engine-v1.md` | Luau ([ADR-0004](ADR-0004-Luau-As-The-Only-Script-Runtime.md)) | 2026-10-25 |
+| "CI builds and tests all three OSes from Phase 1; a phase isn't done unless CI is green" | `docs/plans/axcenity-engine-v1.md` | Local verification ([ADR-0011](ADR-0011-Desktop-First-Local-Verification.md)) | 2026-11-10 |
 | Windows, macOS and Linux as equal targets | v1–v3 plans | Windows and Linux primary, macOS secondary, mobile and web deferred ([ADR-0011](ADR-0011-Desktop-First-Local-Verification.md)) | 2026-11-10 |
-| Behavior trees with their own graph editor | `plans/axcenity-engine-v2.md` | One generic node-graph editor for UI Event Graphs and behavior trees (unified plan, "Changed") | 2026-10-25 |
-| `.axpkg` needs a new zip dependency | `plans/axcenity-engine-v3.md` | Reuses the pinned `zip` (unified plan, "Changed") | 2026-10-25 |
+| Behavior trees with their own graph editor | `docs/plans/axcenity-engine-v2.md` | One generic node-graph editor for UI Event Graphs and behavior trees (unified plan, "Changed") | 2026-10-25 |
+| `.axpkg` needs a new zip dependency | `docs/plans/axcenity-engine-v3.md` | Reuses the pinned `zip` (unified plan, "Changed") | 2026-10-25 |
 | File watching by polling, not `notify` | `docs/editor/scripts.md` (earlier) | `notify` events with a polling fallback (I10, PR #9) | 2026-11-10 |
 | Hot-patching engine code with `subsecond` and `dx` | unified Phase 26 | Removed; saved scripts keep their state instead ([ADR-0023](ADR-0023-Scripts-Keep-State-Across-Hot-Reload.md), Phase 89) | 2026-11-12 |
 | Each host hand-orders its frame from `frame-loop.md` | v1–v3 | One schedule ([ADR-0006](ADR-0006-One-Shared-Frame-Schedule.md)) | 2026-11-10 |

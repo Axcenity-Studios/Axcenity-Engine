@@ -8,6 +8,7 @@ authors.workspace = true
 
 # No engine crates here, on purpose: `render` only knows about draw lists.
 [dependencies]
+web-time.workspace = true
 anyhow.workspace = true
 axcenity-perf-report.workspace = true
 axcenity-platform.workspace = true

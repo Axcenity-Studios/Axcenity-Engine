@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Inserted rocks blend into the ground they stand in"
+details = "A rock, stone or boulder from Insert > Nature > Rocks and wood or the Debris Studio takes on the terrain's look at its foot (Terrain Blend, a third of its height), so it sits in the ground instead of on it. Sticks and logs lie on top as before."
+features = ["editor.building-tools"]
+prs = [1232]

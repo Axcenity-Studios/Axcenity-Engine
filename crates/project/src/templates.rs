@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_platform::fs::PathExt as _;
 
 /// What a new project starts with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -8,64 +9,28 @@ pub enum Template {
     Ground,
     /// Nothing at all.
     Empty,
-    /// The genre templates (Phase 69): whole small games, each a folder in
-    /// the repository's `templates/` with the shared pause and settings
-    /// menu (`templates/shared/`) copied in.
-    FirstPerson,
-    ThirdPerson,
-    Vehicle,
-    TopDown,
-    Arena,
-    /// A game for a VR headset that also plays on a monitor (VR play,
-    /// VR9): made with `XRService` only, and its built game looks for a
-    /// headset ([`Template::vr`]).
-    VrStarter,
 }
 
 /// What every template has (the game menu kit): the pause menu, the
-/// settings menu with rebinding, and the save slot. A genre template's own
-/// file of the same path is used instead.
+/// settings menu with rebinding, and the save slot. It's the repository's
+/// `templates/shared/`. (The genre templates that had folders beside it,
+/// Phase 69, were removed on 2026-12-23: the Arena is the sample project
+/// `arena` now, [`crate::create_project_from_sample`].)
 const SHARED_FOLDER: &str = "shared";
 
 // The `templates/` files, embedded by `build.rs`.
 include!(concat!(env!("OUT_DIR"), "/template_files.rs"));
 
 impl Template {
-    pub const ALL: [Template; 8] = [
-        Template::Ground,
-        Template::Empty,
-        Template::FirstPerson,
-        Template::ThirdPerson,
-        Template::Vehicle,
-        Template::TopDown,
-        Template::Arena,
-        Template::VrStarter,
-    ];
+    pub const ALL: [Template; 2] = [Template::Ground, Template::Empty];
 
-    /// The templates that start from (almost) nothing. (The Starter scene
-    /// went in unified Phase 92: the genre templates replace it.)
-    pub const BLANK: [Template; 2] = [Template::Ground, Template::Empty];
-
-    /// The playable genre templates.
-    pub const GAMES: [Template; 6] = [
-        Template::FirstPerson,
-        Template::ThirdPerson,
-        Template::Vehicle,
-        Template::TopDown,
-        Template::Arena,
-        Template::VrStarter,
-    ];
+    /// The templates that start from (almost) nothing: all of them.
+    pub const BLANK: [Template; 2] = Template::ALL;
 
     pub fn name(self) -> &'static str {
         match self {
             Template::Ground => "Ground",
             Template::Empty => "Empty",
-            Template::FirstPerson => "First Person",
-            Template::ThirdPerson => "Third Person",
-            Template::Vehicle => "Vehicle",
-            Template::TopDown => "Top Down",
-            Template::Arena => "Multiplayer Arena",
-            Template::VrStarter => "VR Starter",
         }
     }
 
@@ -75,12 +40,6 @@ impl Template {
         match self {
             Template::Ground => "A grey ground plate to build on.",
             Template::Empty => "An empty world, for starting from nothing.",
-            Template::FirstPerson => "Shoot targets with a blaster and an ammo HUD.",
-            Template::ThirdPerson => "Explore, open doors and collect coins.",
-            Template::Vehicle => "Race a car round a track against the clock.",
-            Template::TopDown => "Click to move, past enemies that hunt you.",
-            Template::Arena => "Red against blue, for up to 8 players.",
-            Template::VrStarter => "Teleport about and pop orbs with your hands.",
         }
     }
 
@@ -94,31 +53,15 @@ impl Template {
             Template::Empty => {
                 "An empty world under a sky, with a character to play as, for starting from nothing."
             }
-            Template::FirstPerson => {
-                "Shoot targets in first person with a blaster, with ammo on the HUD."
-            }
-            Template::ThirdPerson => {
-                "Explore as a character: open a door, reach a checkpoint, save your coins."
-            }
-            Template::Vehicle => "Drive a car round a track against lap times from a data table.",
-            Template::TopDown => "Click to move from above, past enemies run by a behavior tree.",
-            Template::Arena => {
-                "Red against blue for up to 8 players, with a leaderboard, chat and respawns."
-            }
-            Template::VrStarter => {
-                "A game for a VR headset that also plays on a monitor: teleport or walk on the stick, and pop orbs with your hands."
-            }
         }
     }
 
     /// The template's name on the command line (`axcenity-editor
-    /// --new-project ... --template <name>`): its folder in `templates/`,
-    /// or `ground` and `empty`.
+    /// --new-project ... --template <name>`): `ground` or `empty`.
     pub fn command_name(self) -> &'static str {
         match self {
             Template::Ground => "ground",
             Template::Empty => "empty",
-            _ => self.folder().unwrap_or("ground"),
         }
     }
 
@@ -129,85 +72,32 @@ impl Template {
             .find(|template| template.command_name() == name)
     }
 
-    /// The template's folder in `templates/`, for the genre templates.
-    pub fn folder(self) -> Option<&'static str> {
-        match self {
-            Template::Ground | Template::Empty => None,
-            Template::FirstPerson => Some("first-person"),
-            Template::ThirdPerson => Some("third-person"),
-            Template::Vehicle => Some("vehicle"),
-            Template::TopDown => Some("top-down"),
-            Template::Arena => Some("arena"),
-            Template::VrStarter => Some("vr-starter"),
-        }
-    }
-
-    /// The template's picture for New Project (a PNG, 320 × 180), which
-    /// also starts as the new project's `thumbnail.png`.
-    pub fn picture(self) -> Option<&'static [u8]> {
-        let folder = self.folder()?;
-        TEMPLATE_FILES
-            .iter()
-            .find(|(template, path, _)| *template == folder && *path == THUMBNAIL_FILE)
-            .map(|(_, _, bytes)| *bytes)
-    }
-
     /// Every file a project made from this template starts with, by its
-    /// path in the project: the shared files (the game menu kit), then a
-    /// genre template's own (which win).
+    /// path in the project: the game menu kit's.
     pub fn files(self) -> Vec<(&'static str, &'static [u8])> {
-        let mut files: Vec<(&str, &[u8])> = Vec::new();
-        for wanted in std::iter::once(SHARED_FOLDER).chain(self.folder()) {
-            for (template, path, bytes) in TEMPLATE_FILES {
-                if *template != wanted {
-                    continue;
-                }
-                match files.iter_mut().find(|(have, _)| have == path) {
-                    Some(file) => file.1 = bytes,
-                    None => files.push((path, bytes)),
-                }
-            }
-        }
-        files
+        game_menu_files()
     }
 
     /// Whether its players are the default character: a project made from
     /// it gets [`crate::add_default_game_character`]'s files (the human
     /// base and the described character when the engine's library is
-    /// found), and its world's
-    /// `StarterPlayer.StarterCharacter` names the `Character` prefab. The
-    /// first-person and top-down templates place characters of their own.
+    /// found), and its world's `StarterPlayer.StarterCharacter` names the
+    /// `Character` prefab. Every template's are.
     pub fn has_default_character(self) -> bool {
-        !matches!(self, Template::FirstPerson | Template::TopDown)
-    }
-
-    /// Whether a game built from it plays in a VR headset
-    /// ([`VrSupport`]): the VR Starter's does when one is there, and on a
-    /// monitor otherwise.
-    pub fn vr(self) -> VrSupport {
-        match self {
-            Template::VrStarter => VrSupport::Optional,
-            _ => VrSupport::Off,
-        }
+        true
     }
 
     pub(super) fn world(self) -> &'static str {
         match self {
             Template::Ground => GROUND_WORLD,
             Template::Empty => EMPTY_WORLD,
-            // The genre templates have their own `world.json`.
-            _ => EMPTY_WORLD,
         }
     }
 
-    /// The world a new project from it starts with: a blank template's
-    /// world with the game menu placed in its Workspace (a genre
-    /// template's own `world.json` places it already).
+    /// The world a new project from it starts with: the template's world
+    /// with the game menu placed in its Workspace.
     fn world_with_game_menu(self) -> String {
         let text = self.world();
-        if !Template::BLANK.contains(&self) {
-            return text.to_owned();
-        }
         let mut world: serde_json::Value =
             serde_json::from_str(text).expect("the blank worlds are JSON");
         let workspace = world["workspace"]
@@ -254,7 +144,7 @@ pub fn add_game_menu(folder: &Path) -> Result<Vec<&'static str>, SaveError> {
     let mut written = Vec::new();
     for (path, bytes) in game_menu_files() {
         let target = folder.join(path);
-        if path.starts_with("tests/") || target.exists() {
+        if path.starts_with("tests/") || target.fs_exists() {
             continue;
         }
         if let Some(parent) = target.parent() {
@@ -398,16 +288,11 @@ fn create_project_with(
     let folder = make_project_folder(parent, name)?;
     let name = name.trim();
     let engine = axcenity_release::Version::current().to_string();
-    let mut manifest = serde_json::json!({
+    let manifest = serde_json::json!({
         "name": name,
         "format_version": FORMAT_VERSION,
         "engine": { "created_with": engine, "saved_with": engine },
     });
-    if template.vr() != VrSupport::Off
-        && let Ok(vr) = serde_json::to_value(template.vr())
-    {
-        manifest["vr"] = vr;
-    }
     let manifest_text = serde_json::to_string_pretty(&manifest).unwrap_or_default();
     let mut written = fs::create_dir(folder.join(SCRIPTS_FOLDER))
         .map_err(SaveError::new(&folder))
@@ -427,7 +312,7 @@ fn create_project_with(
             crate::add_default_game_character(&folder, shipped.as_deref()).map(|_| ())
         });
     }
-    let files = if game_menu || template.folder().is_some() {
+    let files = if game_menu {
         template.files()
     } else {
         Vec::new()

@@ -74,6 +74,15 @@
 //!   reach), or with `all` ray traced ambient occlusion and reflections
 //!   too, on a GPU with ray queries (CO8: they trace the posed characters).
 //!   Every preset has them off, so unset nothing is ray traced.
+//! - `AXCENITY_CAPTURE_PASSES=headset,no-shadows` ([`passes`]): draws
+//!   with the settings a VR headset's renderer uses (`headset`: MSAA 4x for
+//!   TAA, no screen-space or ray traced effects), or with one pass left out
+//!   (`no-shadows`, `no-contact-shadows`, `no-ambient-occlusion`), to tell
+//!   which one a fault in the picture comes from. Several are separated by
+//!   `,`; `headset` is applied last.
+//! - `AXCENITY_CAPTURE_DEBUG_VIEW=unlit` (or `normals`, `overdraw`): draws
+//!   that debug view in place of the lit scene, to tell a fault in the
+//!   light from one in the surface.
 //! - `AXCENITY_CAPTURE_FILM=Walk:12,Jump` ([`capture_film`]): motion, where
 //!   a pose shows one moment. Each named clip of the default character
 //!   (a state's name: `assets/animations/Humanoid/<name>.anim.json`) is
@@ -101,6 +110,7 @@
 //!   picture is read (48 unset, which is what TAA needs to settle; fewer
 //!   is faster and enough to judge a pose).
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::{Path, PathBuf};
 
 use axcenity_assets::{BoneTransform, Rig};
@@ -818,10 +828,10 @@ impl Stage {
     pub fn new(name: &str, library: &Path) -> Result<Self, String> {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-character-capture-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
         axcenity_project::add_default_humanoid(&folder).map_err(|err| err.to_string())?;
         copy_library(library, &folder.join(axcenity_avatar::LIBRARY_FOLDER))?;
         Ok(Self {
@@ -833,7 +843,7 @@ impl Stage {
 
 impl Drop for Stage {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&self.folder);
     }
 }
 
@@ -873,13 +883,13 @@ fn copy_library(from: &Path, to: &Path) -> Result<(), String> {
     files.dedup();
     for file in files {
         let (source, target) = (from.join(&file), to.join(&file));
-        if !source.is_file() {
+        if !source.fs_is_file() {
             continue;
         }
         if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+            axcenity_platform::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         }
-        std::fs::copy(&source, &target)
+        axcenity_platform::fs::copy(&source, &target)
             .map_err(|err| format!("could not copy {}: {err}", source.display()))?;
     }
     // A model's loose textures sit beside it: take each model folder's
@@ -889,7 +899,7 @@ fn copy_library(from: &Path, to: &Path) -> Result<(), String> {
             continue;
         };
         let folder = manifest.rsplit_once('/').map_or("", |(folder, _)| folder);
-        let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
+        let Ok(entries) = axcenity_platform::fs::read_dir(from.join(folder)) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -899,7 +909,7 @@ fn copy_library(from: &Path, to: &Path) -> Result<(), String> {
                 .and_then(|extension| extension.to_str())
                 .is_some_and(|e| matches!(e, "png" | "jpg" | "jpeg" | "ktx2"));
             if image && let Some(name) = path.file_name() {
-                let _ = std::fs::copy(&path, to.join(folder).join(name));
+                let _ = axcenity_platform::fs::copy(&path, to.join(folder).join(name));
             }
         }
     }
@@ -1071,9 +1081,9 @@ fn held_pose_clip(
     let folder = assets.folder().ok_or("the stage has no folder")?;
     let file = folder.join(&path);
     if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        axcenity_platform::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    std::fs::write(&file, text).map_err(|err| err.to_string())?;
+    axcenity_platform::fs::write(&file, text).map_err(|err| err.to_string())?;
     Ok(path)
 }
 
@@ -1106,6 +1116,42 @@ fn anti_aliasing() -> AntiAliasing {
         Ok("fxaa") => AntiAliasing::Fxaa,
         Ok("off") => AntiAliasing::Off,
         _ => AntiAliasing::Taa,
+    }
+}
+
+/// `graphics` with the passes `AXCENITY_CAPTURE_PASSES` names left out,
+/// and as a headset draws when it names `headset`; as they are when it's
+/// unset. A name it doesn't know is ignored.
+fn passes(mut graphics: GraphicsSettings) -> GraphicsSettings {
+    let Ok(names) = std::env::var("AXCENITY_CAPTURE_PASSES") else {
+        return graphics;
+    };
+    let names: Vec<&str> = names.split(',').map(str::trim).collect();
+    for name in &names {
+        match *name {
+            "no-shadows" => graphics.shadow_quality = Some(axcenity_render::ShadowQuality::Off),
+            "no-contact-shadows" => graphics.contact_shadows = Some(false),
+            "no-ambient-occlusion" => {
+                graphics.ambient_occlusion = Some(axcenity_render::AmbientOcclusion::Off)
+            }
+            _ => {}
+        }
+    }
+    if names.contains(&"headset") {
+        graphics = graphics.for_headset();
+    }
+    graphics
+}
+
+/// The debug view `AXCENITY_CAPTURE_DEBUG_VIEW` names, drawn in place of
+/// the lit scene: none when it's unset.
+fn debug_view() -> Option<axcenity_render::DebugView> {
+    use axcenity_render::DebugView;
+    match std::env::var("AXCENITY_CAPTURE_DEBUG_VIEW").as_deref() {
+        Ok("unlit") => Some(DebugView::Unlit),
+        Ok("normals") => Some(DebugView::Normals),
+        Ok("overdraw") => Some(DebugView::Overdraw),
+        _ => None,
     }
 }
 
@@ -1159,6 +1205,7 @@ pub(crate) fn draw_staged(
     let mut graphics = GraphicsSettings::preset(Quality::High);
     graphics.anti_aliasing = Some(anti_aliasing());
     ray_traced(&mut graphics);
+    let graphics = passes(graphics);
     let mut shots = Vec::with_capacity(lights.len() * views.len());
     let lift = head_lift(world, assets, animators);
     for lit in lights {
@@ -1183,6 +1230,7 @@ pub(crate) fn draw_staged(
             // it left behind (temporal history, exposure) reaches it.
             let mut renderer = TextureRenderer::new(device, queue, width, height);
             renderer.set_graphics(&graphics);
+            renderer.set_debug_view(debug_view());
             // `AXCENITY_CAPTURE_FULL_DETAIL=<part name>`: that part drawn
             // at full detail whatever its size (the editor's LOD preview),
             // to tell a simpler copy's fault from the part's own.
@@ -1537,9 +1585,9 @@ fn sheet_of(shots: &[Shot], size: (u32, u32), columns: usize, rows: usize) -> (u
 
 pub(crate) fn save_png(path: &Path, width: u32, height: u32, pixels: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        axcenity_platform::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    let file = std::fs::File::create(path).map_err(|err| err.to_string())?;
+    let file = axcenity_platform::fs::File::create(path).map_err(|err| err.to_string())?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
@@ -1564,12 +1612,12 @@ fn description_files(paths: &str) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for path in paths.split(';').map(str::trim).filter(|p| !p.is_empty()) {
         let mut path = PathBuf::from(path);
-        if path.is_relative() && !path.exists() {
+        if path.is_relative() && !path.fs_exists() {
             path = repository.join(path);
         }
-        if path.is_dir() {
+        if path.fs_is_dir() {
             files.extend(
-                std::fs::read_dir(&path)
+                axcenity_platform::fs::read_dir(&path)
                     .into_iter()
                     .flatten()
                     .flatten()
@@ -1687,7 +1735,7 @@ fn capture_characters() {
         if only.as_deref().is_some_and(|only| !name.contains(only)) {
             continue;
         }
-        let read = std::fs::read_to_string(&file)
+        let read = axcenity_platform::fs::read_to_string(&file)
             .map_err(|err| err.to_string())
             .and_then(|text| Description::from_json(&text).map_err(|err| err.to_string()));
         let description = match read {
@@ -1697,7 +1745,7 @@ fn capture_characters() {
                 continue;
             }
         };
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         if let Some(machine) = &machine {
             // The state machine through its states, and nothing else.
             let filmed = capture_machine(
@@ -1916,8 +1964,8 @@ fn capture_characters() {
     }
     let mut text = serde_json::to_string_pretty(&record).unwrap();
     text.push('\n');
-    std::fs::create_dir_all(&out).unwrap();
-    std::fs::write(out.join("captures.json"), text).unwrap();
+    axcenity_platform::fs::create_dir_all(&out).unwrap();
+    axcenity_platform::fs::write(out.join("captures.json"), text).unwrap();
 }
 
 /// CO2's "done when": the same description, cameras and settings give

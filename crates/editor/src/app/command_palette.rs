@@ -276,6 +276,14 @@ pub(super) enum Command {
     /// Drawing on any surface with this tool, on or off (the Sketch
     /// group's Line, Rectangle, Circle and Arc).
     Draw(crate::viewport::sketch::SketchTool),
+    /// The Offset tool, on or off (the Sketch group's Offset).
+    Offset,
+    /// The selection mirrored one way (the Sketch group's Flip).
+    Flip(super::flip::FlipAxis),
+    /// A guide tool, on or off (the Sketch group's Guides).
+    Guide(crate::viewport::guide_tool::GuideToolKind),
+    /// Every guide taken away (the Sketch group's Guides).
+    DeleteGuides,
     /// The Measure tool, on or off (the Build tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
@@ -289,6 +297,8 @@ pub(super) enum Command {
     TerrainStudio,
     ModelStudio,
     TreeStudio,
+    /// Insert ▸ Nature ▸ Rocks and wood ▸ Debris Studio.
+    DebrisStudio,
     /// Insert ▸ Nature's species: a tree grown from that species' recipe.
     InsertTree(axcenity_procedural::tree::Preset),
     /// Insert ▸ Nature ▸ Rocks and wood: a piece of that kind for the
@@ -897,7 +907,7 @@ impl EditorApp {
             None,
             Ok(()),
         );
-        for pane in Pane::CLOSABLE {
+        for &pane in Pane::CLOSABLE {
             let shown = if self.layout.is_open(pane) {
                 "Hide"
             } else {
@@ -1430,6 +1440,69 @@ impl EditorApp {
                 );
             }
         }
+        {
+            use crate::viewport::guide_tool::GuideToolKind;
+            for (kind, label, words) in [
+                (
+                    GuideToolKind::Line,
+                    tr_key("Guide"),
+                    &[
+                        "guide line",
+                        "tape measure",
+                        "construction line",
+                        "guide point",
+                    ][..],
+                ),
+                (
+                    GuideToolKind::Angle,
+                    tr_key("Angle Guide"),
+                    &["protractor", "angle", "guide line", "construction line"][..],
+                ),
+            ] {
+                add(
+                    Command::Guide(kind),
+                    label,
+                    &ribbon(tr_key("Sketch")),
+                    words,
+                    None,
+                    when(!playing, tr_key("Press Stop to edit.")),
+                );
+            }
+            add(
+                Command::DeleteGuides,
+                tr_key("Delete All Guides"),
+                &ribbon(tr_key("Sketch")),
+                &["clear guides", "remove guides", "erase guides"],
+                None,
+                when(!playing, tr_key("Press Stop to edit.")),
+            );
+        }
+        let has_selection = !self.selection_roots().is_empty();
+        for axis in super::flip::FlipAxis::ALL {
+            add(
+                Command::Flip(axis),
+                tr_key(axis.label()),
+                &ribbon(tr_key("Sketch")),
+                &["mirror", "flip along", "reflect", "turn over"],
+                None,
+                when(
+                    !playing && has_selection,
+                    if playing {
+                        tr_key("Press Stop to edit.")
+                    } else {
+                        tr_key("Select the parts or models to flip first.")
+                    },
+                ),
+            );
+        }
+        add(
+            Command::Offset,
+            tr_key("Offset"),
+            &ribbon(tr_key("Sketch")),
+            &["inset", "outline", "border", "frame", "copy edge"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
         add(
             Command::Measure,
             tr_key("Measure"),
@@ -1540,6 +1613,22 @@ impl EditorApp {
                 "tree generator",
                 "foliage",
                 "species",
+            ],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::DebrisStudio,
+            tr_key("Debris Studio"),
+            &ribbon(tr_key("Nature")),
+            &[
+                "Debris Studio",
+                "Debris Studio…",
+                "rock generator",
+                "stone",
+                "stick",
+                "log",
+                "rocks and wood",
             ],
             None,
             when(project, tr_key("Open a project first.")),
@@ -1972,6 +2061,10 @@ impl EditorApp {
             Command::NewSketch if !playing => self.start_sketch(),
             Command::Pull if !playing => self.toggle_pull_tool(),
             Command::Draw(tool) if !playing => self.toggle_draw_tool(tool),
+            Command::Offset if !playing => self.toggle_offset_tool(),
+            Command::Flip(axis) if !playing => self.flip_selected(axis),
+            Command::Guide(kind) if !playing => self.toggle_guide_tool(kind),
+            Command::DeleteGuides if !playing => self.delete_all_guides(),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
@@ -1990,6 +2083,7 @@ impl EditorApp {
             Command::TerrainStudio => self.layout.open(Pane::Terrain),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
+            Command::DebrisStudio => self.open_debris_studio(),
             Command::CharacterStudio => {
                 if let Some(id) = self.selected {
                     // A failure is said in the Output.
@@ -2026,6 +2120,10 @@ impl EditorApp {
             | Command::NewSketch
             | Command::Pull
             | Command::Draw(_)
+            | Command::Offset
+            | Command::Flip(_)
+            | Command::Guide(_)
+            | Command::DeleteGuides
             | Command::Measure
             | Command::Section
             | Command::MakeDrivable

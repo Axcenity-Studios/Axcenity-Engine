@@ -253,16 +253,16 @@ fn keep_listed(
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use axcenity_platform::fs;
     use std::path::PathBuf;
 
     use super::*;
-    use crate::{PackOptions, Template, create_project_from, pack_game_reporting, unpack_game};
+    use crate::{PackOptions, pack_game_reporting, unpack_game};
 
     fn temp(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-character-trim-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
@@ -300,7 +300,12 @@ mod tests {
     #[test]
     fn a_built_game_has_only_the_skins_and_items_its_looks_use() {
         let parent = temp("arena");
-        let project = create_project_from(&parent, "Arena", Template::Arena).unwrap();
+        let project = crate::create_project_from_sample(
+            &parent,
+            "Arena",
+            &axcenity_samples::project("arena"),
+        )
+        .unwrap();
         let game = parent.join("game");
         let report = built(&project, &game);
 
@@ -353,7 +358,12 @@ mod tests {
     #[test]
     fn what_scripts_may_ask_for_ships() {
         let parent = temp("scripts");
-        let project = create_project_from(&parent, "Arena", Template::Arena).unwrap();
+        let project = crate::create_project_from_sample(
+            &parent,
+            "Arena",
+            &axcenity_samples::project("arena"),
+        )
+        .unwrap();
         fs::write(
             project.join("scripts/Looks.server.lua"),
             "local look = Instance.new(\"AvatarLook\")\n\
@@ -378,7 +388,12 @@ mod tests {
     #[test]
     fn without_the_option_everything_ships() {
         let parent = temp("whole");
-        let project = create_project_from(&parent, "Arena", Template::Arena).unwrap();
+        let project = crate::create_project_from_sample(
+            &parent,
+            "Arena",
+            &axcenity_samples::project("arena"),
+        )
+        .unwrap();
         let (_, report) = pack_game_reporting(&project, PackOptions::default()).unwrap();
         assert!(report.unused_character_parts.is_empty());
         let _ = fs::remove_dir_all(&parent);

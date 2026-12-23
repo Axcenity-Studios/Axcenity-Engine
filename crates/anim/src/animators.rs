@@ -188,6 +188,8 @@ pub struct Animators {
     /// Each model's body capsules, by model key, once asked for
     /// ([`Self::body_capsules`]).
     body_shapes: std::sync::Mutex<HashMap<u64, Option<Arc<crate::body_capsules::BodyCapsules>>>>,
+    /// Worn garments simulated as cloth (`ClothSimulation`, AP6).
+    pub(crate) garments: crate::garment_cloth::Garments,
 }
 
 /// A pose to work out off the calling thread: everything it needs from
@@ -387,6 +389,11 @@ struct RagdollRun {
     /// Where its first body was at the last update, while it's on: the
     /// MeshPart follows it across the ground.
     root_at: Option<Vec3>,
+    /// Where it's flinching from `Hit`s while it's off (`hit_reaction.rs`).
+    flinch: crate::hit_reaction::Flinch,
+    /// Whether it lay face down at the last update while it was on, so it
+    /// gets up with `GetUpFaceDownState`.
+    face_down: bool,
 }
 
 /// An Animator's state machine and where it is in it.
@@ -770,7 +777,45 @@ impl Animators {
         sockets::place_sockets(world, &self.local);
         // A MeshPart nothing poses any more goes back to its still model.
         self.poses.retain(|part, _| posed.contains(part));
+        self.simulate_garments(world, assets, dt);
         events
+    }
+
+    /// Steps each posed garment with an enabled ClothSimulation inside
+    /// ([`crate::garment_cloth`]), after everything is posed.
+    fn simulate_garments(&mut self, world: &mut World, assets: &Assets, dt: f64) {
+        use crate::garment_cloth::{GarmentSettings, Garments, Worn};
+        let mut worn = Vec::new();
+        for (simulation, garment, body) in Garments::wanted(world) {
+            let Some(settings) = world.get(simulation).map(GarmentSettings::of) else {
+                continue;
+            };
+            if !settings.enabled {
+                continue;
+            }
+            let (Some(posed), Some(model)) = (
+                self.poses.get(&garment).cloned(),
+                mesh_model(world, assets, garment),
+            ) else {
+                continue;
+            };
+            if model.key() != posed.model_key {
+                continue;
+            }
+            let Some(place) = ragdoll::placement_with(world, garment, glam::Mat4::IDENTITY) else {
+                continue;
+            };
+            let body = self.body_capsules(world, assets, body).unwrap_or_default();
+            worn.push(Worn {
+                garment,
+                settings,
+                model,
+                posed,
+                place,
+                body,
+            });
+        }
+        self.garments.step(world, worn, dt);
     }
 
     /// Poses each skinned MeshPart directly inside a posed one, that
@@ -956,12 +1001,21 @@ impl Animators {
             && running.ragdoll.on
             && !is_on(world, ragdoll)
         {
-            let state = world
-                .get(ragdoll)
-                .and_then(|r| r.property("GetUpState"))
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
+            let state_of = |name| {
+                world
+                    .get(ragdoll)
+                    .and_then(|r| r.property(name))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            // Face down, it gets up the face-down way if it has one.
+            let face_down = state_of("GetUpFaceDownState");
+            let state = if running.ragdoll.face_down && !face_down.is_empty() {
+                face_down
+            } else {
+                state_of("GetUpState")
+            };
             if !state.is_empty()
                 && let Some(live) = world.animator_mut(animator)
             {
@@ -1897,7 +1951,7 @@ impl Animators {
             });
         }
         let rig = running.face.as_ref()?.rig.clone()?;
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let lod = self.face_lod(world, face, owner);
         let lod_run = &mut running.face_lod;
         lod_run.waited += dt;
@@ -2030,10 +2084,14 @@ fn run_ragdoll(
         run.root_at = root;
         run.on = true;
         run.since = 0.0;
+        run.flinch = Default::default();
         let Some(place) = ragdoll::placement(world, owner, rig) else {
             return base;
         };
         let pose = ragdoll::pose_from_bodies(world, rig, place, &base, &bodies);
+        run.face_down = bodies
+            .first()
+            .is_some_and(|hips| ragdoll::faces_down(rig, place, &pose, hips.bone));
         run.held = Some(pose.clone());
         return pose;
     }
@@ -2068,7 +2126,37 @@ fn run_ragdoll(
             run.held = None;
         }
     }
+    let hits = world
+        .ragdoll_mut(ragdoll)
+        .map(|state| std::mem::take(&mut state.hits))
+        .unwrap_or_default();
     if let Some(place) = ragdoll::placement(world, owner, rig) {
+        if !hits.is_empty() {
+            let strength = world
+                .get(ragdoll)
+                .and_then(|r| r.property("HitReaction"))
+                .and_then(Value::as_number)
+                .filter(|s| s.is_finite())
+                .unwrap_or(1.0)
+                .max(0.0) as f32;
+            let joints: Vec<glam::Mat4> = rig.world(&pose).into_iter().map(|m| place * m).collect();
+            let hit_bodies = ragdoll::hit_bodies(world, &bodies);
+            for hit in hits {
+                let bone = bodies.iter().find(|b| b.part == hit.body).map(|b| b.bone);
+                let Some(body) = hit_bodies.iter().find(|b| Some(b.bone) == bone) else {
+                    continue;
+                };
+                let point = hit.point.map_or(body.centre, ragdoll::to_vec3);
+                let blow = crate::hit_reaction::Blow {
+                    bone: body.bone,
+                    point,
+                    impulse: ragdoll::to_vec3(hit.impulse),
+                };
+                run.flinch.hit(rig, &joints, &hit_bodies, blow, strength);
+            }
+        }
+        run.flinch.step(dt as f32);
+        run.flinch.apply(rig, place, &mut pose);
         for (part, position, rotation) in ragdoll::body_places(rig, place, &pose, &bodies) {
             ragdoll::move_body(world, part, position, rotation, dt);
         }

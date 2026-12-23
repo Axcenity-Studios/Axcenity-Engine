@@ -18,7 +18,7 @@
 //! the headset's controllers the gamepad those are bound to), so a
 //! player's rebinds hold here too.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::Path;
 
 use axcenity_assets::Assets;
@@ -421,6 +421,13 @@ impl Mover {
             self.pointed = None;
         }
         self.off = !on;
+    }
+
+    /// Drops a teleport being pointed without going there (a bare hand
+    /// opened flat as it let go, `bare_moves.rs`).
+    pub(crate) fn drop_teleport(&mut self) {
+        self.aim.drop();
+        self.pointed = None;
     }
 
     /// Takes changed settings (the game menu's VR page, or a script).
@@ -873,7 +880,8 @@ mod tests {
         assert_eq!(mixed.reach, 20.0);
         assert_eq!(mixed.snap_degrees, 45.0);
 
-        let folder = std::env::temp_dir().join(format!("axcenity-vr-{}", std::process::id()));
+        let folder =
+            std::env::temp_dir().join(format!("axcenity-vr-{}", axcenity_platform::process_id()));
         let _ = fs::remove_dir_all(&folder);
         assert_eq!(Settings::load(Some(&folder)), new, "none saved");
         chosen.save(Some(&folder));
@@ -987,6 +995,72 @@ mod tests {
         }
         let standing = play.characters.standing(&play.world).unwrap();
         assert!(standing.grounded && (play.feet() - there).length() < 0.1);
+    }
+
+    #[test]
+    fn a_bare_hands_pinch_teleports_and_opening_it_flat_stays_put() {
+        use super::super::bare::BareHand;
+        use super::super::bare_moves::{BareMoves, DECIDE, Gesturing};
+
+        let mut play = Play::new(Settings {
+            arrive: Arrive::Dash,
+            ..Settings::default()
+        });
+        let start = play.feet();
+        let (from, turn) = play.aiming(-FRAC_PI_2).unwrap();
+        let hand = |pinched: bool, flat: bool| Gesturing {
+            hand: BareHand {
+                from,
+                turn,
+                pinch: if pinched { 1.0 } else { 0.0 },
+                pinched,
+                runtime_ray: false,
+            },
+            on_panel: false,
+            flat,
+        };
+        // As `Vr::walk` hands the gestures to the mover.
+        let frame = |play: &mut Play, moves: &mut BareMoves, gesturing: Gesturing| {
+            let sticks = moves.step(
+                Some(gesturing),
+                None,
+                Some((MoveMode::Teleport, TurnMode::Snap)),
+                HEAD.1,
+                FRAME,
+            );
+            if sticks.cancel {
+                play.mover.drop_teleport();
+            }
+            play.frame(
+                HEAD,
+                sticks.pointer.or(Some((from, turn))),
+                sticks.moving.unwrap(),
+                0.0,
+                FRAME,
+            );
+        };
+
+        // Opened flat as it lets go: the arc goes and nobody moves.
+        let mut moves = BareMoves::default();
+        frame(&mut play, &mut moves, hand(true, false));
+        assert!(play.mover.pointed().is_some_and(|pointed| pointed.open));
+        frame(&mut play, &mut moves, hand(false, false));
+        assert!(play.mover.pointed().is_some(), "waits for a flat hand");
+        frame(&mut play, &mut moves, hand(false, true));
+        assert!(play.mover.pointed().is_none());
+        for _ in 0..30 {
+            frame(&mut play, &mut moves, hand(false, true));
+        }
+        assert!((play.feet() - start).length() < 0.05, "stayed put");
+
+        // Let go and left relaxed: after the wait, they go.
+        frame(&mut play, &mut moves, hand(true, false));
+        let pointed = play.mover.pointed().unwrap().clone();
+        for _ in 0..(DECIDE / FRAME).ceil() as usize + 1 {
+            frame(&mut play, &mut moves, hand(false, false));
+        }
+        assert!(play.mover.take_landed().is_some());
+        assert!((play.feet() - pointed.point).length() < 0.2);
     }
 
     #[test]

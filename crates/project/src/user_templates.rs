@@ -11,7 +11,8 @@
 //! folder and gives the manifest the new project's name, so the new project
 //! starts with its own history.
 
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
@@ -124,7 +125,7 @@ pub fn save_template(
     if name.trim().is_empty() {
         return Err(TemplateError::invalid(file, "the template needs a name"));
     }
-    if !project.join(MANIFEST_FILE).is_file() {
+    if !project.join(MANIFEST_FILE).fs_is_file() {
         return Err(TemplateError::invalid(
             project,
             format!("there's no `{MANIFEST_FILE}` in it, so it isn't a project"),
@@ -224,7 +225,7 @@ pub fn list_templates(folder: &Path) -> (Vec<UserTemplate>, Vec<TemplateError>) 
         let is_template = path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case(TEMPLATE_EXTENSION));
-        if !is_template || !path.is_file() {
+        if !is_template || !path.fs_is_file() {
             continue;
         }
         match read_template(&path) {
@@ -464,8 +465,10 @@ mod tests {
     use crate::{Template, create_project_from, load};
 
     fn temp_folder(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-{name}-templates-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-{name}-templates-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder
@@ -477,13 +480,15 @@ mod tests {
     #[test]
     fn a_saved_template_makes_new_projects_like_its_project() {
         let parent = temp_folder("round-trip");
-        let source = create_project_from(&parent, "Shooter", Template::FirstPerson).unwrap();
+        let source = create_project_from(&parent, "Shooter", Template::Ground).unwrap();
         fs::create_dir_all(source.join(".axcenity/versions")).unwrap();
         fs::write(source.join(".axcenity/versions/old.json"), "{}").unwrap();
         fs::create_dir_all(source.join(".git")).unwrap();
         fs::write(source.join(".git/config"), "[remote]").unwrap();
         fs::write(source.join("collaborate.json"), "{}").unwrap();
         crate::write_script(&source, "scripts/Extra.server.lua", "print('mine')").unwrap();
+        // The project's picture (a PNG's first bytes are enough here).
+        fs::write(source.join(THUMBNAIL_FILE), b"\x89PNG\r\n\x1a\nmine").unwrap();
 
         let library = parent.join("My Templates");
         let file = library.join(template_file_name("My: Shooter"));

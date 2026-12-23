@@ -24,13 +24,17 @@ pub(super) fn jobs_on() -> bool {
     !*OFF.get_or_init(|| std::env::var_os("AXCENITY_RAY_TEXTURES_IN_FRAME").is_some())
 }
 
+/// What a job does with its texture and argument.
+type Work<T, A> = Arc<dyn Fn(&dyn TextureSource, A) -> T + Send + Sync>;
+
 /// Textures being worked on one at a time on a thread, started the first
-/// time one is asked for and ended when this is dropped.
-pub(super) struct TextureJobs<T> {
+/// time one is asked for and ended when this is dropped. Each job may
+/// carry an argument `A` for the work.
+pub(super) struct TextureJobs<T, A = ()> {
     name: &'static str,
-    work: fn(&dyn TextureSource) -> T,
+    work: Work<T, A>,
     /// The thread's queue, once started.
-    queue: Option<Sender<Arc<dyn TextureSource>>>,
+    queue: Option<Sender<(Arc<dyn TextureSource>, A)>>,
     send: Sender<(u64, T)>,
     done: Receiver<(u64, T)>,
     /// The keys of the textures queued and not yet taken back.
@@ -40,6 +44,24 @@ pub(super) struct TextureJobs<T> {
 impl<T: Send + 'static> TextureJobs<T> {
     /// Jobs doing `work`, on a thread named `name`.
     pub(super) fn new(name: &'static str, work: fn(&dyn TextureSource) -> T) -> Self {
+        TextureJobs::with_argument(name, move |texture, ()| work(texture))
+    }
+
+    /// Queues `texture`, unless it already is (see
+    /// [`start_with`](Self::start_with)).
+    pub(super) fn start(&mut self, texture: &Arc<dyn TextureSource>) {
+        self.start_with(texture, ());
+    }
+}
+
+impl<T: Send + 'static, A: Send + 'static> TextureJobs<T, A> {
+    /// Jobs doing `work` with each job's argument, on a thread named
+    /// `name`.
+    pub(super) fn with_argument(
+        name: &'static str,
+        work: impl Fn(&dyn TextureSource, A) -> T + Send + Sync + 'static,
+    ) -> Self {
+        let work: Work<T, A> = Arc::new(work);
         let (send, done) = mpsc::channel();
         Self {
             name,
@@ -51,20 +73,22 @@ impl<T: Send + 'static> TextureJobs<T> {
         }
     }
 
-    /// Queues `texture`, unless it already is. If the thread can't be
-    /// started (or has stopped), the work is done here instead.
-    pub(super) fn start(&mut self, texture: &Arc<dyn TextureSource>) {
+    /// Queues `texture` with `argument`, unless it already is. If the
+    /// thread can't be started (or has stopped), the work is done here
+    /// instead.
+    pub(super) fn start_with(&mut self, texture: &Arc<dyn TextureSource>, argument: A) {
         if !self.working.insert(texture.key()) {
             return;
         }
         if self.queue.is_none() {
-            let (queue, jobs) = mpsc::channel::<Arc<dyn TextureSource>>();
-            let (send, work) = (self.send.clone(), self.work);
+            let (queue, jobs) = mpsc::channel::<(Arc<dyn TextureSource>, A)>();
+            let (send, work) = (self.send.clone(), self.work.clone());
             let started = std::thread::Builder::new()
                 .name(self.name.into())
                 .spawn(move || {
-                    for texture in jobs {
-                        if send.send((texture.key(), work(texture.as_ref()))).is_err() {
+                    for (texture, argument) in jobs {
+                        let done = work(texture.as_ref(), argument);
+                        if send.send((texture.key(), done)).is_err() {
                             break;
                         }
                     }
@@ -76,15 +100,18 @@ impl<T: Send + 'static> TextureJobs<T> {
                 }
             }
         }
-        let queued = self
-            .queue
-            .as_ref()
-            .is_some_and(|queue| queue.send(Arc::clone(texture)).is_ok());
-        if !queued {
+        let unsent = match &self.queue {
+            Some(queue) => queue
+                .send((Arc::clone(texture), argument))
+                .err()
+                .map(|failed| failed.0.1),
+            None => Some(argument),
+        };
+        if let Some(argument) = unsent {
             self.queue = None;
             let _ = self
                 .send
-                .send((texture.key(), (self.work)(texture.as_ref())));
+                .send((texture.key(), (self.work)(texture.as_ref(), argument)));
         }
     }
 
@@ -134,8 +161,8 @@ mod tests {
         jobs.start(&texture);
         assert!(jobs.waits_for(7));
         let mut done = Vec::new();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while done.is_empty() && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
+        while done.is_empty() && web_time::Instant::now() < deadline {
             done = jobs.done();
             std::thread::yield_now();
         }

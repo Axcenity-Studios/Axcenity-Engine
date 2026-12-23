@@ -543,7 +543,15 @@ fn roof_blocks(out: &mut Vec<Block>, plan: &Plan, at: &Placed, porch: &Porch) {
         under_eaves: UnderEaves::Boxed,
         ridge_caps: false,
         flashing: false,
+        brackets: None,
+        gable_accent: None,
     });
+    // No eave brackets or gable ornaments under a porch's own roof.
+    let roof = Roof {
+        brackets: None,
+        gable_accent: None,
+        ..roof
+    };
     if roof.fascia {
         // Boards up its sides, over the slab's ends.
         let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);

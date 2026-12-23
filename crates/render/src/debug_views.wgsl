@@ -15,11 +15,17 @@ struct Debug {
     // The camera's view, without TAA's jitter.
     view_proj: mat4x4<f32>,
     // x: the view (DEBUG_* below), y: 1 if the indices are 16-bit, z: the
-    // batch's level of detail (-1: its mesh has none), w: unused.
+    // batch's level of detail (-1: its mesh has none), w: lux per light
+    // unit (the Illuminance view).
     settings: vec4<f32>,
     // xy: the scene's size over the output's, to read ambient occlusion
-    // (drawn at the scene's size) at an output pixel.
+    // and the lights' screen tiles (both at the scene's size) at an output
+    // pixel; zw: the Illuminance view's lux at the ramp's ends, as base-10
+    // logarithms.
     scale: vec4<f32>,
+    // xyz: the way the camera looks, for the capture's depth (its distance
+    // along it); w: unused.
+    forward: vec4<f32>,
 }
 
 // The mesh's corners as `Vertex` in mesh.rs lays them out (12 floats each),
@@ -28,6 +34,9 @@ struct Debug {
 @group(3) @binding(2) var<storage, read> debug_corners: array<f32>;
 @group(3) @binding(3) var<storage, read> debug_indices: array<u32>;
 @group(3) @binding(4) var<uniform> debug: Debug;
+// The capture's label of each of the frame's instances, by its index in
+// the instance buffer (renderer/capture.rs): 0 for none.
+@group(3) @binding(5) var<storage, read> capture_labels: array<u32>;
 
 // Must match `DebugView` in renderer/debug_views.rs.
 const DEBUG_UNLIT: f32 = 0.0;
@@ -39,6 +48,23 @@ const DEBUG_ROUGHNESS: f32 = 5.0;
 const DEBUG_OCCLUSION: f32 = 6.0;
 const DEBUG_OVERDRAW: f32 = 7.0;
 const DEBUG_LOD: f32 = 8.0;
+const DEBUG_ILLUMINANCE: f32 = 11.0;
+
+// The ramp the Illuminance view colours lux by: render-types'
+// `heat_ramp::TURBO` stops, sRGB (a test checks they match).
+const HEAT_STOPS: array<vec3<f32>, 11> = array<vec3<f32>, 11>(
+    vec3<f32>(0.136, 0.091, 0.107),
+    vec3<f32>(0.288, 0.346, 0.867),
+    vec3<f32>(0.184, 0.618, 0.960),
+    vec3<f32>(0.154, 0.844, 0.765),
+    vec3<f32>(0.304, 0.975, 0.512),
+    vec3<f32>(0.589, 0.982, 0.313),
+    vec3<f32>(0.876, 0.862, 0.196),
+    vec3<f32>(1.000, 0.637, 0.136),
+    vec3<f32>(0.958, 0.363, 0.091),
+    vec3<f32>(0.721, 0.125, 0.031),
+    vec3<f32>(0.566, 0.050, 0.000),
+);
 
 // Each layer drawn over a pixel adds this much light in the overdraw view.
 const OVERDRAW_STEP: vec3<f32> = vec3<f32>(0.12, 0.05, 0.02); // overdraw.rs reads it back
@@ -71,6 +97,11 @@ fn debug_index(at: u32) -> u32 {
 
 @vertex
 fn vs_debug(@builtin(vertex_index) at: u32, instance: InstanceIn) -> DebugOut {
+    return debug_vertex(at, instance);
+}
+
+// The `at`th corner drawn of `instance`, posed and placed.
+fn debug_vertex(at: u32, instance: InstanceIn) -> DebugOut {
     let index = debug_index(at);
     let c = index * 12u;
     var vertex: VertexIn;
@@ -101,6 +132,22 @@ fn vs_debug(@builtin(vertex_index) at: u32, instance: InstanceIn) -> DebugOut {
 // times 255 (the target turns linear light to sRGB).
 fn shown(value: vec3<f32>) -> vec3<f32> {
     return srgb(clamp(value, vec3<f32>(0.0), vec3<f32>(1.0)));
+}
+
+// The ramp's colour at `t` (0 to 1), in linear light, as
+// `HeatRamp::sample_linear` gives it.
+fn heat_color(t: f32) -> vec3<f32> {
+    let at = clamp(t, 0.0, 1.0) * 10.0;
+    let below = min(u32(floor(at)), 9u);
+    let srgb_color = mix(HEAT_STOPS[below], HEAT_STOPS[below + 1u], at - f32(below));
+    return select(pow((srgb_color + 0.055) / 1.055, vec3<f32>(2.4)), srgb_color / 12.92,
+        srgb_color <= vec3<f32>(0.04045));
+}
+
+// Lux on the ramp: `debug.scale.z` (a log10) at 0 to `debug.scale.w` at 1.
+fn illuminance_color(lux: f32) -> vec3<f32> {
+    let span = max(debug.scale.w - debug.scale.z, 1e-3);
+    return heat_color((log2(max(lux, 1e-6)) / log2(10.0) - debug.scale.z) / span);
 }
 
 // Each level of detail's color: green for the item's own mesh, through
@@ -170,8 +217,84 @@ fn fs_debug(in: DebugOut, @builtin(front_facing) front: bool) -> @location(0) ve
         color = shown(vec3<f32>(mapped * screen));
     } else if mode == DEBUG_OVERDRAW {
         color = OVERDRAW_STEP;
+    } else if mode == DEBUG_ILLUMINANCE {
+        // On the surface's own normal (normal maps included), by the
+        // eye's weights for brightness.
+        let pixel = in.clip_position.xy * debug.scale.xy;
+        let light = surface_irradiance(in.world_position, input.normal, shaded.normal, pixel,
+            in.base_color.a >= 1.0);
+        let lux = dot(light, vec3<f32>(0.2126, 0.7152, 0.0722)) * debug.settings.w;
+        color = illuminance_color(lux);
     } else {
         color = lod_color(debug.settings.z) * headlight;
     }
     return vec4<f32>(color, 1.0);
+}
+
+// The capture's ground-truth passes (renderer/capture.rs): each pixel's
+// depth along the camera's view, the way its surface faces and which item
+// it shows, drawn from the same batches as the debug views.
+struct CaptureOut {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) world_position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) @interpolate(flat) base_color: vec4<f32>,
+    @location(3) surface: vec3<f32>,
+    @location(4) uv: vec2<f32>,
+    @location(5) tangent: vec4<f32>,
+    @location(6) @interpolate(flat) fade: f32,
+    @location(7) @interpolate(flat) label: u32,
+}
+
+struct CaptureTargets {
+    // Units from the camera along the way it looks.
+    @location(0) depth: f32,
+    // The surface's world normal, normal maps included; w is 1 where
+    // something was drawn.
+    @location(1) normal: vec4<f32>,
+    @location(2) label: u32,
+}
+
+@vertex
+fn vs_capture(@builtin(vertex_index) at: u32, @builtin(instance_index) which: u32,
+    instance: InstanceIn) -> CaptureOut {
+    let item = debug_vertex(at, instance);
+    var out: CaptureOut;
+    out.clip_position = item.clip_position;
+    out.world_position = item.world_position;
+    out.normal = item.normal;
+    out.base_color = item.base_color;
+    out.surface = item.surface;
+    out.uv = item.uv;
+    out.tangent = item.tangent;
+    out.fade = item.fade;
+    out.label = capture_labels[which];
+    return out;
+}
+
+@fragment
+fn fs_capture(in: CaptureOut, @builtin(front_facing) front: bool) -> CaptureTargets {
+    let facing = select(-1.0, 1.0, front);
+    var input: SurfaceInput;
+    input.uv = in.uv;
+    input.world_position = in.world_position;
+    input.normal = normalize(in.normal) * facing;
+    input.tangent = in.tangent * facing;
+    input.time = frame.clock.x;
+    input.color = in.base_color.rgb;
+    input.opacity = in.base_color.a;
+    input.metalness = in.surface.x;
+    input.roughness = in.surface.y;
+    input.emissive = vec3<f32>(0.0);
+    let shaded = standard_surface(input);
+    // Cut-out holes (leaves) and faded copies leave what's behind, as the
+    // picture does.
+    if shaded.opacity < in.surface.z || dithered_out(in.fade, in.clip_position.xy) {
+        discard;
+    }
+    var out: CaptureTargets;
+    out.depth = dot(in.world_position - frame.camera_position.xyz, debug.forward.xyz);
+    out.normal = vec4<f32>(shaded.normal, 1.0);
+    out.label = in.label;
+    return out;
 }

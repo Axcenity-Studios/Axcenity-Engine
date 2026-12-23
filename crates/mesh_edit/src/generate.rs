@@ -7,6 +7,7 @@
 //! source's, which the runtime uses to scale each piece to the part's
 //! current `Size`.
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::Path;
 
 use axcenity_assets::{
@@ -106,12 +107,12 @@ pub fn generate(
         (signature(world, fracture), fracture_graph_path(&path))
     {
         let full = project.join(&connections);
-        if let Some(mut graph) = std::fs::read_to_string(&full)
+        if let Some(mut graph) = axcenity_platform::fs::read_to_string(&full)
             .ok()
             .and_then(|text| axcenity_assets::FractureGraph::from_json(&text).ok())
         {
             graph.made_for = made_for;
-            std::fs::write(&full, graph.to_json())
+            axcenity_platform::fs::write(&full, graph.to_json())
                 .map_err(|err| format!("Could not write `{connections}`: {err}"))?;
             assets.forget(&connections);
         }
@@ -230,14 +231,15 @@ pub fn generate_for(
     let path = file_path(instance, &source.folder, project, &settings.pieces_id);
     let full = project.join(&path);
     if let Some(folder) = full.parent() {
-        std::fs::create_dir_all(folder)
+        axcenity_platform::fs::create_dir_all(folder)
             .map_err(|err| format!("Could not make the folder for `{path}`: {err}"))?;
     }
-    std::fs::write(&full, bytes).map_err(|err| format!("Could not write `{path}`: {err}"))?;
+    axcenity_platform::fs::write(&full, bytes)
+        .map_err(|err| format!("Could not write `{path}`: {err}"))?;
     // Which pieces touch and which rest on something, beside them (AP3a).
     if let Some(connections) = fracture_graph_path(&path) {
         let graph = graph_for_part(world, part, &pieces, &seeds);
-        std::fs::write(project.join(&connections), graph.to_json())
+        axcenity_platform::fs::write(project.join(&connections), graph.to_json())
             .map_err(|err| format!("Could not write `{connections}`: {err}"))?;
         assets.forget(&connections);
     }
@@ -256,7 +258,34 @@ pub fn pieces_of_part(part: &Instance, settings: &Settings) -> Result<Vec<u8>, S
     if !part.class().is_base_part() || part.class() == ClassName::MeshPart {
         return Err(not_in_a_part());
     }
-    let source = part_source(part)?;
+    pieces_of_source(part, part_source(part)?, settings)
+}
+
+/// Cuts the MeshPart `part`, whose model `assets` already holds (such as a
+/// floor plan's swept handrail, made while running), as
+/// [`pieces_of_part`] cuts a Part. Its model's colours are kept; texture
+/// files aren't, as such a model has none.
+pub fn pieces_of_mesh_part(
+    part: &Instance,
+    assets: &Assets,
+    settings: &Settings,
+) -> Result<Vec<u8>, String> {
+    if part.class() != ClassName::MeshPart {
+        return Err(not_in_a_part());
+    }
+    let mut source = mesh_part(part, assets, Path::new(""))?;
+    for material in &mut source.materials {
+        material.base_color_texture = None;
+    }
+    pieces_of_source(part, source, settings)
+}
+
+/// `source` (`part`'s mesh and looks) cut by `settings`, as a `.glb` file.
+fn pieces_of_source(
+    part: &Instance,
+    source: Source,
+    settings: &Settings,
+) -> Result<Vec<u8>, String> {
     let focus: Vec<Vec3> = settings
         .focus
         .iter()
@@ -430,7 +459,8 @@ pub(crate) fn model_materials(model: &Model, folder: &Path) -> Vec<GlbMaterial> 
                 .as_ref()
                 .and_then(|image| image.file.clone())
                 .filter(|file| {
-                    axcenity_assets::safe_path(file).is_some_and(|file| folder.join(file).is_file())
+                    axcenity_assets::safe_path(file)
+                        .is_some_and(|file| folder.join(file).fs_is_file())
                 });
             GlbMaterial {
                 name: material.name.clone(),
@@ -510,7 +540,7 @@ fn file_path(part: &Instance, folder: &str, project: &Path, pieces_id: &str) -> 
     }
     let stem = safe_file_name(part.name()).unwrap_or_else(|| "Part".to_owned());
     let name = unique_file_name(&format!("{stem}.fracture.glb"), |name| {
-        project.join(folder).join(name).exists()
+        project.join(folder).join(name).fs_exists()
     });
     if folder.is_empty() {
         name

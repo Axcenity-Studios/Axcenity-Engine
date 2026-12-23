@@ -8,7 +8,7 @@ supersedes: [ADR-0038]
 superseded_by:
 affects: [assets, anim, avatar, gameplay, scene, render, editor]
 source: [crates/assets/src/model/identity.rs, crates/assets/src/derived.rs, crates/avatar/src/resolve.rs, crates/gameplay/src/description.rs, crates/anim/src/animators.rs, crates/render, crates/render/src/renderer/posing.rs]
-docs: [docs/development/character-studio/architecture.md, plans/axcenity-engine-character-studio.md]
+docs: [docs/development/character-studio/architecture.md, docs/plans/axcenity-engine-character-studio.md]
 tags: [adr, characters, assets, animation, rendering]
 ---
 

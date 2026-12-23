@@ -5,7 +5,7 @@ status: current
 verified: 2026-11-11
 verified_commit: 19c7179d
 source: [crates/render/src/draw_list.rs, crates/render/src/renderer/scene.rs, crates/render/src/renderer/types.rs, crates/render/src/shader.wgsl, crates/render-types/src/graphics.rs]
-docs: [docs/rendering/pipeline.md, docs/rendering/settings.md, crates/render/CLAUDE.md, plans/axcenity-engine-graphics.md]
+docs: [docs/rendering/pipeline.md, docs/rendering/settings.md, crates/render/CLAUDE.md, docs/plans/axcenity-engine-graphics.md]
 tags: [guide, recipe, rendering]
 ---
 

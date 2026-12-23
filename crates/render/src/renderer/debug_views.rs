@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 use bytemuck::{Pod, Zeroable};
 use glam::Mat4;
 
+use super::capture;
 use super::gpu::{INSTANCE_ATTRIBUTES, shader_module};
 use super::{Batch, DEPTH_FORMAT, Draw, InstanceRaw, MeshKey, ScenePipeline, terrain};
 
@@ -59,11 +60,16 @@ pub enum DebugView {
     /// averaged while nothing changes (`renderer/path_tracer.rs`). Needs a
     /// GPU with ray queries.
     PathTraced,
+    /// The light reaching each surface before its own color takes any
+    /// (`surface_irradiance` in lighting.wgsl: sun, lamps, sky, probes and
+    /// screen-space GI, with their shadows), in lux on a log scale, colored
+    /// by the shared heat ramp ([`Illuminance`]).
+    Illuminance,
 }
 
 impl DebugView {
     /// Every view, in menu order.
-    pub const ALL: [DebugView; 11] = [
+    pub const ALL: [DebugView; 12] = [
         DebugView::Unlit,
         DebugView::Wireframe,
         DebugView::Normals,
@@ -71,11 +77,47 @@ impl DebugView {
         DebugView::Metalness,
         DebugView::Roughness,
         DebugView::AmbientOcclusion,
+        DebugView::Illuminance,
         DebugView::Overdraw,
         DebugView::LodLevels,
         DebugView::RayHits,
         DebugView::PathTraced,
     ];
+}
+
+/// How the Illuminance view turns light into lux and colors it: the
+/// renderer's light units are relative (a sun of 3 overhead), so the host
+/// says what one is in lux (`core::photometry` in the engine).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Illuminance {
+    /// Lux per unit of the renderer's light.
+    pub lux_per_light_unit: f32,
+    /// Lux at the ramp's ends, on a log scale.
+    pub lowest: f32,
+    pub highest: f32,
+}
+
+impl Default for Illuminance {
+    /// The engine's: a sun of 3 is 100,000 lux, and the ramp runs from 1
+    /// lux (a dim street at night) to 100,000 (full sun).
+    fn default() -> Self {
+        Illuminance {
+            lux_per_light_unit: 100_000.0 / 3.0,
+            lowest: 1.0,
+            highest: 100_000.0,
+        }
+    }
+}
+
+impl Illuminance {
+    /// Its ramp's scale, for a legend.
+    pub fn scale(self) -> crate::heat_ramp::HeatScale {
+        crate::heat_ramp::HeatScale {
+            min: self.lowest,
+            max: self.highest,
+            log: true,
+        }
+    }
 }
 
 /// What `fs_debug` is told about one batch. Must match `Debug` in
@@ -87,8 +129,11 @@ struct DebugUniform {
     /// The view, 1 for 16-bit indices, the batch's level of detail (-1 for
     /// none), then unused.
     settings: [f32; 4],
-    /// The scene's size over the output's, then unused.
+    /// The scene's size over the output's, then the Illuminance view's
+    /// lux at the ramp's ends (log10).
     scale: [f32; 4],
+    /// The way the camera looks, for the capture's depth; then unused.
+    forward: [f32; 4],
 }
 
 /// The scene's shader with the debug views' entry points after it.
@@ -127,6 +172,28 @@ pub(super) struct DebugViews {
     ray_hits: Option<super::ray_tracing::RayHitsPass>,
     /// The Path Traced view's passes and sums, while it's shown.
     pub(super) path_tracer: Option<Box<super::path_tracer::PathTracer>>,
+    /// How the Illuminance view reads lux.
+    pub(super) illuminance: Illuminance,
+    /// The capture's pipelines, back faces culled and drawn.
+    capture_pipelines: [wgpu::RenderPipeline; 2],
+    /// Each instance's capture label (binding 5), `labels_capacity` of them.
+    labels: wgpu::Buffer,
+    labels_capacity: usize,
+    /// The capture's targets, made at the output's size when first asked.
+    pub(super) capture: Option<capture::CaptureTargets>,
+    /// Whether the next frame draws the capture too.
+    pub(super) capture_wanted: bool,
+    /// The labelled items' ids of the capture last drawn, until it's read.
+    pub(super) captured_ids: Option<Vec<u64>>,
+}
+
+fn labels_buffer(device: &wgpu::Device, count: usize) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("capture labels"),
+        size: (count.max(1) * 4) as u64,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
 }
 
 impl ScenePipeline {
@@ -163,6 +230,16 @@ impl ScenePipeline {
                 )));
                 self.bind_frame();
             }
+        }
+    }
+}
+
+impl ScenePipeline {
+    /// How the Illuminance view reads lux, while a debug view is shown (a
+    /// new one starts from [`Illuminance::default`]).
+    pub(super) fn set_illuminance(&mut self, illuminance: Illuminance) {
+        if let Some(debug) = &mut self.debug_views {
+            debug.illuminance = illuminance;
         }
     }
 }
@@ -222,6 +299,7 @@ impl DebugViews {
             entries: &[
                 read_entry(2),
                 read_entry(3),
+                read_entry(5),
                 wgpu::BindGroupLayoutEntry {
                     binding: 4,
                     visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -301,12 +379,66 @@ impl DebugViews {
                 cache: crate::pipeline_cache::of(device).as_ref(),
             })
         };
+        let capture_pipeline = |double_sided: bool| {
+            let target = |format| {
+                Some(wgpu::ColorTargetState {
+                    format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })
+            };
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("capture"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_capture"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: size_of::<InstanceRaw>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &INSTANCE_ATTRIBUTES,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    front_face: wgpu::FrontFace::Ccw,
+                    cull_mode: (!double_sided).then_some(wgpu::Face::Back),
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH_FORMAT,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_capture"),
+                    compilation_options: Default::default(),
+                    targets: &[
+                        target(capture::DEPTH_TARGET),
+                        target(capture::NORMAL_TARGET),
+                        target(capture::LABEL_TARGET),
+                    ],
+                }),
+                multiview_mask: None,
+                cache: crate::pipeline_cache::of(device).as_ref(),
+            })
+        };
         let stride = (size_of::<DebugUniform>() as u64).next_multiple_of(u64::from(
             device.limits().min_uniform_buffer_offset_alignment,
         ));
         let capacity = 64;
         Self {
             view,
+            capture_pipelines: [capture_pipeline(false), capture_pipeline(true)],
+            labels: labels_buffer(device, 1024),
+            labels_capacity: 1024,
+            capture: None,
+            capture_wanted: false,
+            captured_ids: None,
             solid: [pipeline(false, false), pipeline(false, true)],
             overdraw: [pipeline(true, false), pipeline(true, true)],
             uniforms: uniform_buffer(device, stride, capacity),
@@ -316,6 +448,7 @@ impl DebugViews {
             depth: None,
             ray_hits: None,
             path_tracer: None,
+            illuminance: Illuminance::default(),
         }
     }
 
@@ -329,11 +462,31 @@ impl DebugViews {
         scene: &ScenePipeline,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
-        (batches, draws): (&[Batch], &[Draw]),
-        (view_proj, lighting): (Mat4, u64),
+        (batches, draws, instance_draws): (&[Batch], &[Draw], &[u32]),
+        (view_proj, lighting, forward): (Mat4, u64, glam::Vec3),
     ) {
         let device = &scene.device;
         let size = scene.output_size;
+        if self.capture_wanted {
+            // Each instance's label, by the item it draws.
+            let mut ids = Vec::new();
+            let labels = capture::labels_of(
+                instance_draws
+                    .iter()
+                    .map(|&draw| draws.get(draw as usize).map_or(0, |draw| draw.item.id)),
+                &mut ids,
+            );
+            if labels.len() > self.labels_capacity {
+                self.labels_capacity = labels.len().next_power_of_two();
+                self.labels = labels_buffer(device, self.labels_capacity);
+            }
+            if !labels.is_empty() {
+                scene
+                    .queue
+                    .write_buffer(&self.labels, 0, bytemuck::cast_slice(&labels));
+            }
+            self.captured_ids = Some(ids);
+        }
         if self.view == DebugView::RayHits {
             self.draw_ray_hits(scene, encoder, target, view_proj);
             return;
@@ -369,11 +522,12 @@ impl DebugViews {
             .filter_map(|draw| Some((draw.mesh(), draw.level?)))
             .collect();
         let scene_size = scene.frame_targets.size;
+        let lux = self.illuminance;
         let scale = [
             scene_size.0 as f32 / size.0.max(1) as f32,
             scene_size.1 as f32 / size.1.max(1) as f32,
-            0.0,
-            0.0,
+            lux.lowest.max(1e-6).log10(),
+            lux.highest.max(lux.lowest * 1.001).log10(),
         ];
         let mut bytes = vec![0; batches.len() * self.stride as usize];
         for (batch, slot) in batches
@@ -390,9 +544,10 @@ impl DebugViews {
                     self.view as u32 as f32,
                     f32::from(u8::from(sixteen)),
                     level,
-                    0.0,
+                    lux.lux_per_light_unit,
                 ],
                 scale,
+                forward: forward.normalize_or_zero().extend(0.0).to_array(),
             };
             slot[..size_of::<DebugUniform>()].copy_from_slice(bytemuck::bytes_of(&uniform));
         }
@@ -418,6 +573,10 @@ impl DebugViews {
                         wgpu::BindGroupEntry {
                             binding: 3,
                             resource: mesh.indices.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
+                            resource: self.labels.as_entire_binding(),
                         },
                         wgpu::BindGroupEntry {
                             binding: 4,
@@ -463,33 +622,106 @@ impl DebugViews {
             }),
             ..Default::default()
         });
-        pass.set_bind_group(0, &scene.frame_bind_group, &[]);
-        pass.set_vertex_buffer(0, scene.instance_buffer.slice(..));
         let pipelines = if overdraw {
             &self.overdraw
         } else {
             &self.solid
         };
-        for (index, batch) in batches.iter().enumerate() {
-            let (Some(mesh), Some(group)) = (scene.gpu_mesh(batch.mesh), groups.get(&batch.mesh))
-            else {
-                continue;
-            };
-            let material = if batch.material.terrain == terrain::TerrainKey::default() {
-                scene
-                    .materials
-                    .get(&batch.material)
-                    .and_then(|cached| cached.gpu.as_ref())
-                    .unwrap_or(&scene.plain_material)
-            } else {
-                &scene.plain_material
-            };
-            pass.set_pipeline(&pipelines[usize::from(batch.double_sided)]);
-            pass.set_bind_group(1, &material.bind_group, &[]);
-            pass.set_bind_group(2, scene.skin_group(mesh), &[]);
-            pass.set_bind_group(3, group, &[(index as u64 * self.stride) as u32]);
-            pass.draw(0..mesh.index_count, batch.instances.clone());
+        draw_batches(&mut pass, scene, (batches, &groups), pipelines, self.stride);
+        drop(pass);
+        if self.capture_wanted {
+            self.capture_wanted = false;
+            self.draw_capture(scene, encoder, batches, &groups);
         }
+    }
+
+    /// The capture's pass over the same batches, and its copy into the
+    /// read-back buffers.
+    fn draw_capture(
+        &mut self,
+        scene: &ScenePipeline,
+        encoder: &mut wgpu::CommandEncoder,
+        batches: &[Batch],
+        groups: &BTreeMap<MeshKey, wgpu::BindGroup>,
+    ) {
+        let size = scene.output_size;
+        if self.capture.as_ref().map(|targets| targets.size) != Some(size) {
+            self.capture = Some(capture::CaptureTargets::new(&scene.device, size));
+        }
+        let Some(targets) = &self.capture else {
+            return;
+        };
+        let attachment = |view| {
+            Some(wgpu::RenderPassColorAttachment {
+                depth_slice: None,
+                view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("capture"),
+            color_attachments: &[
+                attachment(&targets.depth),
+                attachment(&targets.normal),
+                attachment(&targets.label),
+            ],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &targets.depth_stencil,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        draw_batches(
+            &mut pass,
+            scene,
+            (batches, groups),
+            &self.capture_pipelines,
+            self.stride,
+        );
+        drop(pass);
+        targets.copy_out(encoder);
+    }
+}
+
+/// Draws each of `batches` with its mesh's binding in `groups`, by
+/// `pipelines` (back faces culled, then drawn), each batch's uniform
+/// `stride` bytes after the one before.
+fn draw_batches(
+    pass: &mut wgpu::RenderPass<'_>,
+    scene: &ScenePipeline,
+    (batches, groups): (&[Batch], &BTreeMap<MeshKey, wgpu::BindGroup>),
+    pipelines: &[wgpu::RenderPipeline; 2],
+    stride: u64,
+) {
+    pass.set_bind_group(0, &scene.frame_bind_group, &[]);
+    pass.set_vertex_buffer(0, scene.instance_buffer.slice(..));
+    for (index, batch) in batches.iter().enumerate() {
+        let (Some(mesh), Some(group)) = (scene.gpu_mesh(batch.mesh), groups.get(&batch.mesh))
+        else {
+            continue;
+        };
+        let material = if batch.material.terrain == terrain::TerrainKey::default() {
+            scene
+                .materials
+                .get(&batch.material)
+                .and_then(|cached| cached.gpu.as_ref())
+                .unwrap_or(&scene.plain_material)
+        } else {
+            &scene.plain_material
+        };
+        pass.set_pipeline(&pipelines[usize::from(batch.double_sided)]);
+        pass.set_bind_group(1, &material.bind_group, &[]);
+        pass.set_bind_group(2, scene.skin_group(mesh), &[]);
+        pass.set_bind_group(3, group, &[(index as u64 * stride) as u32]);
+        pass.draw(0..mesh.index_count, batch.instances.clone());
     }
 }
 

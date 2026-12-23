@@ -188,7 +188,7 @@ pub fn check(request: &Request) -> Result<(), HubError> {
 
 /// Milliseconds since 1970.
 pub fn now() -> u64 {
-    std::time::SystemTime::now()
+    axcenity_platform::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
 }

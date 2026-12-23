@@ -897,7 +897,7 @@ declare extern type GuiService with
 	function EditTouchControls(self): ()
 end
 
---- A game played in a VR headset, from `game:GetService("XRService")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller. The engine moves the player itself, by teleport or smoothly on the stick, and turns them with the other stick: `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.
+--- A game played in a VR headset, from `game:GetService("XRService")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller; `GetPinch` and `Pinched` are each hand's pinch, a bare hand's or a controller trigger's. The engine moves the player itself, by teleport or smoothly on the stick (or by pinching with bare hands), and turns them with the other stick (or a pinched swipe): `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.
 declare extern type XRService with
 	--- Read only. Whether the game is being played in a VR headset (the same as `UserGameSettings.XRActive`).
 	Enabled: boolean
@@ -909,12 +909,16 @@ declare extern type XRService with
 	MovementEnabled: boolean
 	--- Fires when the built-in teleport has moved the player, with where their feet now are: `function(position: Vector3) ... end`.
 	Teleported: Signal
+	--- Fires as a hand's pinch closes, with which hand: `function(hand: EnumXRHand) ... end`. A bare hand pinches when its thumb and index tips meet (1.5 cm), and opens again past 3 cm; a controller pinches when its trigger is pulled. A pinch clicking the screen UI doesn't fire it. The built-in moving and turning use pinches too, so a game that gives the pinch its own meaning sets `MovementEnabled = false`.
+	Pinched: Signal
 	--- Where the player's head is in the world this frame (the point between their eyes; -Z is the way they look), or nil outside a headset or while the headset has lost tracking.
 	function GetHeadTransform(self): Transform?
 	--- Where `hand` is in the world this frame: the grip of the controller it holds (in the closed hand, where a held thing sits), or its palm when the headset tracks the bare hand. Nil outside a headset or while that hand isn't tracked. `XRService:GetHandTransform(Enum.XRHand.Right)`.
 	function GetHandTransform(self, hand: EnumXRHand): Transform?
-	--- Where `hand`'s controller points this frame: a Transform at the controller looking along its aim (-Z), for pointing at things and shooting. Nil outside a headset, while the controller isn't tracked, and for a bare hand.
+	--- Where `hand` points this frame: a Transform looking along its aim (-Z), for pointing at things and shooting. For a controller it is at the controller; for a bare hand it is the hand's ray, from the shoulder through the hand, the one it points at the screen UI with. Nil outside a headset and while that hand isn't tracked.
 	function GetAimTransform(self, hand: EnumXRHand): Transform?
+	--- How closed `hand`'s pinch is this frame, from 0 (open) to 1 (pinched): a bare hand's thumb and index tips (1 when they touch), or how far the controller's trigger is pulled. 0 outside a headset and while that hand isn't tracked.
+	function GetPinch(self, hand: EnumXRHand): number
 	--- Buzzes the controller in `hand`: `strength` from 0 to 1 (0.5 when left out) for `seconds` (0.1 when left out, 2 at most). Does nothing outside a headset.
 	function Vibrate(self, hand: EnumXRHand, strength: number?, seconds: number?): ()
 end
@@ -2018,6 +2022,17 @@ declare extern type EnumSunModeItems with
 	function GetEnumItems(self): { EnumSunMode }
 end
 
+--- One choice of `Enum.LightUnits`.
+declare extern type EnumLightUnits extends EnumItem with
+end
+
+--- The choices of `Enum.LightUnits`.
+declare extern type EnumLightUnitsItems with
+	Artistic: EnumLightUnits
+	Physical: EnumLightUnits
+	function GetEnumItems(self): { EnumLightUnits }
+end
+
 --- One choice of `Enum.CameraLensMode`.
 declare extern type EnumCameraLensMode extends EnumItem with
 end
@@ -2417,6 +2432,7 @@ declare extern type EnumLibrary with
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
+	LightUnits: EnumLightUnitsItems
 	CameraLensMode: EnumCameraLensModeItems
 	CameraSensorSize: EnumCameraSensorSizeItems
 	CameraExposureMode: EnumCameraExposureModeItems
@@ -2789,6 +2805,10 @@ declare extern type Lighting extends Instance with
 	TimeZone: number
 	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
 	NorthOffset: number
+	--- How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).
+	LightUnits: EnumLightUnits | "Artistic" | "Physical"
+	--- The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.
+	SunIlluminance: number
 	[string]: any
 	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
 	function TransitionToPreset(self, name: string, seconds: number?, clock: string?): ()
@@ -2855,6 +2875,8 @@ declare extern type Part extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -2968,6 +2990,8 @@ declare extern type MeshPart extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its model) to 1 (invisible).
 	Transparency: number
 	--- How much farther it keeps its model's finer levels of detail: 1 as measured, 2 keeps each level twice as far (a held weapon at full detail in third person), 0.5 drops to simpler ones at half the distance. Levels are picked by how big the part is on screen; this counts it that many times bigger. Only drawing changes.
@@ -3077,6 +3101,8 @@ declare extern type UnionPart extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its model) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched.
@@ -3188,6 +3214,8 @@ declare extern type CutterPart extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -3320,6 +3348,8 @@ declare extern type Seat extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -3449,6 +3479,8 @@ declare extern type VehicleSeat extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -3860,6 +3892,8 @@ declare extern type SpawnPoint extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -5107,14 +5141,18 @@ declare extern type PointLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
 	Brightness: number
+	--- How much light it gives off in lumens (shining the same every way), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
+	Lumens: number
 	--- How far the light reaches, in units.
 	Range: number
 	--- If true, parts around the light cast shadows on every side of it. Only the few point lights nearest the camera do, as the graphics settings allow.
 	Shadows: boolean
 	--- Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 	ShadowStart: number
+	--- How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.
+	SourceRadius: number
 	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
@@ -5130,8 +5168,10 @@ declare extern type SpotLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
 	Brightness: number
+	--- How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
+	Lumens: number
 	--- How far the light reaches, in units.
 	Range: number
 	--- The full width of the cone, in degrees.
@@ -5142,6 +5182,8 @@ declare extern type SpotLight extends Instance with
 	Shadows: boolean
 	--- Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 	ShadowStart: number
+	--- How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.
+	SourceRadius: number
 	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
@@ -5157,8 +5199,10 @@ declare extern type RectLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one. From afar it lights as a PointLight of the same Brightness does; up close its light is spread over its whole rectangle, so a bigger one is gentler near it, as a window is, and shiny surfaces reflect its whole shape.
 	Brightness: number
+	--- How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.
+	Lumens: number
 	--- How far the light reaches, in units.
 	Range: number
 	--- How wide the rectangle the light shines from is, in units.
@@ -5507,7 +5551,7 @@ end
 declare extern type DepthOfFieldEffect extends Instance with
 	--- Whether it blurs anything. Off (or with no DepthOfFieldEffect in Lighting) it costs nothing.
 	Enabled: boolean
-	--- How far from the camera, in units, the middle of what's sharp is (20 by default).
+	--- How far from the camera, in units, the middle of what's sharp is (20 by default). Not used while AutoFocus is on.
 	FocusDistance: number
 	--- How far either side of FocusDistance stays sharp, in units (10 by default).
 	InFocusRadius: number
@@ -5519,6 +5563,8 @@ declare extern type DepthOfFieldEffect extends Instance with
 	ApertureBlades: number
 	--- How far the ApertureBlades' shape is turned, in degrees. 0 by default.
 	BladeRotation: number
+	--- If true, the camera focuses by itself on whatever is in the middle of the view, easing to it in a fraction of a second as a real camera's focus does, and FocusDistance isn't used. InFocusRadius and the intensities still say how much stays sharp around it. False by default.
+	AutoFocus: boolean
 	[string]: any
 end
 
@@ -5586,12 +5632,14 @@ declare extern type LensFlareEffect extends Instance with
 	[string]: any
 end
 
---- Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves. What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low.
+--- Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves (CameraBlur 0 streaks only what moves in the world). What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low.
 declare extern type MotionBlurEffect extends Instance with
 	--- Whether it's drawn. Off (or with no MotionBlurEffect in Lighting) it costs nothing.
 	Enabled: boolean
 	--- How much of the way something moved across the view in a frame it streaks over, from 0 (none) to 1 (all of it, a shutter open the whole frame). 0.5 by default. Streaks are at most 1/18 of the view's height long.
 	Intensity: number
+	--- How much the camera's own turning and moving streaks the view, from 0 to 1 (the default). At 0 only what moves in the world streaks (moving parts, characters, vehicles, plants in the wind), and the world stays sharp however fast the view turns, as many games offer for players who find full motion blur too much. Something the camera follows, or that moves with it, such as a held tool, stays sharp at any setting.
+	CameraBlur: number
 	[string]: any
 end
 
@@ -7020,9 +7068,15 @@ declare extern type Ragdoll extends Instance with
 	BlendTime: number
 	--- The name of the Animator's state to play (with no blend of its own) when Enabled turns false, such as a getting-up clip, or empty to carry on with the state playing.
 	GetUpState: string
+	--- The state to play instead of GetUpState when the ragdoll lies face down as Enabled turns false (a getting-up clip that starts on the front), or empty to use GetUpState either way.
+	GetUpFaceDownState: string
+	--- How strongly the character flinches from a Hit while the ragdoll is off: 1 as a body of its weight would, 0 not at all, 2 twice as far.
+	HitReaction: number
 	[string]: any
 	--- Pushes the body of the bone named `bone` (`"Head"` finds `rig:Head`) through its center of mass: its velocity changes by `impulse` over its mass. Turn the ragdoll on in the same frame (or before) for the push to knock it.
 	function ApplyImpulse(self, bone: string, impulse: Vector3): ()
+	--- A blow of `impulse` (mass times velocity) to the body of the bone named `bone`, landing at `point` in the world (or the body's middle when nil). While the ragdoll is off, the character flinches away from it as a body of its weight would, joint by joint from that body up to the waist, and springs back to its animation in about half a second (scaled by HitReaction; a flinch never turns a joint more than about 35°). While it's on, it's a push at that point, like ApplyImpulseAtPosition. To knock the character down, turn the ragdoll on and hit it.
+	function Hit(self, bone: string, impulse: Vector3, point: Vector3?): ()
 end
 
 --- Inverse kinematics during the game, for the skinned MeshPart it's in (or its Animator). After the Animator and before drawing, it turns the bones from ChainRoot down to EndEffector toward its Target, by its Type. Weight and Enabled fade in and out over SmoothTime.
@@ -7758,7 +7812,7 @@ declare extern type HingeConstraint extends Instance with
 	[string]: any
 end
 
---- Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's; TwistLimitsEnabled limits twisting around it.
+--- Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's, or SwingLimitsEnabled within an angle each way; TwistLimitsEnabled limits twisting around it, and AngularDamping slows its turning.
 declare extern type BallSocketConstraint extends Instance with
 	--- The Attachment on the first part. The joint's axis is this attachment's X axis (its `Axis`).
 	Attachment0: Instance?
@@ -7784,6 +7838,20 @@ declare extern type BallSocketConstraint extends Instance with
 	TwistLowerAngle: number
 	--- While TwistLimitsEnabled is on, the farthest it twists the other way, in degrees.
 	TwistUpperAngle: number
+	--- On, Attachment1's axis leans within four angles of its own instead of the UpperAngle cone: SwingUpAngle toward Attachment0's Y axis, SwingDownAngle away from it, SwingRightAngle toward its Z axis and SwingLeftAngle away. For joints that bend further one way than the other, like a hip or a neck.
+	SwingLimitsEnabled: boolean
+	--- While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Y axis, in degrees.
+	SwingUpAngle: number
+	--- While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Y axis, in degrees.
+	SwingDownAngle: number
+	--- While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Z axis, in degrees.
+	SwingLeftAngle: number
+	--- While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Z axis, in degrees.
+	SwingRightAngle: number
+	--- Slows how fast the two parts turn against each other: torque per radian a second. 0 lets them swing freely; a ragdoll's joints use some so its limbs don't flop. It slows leaning only with SwingLimitsEnabled or no limit; with the UpperAngle cone it slows only the twist.
+	AngularDamping: number
+	--- Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.
+	AngularStiffness: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
 	[string]: any
@@ -8085,6 +8153,21 @@ declare extern type Cloth extends Instance with
 	WindAffected: boolean
 	--- When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.
 	CanCollide: boolean
+	[string]: any
+end
+
+--- Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs.
+declare extern type ClothSimulation extends Instance with
+	--- When false the garment is drawn moving with the body only, as it is without a ClothSimulation.
+	Enabled: boolean
+	--- From 0 to 1: how far the cloth may swing from where it's worn, for each unit it hangs off the body. At 0 nothing swings. The default is 0.5. Parts of the garment that sit on the skin, such as a waistband or cuffs, stay on it whatever this is.
+	Looseness: number
+	--- From 0 (stretches like jersey) to 1 (hardly stretches). The default is 0.8.
+	Stiffness: number
+	--- From 0 to 1: how quickly its swinging dies down. The default is 0.15.
+	Damping: number
+	--- When true (the default) the Workspace's GlobalWind blows the loose cloth.
+	WindAffected: boolean
 	[string]: any
 end
 
@@ -8812,6 +8895,16 @@ declare extern type PlanRoof extends Instance with
 	MaterialVariant: string
 	--- Its colour.
 	Color: Color
+	--- A model file in the project set along a gable or hip roof's eaves as brackets or corbels, its back on the wall's face and its top under the soffit (or the slope), reaching out to just inside the fascia. The model faces out along its -Z with its back on +Z and Y up, as a PlanOpening's Model does. Empty (the default) for none. Eaves need an Overhang.
+	Brackets: string
+	--- The most units between two brackets' middles along an eave (4 by default). There's one near each end of every eave, and the rest are spread evenly between.
+	BracketSpacing: number
+	--- Each bracket's height in units. 0 (the default) keeps the model's own proportions as it's scaled to reach out under the eaves; anything else stretches it to that height.
+	BracketHeight: number
+	--- A model file in the project hung at the peak of each gable, in the bargeboards' plane under the rake boards where they meet over the ridge. Its `Accent` object (the arms, under the peak, falling at 45° in the file) is stretched to the roof's Pitch; its `Finial` object (the post above the peak) keeps its proportions. A model without those objects is all accent. It faces out along its -Z with its back on +Z and Y up. Empty (the default) for none.
+	GableAccent: string
+	--- How wide the gable accent is, in units. 0 (the default) makes it 0.3 of its gable's width, from 2 to 8 units.
+	GableAccentWidth: number
 	[string]: any
 end
 
@@ -9239,6 +9332,15 @@ declare extern type Loft extends Instance with
 	[string]: any
 end
 
+--- A guide to draw and place against: an endless line through Point along Direction, or a guide point at Point when Direction is zero. The editor's Guide and Angle Guide tools make them, in a Guides folder in the Workspace; the sketch drawing tools snap to them. Saved with the world, shown only while editing, never in a game.
+declare extern type Guide extends Instance with
+	--- A point the guide line goes through, or the guide point itself, in the world.
+	Point: Vector3
+	--- Which way the guide line runs, any length; zero makes it a guide point.
+	Direction: Vector3
+	[string]: any
+end
+
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
@@ -9388,6 +9490,7 @@ declare extern type InstanceLibrary with
 		& ((className: "RodConstraint") -> RodConstraint)
 		& ((className: "Rope") -> Rope)
 		& ((className: "Cloth") -> Cloth)
+		& ((className: "ClothSimulation") -> ClothSimulation)
 		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)
@@ -9432,6 +9535,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Sweep") -> Sweep)
 		& ((className: "Revolve") -> Revolve)
 		& ((className: "Loft") -> Loft)
+		& ((className: "Guide") -> Guide)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

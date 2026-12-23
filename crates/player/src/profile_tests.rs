@@ -16,7 +16,8 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_render::{
     AmbientOcclusion, AntiAliasing, Camera, DebugView, DrawItem, DrawList, FramePass,

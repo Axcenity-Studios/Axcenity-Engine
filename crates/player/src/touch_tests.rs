@@ -223,7 +223,7 @@ fn edit_touch_controls_opens_the_edit_mode_and_done_keeps_the_layout() {
     let (mut app, _copy) = open("character", None);
     let data = std::env::temp_dir().join(format!(
         "axcenity-player-touch-edits-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&data);
     app.data_folder = Some(data.clone());

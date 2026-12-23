@@ -67,6 +67,43 @@ impl EditorApp {
 
     /// Asks for a sound file, and returns its `SoundId`: its path in the
     /// project, copied into `assets/audio` first if it was outside.
+    /// Asks for a model file and returns its path in the project, for a
+    /// property that names a model (a PlanRoof's `Brackets`). One from
+    /// outside the project is copied into `assets/models` first, as an
+    /// import copies it.
+    pub(in crate::app) fn pick_model_file(&mut self) -> Option<String> {
+        let project = self.project.as_ref()?;
+        let models = project.folder.join("assets").join("models");
+        let start = if models.is_dir() {
+            models
+        } else {
+            project.folder.clone()
+        };
+        let file = rfd::FileDialog::new()
+            .set_title("Choose a model")
+            .add_filter("Model", &axcenity_assets::MODEL_EXTENSIONS)
+            .set_directory(&start)
+            .pick_file()?;
+        if let Ok(inside) = file.strip_prefix(&project.folder) {
+            return Some(
+                inside
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/"),
+            );
+        }
+        match axcenity_assets::import_model(&project.folder, &file) {
+            Ok((path, _)) => Some(path),
+            Err(err) => {
+                let err = chain(&err);
+                self.output
+                    .error(format!("Could not use `{}`: {err}", file.display()));
+                None
+            }
+        }
+    }
+
     pub(in crate::app) fn pick_audio(&mut self) -> Option<String> {
         let project = self.project.as_ref()?;
         let file = rfd::FileDialog::new()

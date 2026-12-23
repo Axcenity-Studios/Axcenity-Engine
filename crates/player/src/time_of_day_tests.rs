@@ -58,7 +58,10 @@ fn set_clock(world: &mut World, hours: f64) {
 /// `world` from `camera`: its draw list and the frame drawn.
 fn frame(renderer: &mut TextureRenderer, world: &World, camera: &FlyCamera) -> (DrawList, Vec<u8>) {
     // An empty project: these worlds read no files.
-    let folder = std::env::temp_dir().join(format!("axcenity-time-of-day-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-time-of-day-{}",
+        axcenity_platform::process_id()
+    ));
     std::fs::create_dir_all(&folder).unwrap();
     let assets = Assets::new(&folder);
     let list = axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera());

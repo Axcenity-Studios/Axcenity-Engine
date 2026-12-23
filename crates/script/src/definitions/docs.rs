@@ -484,6 +484,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.",
     ),
     (
+        ClassName::ClothSimulation,
+        "Enabled",
+        "When false the garment is drawn moving with the body only, as it is without a ClothSimulation.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Looseness",
+        "From 0 to 1: how far the cloth may swing from where it's worn, for each unit it hangs off the body. At 0 nothing swings. The default is 0.5. Parts of the garment that sit on the skin, such as a waistband or cuffs, stay on it whatever this is.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Stiffness",
+        "From 0 (stretches like jersey) to 1 (hardly stretches). The default is 0.8.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Damping",
+        "From 0 to 1: how quickly its swinging dies down. The default is 0.15.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows the loose cloth.",
+    ),
+    (
         ClassName::Rope,
         "LinkMesh",
         "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
@@ -2216,6 +2241,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "LightUnits",
+        "How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).",
+    ),
+    (
+        ClassName::Lighting,
+        "SunIlluminance",
+        "The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.",
+    ),
+    (
+        ClassName::Lighting,
         "PostProcessingEnabled",
         "If false, the scene is drawn with no tone mapping or bloom.",
     ),
@@ -2293,7 +2328,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PointLight,
         "Brightness",
-        "How bright the light is.",
+        "How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.",
+    ),
+    (
+        ClassName::PointLight,
+        "Lumens",
+        "How much light it gives off in lumens (shining the same every way), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
     ),
     (
         ClassName::PointLight,
@@ -2311,6 +2351,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
     ),
     (
+        ClassName::PointLight,
+        "SourceRadius",
+        "How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.",
+    ),
+    (
         ClassName::SpotLight,
         "Enabled",
         "If false, the light is off.",
@@ -2319,7 +2364,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SpotLight,
         "Brightness",
-        "How bright the light is.",
+        "How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.",
+    ),
+    (
+        ClassName::SpotLight,
+        "Lumens",
+        "How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
     ),
     (
         ClassName::SpotLight,
@@ -2345,6 +2395,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SpotLight,
         "ShadowStart",
         "Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
+    ),
+    (
+        ClassName::SpotLight,
+        "SourceRadius",
+        "How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.",
     ),
     (
         ClassName::PointLight,
@@ -2395,7 +2450,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RectLight,
         "Brightness",
-        "How bright the light is.",
+        "How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one. From afar it lights as a PointLight of the same Brightness does; up close its light is spread over its whole rectangle, so a bigger one is gentler near it, as a window is, and shiny surfaces reflect its whole shape.",
+    ),
+    (
+        ClassName::RectLight,
+        "Lumens",
+        "How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
     ),
     (
         ClassName::RectLight,
@@ -2625,7 +2685,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::DepthOfFieldEffect,
         "FocusDistance",
-        "How far from the camera, in units, the middle of what's sharp is (20 by default).",
+        "How far from the camera, in units, the middle of what's sharp is (20 by default). Not used while AutoFocus is on.",
     ),
     (
         ClassName::DepthOfFieldEffect,
@@ -2651,6 +2711,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::DepthOfFieldEffect,
         "BladeRotation",
         "How far the ApertureBlades' shape is turned, in degrees. 0 by default.",
+    ),
+    (
+        ClassName::DepthOfFieldEffect,
+        "AutoFocus",
+        "If true, the camera focuses by itself on whatever is in the middle of the view, easing to it in a fraction of a second as a real camera's focus does, and FocusDistance isn't used. InFocusRadius and the intensities still say how much stays sharp around it. False by default.",
     ),
     (
         ClassName::VignetteEffect,
@@ -2746,6 +2811,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::MotionBlurEffect,
         "Intensity",
         "How much of the way something moved across the view in a frame it streaks over, from 0 (none) to 1 (all of it, a shutter open the whole frame). 0.5 by default. Streaks are at most 1/18 of the view's height long.",
+    ),
+    (
+        ClassName::MotionBlurEffect,
+        "CameraBlur",
+        "How much the camera's own turning and moving streaks the view, from 0 to 1 (the default). At 0 only what moves in the world streaks (moving parts, characters, vehicles, plants in the wind), and the world stays sharp however fast the view turns, as many games offer for players who find full motion blur too much. Something the camera follows, or that moves with it, such as a held tool, stays sharp at any setting.",
     ),
     (
         ClassName::Weather,
@@ -3150,6 +3220,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Part,
+        "TerrainBlend",
+        "How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.",
+    ),
+    (
+        ClassName::Part,
         "Transparency",
         "From 0 (as solid as its material) to 1 (invisible).",
     ),
@@ -3282,6 +3357,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::MeshPart,
         "WeatherSurface",
         "Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.",
+    ),
+    (
+        ClassName::MeshPart,
+        "TerrainBlend",
+        "How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.",
     ),
     (
         ClassName::MeshPart,
@@ -5139,6 +5219,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::PlanRoof, "Color", "Its colour."),
     (
+        ClassName::PlanRoof,
+        "Brackets",
+        "A model file in the project set along a gable or hip roof's eaves as brackets or corbels, its back on the wall's face and its top under the soffit (or the slope), reaching out to just inside the fascia. The model faces out along its -Z with its back on +Z and Y up, as a PlanOpening's Model does. Empty (the default) for none. Eaves need an Overhang.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "BracketSpacing",
+        "The most units between two brackets' middles along an eave (4 by default). There's one near each end of every eave, and the rest are spread evenly between.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "BracketHeight",
+        "Each bracket's height in units. 0 (the default) keeps the model's own proportions as it's scaled to reach out under the eaves; anything else stretches it to that height.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "GableAccent",
+        "A model file in the project hung at the peak of each gable, in the bargeboards' plane under the rake boards where they meet over the ridge. Its `Accent` object (the arms, under the peak, falling at 45° in the file) is stretched to the roof's Pitch; its `Finial` object (the post above the peak) keeps its proportions. A model without those objects is all accent. It faces out along its -Z with its back on +Z and Y up. Empty (the default) for none.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "GableAccentWidth",
+        "How wide the gable accent is, in units. 0 (the default) makes it 0.3 of its gable's width, from 2 to 8 units.",
+    ),
+    (
         ClassName::Sketch,
         "Position",
         "Where its plane's origin is, in world units.",
@@ -5254,6 +5359,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SketchHole,
         "Position",
         "Where the hole is on its sketch's plane.",
+    ),
+    (
+        ClassName::Guide,
+        "Point",
+        "A point the guide line goes through, or the guide point itself, in the world.",
+    ),
+    (
+        ClassName::Guide,
+        "Direction",
+        "Which way the guide line runs, any length; zero makes it a guide point.",
     ),
     (ClassName::SketchHole, "Diameter", "How wide the hole is."),
     (
@@ -6263,6 +6378,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Ragdoll,
         "GetUpState",
         "The name of the Animator's state to play (with no blend of its own) when Enabled turns false, such as a getting-up clip, or empty to carry on with the state playing.",
+    ),
+    (
+        ClassName::Ragdoll,
+        "GetUpFaceDownState",
+        "The state to play instead of GetUpState when the ragdoll lies face down as Enabled turns false (a getting-up clip that starts on the front), or empty to use GetUpState either way.",
+    ),
+    (
+        ClassName::Ragdoll,
+        "HitReaction",
+        "How strongly the character flinches from a Hit while the ragdoll is off: 1 as a body of its weight would, 0 not at all, 2 twice as far.",
     ),
     (
         ClassName::FaceControls,
@@ -7533,6 +7658,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::BallSocketConstraint,
         "TwistUpperAngle",
         "While TwistLimitsEnabled is on, the farthest it twists the other way, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingLimitsEnabled",
+        "On, Attachment1's axis leans within four angles of its own instead of the UpperAngle cone: SwingUpAngle toward Attachment0's Y axis, SwingDownAngle away from it, SwingRightAngle toward its Z axis and SwingLeftAngle away. For joints that bend further one way than the other, like a hip or a neck.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingUpAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Y axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingDownAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Y axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingLeftAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Z axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingRightAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Z axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "AngularDamping",
+        "Slows how fast the two parts turn against each other: torque per radian a second. 0 lets them swing freely; a ragdoll's joints use some so its limbs don't flop. It slows leaning only with SwingLimitsEnabled or no limit; with the UpperAngle cone it slows only the twist.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "AngularStiffness",
+        "Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.",
     ),
     (
         ClassName::PrismaticConstraint,
@@ -9409,6 +9569,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::Loft => {
             "Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. Each shape is resampled to the same number of points and lined up with the other. It's a MeshPart named Body, made again on every device whenever either sketch changes and never saved. Add one with Sketch:Loft."
         }
+        ClassName::Guide => {
+            "A guide to draw and place against: an endless line through Point along Direction, or a guide point at Point when Direction is zero. The editor's Guide and Angle Guide tools make them, in a Guides folder in the Workspace; the sketch drawing tools snap to them. Saved with the world, shown only while editing, never in a game."
+        }
         ClassName::SketchHole => {
             "Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. Add one with Sketch:AddHole or the editor's Hole tool."
         }
@@ -9679,7 +9842,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside Lighting: the sun and bright lamps leave a row of tinted ghosts and a halo ring mirrored across the middle of the picture, as light bouncing inside a camera's lens does, and can light up smudges on the lens (Dirt). Drawn from the bloom, so it shows only with bloom on and only around what's brighter than the bloom's threshold. The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.LensFlare)."
         }
         ClassName::MotionBlurEffect => {
-            "Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves. What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low."
+            "Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves (CameraBlur 0 streaks only what moves in the world). What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low."
         }
         ClassName::OutlineEffect => {
             "Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. A material file's outline draws a line around its own parts instead (see docs/rendering/stylized.md)."
@@ -9784,7 +9947,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it, Spring pulls it back toward TargetAngle (a self-closing door); with no actuator, AngularFriction keeps it where it's left. `CurrentAngle` (read-only) is how far it's turned, in degrees."
         }
         ClassName::BallSocketConstraint => {
-            "Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's; TwistLimitsEnabled limits twisting around it."
+            "Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's, or SwingLimitsEnabled within an angle each way; TwistLimitsEnabled limits twisting around it, and AngularDamping slows its turning."
         }
         ClassName::PrismaticConstraint => {
             "Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition, Spring pulls it back toward TargetPosition; with no actuator, Friction keeps it where it's left. `CurrentPosition` (read-only) is how far along it is, in units. Visible draws a piston: a rod in a barrel as long as its travel."
@@ -9803,6 +9966,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Cloth => {
             "A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins."
+        }
+        ClassName::ClothSimulation => {
+            "Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."

@@ -69,7 +69,7 @@ impl Uploader {
                             source.as_ref(),
                             sizing,
                             0,
-                            true,
+                            Some((0, &[])),
                         ),
                     ),
                 };

@@ -367,6 +367,8 @@ pub struct World {
     animation_tracks: FxHashMap<InstanceId, AnimationTrackState>,
     /// Each FaceControls' live state (see [`crate::face::FaceState`]).
     faces: FxHashMap<InstanceId, crate::face::FaceState>,
+    /// Each Ragdoll's live state (see [`crate::RagdollState`]).
+    ragdolls: FxHashMap<InstanceId, crate::RagdollState>,
     /// Where physics last put each simulated Rope's (or cloth's) points
     /// (see [`crate::rope::SoftShape`]), for drawing.
     soft_shapes: FxHashMap<InstanceId, Arc<crate::rope::SoftShape>>,
@@ -557,6 +559,7 @@ impl World {
             property_animations: FxHashMap::default(),
             animation_tracks: FxHashMap::default(),
             faces: FxHashMap::default(),
+            ragdolls: FxHashMap::default(),
             soft_shapes: FxHashMap::default(),
             terrains: FxHashMap::default(),
             strings: Arc::default(),
@@ -713,6 +716,15 @@ impl World {
             return None;
         }
         Some(self.animators.entry(id).or_default())
+    }
+
+    /// The live state of the Ragdoll `id`, made (empty) the first time.
+    /// `None` if `id` isn't a Ragdoll.
+    pub fn ragdoll_mut(&mut self, id: InstanceId) -> Option<&mut crate::RagdollState> {
+        if self.get(id)?.class != ClassName::Ragdoll {
+            return None;
+        }
+        Some(self.ragdolls.entry(id).or_default())
     }
 
     /// The live state of the FaceControls `id`, if it has any yet.
@@ -1647,6 +1659,7 @@ impl World {
             self.property_animations.remove(&descendant);
             self.animation_tracks.remove(&descendant);
             self.faces.remove(&descendant);
+            self.ragdolls.remove(&descendant);
             self.soft_shapes.remove(&descendant);
             self.terrains.remove(&descendant);
             self.items.container_destroyed(descendant);
@@ -1656,6 +1669,7 @@ impl World {
         self.property_animations.remove(&id);
         self.animation_tracks.remove(&id);
         self.faces.remove(&id);
+        self.ragdolls.remove(&id);
         self.soft_shapes.remove(&id);
         self.terrains.remove(&id);
         self.items.container_destroyed(id);

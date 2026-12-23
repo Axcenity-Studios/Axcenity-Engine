@@ -327,6 +327,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::TerrainStudio
         | Command::ModelStudio
         | Command::TreeStudio
+        | Command::DebrisStudio
         | Command::CharacterStudio
         | Command::Scatter
         | Command::PlanTool(_)
@@ -340,7 +341,7 @@ pub(super) fn command_category(command: &Command) -> Category {
 
 /// The panels that are tools of their own (editors, studios, monitors),
 /// rather than the Explorer, Properties, Console and Assets.
-const TOOL_PANES: [Pane; 29] = [
+const TOOL_PANES: &[Pane] = &[
     Pane::Animation,
     Pane::Assistant,
     Pane::UiDesigner,
@@ -363,6 +364,7 @@ const TOOL_PANES: [Pane; 29] = [
     Pane::Tests,
     Pane::ModelStudio,
     Pane::TreeStudio,
+    Pane::DebrisStudio,
     Pane::ObjectViewer,
     Pane::Effect,
     Pane::CharacterStudio,
@@ -644,6 +646,19 @@ fn command_description(command: &Command) -> String {
                 ),
             }
         }
+        Command::Guide(crate::viewport::guide_tool::GuideToolKind::Line) => tr_key(
+            "Drag from an edge for a guide line along it, or from a corner for a guide point. Type a distance and press Enter for an exact one.",
+        ),
+        Command::Guide(crate::viewport::guide_tool::GuideToolKind::Angle) => tr_key(
+            "Click a corner, then click again to set the angle from its edge, or type degrees and press Enter.",
+        ),
+        Command::DeleteGuides => tr_key("Take every guide line and point away, as one undo step."),
+        Command::Flip(_) => tr_key(
+            "Mirror the selected parts left to right, upside down or front to back, about the middle of the selection.",
+        ),
+        Command::Offset => tr_key(
+            "Draw a face's outline moved in or out by the same distance all round: a frame round a window, a border on a floor. Drag on the face, or type a distance and press Enter.",
+        ),
         Command::Measure => tr_key(
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
         ),
@@ -671,6 +686,9 @@ fn command_description(command: &Command) -> String {
         Command::DebrisPalette(environment) => return tr(environment.description()).to_owned(),
         Command::SwitchDebris(_) => tr_key(
             "Turn every rock and stick in the scene, on the terrain and in your scatter palettes into the same piece made for this environment. Undo puts them back.",
+        ),
+        Command::DebrisStudio => tr_key(
+            "Shape a rock or piece of wood with a few sliders and a live preview. Every copy in the scene changes with it.",
         ),
         Command::TreeStudio => tr_key(
             "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview.",

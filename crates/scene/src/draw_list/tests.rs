@@ -20,7 +20,10 @@ fn part(world: &mut World, properties: Vec<(&str, Value)>) -> InstanceId {
 
 #[test]
 fn a_normal_map_cooked_as_bc5_is_handed_over_as_bc5_only_as_a_normal_map() {
-    let folder = std::env::temp_dir().join(format!("axcenity-scene-bc5-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-scene-bc5-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("assets")).unwrap();
     let path = "assets/Stone_Normal.png";
@@ -115,7 +118,10 @@ fn lightings_automatic_exposure_is_handed_over_with_its_limits_kept_in_order() {
 
 #[test]
 fn lightings_sky_image_is_handed_to_the_renderer_read_once() {
-    let folder = std::env::temp_dir().join(format!("axcenity-scene-sky-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-scene-sky-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("assets/sky")).unwrap();
     let pixels = vec![image::Rgb([3.0f32, 2.0, 1.0]); 8 * 4];
@@ -441,7 +447,7 @@ fn a_mesh_part_without_a_model_is_a_grey_box_and_the_reason_is_reported() {
 fn a_part_draws_its_surface_appearance_color_map() {
     let project = std::env::temp_dir().join(format!(
         "axcenity-scene-part-texture-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&project);
     std::fs::create_dir_all(project.join("assets/textures")).unwrap();
@@ -498,8 +504,10 @@ fn a_part_takes_its_surface_appearances_clear_coat() {
 
 #[test]
 fn a_part_takes_its_surface_appearances_detail_map() {
-    let project =
-        std::env::temp_dir().join(format!("axcenity-scene-detail-map-{}", std::process::id()));
+    let project = std::env::temp_dir().join(format!(
+        "axcenity-scene-detail-map-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&project);
     std::fs::create_dir_all(project.join("assets/textures")).unwrap();
     let image = image::RgbaImage::from_pixel(2, 2, image::Rgba([128, 128, 128, 128]));
@@ -550,7 +558,10 @@ fn linear_to_srgb_undoes_the_renderers_conversion() {
 
 #[test]
 fn a_reflection_probe_reflects_in_its_parts_box_and_a_missing_bake_falls_back_to_the_sky() {
-    let folder = std::env::temp_dir().join(format!("axcenity-scene-probe-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-scene-probe-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     let path = axcenity_assets::probe_path("Hall");
     axcenity_assets::write_probe(&folder, &path, 2, &[0.5; 2 * 2 * 6 * 3]).unwrap();
@@ -757,6 +768,31 @@ fn a_free_standing_lights_shadows_start_at_its_shadow_start() {
         .set_property(point, "ShadowStart", Value::Number(-1.0))
         .unwrap();
     assert_eq!(nears(&world).0, [0.0; 6]);
+}
+
+#[test]
+fn a_point_or_spot_lights_source_radius_sizes_its_bulb() {
+    let mut world = World::new();
+    let point = world.create(ClassName::PointLight).unwrap();
+    let spot = world.create(ClassName::SpotLight).unwrap();
+    let rect = world.create(ClassName::RectLight).unwrap();
+    for light in [point, spot, rect] {
+        world.set_parent(light, Some(world.workspace())).unwrap();
+    }
+    let radii = |world: &World| {
+        let list = build_draw_list(world, &Assets::default(), camera());
+        let mut radii: Vec<_> = list.lights.iter().map(|light| light.radius).collect();
+        radii.sort_by(f32::total_cmp);
+        radii
+    };
+    assert_eq!(radii(&world), [0.0; 3], "a point by default");
+    world
+        .set_property(point, "SourceRadius", Value::Number(0.25))
+        .unwrap();
+    world
+        .set_property(spot, "SourceRadius", Value::Number(-1.0))
+        .unwrap();
+    assert_eq!(radii(&world), [0.0, 0.0, 0.25], "a negative radius is none");
 }
 
 fn examples() -> std::path::PathBuf {
@@ -1190,4 +1226,92 @@ fn the_human_bases_eyes_are_wet_with_no_film_over_the_iris() {
             drawn.roughness
         );
     }
+}
+
+#[test]
+fn in_physical_light_units_lamps_shine_by_lumens_and_the_sun_by_its_lux() {
+    use axcenity_core::photometry::brightness_for_lumens;
+    let mut world = World::new();
+    let light = world.create(ClassName::PointLight).unwrap();
+    world.set_parent(light, Some(world.workspace())).unwrap();
+    world
+        .set_property(light, "Brightness", Value::Number(2.0))
+        .unwrap();
+    world
+        .set_property(light, "Lumens", Value::Number(1600.0))
+        .unwrap();
+    let list = build_draw_list(&world, &Assets::default(), camera());
+    assert_eq!(list.lights[0].brightness, 2.0);
+    let artistic_sun = list.sun.intensity;
+    let lighting = world.lighting();
+    world
+        .set_property(
+            lighting,
+            "LightUnits",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "LightUnits".to_owned(),
+                item: "Physical".to_owned(),
+            }),
+        )
+        .unwrap();
+    // The default lux is the sun as it was.
+    let list = build_draw_list(&world, &Assets::default(), camera());
+    let expected = brightness_for_lumens(ClassName::PointLight, 1600.0) as f32;
+    assert!((list.lights[0].brightness - expected).abs() < 1e-9);
+    assert!((list.sun.intensity - artistic_sun).abs() < 1e-6);
+    // Half the lux, half the sun.
+    world
+        .set_property(lighting, "SunIlluminance", Value::Number(50_000.0))
+        .unwrap();
+    let list = build_draw_list(&world, &Assets::default(), camera());
+    assert!(
+        (list.sun.intensity - artistic_sun / 2.0).abs() < 1e-5,
+        "{} then {}",
+        artistic_sun,
+        list.sun.intensity
+    );
+}
+
+#[test]
+fn an_instances_box_is_its_parts_own_or_round_every_part_inside_it() {
+    let mut world = World::new();
+    let a = part(&mut world, vec![("Position", vector(0.0, 1.0, 0.0))]);
+    let b = part(&mut world, vec![("Position", vector(4.0, 1.0, 0.0))]);
+    let own = instance_box(&world, a).unwrap();
+    assert!(
+        own.transform_point3(Vec3::ZERO)
+            .abs_diff_eq(Vec3::new(0.0, 1.0, 0.0), 1e-5)
+    );
+    let model = world.create(ClassName::Model).unwrap();
+    world.set_parent(model, Some(world.workspace())).unwrap();
+    world.set_parent(a, Some(model)).unwrap();
+    world.set_parent(b, Some(model)).unwrap();
+    let both = instance_box(&world, model).unwrap();
+    let (size, _, middle) = both.to_scale_rotation_translation();
+    assert!(
+        middle.abs_diff_eq(Vec3::new(2.0, 1.0, 0.0), 1e-4),
+        "{middle}"
+    );
+    let one = own.to_scale_rotation_translation().0;
+    assert!((size.x - (4.0 + one.x)).abs() < 1e-4, "{size} {one}");
+    let empty = world.create(ClassName::Folder).unwrap();
+    assert!(instance_box(&world, empty).is_none());
+}
+
+#[test]
+fn plain_parts_carry_their_id_only_when_labelled_for_a_capture() {
+    let mut world = World::new();
+    let block = part(&mut world, vec![]);
+    let assets = Assets::default();
+    let ids = |cache: &mut TerrainCache| -> Vec<u64> {
+        build_draw_list_posed(&world, &assets, camera(), &Poses::new(), cache)
+            .items
+            .iter()
+            .map(|item| item.id)
+            .collect()
+    };
+    assert_eq!(ids(&mut TerrainCache::new()), [0], "no ID by default");
+    let mut labelled = TerrainCache::new();
+    labelled.label_parts = true;
+    assert_eq!(ids(&mut labelled), [item_id(block)]);
 }

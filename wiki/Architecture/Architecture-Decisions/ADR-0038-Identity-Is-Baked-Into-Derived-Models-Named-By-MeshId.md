@@ -8,7 +8,7 @@ supersedes:
 superseded_by: ADR-0041
 affects: [assets, anim, avatar, gameplay, scene]
 source: [crates/assets/src/model/identity.rs, crates/assets/src/derived.rs, crates/avatar/src/resolve.rs, crates/gameplay/src/description.rs, crates/anim/src/animators.rs]
-docs: [docs/development/character-studio/architecture.md, plans/axcenity-engine-character-studio.md]
+docs: [docs/development/character-studio/architecture.md, docs/plans/axcenity-engine-character-studio.md]
 tags: [adr, characters, assets, animation]
 ---
 
@@ -63,4 +63,4 @@ A character's blend shapes are of two kinds. Identity shapes (the frame, the bui
 - `crates/assets/src/model/identity.rs` (`Identity`, `Model::bake`, `Model::settle`, `derived_mesh_id`, `split_derived`), `crates/assets/src/derived.rs` (`Assets::derive`, the lookups), `crates/assets/src/model/objects.rs` (`Pick::of_mesh_id`)
 - `crates/avatar/src/resolve.rs` (`resolve`, the layers), `crates/gameplay/src/description.rs` (`apply_description`, `DescriptionSync`), `crates/anim/src/animators.rs` (`settle` after `pose_of`; `follow`'s live shape weights)
 - Tests: `assets` `model::identity::tests`, `derived::tests`; `avatar` `tests::resolving`; `player` `default_humanoid_tests::description` (parts baked, eyes carried, skeleton re-seated, kept descriptions applied again); `editor` `a_character_file_applied_in_a_game_matches_the_workspaces_preview`
-- Plan: `plans/axcenity-engine-character-studio.md` D4, CO3
+- Plan: `docs/plans/axcenity-engine-character-studio.md` D4, CO3

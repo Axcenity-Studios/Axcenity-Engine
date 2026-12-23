@@ -12,7 +12,7 @@
 //! [`PlayerInput`]: crate::input::PlayerInput
 //! [`PlayerInput::press_touch_controls`]: crate::input::PlayerInput::press_touch_controls
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::Path;
 
 use axcenity_core::KeyCode;
@@ -211,7 +211,10 @@ mod tests {
 
     #[test]
     fn a_players_edits_are_kept_for_the_next_start() {
-        let folder = std::env::temp_dir().join(format!("axcenity-touch-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-touch-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         assert_eq!(
             load_edits(Some(&folder)),

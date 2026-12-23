@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "renderer"
+title = "Large textures take only the video memory a view needs"
+details = "A texture on an imported model now keeps on the graphics card only the detail some view of it can show: a far rock's 8K map holds a small copy, and the full one comes back as the camera nears. The picture looks the same. This makes scenes of 4K and 8K scanned assets fit cards they didn't before. The player's --bench prints how much texture memory this saves."
+features = ["assets.cooked-assets"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

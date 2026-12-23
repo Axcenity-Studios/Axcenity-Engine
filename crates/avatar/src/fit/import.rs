@@ -610,13 +610,13 @@ pub fn import_garment(request: &ImportRequest) -> Result<Imported, FitError> {
         .rsplit_once('/')
         .map_or("Armature", |(armature, _)| armature);
     let folder = root.join(&request.folder);
-    std::fs::create_dir_all(&folder).map_err(|err| FitError::Write {
+    axcenity_platform::fs::create_dir_all(&folder).map_err(|err| FitError::Write {
         path: folder.display().to_string(),
         message: err.to_string(),
     })?;
     let write = |name: &str, bytes: &[u8]| -> Result<(), FitError> {
         let path = folder.join(name);
-        std::fs::write(&path, bytes).map_err(|err| FitError::Write {
+        axcenity_platform::fs::write(&path, bytes).map_err(|err| FitError::Write {
             path: path.display().to_string(),
             message: err.to_string(),
         })
@@ -735,12 +735,12 @@ pub fn import_garment(request: &ImportRequest) -> Result<Imported, FitError> {
         Some(earlier) => *earlier = entry,
         None => catalogue.items.push(entry),
     }
-    std::fs::write(root.join("catalogue.json"), catalogue.to_json()).map_err(|err| {
-        FitError::Write {
+    axcenity_platform::fs::write(root.join("catalogue.json"), catalogue.to_json()).map_err(
+        |err| FitError::Write {
             path: "catalogue.json".to_owned(),
             message: err.to_string(),
-        }
-    })?;
+        },
+    )?;
 
     let coverage = base
         .regions
@@ -844,7 +844,7 @@ pub fn remake_cover_map(
         let mut manifest = item.clone();
         manifest.cover_map = Some(name);
         let path = root.join(manifest_path);
-        std::fs::write(&path, manifest.to_json()).map_err(|err| FitError::Write {
+        axcenity_platform::fs::write(&path, manifest.to_json()).map_err(|err| FitError::Write {
             path: path.display().to_string(),
             message: err.to_string(),
         })?;
@@ -859,7 +859,7 @@ pub fn remake_cover_map(
 /// colour).
 fn source_maps(source: &Path, garment: &GarmentMesh, size: u32) -> Vec<PieceMaps> {
     let none = || vec![PieceMaps::default(); garment.pieces.len()];
-    let Ok(bytes) = std::fs::read(source) else {
+    let Ok(bytes) = axcenity_platform::fs::read(source) else {
         return none();
     };
     // A `.glb`: a 12-byte header, then a JSON chunk and a binary chunk,

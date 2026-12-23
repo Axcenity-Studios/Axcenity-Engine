@@ -672,6 +672,7 @@ mod path_traced {
             cone: None,
             rect: None,
             point_shadows: None,
+            radius: 0.0,
         });
         let lamp_lit = traced(&mut renderer, &list, 2);
         assert!(
@@ -1176,9 +1177,9 @@ mod sun_shadows {
         renderer.set_one_frame_ahead(true);
         let waiting = middle_of(&mut renderer, &list);
         assert_eq!(renderer.stats().ray_tracing.textures_waiting, 1);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(20);
         while renderer.stats().ray_tracing.textures_waiting > 0
-            && std::time::Instant::now() < deadline
+            && web_time::Instant::now() < deadline
         {
             std::thread::sleep(std::time::Duration::from_millis(5));
             renderer.render(&list).unwrap();
@@ -1554,6 +1555,7 @@ mod lamp_shadows {
             cone: None,
             rect: None,
             point_shadows: Some(crate::PointShadows { near: [0.0; 6] }),
+            radius: 0.0,
         };
         // Toward the wall's middle, through the block.
         let toward = Vec3::new(0.0, 0.0, -9.5) - base.position;
@@ -2632,6 +2634,7 @@ mod global_illumination {
                     std::sync::Arc::new(Weights(u64::from(weights[0]) + 900, weights)),
                     std::sync::Arc::new(Weights(899, [0; 4])),
                 ],
+                ground: None,
             }),
             ..crate::Material::default()
         };

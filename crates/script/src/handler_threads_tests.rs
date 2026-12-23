@@ -2,7 +2,8 @@
 //! what scripts see: waiting, errors, `coroutine.running`, nested events
 //! and the watchdog all behave as with a new coroutine per call.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_core::{ClassName, World};
 

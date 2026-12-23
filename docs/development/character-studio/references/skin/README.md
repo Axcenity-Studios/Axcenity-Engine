@@ -42,7 +42,7 @@ How to read the index:
 | A description keeps unknown fields, reserved for skin and makeup layers | `crates/avatar/src/description.rs:36-39`; architecture.md §5 ("anything else") |
 | The renderer has eight texture slots per material, with metalness, roughness and occlusion as three of them | `crates/render/src/renderer/types.rs:558-560` |
 | The renderer already draws projected box decals from the depth and normal prepass, with a flag that leaves characters bare | `crates/render/src/renderer/decals.rs:1-11`, `decals.rs:34-36` |
-| The plan already names the targets: D9 (Skin shading model), CO7 (character shading), CO17 (freckles, moles, scars, makeup layers) | `plans/axcenity-engine-character-studio.md:47`, `:133`, `:157` |
+| The plan already names the targets: D9 (Skin shading model), CO7 (character shading), CO17 (freckles, moles, scars, makeup layers) | `docs/plans/axcenity-engine-character-studio.md:47`, `:133`, `:157` |
 
 ## Index
 
@@ -241,7 +241,7 @@ Advanced view (brief §6.1 "a more detailed color picker for advanced users"):
 | Roughness | `roughness_scale` | Oily to dry |
 | Detail intensity | `detail_strength` | Pores |
 | Subsurface | `scatter_scale` | |
-| Numeric entry for each | the same values | Numeric entry is in CO12's scope (`plans/axcenity-engine-character-studio.md:138`) |
+| Numeric entry for each | the same values | Numeric entry is in CO12's scope (`docs/plans/axcenity-engine-character-studio.md:138`) |
 | Fantasy tint | `tint` | Collapsed by default, with a line of text that it leaves the realistic range |
 
 No RGB or hue wheel in the realistic path. That is what brief §6.1 means by "avoid relying on a single RGB color parameter".

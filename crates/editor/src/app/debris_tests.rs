@@ -215,3 +215,102 @@ fn switching_environment_swaps_parts_foliage_rules_and_palettes_in_one_undo() {
             .any(|e| e.palette.name == "Forest Rocks and Wood")
     );
 }
+
+#[test]
+fn the_debris_studio_opens_the_selected_piece_and_each_edit_resizes_its_copies() {
+    let folder = copy_of_example("touched", "debris-studio");
+    let mut app = EditorApp::new(Some(&folder));
+    app.debris_choice(DebrisChoice::Insert(Kind::Rock), None);
+    let rock = parts_drawing(&app, "assets/debris/ForestRock.glb")[0];
+    app.selected = Some(rock);
+    let size_of = |app: &EditorApp| match app.world.get(rock).unwrap().property("Size") {
+        Some(Value::Vector3(size)) => *size,
+        other => panic!("{other:?}"),
+    };
+    let before = size_of(&app);
+
+    // Opening it with the rock selected opens the rock's recipe.
+    app.open_debris_studio();
+    assert!(app.layout.is_open(Pane::DebrisStudio));
+    let document = app.debris_studio.document.clone().unwrap();
+    assert_eq!(document.stem, "ForestRock");
+    assert_eq!(document.mesh_id(), "assets/debris/ForestRock.glb");
+    assert_eq!(app.debris_studio.recipes.len(), 1);
+
+    // An edit is made into the project and the copy in the scene grows
+    // with the model, keeping its own scale.
+    app.debris_studio.edit(|recipe| recipe.size *= 2.0);
+    app.debris_studio_frame();
+    assert!(app.debris_studio.making());
+    let made = app.debris_studio.wait().unwrap();
+    app.take_made_debris(made);
+    assert!(app.debris_studio.error.is_none());
+    let stats = app.debris_studio.stats.clone().unwrap();
+    assert_eq!(stats.triangles.len(), 3);
+    assert!(stats.triangles[0] > stats.triangles[2]);
+    let after = size_of(&app);
+    assert!(
+        (after.x / before.x - 2.0).abs() < 0.25,
+        "{before:?} -> {after:?}"
+    );
+    let written =
+        std::fs::read_to_string(folder.join("assets/debris/ForestRock.axdebris")).unwrap();
+    assert_eq!(
+        DebrisRecipe::from_json(&written).unwrap(),
+        app.debris_studio.document.as_ref().unwrap().recipe
+    );
+    assert!(app.debris_studio.needs_making().is_none());
+
+    // Undo is the tab's own, and makes the piece again.
+    assert!(app.debris_studio.undo());
+    assert!(app.debris_studio.needs_making().is_some());
+
+    // Picking Snow opens the rock's twin there, with its size and seed.
+    app.debris_action(DebrisAction::Open(Kind::Rock, Environment::Snow));
+    let twin = app.debris_studio.document.clone().unwrap();
+    assert_eq!(twin.stem, "SnowRock");
+    assert_eq!(twin.recipe.environment, Environment::Snow);
+    assert_eq!(twin.recipe.size, document.recipe.size);
+    assert_eq!(app.debris_studio.steps(), (0, 0));
+
+    // Insert puts a copy of the open piece in the scene.
+    app.debris_studio_frame();
+    let made = app.debris_studio.wait().unwrap();
+    app.take_made_debris(made);
+    app.debris_action(DebrisAction::Insert);
+    assert_eq!(parts_drawing(&app, "assets/debris/SnowRock.glb").len(), 1);
+    assert!(folder.join("assets/debris/SnowRock.glb").is_file());
+}
+
+#[test]
+fn inserted_stone_blends_into_the_terrain_and_wood_lies_on_it() {
+    let folder = copy_of_example("touched", "debris-blend");
+    let mut app = EditorApp::new(Some(&folder));
+    app.debris_choice(DebrisChoice::Insert(Kind::Boulder), None);
+    app.debris_choice(DebrisChoice::Insert(Kind::Pebble), None);
+    app.debris_choice(DebrisChoice::Insert(Kind::Log), None);
+    let blend_of = |mesh_id: &str| {
+        let part = parts_drawing(&app, mesh_id)[0];
+        let instance = app.world.get(part).unwrap();
+        let height = match instance.property("Size") {
+            Some(Value::Vector3(size)) => size.y,
+            other => panic!("{other:?}"),
+        };
+        let blend = instance
+            .property("TerrainBlend")
+            .and_then(Value::as_number)
+            .unwrap_or_default();
+        (blend, height)
+    };
+    // A boulder is tall: Blend into Terrain's most.
+    let (blend, _) = blend_of("assets/debris/ForestBoulder.glb");
+    assert_eq!(blend, 0.75);
+    // A pebble takes the ground's look over a third of its height only.
+    let (blend, height) = blend_of("assets/debris/ForestPebble.glb");
+    let third = (f64::from(height) / 3.0).max(0.05);
+    assert!((blend - third).abs() < 1e-3, "{blend} for {height}");
+    assert!(blend < 0.1);
+    let (blend, _) = blend_of("assets/debris/ForestLog.glb");
+    assert_eq!(blend, 0.0);
+    assert_eq!(terrain_blend(Kind::Stick, 1.0), 0.0);
+}

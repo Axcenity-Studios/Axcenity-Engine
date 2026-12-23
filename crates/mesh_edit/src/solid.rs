@@ -16,6 +16,7 @@
 //! A model doesn't have to be a closed solid: one with holes, open sheets
 //! or overlapping pieces is combined too ([`crate::boolean`]).
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::Path;
 
 use axcenity_assets::{Assets, MODELS_FOLDER, Model, safe_file_name, unique_file_name};
@@ -271,18 +272,18 @@ pub fn save_union(
     } else {
         project.join(&folder)
     };
-    std::fs::create_dir_all(&full)
+    axcenity_platform::fs::create_dir_all(&full)
         .map_err(|err| format!("Could not make the folder `{folder}`: {err}"))?;
     let stem = safe_file_name(name).unwrap_or_else(|| "Union".to_owned());
     let file = unique_file_name(&format!("{stem}.union.glb"), |file| {
-        full.join(file).exists()
+        full.join(file).fs_exists()
     });
     let path = if folder.is_empty() {
         file
     } else {
         format!("{folder}/{file}")
     };
-    std::fs::write(project.join(&path), combined.glb(&folder))
+    axcenity_platform::fs::write(project.join(&path), combined.glb(&folder))
         .map_err(|err| format!("Could not write `{path}`: {err}"))?;
     assets.forget(&path);
     Ok(path)
@@ -301,7 +302,7 @@ pub fn save_pieces(
     models: &[&Model],
 ) -> Result<String, String> {
     let folder = project.join(MODELS_FOLDER);
-    std::fs::create_dir_all(&folder)
+    axcenity_platform::fs::create_dir_all(&folder)
         .map_err(|err| format!("Could not make the folder `{MODELS_FOLDER}`: {err}"))?;
     // The pieces share one list of looks: equal ones once.
     let mut materials: Vec<GlbMaterial> = Vec::new();
@@ -329,11 +330,11 @@ pub fn save_pieces(
         .collect();
     let stem = safe_file_name(name).unwrap_or_else(|| "Pieces".to_owned());
     let file = unique_file_name(&format!("{stem}.{kind}.glb"), |file| {
-        folder.join(file).exists()
+        folder.join(file).fs_exists()
     });
     let path = format!("{MODELS_FOLDER}/{file}");
     let bytes = write_glb(&meshes, &materials, &crate::glb::plain_material());
-    std::fs::write(project.join(&path), bytes)
+    axcenity_platform::fs::write(project.join(&path), bytes)
         .map_err(|err| format!("Could not write `{path}`: {err}"))?;
     assets.forget(&path);
     Ok(path)
@@ -352,7 +353,7 @@ pub fn save_model(
     model: &Model,
 ) -> Result<String, String> {
     let folder = project.join(MODELS_FOLDER);
-    std::fs::create_dir_all(&folder)
+    axcenity_platform::fs::create_dir_all(&folder)
         .map_err(|err| format!("Could not make the folder `{MODELS_FOLDER}`: {err}"))?;
     let mesh = Mesh::from_model(model);
     let looks: Vec<GroupLook> = model
@@ -375,11 +376,11 @@ pub fn save_model(
         .collect();
     let stem = safe_file_name(name).unwrap_or_else(|| "Body".to_owned());
     let file = unique_file_name(&format!("{stem}.{kind}.glb"), |file| {
-        folder.join(file).exists()
+        folder.join(file).fs_exists()
     });
     let path = format!("{MODELS_FOLDER}/{file}");
     let bytes = model_glb("Body", &mesh, &looks, &collision, MODELS_FOLDER);
-    std::fs::write(project.join(&path), bytes)
+    axcenity_platform::fs::write(project.join(&path), bytes)
         .map_err(|err| format!("Could not write `{path}`: {err}"))?;
     assets.forget(&path);
     Ok(path)

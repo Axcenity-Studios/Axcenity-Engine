@@ -60,6 +60,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WallMaterial", tr_key("Wall material")),
                     ("WallColor", tr_key("Wall color")),
                     ("TrimColor", tr_key("Frame color")),
+                    ("Breakable", tr_key("Breaks when hit")),
                 ],
             ),
             (
@@ -168,6 +169,21 @@ pub const LAYOUTS: &[Layout] = &[
             ("Resolution", tr_key("Points across")),
             ("Thickness", tr_key("Thickness")),
         ],
+    },
+    // A worn garment simulated as cloth (AP6).
+    Layout {
+        class: ClassName::ClothSimulation,
+        sections: &[(
+            tr_key("Cloth"),
+            &[
+                ("Enabled", tr_key("Enabled")),
+                ("Looseness", tr_key("Looseness")),
+                ("Stiffness", tr_key("Stretch stiffness")),
+                ("Damping", tr_key("Swing damping")),
+                ("WindAffected", tr_key("Blown by wind")),
+            ],
+        )],
+        advanced: &[],
     },
     Layout {
         class: ClassName::PlanWall,
@@ -467,6 +483,16 @@ pub const LAYOUTS: &[Layout] = &[
                     ("ValleyFlashing", tr_key("Valley flashing")),
                 ],
             ),
+            (
+                tr_key("Brackets and ornaments"),
+                &[
+                    ("Brackets", tr_key("Bracket model")),
+                    ("BracketSpacing", tr_key("Bracket spacing")),
+                    ("BracketHeight", tr_key("Bracket height")),
+                    ("GableAccent", tr_key("Gable peak model")),
+                    ("GableAccentWidth", tr_key("Gable peak width")),
+                ],
+            ),
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
@@ -624,6 +650,17 @@ pub const LAYOUTS: &[Layout] = &[
             ("CastShadow", tr_key("Casts a shadow")),
         ],
     },
+    Layout {
+        class: ClassName::Guide,
+        sections: &[(
+            tr_key("Guide"),
+            &[
+                ("Point", tr_key("Through point")),
+                ("Direction", tr_key("Direction")),
+            ],
+        )],
+        advanced: &[],
+    },
     // A placeable Camera: simple (a field of view) or a real camera's lens
     // (engineering toolkit M5, `core::optics`).
     Layout {
@@ -660,7 +697,10 @@ pub const LAYOUTS: &[Layout] = &[
                     ("ShakeAmount", tr_key("Shake amount")),
                 ],
             ),
-            (PLACEMENT, &[POSITION, ORIENTATION]),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Locked", tr_key("Locked"))],
+            ),
         ],
         advanced: &[
             ("SensorWidth", tr_key("Sensor width")),

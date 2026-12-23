@@ -92,6 +92,7 @@ pub fn build_draw_list_posed(
         blends: &terrain.blends,
         unseen: &terrain.unseen,
         aging,
+        label_parts: terrain.label_parts,
     };
     let mut items = Vec::new();
     let mut chunks = Vec::new();
@@ -215,6 +216,8 @@ pub(crate) struct InstanceFrame<'a> {
     pub(crate) unseen: &'a rustc_hash::FxHashSet<InstanceId>,
     /// What the world's Weatherings do to the parts they age.
     pub(crate) aging: &'a crate::aging::AgingScopes,
+    /// Every part's items get its ID ([`TerrainCache::label_parts`]).
+    pub(crate) label_parts: bool,
 }
 
 /// What a frame's Instances add to the draw list besides draw items.
@@ -247,6 +250,7 @@ pub(crate) fn add_instance(
         blends,
         unseen: _,
         aging,
+        label_parts,
     } = *frame;
     let first_item = items.len();
     match instance.class() {
@@ -335,6 +339,12 @@ pub(crate) fn add_instance(
     {
         for (piece, item) in items[first_item..].iter_mut().enumerate() {
             item.decal_role = DecalRole::Character;
+            if item.id == 0 {
+                item.id = piece_id(id, piece);
+            }
+        }
+    } else if label_parts && instance.class().is_base_part() {
+        for (piece, item) in items[first_item..].iter_mut().enumerate() {
             if item.id == 0 {
                 item.id = piece_id(id, piece);
             }
@@ -452,10 +462,11 @@ fn fixture_glow(world: &World, instance: &Instance) -> Option<[f32; 3]> {
         let Some(color) = light.property("Color").and_then(Value::as_color3) else {
             continue;
         };
-        let brightness = light
-            .property("Brightness")
-            .and_then(Value::as_number)
-            .unwrap_or(1.0) as f32;
+        let brightness = axcenity_core::photometry::lamp_brightness(
+            axcenity_core::photometry::LightUnits::of(world),
+            light,
+        )
+        .unwrap_or(1.0) as f32;
         let scale = (brightness * 0.35).clamp(0.2, 1.5);
         glow[0] += color.r * scale;
         glow[1] += color.g * scale;
@@ -571,6 +582,16 @@ fn weather_surface(instance: &Instance) -> WeatherSurface {
     }
 }
 
+/// How far up from the ground a terrain a part stands in blends over it,
+/// in units: its `TerrainBlend`, 0 (none) unless it's a positive number.
+fn terrain_blend(instance: &Instance) -> f32 {
+    instance
+        .property("TerrainBlend")
+        .and_then(Value::as_number)
+        .filter(|height| height.is_finite() && *height > 0.0)
+        .map_or(0.0, |height| height as f32)
+}
+
 /// The draw item for a Part, or `None` for any other class. `glow` is how
 /// much brighter than its color a glowing part is drawn. A SurfaceAppearance
 /// inside the part replaces its flat color with that appearance's maps;
@@ -633,6 +654,7 @@ fn part_draw_item(
     };
     let mut material = material;
     materials::turn_by_property(&mut material, instance);
+    material.terrain_blend = terrain_blend(instance);
     if negated {
         material.opacity *= NEGATE_OPACITY;
     }
@@ -831,10 +853,47 @@ fn mesh_part_draw_items(
             weather: weather_surface(instance),
         });
     }
+    // A garment simulated as cloth (`ClothSimulation`) is drawn where the
+    // simulation left its corners, in the world, instead of skinned.
+    if let Some(shape) = world.soft_shape(id)
+        && shape.columns == 0
+        && shape.points.len()
+            == model
+                .primitives
+                .iter()
+                .map(|p| p.positions.len())
+                .sum::<usize>()
+        && items.len() - first == model.primitives.len()
+    {
+        let mut start = 0;
+        for (index, (primitive, item)) in
+            model.primitives.iter().zip(&mut items[first..]).enumerate()
+        {
+            let end = start + primitive.positions.len();
+            let tangents = crate::garment_cloth::posed_tangents(posed.map(|p| &**p), model, index);
+            let mesh = crate::garment_cloth::mesh(
+                primitive,
+                &shape.points[start..end],
+                tangents,
+                transform,
+            );
+            item.shape = Shape::Mesh(Arc::new(crate::ropes::RopeMesh {
+                key: draw_id(("garment-cloth", id.to_bits(), index)),
+                version: shape.version.max(1),
+                mesh,
+            }));
+            item.transform = Mat4::IDENTITY;
+            item.skin = None;
+            item.sway = None;
+            start = end;
+        }
+    }
     // A negated MeshPart or union shows pink and see-through, as a
     // negated Part does (Phase 50).
     let negated = instance.class() == ClassName::NegateOperation;
+    let blend = terrain_blend(instance);
     for item in &mut items[first..] {
+        item.material.terrain_blend = blend;
         if negated {
             item.material = Material {
                 base_color: NEGATE_COLOR,
@@ -941,6 +1000,34 @@ pub(crate) fn model_pieces(model: &Arc<Model>) -> Vec<ModelPiece> {
 /// LOD inspector: `TextureRenderer::lod_level_of`, `preview_lod`).
 pub fn item_id(id: InstanceId) -> u64 {
     draw_id(id)
+}
+
+/// The box an Instance fills in the world, as the transform that places a
+/// 1×1×1 cube round its middle: a part's own (as it's drawn and picked),
+/// or for anything else the box round every part inside it, square to the
+/// world. `None` with no parts.
+pub fn instance_box(world: &World, id: InstanceId) -> Option<Mat4> {
+    let instance = world.get(id)?;
+    if let Some((_, transform)) = part_placement(instance) {
+        return Some(transform);
+    }
+    let (low, high) = world
+        .descendants_iter(id)
+        .filter_map(|part| part_placement(world.get(part)?))
+        .flat_map(|(_, transform)| {
+            (0..8).map(move |corner| {
+                let half = |bit: i32| if corner & bit == 0 { -0.5 } else { 0.5 };
+                transform.transform_point3(Vec3::new(half(1), half(2), half(4)))
+            })
+        })
+        .fold(None, |bounds: Option<(Vec3, Vec3)>, p| {
+            Some(bounds.map_or((p, p), |(low, high)| (low.min(p), high.max(p))))
+        })?;
+    Some(Mat4::from_scale_rotation_translation(
+        (high - low).max(Vec3::splat(1e-4)),
+        Default::default(),
+        (low + high) / 2.0,
+    ))
 }
 
 /// Every [`DrawItem::id`] a part of a character can be drawn with: its

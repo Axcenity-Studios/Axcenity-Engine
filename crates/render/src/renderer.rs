@@ -36,10 +36,12 @@ use crate::graphics::{
 use crate::mesh::{self};
 use anyhow::{Context, Result};
 use bytemuck::{Pod, Zeroable};
+#[cfg(feature = "debug-views")]
+pub use capture::Capture;
 pub use cpu_timer::CpuSection;
 pub use culling::CullingBounds;
 #[cfg(feature = "debug-views")]
-pub use debug_views::DebugView;
+pub use debug_views::{DebugView, Illuminance};
 use glyphon::{
     Buffer, Cache as GlyphCache, FontSystem, Resolution, SwashCache, TextArea, TextAtlas,
     TextBounds, TextRenderer as GlyphTextRenderer, Viewport as TextViewport,
@@ -56,6 +58,8 @@ pub use surface_shaders::{ShaderError, SurfaceShader};
 mod atmosphere_sky;
 mod auto_exposure;
 mod camera_probe;
+#[cfg(feature = "debug-views")]
+mod capture;
 mod cloud_trace;
 mod clouds;
 mod cluster_culling;
@@ -115,9 +119,11 @@ mod sun_rays;
 mod surface_shaders;
 mod temporal;
 mod terrain;
+mod terrain_blend;
 pub(crate) mod text;
 mod texture_budget;
 mod texture_jobs;
+mod texture_need;
 mod ui_pass;
 mod undrawn;
 mod uploads;
@@ -369,6 +375,14 @@ pub struct RenderStats {
     /// texture memory budget: more than the budget when a scene's
     /// textures don't fit it ([`RenderStats::memory_warnings`]).
     pub texture_bytes_wanted: u64,
+    /// Surface textures on the GPU without the levels no view can read
+    /// (`texture_need.rs`), and those levels' bytes: what reading textures
+    /// by need saves.
+    pub textures_at_need: u32,
+    pub texture_bytes_unneeded: u64,
+    /// Textures whose larger levels are being read back from their files
+    /// for a view that wants them (`TextureSource::levels_left_out`).
+    pub texture_reads_waiting: u32,
     /// How many meshes and textures have been freed to fit the memory
     /// budgets since the renderer was made or its graphics settings last
     /// changed, in a renderer that keeps what stops being drawn
@@ -502,7 +516,7 @@ impl RenderStats {
 pub struct WindowSurface {
     instance: wgpu::Instance,
     surface: wgpu::Surface<'static>,
-    made: std::time::Instant,
+    made: web_time::Instant,
 }
 
 impl WindowSurface {
@@ -510,7 +524,7 @@ impl WindowSurface {
     pub fn new(target: impl Into<wgpu::SurfaceTarget<'static>>) -> Result<Self> {
         // DirectX 12 on Windows, Metal on macOS, Vulkan on Linux
         // (`adapters`).
-        let made = std::time::Instant::now();
+        let made = web_time::Instant::now();
         let instance = crate::adapters::instance();
         log::debug!(
             "graphics instance made in {} ms",
@@ -645,7 +659,7 @@ impl Renderer {
         eye_size: (u32, u32),
         settings: impl FnOnce(&Capabilities) -> GraphicsSettings,
     ) -> Result<(Self, crate::headset::HeadsetLink)> {
-        let starting = std::time::Instant::now();
+        let starting = web_time::Instant::now();
         let crate::headset::HeadsetGraphics {
             instance,
             adapter,
@@ -734,6 +748,11 @@ impl Renderer {
             let formats = surface.get_capabilities(&adapter).formats;
             match formats.iter().find(|format| format.is_srgb()) {
                 Some(&format) => config.format = format,
+                // A web page's canvas (WebGPU) offers no sRGB format, but
+                // lets the frame be viewed as one: the same conversion.
+                None if config.format.add_srgb_suffix() != config.format => {
+                    config.view_formats = vec![config.format.add_srgb_suffix()];
+                }
                 None => log::warn!(
                     "no sRGB surface format available ({formats:?}); colors will look too dark"
                 ),
@@ -751,17 +770,17 @@ impl Renderer {
         let gpu = crate::gpu_report(&adapter);
         let mut pipeline_cache =
             crate::pipeline_cache::DiskPipelineCache::open(&device, &adapter.get_info());
-        let building = std::time::Instant::now();
+        let building = web_time::Instant::now();
         let settings = settings(&capabilities);
         let (scene_format, (scene_width, scene_height)) =
-            eyes.unwrap_or((config.format, (width, height)));
+            eyes.unwrap_or((drawn_format(&config), (width, height)));
         let eyes = eyes.map(|(format, size)| eyes::EyeTargets {
             size,
             format,
             views: [Vec::new(), Vec::new()],
             mirror: surface
                 .is_some()
-                .then(|| eyes::Mirror::new(&device, config.format)),
+                .then(|| eyes::Mirror::new(&device, drawn_format(&config))),
             copy: None,
         });
         let mut scene = ScenePipeline::new(
@@ -950,7 +969,7 @@ impl Renderer {
 
     /// The next frame drawn started at `at`: when its host read the input
     /// it shows. Only matters while [`Self::watch_latency`] is on.
-    pub fn frame_started(&mut self, at: std::time::Instant) {
+    pub fn frame_started(&mut self, at: web_time::Instant) {
         self.scene.frame_started(at);
     }
 
@@ -1149,7 +1168,7 @@ impl Renderer {
             return Ok(());
         };
 
-        let acquiring = std::time::Instant::now();
+        let acquiring = web_time::Instant::now();
         let acquired = surface.get_current_texture();
         self.present_wait = acquiring.elapsed();
         let frame = match acquired {
@@ -1175,16 +1194,17 @@ impl Renderer {
             }
         };
 
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
+        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(drawn_format(&self.config)),
+            ..Default::default()
+        });
         let aspect = self.config.width as f32 / self.config.height as f32;
         self.scene
             .draw(list, &view, aspect, (self.config.width, self.config.height))?;
         // Blocked on the frame before the last, not working.
         self.present_wait += self.scene.gpu_wait;
         before_present();
-        let presenting = std::time::Instant::now();
+        let presenting = web_time::Instant::now();
         self.scene.queue.present(frame);
         self.present_wait += presenting.elapsed();
         self.hidden = false;
@@ -1330,7 +1350,7 @@ impl Renderer {
         ) else {
             return;
         };
-        let acquiring = std::time::Instant::now();
+        let acquiring = web_time::Instant::now();
         let frame = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
@@ -1340,9 +1360,10 @@ impl Renderer {
             }
             _ => return,
         };
-        let window = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
+        let window = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(drawn_format(&self.config)),
+            ..Default::default()
+        });
         let mut encoder =
             self.scene
                 .device
@@ -1363,6 +1384,16 @@ impl Renderer {
     }
 }
 
+/// The format the frame is drawn in: the surface's, or the sRGB view of it
+/// a web page's canvas allows (`with_device`).
+fn drawn_format(config: &wgpu::SurfaceConfiguration) -> wgpu::TextureFormat {
+    config
+        .view_formats
+        .first()
+        .copied()
+        .unwrap_or(config.format)
+}
+
 impl TextureRenderer {
     /// Sets up drawing into a `width` × `height` texture on an existing
     /// device. Sizes of zero are treated as 1, since a texture can't be empty.
@@ -1370,6 +1401,30 @@ impl TextureRenderer {
     /// `wgpu::Device` and `wgpu::Queue` are cheap handles to shared GPU
     /// objects, so cloning them here doesn't copy anything big.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32) -> Self {
+        Self::with_graphics(
+            device,
+            queue,
+            (width, height),
+            // MSAA 4× until a host says otherwise: an offline renderer often
+            // draws a frame once (a thumbnail, a still), and TAA, the High
+            // preset's since 2026-12-06, needs frames of history.
+            GraphicsSettings {
+                anti_aliasing: Some(crate::AntiAliasing::Msaa4),
+                ..GraphicsSettings::default()
+            },
+        )
+    }
+
+    /// A renderer drawing into a texture of `width` × `height` with
+    /// `settings` from the start, so its pipelines are built once rather
+    /// than again by a [`TextureRenderer::set_graphics`] after
+    /// [`TextureRenderer::new`].
+    pub fn with_graphics(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        (width, height): (u32, u32),
+        settings: GraphicsSettings,
+    ) -> Self {
         let (width, height) = (width.max(1), height.max(1));
         let scene = ScenePipeline::new(
             device.clone(),
@@ -1378,13 +1433,7 @@ impl TextureRenderer {
             width,
             height,
             read_capabilities(device, None),
-            // MSAA 4× until a host says otherwise: an offline renderer often
-            // draws a frame once (a thumbnail, a still), and TAA, the High
-            // preset's since 2026-12-06, needs frames of history.
-            GraphicsSettings {
-                anti_aliasing: Some(crate::AntiAliasing::Msaa4),
-                ..GraphicsSettings::default()
-            },
+            settings,
         );
         let (texture, draw_view, view) = create_target_texture(device, width, height);
         Self {
@@ -1444,7 +1493,7 @@ impl TextureRenderer {
 
     /// The next frame drawn started at `at`: when its host read the input
     /// it shows. Only matters while [`Self::watch_latency`] is on.
-    pub fn frame_started(&mut self, at: std::time::Instant) {
+    pub fn frame_started(&mut self, at: web_time::Instant) {
         self.scene.frame_started(at);
     }
 
@@ -1586,6 +1635,44 @@ impl TextureRenderer {
     #[cfg(feature = "debug-views")]
     pub fn set_debug_view(&mut self, view: Option<DebugView>) {
         self.scene.set_debug_view(view);
+    }
+
+    /// Draws `list` once more for its ground truth (see [`Capture`]): each
+    /// pixel's depth, world normal and item, lined up with the picture
+    /// [`render`](Self::render) gives for the same list. What the texture
+    /// then holds is a debug view's picture, so read the picture first.
+    /// The debug view shown before is kept.
+    #[cfg(feature = "debug-views")]
+    pub fn render_capture(&mut self, list: &DrawList) -> Result<Capture> {
+        let shown = self.scene.debug_views.as_ref().map(|debug| debug.view);
+        // The capture draws with the debug views' batches, after a view of
+        // its own kind (one that draws batches).
+        let drawing =
+            shown.filter(|view| !matches!(view, DebugView::RayHits | DebugView::PathTraced));
+        self.scene
+            .set_debug_view(Some(drawing.unwrap_or(DebugView::Unlit)));
+        if let Some(debug) = &mut self.scene.debug_views {
+            debug.capture_wanted = true;
+            debug.captured_ids = None;
+        }
+        let drawn = self.render(list);
+        let read = self.scene.debug_views.as_mut().and_then(|debug| {
+            let ids = debug.captured_ids.take()?;
+            Some(debug.capture.as_ref()?.read(&self.scene.device, ids))
+        });
+        if drawing != shown || shown.is_none() {
+            self.scene.set_debug_view(shown);
+        }
+        drawn?;
+        read.ok_or_else(|| anyhow::anyhow!("the capture wasn't drawn"))
+    }
+
+    /// How the Illuminance view turns the renderer's light into lux and
+    /// colors it, while a debug view is shown: call it each frame the view
+    /// is.
+    #[cfg(feature = "debug-views")]
+    pub fn set_illuminance(&mut self, illuminance: Illuminance) {
+        self.scene.set_illuminance(illuminance);
     }
 
     /// Whether anything is kept for a debug view: only while one is shown.

@@ -731,7 +731,9 @@ pub(super) struct MapsUniform {
     pub(super) uv_matrix: [f32; 4],
     /// Added to the turned texture coordinates; then how much of a skin's
     /// second colour map shows (0: none; it is bound in the occlusion
-    /// map's place, read as colour); then unused.
+    /// map's place, read as colour); then how many of its largest levels
+    /// the texture holding a cut-out's alpha left out (the texture budget's
+    /// and `texture_need.rs`'s), set by `create_material`.
     pub(super) uv_offset: [f32; 4],
     /// How it's lit: the model ([`SHADING_STANDARD`], [`SHADING_UNLIT`] or
     /// [`SHADING_TOON`]), then toon's bands (0 when its ramp is bound in the
@@ -751,6 +753,9 @@ pub(super) struct MapsUniform {
     /// bottom), how high damp rises, and 1 for bare wood under the paint
     /// plus the seed's fraction.
     pub(super) aging_place: [f32; 4],
+    /// The levels the cut-out's alpha texture left out
+    /// (`texture_need.rs`; set by `create_material`), then unused.
+    pub(super) levels: [f32; 4],
 }
 
 /// [`MapsUniform::shading`]'s models, as shader.wgsl names them.
@@ -802,7 +807,7 @@ pub(super) const MATERIAL_TEXTURES: usize = 8;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct MaterialKey {
     pub(super) textures: [Option<u64>; MATERIAL_TEXTURES],
-    pub(super) maps: [[u32; 4]; 14 + SURFACE_PARAMETERS],
+    pub(super) maps: [[u32; 4]; 15 + SURFACE_PARAMETERS],
     /// A terrain chunk's binding (see `terrain::TerrainKey`), all 0 for
     /// everything else.
     pub(super) terrain: terrain::TerrainKey,
@@ -1675,6 +1680,11 @@ pub(super) struct ScenePipeline {
     /// they fit their budgets, rather than leaving by the clock
     /// (renderer/undrawn.rs).
     pub(super) keep_undrawn: bool,
+    /// Each surface texture's levels no view can read (`texture_need.rs`).
+    pub(super) texture_needs: super::texture_need::TextureNeeds,
+    /// Textures' left-out levels being read back from their files, and
+    /// those read and not yet uploaded (`texture_budget.rs`).
+    pub(super) level_reads: super::texture_budget::LevelReads,
     /// How many meshes and textures were freed to fit their budgets since
     /// the graphics settings last changed, for
     /// [`RenderStats::freed_for_budget`](super::RenderStats).
@@ -1687,7 +1697,7 @@ pub(super) struct ScenePipeline {
     /// When the last few seconds' frames started, oldest first, so what
     /// was drawn lately is kept for [`KEEP_UNDRAWN_SECONDS`] however fast
     /// frames come.
-    pub(super) frame_clock: std::collections::VecDeque<(u64, std::time::Instant)>,
+    pub(super) frame_clock: std::collections::VecDeque<(u64, web_time::Instant)>,
 }
 
 /// What a frame drew, for [`RenderStats`].

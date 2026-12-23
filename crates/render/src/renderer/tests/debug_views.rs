@@ -190,3 +190,159 @@ fn switching_back_to_lit_restores_the_frame_and_keeps_nothing() {
         .unwrap();
     assert!(most <= 1, "the lit frame changed by up to {most}");
 }
+
+/// The ramp nearest `seen` (sRGB bytes): where along it, and how far off.
+fn on_the_ramp(seen: [u8; 3]) -> (f32, f32) {
+    (0..=200)
+        .map(|step| {
+            let t = step as f32 / 200.0;
+            let color = crate::heat_ramp::HeatRamp::Turbo.sample(t);
+            let off = (0..3)
+                .map(|i| (color[i] * 255.0 - f32::from(seen[i])).abs())
+                .fold(0.0, f32::max);
+            (t, off)
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .unwrap()
+}
+
+#[test]
+fn the_illuminance_view_colors_lux_by_the_shared_ramp_hotter_for_more_light() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    // The surface's own color doesn't count: only the light reaching it.
+    // Ambient light a gives pi * a light units of irradiance, a light unit
+    // being 100,000 / 3 lux: 0.02 is about 2,100 lux and 0.16 about
+    // 16,800, both inside the 1 to 100,000 lux ramp (0.5, the scenes'
+    // usual, is 52,000 and near its top).
+    let mut dark = front_face(Material {
+        base_color: [0.05, 0.05, 0.05],
+        ..Material::default()
+    });
+    dark.ambient.intensity = 0.02;
+    let mut bright = front_face(Material::default());
+    bright.ambient.intensity = 0.16;
+    let mut place = |list: &DrawList| {
+        renderer.set_debug_view(Some(DebugView::Illuminance));
+        renderer.set_illuminance(crate::Illuminance::default());
+        on_the_ramp(pixel(
+            &shown(&mut renderer, list, DebugView::Illuminance),
+            20,
+            32,
+        ))
+    };
+    let (dim_t, dim_off) = place(&dark);
+    let (bright_t, bright_off) = place(&bright);
+    assert!(
+        dim_off < 6.0 && bright_off < 6.0,
+        "off the ramp by {dim_off} and {bright_off}"
+    );
+    assert!(bright_t > dim_t + 0.05, "{dim_t} then {bright_t}");
+    // Eight times the light is log10(8) / 5 further along the 1 to
+    // 100,000 lux ramp, whatever the surface's color.
+    let mut low_light = front_face(Material::default());
+    low_light.ambient.intensity = 0.02;
+    let (low, _) = place(&low_light);
+    assert!(
+        (low - dim_t).abs() < 0.02,
+        "{low} and {dim_t}: the color counted"
+    );
+    let expected = (std::f32::consts::PI * 0.02 * 100_000.0 / 3.0).log10() / 5.0;
+    assert!((low - expected).abs() < 0.03, "{low}, not {expected}");
+    assert!(
+        ((bright_t - low) - 8f32.log10() / 5.0).abs() < 0.03,
+        "{low} to {bright_t}"
+    );
+    // A host that says a light unit is more lux moves it all up the ramp.
+    renderer.set_illuminance(crate::Illuminance {
+        lux_per_light_unit: 1e9,
+        ..Default::default()
+    });
+    renderer.render(&bright).unwrap();
+    let (top, _) = on_the_ramp(pixel(&renderer.read_pixels(), 20, 32));
+    assert!(top > 0.97, "{top}");
+}
+
+#[test]
+fn the_illuminance_ramp_in_the_shader_is_the_shared_heat_ramp() {
+    let source = include_str!("../../debug_views.wgsl");
+    let start = source.find("const HEAT_STOPS").unwrap();
+    let block = &source[start..source[start..].find(");").unwrap() + start];
+    let stops: Vec<[f32; 3]> = block
+        .match_indices("vec3<f32>(")
+        .map(|(at, found)| {
+            let rest = &block[at + found.len()..];
+            let numbers: Vec<f32> = rest[..rest.find(')').unwrap()]
+                .split(',')
+                .map(|n| n.trim().parse().unwrap())
+                .collect();
+            [numbers[0], numbers[1], numbers[2]]
+        })
+        .collect();
+    assert_eq!(stops, crate::heat_ramp::TURBO);
+}
+
+#[test]
+fn a_capture_gives_each_pixels_depth_normal_and_item_lined_up_with_the_picture() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    // The block's front face is 3 units ahead, facing the camera (+Z); a
+    // smaller one sits in front of its left half.
+    let mut list = front_face(Material::default());
+    list.items[0].id = 41;
+    let mut near = big_block_at(Vec3::new(-2.0, 0.0, -2.0));
+    near.transform = Mat4::from_scale_rotation_translation(
+        Vec3::splat(1.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(-0.6, 0.0, -1.5),
+    );
+    near.id = 7;
+    list.items.push(near);
+    renderer.render(&list).unwrap();
+    let picture = renderer.read_pixels();
+    let capture = renderer.render_capture(&list).unwrap();
+    assert_eq!((capture.width, capture.height), (64, 64));
+    let at = |x: u32, y: u32| (y * 64 + x) as usize;
+    // The big face, right of the middle.
+    let right = at(44, 32);
+    assert!(
+        (capture.depth[right] - 3.0).abs() < 0.02,
+        "{}",
+        capture.depth[right]
+    );
+    let n = capture.normals[right];
+    assert!(
+        n[2] > 0.99 && n[0].abs() < 0.02 && n[1].abs() < 0.02,
+        "{n:?}"
+    );
+    assert_eq!(capture.id_at(44, 32), Some(41));
+    // The small block in front, at its own depth.
+    let left = at(16, 32);
+    assert!(
+        (capture.depth[left] - 1.0).abs() < 0.02,
+        "{}",
+        capture.depth[left]
+    );
+    assert_eq!(capture.id_at(16, 32), Some(7));
+    // The sky in a corner: nothing, at no depth.
+    assert_eq!(capture.id_at(0, 0), None);
+    assert!(capture.depth[at(0, 0)].is_infinite());
+    assert_eq!(capture.ids.len(), 2);
+    // The lit view is back, unchanged.
+    assert!(!renderer.debug_view_alive());
+    renderer.render(&list).unwrap();
+    let again = renderer.read_pixels();
+    let most = picture
+        .iter()
+        .zip(&again)
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(most <= 2, "the picture changed by up to {most}");
+}

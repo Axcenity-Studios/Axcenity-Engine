@@ -65,9 +65,11 @@ use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 mod acoustics_view;
 mod box_select;
 pub mod clearance;
+pub mod face_tool;
 pub mod floor_plan;
 mod game_input;
 mod grid;
+pub mod guide_tool;
 mod headset;
 mod input;
 mod legend;
@@ -240,6 +242,12 @@ pub struct ViewportOutput {
     /// With the Pull tool on: a face pulled, or a typed distance
     /// (`pull.rs`).
     pub pull: Option<pull::PullAction>,
+    /// With the Offset tool or Sweep Around on: an outline offset or a
+    /// face picked (`face_tool.rs`).
+    pub face_tool: Option<face_tool::FaceAction>,
+    /// With a guide tool on: a guide placed, or the tool put away
+    /// (`guide_tool.rs`).
+    pub guide_tool: Option<guide_tool::GuideAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
@@ -474,6 +482,10 @@ pub struct ViewportScene<'a> {
     pub measure: Option<measure::MeasureView<'a>>,
     /// Whether the Pull tool is on: the left button pulls faces.
     pub pull: bool,
+    /// The face tool on, if one is: the left button offsets or picks faces.
+    pub face_tool: Option<face_tool::FaceToolKind>,
+    /// The guide tool on, if one is: the left button places guides.
+    pub guide_tool: Option<guide_tool::GuideToolKind>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -961,6 +973,12 @@ pub struct Viewport {
     /// The Pull tool: the face under the mouse or being pulled, a typed
     /// distance.
     pub pull: pull::PullInput,
+    /// The Offset tool and Sweep Around: the face under the mouse, an
+    /// outline being offset.
+    pub face_tool: face_tool::FaceToolInput,
+    /// The Guide and Angle Guide tools: what the mouse can take, a guide
+    /// being placed.
+    pub guide_tool: guide_tool::GuideToolInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag).
     box_drag: Option<box_select::BoxDrag>,
 }
@@ -1114,6 +1132,8 @@ impl Viewport {
             plan: floor_plan::PlanInput::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
+            face_tool: face_tool::FaceToolInput::default(),
+            guide_tool: guide_tool::GuideToolInput::default(),
             box_drag: None,
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
@@ -1460,6 +1480,8 @@ impl Viewport {
             constraint_pick,
             measure: measuring,
             pull: pulling,
+            face_tool: face_tool_kind,
+            guide_tool: guide_tool_kind,
             clearances,
             section: section_cut,
             spline_editing,
@@ -1485,6 +1507,14 @@ impl Viewport {
         // And the Pull tool, which pulls faces.
         let pulling = pulling && tool.is_some() && !game_playing && picking.is_none();
         let picking = picking.or(pulling.then_some(None));
+        // And the Offset tool or Sweep Around, which take faces.
+        let face_tool_kind =
+            face_tool_kind.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(face_tool_kind.map(|_| None));
+        // And the guide tools.
+        let guide_tool_kind =
+            guide_tool_kind.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(guide_tool_kind.map(|_| None));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -1874,6 +1904,7 @@ impl Viewport {
             target.renderer.set_graphics(graphics);
         }
         target.renderer.set_debug_view(view_mode.debug_view());
+        target.renderer.set_illuminance(legend::illuminance());
         target.renderer.preview_lod(self.lod_preview);
         self.frozen_culling = (overlays.culling || view_mode.holds_culling())
             .then(|| self.frozen_culling.unwrap_or(camera));
@@ -2217,7 +2248,7 @@ impl Viewport {
         if legend::paint(
             ui,
             below_bar,
-            view_mode,
+            (view_mode, world),
             &render.stats,
             self.overdraw.as_ref(),
         ) {
@@ -2378,7 +2409,7 @@ impl Viewport {
         }
         let surface = match measuring {
             Some(_) => None,
-            None if pulling => None,
+            None if pulling || face_tool_kind.is_some() || guide_tool_kind.is_some() => None,
             None => picking.and_then(|first| {
                 self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
             }),
@@ -2395,6 +2426,39 @@ impl Viewport {
             action
         } else {
             self.pull.stop();
+            None
+        };
+        let face_action = if let Some(kind) = face_tool_kind {
+            let step = if snap.move_on { snap.move_step } else { 0.0 };
+            let action =
+                self.face_tool
+                    .input(ui, &response, &screen, world, section_cut, kind, step);
+            face_tool::paint(&ui.painter_at(rect), &screen, &self.face_tool);
+            action
+        } else {
+            self.face_tool.stop();
+            None
+        };
+        // Guides show while editing, whatever tool is on.
+        if !game_playing && play_camera.is_none() {
+            guide_tool::paint_guides(&ui.painter_at(rect), &screen, world);
+        }
+        let guide_action = if let Some(kind) = guide_tool_kind {
+            let steps = (
+                if snap.move_on { snap.move_step } else { 0.0 },
+                if snap.rotate_on {
+                    snap.rotate_step
+                } else {
+                    0.0
+                },
+            );
+            let action =
+                self.guide_tool
+                    .input(ui, &response, &screen, world, section_cut, kind, steps);
+            guide_tool::paint(&ui.painter_at(rect), &screen, &self.guide_tool);
+            action
+        } else {
+            self.guide_tool.stop();
             None
         };
         let plugin_mouse = plugin_mouse
@@ -2419,6 +2483,8 @@ impl Viewport {
             surface,
             measure,
             pull,
+            face_tool: face_action,
+            guide_tool: guide_action,
             spline,
             plan,
             sketch,

@@ -53,6 +53,22 @@ impl Mesh {
         }
     }
 
+    /// Cuts an open piece of a mesh (the faces round where `plane` goes
+    /// through it) along `plane`: (below, above), each with a cap over
+    /// what the cut opened on the plane, and no judging of slivers (an open
+    /// piece has no volume to judge by). Its own open edges stay open.
+    pub(crate) fn cut_open(&self, plane: Plane) -> (Option<Mesh>, Option<Mesh>) {
+        match self.split(plane) {
+            Cut::Nothing => (None, None),
+            Cut::Below => (Some(self.clone()), None),
+            Cut::Above => (None, Some(self.clone())),
+            Cut::Across(across) => (
+                Some(across.side(Side::Below)),
+                Some(across.side(Side::Above)),
+            ),
+        }
+    }
+
     /// The side of [`Mesh::cut`] below `plane`, without the work of closing
     /// the side above. A closed mesh's halves add up to the whole, so the
     /// side above is a sliver when this side is nearly all of it.

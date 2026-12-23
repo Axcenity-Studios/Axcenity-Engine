@@ -42,8 +42,20 @@ pub enum Edit {
     PickController,
     /// Opens the Animator's state machine in the Animation tab.
     OpenController,
+    /// Draws a part in a built-in material: sets its `Material` and clears
+    /// its `MaterialVariant`, as one undo step.
+    BuiltInMaterial(axcenity_core::Material),
+    /// Draws a part in the project's material file at this path, as
+    /// dropping the file on it does (its `MaterialVariant`; one undo step).
+    UseMaterialFile(String),
+    /// Opens the material file at this path in the Material tab.
+    OpenMaterial(String),
     /// Asks for a clip file for an Animation's `Clip`.
     PickClip,
+    /// Asks for a model file for the named property (a PlanRoof's
+    /// `Brackets`, a PlanOpening's `Model`), copying one from outside the
+    /// project into it first.
+    PickModel(&'static str),
     /// Opens the Animation's clip in the Animation tab.
     OpenClip,
     /// Asks for a behavior tree file for a NavigationAgent's `BehaviorTree`.

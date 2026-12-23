@@ -94,11 +94,15 @@ impl Sculpt {
             && self.vertex_brush.paints()
             && !tool.drags()
             && tool != SculptTool::Mask
+            && tool != SculptTool::Restore
     }
 
     /// True if `tool`'s dabs move the surface now.
-    pub(super) fn shapes_with(&self, tool: SculptTool) -> bool {
-        self.vertex_brush.shape || tool.drags() || self.paint.is_none()
+    pub fn shapes_with(&self, tool: SculptTool) -> bool {
+        self.vertex_brush.shape
+            || tool.drags()
+            || tool == SculptTool::Restore
+            || self.paint.is_none()
     }
 
     /// One dab's paint, for each mirrored copy: toward the brush's values
@@ -135,8 +139,14 @@ impl Sculpt {
                 };
                 let amount =
                     falloff.weight(t) * dab.strength * shape * (1.0 - self.mask[v as usize]);
+                // The projector's color, by its alpha, in place of the
+                // brush's (Smooth and Ctrl keep their own way).
+                let (color, amount) = match self.projected_color(self.positions[v as usize]) {
+                    Some((color, alpha)) if tool != SculptTool::Smooth => (color, amount * alpha),
+                    _ => ([-1.0; 3], amount),
+                };
                 if amount > 0.0 {
-                    changes.push((v, [amount, 0.0, 0.0, 0.0, 0.0]));
+                    changes.push((v, [amount, color[0], color[1], color[2], 0.0]));
                 }
             }
         }
@@ -150,8 +160,16 @@ impl Sculpt {
         let erase = dab_erases(copies) && !brush.shape;
         let values: Vec<(u32, VertexValue)> = changes
             .iter()
-            .map(|&(v, [amount, ..])| {
+            .map(|&(v, [amount, r, g, b, _])| {
                 let value = paint.values[v as usize];
+                // A projected color (none is below 0) in place of the brush's.
+                let brush = match brush.color {
+                    Some(_) if r >= 0.0 => VertexBrush {
+                        color: Some([r, g, b]),
+                        ..brush
+                    },
+                    _ => brush,
+                };
                 let next = if tool == SculptTool::Smooth {
                     let around = self.neighbors.of(v);
                     if around.is_empty() {
@@ -205,6 +223,9 @@ impl Sculpt {
 
     /// Chunk `chunk` to draw with its paint, or None without paint.
     pub fn painted_chunk(&self, chunk: usize) -> Option<PaintedChunk> {
+        if self.show_regions {
+            return Some(self.region_chunk(chunk));
+        }
         let paint = self.paint.as_ref()?;
         let Chunk {
             vertices,

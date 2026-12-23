@@ -95,7 +95,7 @@ fn dummy() -> (World, Assets, InstanceId, InstanceId) {
     );
     let ragdoll = make(&mut world, ClassName::Ragdoll, "Ragdoll", dummy, Vec::new());
     let bodies = ragdoll::build(&mut world, &assets, ragdoll).unwrap();
-    assert_eq!(bodies, 11);
+    assert_eq!(bodies, 16);
     (world, assets, dummy, ragdoll)
 }
 
@@ -162,6 +162,49 @@ fn joint_angles(world: &World, joint: InstanceId) -> (f32, f32) {
     (turn, apart)
 }
 
+/// A ball socket with swing limits: how far past them it is, in degrees,
+/// each axis measured as physics measures it (the turn from Attachment0's
+/// frame to Attachment1's, its X, Y and Z parts on their own).
+fn past_swing_limits(world: &World, joint: InstanceId) -> f32 {
+    let instance = world.get(joint).unwrap();
+    let number = |name| instance.property(name).and_then(Value::as_number).unwrap() as f32;
+    let frame = |name| {
+        let attachment = instance
+            .property(name)
+            .and_then(Value::as_instance)
+            .unwrap();
+        let part = world.get(attachment).unwrap().parent().unwrap();
+        rotation(world, part) * rotation(world, attachment)
+    };
+    let q = frame("Attachment0").inverse() * frame("Attachment1");
+    let q = if q.w < 0.0 { -q } else { q };
+    // The twist is the turn's own about X; each swing way is read on the
+    // turn with that twist taken out (`q = swing * twist`), as the physics
+    // reads it.
+    let (w, x, y, z) = (q.w, q.x, q.y, q.z);
+    let angle = |sin: f32, cos: f32| (2.0 * sin.atan2(cos)).to_degrees();
+    let ways = [
+        (
+            angle(x, w),
+            number("TwistLowerAngle"),
+            number("TwistUpperAngle"),
+        ),
+        (
+            angle(w * y - x * z, w * w + x * x),
+            -number("SwingRightAngle"),
+            number("SwingLeftAngle"),
+        ),
+        (
+            angle(w * z + x * y, w * w + x * x),
+            -number("SwingDownAngle"),
+            number("SwingUpAngle"),
+        ),
+    ];
+    ways.into_iter()
+        .map(|(at, lower, upper)| (lower - at).max(at - upper))
+        .fold(0.0f32, f32::max)
+}
+
 /// How far past its limits each joint of the ragdoll is now, in degrees,
 /// with its name, worst first.
 fn past_limits(world: &World, ragdoll: InstanceId) -> Vec<(f32, String)> {
@@ -169,7 +212,12 @@ fn past_limits(world: &World, ragdoll: InstanceId) -> Vec<(f32, String)> {
     for id in world.descendants(ragdoll) {
         let joint = world.get(id).unwrap();
         let number = |name| joint.property(name).and_then(Value::as_number).unwrap() as f32;
+        let swing = joint.property("SwingLimitsEnabled") == Some(&Value::Bool(true));
         let ((lower, upper), cone) = match joint.class() {
+            ClassName::BallSocketConstraint if swing => {
+                past.push((past_swing_limits(world, id), joint.name().to_owned()));
+                continue;
+            }
             ClassName::BallSocketConstraint => (
                 (number("TwistLowerAngle"), number("TwistUpperAngle")),
                 number("UpperAngle"),
@@ -188,7 +236,7 @@ fn past_limits(world: &World, ragdoll: InstanceId) -> Vec<(f32, String)> {
 }
 
 #[test]
-fn build_makes_a_capsule_per_main_bone_and_a_limited_ball_socket_per_joint() {
+fn build_makes_sixteen_capsules_and_a_limited_damped_joint_between_each() {
     let (world, _, _, ragdoll) = dummy();
     let parts: Vec<&str> = world
         .get(ragdoll)
@@ -201,16 +249,21 @@ fn build_makes_a_capsule_per_main_bone_and_a_limited_ball_socket_per_joint() {
         parts,
         [
             "Hips",
+            "Spine",
             "UpperChest",
             "Head",
             "LeftUpperArm",
             "LeftLowerArm",
+            "LeftHand",
             "RightUpperArm",
             "RightLowerArm",
+            "RightHand",
             "LeftUpperLeg",
             "LeftLowerLeg",
+            "LeftFoot",
             "RightUpperLeg",
             "RightLowerLeg",
+            "RightFoot",
         ]
     );
     let mut joints = Vec::new();
@@ -229,9 +282,18 @@ fn build_makes_a_capsule_per_main_bone_and_a_limited_ball_socket_per_joint() {
                 );
             }
             ClassName::BallSocketConstraint | ClassName::HingeConstraint => {
-                assert_eq!(instance.property("LimitsEnabled"), Some(&Value::Bool(true)));
+                let on = |name| instance.property(name) == Some(&Value::Bool(true));
+                assert!(
+                    on("LimitsEnabled") || on("SwingLimitsEnabled"),
+                    "{} is limited",
+                    instance.name()
+                );
+                let damping = instance
+                    .property("AngularDamping")
+                    .and_then(Value::as_number);
+                assert!(damping.unwrap() > 0.0, "{} is damped", instance.name());
                 let hinge = instance.class() == ClassName::HingeConstraint;
-                let bends = ["Elbow", "Knee"]
+                let bends = ["Elbow", "Knee", "Ankle"]
                     .iter()
                     .any(|n| instance.name().ends_with(n));
                 assert_eq!(hinge, bends, "{}", instance.name());
@@ -244,15 +306,20 @@ fn build_makes_a_capsule_per_main_bone_and_a_limited_ball_socket_per_joint() {
     assert_eq!(
         joints,
         [
+            "Chest",
+            "LeftAnkle",
             "LeftElbow",
             "LeftHip",
             "LeftKnee",
             "LeftShoulder",
+            "LeftWrist",
             "Neck",
+            "RightAnkle",
             "RightElbow",
             "RightHip",
             "RightKnee",
             "RightShoulder",
+            "RightWrist",
             "Waist",
         ]
     );
@@ -392,7 +459,7 @@ impl Game {
             &example("character"),
             &format!(
                 "axcenity-player-ragdoll-{}-{:?}",
-                std::process::id(),
+                axcenity_platform::process_id(),
                 std::thread::current().id()
             ),
         );
@@ -538,9 +605,57 @@ fn an_impulse_on_the_head_knocks_the_dummy_backward_and_it_blends_back_to_idle()
     assert!(far(&lying, &idle) > 2.0, "it was lying down");
     let back_at = back_at.expect("it gets back to idle");
     assert!((29..=31).contains(&back_at), "back at frame {back_at}");
-    assert!(biggest_step < 0.4, "no snap: {biggest_step}");
+    // The hands travel furthest: about a fifth of their way a frame at
+    // the blend's fastest, half a unit; a snap is the whole way at once.
+    assert!(biggest_step < 0.5, "no snap: {biggest_step}");
     // It stands up where it fell, not where it started.
     let moved = vector(&game.world, head, "Position") - standing;
     assert!(moved.dot(-ahead) > 0.5, "{moved}");
     assert!(moved.y.abs() < 0.01, "standing again: {moved}");
+}
+
+#[test]
+fn a_hit_while_standing_jolts_the_dummys_head_back_and_it_recovers() {
+    // Two runs of the sample, one hit on the head from the front at 1
+    // second: the head goes back with the blow, the ragdoll stays off, and
+    // half a second later the two runs stand alike again.
+    let mut plain = Game::start();
+    let mut hit = Game::start();
+    let (dummy, ragdoll) = the_dummy(&hit.world);
+    let head = ragdoll::body_of(&hit.world, ragdoll, "Head").unwrap();
+    let plain_head = ragdoll::body_of(&plain.world, the_dummy(&plain.world).1, "Head").unwrap();
+    let back = -(rotation(&hit.world, dummy) * Vec3::Z);
+    plain.frames(60);
+    hit.frames(60);
+    let impulse = back * 2.0;
+    hit.world
+        .ragdoll_mut(ragdoll)
+        .unwrap()
+        .hits
+        .push(axcenity_core::RagdollHit {
+            body: head,
+            impulse: Vector3::new(impulse.x, impulse.y, impulse.z),
+            point: None,
+        });
+    let mut furthest = 0.0f32;
+    for _ in 0..12 {
+        plain.frames(1);
+        hit.frames(1);
+        let apart =
+            vector(&hit.world, head, "Position") - vector(&plain.world, plain_head, "Position");
+        furthest = furthest.max(apart.dot(back));
+    }
+    assert!(
+        furthest > 0.15,
+        "the head goes back with the blow: {furthest}"
+    );
+    assert_eq!(
+        hit.world.get(ragdoll).unwrap().property("Enabled"),
+        Some(&Value::Bool(false))
+    );
+    plain.frames(48);
+    hit.frames(48);
+    let apart =
+        vector(&hit.world, head, "Position").distance(vector(&plain.world, plain_head, "Position"));
+    assert!(apart < 0.02, "and is back where it would be: {apart}");
 }

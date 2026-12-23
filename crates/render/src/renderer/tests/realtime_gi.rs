@@ -495,7 +495,7 @@ fn each_tier_traces_its_probes_a_frame_and_lands_near_a_fresh_bake() {
 #[test]
 #[ignore]
 fn bench_light_probes() {
-    use std::time::Instant;
+    use web_time::Instant;
 
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");

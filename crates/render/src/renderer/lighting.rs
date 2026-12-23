@@ -29,6 +29,7 @@ use super::parallel::{
 use super::posing::PENDING;
 use super::skinning::JointRaw;
 use super::terrain::LastArrays;
+use super::terrain_blend::{BlendItem, GroundChunk};
 use super::{
     Batch, CASCADE_SPLIT_BLEND, CLASSIC_CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_LENGTH,
     CONTACT_SHADOW_THICKNESS, FAR_PLANE, FrameUniform, InstanceRaw, LIGHT_SCALE, LIGHTS_PER_TILE,
@@ -664,6 +665,11 @@ pub(super) fn light_tiles(
 pub(super) fn light_raw(light: &Light) -> LightRaw {
     let radiance = linear_color(light.color) * light.brightness * LIGHT_SCALE;
     let mut rect = [0.0; 4];
+    // A point or spot light's bulb, in the fourth number (`lamp_is_sized`
+    // in lighting.wgsl).
+    if light.radius.is_finite() {
+        rect[3] = light.radius.max(0.0);
+    }
     let (cone_edge, direction, cone_inner) = match (light.cone, light.rect) {
         (None, None) => (-2.0, Vec3::NEG_Y, 0.0),
         (None, Some(area)) => {
@@ -1178,7 +1184,7 @@ pub(super) fn shadow_setup(
 /// The smallest sphere around the slice of a view between `near` and `far`
 /// units along it: how far along the view its middle is, and its radius.
 /// `k2` is the view's widening, `tan²(fov / 2) × (1 + aspect²)`.
-fn slice_sphere(near: f32, far: f32, k2: f32) -> (f32, f32) {
+pub(super) fn slice_sphere(near: f32, far: f32, k2: f32) -> (f32, f32) {
     let center = (0.5 * (far + near) * (1.0 + k2)).min(far);
     let radius = ((far - center).powi(2) + far * far * k2).sqrt().max(1.0);
     (center, radius)
@@ -1678,6 +1684,13 @@ pub(super) struct DrawPlan {
     /// Which of the frame's draws the camera sees, by the draw's index:
     /// the others are planned only as shadow casters.
     pub(super) in_view: Vec<bool>,
+    /// The draw each of the scene pass's instances is of, by the
+    /// instance's place in the instance buffer (the capture's labels).
+    pub(super) instance_draws: Vec<u32>,
+    /// The items in view that blend into the terrain they stand in, and
+    /// the terrain chunks in view they can blend into
+    /// (renderer/terrain_blend.rs).
+    pub(super) terrain_blends: (Vec<BlendItem>, Vec<GroundChunk>),
 }
 
 /// Puts the `draws` (`list`'s items at their levels of detail, see
@@ -1993,6 +2006,10 @@ struct PlanPart<'a> {
     skins: Vec<SkinUse<'a>>,
     /// The draws the camera sees, by index.
     in_view: Vec<u32>,
+    /// As [`DrawPlan::terrain_blends`], the items' instances counted from
+    /// the share's own start.
+    blends: Vec<BlendItem>,
+    grounds: Vec<GroundChunk>,
 }
 
 /// Plans the draws `ordered` picks, in that order.
@@ -2125,6 +2142,26 @@ fn plan_part<'a>(
             instance_at = Some(index);
             part.instances.push(raw);
             part.in_view.push(at);
+            if let Some(ground) = item
+                .material
+                .terrain
+                .as_ref()
+                .filter(|terrain| !terrain.layers.on_mesh)
+                .and_then(|terrain| terrain.ground.clone())
+            {
+                part.grounds.push(GroundChunk {
+                    terrain: uses.materials[key.material as usize].terrain,
+                    ground,
+                });
+            } else if blends_into_terrain(item, transparent, key.shader.is_some()) {
+                part.blends.push(BlendItem {
+                    instance: index,
+                    mesh,
+                    center: sphere.0,
+                    radius: sphere.1,
+                    height: item.material.terrain_blend,
+                });
+            }
             let water = item.material.water.is_some();
             let outline = !transparent && outline_uniform(&item.material)[3] > 0.0;
             // A solid item of the standard material with no holes, of
@@ -2183,6 +2220,25 @@ fn plan_part<'a>(
     part
 }
 
+/// Whether `item` (`transparent` or not, drawn by a surface shader or
+/// not) is drawn blended into the terrain it stands in: a still, unposed,
+/// solid item of the standard material with a blend height, whose corners
+/// `vs_terrain_blend` places as `vs_main` does. Not water, terrain, or a
+/// mesh drawn by its clusters, whose whole mesh may not be on the GPU.
+fn blends_into_terrain(item: &DrawItem, transparent: bool, shaded: bool) -> bool {
+    let clustered =
+        matches!(&item.shape, crate::Shape::Mesh(source) if source.clusters().is_some());
+    item.material.terrain_blend > 0.0
+        && !transparent
+        && !shaded
+        && item.material.terrain.is_none()
+        && item.material.water.is_none()
+        && item.skin.is_none()
+        && item.sway.is_none()
+        && item.decal_role != DecalRole::Decal
+        && !clustered
+}
+
 /// A caster's own mesh's two simpler copies (`Caster::lods`).
 fn caster_lods(item: &DrawItem) -> [Option<MeshKey>; 2] {
     match &item.shape {
@@ -2217,6 +2273,7 @@ fn join_plan(
     let mut seen = seen;
     for mut part in parts {
         plan.culled += part.culled;
+        plan.instance_draws.extend(&part.in_view);
         for draw in part.in_view {
             plan.in_view[draw as usize] = true;
         }
@@ -2226,6 +2283,13 @@ fn join_plan(
         if let Some(seen) = seen.as_deref_mut() {
             seen.append(&mut part.seen);
         }
+        plan.terrain_blends
+            .0
+            .extend(part.blends.into_iter().map(|blend| BlendItem {
+                instance: blend.instance + first_instance,
+                ..blend
+            }));
+        plan.terrain_blends.1.append(&mut part.grounds);
         for (kind, mut batch) in part.batches {
             batch.instances =
                 batch.instances.start + first_instance..batch.instances.end + first_instance;
@@ -2924,6 +2988,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         params,
         aging,
         aging_place,
+        levels: [0.0; 4],
     };
     MaterialKey {
         textures,
@@ -2953,6 +3018,7 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             params: [[0.0; 4]; SURFACE_PARAMETERS],
             aging: [0.0; 4],
             aging_place: [0.0; 4],
+            levels: [0.0; 4],
         };
     }
     bytemuck::cast(key.maps)

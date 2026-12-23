@@ -40,6 +40,9 @@ pub struct PlayHeadset {
     blend: oxr::EnvironmentBlendMode,
     hand_tracking: bool,
     touch_plus: bool,
+    /// Whether the runtime reads bare hands as a layout of their own
+    /// (`XR_EXT_hand_interaction`).
+    hand_interaction: bool,
     runtime: String,
     name: String,
 }
@@ -151,6 +154,9 @@ impl PlayHeadset {
         // Quest 3's controllers, by their own layout where the runtime
         // has it (VR4).
         wanted.meta_touch_controller_plus = available.meta_touch_controller_plus;
+        // A bare hand's ray and pinch, by the runtime's own reading of the
+        // hand (controller-free play, H1).
+        wanted.ext_hand_interaction = available.ext_hand_interaction;
         let instance = entry
             .create_instance(
                 &oxr::ApplicationInfo {
@@ -208,6 +214,7 @@ impl PlayHeadset {
             blend,
             hand_tracking,
             touch_plus: available.meta_touch_controller_plus,
+            hand_interaction: available.ext_hand_interaction,
             runtime,
             name,
         })
@@ -303,7 +310,12 @@ impl PlayHeadset {
         // A game is still seen and played from the window's keys when
         // the controllers can't be set up.
         let mut notes = Vec::new();
-        let input = match PlayInput::new(&self.instance, &session, self.touch_plus) {
+        let input = match PlayInput::new(
+            &self.instance,
+            &session,
+            self.touch_plus,
+            self.hand_interaction,
+        ) {
             Ok((input, refused)) => {
                 notes.extend(refused);
                 Some(input)

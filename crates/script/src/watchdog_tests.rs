@@ -1,7 +1,8 @@
 //! The watchdog: scripts that run too long without pausing are stopped, and
 //! everything else carries on.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_core::{ClassName, World};
 

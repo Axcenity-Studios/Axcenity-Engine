@@ -3,7 +3,7 @@ use super::*;
 fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-pipeline-cache-{name}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = fs::remove_dir_all(&folder);
     folder

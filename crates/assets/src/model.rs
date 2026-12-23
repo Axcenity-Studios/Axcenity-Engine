@@ -52,6 +52,7 @@ pub use rig::{
 #[cfg(test)]
 pub(crate) use fbx::tests::{TestTexture, checker_png, pyramid_fbx, pyramid_fbx_with_textures};
 
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
@@ -65,7 +66,7 @@ use gltf::image::Format;
 use gltf::mesh::Mode;
 use objects::{Listed, Siblings};
 
-use crate::cooked::{self, CookedTexture};
+use crate::cooked::{self, CookedTexture, LeftOut};
 pub use cooked_model::{MODEL_CACHE_FOLDER, cooked_models};
 pub use lod_cache::{MESH_CACHE_FOLDER, cached_meshes};
 
@@ -1087,8 +1088,10 @@ pub struct Image {
     pub height: u32,
     /// 4 bytes per pixel (see [`rgba`](Self::rgba)), once decoded.
     pixels: OnceLock<Vec<u8>>,
-    /// Its mip levels in a GPU format, when the file was cooked.
+    /// Its mip levels in a GPU format, when the file was cooked: those
+    /// held in memory, and where the larger ones are (`left_out`).
     cooked: Option<CookedTexture>,
+    left_out: Option<LeftOut>,
     /// Where to decode the pixels from, for a cooked image.
     source: Option<PixelSource>,
     /// Its file, relative to the model's folder (with `/` between
@@ -1133,11 +1136,11 @@ impl PixelSource {
     fn bytes(&self) -> Option<(Vec<u8>, String)> {
         match self {
             PixelSource::File(path) => Some((
-                std::fs::read(path).ok()?,
+                axcenity_platform::fs::read(path).ok()?,
                 path.to_string_lossy().into_owned(),
             )),
             PixelSource::InModel { model, hash } => {
-                let bytes = std::fs::read(model).ok()?;
+                let bytes = axcenity_platform::fs::read(model).ok()?;
                 let format = ModelFormat::of(model)?;
                 embedded_files(&bytes, format)
                     .ok()?
@@ -1158,20 +1161,31 @@ impl Image {
             height,
             pixels: OnceLock::from(rgba),
             cooked: None,
+            left_out: None,
             source: None,
             file: None,
             origin: ImageOrigin::Unknown,
         }
     }
 
-    /// A cooked texture, its pixels decoded from `source` if asked for.
-    pub(crate) fn from_cooked(cooked: CookedTexture, source: PixelSource) -> Image {
+    /// A cooked texture, its pixels decoded from `source` if asked for. The
+    /// largest levels may be `left_out` in its cooked file: `cooked` then
+    /// starts that many levels down.
+    pub(crate) fn from_cooked(
+        cooked: CookedTexture,
+        left_out: Option<LeftOut>,
+        source: PixelSource,
+    ) -> Image {
+        let (width, height) = left_out
+            .as_ref()
+            .map_or((cooked.width, cooked.height), LeftOut::full_size);
         Image {
             key: new_key(),
-            width: cooked.width,
-            height: cooked.height,
+            width,
+            height,
             pixels: OnceLock::new(),
             cooked: Some(cooked),
+            left_out,
             source: Some(source),
             file: None,
             origin: ImageOrigin::Unknown,
@@ -1204,12 +1218,15 @@ impl Image {
                 Some(image) if (image.width, image.height) == (self.width, self.height) => {
                     image.pixels.into_inner().unwrap_or_default()
                 }
-                _ => self
-                    .cooked
-                    .as_ref()
-                    .and_then(cooked::decode_top_level)
-                    .filter(|pixels| pixels.len() == size)
-                    .unwrap_or_else(|| vec![128; size]),
+                _ => match &self.left_out {
+                    None => self.cooked.as_ref().and_then(cooked::decode_top_level),
+                    Some(_) => self
+                        .whole_top_level()
+                        .as_ref()
+                        .and_then(cooked::decode_top_level),
+                }
+                .filter(|pixels| pixels.len() == size)
+                .unwrap_or_else(|| vec![128; size]),
             }
         })
     }
@@ -1230,9 +1247,39 @@ impl Image {
         pixels + cooked
     }
 
-    /// Its mip levels in a GPU format, if its file was cooked.
+    /// Its mip levels in a GPU format, if its file was cooked: those held
+    /// in memory, which start [`levels_left_out`](Self::levels_left_out)
+    /// levels down from its size.
     pub fn cooked(&self) -> Option<&CookedTexture> {
         self.cooked.as_ref()
+    }
+
+    /// How many of its largest cooked levels are left in its cooked file
+    /// (those wider or taller than [`HELD_SIZE`](crate::HELD_SIZE)).
+    pub fn levels_left_out(&self) -> u32 {
+        self.left_out.as_ref().map_or(0, |left| left.count() as u32)
+    }
+
+    /// Its left-out levels from `from` on, largest first, read from its
+    /// cooked file: `None` if that's gone or was cooked again since. Slow
+    /// (an 8K level is 64 MB): call it away from the frame.
+    pub fn read_left_out(&self, from: u32) -> Option<Vec<Vec<u8>>> {
+        self.left_out.as_ref()?.read(from as usize)
+    }
+
+    /// Its cooked top level at its full size, read back from its cooked
+    /// file (for one whose top level was left out).
+    fn whole_top_level(&self) -> Option<CookedTexture> {
+        let cooked = self.cooked.as_ref()?;
+        let top = self.read_left_out(0)?.into_iter().next()?;
+        Some(CookedTexture {
+            format: cooked.format,
+            width: self.width,
+            height: self.height,
+            levels: vec![top],
+            has_alpha: cooked.has_alpha,
+            average: cooked.average,
+        })
     }
 
     /// Whether any pixel is see-through, without decoding a cooked image.
@@ -1541,7 +1588,7 @@ fn obj_library(bytes: &[u8], folder: &Path) -> ObjLibrary {
     let path = fbx::obj_library(bytes);
     let bytes = path
         .as_ref()
-        .and_then(|path| std::fs::read(folder.join(path)).ok());
+        .and_then(|path| axcenity_platform::fs::read(folder.join(path)).ok());
     ObjLibrary { path, bytes }
 }
 
@@ -1654,7 +1701,7 @@ fn read(
     // Checked here, not left to `gltf`, so nothing outside `folder` is read
     // and a missing file is named.
     for uri in external_files(&document) {
-        if !folder.join(uri_path(&uri)?).is_file() {
+        if !folder.join(uri_path(&uri)?).fs_is_file() {
             return Err(ModelError::MissingFile(uri));
         }
     }
@@ -2651,9 +2698,9 @@ fn referenced_file_key(project: Option<&Path>, name: &str, file: &Path) -> Embed
     project.hash(&mut hasher);
     "referenced file".hash(&mut hasher);
     name.hash(&mut hasher);
-    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let file = axcenity_platform::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     file.hash(&mut hasher);
-    std::fs::metadata(&file)
+    axcenity_platform::fs::metadata(&file)
         .and_then(|meta| meta.modified())
         .ok()
         .hash(&mut hasher);

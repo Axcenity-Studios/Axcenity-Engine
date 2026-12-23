@@ -488,6 +488,8 @@ impl ScenePipeline {
             texture_bytes,
             mesh_bytes,
             keep_undrawn: false,
+            texture_needs: Default::default(),
+            level_reads: Default::default(),
             freed_for_budget: 0,
         };
         pipeline.bind_frame();
@@ -664,7 +666,7 @@ impl ScenePipeline {
         self.bind_frame();
         let samples = self.graphics.anti_aliasing.samples();
         if samples != old_samples {
-            let building = std::time::Instant::now();
+            let building = web_time::Instant::now();
             (
                 self.sky_pipeline,
                 self.item_pipelines,
@@ -1557,18 +1559,14 @@ impl ScenePipeline {
             ),
         );
         if self.frame_targets.depth_of_field.is_some() {
-            // TAA reads depth of field's result only while it upscales;
-            // otherwise it comes first, and a turning pattern would shimmer.
-            let upscaled = self
+            // TAA reads depth of field's result, so a pattern turning each
+            // frame averages away; without TAA it would shimmer.
+            let taa = self
                 .frame_targets
                 .temporal
                 .as_ref()
-                .is_some_and(|temporal| temporal.upscales());
-            let turn = if upscaled {
-                (self.frame % 64) as f32
-            } else {
-                0.0
-            };
+                .is_some_and(|temporal| temporal.has_taa());
+            let turn = if taa { (self.frame % 64) as f32 } else { 0.0 };
             self.post.depth_of_field.prepare(
                 &self.queue,
                 list,
@@ -1684,6 +1682,8 @@ impl ScenePipeline {
             posed,
             lod_items,
             in_view,
+            instance_draws,
+            terrain_blends,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
             plan_draws(
@@ -1696,6 +1696,16 @@ impl ScenePipeline {
             )
         };
         self.culling_bounds = seen;
+        // Only the capture reads which draw each instance is of.
+        #[cfg(not(feature = "debug-views"))]
+        let _ = instance_draws;
+        // What blends into the terrain it stands in, over each chunk under it.
+        self.terrain.blend.plan(
+            &self.queue,
+            &terrain_blends.0,
+            &terrain_blends.1,
+            list.camera.position,
+        );
         cpu.lap(CpuSection::Plan);
         // Shadow maps cost memory, so one exists only while shadows are on,
         // at the size the graphics settings give.
@@ -2152,11 +2162,17 @@ impl ScenePipeline {
                     ),
                     clock,
                 );
-                let blur = list
-                    .lens
-                    .motion_blur
-                    .filter(|share| share.is_finite())
-                    .map_or(0.0, |share| share.clamp(0.0, 1.0));
+                let amount = |value: f32| {
+                    if value.is_finite() {
+                        value.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                };
+                let blur = (
+                    list.lens.motion_blur.map_or(0.0, amount),
+                    list.lens.motion_blur_camera.map_or(1.0, amount),
+                );
                 temporal.prepare(
                     (device, queue),
                     history,
@@ -2984,6 +3000,17 @@ impl ScenePipeline {
                 pass.draw_indexed(0..mesh.drawn_indices(snow_caps), 0, batch.instances.clone());
             }
             draw_batches(&mut pass, solid, true);
+            // The terrain's look over what stands in it, where it meets
+            // the ground (renderer/terrain_blend.rs).
+            if self.terrain.blend.has_draws() {
+                stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Terrain));
+                let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
+                self.terrain.blend.draw(
+                    &mut pass,
+                    |key| gpu_mesh_in(meshes, custom_meshes, key),
+                    |key| self.terrain.group(key),
+                );
+            }
             // Grass layers, after the solid items (renderer/grass.rs).
             if let Some(grass) = &self.grass {
                 stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Grass));
@@ -3090,11 +3117,17 @@ impl ScenePipeline {
         }
         mark(&mut encoder, FramePass::PostProcessing);
 
-        // TAA, then motion blur, each copied over the scene, then depth of
-        // field. While TAA upscales, it comes last: motion blur and depth of
-        // field are drawn on the scene first, and TAA reads the result.
+        // Depth of field, then TAA (which reads its blurred copy), then
+        // motion blur, each copied over the scene. While TAA upscales, it
+        // comes last: motion blur and depth of field are drawn on the scene
+        // first, and TAA reads the result. Without TAA, motion blur, then
+        // depth of field.
         let targets = &self.frame_targets;
         let temporal_targets = targets.temporal.as_ref().map(|t| (t, &self.history));
+        let focus_first = !taa_upscales && temporal_targets.is_some_and(|(t, _)| t.has_taa());
+        if focus_first && let Some(target) = &targets.depth_of_field {
+            self.post.depth_of_field.draw(&mut encoder, target);
+        }
         if let Some(temporal) = temporal_targets
             && !taa_upscales
         {
@@ -3104,7 +3137,7 @@ impl ScenePipeline {
             self.temporal
                 .draw_motion_blur(&mut encoder, temporal, &targets.hdr);
         }
-        if let Some(target) = &targets.depth_of_field {
+        if !focus_first && let Some(target) = &targets.depth_of_field {
             self.post.depth_of_field.draw(&mut encoder, target);
         }
         if let Some(temporal) = temporal_targets
@@ -3165,8 +3198,12 @@ impl ScenePipeline {
                 self,
                 &mut encoder,
                 view,
-                (&batches, &draws),
-                (view_proj, lighting),
+                (&batches, &draws, &instance_draws),
+                (
+                    view_proj,
+                    lighting,
+                    list.camera.look_at - list.camera.position,
+                ),
             );
             self.debug_views = Some(debug);
         }
@@ -3779,7 +3816,7 @@ impl ScenePipeline {
     }
 
     /// The next frame drawn started at `at`, for the latency watch.
-    pub(super) fn frame_started(&mut self, at: std::time::Instant) {
+    pub(super) fn frame_started(&mut self, at: web_time::Instant) {
         if let Some(latency) = &mut self.latency {
             latency.frame_started(at);
         }
@@ -3808,7 +3845,7 @@ impl ScenePipeline {
         let Some(before) = before else {
             return;
         };
-        let waiting = std::time::Instant::now();
+        let waiting = web_time::Instant::now();
         // A timeout or a lost device shows up on the next submit.
         let _ = self.device.poll(wgpu::PollType::Wait {
             submission_index: Some(before),
@@ -3864,6 +3901,7 @@ impl ScenePipeline {
             self.light_probes.buffer(),
         ];
         let (surface_shaders, broken_shaders) = self.surface_shaders.counts();
+        let (textures_at_need, texture_bytes_unneeded) = self.textures_at_need();
         RenderStats {
             gpu_wait: self.gpu_wait,
             cpu_times: self.cpu_times,
@@ -3953,6 +3991,9 @@ impl ScenePipeline {
             texture_bytes: self.texture_bytes.total(),
             mesh_bytes: self.mesh_bytes.total(),
             texture_bytes_wanted: self.texture_bytes_wanted(),
+            textures_at_need,
+            texture_bytes_unneeded,
+            texture_reads_waiting: self.level_reads.waiting() as u32,
             freed_for_budget: self.freed_for_budget,
             target_bytes: targets.total(),
             targets,
@@ -4320,6 +4361,22 @@ impl ScenePipeline {
                     &self.white_texture,
                     frame,
                 );
+                // The ground's heights go up only while something blends
+                // into a terrain (renderer/terrain_blend.rs).
+                if let Some(ground) = surface
+                    .ground
+                    .as_ref()
+                    .filter(|_| self.terrain.blend.wanted)
+                {
+                    self.note_texture(&ground.heights, frame, true);
+                    let heights = self
+                        .full_textures
+                        .get(&ground.heights.key())
+                        .and_then(|cached| cached.gpu.as_ref());
+                    self.terrain
+                        .blend
+                        .prepare_ground(&self.device, ground, heights, frame);
+                }
                 continue;
             }
             for source in material_textures(item).into_iter().flatten() {
@@ -4511,7 +4568,7 @@ impl ScenePipeline {
                         sizing,
                         0,
                         // UI images, terrain weights and data stay exact.
-                        !full && !exact,
+                        (!full && !exact).then_some((0, &[][..])),
                     ),
                     last_drawn: frame,
                 });
@@ -5229,7 +5286,7 @@ pub const SCENE_SHADER_VARIABLE: &str = "AXCENITY_SCENE_SHADER";
 /// or can't be read (said in the log).
 fn scene_shader_override() -> Option<String> {
     let path = std::env::var_os(SCENE_SHADER_VARIABLE)?;
-    match std::fs::read_to_string(&path) {
+    match axcenity_platform::fs::read_to_string(&path) {
         Ok(source) => {
             log::warn!(
                 "the scene's items use the shader in {} ({SCENE_SHADER_VARIABLE})",

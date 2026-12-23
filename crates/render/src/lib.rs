@@ -43,6 +43,7 @@ pub fn built_in_mesh(shape: &Shape) -> Option<MeshData> {
 }
 pub use axcenity_render_types::{Camera, Projection, View, clusters, heat_ramp};
 pub use decal::{Decal, DecalRole, decal_quad};
+pub use draw_list::terrain_ground_texel;
 pub use draw_list::{
     Aging, AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
     ColorGrading, ColorLookup, Cone, DEFAULT_SNOW_SHARES, DEFAULT_SNOW_THICKNESS, DepthOfField,
@@ -54,11 +55,11 @@ pub use draw_list::{
     ParticleLook, PointShadows, PostProcessing, ProbeImage, ProbeSky, RectArea, ReflectionProbe,
     SKIN_MAKEUP_LAYERS, STAND_IN_LEVEL, SURFACE_PARAMETERS, Season, Shading, Shadows, Shape,
     ShapeInOut, Skin, SkinLayers, SkinShading, Sky, SkyImage, SpawnKind, SpawnShape, SpotShadows,
-    Spots, Sprite, StandIn, Sun, SunRays, Sway, TerrainLayer, TerrainLayers, TerrainSurface,
-    TerrainView, TextAlign, TextShadow, TextSpan, TextStroke, TextureMaps, TextureSource, Toon,
-    UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle, UiShadow, UiSlice, UiText, Variety,
-    VerticalAlign, Vignette, WATER_RIPPLE_LIFE, WEATHER_FIELD_SIZE, WaterRipple, Weather,
-    WeatherBox, WeatherField, curve_at, is_turned, turn_point, turned_bounds,
+    Spots, Sprite, StandIn, Sun, SunRays, Sway, TerrainGround, TerrainLayer, TerrainLayers,
+    TerrainSurface, TerrainView, TextAlign, TextShadow, TextSpan, TextStroke, TextureMaps,
+    TextureSource, Toon, UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle, UiShadow, UiSlice,
+    UiText, Variety, VerticalAlign, Vignette, WATER_RIPPLE_LIFE, WEATHER_FIELD_SIZE, WaterRipple,
+    Weather, WeatherBox, WeatherField, curve_at, is_turned, turn_point, turned_bounds,
 };
 pub use draw_list::{MAX_PLANT_TOUCHES, PlantTouch, TOUCH_REACH};
 pub use draw_list::{MAX_SECTION_PLANES, Section, SectionPlane};
@@ -85,8 +86,6 @@ pub use hardware::gpu_report;
 pub use overdraw::{MAX_LAYERS, OVERDRAW_BANDS, OVERDRAW_STEP, OverdrawStats, layers_of};
 pub use pacing::{FramePacer, PacedFrame};
 #[cfg(feature = "debug-views")]
-pub use renderer::DebugView;
-#[cfg(feature = "debug-views")]
 pub use renderer::PATH_TRACED_MOST_PATHS;
 pub use renderer::{
     BakedProbe, CpuSection, CullingBounds, DrawnPart, EyePanel, EyePicture, EyeShade, EyeView,
@@ -95,6 +94,8 @@ pub use renderer::{
     RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT, ShaderError, SurfaceShader,
     TargetBytes, TextureRenderer, WindowSurface, part_label,
 };
+#[cfg(feature = "debug-views")]
+pub use renderer::{Capture, DebugView, Illuminance};
 pub use tone_mapping::ToneMapping;
 pub use water::{
     DEFAULT_WAVE_VARIATION, WATER_GRID, Water, WaterGround, water_surface, water_tile,

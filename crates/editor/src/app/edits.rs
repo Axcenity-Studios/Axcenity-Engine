@@ -93,7 +93,8 @@ impl EditorApp {
             | Edit::PickController
             | Edit::PickBehaviorTree
             | Edit::PickSourceFile
-            | Edit::PickClip => {
+            | Edit::PickClip
+            | Edit::PickModel(_) => {
                 if let Some(Some((name, value))) = self.pick_file_for(&edit) {
                     self.apply(id, Edit::Property(name, value));
                     // Picking is one whole step, not more typing.
@@ -123,6 +124,21 @@ impl EditorApp {
             }
             Edit::OpenController => {
                 self.open_animator_controller(id);
+                return;
+            }
+            Edit::UseMaterialFile(path) => {
+                let path = path.clone();
+                let name = crate::asset_browser::display_name(&path);
+                self.use_material(&path, &name, vec![id]);
+                return;
+            }
+            &Edit::BuiltInMaterial(material) => {
+                self.use_built_in_material(&[id], material);
+                return;
+            }
+            Edit::OpenMaterial(path) => {
+                let path = path.clone();
+                self.open_material(&path);
                 return;
             }
             Edit::PickSkyImage => {
@@ -342,6 +358,7 @@ impl EditorApp {
             Edit::PickBehaviorTree => self.pick_behavior_tree().map(|path| ("BehaviorTree", path)),
             Edit::PickSourceFile => self.pick_source_file().map(|path| ("SourceFile", path)),
             Edit::PickClip => self.pick_property_clip().map(|path| ("Clip", path)),
+            Edit::PickModel(name) => self.pick_model_file().map(|path| (name, path)),
             _ => return None,
         };
         Some(picked.map(|(name, path)| (name, Value::String(path))))
@@ -1871,6 +1888,9 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::PickLinkMesh
         | Edit::PickController
         | Edit::OpenController
+        | Edit::BuiltInMaterial(_)
+        | Edit::UseMaterialFile(_)
+        | Edit::OpenMaterial(_)
         | Edit::PickBehaviorTree
         | Edit::PickSourceFile
         | Edit::OpenSourceFile
@@ -1880,6 +1900,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::AskSkyImage(_)
         | Edit::UseTimeOfDaySky
         | Edit::PickClip
+        | Edit::PickModel(_)
         | Edit::OpenClip
         | Edit::Animate
         | Edit::BuildRagdoll

@@ -287,3 +287,70 @@ fn a_gpu_without_bc5_draws_a_cooked_normal_map_from_its_pixels() {
         .unwrap();
     assert_eq!(texels(&renderer, 3), Texels::Rgba8);
 }
+
+/// [`Cooked`]'s levels with its two largest left in a "file": read back
+/// when asked, counting each read.
+struct LeftInFile {
+    whole: Arc<dyn TextureSource>,
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+impl TextureSource for LeftInFile {
+    fn key(&self) -> u64 {
+        self.whole.key()
+    }
+    fn size(&self) -> (u32, u32) {
+        self.whole.size()
+    }
+    fn rgba(&self) -> &[u8] {
+        self.whole.rgba()
+    }
+    fn bc7_levels(&self) -> &[Vec<u8>] {
+        &self.whole.bc7_levels()[2..]
+    }
+    fn levels_left_out(&self) -> u32 {
+        2
+    }
+    fn read_left_out(&self, from: u32) -> Option<Vec<Vec<u8>>> {
+        self.reads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Some(self.whole.bc7_levels()[from as usize..2].to_vec())
+    }
+}
+
+#[test]
+fn levels_left_in_a_file_go_up_once_read_back_and_are_read_once() {
+    let Some((device, queue)) = bc7_device() else {
+        eprintln!("skipped: no graphics adapter with BC7 on this machine");
+        return;
+    };
+    let source = Arc::new(LeftInFile {
+        whole: Cooked::texture(5, 256, true),
+        reads: Default::default(),
+    });
+    let list = lit_block(source.clone());
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    renderer.render(&list).unwrap();
+    let dropped =
+        |renderer: &TextureRenderer| renderer.scene.textures[&5].gpu.as_ref().unwrap().dropped;
+    // First it goes up from what's held: 64² down.
+    assert_eq!(dropped(&renderer), 2);
+    assert_eq!(texels(&renderer, 5), Texels::Bc7);
+    // A block reads its whole texture: the rest is read on a thread, then
+    // uploaded.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while dropped(&renderer) > 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        renderer.render(&list).unwrap();
+    }
+    assert_eq!(dropped(&renderer), 0, "the read levels went up");
+    for _ in 0..4 {
+        renderer.render(&list).unwrap();
+    }
+    assert_eq!(
+        source.reads.load(std::sync::atomic::Ordering::Relaxed),
+        1,
+        "read once"
+    );
+    assert_eq!(renderer.stats().texture_reads_waiting, 0);
+}

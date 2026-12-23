@@ -512,6 +512,10 @@ pub enum ClassName {
     /// cape or sheet hung by its top edge from `Attachment0` to
     /// `Attachment1`. It drapes over what it touches and flaps in the wind.
     Cloth,
+    /// Inside a worn clothing MeshPart: its loose parts (a skirt's hem, a
+    /// coat's tails, a cape) swing, sway and settle as the character
+    /// moves, while what fits close stays on the body.
+    ClothSimulation,
     /// Couples two joints so one moves `Ratio` times as far as the other:
     /// two meshed gears, a belt, or a rack and pinion.
     GearConstraint,
@@ -670,6 +674,11 @@ pub enum ClassName {
     /// the Sketch `To` (a square base rising into a round top). Made
     /// again whenever either sketch changes and never saved.
     Loft,
+    /// A guide for drawing and placing (the editor's Guide tools): an
+    /// endless line through `Point` along `Direction`, or a guide point
+    /// at `Point` when `Direction` is zero. Shown only while editing, never
+    /// in a game; drawing snaps to it.
+    Guide,
 }
 
 impl ClassName {
@@ -824,6 +833,7 @@ impl ClassName {
         ClassName::RodConstraint,
         ClassName::Rope,
         ClassName::Cloth,
+        ClassName::ClothSimulation,
         ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
@@ -869,6 +879,7 @@ impl ClassName {
         ClassName::Sweep,
         ClassName::Revolve,
         ClassName::Loft,
+        ClassName::Guide,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1009,6 +1020,7 @@ impl ClassName {
             ClassName::RodConstraint => "RodConstraint",
             ClassName::Rope => "Rope",
             ClassName::Cloth => "Cloth",
+            ClassName::ClothSimulation => "ClothSimulation",
             ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
@@ -1054,6 +1066,7 @@ impl ClassName {
             ClassName::Sweep => "Sweep",
             ClassName::Revolve => "Revolve",
             ClassName::Loft => "Loft",
+            ClassName::Guide => "Guide",
         }
     }
 
@@ -1640,12 +1653,24 @@ impl ClassName {
                 ("TimeZone", Value::Number(0.0)),
                 // Degrees north is turned from -Z, clockwise seen from above.
                 ("NorthOffset", Value::Number(0.0)),
+                // How lights are set (`photometry.rs`): lamps by Brightness
+                // (Artistic), or by Lumens with the sun SunIlluminance lux
+                // (Physical).
+                ("LightUnits", enum_item("LightUnits", "Artistic")),
+                // The sun overhead, in lux, when LightUnits is Physical.
+                (
+                    "SunIlluminance",
+                    Value::Number(crate::photometry::DEFAULT_SUN_LUX),
+                ),
             ],
             ClassName::PointLight => [
                 vec![
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
+                    // Its light in lumens, used when Lighting's LightUnits
+                    // is Physical (in place of Brightness).
+                    ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
                     // How far the light reaches, in units.
                     ("Range", Value::Number(16.0)),
                     // Whether parts around it cast shadows. Off, so worlds
@@ -1656,6 +1681,9 @@ impl ClassName {
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
                     ("ShadowStart", Value::Number(0.0)),
+                    // The bulb's radius in units: 0 shines from one point;
+                    // bigger spreads its highlights and softens its shadows.
+                    ("SourceRadius", Value::Number(0.0)),
                 ],
                 free_standing_properties(),
             ]
@@ -1665,6 +1693,9 @@ impl ClassName {
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
+                    // Its light in lumens, used when Lighting's LightUnits
+                    // is Physical (in place of Brightness).
+                    ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
                     ("Range", Value::Number(32.0)),
                     // The width of the cone in degrees.
                     ("Angle", Value::Number(60.0)),
@@ -1679,6 +1710,9 @@ impl ClassName {
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
                     ("ShadowStart", Value::Number(0.0)),
+                    // The bulb's radius in units: 0 shines from one point;
+                    // bigger spreads its highlights and softens its shadows.
+                    ("SourceRadius", Value::Number(0.0)),
                 ],
                 free_standing_properties(),
             ]
@@ -1688,6 +1722,9 @@ impl ClassName {
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
+                    // Its light in lumens, used when Lighting's LightUnits
+                    // is Physical (in place of Brightness).
+                    ("Lumens", Value::Number(crate::photometry::DEFAULT_LUMENS)),
                     ("Range", Value::Number(24.0)),
                     // The rectangle it shines from, in units: across (along
                     // its X) and up.
@@ -2080,6 +2117,9 @@ impl ClassName {
                 // lens's blade count (3 to 12), and their turn in degrees.
                 ("ApertureBlades", Value::Number(0.0)),
                 ("BladeRotation", Value::Number(0.0)),
+                // Focus on what's in the middle of the view by itself, in
+                // place of FocusDistance. Off, so worlds look as they did.
+                ("AutoFocus", Value::Bool(false)),
             ],
             ClassName::VignetteEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -2128,6 +2168,10 @@ impl ClassName {
                 // How much of the way something moved in a frame it streaks
                 // over, 0 to 1 (a shutter open for that share of the frame).
                 ("Intensity", Value::Number(0.5)),
+                // How much the camera's own turning and moving streaks the
+                // view, 0 (only what moves in the world) to 1 (all of it,
+                // as worlds saved without it had).
+                ("CameraBlur", Value::Number(1.0)),
             ],
             ClassName::ExposureEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -2987,6 +3031,11 @@ impl ClassName {
                     // Whether rain and snow reach its surface: Auto as the
                     // sky over it says, Interior never, Exterior always.
                     ("WeatherSurface", weather_surface()),
+                    // Units up from the ground over which a Terrain it
+                    // stands in blends its own look over it, so a rock or
+                    // a wall seems to grow out of the ground. 0 blends
+                    // nothing.
+                    ("TerrainBlend", Value::Number(0.0)),
                     // 0 is as solid as the material, 1 invisible.
                     ("Transparency", Value::Number(0.0)),
                     // Off, other parts pass through it (it still fires Touched).
@@ -3021,7 +3070,8 @@ impl ClassName {
                         | ClassName::WaterVolume
                 ) {
                     // A box to be in, not a surface the weather lands on.
-                    properties.retain(|(name, _)| *name != "WeatherSurface");
+                    properties
+                        .retain(|(name, _)| !matches!(*name, "WeatherSurface" | "TerrainBlend"));
                 }
                 if self == ClassName::NegateOperation {
                     // Negated from a MeshPart or a union: the model it's
@@ -3277,6 +3327,7 @@ impl ClassName {
                     ("PivotOffset", Value::CFrame(CFrame::IDENTITY)),
                     ("CastShadow", Value::Bool(true)),
                     ("WeatherSurface", weather_surface()),
+                    ("TerrainBlend", Value::Number(0.0)),
                     ("Transparency", Value::Number(0.0)),
                     // How much farther it keeps its model's finer levels of
                     // detail: 2 keeps each twice as far (weapons POC E6).
@@ -3313,6 +3364,7 @@ impl ClassName {
                     ("CollisionFidelity", collision_fidelity("Hull")),
                     ("CastShadow", Value::Bool(true)),
                     ("WeatherSurface", weather_surface()),
+                    ("TerrainBlend", Value::Number(0.0)),
                     ("Transparency", Value::Number(0.0)),
                     ("CanCollide", Value::Bool(true)),
                     ("WindAffected", Value::Bool(false)),
@@ -3980,6 +4032,19 @@ impl ClassName {
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.32, 0.3, 0.32))),
+                // A model set along its eaves as brackets (corbels), its
+                // back on the wall's face; "" for none.
+                ("Brackets", Value::String(String::new())),
+                // The most units between two brackets along an eave.
+                ("BracketSpacing", Value::Number(4.0)),
+                // Each bracket's height in units; 0 keeps the model's
+                // proportions as it reaches out under the eaves.
+                ("BracketHeight", Value::Number(0.0)),
+                // A model hung at each gable's peak under the rake boards,
+                // its arms following the pitch; "" for none.
+                ("GableAccent", Value::String(String::new())),
+                // Its width in units; 0 is a share of the gable's width.
+                ("GableAccentWidth", Value::Number(0.0)),
             ],
             ClassName::Sketch => vec![
                 // Where its plane is, and its turn (degrees, as a part's).
@@ -4130,6 +4195,12 @@ impl ClassName {
             .into_iter()
             .chain(pattern_properties())
             .collect(),
+            ClassName::Guide => vec![
+                // A point it goes through, in the world, in units.
+                ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Which way the line runs; zero makes it a guide point.
+                ("Direction", Value::Vector3(Vector3::new(1.0, 0.0, 0.0))),
+            ],
             ClassName::Loft => vec![
                 // The Sketch whose shape it goes to.
                 ("To", Value::Instance(None)),
@@ -4255,6 +4326,12 @@ impl ClassName {
                 ("BlendTime", Value::Number(0.5)),
                 // The Animator state to play when it's turned off, or "".
                 ("GetUpState", Value::String(String::new())),
+                // The one to play instead when it lies face down, or "" for
+                // `GetUpState` either way.
+                ("GetUpFaceDownState", Value::String(String::new())),
+                // How hard the character flinches from a `Hit` while it's
+                // off: 1 as a body would, 0 not at all.
+                ("HitReaction", Value::Number(1.0)),
             ],
             ClassName::IKControl => vec![
                 // "Transform", "Position", "Rotation" or "LookAt".
@@ -4625,6 +4702,23 @@ impl ClassName {
                     ("TwistLimitsEnabled", Value::Bool(false)),
                     ("TwistLowerAngle", Value::Number(-45.0)),
                     ("TwistUpperAngle", Value::Number(45.0)),
+                    // On instead of the cone, how far it may lean each way
+                    // on its own, in degrees: toward Attachment0's Y axis
+                    // (up) and away (down), and toward its Z axis (right)
+                    // and away (left). A hip swings far forward, little back.
+                    ("SwingLimitsEnabled", Value::Bool(false)),
+                    ("SwingUpAngle", Value::Number(45.0)),
+                    ("SwingDownAngle", Value::Number(45.0)),
+                    ("SwingLeftAngle", Value::Number(45.0)),
+                    ("SwingRightAngle", Value::Number(45.0)),
+                    // Torque per radian a second slowing how fast the parts
+                    // turn against each other: a joint that doesn't flop.
+                    // With the cone on, only the twist is slowed.
+                    ("AngularDamping", Value::Number(0.0)),
+                    // Torque per radian pulling Attachment1's frame back to
+                    // line up with Attachment0's (a neck's muscle tone);
+                    // likewise only the twist with the cone on.
+                    ("AngularStiffness", Value::Number(0.0)),
                 ]);
                 properties
             }
@@ -4688,6 +4782,17 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::ClothSimulation => vec![
+                ("Enabled", Value::Bool(true)),
+                // From 0 (it all stays on the body, as without this) to 1:
+                // how far the parts that hang away from the body may swing.
+                ("Looseness", Value::Number(0.5)),
+                // From 0 (stretches like jersey) to 1 (keeps its size).
+                ("Stiffness", Value::Number(0.8)),
+                // From 0 to 1: how quickly its swinging dies down.
+                ("Damping", Value::Number(0.15)),
+                ("WindAffected", Value::Bool(true)),
+            ],
             ClassName::Cloth => vec![
                 // Its top edge runs from one to the other.
                 ("Attachment0", Value::Instance(None)),
@@ -4987,6 +5092,7 @@ impl ClassName {
             | ClassName::GearConstraint
             | ClassName::Rope
             | ClassName::Cloth
+            | ClassName::ClothSimulation
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript
@@ -5056,6 +5162,7 @@ impl ClassName {
             | ClassName::Sweep
             | ClassName::Revolve
             | ClassName::Loft
+            | ClassName::Guide
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint
@@ -5769,11 +5876,13 @@ mod tests {
             Some(Value::Color3(Color3::new(0.35, 0.75, 0.9)))
         );
         assert_ne!(color(class), color(ClassName::GraphicsVolume));
-        // Everything else a Part has but `WeatherSurface` (it's a box to
-        // be in, not a surface the weather lands on), with no property
+        // Everything else a Part has but `WeatherSurface` and
+        // `TerrainBlend` (it's a box to be in, not a surface the weather
+        // lands on or that grows out of the ground), with no property
         // named twice.
         for (name, _) in ClassName::Part.default_properties() {
-            assert_eq!(value(name).is_some(), name != "WeatherSurface", "{name}");
+            let surface_only = matches!(name, "WeatherSurface" | "TerrainBlend");
+            assert_eq!(value(name).is_some(), !surface_only, "{name}");
         }
         let mut names: Vec<_> = properties.iter().map(|(name, _)| *name).collect();
         names.sort_unstable();

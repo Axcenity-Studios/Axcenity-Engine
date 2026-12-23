@@ -14,8 +14,9 @@
 //! counts as current and the CPU's pixels are decoded from the cooked top
 //! level instead ([`decode_top_level`]).
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::HashMap;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
@@ -276,63 +277,228 @@ pub fn cooked_at_most(bytes: &[u8], size: u32) -> Option<Vec<u8>> {
     (dropped > 0).then(|| encode_cooked(stamp, &texture))
 }
 
+/// A cooked file's start: everything before the levels' bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Header {
+    stamp: SourceStamp,
+    format: CookedFormat,
+    width: u32,
+    height: u32,
+    has_alpha: bool,
+    average: [u8; 4],
+    /// Each level's bytes, largest first.
+    lengths: Vec<u64>,
+}
+
+/// The fixed part of a header, before the levels' lengths.
+const HEADER_START: usize = MAGIC.len() + 24 + 20 + 4;
+
+impl Header {
+    /// Reads a header from the start of a cooked file, or says why it
+    /// isn't one. `more` gives the next bytes of the file.
+    fn read(mut more: impl FnMut(usize) -> Result<Vec<u8>, String>) -> Result<Header, String> {
+        let start = more(HEADER_START)?;
+        if &start[..MAGIC.len()] != MAGIC {
+            return Err("it isn't a cooked texture of this version".to_owned());
+        }
+        let u64_at = |at: usize| u64::from_le_bytes(start[at..at + 8].try_into().expect("8 bytes"));
+        let u32_at = |at: usize| u32::from_le_bytes(start[at..at + 4].try_into().expect("4 bytes"));
+        let at = MAGIC.len();
+        let stamp = SourceStamp {
+            len: u64_at(at),
+            modified: u64_at(at + 8),
+            hash: u64_at(at + 16),
+        };
+        let at = at + 24;
+        let [format, width, height, has_alpha, count] =
+            [0, 1, 2, 3, 4].map(|index| u32_at(at + index * 4));
+        let average: [u8; 4] = start[at + 20..at + 24].try_into().expect("4 bytes");
+        let format = CookedFormat::from_code(format).ok_or("its format isn't known")?;
+        if count > 32 {
+            return Err("it has too many levels".to_owned());
+        }
+        let lengths = more(count as usize * 8)?
+            .chunks_exact(8)
+            .map(|bytes| u64::from_le_bytes(bytes.try_into().expect("8 bytes")))
+            .collect();
+        Ok(Header {
+            stamp,
+            format,
+            width,
+            height,
+            has_alpha: has_alpha != 0,
+            average,
+            lengths,
+        })
+    }
+
+    /// Whether `other` heads the same levels: everything but the source's
+    /// modified time, which a load may restamp (`is_current_at`).
+    fn same_levels(&self, other: &Header) -> bool {
+        let stamp = SourceStamp {
+            modified: other.stamp.modified,
+            ..self.stamp
+        };
+        Header {
+            stamp,
+            ..self.clone()
+        } == *other
+    }
+
+    /// Where the levels' bytes start in the file.
+    fn data_start(&self) -> u64 {
+        (HEADER_START + self.lengths.len() * 8) as u64
+    }
+
+    /// The texture its levels from `first` on make, read by `more`.
+    fn texture_from(
+        &self,
+        first: usize,
+        mut more: impl FnMut(usize) -> Result<Vec<u8>, String>,
+    ) -> Result<CookedTexture, String> {
+        let mut levels = Vec::with_capacity(self.lengths.len().saturating_sub(first));
+        for &length in self.lengths.iter().skip(first) {
+            let length = usize::try_from(length).map_err(|_| "a level is too big")?;
+            levels.push(more(length)?);
+        }
+        let texture = CookedTexture {
+            format: self.format,
+            width: (self.width >> first).max(1),
+            height: (self.height >> first).max(1),
+            levels,
+            has_alpha: self.has_alpha,
+            average: self.average,
+        };
+        if !texture.is_whole() {
+            return Err("its levels don't match its size".to_owned());
+        }
+        Ok(texture)
+    }
+}
+
 /// Reads [`encode_cooked`]'s bytes back, or says why they're not a whole
 /// cooked texture.
 pub fn decode_cooked(bytes: &[u8]) -> Result<(SourceStamp, CookedTexture), String> {
     let mut at = 0;
-    let mut take = |count: usize| -> Result<&[u8], String> {
+    let mut more = |count: usize| -> Result<Vec<u8>, String> {
         let part = bytes
             .get(at..at + count)
             .ok_or("the cooked texture is cut short")?;
         at += count;
-        Ok(part)
+        Ok(part.to_vec())
     };
-    if take(MAGIC.len())? != MAGIC {
-        return Err("it isn't a cooked texture of this version".to_owned());
+    let header = Header::read(&mut more)?;
+    let texture = header.texture_from(0, &mut more)?;
+    Ok((header.stamp, texture))
+}
+
+/// The widest or tallest level of a cooked texture held in memory once
+/// loaded: larger levels stay in the cooked file ([`LeftOut`]) until the
+/// renderer wants them. `AXCENITY_WHOLE_TEXTURES_IN_MEMORY=1` holds every
+/// level, to compare.
+pub const HELD_SIZE: u32 = 1024;
+
+/// How many of a `width`×`height` texture's largest levels a load leaves
+/// in its file: those wider or taller than [`HELD_SIZE`].
+fn levels_to_leave_out(width: u32, height: u32) -> usize {
+    static WHOLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *WHOLE.get_or_init(|| std::env::var_os("AXCENITY_WHOLE_TEXTURES_IN_MEMORY").is_some()) {
+        return 0;
     }
-    let mut u64s = [0u64; 3];
-    for value in &mut u64s {
-        *value = u64::from_le_bytes(take(8)?.try_into().expect("8 bytes"));
+    let count = CookedTexture::level_count(width, height);
+    let larger = (0..count)
+        .take_while(|&level| (width >> level).max(height >> level) > HELD_SIZE)
+        .count()
+        .min(count.saturating_sub(1));
+    // The first level held must be whole 4×4 blocks, to start a texture on
+    // the GPU (the top level always is: cooking needs it).
+    (0..=larger)
+        .rev()
+        .find(|&level| (width >> level).is_multiple_of(4) && (height >> level).is_multiple_of(4))
+        .unwrap_or(0)
+}
+
+/// The largest levels of a cooked texture that a load left in its file,
+/// and where they are there, so they're read only when wanted.
+#[derive(Clone, Debug)]
+pub struct LeftOut {
+    path: PathBuf,
+    header: Header,
+}
+
+impl LeftOut {
+    /// How many of the largest levels are left in the file.
+    pub fn count(&self) -> usize {
+        levels_to_leave_out(self.header.width, self.header.height).min(self.header.lengths.len())
     }
-    let mut u32s = [0u32; 5];
-    for value in &mut u32s {
-        *value = u32::from_le_bytes(take(4)?.try_into().expect("4 bytes"));
+
+    /// The whole texture's width and height (its first level's).
+    pub fn full_size(&self) -> (u32, u32) {
+        (self.header.width, self.header.height)
     }
-    let average: [u8; 4] = take(4)?.try_into().expect("4 bytes");
-    let [format, width, height, has_alpha, count] = u32s;
-    let format = CookedFormat::from_code(format).ok_or("its format isn't known")?;
-    if count > 32 {
-        return Err("it has too many levels".to_owned());
+
+    /// The left-out levels from `from` on, largest first, read from the
+    /// file (`None` if it's gone or has been cooked again since). Slow:
+    /// call it away from the frame.
+    pub fn read(&self, from: usize) -> Option<Vec<Vec<u8>>> {
+        use std::io::{Read, Seek, SeekFrom};
+        let count = self.count();
+        if from >= count {
+            return Some(Vec::new());
+        }
+        let mut file = fs::File::open(&self.path).ok()?;
+        let mut more = |count: usize| -> Result<Vec<u8>, String> {
+            let mut bytes = vec![0; count];
+            file.read_exact(&mut bytes)
+                .map_err(|error| error.to_string())?;
+            Ok(bytes)
+        };
+        if !Header::read(&mut more).ok()?.same_levels(&self.header) {
+            return None;
+        }
+        let skip: u64 = self.header.lengths[..from].iter().sum();
+        file.seek(SeekFrom::Start(self.header.data_start() + skip))
+            .ok()?;
+        let mut levels = Vec::with_capacity(count - from);
+        for &length in &self.header.lengths[from..count] {
+            let mut bytes = vec![0; usize::try_from(length).ok()?];
+            file.read_exact(&mut bytes).ok()?;
+            levels.push(bytes);
+        }
+        Some(levels)
     }
-    let mut lengths = Vec::with_capacity(count as usize);
-    for _ in 0..count {
-        lengths.push(u64::from_le_bytes(take(8)?.try_into().expect("8 bytes")));
-    }
-    let mut levels = Vec::with_capacity(count as usize);
-    for length in lengths {
-        let length = usize::try_from(length).map_err(|_| "a level is too big")?;
-        levels.push(take(length)?.to_vec());
-    }
-    let texture = CookedTexture {
-        format,
-        width,
-        height,
-        levels,
-        has_alpha: has_alpha != 0,
-        average,
+}
+
+/// Reads the cooked file at `path` for drawing: its stamp, the levels it
+/// holds in memory (those no larger than [`HELD_SIZE`]), and where the
+/// rest are, if any were left out. Only the bytes held are read.
+pub(crate) fn read_held(path: &Path) -> Option<(SourceStamp, CookedTexture, Option<LeftOut>)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = fs::File::open(path).ok()?;
+    let mut more = |count: usize| -> Result<Vec<u8>, String> {
+        let mut bytes = vec![0; count];
+        file.read_exact(&mut bytes)
+            .map_err(|error| error.to_string())?;
+        Ok(bytes)
     };
-    if !texture.is_whole() {
-        return Err("its levels don't match its size".to_owned());
-    }
-    let [len, modified, hash] = u64s;
-    Ok((
-        SourceStamp {
-            len,
-            modified,
-            hash,
-        },
-        texture,
-    ))
+    let header = Header::read(&mut more).ok()?;
+    let first = levels_to_leave_out(header.width, header.height).min(header.lengths.len());
+    let skip: u64 = header.lengths[..first].iter().sum();
+    file.seek(SeekFrom::Start(header.data_start() + skip))
+        .ok()?;
+    let mut more = |count: usize| -> Result<Vec<u8>, String> {
+        let mut bytes = vec![0; count];
+        file.read_exact(&mut bytes)
+            .map_err(|error| error.to_string())?;
+        Ok(bytes)
+    };
+    let texture = header.texture_from(first, &mut more).ok()?;
+    let stamp = header.stamp;
+    let left_out = (first > 0).then(|| LeftOut {
+        path: path.to_owned(),
+        header,
+    });
+    Some((stamp, texture, left_out))
 }
 
 /// Writes the cooked copy of `relative` (see [`cooked_path`]). It's written
@@ -359,7 +525,10 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // editor's thread and Build Game) don't write into one file.
     static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let partial = path.with_extension(format!("{}-{write}.partial", std::process::id()));
+    let partial = path.with_extension(format!(
+        "{}-{write}.partial",
+        axcenity_platform::process_id()
+    ));
     fs::write(&partial, bytes)?;
     fs::rename(&partial, path).inspect_err(|_| {
         let _ = fs::remove_file(&partial);
@@ -590,10 +759,14 @@ pub fn decode_top_level(texture: &CookedTexture) -> Option<Vec<u8>> {
 /// The project file `relative` as a cooked [`Image`], if it has a current
 /// cooked copy. Its pixels are decoded from the file only if asked for.
 pub(crate) fn cooked_image(project: &Path, relative: &str) -> Option<Image> {
-    let texture = read_cooked(project, relative)?;
+    let path = cooked_path(project, relative);
+    let (stamp, texture, left_out) = read_held(&path)?;
+    if !is_current_at(project, relative, stamp, &path) {
+        return None;
+    }
     let source = project.join(safe_path(relative)?);
     let origin = ImageOrigin::File(relative.replace('\\', "/"));
-    Some(Image::from_cooked(texture, PixelSource::File(source)).with_origin(origin))
+    Some(Image::from_cooked(texture, left_out, PixelSource::File(source)).with_origin(origin))
 }
 
 /// A texture embedded in a model as `bytes`, from the cooked copy of the
@@ -601,17 +774,17 @@ pub(crate) fn cooked_image(project: &Path, relative: &str) -> Option<Image> {
 /// that copy was made from the same bytes and the file is still there.
 pub(crate) fn cooked_embedded_image(project: &Path, relative: &str, bytes: &[u8]) -> Option<Image> {
     let source = project.join(safe_path(relative)?);
-    if !source.is_file() {
+    if !source.fs_is_file() {
         return None;
     }
-    let cooked = fs::read(cooked_path(project, relative)).ok()?;
-    let (stamp, texture) = decode_cooked(&cooked).ok()?;
+    let (stamp, texture, left_out) = read_held(&cooked_path(project, relative))?;
     let origin = ImageOrigin::CookedEmbedded {
         path: relative.replace('\\', "/"),
         hash: stamp.hash,
     };
-    (stamp.len == bytes.len() as u64 && stamp.hash == content_hash(bytes))
-        .then(|| Image::from_cooked(texture, PixelSource::File(source)).with_origin(origin))
+    (stamp.len == bytes.len() as u64 && stamp.hash == content_hash(bytes)).then(|| {
+        Image::from_cooked(texture, left_out, PixelSource::File(source)).with_origin(origin)
+    })
 }
 
 /// The cooked copy of the project file `relative`, if it was made from
@@ -619,17 +792,17 @@ pub(crate) fn cooked_embedded_image(project: &Path, relative: &str, bytes: &[u8]
 /// [`cooked_embedded_image`]) and that file is still there.
 pub(crate) fn cooked_embedded_by_hash(project: &Path, relative: &str, hash: u64) -> Option<Image> {
     let source = project.join(safe_path(relative)?);
-    if !source.is_file() {
+    if !source.fs_is_file() {
         return None;
     }
-    let cooked = fs::read(cooked_path(project, relative)).ok()?;
-    let (stamp, texture) = decode_cooked(&cooked).ok()?;
+    let (stamp, texture, left_out) = read_held(&cooked_path(project, relative))?;
     let origin = ImageOrigin::CookedEmbedded {
         path: relative.replace('\\', "/"),
         hash,
     };
-    (stamp.hash == hash)
-        .then(|| Image::from_cooked(texture, PixelSource::File(source)).with_origin(origin))
+    (stamp.hash == hash).then(|| {
+        Image::from_cooked(texture, left_out, PixelSource::File(source)).with_origin(origin)
+    })
 }
 
 /// The start of the name of every image cooked from inside a model (see
@@ -717,16 +890,16 @@ pub(crate) fn cooked_in_model_by_hash(
     file: Option<String>,
 ) -> Option<Arc<Image>> {
     let source = project.join(safe_path(model)?);
-    if !source.is_file() {
+    if !source.fs_is_file() {
         return None;
     }
     let path = embedded_cooked_path(project, hash);
     shared_cooked(&path, || {
-        let cooked = fs::read(&path).ok()?;
-        let (stamp, texture) = decode_cooked(&cooked).ok()?;
+        let (stamp, texture, left_out) = read_held(&path)?;
         (stamp.hash == hash).then(|| {
             let mut image = Image::from_cooked(
                 texture,
+                left_out,
                 PixelSource::InModel {
                     model: source,
                     hash,
@@ -774,7 +947,7 @@ pub fn embedded_cooked_files(project: &Path, model: &str) -> Vec<String> {
     let mut found: Vec<String> = note
         .hashes
         .iter()
-        .filter(|&&hash| embedded_cooked_path(project, hash).is_file())
+        .filter(|&&hash| embedded_cooked_path(project, hash).fs_is_file())
         .map(|&hash| embedded_cooked_relative_path(hash))
         .collect();
     found.sort();
@@ -865,7 +1038,7 @@ pub fn embedded_cooked_done(project: &Path, model: &str) -> bool {
             && note
                 .hashes
                 .iter()
-                .all(|&hash| embedded_cooked_path(project, hash).is_file())
+                .all(|&hash| embedded_cooked_path(project, hash).fs_is_file())
     })
 }
 
@@ -946,9 +1119,63 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn a_large_cooked_texture_holds_its_small_levels_and_reads_the_rest_back() {
+        let folder = folder("held");
+        let path = folder.join("rock.axtex");
+        let stamp = SourceStamp {
+            len: 1,
+            modified: 2,
+            hash: 3,
+        };
+        let whole = checker(4096, 2048);
+        fs::write(&path, encode_cooked(stamp, &whole)).unwrap();
+        let (read_stamp, held, left_out) = read_held(&path).unwrap();
+        assert_eq!(read_stamp, stamp);
+        // 4096 and 2048 wide stay in the file; 1024 down is held.
+        let left_out = left_out.expect("levels left out");
+        assert_eq!(left_out.count(), 2);
+        assert_eq!(left_out.full_size(), (4096, 2048));
+        assert_eq!((held.width, held.height), (1024, 512));
+        assert_eq!(held.levels, whole.levels[2..]);
+        assert_eq!(left_out.read(0).unwrap(), whole.levels[..2]);
+        assert_eq!(left_out.read(1).unwrap(), whole.levels[1..2]);
+        assert!(left_out.read(2).unwrap().is_empty());
+        // A load may restamp the source's time; the levels still read.
+        let mut restamped = stamp;
+        restamped.modified = 9;
+        fs::write(&path, encode_cooked(restamped, &whole)).unwrap();
+        assert!(left_out.read(0).is_some());
+        // Cooked again from another source: the old levels aren't there.
+        let mut other = stamp;
+        other.hash = 4;
+        fs::write(&path, encode_cooked(other, &whole)).unwrap();
+        assert!(left_out.read(0).is_none());
+        // A texture no larger than the held size is held whole.
+        fs::write(&path, encode_cooked(stamp, &checker(1024, 1024))).unwrap();
+        let (_, held, left_out) = read_held(&path).unwrap();
+        assert!(left_out.is_none());
+        assert_eq!(held.levels.len(), 11);
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn levels_are_left_out_only_down_to_one_of_whole_blocks() {
+        // 2,000 halves to 1,000, which is whole blocks: one level stays out.
+        assert_eq!(levels_to_leave_out(2000, 2000), 1);
+        // 2,052 halves to 1,026 and 513, neither whole blocks: none.
+        assert_eq!(levels_to_leave_out(2052, 2052), 0);
+        // 4,100's halves 2,050 and 1,025 aren't whole blocks, 512 is.
+        assert_eq!(levels_to_leave_out(4100, 4100), 3);
+        assert_eq!(levels_to_leave_out(8192, 8192), 3);
+        assert_eq!(levels_to_leave_out(1024, 64), 0);
+    }
+
     fn folder(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-cooked-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-cooked-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join("assets/textures")).unwrap();
         folder

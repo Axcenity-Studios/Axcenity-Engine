@@ -1,22 +1,28 @@
 //! Ragdolls (Phase 41): a Ragdoll under a skinned MeshPart is a capsule
-//! Part per main bone and a joint between each body and the one above it:
-//! a BallSocketConstraint, or a HingeConstraint for elbows and knees.
+//! Part per body part and a joint between each body and the one above it:
+//! a BallSocketConstraint, or a HingeConstraint for elbows, knees and
+//! ankles.
 //!
-//! - [`build`] makes them from the humanoid preset: bones are found by name
-//!   (`LeftUpperArm`, `rig:LeftArm`, Blender's `upper_arm.L`, and the like),
-//!   each body is a capsule from its bone to the next, and each joint's
-//!   limits come from the preset ([`JOINTS`]). Elbows and knees are hinges,
-//!   since a ball socket's cone can't hold a limb that bends one way only
-//!   as firmly as a hinge's locked axes do.
+//! - [`build`] makes them. A humanoid with body capsules
+//!   ([`crate::body_capsules`]) gets sixteen bodies shaped like its skin,
+//!   weighed like a body's parts and limited by the anatomy table
+//!   (`humanoid.rs`). Any other skeleton gets the older preset: bones are
+//!   found by name (`LeftUpperArm`, `rig:LeftArm`, Blender's `upper_arm.L`,
+//!   and the like), each body is a capsule from its bone to the next, and
+//!   each joint's limits come from [`JOINTS`].
 //! - Each body is named after its bone and has an Attachment named
 //!   [`BONE_ATTACHMENT`] where its bone is, so the body can be moved or
 //!   resized and still pose the bone.
 //! - [`crate::Animators`] drives them (see `animators.rs`): while the
 //!   ragdoll is off the bodies follow the animated bones and physics leaves
 //!   them out; while it's on, physics moves them and they pose the bones
-//!   ([`pose_from_bodies`]), then the pose blends back to the Animator's.
+//!   ([`pose_from_bodies`]; bones between two bodies, such as the spine's
+//!   and neck's, share the bend between them), then the pose blends back to
+//!   the Animator's.
 
 use std::collections::HashMap;
+
+mod humanoid;
 
 use axcenity_assets::{Assets, BoneTransform, Pose, Rig};
 use axcenity_core::{ClassName, InstanceId, PartType, PhysicalProperties, Value, Vector3, World};
@@ -390,10 +396,16 @@ pub(crate) fn rotation_of(orientation: Vector3) -> Quat {
     )
 }
 
-/// The `Orientation` in degrees for a rotation.
+/// The `Orientation` in degrees for a rotation. Worked out in `f64`: near
+/// a quarter turn about X the angles hang on tiny differences, and in
+/// `f32` a joint's frame came back a quarter of a degree off.
 fn orientation_of(rotation: Quat) -> Vector3 {
-    let (y, x, z) = rotation.to_euler(EulerRot::YXZ);
-    Vector3::new(x.to_degrees(), y.to_degrees(), z.to_degrees())
+    let (y, x, z) = rotation.as_dquat().normalize().to_euler(EulerRot::YXZ);
+    Vector3::new(
+        x.to_degrees() as f32,
+        y.to_degrees() as f32,
+        z.to_degrees() as f32,
+    )
 }
 
 /// A Part's or Attachment's `Position` and `Orientation` as one transform.
@@ -455,6 +467,55 @@ pub(crate) fn bodies(world: &World, ragdoll: InstanceId, rig: &Rig) -> Vec<Body>
     found
 }
 
+/// The bodies as a hit sees them: where each is and how heavy, from its
+/// part's size and density (a capsule's volume for a capsule, a box's
+/// otherwise).
+pub(crate) fn hit_bodies(world: &World, bodies: &[Body]) -> Vec<crate::hit_reaction::HitBody> {
+    bodies
+        .iter()
+        .filter_map(|body| {
+            let part = world.get(body.part)?;
+            let centre = to_vec3(part.property("Position")?.as_vector3()?);
+            let size = to_vec3(part.property("Size")?.as_vector3()?);
+            let density = part
+                .property("CustomPhysicalProperties")
+                .and_then(Value::as_physical_properties)
+                .flatten()
+                .map_or(BODY_PHYSICS.density, |p| p.density);
+            let volume = if part.property("Shape") == Some(&Value::PartType(PartType::Capsule)) {
+                let radius = size.y.min(size.z) / 2.0;
+                let line = (size.x - 2.0 * radius).max(0.0);
+                std::f32::consts::PI * radius * radius * (line + 4.0 / 3.0 * radius)
+            } else {
+                size.x * size.y * size.z
+            };
+            Some(crate::hit_reaction::HitBody {
+                bone: body.bone,
+                centre,
+                mass: (volume * density).max(1.0e-6),
+                length: size.x,
+            })
+        })
+        .collect()
+}
+
+/// Whether a skeleton posed `pose` and placed at `place` lies face down:
+/// its front (the way its toes point at rest, carried by the hips' `hips`
+/// turn from rest) points more down than level.
+pub(crate) fn faces_down(rig: &Rig, place: Mat4, pose: &[BoneTransform], hips: usize) -> bool {
+    let Some(front) = crate::feet::rig_forward(rig) else {
+        return false;
+    };
+    let rest = rig.world(&rig.rest_pose());
+    let now = rig.world(pose);
+    let (Some(rest), Some(now)) = (rest.get(hips), now.get(hips)) else {
+        return false;
+    };
+    let (_, rest_turn, _) = rest.to_scale_rotation_translation();
+    let (_, turn, _) = (place * *now).to_scale_rotation_translation();
+    (turn * rest_turn.inverse() * front).y < -0.5
+}
+
 /// The first Ragdoll in `part`, if there is one.
 pub fn ragdoll_of(world: &World, part: InstanceId) -> Option<InstanceId> {
     world.get(part)?.children().iter().copied().find(|&id| {
@@ -485,7 +546,9 @@ pub fn body_of(world: &World, ragdoll: InstanceId, bone: &str) -> Option<Instanc
 }
 
 /// The pose physics gives the bones: each body's bone where the body has it,
-/// and every other bone where `base` has it relative to its parent. Each
+/// the bones between two bodies' bones (a neck, a chest between the belly
+/// and the upper chest) bent to meet the lower one ([`bend_between`]), and
+/// every other bone where `base` has it relative to its parent. Each
 /// bone keeps the scale it has in `base`. `place` is the MeshPart's
 /// [`placement`].
 pub(crate) fn pose_from_bodies(
@@ -518,9 +581,13 @@ pub(crate) fn pose_from_bodies(
         .enumerate()
         .map(|(i, bone)| base.get(i).copied().unwrap_or(bone.rest))
         .collect();
+    let between = between_bodies(rig, &driven);
     let mut world_of: Vec<Mat4> = Vec::with_capacity(rig.bones.len());
     for (i, bone) in rig.bones.iter().enumerate() {
         let parent = bone.parent.filter(|&p| p < i).map(|p| world_of[p]);
+        if let (Some((below, chain)), Some(parent)) = (between.get(&i), parent) {
+            bend_between(rig, &pose, parent, chain, *below, &mut driven);
+        }
         let matrix = match (driven[i], parent) {
             (Some(matrix), parent) => {
                 let local = parent.map_or(matrix, |p| p.inverse() * matrix);
@@ -540,6 +607,103 @@ pub(crate) fn pose_from_bodies(
         world_of.push(matrix);
     }
     pose
+}
+
+/// The bones between two bodies' bones (a neck between the chest's and the
+/// head's): by the first of each run, the body's bone below it and the
+/// run, top first. A bone in more than one run is left to the first.
+fn between_bodies(rig: &Rig, driven: &[Option<Mat4>]) -> HashMap<usize, (usize, Vec<usize>)> {
+    let mut runs = HashMap::new();
+    let mut taken = vec![false; rig.bones.len()];
+    for (bone, matrix) in driven.iter().enumerate() {
+        if matrix.is_none() {
+            continue;
+        }
+        let mut chain = Vec::new();
+        let mut at = bone;
+        let top = loop {
+            match rig.bones[at].parent.filter(|&p| p < at) {
+                Some(parent) if driven[parent].is_some() => break Some(parent),
+                Some(parent) => {
+                    chain.push(parent);
+                    at = parent;
+                }
+                None => break None,
+            }
+        };
+        if top.is_none() || chain.is_empty() || chain.iter().any(|&b| taken[b]) {
+            continue;
+        }
+        chain.reverse();
+        for &b in &chain {
+            taken[b] = true;
+        }
+        runs.insert(chain[0], (bone, chain));
+    }
+    runs
+}
+
+/// Whether a bone between bodies takes a share of the twist below it: the
+/// spine's and the neck's, so a head turned on the chest turns the neck
+/// half as far rather than twisting all at the skull. A collarbone
+/// doesn't twist with its arm.
+fn twists_along(name: &str) -> bool {
+    let (base, _) = bone_kind(name);
+    ["spine", "chest", "neck"].iter().any(|k| base.contains(k))
+}
+
+/// How much of the twist below them the bones between two bodies take
+/// all together.
+const TWIST_SHARE: f32 = 0.5;
+
+/// Turns the bones of `chain` (between the body whose bone is `chain[0]`'s
+/// parent, at `parent` in the file's space, and the body's bone `below`)
+/// so they reach where that body has `below`, each a share of the way,
+/// instead of keeping `pose`'s turn and leaving a kink at `below`. Writes
+/// them into `driven`, as if bodies had them.
+fn bend_between(
+    rig: &Rig,
+    pose: &[BoneTransform],
+    parent: Mat4,
+    chain: &[usize],
+    below: usize,
+    driven: &mut [Option<Mat4>],
+) {
+    let Some(target) = driven[below] else {
+        return;
+    };
+    let goal = target.w_axis.truncate();
+    let (_, goal_turn, _) = target.to_scale_rotation_translation();
+    let count = chain.len();
+    let local = |bone: usize| pose[bone].matrix();
+    // Where `below` ends up from `from` down, with `pose`'s turns.
+    let tip =
+        |from: Mat4, rest: &[usize]| rest.iter().fold(from, |m, &b| m * local(b)) * local(below);
+    let about = |origin: Vec3, turn: Quat| {
+        Mat4::from_translation(origin) * Mat4::from_quat(turn) * Mat4::from_translation(-origin)
+    };
+    let mut above = parent;
+    for (j, &bone) in chain.iter().enumerate() {
+        let share = 1.0 / (count - j) as f32;
+        let mut matrix = above * local(bone);
+        let origin = matrix.w_axis.truncate();
+        let from = tip(matrix, &chain[j + 1..]).w_axis.truncate() - origin;
+        let to = goal - origin;
+        if let (Some(from), Some(to)) = (from.try_normalize(), to.try_normalize()) {
+            let aim = Quat::IDENTITY.slerp(Quat::from_rotation_arc(from, to), share);
+            matrix = about(origin, aim) * matrix;
+            if twists_along(&rig.bones[bone].name) {
+                let (_, now, _) = tip(matrix, &chain[j + 1..]).to_scale_rotation_translation();
+                let left = (goal_turn * now.inverse()).normalize();
+                let twist = crate::twist::twist_angle(left, to) * TWIST_SHARE / count as f32;
+                matrix = about(origin, Quat::from_axis_angle(to, twist)) * matrix;
+            }
+        }
+        if matrix.is_finite() {
+            driven[bone] = Some(matrix);
+        }
+        above = matrix;
+    }
 }
 
 /// Where each body goes for its bone in `pose`: `(part, position,
@@ -609,6 +773,50 @@ pub(crate) fn move_body(
     );
 }
 
+/// A new `class` named `name` in `parent` with `properties`.
+fn make(
+    world: &mut World,
+    class: ClassName,
+    name: &str,
+    parent: InstanceId,
+    properties: Vec<(&str, Value)>,
+) -> InstanceId {
+    let id = world.create(class).expect("not a service");
+    world.set_name(id, name).expect("just made");
+    for (property, value) in properties {
+        world
+            .set_property(id, property, value)
+            .expect("the class has it");
+    }
+    world.set_parent(id, Some(parent)).expect("a new Instance");
+    id
+}
+
+/// The `Position` and `Orientation` of an Attachment at `position`, turned
+/// `rotation` (both in the world), on a body at `body`.
+fn local(body: Mat4, rotation: Quat, position: Vec3) -> Vec<(&'static str, Value)> {
+    let relative = body.inverse() * Mat4::from_rotation_translation(rotation, position);
+    let (_, rotation, translation) = relative.to_scale_rotation_translation();
+    vec![
+        ("Position", Value::Vector3(to_vector3(translation))),
+        (
+            "Orientation",
+            Value::Vector3(orientation_of(rotation.normalize())),
+        ),
+    ]
+}
+
+/// Removes everything in `ragdoll`.
+fn clear(world: &mut World, ragdoll: InstanceId) {
+    for child in world
+        .get(ragdoll)
+        .map(|r| r.children().to_vec())
+        .unwrap_or_default()
+    {
+        let _ = world.destroy(child);
+    }
+}
+
 /// Makes `ragdoll`'s bodies and joints from the skeleton of the MeshPart
 /// it's in, in its rest pose, replacing whatever was in it. Returns how many
 /// bodies it made, or why it can't.
@@ -629,12 +837,19 @@ pub fn build(world: &mut World, assets: &Assets, ragdoll: InstanceId) -> Result<
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let rig = assets
-        .model_blocking(&mesh_id)
+    let model = assets.model_blocking(&mesh_id);
+    let rig = model
+        .as_ref()
         .and_then(|model| model.rig.clone())
         .ok_or_else(|| format!("The MeshPart's model `{mesh_id}` has no skeleton."))?;
-    let limbs = find_limbs(&rig).map_err(|problem| format!("Can't build a ragdoll: {problem}."))?;
     let place = placement(world, part, &rig).ok_or("The MeshPart's placement isn't a number.")?;
+    if let Some(made) = model
+        .as_deref()
+        .and_then(|model| humanoid::build(world, ragdoll, model, &rig, place))
+    {
+        return Ok(made);
+    }
+    let limbs = find_limbs(&rig).map_err(|problem| format!("Can't build a ragdoll: {problem}."))?;
     let bone_world: Vec<Mat4> = rig
         .world(&rig.rest_pose())
         .iter()
@@ -690,35 +905,7 @@ pub fn build(world: &mut World, assets: &Assets, ragdoll: InstanceId) -> Result<
         Limb::Calf(_) => 0.3 * width,
     };
 
-    for child in world
-        .get(ragdoll)
-        .map(|r| r.children().to_vec())
-        .unwrap_or_default()
-    {
-        let _ = world.destroy(child);
-    }
-    let make = |world: &mut World, class, name: &str, parent, properties: Vec<(&str, Value)>| {
-        let id = world.create(class).expect("not a service");
-        world.set_name(id, name).expect("just made");
-        for (property, value) in properties {
-            world
-                .set_property(id, property, value)
-                .expect("the class has it");
-        }
-        world.set_parent(id, Some(parent)).expect("a new Instance");
-        id
-    };
-    let local = |body: Mat4, rotation: Quat, position: Vec3| {
-        let relative = body.inverse() * Mat4::from_rotation_translation(rotation, position);
-        let (_, rotation, translation) = relative.to_scale_rotation_translation();
-        vec![
-            ("Position", Value::Vector3(to_vector3(translation))),
-            (
-                "Orientation",
-                Value::Vector3(orientation_of(rotation.normalize())),
-            ),
-        ]
-    };
+    clear(world, ragdoll);
     let mut made: HashMap<Limb, (InstanceId, Mat4)> = HashMap::new();
     for limb in LIMBS {
         let bone = limbs[&limb];

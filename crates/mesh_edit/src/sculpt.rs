@@ -21,6 +21,11 @@
 //!   [`VertexBrush`] that paints, the same dabs (stamps too) paint color,
 //!   roughness and metalness onto the vertices, with or without moving
 //!   them; [`Sculpt::painted_chunk`] is a chunk to draw with its paint.
+//! - Regions and areas (`regions.rs`): a region per triangle to hide,
+//!   show alone or mask; masks and hiding by a part of the view; the mask
+//!   grown, shrunk or made from the creases ([`Sculpt::mask_cavities`]).
+//! - The Projector (`projector.rs`): an image over the view that shaping
+//!   brushes, Mask and Vertex Paint go through ([`Sculpt::set_projector`]).
 //! - Detail (`../remesh.rs`): [`voxel_remesh`] rebuilds the surface as even
 //!   quads a voxel apart, and [`subdivide`] splits every face into four.
 //!
@@ -30,11 +35,17 @@
 mod brush;
 mod filter;
 mod paint;
+mod projector;
+mod regions;
 
 pub use crate::remesh::{MAX_VOXELS, subdivide, voxel_remesh};
 pub use brush::{SculptBrush, SculptDab, SculptTool};
 pub use filter::MeshFilter;
 pub use paint::PaintedChunk;
+pub use projector::{SculptProjector, ToView};
+pub use regions::{
+    face_regions, region_color, regions_at_level, regions_by_material, triangle_regions,
+};
 
 use std::collections::HashMap;
 
@@ -42,6 +53,7 @@ use glam::Vec3;
 
 use crate::bvh::Bvh;
 use crate::half_edge::EditMesh;
+use crate::live_detail::LiveMesh;
 use crate::stamp::StampSettings;
 use crate::vertex_paint::{VertexBrush, VertexPaint};
 
@@ -75,6 +87,8 @@ pub struct Chunk {
     /// those not masked and those masked.
     pub clay: Vec<u32>,
     pub masked: Vec<u32>,
+    /// The triangles of `clay` then `masked`, one each.
+    shown: Vec<u32>,
 }
 
 /// An object's mesh being sculpted.
@@ -119,6 +133,14 @@ pub struct Sculpt {
     vertex_brush: VertexBrush,
     /// Painted since the last [`Sculpt::take_painted`].
     painted: bool,
+    /// Each triangle's region ([`Sculpt::set_regions`]).
+    regions: Vec<u32>,
+    /// Chunks are drawn in their regions' colors.
+    show_regions: bool,
+    /// The image strokes go through ([`Sculpt::set_projector`]).
+    projector: Option<SculptProjector>,
+    /// Where the Restore brush pulls each vertex ([`Sculpt::set_restore`]).
+    restore: Option<Vec<Vec3>>,
 }
 
 /// What one copy of a Grab dab holds: vertices and their weights, and the
@@ -178,6 +200,7 @@ impl Sculpt {
             normals: vec![Vec3::ZERO; count],
             mask: vec![0.0; count],
             hidden: vec![false; triangles.len()],
+            regions: vec![0; triangles.len()],
             chunk_of: vec![0; triangles.len()],
             moved: vec![false; count],
             seen: vec![0; count],
@@ -306,6 +329,37 @@ impl Sculpt {
         (b - a).cross(c - a).normalize_or_zero()
     }
 
+    /// Where the Restore brush pulls each vertex back to (one per vertex;
+    /// `None`, or the wrong count, and it does nothing).
+    pub fn set_restore(&mut self, to: Option<Vec<Vec3>>) {
+        self.restore = to.filter(|to| to.len() == self.positions.len());
+    }
+
+    /// True if the Restore brush has somewhere to pull back to.
+    pub fn restores(&self) -> bool {
+        self.restore.is_some()
+    }
+
+    /// Moves every vertex to `positions` (one per vertex; ignored if the
+    /// count is wrong), as a stroke would, to be written back. True if any
+    /// moved.
+    pub fn move_all_to(&mut self, positions: &[Vec3]) -> bool {
+        if positions.len() != self.positions.len() {
+            return false;
+        }
+        let moved: Vec<u32> = (0..positions.len() as u32)
+            .filter(|&v| self.positions[v as usize] != positions[v as usize])
+            .collect();
+        if moved.is_empty() {
+            return false;
+        }
+        for &v in &moved {
+            self.positions[v as usize] = positions[v as usize];
+        }
+        self.after_move_all(&moved);
+        true
+    }
+
     /// Puts the vertices moved since the last call into `mesh` (the mesh
     /// this was made from), which shades the faces round them again.
     /// False if none moved.
@@ -362,6 +416,39 @@ impl Sculpt {
         any
     }
 
+    /// Hides the triangles `hidden` marks (one per triangle; ignored if
+    /// the count is wrong), as kept across a rebuild.
+    pub fn set_hidden(&mut self, hidden: &[bool]) {
+        if hidden.len() == self.hidden.len() && hidden != self.hidden.as_slice() {
+            self.hidden.copy_from_slice(hidden);
+            self.reindex_all();
+        }
+    }
+
+    /// The triangles as they are now, to split and merge for live detail;
+    /// `mesh` is the mesh this was made from, for each face's material.
+    pub fn live_mesh(&self, mesh: &EditMesh) -> Option<LiveMesh> {
+        let slots: Vec<u32> = (0..mesh.face_count() as u32)
+            .flat_map(|face| {
+                let slot = mesh.face(face).material;
+                std::iter::repeat_n(slot, mesh.triangles(face).len())
+            })
+            .collect();
+        (slots.len() == self.triangles.len() && mesh.vertex_count() == self.positions.len()).then(
+            || {
+                LiveMesh::new(
+                    &self.positions,
+                    &self.triangles,
+                    slots,
+                    self.regions.clone(),
+                    self.hidden.clone(),
+                    &self.mask,
+                    self.paint.as_ref().map(|paint| paint.values.as_slice()),
+                )
+            },
+        )
+    }
+
     /// Shows every hidden triangle again.
     pub fn reveal(&mut self) {
         self.hidden.fill(false);
@@ -388,22 +475,26 @@ impl Sculpt {
             self.local[v as usize] = local as u32;
         }
         let (mut clay, mut masked) = (Vec::new(), Vec::new());
+        let (mut shown_clay, mut shown_masked) = (Vec::new(), Vec::new());
         for &t in triangles {
             if self.hidden[t as usize] {
                 continue;
             }
             let corners = self.triangles[t as usize];
             let mask: f32 = corners.iter().map(|&v| self.mask[v as usize]).sum::<f32>() / 3.0;
-            let list = if mask >= MASKED {
-                &mut masked
+            let (list, shown) = if mask >= MASKED {
+                (&mut masked, &mut shown_masked)
             } else {
-                &mut clay
+                (&mut clay, &mut shown_clay)
             };
             list.extend(corners.map(|v| self.local[v as usize]));
+            shown.push(t);
         }
+        shown_clay.extend(shown_masked);
         let chunk = &mut self.chunks[chunk];
         chunk.clay = clay;
         chunk.masked = masked;
+        chunk.shown = shown_clay;
     }
 
     /// A new generation for the `seen` set.

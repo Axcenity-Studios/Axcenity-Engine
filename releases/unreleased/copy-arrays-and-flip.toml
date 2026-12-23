@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Rows of copies from one move, and Flip"
+details = "Duplicate something with Ctrl+D, drag the copy where the next one should go, then type x5 and press Enter for five copies that far apart, or /5 for five spread evenly up to where you dragged it. Type another count straight away to change the row. The Build tab's Sketch group also has Flip, which mirrors the selected parts left to right, upside down or front to back."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = [1204]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

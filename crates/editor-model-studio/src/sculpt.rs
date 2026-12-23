@@ -27,7 +27,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use axcenity_mesh_edit::paint::BrushFalloff;
-use axcenity_mesh_edit::sculpt::{MeshFilter, Sculpt, SculptBrush, SculptDab, SculptTool};
+use axcenity_mesh_edit::sculpt::{
+    MeshFilter, Sculpt, SculptBrush, SculptDab, SculptTool, regions_at_level, triangle_regions,
+};
 use axcenity_mesh_edit::{subdivide, voxel_remesh};
 use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{
@@ -35,6 +37,11 @@ use axcenity_render::{
 };
 use eframe::egui;
 
+use super::cut_lines::CutLineTool;
+use super::live_detail::{LiveDetail, LiveStroke};
+use super::projector::ProjectorState;
+use super::regions::AreaTool;
+use super::sculpt_layers::{drop_layers, merged_note, take_into_layers};
 use super::stamps::{StampThumbs, stroke_ui};
 use super::vertex_paint::{PaintChannels, chunk_textures, new_paint};
 use super::{Mode, ModelStudio, Snapshot, StudioAction, StudioDoc};
@@ -67,8 +74,18 @@ pub struct SculptState {
     /// The Mesh Filter picked, and how much it does (R15.1).
     pub filter: MeshFilter,
     pub filter_amount: f32,
-    cache: Option<SculptCache>,
-    stroke: Option<Stroke>,
+    /// Live detail: strokes split and merge the triangles under the brush.
+    pub live: LiveDetail,
+    /// Each region drawn in a color of its own.
+    pub show_regions: bool,
+    /// Draw areas: dragging draws a box or lasso to mask or hide.
+    pub area: AreaTool,
+    /// Cut lines: Trim, Split or Hide Side along a line on the view.
+    pub cut: CutLineTool,
+    /// The Projector: an image over the view that strokes go through.
+    pub projector: ProjectorState,
+    pub(super) cache: Option<SculptCache>,
+    pub(super) stroke: Option<Stroke>,
     /// The pen's pressure while it's down, if the platform reports it.
     pressure: Option<f32>,
     /// What the last action did or why it didn't, for the hint.
@@ -85,6 +102,11 @@ impl Default for SculptState {
             voxel_size: 0.05,
             filter: MeshFilter::Smooth,
             filter_amount: 0.5,
+            live: LiveDetail::default(),
+            show_regions: false,
+            area: AreaTool::default(),
+            cut: CutLineTool::default(),
+            projector: ProjectorState::default(),
             cache: None,
             stroke: None,
             pressure: None,
@@ -100,17 +122,17 @@ pub(super) struct SculptCache {
     pub(super) revision: u64,
     pub(super) sculpt: Sculpt,
     /// Each chunk's meshes: its triangles not masked, and masked.
-    meshes: Vec<[Option<Arc<ChunkMesh>>; 2]>,
+    pub(super) meshes: Vec<[Option<Arc<ChunkMesh>>; 2]>,
     /// Each chunk's Vertex Paint textures (color, roughness and
     /// metalness), while the object has Vertex Paint.
-    textures: Vec<Option<[Arc<dyn TextureSource>; 2]>>,
+    pub(super) textures: Vec<Option<[Arc<dyn TextureSource>; 2]>>,
 }
 
 /// A stroke under way.
-struct Stroke {
+pub(super) struct Stroke {
     /// The undo step's state (none for the Mask brush, which isn't one).
     before: Option<Snapshot>,
-    tool: SculptTool,
+    pub(super) tool: SculptTool,
     invert: bool,
     /// Where the last dab was on the view, and in the object.
     last: Option<(egui::Pos2, Vec3)>,
@@ -121,10 +143,12 @@ struct Stroke {
     plane: Option<(Vec3, Vec3, f32)>,
     /// Where the dabs go on the view (not for the brushes that drag).
     path: Option<BrushStroke>,
+    /// The places Live detail has still to refine.
+    pub(super) live: LiveStroke,
 }
 
 /// One chunk's triangles, drawn as a mesh.
-struct ChunkMesh {
+pub(super) struct ChunkMesh {
     key: u64,
     version: u64,
     positions: Vec<[f32; 3]>,
@@ -265,6 +289,7 @@ fn sculpt_of<'a>(
                 sculpt.set_mask(mask);
             }
             sculpt.set_vertex_paint(object.vertex_paint().map(|paint| (**paint).clone()));
+            sculpt.set_regions(&triangle_regions(mesh, object.regions()));
         }
         *cache = Some(SculptCache {
             object: doc.active,
@@ -279,11 +304,42 @@ fn sculpt_of<'a>(
 
 impl StudioDoc {
     /// Puts `mesh` in place of the active object's, as one undo step.
-    fn replace_mesh(&mut self, label: &str, mesh: axcenity_mesh_edit::EditMesh) {
+    /// `subdivided`: `mesh` is the old one subdivided once, so each face's
+    /// region goes to its quads (otherwise the regions go). True if the
+    /// object's sculpt layers were merged into the shape (new vertices).
+    fn replace_mesh(
+        &mut self,
+        label: &str,
+        mesh: axcenity_mesh_edit::EditMesh,
+        subdivided: bool,
+    ) -> bool {
+        let Some(object) = self.model.objects.get(self.active) else {
+            return false;
+        };
+        let regions = object
+            .regions()
+            .zip(object.mesh.as_ref())
+            .filter(|_| subdivided)
+            .and_then(|(regions, old)| regions_at_level(old, regions, 0, 1))
+            .filter(|regions| regions.len() == mesh.face_count())
+            .unwrap_or_default();
+        self.put_mesh(label, mesh, regions)
+    }
+
+    /// Puts `mesh` in place of the active object's, its faces in
+    /// `regions` (or none), as one undo step. True if the object's sculpt
+    /// layers were merged into the shape.
+    pub(super) fn put_mesh(
+        &mut self,
+        label: &str,
+        mesh: axcenity_mesh_edit::EditMesh,
+        regions: Vec<u32>,
+    ) -> bool {
         let before = self.snapshot();
         let Some(object) = self.model.objects.get_mut(self.active) else {
-            return;
+            return false;
         };
+        let merged = drop_layers(object);
         // New vertices: the paint is carried over by where they are, and
         // the old mask doesn't fit them.
         object.vertex_paint = object
@@ -291,12 +347,18 @@ impl StudioDoc {
             .zip(object.mesh.as_ref())
             .and_then(|(paint, old)| paint.carried(old, &mesh))
             .map(Arc::new);
+        object.regions = if regions.len() == mesh.face_count() && regions.iter().any(|&r| r > 0) {
+            regions
+        } else {
+            Vec::new()
+        };
         object.mesh = Some(mesh);
         object.mask.clear();
         // Not a level of the old ones: they go (and come back with undo).
         object.detail = None;
         self.selection.clear();
         self.record(label, before);
+        merged
     }
 }
 
@@ -308,7 +370,9 @@ impl ModelStudio {
         if doc.mode != Mode::Sculpt {
             return None;
         }
+        let show_regions = self.sculpt.show_regions;
         let cache = sculpt_of(&mut self.sculpt.cache, doc)?;
+        cache.sculpt.set_show_regions(show_regions);
         SculptState::refresh_meshes(cache);
         let plain = |color| Material {
             base_color: color,
@@ -394,11 +458,26 @@ impl ModelStudio {
         } else {
             self.sculpt.brush.tool
         };
+        // What changed since goes into the sculpt layers first, and the
+        // stroke goes into the picked one.
+        let restore = match self.layers_before_stroke(tool) {
+            Ok(restore) => restore,
+            Err(why) => {
+                self.sculpt.status = Some(why);
+                return false;
+            }
+        };
+        let Some(doc) = &self.doc else {
+            return false;
+        };
         let before = (tool != SculptTool::Mask).then(|| doc.snapshot());
+        let projector = self.sculpt.projector.for_sculpt(screen);
         let Some(cache) = sculpt_of(&mut self.sculpt.cache, doc) else {
             return false;
         };
         cache.sculpt.begin_stroke();
+        cache.sculpt.set_projector(projector);
+        cache.sculpt.set_restore(restore);
         cache.sculpt.set_stamp(&self.sculpt.brush.stamp);
         let paint = self.sculpt.paint.brush();
         cache.sculpt.set_vertex_brush(&paint);
@@ -426,6 +505,7 @@ impl ModelStudio {
             travelled: 0.0,
             plane: None,
             path,
+            live: LiveStroke::default(),
         });
         for dab in dabs {
             self.sculpt_dab(screen, dab);
@@ -520,7 +600,12 @@ impl ModelStudio {
             invert: stroke.invert,
             up: stamp_up(screen, at, radius_points, turn, center, normal),
         };
-        cache.sculpt.dab(stroke.tool, falloff, symmetry, &dab);
+        let tool = stroke.tool;
+        self.live_detail_before(&dab, symmetry);
+        let (Some(cache), Some(stroke)) = (&mut self.sculpt.cache, &mut self.sculpt.stroke) else {
+            return;
+        };
+        cache.sculpt.dab(tool, falloff, symmetry, &dab);
         stroke.last = Some((at, center));
     }
 
@@ -560,6 +645,8 @@ impl ModelStudio {
     /// Ends the stroke: the moved vertices go into the mesh, as one undo
     /// step.
     fn end_sculpt(&mut self) {
+        // The places since the last refine, even on a big model.
+        self.refine_live();
         let Some(stroke) = self.sculpt.stroke.take() else {
             return;
         };
@@ -583,8 +670,11 @@ impl ModelStudio {
         if painted {
             object.vertex_paint = cache.sculpt.vertex_paint().cloned().map(Arc::new);
         }
-        if moved || painted {
-            let label = if moved {
+        cache.sculpt.set_restore(None);
+        // The stroke goes into the picked sculpt layer (part of its step).
+        take_into_layers(object);
+        if moved || painted || stroke.live.refined {
+            let label = if moved || stroke.live.refined {
                 tr("Sculpt Stroke")
             } else {
                 tr("Vertex Paint Stroke")
@@ -634,6 +724,15 @@ impl ModelStudio {
         response: &egui::Response,
         screen: &Screen,
     ) {
+        // Alt-drag moves the Projector; it's drawn under the brush.
+        let placing = self.projector_in_view(ui, response);
+        if self.sculpt.stroke.is_none()
+            && (placing
+                || self.area_in_view(ui, response, screen)
+                || self.cut_line_in_view(ui, response, screen))
+        {
+            return;
+        }
         self.sculpt.read_pressure(ui);
         let (pointer, modifiers, pressed, down) = ui.input(|input| {
             (
@@ -707,11 +806,15 @@ impl ModelStudio {
         self.sculpt.status = Some(match result {
             Ok(mesh) => {
                 let faces = mesh.face_count();
-                doc.replace_mesh(label, mesh);
-                tr_args(
+                let done = tr_args(
                     "{label}: {faces} faces",
                     &[("label", &label), ("faces", &faces)],
-                )
+                );
+                if doc.replace_mesh(label, mesh, !remesh) {
+                    format!("{done}. {}", merged_note(label))
+                } else {
+                    done
+                }
             }
             Err(why) => why,
         });
@@ -724,6 +827,13 @@ impl ModelStudio {
             return false;
         };
         let before = doc.snapshot();
+        if let Some(why) = self.layer_blocks_strokes() {
+            self.sculpt.status = Some(why);
+            return false;
+        }
+        let Some(doc) = &mut self.doc else {
+            return false;
+        };
         let Some(cache) = sculpt_of(&mut self.sculpt.cache, doc) else {
             return false;
         };
@@ -734,17 +844,16 @@ impl ModelStudio {
             ));
             return false;
         }
-        let Some(mesh) = doc
-            .model
-            .objects
-            .get_mut(cache.object)
-            .and_then(|object| object.mesh.as_mut())
-        else {
+        let Some(object) = doc.model.objects.get_mut(cache.object) else {
+            return false;
+        };
+        let Some(mesh) = object.mesh.as_mut() else {
             return false;
         };
         if !cache.sculpt.write_back(mesh) {
             return false;
         }
+        take_into_layers(object);
         doc.record(
             &tr_args("Mesh Filter: {filter}", &[("filter", &filter.label())]),
             before,
@@ -807,7 +916,11 @@ impl ModelStudio {
                 actions,
             );
             ui.add_space(8.0);
+            self.projector_ui(ui, actions);
+            ui.add_space(8.0);
             self.vertex_paint_ui(ui);
+            ui.add_space(8.0);
+            self.sculpt_layers_ui(ui);
             ui.add_space(8.0);
             widgets::section_label(ui, tr("Mask"));
             let mut mask_action: Option<fn(&mut Sculpt)> = None;
@@ -850,6 +963,11 @@ impl ModelStudio {
             if let Some(action) = mask_action {
                 self.change_mask(action);
             }
+            self.mask_more_ui(ui);
+            ui.add_space(8.0);
+            self.regions_ui(ui);
+            ui.add_space(8.0);
+            self.cut_lines_ui(ui);
             ui.add_space(8.0);
             widgets::section_label(ui, tr("Mesh Filter"));
             responsive::form(ui, "studio sculpt filter", |ui| {
@@ -919,6 +1037,7 @@ impl ModelStudio {
                 self.sculpt_detail(remesh);
             }
             self.detail_levels_ui(ui);
+            self.live_detail_ui(ui);
         });
         if let Some(status) = &self.sculpt.status {
             ui.weak(status);

@@ -9,10 +9,10 @@
 //! copy for every model that embeds them, and kept while a model's note
 //! lists them.
 
+use axcenity_platform::fs;
 use std::collections::HashSet;
-use std::fs;
 use std::path::Path;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use crate::cooked::{
     COOKED_FOLDER, EMBEDDED_NOTE_END, EMBEDDED_PREFIX, cache_stem, embedded_cooked_path,
@@ -33,7 +33,7 @@ const ABANDONED_AFTER: Duration = Duration::from_secs(60 * 60);
 /// Returns how many files it deleted.
 pub fn remove_orphaned_copies(project: &Path) -> usize {
     let stems = project_stems(project);
-    let now = SystemTime::now();
+    let now = axcenity_platform::system_now();
     let mut removed = 0;
     for folder in CACHE_FOLDERS {
         let Ok(entries) = fs::read_dir(project.join(folder)) else {
@@ -161,8 +161,10 @@ mod tests {
 
     #[test]
     fn copies_of_files_that_are_gone_are_deleted_and_the_rest_kept() {
-        let project =
-            std::env::temp_dir().join(format!("axcenity-orphaned-{}", std::process::id()));
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-orphaned-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&project);
         fs::create_dir_all(project.join("assets/textures")).unwrap();
         fs::write(project.join("assets/textures/Kept.png"), b"png").unwrap();

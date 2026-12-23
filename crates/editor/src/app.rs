@@ -49,6 +49,7 @@ mod command_palette;
 mod commands;
 mod constraint_tool;
 mod controls_ui;
+mod copy_array;
 mod custom_materials;
 mod data_tables;
 mod dev_console;
@@ -59,13 +60,16 @@ mod edits;
 mod effect_tab;
 mod engine;
 mod environment;
+mod face_tools;
 mod files;
 mod find_in_scripts;
+mod flip;
 mod floating;
 mod game_menu_kit;
 mod game_tests;
 mod game_window;
 mod graphics_benchmark;
+mod guides;
 mod headset_play;
 pub(crate) mod import_presets;
 mod input_settings;
@@ -117,7 +121,7 @@ mod collab_project;
 mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
-mod debris;
+pub(crate) mod debris;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
@@ -526,6 +530,14 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
+    /// The Offset tool or Sweep Around, while one is on
+    /// (`app/face_tools.rs`).
+    face_tool: Option<face_tools::FaceTool>,
+    /// A Duplicate whose copies may be moved and made into an array
+    /// (`app/copy_array.rs`).
+    copy_run: Option<copy_array::CopyRun>,
+    /// The Guide or Angle Guide tool, while one is on (`app/guides.rs`).
+    guide_tool: Option<crate::viewport::guide_tool::GuideToolKind>,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -625,6 +637,8 @@ pub struct EditorApp {
     object_viewer: Box<axcenity_editor_tools::object_viewer::ObjectViewer>,
     /// The Tree Studio tab (`tree_studio.rs`).
     tree_studio: Box<crate::tree_studio::TreeStudio>,
+    /// The Debris Studio tab (`debris_studio.rs`).
+    debris_studio: Box<crate::debris_studio::DebrisStudio>,
     /// The environment Insert ▸ Nature ▸ Rocks and wood makes pieces for,
     /// once picked (`app/debris.rs`; else the scene's own).
     debris_environment: Option<axcenity_procedural::debris::Environment>,
@@ -798,6 +812,14 @@ struct RibbonClicks {
     /// Build ▸ Sketch ▸ Line, Rectangle, Circle or Arc: draw on any
     /// surface.
     draw: Option<crate::viewport::sketch::SketchTool>,
+    /// Build ▸ Sketch ▸ Offset.
+    offset: bool,
+    /// Build ▸ Sketch ▸ Flip, the way picked.
+    flip: Option<flip::FlipAxis>,
+    /// Build ▸ Sketch ▸ Guides: a guide tool picked.
+    guide: Option<crate::viewport::guide_tool::GuideToolKind>,
+    /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
+    delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
@@ -884,6 +906,7 @@ impl DockViewer<'_> {
             Pane::Plugins => self.app.plugins_pane(ui),
             Pane::ModelStudio => self.app.model_studio_pane(ui, self.render_state),
             Pane::TreeStudio => self.app.tree_studio_pane(ui, self.render_state),
+            Pane::DebrisStudio => self.app.debris_studio_pane(ui, self.render_state),
             Pane::ObjectViewer => {
                 self.app
                     .object_viewer
@@ -1375,6 +1398,9 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             pull_tool: None,
+            face_tool: None,
+            copy_run: None,
+            guide_tool: None,
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -1420,6 +1446,7 @@ impl EditorApp {
             model_studio: Default::default(),
             object_viewer: Default::default(),
             tree_studio: Default::default(),
+            debris_studio: Default::default(),
             debris_environment: None,
             debris_inserts: HashMap::new(),
             effect_editor: Default::default(),
@@ -2654,6 +2681,14 @@ impl EditorApp {
             self.pull_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.face_tool.take() {
+            self.face_action(action);
+            ctx.request_repaint();
+        }
+        if let Some(action) = output.guide_tool.take() {
+            self.guide_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -2729,6 +2764,7 @@ impl EditorApp {
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
             self.section_panel(ctx, rect);
+            self.copy_array_label(ctx, rect);
         }
 
         // A drag or a typed value is one undo step: it ends when the mouse
@@ -2744,6 +2780,7 @@ impl EditorApp {
             if self.snap.join {
                 self.join_surfaces(&moved);
             }
+            self.copy_run_after_drag();
         }
 
         // Models that couldn't be loaded, found while drawing or playing.
@@ -2874,6 +2911,8 @@ mod character_posing_tests;
 #[cfg(test)]
 mod constraint_tests;
 #[cfg(test)]
+mod copy_array_tests;
+#[cfg(test)]
 mod data_table_tests;
 #[cfg(test)]
 mod dev_console_tests;
@@ -2883,6 +2922,8 @@ mod dialogue_tests;
 mod documents_tests;
 #[cfg(test)]
 mod explorer_keys_tests;
+#[cfg(test)]
+mod face_tool_tests;
 #[cfg(test)]
 mod feedback_tests;
 #[cfg(test)]
@@ -2903,6 +2944,8 @@ mod graphics_benchmark_tests;
 mod guide_snapshots;
 #[cfg(test)]
 mod guide_steps;
+#[cfg(test)]
+mod guides_tests;
 #[cfg(test)]
 mod health_tests;
 #[cfg(test)]

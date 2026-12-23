@@ -12,6 +12,7 @@ mod alpha_cards;
 mod ambient_occlusion;
 mod anisotropy;
 mod anti_aliasing;
+mod area_lights;
 mod auto_exposure;
 mod camera_probe;
 mod camera_view;
@@ -77,8 +78,10 @@ mod streaming;
 mod sun_rays;
 mod surface_shaders;
 mod temporal;
+mod terrain_blend;
 mod terrain_colour;
 mod texture_budget;
+mod texture_levels;
 mod ui;
 mod upscaling;
 mod virtual_geometry;
@@ -509,6 +512,7 @@ fn point_light(position: Vec3, range: f32) -> Light {
         cone: None,
         rect: None,
         point_shadows: None,
+        radius: 0.0,
     }
 }
 
@@ -1718,6 +1722,7 @@ fn a_terrains_chunks_share_one_working_out_of_their_layers_key() {
             Arc::new(Weights(key, [0; 4])),
             Arc::new(Weights(key + 1, [0; 4])),
         ],
+        ground: None,
     };
     let (sand, rock) = (layers_of(1, [1.0, 0.9, 0.6]), layers_of(2, [0.4; 3]));
     // Chunk after chunk, as a frame asks: two terrains' chunks, then the
@@ -1776,6 +1781,7 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
                         Arc::new(Weights(key, weights)),
                         Arc::new(Weights(key + 1, [0; 4])),
                     ],
+                    ground: None,
                 }),
                 ..Material::default()
             },
@@ -1871,6 +1877,7 @@ fn shadowing_point_light(position: Vec3, range: f32) -> Light {
     Light {
         brightness: 4.0,
         point_shadows: Some(crate::PointShadows { near: [0.0; 6] }),
+        radius: 0.0,
         ..point_light(position, range)
     }
 }
@@ -2235,6 +2242,7 @@ fn one_of_everything() -> (DrawList, Vec<Probe>) {
                     Arc::new(Weights(40, [255, 0, 0, 0])),
                     Arc::new(Weights(41, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },
@@ -2906,6 +2914,7 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
             in_focus_radius: 1.0,
             near_intensity: 1.0,
             far_intensity: 1.0,
+            auto_focus: false,
             blades: 0,
             blade_rotation: 0.0,
             lens: None,
@@ -2922,6 +2931,7 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
         chromatic_aberration: Some(0.5),
         sharpen: Some(0.5),
         motion_blur: Some(0.5),
+        motion_blur_camera: Some(0.5),
         sun_rays: Some(crate::SunRays {
             intensity: 0.5,
             spread: 0.5,

@@ -6,7 +6,7 @@ adr_status: Accepted
 date: 2026-10-20
 affects: [physics, character, nav, script]
 source: [crates/physics/src/lib.rs, crates/character/src/lib.rs]
-docs: [docs/architecture/physics.md, plans/axcenity-engine-v2.md, plans/axcenity-engine-unified.md]
+docs: [docs/architecture/physics.md, docs/plans/axcenity-engine-v2.md, docs/plans/axcenity-engine-unified.md]
 tags: [adr, physics]
 ---
 

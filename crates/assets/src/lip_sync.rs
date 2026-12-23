@@ -27,8 +27,8 @@
 //! }
 //! ```
 
+use axcenity_platform::fs;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -311,7 +311,10 @@ mod tests {
             "Hero"
         );
 
-        let project = std::env::temp_dir().join(format!("axcenity-lipsync-{}", std::process::id()));
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-lipsync-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&project);
         write_viseme_map(
             &project,
