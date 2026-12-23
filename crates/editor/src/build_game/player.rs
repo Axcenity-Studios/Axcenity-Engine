@@ -27,7 +27,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use super::ExportTarget;
+use super::{ExportTarget, web};
 
 /// A program a build ships: the game's player, or its dedicated server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +97,7 @@ fn rust_target(target: ExportTarget) -> Option<&'static str> {
         ExportTarget::Windows => "x86_64-pc-windows-gnu",
         ExportTarget::Linux => "x86_64-unknown-linux-gnu",
         ExportTarget::MacOS => "aarch64-apple-darwin",
+        ExportTarget::Web => "wasm32-unknown-unknown",
     })
 }
 
@@ -111,6 +112,10 @@ pub const MAC_SERVER_ONLY_ON_A_MAC: &str = "A macOS server can only be compiled 
      (Apple's linker and libraries come with Xcode). Most hosts run Linux: build the Linux \
      server instead.";
 
+/// Why there's no web server: a web page can't host a game.
+pub const NO_WEB_SERVER: &str = "A web page can't host a game: build the Linux, Windows or \
+     macOS server instead.";
+
 /// Where the player for `target` comes from, for the editor at `editor`.
 pub fn player_source(target: ExportTarget, editor: &Path) -> PlayerSource {
     program_source(Program::Player, target, editor)
@@ -118,7 +123,15 @@ pub fn player_source(target: ExportTarget, editor: &Path) -> PlayerSource {
 
 /// Where `program` for `target` comes from, for the editor at `editor`.
 pub fn program_source(program: Program, target: ExportTarget, editor: &Path) -> PlayerSource {
+    if target == ExportTarget::Web && program == Program::Server {
+        return PlayerSource::Unavailable(NO_WEB_SERVER.to_owned());
+    }
     if let Some((workspace, target_dir)) = source_tree(editor) {
+        if target == ExportTarget::Web
+            && let Some(why) = web::missing_tools()
+        {
+            return PlayerSource::Unavailable(why);
+        }
         if target == ExportTarget::MacOS && ExportTarget::current() != ExportTarget::MacOS {
             return PlayerSource::Unavailable(
                 match program {
@@ -300,6 +313,9 @@ pub(crate) fn code_commit(workspace: &Path) -> Option<String> {
 /// never makes `cargo build --release` start again.
 const PLAYER_PROFILE: &str = "game";
 
+/// The web player's Cargo package.
+const WEB_PACKAGE: &str = "axcenity-player-web";
+
 /// Compiles `program` (the game player or its server) for `target` in
 /// `workspace` (cargo does nothing when it's current), telling `progress`
 /// as crates finish, and returns the program. Stops (killing cargo) once
@@ -314,7 +330,25 @@ pub fn compile_program(
 ) -> Result<PathBuf, String> {
     let cargo = cargo_program();
     let rust_target = rust_target(target);
-    let (package, word) = (program.package(), program.word());
+    let web = target == ExportTarget::Web;
+    let (package, word) = match (program, web) {
+        // The web player is a library the page loads (`crates/player-web`).
+        (Program::Player, true) => (WEB_PACKAGE, program.word()),
+        _ => (program.package(), program.word()),
+    };
+    let toolchain = if web {
+        progress(Compiling {
+            text: "Setting up the web player's compilers (wasi-sdk is downloaded once)"
+                .to_owned(),
+            fraction: 0.0,
+        });
+        Some(web::toolchain(workspace)?)
+    } else {
+        None
+    };
+    let folder = toolchain
+        .as_ref()
+        .map_or(workspace, |toolchain| toolchain.folder.as_path());
     progress(Compiling {
         text: format!("Checking the {word} is up to date"),
         fraction: 0.0,
@@ -322,16 +356,15 @@ pub fn compile_program(
     let needed = crates_needed(&cargo, workspace, package, rust_target);
     let mut command = Command::new(&cargo);
     command
-        .current_dir(workspace)
-        .args([
-            "build",
-            "--profile",
-            PLAYER_PROFILE,
-            "-p",
-            package,
-            "--bin",
-            package,
-        ])
+        .current_dir(folder)
+        .args(["build", "--profile", PLAYER_PROFILE, "-p", package]);
+    if !web {
+        command.args(["--bin", package]);
+    }
+    for (name, value) in toolchain.iter().flat_map(|toolchain| &toolchain.env) {
+        command.env(name, value);
+    }
+    command
         .args(["--message-format", "json-render-diagnostics"])
         .arg("--target-dir")
         .arg(target_dir)
@@ -408,10 +441,21 @@ pub fn compile_program(
         if message["package_id"]
             .as_str()
             .is_some_and(|id| id.contains(package))
-            && name == package
-            && let Some(program) = message["executable"].as_str()
+            // A library's target is named with `_`.
+            && (name == package || name == package.replace('-', "_"))
         {
-            built = Some(PathBuf::from(program));
+            if let Some(program) = message["executable"].as_str() {
+                built = Some(PathBuf::from(program));
+            } else if web {
+                // A library's files: the `.wasm` is the engine.
+                built = message["filenames"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|file| file.as_str())
+                    .find(|file| file.ends_with(".wasm"))
+                    .map(PathBuf::from);
+            }
         }
         let fraction = needed.map_or(0.5, |needed| (done as f32 / needed.max(1) as f32).min(0.99));
         let text = match needed {
@@ -431,7 +475,18 @@ pub fn compile_program(
         let errors = errors.lock().unwrap_or_else(|e| e.into_inner());
         return Err(explain_failure(program, target, rust_target, &errors));
     }
-    built.ok_or_else(|| format!("cargo built the {word} but didn't say where it is"))
+    let built =
+        built.ok_or_else(|| format!("cargo built the {word} but didn't say where it is"))?;
+    match &toolchain {
+        Some(toolchain) => {
+            progress(Compiling {
+                text: "Making the web player's page".to_owned(),
+                fraction: 0.99,
+            });
+            web::finish(toolchain, workspace, target_dir, &built)
+        }
+        None => Ok(built),
+    }
 }
 
 /// The error for a player that didn't compile: a hint for a missing cross

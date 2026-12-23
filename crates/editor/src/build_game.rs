@@ -26,23 +26,31 @@ mod icons;
 pub mod job;
 pub mod player;
 pub mod server;
+pub mod web;
 
 pub use player::Program;
 
 /// The command-line flag that builds a game and exits.
 pub const BUILD_FLAG: &str = "--build-game";
 
-/// The OS a built game runs on.
+/// The system a built game runs on: an OS, or a web page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportTarget {
     Windows,
     MacOS,
     Linux,
+    /// A folder of files a web server serves, played in a browser with
+    /// WebGPU (`build_game/web.rs`, ADR-0068).
+    Web,
 }
 
 impl ExportTarget {
     /// Every system a game is built for.
-    pub const ALL: [ExportTarget; 3] = [Self::Windows, Self::MacOS, Self::Linux];
+    pub const ALL: [ExportTarget; 4] = [Self::Windows, Self::MacOS, Self::Linux, Self::Web];
+
+    /// The desktop systems: what `--target all` builds, and what a
+    /// dedicated server is built for (a web page can't host a game).
+    pub const DESKTOP: [ExportTarget; 3] = [Self::Windows, Self::MacOS, Self::Linux];
 
     /// The OS the editor runs on.
     pub fn current() -> ExportTarget {
@@ -55,18 +63,19 @@ impl ExportTarget {
         }
     }
 
-    /// `windows`, `macos` or `linux`: the folder under `players/` and the
-    /// name `--target` takes.
+    /// `windows`, `macos`, `linux` or `web`: the folder under `players/`
+    /// and the name `--target` takes.
     pub fn directory(self) -> &'static str {
         match self {
             Self::Windows => "windows",
             Self::MacOS => "macos",
             Self::Linux => "linux",
+            Self::Web => "web",
         }
     }
 
     pub fn from_name(name: &str) -> Option<ExportTarget> {
-        [Self::Windows, Self::MacOS, Self::Linux]
+        Self::ALL
             .into_iter()
             .find(|target| target.directory() == name)
     }
@@ -75,6 +84,8 @@ impl ExportTarget {
     pub(crate) fn program_file(self, program: Program) -> &'static str {
         match (program, self) {
             (Program::Player, Self::Windows) => "axcenity-player.exe",
+            // The web player is a folder of files; this is its engine.
+            (Program::Player, Self::Web) => web::ENGINE_FILE,
             (Program::Player, _) => "axcenity-player",
             (Program::Server, Self::Windows) => "axcenity-server.exe",
             (Program::Server, _) => "axcenity-server",
@@ -90,12 +101,13 @@ impl ExportTarget {
         }
     }
 
-    /// The system Valve's Steam library is copied for.
-    fn steam_platform(self) -> axcenity_steam::Platform {
+    /// The system Valve's Steam library is copied for: none in a web page.
+    fn steam_platform(self) -> Option<axcenity_steam::Platform> {
         match self {
-            Self::Windows => axcenity_steam::Platform::Windows,
-            Self::MacOS => axcenity_steam::Platform::MacOS,
-            Self::Linux => axcenity_steam::Platform::Linux,
+            Self::Windows => Some(axcenity_steam::Platform::Windows),
+            Self::MacOS => Some(axcenity_steam::Platform::MacOS),
+            Self::Linux => Some(axcenity_steam::Platform::Linux),
+            Self::Web => None,
         }
     }
 
@@ -105,7 +117,7 @@ impl ExportTarget {
         match self {
             Self::Windows => Some("openxr_loader.dll"),
             Self::Linux => Some("libopenxr_loader.so.1"),
-            Self::MacOS => None,
+            Self::MacOS | Self::Web => None,
         }
     }
 
@@ -115,6 +127,7 @@ impl ExportTarget {
             Self::Windows => "Windows",
             Self::MacOS => "macOS",
             Self::Linux => "Linux",
+            Self::Web => "Web",
         }
     }
 
@@ -130,6 +143,13 @@ impl ExportTarget {
     /// in `servers/<os>/`.
     pub fn program_beside(self, program: Program, editor: &Path) -> PathBuf {
         let folder = editor.parent().unwrap_or_else(|| Path::new("."));
+        if self == Self::Web {
+            // `players/web/` holds the page, its scripts and `pkg/`.
+            return folder
+                .join(Self::shipped_folder(program))
+                .join(self.directory())
+                .join(web::ENGINE_PATH);
+        }
         if self == Self::current() {
             folder.join(self.program_file(program))
         } else {
@@ -247,8 +267,9 @@ pub fn asset_problems(folder: &Path, world: Option<&World>) -> Vec<String> {
 /// Built on Windows for macOS or Linux, the copied player can't be marked
 /// executable (Windows doesn't keep that mark), so the game wouldn't start
 /// once copied over. A zip records the mark, and unzipping restores it.
+/// A web build is always zipped too: itch.io takes the game as a zip.
 pub fn needs_archive(target: ExportTarget) -> bool {
-    cfg!(windows) && target != ExportTarget::Windows
+    target == ExportTarget::Web || (cfg!(windows) && target != ExportTarget::Windows)
 }
 
 /// The macOS app's `Info.plist`, naming the game `name` and its program
@@ -588,6 +609,9 @@ pub fn write_game(
     progress: &mut dyn FnMut(Progress),
 ) -> Result<BuiltGame, String> {
     check_player(player, target)?;
+    if target == ExportTarget::Web {
+        return web::write_game(folder, destination, player, archive, profile, prepared, progress);
+    }
     progress(Progress::new("Writing the game's files", 0.0));
     let (game, report, started) = (&prepared.game, &prepared.cooked, prepared.started);
     let mut build_report = BuildReport::new(
@@ -699,7 +723,9 @@ pub fn write_game(
         _ => layout.folder.clone(),
     };
     let mut steam_note = None;
-    if let Some(steam) = &steam {
+    if let Some(steam) = &steam
+        && let Some(platform) = target.steam_platform()
+    {
         let places: Vec<PathBuf> = match profile.steam_sdk {
             Some(sdk) => vec![sdk.to_path_buf()],
             None => std::env::var_os("AXCENITY_STEAM_SDK")
@@ -707,7 +733,6 @@ pub fn write_game(
                 .into_iter()
                 .collect(),
         };
-        let platform = target.steam_platform();
         match axcenity_steam::find_library_for(&places, platform) {
             Some(library) => write(
                 bundle.join(platform.library_file_name()),
@@ -814,6 +839,8 @@ pub fn write_game(
                 write(data.join("game.ico"), Contents::Bytes(&icon.ico()), false)?;
             }
         }
+        // Written by `web::write_game`, which returned above.
+        ExportTarget::Web => {}
     }
     write(
         data.join("LICENSES.txt"),
@@ -962,7 +989,8 @@ impl Layout {
                         .join("Contents/Resources/game.axgame")
                         .is_file()
                 })
-            });
+            })
+            || web::is_earlier_build(&self.folder);
         if !earlier {
             return Err(format!(
                 "`{}` already has files that aren't an earlier build of {program}: choose \
@@ -1077,7 +1105,7 @@ fn write_archive(
 pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool {
     let usage = format!(
         "usage: axcenity-editor {BUILD_FLAG} <project folder> <output folder> \
-         [--target windows|macos|linux[,...]|all] [--server windows|macos|linux[,...]|all] \
+         [--target windows|macos|linux|web[,...]|all] [--server windows|macos|linux[,...]|all] \
          [--profile <name>]"
     );
     let (Some(folder), Some(destination)) = (args.next(), args.next()) else {
@@ -1101,6 +1129,10 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
                 }
             },
             Some("--server") => match parse_targets(&value) {
+                Some(named) if named.contains(&ExportTarget::Web) => {
+                    eprintln!("{}", player::NO_WEB_SERVER);
+                    return false;
+                }
                 Some(named) => servers = named,
                 None => {
                     eprintln!("unknown server system {value}\n{usage}");
@@ -1255,10 +1287,11 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
     all_built
 }
 
-/// `--target`'s value: `all`, or systems' names separated by commas.
+/// `--target`'s value: `all` (the desktop systems), or systems' names
+/// separated by commas.
 fn parse_targets(value: &str) -> Option<Vec<ExportTarget>> {
     if value == "all" {
-        return Some(ExportTarget::ALL.to_vec());
+        return Some(ExportTarget::DESKTOP.to_vec());
     }
     let mut targets = Vec::new();
     for name in value.split(',') {
@@ -2070,7 +2103,7 @@ mod tests {
             parse_targets("windows, linux,windows"),
             Some(vec![ExportTarget::Windows, ExportTarget::Linux])
         );
-        assert_eq!(parse_targets("all"), Some(ExportTarget::ALL.to_vec()));
+        assert_eq!(parse_targets("all"), Some(ExportTarget::DESKTOP.to_vec()));
         assert_eq!(parse_targets("windows,amiga"), None);
         assert_eq!(parse_targets(""), None);
     }
@@ -2125,7 +2158,7 @@ mod tests {
             ExportTarget::current().player_beside(&editor),
         )
         .unwrap();
-        let other = ExportTarget::ALL
+        let other = ExportTarget::DESKTOP
             .into_iter()
             .find(|&target| target != ExportTarget::current())
             .unwrap();
@@ -2167,7 +2200,7 @@ mod tests {
         let linux_server = ExportTarget::Linux.program_beside(Program::Server, &editor);
         fs::create_dir_all(linux_server.parent().unwrap()).unwrap();
         fs::write(&linux_server, b"\0GLIBC_2.17\0GLIBC_2.35\0pretend server").unwrap();
-        let missing = ExportTarget::ALL
+        let missing = ExportTarget::DESKTOP
             .into_iter()
             .find(|&target| target != here && target != ExportTarget::Linux)
             .unwrap();
