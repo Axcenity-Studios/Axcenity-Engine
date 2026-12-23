@@ -62,6 +62,7 @@ mod footprint;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
+pub mod paint_frame;
 pub mod paths;
 #[cfg(test)]
 mod paths_tests;
@@ -190,7 +191,11 @@ impl Generators {
                 self.meshes_made.hash(&mut hasher);
             }
             let signature = hasher.finish();
-            let children = world.get(id).map(|i| i.children().to_vec());
+            // Its paint (a SurfacePaint) is the user's: kept, never compared.
+            let children = world
+                .get(id)
+                .is_some()
+                .then(|| axcenity_core::spline::made_children(world, id));
             if let Some(made) = self.made.get(&id)
                 && made.signature == signature
                 && children.as_ref() == Some(&made.results)
