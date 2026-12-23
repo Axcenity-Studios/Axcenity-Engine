@@ -71,11 +71,22 @@ impl EditorApp {
     /// property that names a model (a PlanRoof's `Brackets`). One from
     /// outside the project is copied into `assets/models` first, as an
     /// import copies it.
+    /// A model in a downloaded asset library is copied, with what it
+    /// needs, to the same path in the project, as using it from the Assets
+    /// panel does.
     pub(in crate::app) fn pick_model_file(&mut self) -> Option<String> {
         let project = self.project.as_ref()?;
         let models = project.folder.join("assets").join("models");
+        // An empty project starts in the first asset library's models.
+        let library_models = self
+            .asset_browser
+            .library_folders()
+            .map(|(_, folder)| folder.join("assets").join("models"))
+            .find(|folder| folder.is_dir());
         let start = if models.is_dir() {
             models
+        } else if let Some(library) = library_models {
+            library
         } else {
             project.folder.clone()
         };
@@ -93,7 +104,20 @@ impl EditorApp {
                     .join("/"),
             );
         }
-        match axcenity_assets::import_model(&project.folder, &file) {
+        let project_folder = project.folder.clone();
+        if let Some((library, path)) = self.library_asset_at(&file) {
+            return match crate::global_assets::use_in(&library, &project_folder, &path) {
+                Ok(_) => {
+                    self.asset_browser.refresh();
+                    Some(path)
+                }
+                Err(err) => {
+                    self.output.error(format!("Could not use `{path}`: {err}"));
+                    None
+                }
+            };
+        }
+        match axcenity_assets::import_model(&project_folder, &file) {
             Ok((path, _)) => Some(path),
             Err(err) => {
                 let err = chain(&err);

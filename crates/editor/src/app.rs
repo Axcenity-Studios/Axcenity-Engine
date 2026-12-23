@@ -29,6 +29,7 @@ mod animation_list;
 mod animator_inspector;
 mod annotations;
 mod asset_fixes;
+mod asset_libraries;
 mod asset_refs;
 mod assets;
 mod assistant;
@@ -759,6 +760,8 @@ pub struct EditorApp {
     ai: mcp::AiConnections,
     /// The Assistant panel: chatting with an AI model (`assistant.rs`).
     assistant: assistant::AssistantUi,
+    /// Settings > Asset libraries (`asset_libraries.rs`).
+    libraries: asset_libraries::LibrariesUi,
     /// Whether the viewport shows the measuring grid (saved between runs).
     grid: bool,
     /// Viewport > Movement Guide: the line, snap points and distance drawn
@@ -1508,6 +1511,7 @@ impl EditorApp {
             ray_badge: true,
             ai: Default::default(),
             assistant: Default::default(),
+            libraries: Default::default(),
             move_guide: true,
             grid: true,
             grid_strength: DEFAULT_GRID_STRENGTH,
@@ -2873,6 +2877,7 @@ impl EditorApp {
         self.join_requests_window(ctx);
         self.collab_setup_windows(ctx);
         self.repo_ui_frame(ctx);
+        self.asset_libraries_frame(ctx);
         self.cloud_frame(ctx);
         self.team_board_frame(ctx);
         let textures = self.assets.texture_progress().map(|progress| {
