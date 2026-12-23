@@ -382,13 +382,28 @@ fn pixel_noise(pixel: vec2<f32>) -> f32 {
 }
 
 // `pixel_noise` for the shadow filters and contact shadows, moved on each
-// frame while TAA is on (`frame.noise.x`, 0 otherwise), so TAA averages
-// their per-pixel turn into a smooth edge instead of keeping one fixed
-// pattern, which shows as stipple and diagonal hatching. 5.588238 is
-// Jimenez's step for interleaved gradient noise over frames.
+// frame while TAA is on (`frame.noise.x`), so TAA averages their
+// per-pixel turn into a smooth edge instead of keeping one fixed pattern,
+// which shows as stipple and diagonal hatching. 5.588238 is Jimenez's
+// step for interleaved gradient noise over frames.
+//
+// Without TAA (`frame.noise.y` 0: MSAA, FXAA or none, as a VR headset
+// draws) nothing averages it, and a fixed per-pixel pattern is what
+// shows: the soft edge of a shadow and the contact shadows under a hand
+// or along a hem came out as bright and dark single pixels on skin
+// (Paul's Quest run, 2026-12-23: "the hand shadow looks pixelated").
+// So every pixel takes the same turn and step instead, which leaves the
+// filters' own smooth falloff.
 fn shading_noise(pixel: vec2<f32>) -> f32 {
+    if frame.noise.y < 0.5 {
+        return SHADING_NOISE_EVEN;
+    }
     return pixel_noise(pixel + 5.588238 * frame.noise.x);
 }
+
+// `shading_noise` without TAA: the middle of its range, so contact
+// shadows step half way into each of their steps.
+const SHADING_NOISE_EVEN: f32 = 0.5;
 
 // Sunlight reaching `world_position` as seen by cascade `index`: x is 1 in
 // the open and 0 in shadow, y how far toward the cascade's edge the point
@@ -1779,7 +1794,17 @@ fn see_through_specular(
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, false);
         slot += lamp_slots(lamps, i);
-        if lamp.visible > 0.0 {
+        if lamp.visible <= 0.0 {
+            continue;
+        }
+        let light = tile_light(lamps, i);
+        if lamp_is_sized(light) {
+            // Glass shows a window's or a softbox's reflection where it is.
+            let lobes = lamp_lobes(light, lamp_reach(light, world_position), world_position, n, v,
+                roughness);
+            reflected += shade_specular(n, v, lobes.specular_l, roughness, f0)
+                * light.radiance_cone.rgb * (lobes.specular * lamp.visible);
+        } else {
             reflected += shade_specular(n, v, lamp.l, roughness, f0) * lamp.radiance * lamp.visible;
         }
     }
@@ -1843,6 +1868,23 @@ fn light_surface_low(
 ) -> vec3<f32> {
     let weather = weathered_lying(world_position, geometric, pools, false, false, cavity, n,
         base_color, metalness, roughness);
+    return light_weathered(weather, world_position, geometric, pixel, occlusion, dielectric, solid,
+        bumped);
+}
+
+// `light_surface_low`'s light, for a surface the weather already changed
+// (`weather`, from `weathered_lying`): for what needs to know how much
+// snow lies on it too.
+fn light_weathered(
+    weather: Weathered,
+    world_position: vec3<f32>,
+    geometric: vec3<f32>,
+    pixel: vec2<f32>,
+    occlusion: f32,
+    dielectric: vec3<f32>,
+    solid: bool,
+    bumped: bool,
+) -> vec3<f32> {
     micro_open = filled_occlusion(micro_open, weather.filled);
     snow_sheen_share = weather.snow;
     let lit = shade_surface(world_position, geometric, weather.normal, pixel, weather.base_color,
@@ -4182,6 +4224,201 @@ fn lamp_reach(light: Light, world_position: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(to_light, strength);
 }
 
+// How a lamp with a size lights a surface: a RectLight's whole rectangle,
+// or a point or spot light's round bulb (`SourceRadius`, held in
+// `rect.w`). Its diffuse and specular parts each come from their own way
+// (`diffuse_l`, `specular_l`) and take their own share of the lamp's
+// color times brightness (`diffuse`, `specular`), in place of the single
+// way and strength of `lamp_reach`. A lamp with no size has none
+// (`lamp_is_sized`) and is lit from one point as it always was.
+struct LampLobes {
+    diffuse_l: vec3<f32>,
+    // Irradiance: what a white matte surface facing it takes, the cosine of
+    // its angle included.
+    diffuse: f32,
+    specular_l: vec3<f32>,
+    // What arrives from `specular_l`, before the cosine, with the
+    // highlight's spread over the lamp's size given back (`area_spread`).
+    specular: f32,
+}
+
+// Whether `light` has a size: a rect light, or a point or spot light with
+// a radius.
+fn lamp_is_sized(light: Light) -> bool {
+    return light.radiance_cone.w < -2.5 || light.rect.w > 0.0;
+}
+
+// The integral of the cosine over the arc from `a` to `b` (both
+// normalized, as seen from the surface), as the vector form factor's edge
+// term (Heitz, Dupuy, Hill and Neubelt 2016): their cross product times
+// the angle between them over its sine, over 2π, the ratio fitted by a rational
+// curve (Hill and Heitz 2016) so it costs no acos and holds up as the two
+// near each other or point apart.
+fn area_edge(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
+    let x = dot(a, b);
+    let y = abs(x);
+    let fit = (0.8543985 + (0.4965155 + 0.0145206 * y) * y)
+        / (3.4175940 + (4.1616724 + y) * y);
+    let theta_over_sine = select(0.5 * inverseSqrt(max(1.0 - x * x, 1e-7)) - fit, fit, x > 0.0);
+    return cross(a, b) * theta_over_sine;
+}
+
+// How much a GGX highlight of `roughness` widens toward a light `radius`
+// units across, `distance` away (Karis 2013): returns how much of the
+// highlight's peak is kept, (alpha / widened alpha)², so a big lamp's
+// highlight is as wide as the lamp's reflection and no brighter in all.
+fn area_spread(roughness: f32, radius: f32, distance: f32) -> f32 {
+    let alpha = max(roughness * roughness, 0.002);
+    let widened = saturate(alpha + radius / (2.0 * max(distance, 0.0001)));
+    let kept = alpha / max(widened, alpha);
+    return kept * kept;
+}
+
+// A rect light's lobes at `world_position` on a surface facing `n` seen
+// from `v`, `fade` its range's fade (and the factors `lamp_reach` shares).
+// Diffuse: the rectangle cut to the part above the surface's horizon and
+// integrated exactly, edge by edge (Lambert's polygon formula), its
+// radiance the brightness over its area, so from afar it is as bright as a
+// point light of the same brightness, and up close it fills the view as a
+// window does and never grows without bound. Specular: the point of the
+// rectangle the mirror reflection is nearest to (Karis 2013's
+// representative point), so a shiny floor shows the panel where it is
+// reflected, not a dot under the light, widened by its size.
+fn rect_lobes(light: Light, world_position: vec3<f32>, n: vec3<f32>, v: vec3<f32>,
+    roughness: f32, fade: f32) -> LampLobes {
+    var lobes = LampLobes(n, 0.0, n, 0.0);
+    let normal = light.direction_inner.xyz;
+    let center = light.position_range.xyz;
+    let half_width = length(light.rect.xyz);
+    let right = light.rect.xyz / max(half_width, 0.0001);
+    let up = cross(normal, right);
+    let half_height = light.rect.w;
+    let area = 4.0 * half_width * half_height;
+    let to_center = center - world_position;
+    if dot(-to_center, normal) <= 0.0 || area < 1e-6 {
+        return lobes;
+    }
+    // Diffuse: the corners as seen from the surface, cut to its horizon.
+    let w = right * half_width;
+    let h = up * half_height;
+    var corners = array<vec3<f32>, 4>(to_center - w - h, to_center + w - h, to_center + w + h,
+        to_center - w + h);
+    var cut: array<vec3<f32>, 5>;
+    var count = 0u;
+    for (var i = 0u; i < 4u; i++) {
+        let a = corners[i];
+        let b = corners[(i + 1u) % 4u];
+        let height_a = dot(a, n);
+        let height_b = dot(b, n);
+        if height_a > 0.0 && count < 5u {
+            cut[count] = a;
+            count += 1u;
+        }
+        if (height_a > 0.0) != (height_b > 0.0) && count < 5u {
+            cut[count] = a + (b - a) * (height_a / (height_a - height_b));
+            count += 1u;
+        }
+    }
+    if count >= 3u {
+        var sum = vec3<f32>(0.0);
+        for (var i = 0u; i < count; i++) {
+            sum += area_edge(normalize(cut[i]), normalize(cut[(i + 1u) % count]));
+        }
+        // `sum` is the form factor's vector; the irradiance from a radiance
+        // of brightness / area is π times its part along `n`.
+        let facing = abs(dot(sum, n));
+        lobes.diffuse = fade * PI * facing / area;
+        let length_sum = length(sum);
+        lobes.diffuse_l = select(n, sum * sign(dot(sum, n)) / length_sum, length_sum > 1e-6);
+    }
+    // Specular: where the reflection meets the rectangle's plane, held to it.
+    let reflection = reflect(-v, n);
+    let toward = dot(reflection, normal);
+    var along = length(to_center);
+    if toward < -1e-4 {
+        along = dot(to_center, normal) / toward;
+    }
+    let met = world_position + reflection * max(along, 0.0) - center;
+    let nearest = center + right * clamp(dot(met, right), -half_width, half_width)
+        + up * clamp(dot(met, up), -half_height, half_height);
+    let to_point = nearest - world_position;
+    let l = normalize(to_point);
+    let emitted = saturate(dot(-l, normal));
+    let distance_squared = dot(to_center, to_center);
+    lobes.specular_l = l;
+    lobes.specular = fade * emitted / (distance_squared + area / PI)
+        * area_spread(roughness, sqrt(area / PI), length(to_point));
+    return lobes;
+}
+
+// A point or spot light's lobes when its bulb has a radius (`rect.w`):
+// diffuse from its middle, the cosine wrapped round past the horizon as a
+// round lamp's light is (the sphere's form factor fitted, Hill 2016), so a
+// lamp near a wall lights it a little beyond where a point would; specular
+// from the point of the bulb nearest the reflection, widened by its size.
+// `strength` is `lamp_reach`'s, from its middle.
+fn bulb_lobes(light: Light, world_position: vec3<f32>, n: vec3<f32>, v: vec3<f32>,
+    roughness: f32, strength: f32) -> LampLobes {
+    let radius = light.rect.w;
+    let to_center = light.position_range.xyz - world_position;
+    let distance = max(length(to_center), 0.0001);
+    let l = to_center / distance;
+    // The bulb's share of the sky, as a form factor: (r / d)², at most 1.
+    let spread = min(radius * radius / (distance * distance), 1.0);
+    let wrapped = max((spread + dot(n, l)) / (spread + 1.0), 0.0);
+    let reflection = reflect(-v, n);
+    let closest = to_center - reflection * dot(to_center, reflection);
+    let to_point = to_center - closest * saturate(radius / max(length(closest), 0.0001));
+    return LampLobes(l, strength * wrapped, normalize(to_point),
+        strength * area_spread(roughness, radius, distance));
+}
+
+// `light`'s lobes at `world_position` (see `LampLobes`); `reach` is its
+// `lamp_reach` there.
+fn lamp_lobes(light: Light, reach: vec4<f32>, world_position: vec3<f32>, n: vec3<f32>,
+    v: vec3<f32>, roughness: f32) -> LampLobes {
+    if light.radiance_cone.w < -2.5 {
+        let range = light.position_range.w;
+        let to_center = light.position_range.xyz - world_position;
+        let edge = clamp(1.0 - pow(length(to_center) / range, 4.0), 0.0, 1.0);
+        return rect_lobes(light, world_position, n, v, roughness, edge * edge);
+    }
+    return bulb_lobes(light, world_position, n, v, roughness, reach.w);
+}
+
+// What a surface gives back of a sized lamp's `lobes` (times the lamp's
+// color times brightness): `shade`, its diffuse part lit from
+// `diffuse_l` and its specular part from `specular_l`.
+fn shade_lobes_apart(
+    n: vec3<f32>, v: vec3<f32>, lobes: LampLobes,
+    base_color: vec3<f32>, metalness: f32, roughness: f32, f0: vec3<f32>,
+) -> vec3<f32> {
+    let n_dot_v = max(dot(n, v), 0.0001);
+    let energy = specular_energy_at(f0, roughness, n_dot_v);
+    let h = normalize(v + lobes.diffuse_l);
+    let diffuse = (1.0 - fresnel_schlick(max(dot(v, h), 0.0), f0)) * (1.0 - metalness)
+        * base_color / PI * lobes.diffuse;
+    let l = lobes.specular_l;
+    let h_s = normalize(v + l);
+    let n_dot_l = max(dot(n, l), 0.0);
+    let specular = distribution_ggx(max(dot(n, h_s), 0.0), roughness)
+        * geometry_smith(n_dot_v, n_dot_l, roughness)
+        * fresnel_schlick(max(dot(v, h_s), 0.0), f0) / (4.0 * n_dot_v * n_dot_l + 0.0001)
+        * energy * n_dot_l * lobes.specular;
+    var lit = diffuse + specular;
+    if snow_sheen_share > 0.0 {
+        let slant = 1.0 - saturate(dot(n, v));
+        lit += shade_specular(n, v, l, SNOW_SHEEN_ROUGHNESS, vec3<f32>(SNOW_SHEEN))
+            * lobes.specular * (snow_sheen_share * slant * slant);
+    }
+    return lit;
+}
+
+// The `i`th of `lamps`.
+fn tile_light(lamps: TileLamps, i: u32) -> Light {
+    return lights[tile_lights[lamps.first + 1u + i]];
+}
+
 // Whether the `i`th of `lamps` casts shadows, and so takes a slot of the
 // pixel's ray traced lamps: 1 if it does.
 fn lamp_slots(lamps: TileLamps, i: u32) -> u32 {
@@ -4369,7 +4606,20 @@ fn shade_surface(
     for (var i = 0u; i < lamps.count; i++) {
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
         slot += lamp_slots(lamps, i);
-        if lamp.visible > 0.0 {
+        if lamp.visible <= 0.0 {
+            continue;
+        }
+        let light = tile_light(lamps, i);
+        if lamp_is_sized(light) {
+            // Lit over its rectangle or bulb, not from one point.
+            let lobes = lamp_lobes(light, lamp_reach(light, world_position), world_position, n, v,
+                roughness);
+            let color = light.radiance_cone.rgb * lamp.visible;
+            lit += coated(shade_lobes_apart(n, v, lobes, base_color, metalness, roughness, f0)
+                * color * bumps(bumped, geometric, n, lobes.diffuse_l)
+                * micro_shadow(dot(n, lobes.diffuse_l)), geometric, v, lobes.specular_l,
+                color * lobes.specular);
+        } else {
             lit += coated(shade(n, v, lamp.l, base_color, metalness, roughness, f0)
                 * lamp.radiance * lamp.visible * bumps(bumped, geometric, n, lamp.l)
                 * micro_shadow(dot(n, lamp.l)), geometric, v, lamp.l, lamp.radiance * lamp.visible);

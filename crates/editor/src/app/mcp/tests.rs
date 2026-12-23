@@ -2636,14 +2636,9 @@ fn errors_a_small_model_tripped_on_point_to_the_right_tool() {
     // Saving with nothing to save asks nothing (Block was anchored already).
     let saved = ok(host, "project_save", json!({}));
     assert!(saved.starts_with("nothing to save"), "{saved}");
-    // A bare name says where the object called that is.
-    let error = call(host, "object_get", json!({"id": "Block"})).unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("did you mean \"World/Block\" (ID "),
-        "{error}"
-    );
+    // A bare name only one object has is that object.
+    let got = ok(host, "object_get", json!({"id": "Block"}));
+    assert!(got.contains("Part \"Block\""), "{got}");
     // A name searched as a tag says to search by name.
     let found = ok(host, "scene_inspect", json!({"tag": "Block"}));
     assert!(

@@ -7,7 +7,7 @@ fn every_settings_page_draws_and_changes_apply_to_the_look() {
     let mut app = EditorApp::new(None);
     app.settings.open = true;
     let snapshots = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from);
-    for page in SettingsPage::ALL {
+    for &page in SettingsPage::ALL {
         app.settings.page = page;
         let mut draw = |ui: &mut egui::Ui| {
             let ctx = &ui.ctx().clone();
@@ -787,7 +787,7 @@ fn settings_window_fits_its_top_bar_on_every_page() {
     let ctx = theme::test_context();
     let mut app = EditorApp::new(None);
     app.settings.open = true;
-    for page in SettingsPage::ALL {
+    for &page in SettingsPage::ALL {
         app.settings.page = page;
         let mut output = None;
         for _ in 0..3 {

@@ -26,7 +26,7 @@ The environment changes the stone and bark, what settles on top and how worn the
 2. Under **Made for**, pick the environment. Before you pick one, it's the one most of your scene's rocks are in (or Forest).
 3. Click a kind: **Boulder**, **Rock**, **Stone**, **Pebble**, **Slab**, **Outcrop**, **Stick**, **Branch** or **Log**.
 
-The piece appears in front of the camera, resting on the ground, as an anchored MeshPart. Move, turn and scale it like any part. Each time you add the same kind, you get the next of four different pieces, so two boulders side by side never look the same.
+The piece appears in front of the camera, resting on the ground, as an anchored MeshPart. A rock's foot takes on the look of the ground it stands in (its **Terrain Blend** in Properties; set it to 0 for a hard edge, or higher to sink it deeper). Move, turn and scale it like any part. Each time you add the same kind, you get the next of four different pieces, so two boulders side by side never look the same.
 
 The first time, Axcenity writes the piece's files into your project's `assets/debris/` folder: its recipe (`ForestBoulder.axdebris`), its model (`ForestBoulder.glb`) and three textures. The files are your project's own, so they're packed and shipped with your game like any model.
 

@@ -1101,6 +1101,16 @@ impl ScriptRuntime {
         self.client.xr_movement_enabled()
     }
 
+    /// Fires `XRService.Pinched` with the hand whose pinch has just
+    /// closed (a bare hand's thumb and index, or a controller's trigger).
+    pub fn xr_pinched(&mut self, world: &mut World, hand: XrHand) {
+        self.fire_changes(world);
+        self.client.fire_xr_pinched(world, hand);
+        self.collect(Side::Client);
+        self.fire_change_rounds(world);
+        self.fire_changes(world);
+    }
+
     /// Fires `XRService.Teleported` with where the wearer now stands: the
     /// built-in teleport has moved them there.
     pub fn xr_teleported(&mut self, world: &mut World, position: Vector3) {

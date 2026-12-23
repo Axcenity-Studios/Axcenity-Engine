@@ -36,7 +36,7 @@ The light's color.
 RectLight.Brightness: number
 ```
 
-How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.
+How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one. From afar it lights as a PointLight of the same Brightness does; up close its light is spread over its whole rectangle, so a bigger one is gentler near it, as a window is, and shiny surfaces reflect its whole shape.
 
 #### Lumens
 

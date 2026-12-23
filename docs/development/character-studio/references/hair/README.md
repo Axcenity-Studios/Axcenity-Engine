@@ -26,7 +26,7 @@ This file adds to [notes/hair.md](../../notes/hair.md) (2026-11-14: Unreal Groom
 | Neither base model has a facial hair slot. Slots can be marked `multiple` | `Realistic.base.json:3889` (seven slots: `hair`, two underwear, `top`, `outerwear`, `bottom`, `shoes`); `crates/avatar/src/manifest.rs:273-282` (`multiple` at `:278`) |
 | A hairline table and a part position already exist in the generator | `assets/characters/humanoid/hair.py:35-37` (`Head.line`), `:194`, `:228` (`part_x`) |
 | The contract: cards first, generated offline from the same strands; strands optional; mesh fallback; facial hair is a groom in a face slot | [architecture.md](../../architecture.md) §11; plan D10, CO11, CO14 |
-| Budgets: hero cards up to 40k triangles, gameplay LOD0 up to 25k, crowd 3k (Expected, not Measured) | `plans/axcenity-engine-character-studio.md:193` |
+| Budgets: hero cards up to 40k triangles, gameplay LOD0 up to 25k, crowd 3k (Expected, not Measured) | `docs/plans/axcenity-engine-character-studio.md:193` |
 
 ## 2. Reference index
 
@@ -149,7 +149,7 @@ The shares are this file's proposal, not a published rule. The one published spl
 
 **Atlas content** to bake per card, from the references: coverage (alpha), depth within the clump, root-to-tip coordinate, a per-strand seed or ID, strand direction (flow), and AO. Which of these the Hair shading model reads, and how they are packed, is CO7's decision with Agent 6.
 
-Triangle counts below are proposals inside the plan's budgets (hero up to 40k, gameplay up to 25k, crowd 3k; `plans/axcenity-engine-character-studio.md:193`). They are Expected, not Measured. Published data points: 19k, about 40k ("quite heavy") and 46k for single artist-made styles; under 50k for an updo with a bun; 30,000 card vertices at LOD0 in the MetaHuman guide table.
+Triangle counts below are proposals inside the plan's budgets (hero up to 40k, gameplay up to 25k, crowd 3k; `docs/plans/axcenity-engine-character-studio.md:193`). They are Expected, not Measured. Published data points: 19k, about 40k ("quite heavy") and 46k for single artist-made styles; under 50k for an updo with a bun; 30,000 card vertices at LOD0 in the MetaHuman guide table.
 
 | Group (brief §7.1) | Production approach | Cards LOD0 (gameplay) | Hero | Crowd | Notes |
 |---|---|---|---|---|---|
@@ -294,7 +294,7 @@ A second pass on 2026-11-16 checked this file against its sources and against th
 | 2048 x 4096, 2 pixel strands, 32 pixel padding, 10 to 20 pixels between islands | Character Creator hair wiki | Confirmed |
 | Eight strand models of 10,000 to 50,000 strands | HAIR model files page | Confirmed |
 | 21,054 styles from 343 models | Hair20K page | Confirmed |
-| Hero 40k, gameplay 25k, crowd 3k triangles | `plans/axcenity-engine-character-studio.md:193` | Confirmed |
+| Hero 40k, gameplay 25k, crowd 3k triangles | `docs/plans/axcenity-engine-character-studio.md:193` | Confirmed |
 | 2,500 to 10,000 triangles for today's styles | `assets/characters/humanoid/hair.py:158-159` | Confirmed |
 | Median 18 mm off the scalp | `docs/development/character-studio/audit.md:66` | Confirmed |
 

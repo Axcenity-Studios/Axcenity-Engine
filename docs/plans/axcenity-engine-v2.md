@@ -1,6 +1,6 @@
 # Plan: Axcenity Engine v2
 
-> Source PRD: `prd/axcenity-engine-v2.md`. Stories 2, 3, 5, 11, 12, 13, and 33 already ship in v1. They are regression checks on the phases below, not phases of their own. This plan does not rebuild the renderer, the scripting sandbox, or export.
+> Source PRD: `docs/prd/axcenity-engine-v2.md`. Stories 2, 3, 5, 11, 12, 13, and 33 already ship in v1. They are regression checks on the phases below, not phases of their own. This plan does not rebuild the renderer, the scripting sandbox, or export.
 
 ## Architectural decisions
 

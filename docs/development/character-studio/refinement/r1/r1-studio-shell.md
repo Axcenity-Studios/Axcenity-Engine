@@ -1,6 +1,6 @@
 # Hand-back: RA1, R1 step 2 part 1, the studio shell (`r1-studio-shell`)
 
-Branched from `character-creator-stage0` (5b650d5d). Plan: [section 11](../../../../../plans/axcenity-engine-character-studio.md) (11.3 contracts, 11.4 DIS-06, DIS-17, DIS-18, 11.5 R1). Audit: [audit-studio-ui.md](../audit-studio-ui.md) §1 to §3 and D-01 to D-16. Brief §3.1 to §3.3 and §10.
+Branched from `character-creator-stage0` (5b650d5d). Plan: [section 11](../../../../plans/axcenity-engine-character-studio.md) (11.3 contracts, 11.4 DIS-06, DIS-17, DIS-18, 11.5 R1). Audit: [audit-studio-ui.md](../audit-studio-ui.md) §1 to §3 and D-01 to D-16. Brief §3.1 to §3.3 and §10.
 
 ## What changed
 

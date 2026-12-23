@@ -613,3 +613,49 @@ fn an_impulse_on_the_head_knocks_the_dummy_backward_and_it_blends_back_to_idle()
     assert!(moved.dot(-ahead) > 0.5, "{moved}");
     assert!(moved.y.abs() < 0.01, "standing again: {moved}");
 }
+
+#[test]
+fn a_hit_while_standing_jolts_the_dummys_head_back_and_it_recovers() {
+    // Two runs of the sample, one hit on the head from the front at 1
+    // second: the head goes back with the blow, the ragdoll stays off, and
+    // half a second later the two runs stand alike again.
+    let mut plain = Game::start();
+    let mut hit = Game::start();
+    let (dummy, ragdoll) = the_dummy(&hit.world);
+    let head = ragdoll::body_of(&hit.world, ragdoll, "Head").unwrap();
+    let plain_head = ragdoll::body_of(&plain.world, the_dummy(&plain.world).1, "Head").unwrap();
+    let back = -(rotation(&hit.world, dummy) * Vec3::Z);
+    plain.frames(60);
+    hit.frames(60);
+    let impulse = back * 2.0;
+    hit.world
+        .ragdoll_mut(ragdoll)
+        .unwrap()
+        .hits
+        .push(axcenity_core::RagdollHit {
+            body: head,
+            impulse: Vector3::new(impulse.x, impulse.y, impulse.z),
+            point: None,
+        });
+    let mut furthest = 0.0f32;
+    for _ in 0..12 {
+        plain.frames(1);
+        hit.frames(1);
+        let apart =
+            vector(&hit.world, head, "Position") - vector(&plain.world, plain_head, "Position");
+        furthest = furthest.max(apart.dot(back));
+    }
+    assert!(
+        furthest > 0.15,
+        "the head goes back with the blow: {furthest}"
+    );
+    assert_eq!(
+        hit.world.get(ragdoll).unwrap().property("Enabled"),
+        Some(&Value::Bool(false))
+    );
+    plain.frames(48);
+    hit.frames(48);
+    let apart =
+        vector(&hit.world, head, "Position").distance(vector(&plain.world, plain_head, "Position"));
+    assert!(apart < 0.02, "and is back where it would be: {apart}");
+}

@@ -8,7 +8,7 @@ supersedes:
 superseded_by:
 affects: [avatar, anim, assets, script, editor, project, net]
 source: [crates/avatar/src/description.rs, crates/avatar/src/manifest.rs, crates/avatar/src/migrate.rs, crates/avatar/src/resolve.rs]
-docs: [docs/development/character-studio/architecture.md, plans/axcenity-engine-character-studio.md]
+docs: [docs/development/character-studio/architecture.md, docs/plans/axcenity-engine-character-studio.md]
 tags: [adr, characters, formats]
 ---
 

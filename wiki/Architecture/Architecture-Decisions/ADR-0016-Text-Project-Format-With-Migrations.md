@@ -6,7 +6,7 @@ adr_status: Accepted
 date: 2026-10-17
 affects: [project, anim, save, editor]
 source: [crates/project/src/lib.rs, crates/project/src/world_file.rs, crates/project/src/migrate.rs, crates/save/src/migrate.rs]
-docs: [docs/project/world.md, docs/project/layout.md, plans/axcenity-engine-v2.md, plans/axcenity-engine-unified.md]
+docs: [docs/project/world.md, docs/project/layout.md, docs/plans/axcenity-engine-v2.md, docs/plans/axcenity-engine-unified.md]
 tags: [adr, file-formats]
 ---
 

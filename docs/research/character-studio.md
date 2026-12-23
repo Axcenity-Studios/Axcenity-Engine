@@ -1,6 +1,6 @@
 # Character redesign and Character Studio
 
-**Succeeded (2026-11-14):** Paul's later overhaul brief, approved the same day, makes characters semi-realistic by default. Its plan, [plans/axcenity-engine-character-studio.md](../../plans/axcenity-engine-character-studio.md), supersedes this plan's art direction (D1; a new ADR in its Stage 2 supersedes ADR-0030) and replaces stages CS3–CS6. CS1 and CS2 are done and stay as built.
+**Succeeded (2026-11-14):** Paul's later overhaul brief, approved the same day, makes characters semi-realistic by default. Its plan, [docs/plans/axcenity-engine-character-studio.md](../plans/axcenity-engine-character-studio.md), supersedes this plan's art direction (D1; a new ADR in its Stage 2 supersedes ADR-0030) and replaces stages CS3–CS6. CS1 and CS2 are done and stay as built.
 
 Paul's brief of 2026-11-14, "Axcenity — Character Redesign and Dedicated Character Studio" (sections 1–11), with eight reference images. It replaces the faceted look of the default humanoid ([default-humanoid.md](default-humanoid.md), its decision D1) with a smooth stylized character, and moves character creation out of the Game Editor into a workspace of its own. The face (FaceControls, profiles, expressions, lip sync) stays the facial animation plan's ([facial-animation.md](facial-animation.md)); this plan uses it and doesn't fork it.
 

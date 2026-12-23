@@ -266,9 +266,12 @@ fn a_roof_follows_an_l_shaped_plan() {
     let id = roof(&mut world, plan, "Hip");
     make(&mut world);
     let made = parts(&world, &[id]);
-    // Nothing over the L's missing corner.
-    for (_, center, ..) in &made {
-        assert!(!(center.x > 11.5 && center.z > 11.5), "{center}");
+    // Nothing over the L's missing corner (a splash block on the ground
+    // there is under a downspout).
+    for (name, center, ..) in &made {
+        if name != "SplashBlock" {
+            assert!(!(center.x > 11.5 && center.z > 11.5), "{name} {center}");
+        }
     }
     assert!(made.len() > 20, "{}", made.len());
 }
@@ -451,9 +454,44 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
         // From the gutter's bottom down to the ground beside the wall.
         let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
         assert!(low < 0.5 && low > 0.0, "{low}");
-        let foot = path[path.len() - 2];
+        // Down the wall 0.2 off its face to just over the ground, then a
+        // square elbow out 0.9 from it, level.
+        let (foot, outlet) = (path[path.len() - 2], path[path.len() - 1]);
         assert!((past_faces(foot) - 0.7).abs() < 1e-3, "{foot}");
+        assert!((past_faces(outlet) - 1.6).abs() < 1e-3, "{outlet}");
+        assert!((foot.y - 0.25).abs() < 1e-3 && (outlet.y - foot.y).abs() < 1e-4);
+        let above = path[path.len() - 3];
+        assert!((above.x - foot.x).abs() < 1e-4 && (above.z - foot.z).abs() < 1e-4);
     }
+    // A splash block under each, on the ground out from the wall.
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let made = read.roofs.iter().find(|r| r.id == hip).unwrap();
+    let splashes: Vec<_> =
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
+            .into_iter()
+            .filter(|b| b.name == "SplashBlock")
+            .collect();
+    assert_eq!(splashes.len(), 4);
+    for block in &splashes {
+        // Level ground: its top 0.05 over it, from 0.1 to 2.1 out.
+        assert!(
+            (block.center.y + block.size.y / 2.0 - 0.05).abs() < 1e-3,
+            "{block:?}"
+        );
+        let at = glam::Vec3::new(block.center.x, 0.0, block.center.z);
+        assert!((past_faces(at) - 1.6).abs() < 1e-3, "{at}");
+    }
+    world
+        .set_property(hip, "SplashBlocks", Value::Bool(false))
+        .unwrap();
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let made = read.roofs.iter().find(|r| r.id == hip).unwrap();
+    assert!(
+        crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made)
+            .iter()
+            .all(|b| b.name != "SplashBlock")
+    );
     // Gable: no eaves over the gable ends, so a fascia and gutter along
     // each of the two long sides, a downspout at each end of each.
     let gable = roof(&mut world, plan, "Gable");
@@ -653,4 +691,48 @@ fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
         .set_property(hip, "ValleyFlashing", Value::Bool(false))
         .unwrap();
     assert!(swept_named(&world, plan, hip, "Flashing").is_empty());
+}
+
+#[test]
+fn over_falling_terrain_downspouts_reach_the_ground_under_them() {
+    use crate::floor_plan_foundation_tests::{terrain, terrain_data};
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let hip = roof(&mut world, plan, "Hip");
+    // Ground at world Y -1 - 0.4 x: under the floor everywhere round it.
+    terrain(&mut world, terrain_data(|x| -1.0 - 0.4 * x));
+    let mut read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    read.grade =
+        crate::floor_plan::Grade::sample(&read, &crate::floor_plan::Grade::terrains(&world))
+            .map(std::rc::Rc::new);
+    let layout = crate::floor_plan::Layout::of(&read);
+    let made = read.roofs.iter().find(|r| r.id == hip).unwrap();
+    let blocks = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made);
+    let spouts: Vec<_> = blocks
+        .iter()
+        .filter(|b| b.name == "Downspout")
+        .map(|b| {
+            let crate::building::Look::Swept(swept) = &b.look else {
+                panic!("swept");
+            };
+            swept.path.iter().map(|p| b.center + *p).collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(spouts.len(), 4);
+    for path in &spouts {
+        // Its level outlet 0.25 over the higher of the ground under the
+        // wall side and under the outlet.
+        let (foot, outlet) = (path[path.len() - 2], path[path.len() - 1]);
+        let ground = (-1.0 - 0.4 * foot.x).max(-1.0 - 0.4 * outlet.x);
+        assert!((foot.y - ground - 0.25).abs() < 0.02, "{foot} {ground}");
+    }
+    // Splash blocks follow the slope: tilted, their middles just over it.
+    let splashes: Vec<_> = blocks.iter().filter(|b| b.name == "SplashBlock").collect();
+    assert_eq!(splashes.len(), 4);
+    for block in splashes {
+        let top = block.center + block.rotation * glam::Vec3::Y * (block.size.y / 2.0);
+        let ground = -1.0 - 0.4 * top.x;
+        assert!((top.y - ground - 0.05).abs() < 0.05, "{top} {ground}");
+    }
 }

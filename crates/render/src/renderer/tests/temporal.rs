@@ -32,9 +32,7 @@ fn renderer(
     queue: &wgpu::Queue,
     settings: &GraphicsSettings,
 ) -> TextureRenderer {
-    let mut renderer = TextureRenderer::new(device, queue, SIZE, SIZE);
-    renderer.set_graphics(settings);
-    renderer
+    TextureRenderer::with_graphics(device, queue, (SIZE, SIZE), settings.clone())
 }
 
 fn draw(renderer: &mut TextureRenderer, list: &DrawList) -> Vec<u8> {
@@ -618,6 +616,87 @@ fn motion_blur_streaks_only_what_moves_relative_to_the_camera() {
     assert!(
         streaked > 60,
         "the part left behind streaks: {streaked} pixels"
+    );
+}
+
+/// With `CameraBlur` 0, only what moves in the world streaks: a still part
+/// stays sharp while the camera moves past it, a part the camera follows
+/// stays sharp, and a part moving faster than the camera streaks by the
+/// way it moved past it.
+#[test]
+fn motion_blur_without_camera_blur_streaks_only_what_moves_in_the_world() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let at = |moving: f32, camera: f32| {
+        let mut list = list_of(vec![
+            wall(-8.0),
+            cube(Vec3::new(-2.5, 0.0, -5.0), 1.2, 2),
+            cube(Vec3::new(moving, 0.0, -5.0), 1.2, 3),
+        ]);
+        list.camera.position.x += camera;
+        list.camera.look_at.x += camera;
+        list.lens = LensEffects {
+            motion_blur: Some(1.0),
+            motion_blur_camera: Some(0.0),
+            ..LensEffects::default()
+        };
+        list
+    };
+    // Still, then followed by the camera, then pulling ahead of it.
+    let frames = [at(1.2, 0.0), at(1.8, 0.6), at(3.0, 0.9)];
+    let mut blurred = renderer(
+        &device,
+        &queue,
+        &settings(AntiAliasing::Off, MotionBlurQuality::High),
+    );
+    let mut sharp = renderer(
+        &device,
+        &queue,
+        &settings(AntiAliasing::Off, MotionBlurQuality::Off),
+    );
+    let changed = |ours: &[u8], theirs: &[u8], area: [u32; 4]| {
+        let mut changed = 0;
+        for y in area[1]..=area[3] {
+            for x in area[0]..=area[2] {
+                let (a, b) = (pixel(ours, x, y), pixel(theirs, x, y));
+                changed += usize::from((0..3).any(|c| a[c].abs_diff(b[c]) > 20));
+            }
+        }
+        changed
+    };
+    let mut drawn = Vec::new();
+    for list in &frames {
+        drawn.push((draw(&mut blurred, list), draw(&mut sharp, list)));
+    }
+    // The camera follows the moving part: nothing moves in the world but
+    // the part, which stays put on screen, so nothing streaks.
+    let list = &frames[1];
+    let (ours, theirs) = &drawn[1];
+    let still = screen_box(list, &[&list.items[1]], 8.0);
+    let moving = screen_box(list, &[&list.items[2]], 8.0);
+    assert_eq!(changed(ours, theirs, still), 0, "the still part is sharp");
+    assert_eq!(
+        changed(ours, theirs, moving),
+        0,
+        "the followed part is sharp"
+    );
+    // The part pulls ahead of the camera: it streaks, and the still part
+    // the camera moves past doesn't.
+    let list = &frames[2];
+    let (ours, theirs) = &drawn[2];
+    let still = screen_box(list, &[&list.items[1]], 8.0);
+    let moving = screen_box(list, &[&list.items[2]], 8.0);
+    assert_eq!(
+        changed(ours, theirs, still),
+        0,
+        "the still part is still sharp"
+    );
+    let streaked = changed(ours, theirs, moving);
+    assert!(
+        streaked > 40,
+        "the part moving in the world streaks: {streaked} pixels"
     );
 }
 

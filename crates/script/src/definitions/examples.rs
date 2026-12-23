@@ -1177,6 +1177,28 @@ XR.Teleported:Connect(function(position)
 end)"#,
     ),
     (
+        "XRService.Pinched",
+        r#"-- In a ClientScript: a pinch with either hand (bare, or a trigger pull)
+-- drops a marker where that hand points.
+local XR = game:GetService("XRService")
+XR.Pinched:Connect(function(hand)
+	local aim = XR:GetAimTransform(hand)
+	if aim then
+		print(hand.Name, "pinched, pointing along", aim.LookVector)
+	end
+end)"#,
+    ),
+    (
+        "XRService.GetPinch",
+        r#"-- In a ClientScript: grow a ball in the right hand as it pinches.
+local XR = game:GetService("XRService")
+local ball = World:WaitForChild("Ball")
+game:GetService("RunService").Update:Connect(function()
+	local pinch = XR:GetPinch(Enum.XRHand.Right)
+	ball.Size = Vector3.one * (0.5 + pinch)
+end)"#,
+    ),
+    (
         "XRService.MoveMode",
         r#"-- In a ClientScript: start this game on smooth movement, turning smoothly.
 local XR = game:GetService("XRService")

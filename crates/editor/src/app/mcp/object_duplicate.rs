@@ -4,13 +4,14 @@
 //! by `n × offset`, so `{"count":4,"offset":[0,0,6]}` lays out four more
 //! fence posts 6 units apart.
 
-use axcenity_core::{InstanceId, Value, Vector3, World};
+use axcenity_core::{InstanceId, Vector3, World};
 use axcenity_mcp::{Args, Class, Code, Kind, Outcome, Param, Profile, ToolError, ToolSpec};
 
 use super::object_set::targets;
 use super::ops::write;
 use super::refs::{label, resolve};
 use super::{Host, ID, IDS};
+use crate::app::copy_array::move_by;
 use crate::history::{self, Place};
 use crate::tree;
 
@@ -175,34 +176,4 @@ fn check(world: &World, id: InstanceId) -> Result<(), ToolError> {
         .with_fix("duplicate UI in the editor (Ctrl+D)"));
     }
     Ok(())
-}
-
-/// Moves everything in `id` that stands in the world (parts, and lights
-/// or emitters not on a part) by `offset`. What sits on a part, such as an
-/// Attachment, is placed relative to it and follows.
-fn move_by(world: &mut World, id: InstanceId, offset: Vector3) {
-    let inside: Vec<InstanceId> = std::iter::once(id)
-        .chain(world.descendants_iter(id))
-        .collect();
-    for id in inside {
-        let Some(instance) = world.get(id) else {
-            continue;
-        };
-        let Some(Value::Vector3(position)) = instance.property("Position").cloned() else {
-            continue;
-        };
-        let is_part = instance.property("Size").is_some();
-        let free = matches!(
-            axcenity_scene::mount_of(world, instance),
-            Some(axcenity_scene::Mount::Free { .. })
-        );
-        if is_part || free {
-            let moved = Vector3::new(
-                position.x + offset.x,
-                position.y + offset.y,
-                position.z + offset.z,
-            );
-            let _ = world.set_property(id, "Position", Value::Vector3(moved));
-        }
-    }
 }

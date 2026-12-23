@@ -1561,6 +1561,11 @@ pub struct LensEffects {
     /// Ghosts and a halo of the brightest lights, and smudges on the lens
     /// they light up. Drawn from the bloom, so only while bloom is on.
     pub lens_flare: Option<LensFlare>,
+    /// How much of motion blur's streaks the camera's own motion makes, 0
+    /// to 1: at 1 (or `None`) everything streaks as the camera turns and
+    /// moves; at 0 only what moves in the world does (parts, characters,
+    /// plants in the wind), so turning the view leaves the world sharp.
+    pub motion_blur_camera: Option<f32>,
 }
 
 /// A lens flare: the bloom's light mirrored through the middle of the
@@ -1589,12 +1594,15 @@ pub struct SunRays {
 /// in_focus_radius` to `focus_distance + in_focus_radius` units, blurring
 /// toward the camera by `near_intensity` and away from it by
 /// `far_intensity` (each 0 none, 1 full).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DepthOfField {
     pub focus_distance: f32,
     pub in_focus_radius: f32,
     pub near_intensity: f32,
     pub far_intensity: f32,
+    /// Focus on what's in the middle of the view, easing to it as a
+    /// camera's focus does, in place of `focus_distance`.
+    pub auto_focus: bool,
     /// The shape a blurred point of light takes (bokeh): 0 round, or the
     /// aperture's blade count, 3 to 12 (a hexagon at 6), as a real lens's
     /// iris makes it.
@@ -2218,6 +2226,11 @@ pub struct Light {
     /// `Some` for a rect light: it shines from a rectangle centered on
     /// `position`, out of its front only. Ignored with a `cone`.
     pub rect: Option<RectArea>,
+    /// A point or spot light's bulb, in units (its `SourceRadius`): 0 shines
+    /// from one point, as lights always did; bigger spreads its highlights
+    /// over the bulb's reflection and wraps its light a little round what
+    /// it lights. Unused by a rect light, whose size is its rectangle.
+    pub radius: f32,
     /// `Some` if a point light (or a rect light) casts shadows (a
     /// PointLight's `Shadows`), from `position`. Only the nearest few to
     /// the camera do, as the graphics settings allow. A spot light's
@@ -2840,6 +2853,20 @@ pub trait TextureSource: Send + Sync {
     /// given.
     fn bc5_levels(&self) -> &[Vec<u8>] {
         &[]
+    }
+    /// How many of the largest levels [`bc7_levels`](Self::bc7_levels) or
+    /// [`bc5_levels`](Self::bc5_levels) leave out: they start that many
+    /// levels down from [`size`](Self::size). 0 (the default) when they
+    /// hold every level. The renderer reads the rest with
+    /// [`read_left_out`](Self::read_left_out) when a view wants them.
+    fn levels_left_out(&self) -> u32 {
+        0
+    }
+    /// The left-out levels from `from` on, largest first, read from
+    /// storage, or `None` if they can't be. Slow: the renderer calls it on
+    /// a thread of its own.
+    fn read_left_out(&self, _from: u32) -> Option<Vec<Vec<u8>>> {
+        None
     }
     /// Whether its texels are values to read exactly rather than a picture
     /// (a water surface's ground map, [`crate::WaterGround`]): then it's
