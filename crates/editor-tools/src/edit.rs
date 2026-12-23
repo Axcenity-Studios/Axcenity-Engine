@@ -62,9 +62,6 @@ pub enum Edit {
     /// Asks whether to use the sky image at this project path (dragged onto
     /// the row from the Assets panel).
     AskSkyImage(String),
-    /// Puts the engine's default sky into the project (if it isn't there)
-    /// and asks whether to use it, with the sun moved to match.
-    UseDefaultSky,
     /// Lets the sky follow the time of day: clears Lighting's `SkyImage`
     /// and adds an Atmosphere to Lighting if it has none, for sunrises and
     /// sunsets as `ClockTime` changes.

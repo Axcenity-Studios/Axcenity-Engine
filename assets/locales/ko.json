@@ -5413,7 +5413,6 @@
   "Use textures no bigger than they're seen at (2048 pixels is plenty for most props), share texture sets between materials, or raise Texture memory in the graphics settings if the card has room.": "텍스처를 보이는 크기보다 크게 쓰지 마세요(대부분의 소품은 2048픽셀이면 충분). 머티리얼끼리 텍스처 세트를 공유하거나, 카드에 여유가 있으면 그래픽 설정에서 텍스처 메모리를 늘리세요.",
   "Use the GitHub CLI's sign-in": "GitHub CLI의 로그인 사용",
   "Use the Scene": "장면 사용",
-  "Use the default sky: a partly cloudy midday HDR (CC0, Poly Haven), with the sun moved to match it": "기본 하늘 사용: 구름이 조금 낀 정오의 HDR(CC0, Poly Haven)이며, 태양이 그에 맞게 옮겨집니다",
   "Use the profile's settings": "프로필 설정 사용",
   "Use the repository's version": "저장소 버전 사용",
   "Use the terrain's size": "지형의 크기 사용",

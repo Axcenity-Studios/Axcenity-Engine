@@ -5413,7 +5413,6 @@
   "Use textures no bigger than they're seen at (2048 pixels is plenty for most props), share texture sets between materials, or raise Texture memory in the graphics settings if the card has room.": "Use texturas não maiores do que o tamanho em que são vistas (2048 pixels bastam para a maioria dos objetos), compartilhe conjuntos de texturas entre materiais, ou aumente a Memória de texturas nas configurações gráficas se a placa tiver espaço.",
   "Use the GitHub CLI's sign-in": "Usar o login da GitHub CLI",
   "Use the Scene": "Usar a cena",
-  "Use the default sky: a partly cloudy midday HDR (CC0, Poly Haven), with the sun moved to match it": "Usar o céu padrão: um HDR de meio-dia parcialmente nublado (CC0, Poly Haven), com o sol movido para combinar",
   "Use the profile's settings": "Usar as configurações do perfil",
   "Use the repository's version": "Usar a versão do repositório",
   "Use the terrain's size": "Usar o tamanho do terreno",

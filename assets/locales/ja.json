@@ -5413,7 +5413,6 @@
   "Use textures no bigger than they're seen at (2048 pixels is plenty for most props), share texture sets between materials, or raise Texture memory in the graphics settings if the card has room.": "テクスチャは見える大きさより大きくしないでください（ほとんどの小物は 2048 ピクセルで十分です）。マテリアル間でテクスチャセットを共有するか、カードに余裕があればグラフィック設定でテクスチャメモリを増やしてください。",
   "Use the GitHub CLI's sign-in": "GitHub CLI のサインインを使う",
   "Use the Scene": "シーンを使う",
-  "Use the default sky: a partly cloudy midday HDR (CC0, Poly Haven), with the sun moved to match it": "既定の空を使用：一部曇りの正午の HDR（CC0、Poly Haven）。太陽はそれに合わせて移動します",
   "Use the profile's settings": "プロファイルの設定を使う",
   "Use the repository's version": "リポジトリのバージョンを使う",
   "Use the terrain's size": "地形のサイズを使用",
