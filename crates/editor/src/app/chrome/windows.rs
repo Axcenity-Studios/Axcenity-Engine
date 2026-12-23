@@ -532,12 +532,20 @@ impl EditorApp {
         // While the Pull tool is on, number keys type a distance, and
         // Enter and Backspace are its own while one is typed.
         // So do they while a sketch shape is drawn.
-        let pulling =
-            self.pull_tool.is_some() || self.face_tool.is_some() || self.viewport.sketch.drawing();
+        // A count typed for a copy array (x5, /5) takes digits, Enter and
+        // Escape straight after a copy is moved.
+        let array_typing = !typing && !playing && scene && self.copy_array_keys(ctx);
+        let pulling = self.pull_tool.is_some()
+            || self.face_tool.is_some()
+            || self.guide_tool.is_some()
+            || self.viewport.sketch.drawing()
+            || array_typing;
         let pull_typing = (self.pull_tool.is_some() && !self.viewport.pull.typed.is_empty())
             || (self.face_tool.is_some() && self.viewport.face_tool.typing())
+            || (self.guide_tool.is_some() && self.viewport.guide_tool.typing())
             || self.viewport.sketch.typing()
-            || self.viewport.sketch.drawing();
+            || self.viewport.sketch.drawing()
+            || array_typing;
         let tool_key = |input: &mut egui::InputState| {
             if playing || animating || !scene || pulling {
                 return None;

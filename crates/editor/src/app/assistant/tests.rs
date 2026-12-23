@@ -464,8 +464,20 @@ fn a_real_model_places_and_edits_parts_and_undo_takes_them_back() {
         other => panic!("Crate's color is {other:?}"),
     }
 
+    let size = |app: &EditorApp| match app.world.get(id).unwrap().property("Size") {
+        Some(axcenity_core::Value::Vector3(size)) => *size,
+        other => panic!("Crate's size is {other:?}"),
+    };
+    let before = size(&app);
     app.assistant.active = "second".into();
     say(&mut app, "Now make it twice as wide.");
+    let after = size(&app);
+    assert!(
+        (after.x - 2.0 * before.x).abs() < 0.01
+            && (after.y - before.y).abs() < 0.01
+            && (after.z - before.z).abs() < 0.01,
+        "twice as wide: {before:?} became {after:?}"
+    );
     let labels = app.history.undo_labels();
     eprintln!("undo steps: {labels:?}");
     assert!(

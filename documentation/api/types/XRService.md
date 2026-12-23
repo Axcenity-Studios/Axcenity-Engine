@@ -4,7 +4,7 @@ description: "A game played in a VR headset, from game:GetService(\"XRService\")
 
 # XRService
 
-A game played in a VR headset, from `game:GetService("XRService")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller. The engine moves the player itself, by teleport or smoothly on the stick, and turns them with the other stick: `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.
+A game played in a VR headset, from `game:GetService("XRService")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller; `GetPinch` and `Pinched` are each hand's pinch, a bare hand's or a controller trigger's. The engine moves the player itself, by teleport or smoothly on the stick (or by pinching with bare hands), and turns them with the other stick (or a pinched swipe): `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.
 
 ### Properties
 
@@ -65,6 +65,26 @@ XR.Teleported:Connect(function(position)
 end)
 ```
 
+#### Pinched
+
+```luau
+XRService.Pinched: Signal
+```
+
+Fires as a hand's pinch closes, with which hand: `function(hand: EnumXRHand) ... end`. A bare hand pinches when its thumb and index tips meet (1.5 cm), and opens again past 3 cm; a controller pinches when its trigger is pulled. A pinch clicking the screen UI doesn't fire it. The built-in moving and turning use pinches too, so a game that gives the pinch its own meaning sets `MovementEnabled = false`.
+
+```lua
+-- In a ClientScript: a pinch with either hand (bare, or a trigger pull)
+-- drops a marker where that hand points.
+local XR = game:GetService("XRService")
+XR.Pinched:Connect(function(hand)
+	local aim = XR:GetAimTransform(hand)
+	if aim then
+		print(hand.Name, "pinched, pointing along", aim.LookVector)
+	end
+end)
+```
+
 ### Functions
 
 #### GetHeadTransform
@@ -101,7 +121,25 @@ end)
 XRService:GetAimTransform(hand: EnumXRHand): Transform?
 ```
 
-Where `hand`'s controller points this frame: a Transform at the controller looking along its aim (-Z), for pointing at things and shooting. Nil outside a headset, while the controller isn't tracked, and for a bare hand.
+Where `hand` points this frame: a Transform looking along its aim (-Z), for pointing at things and shooting. For a controller it is at the controller; for a bare hand it is the hand's ray, from the shoulder through the hand, the one it points at the screen UI with. Nil outside a headset and while that hand isn't tracked.
+
+#### GetPinch
+
+```luau
+XRService:GetPinch(hand: EnumXRHand): number
+```
+
+How closed `hand`'s pinch is this frame, from 0 (open) to 1 (pinched): a bare hand's thumb and index tips (1 when they touch), or how far the controller's trigger is pulled. 0 outside a headset and while that hand isn't tracked.
+
+```lua
+-- In a ClientScript: grow a ball in the right hand as it pinches.
+local XR = game:GetService("XRService")
+local ball = World:WaitForChild("Ball")
+game:GetService("RunService").Update:Connect(function()
+	local pinch = XR:GetPinch(Enum.XRHand.Right)
+	ball.Size = Vector3.one * (0.5 + pinch)
+end)
+```
 
 #### Vibrate
 

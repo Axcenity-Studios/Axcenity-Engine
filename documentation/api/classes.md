@@ -85,7 +85,7 @@ Instance classes: everything that can be in the tree.
 | [SharpenEffect](classes/SharpenEffect.md) | Inside Lighting: makes the edges between colors crisper (useful with a render scale below 100%). |
 | [SunRaysEffect](classes/SunRaysEffect.md) | Inside Lighting: shafts of light streaming from the sun past whatever is in front of it, such as bright sky between leaves or a window, worked out on screen from what's drawn (so they show only while the sun is in or near the view). |
 | [LensFlareEffect](classes/LensFlareEffect.md) | Inside Lighting: the sun and bright lamps leave a row of tinted ghosts and a halo ring mirrored across the middle of the picture, as light bouncing inside a camera's lens does, and can light up smudges on the lens (Dirt). |
-| [MotionBlurEffect](classes/MotionBlurEffect.md) | Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves. |
+| [MotionBlurEffect](classes/MotionBlurEffect.md) | Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves (CameraBlur 0 streaks only what moves in the world). |
 | [GraphicsVolume](classes/GraphicsVolume.md) | A Part that changes the look while the camera is inside it, fading in over BlendDistance units outside it and out again on leaving. |
 | [WeatherVolume](classes/WeatherVolume.md) | A Part that sets the weather inside its box by hand, wherever the camera is: whether rain and snow fall there (Precipitation), how much of the world's snow lies (Snow) and how wet surfaces are (Wetness), in place of the shelter the engine finds from roofs. |
 | [WaterVolume](classes/WaterVolume.md) | A Part full of water to its top: drawn as water (WaterColor, the waves), and the water things float in and characters swim in, on every device and on the server. |
@@ -192,3 +192,4 @@ Instance classes: everything that can be in the tree.
 | [Sweep](classes/Sweep.md) | Inside a Sketch: a solid made by carrying the sketch's shapes along the Spline in Path, as a handrail, moulding, gutter or trim, its corners mitred or rounded. |
 | [Revolve](classes/Revolve.md) | Inside a Sketch: a solid made by turning the sketch's outermost shapes Angle degrees round its X or Y axis (through its origin): a column, a baluster, a vase. |
 | [Loft](classes/Loft.md) | Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. |
+| [Guide](classes/Guide.md) | A guide to draw and place against: an endless line through Point along Direction, or a guide point at Point when Direction is zero. |

@@ -341,7 +341,7 @@ The **UI Designer** dock tab shows the selected ScreenGui on an artboard at its 
 
 ---
 
-The UI phases below (9a to 9i) come from the developer's requests of 2026-10-25. They keep the UI rules: looks are CSS (no UICorner-style objects), behaviour and data are Instance properties and events, and every designer edit goes through `EditorApp::change` or the stylesheet tabs, so it undoes and plays the same. New properties have defaults, so worlds saved before them load unchanged and `project::FORMAT_VERSION` doesn't change. Each phase updates [docs/ui.md](../docs/ui.md). Any new Lua events or properties get matching blocks and API reference entries.
+The UI phases below (9a to 9i) come from the developer's requests of 2026-10-25. They keep the UI rules: looks are CSS (no UICorner-style objects), behaviour and data are Instance properties and events, and every designer edit goes through `EditorApp::change` or the stylesheet tabs, so it undoes and plays the same. New properties have defaults, so worlds saved before them load unchanged and `project::FORMAT_VERSION` doesn't change. Each phase updates [docs/ui.md](../ui.md). Any new Lua events or properties get matching blocks and API reference entries.
 
 ## Phase 9a: Moving and clearing anchors
 

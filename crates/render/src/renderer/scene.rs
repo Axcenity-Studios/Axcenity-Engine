@@ -488,6 +488,8 @@ impl ScenePipeline {
             texture_bytes,
             mesh_bytes,
             keep_undrawn: false,
+            texture_needs: Default::default(),
+            level_reads: Default::default(),
             freed_for_budget: 0,
         };
         pipeline.bind_frame();
@@ -1557,18 +1559,14 @@ impl ScenePipeline {
             ),
         );
         if self.frame_targets.depth_of_field.is_some() {
-            // TAA reads depth of field's result only while it upscales;
-            // otherwise it comes first, and a turning pattern would shimmer.
-            let upscaled = self
+            // TAA reads depth of field's result, so a pattern turning each
+            // frame averages away; without TAA it would shimmer.
+            let taa = self
                 .frame_targets
                 .temporal
                 .as_ref()
-                .is_some_and(|temporal| temporal.upscales());
-            let turn = if upscaled {
-                (self.frame % 64) as f32
-            } else {
-                0.0
-            };
+                .is_some_and(|temporal| temporal.has_taa());
+            let turn = if taa { (self.frame % 64) as f32 } else { 0.0 };
             self.post.depth_of_field.prepare(
                 &self.queue,
                 list,
@@ -2164,11 +2162,17 @@ impl ScenePipeline {
                     ),
                     clock,
                 );
-                let blur = list
-                    .lens
-                    .motion_blur
-                    .filter(|share| share.is_finite())
-                    .map_or(0.0, |share| share.clamp(0.0, 1.0));
+                let amount = |value: f32| {
+                    if value.is_finite() {
+                        value.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                };
+                let blur = (
+                    list.lens.motion_blur.map_or(0.0, amount),
+                    list.lens.motion_blur_camera.map_or(1.0, amount),
+                );
                 temporal.prepare(
                     (device, queue),
                     history,
@@ -3113,11 +3117,17 @@ impl ScenePipeline {
         }
         mark(&mut encoder, FramePass::PostProcessing);
 
-        // TAA, then motion blur, each copied over the scene, then depth of
-        // field. While TAA upscales, it comes last: motion blur and depth of
-        // field are drawn on the scene first, and TAA reads the result.
+        // Depth of field, then TAA (which reads its blurred copy), then
+        // motion blur, each copied over the scene. While TAA upscales, it
+        // comes last: motion blur and depth of field are drawn on the scene
+        // first, and TAA reads the result. Without TAA, motion blur, then
+        // depth of field.
         let targets = &self.frame_targets;
         let temporal_targets = targets.temporal.as_ref().map(|t| (t, &self.history));
+        let focus_first = !taa_upscales && temporal_targets.is_some_and(|(t, _)| t.has_taa());
+        if focus_first && let Some(target) = &targets.depth_of_field {
+            self.post.depth_of_field.draw(&mut encoder, target);
+        }
         if let Some(temporal) = temporal_targets
             && !taa_upscales
         {
@@ -3127,7 +3137,7 @@ impl ScenePipeline {
             self.temporal
                 .draw_motion_blur(&mut encoder, temporal, &targets.hdr);
         }
-        if let Some(target) = &targets.depth_of_field {
+        if !focus_first && let Some(target) = &targets.depth_of_field {
             self.post.depth_of_field.draw(&mut encoder, target);
         }
         if let Some(temporal) = temporal_targets
@@ -3891,6 +3901,7 @@ impl ScenePipeline {
             self.light_probes.buffer(),
         ];
         let (surface_shaders, broken_shaders) = self.surface_shaders.counts();
+        let (textures_at_need, texture_bytes_unneeded) = self.textures_at_need();
         RenderStats {
             gpu_wait: self.gpu_wait,
             cpu_times: self.cpu_times,
@@ -3980,6 +3991,9 @@ impl ScenePipeline {
             texture_bytes: self.texture_bytes.total(),
             mesh_bytes: self.mesh_bytes.total(),
             texture_bytes_wanted: self.texture_bytes_wanted(),
+            textures_at_need,
+            texture_bytes_unneeded,
+            texture_reads_waiting: self.level_reads.waiting() as u32,
             freed_for_budget: self.freed_for_budget,
             target_bytes: targets.total(),
             targets,
@@ -4554,7 +4568,7 @@ impl ScenePipeline {
                         sizing,
                         0,
                         // UI images, terrain weights and data stay exact.
-                        !full && !exact,
+                        (!full && !exact).then_some((0, &[][..])),
                     ),
                     last_drawn: frame,
                 });

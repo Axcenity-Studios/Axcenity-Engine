@@ -14,7 +14,7 @@
 //! edge's halves from being merged again.
 //!
 //! The faces come out as triangles, smooth, without uvs (as Voxel Remesh
-//! leaves them), each keeping its material slot. Masks and Vertex Paint
+//! leaves them), each keeping its material slot and region. Masks and Vertex Paint
 //! are carried along: a new vertex takes the middle of its edge's values.
 
 use glam::Vec3;
@@ -42,6 +42,7 @@ pub struct LiveMesh {
     vertex_alive: Vec<bool>,
     triangles: Vec<[u32; 3]>,
     slots: Vec<u32>,
+    regions: Vec<u32>,
     hidden: Vec<bool>,
     alive: Vec<bool>,
     live_count: usize,
@@ -56,15 +57,18 @@ pub struct Refined {
     pub paint: Option<Vec<VertexValue>>,
     /// Per face (each a triangle) of `mesh`.
     pub hidden: Vec<bool>,
+    pub regions: Vec<u32>,
 }
 
 impl LiveMesh {
-    /// `triangles` (with each one's material slot and whether it's hidden)
+    /// `triangles` (with each one's material slot, region and whether it's
+    /// hidden)
     /// over `positions`, with each vertex's mask and paint.
     pub fn new(
         positions: &[Vec3],
         triangles: &[[u32; 3]],
         slots: Vec<u32>,
+        regions: Vec<u32>,
         hidden: Vec<bool>,
         mask: &[f32],
         paint: Option<&[VertexValue]>,
@@ -88,6 +92,7 @@ impl LiveMesh {
             around,
             vertex_alive: vec![true; positions.len()],
             slots,
+            regions,
             alive: vec![true; triangles.len()],
             hidden,
             live_count: triangles.len(),
@@ -212,6 +217,7 @@ impl LiveMesh {
             let new = self.triangles.len() as u32;
             self.triangles.push([m, q, r]);
             self.slots.push(self.slots[t as usize]);
+            self.regions.push(self.regions[t as usize]);
             self.hidden.push(false);
             self.alive.push(true);
             for v in [m, q, r] {
@@ -357,6 +363,7 @@ impl LiveMesh {
         let mut paint = self.paint.as_ref().map(|_| Vec::new());
         let mut polygons = Vec::with_capacity(self.live_count);
         let mut hidden = Vec::with_capacity(self.live_count);
+        let mut regions = Vec::with_capacity(self.live_count);
         for (t, corners) in self.triangles.iter().enumerate() {
             if !self.alive[t] {
                 continue;
@@ -381,12 +388,14 @@ impl LiveMesh {
                 smooth: true,
             });
             hidden.push(self.hidden[t]);
+            regions.push(self.regions[t]);
         }
         Refined {
             mesh: EditMesh::new(positions, &polygons),
             mask,
             paint,
             hidden,
+            regions,
         }
     }
 }

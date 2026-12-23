@@ -247,6 +247,33 @@ fn write_piece(
     Ok(baked)
 }
 
+/// How far up a stone piece takes the terrain's look where it meets the
+/// ground (`TerrainBlend`, `docs/rendering/terrain-blend.md`): a third of
+/// its height, at most Blend into Terrain's 0.75, so a pebble isn't
+/// covered whole. Wood lies on the ground rather than in it: none.
+pub(super) fn terrain_blend(kind: Kind, height: f32) -> f64 {
+    if kind.is_wood() {
+        0.0
+    } else {
+        f64::from(height / 3.0).clamp(0.05, super::terrain_objects::BLEND_HEIGHT)
+    }
+}
+
+/// An inserted piece's MeshPart properties: its model and size, anchored,
+/// and blended into the terrain (stone only).
+fn piece_properties(mesh_id: String, kind: Kind, size: Vector3) -> Vec<(&'static str, Value)> {
+    let mut properties = vec![
+        ("MeshId", Value::String(mesh_id)),
+        ("Size", Value::Vector3(size)),
+        ("Anchored", Value::Bool(true)),
+    ];
+    let blend = terrain_blend(kind, size.y);
+    if blend > 0.0 {
+        properties.push(("TerrainBlend", Value::Number(blend)));
+    }
+    properties
+}
+
 /// Makes `recipe` into the project as `assets/debris/<stem>`: writes the
 /// recipe, the model and its maps (the Debris Studio's every edit), and
 /// returns the model with its maps in memory, for `Assets`.
@@ -791,18 +818,12 @@ impl EditorApp {
                         .unwrap_or([1.0; 3]),
                 };
                 let near = self.selected;
+                let size = Vector3::new(size[0], size[1], size[2]);
                 self.insert_named(
                     Insertable::MeshPart,
                     near,
                     kind.name(),
-                    vec![
-                        ("MeshId", Value::String(mesh_id)),
-                        (
-                            "Size",
-                            Value::Vector3(Vector3::new(size[0], size[1], size[2])),
-                        ),
-                        ("Anchored", Value::Bool(true)),
-                    ],
+                    piece_properties(mesh_id, kind, size),
                 );
             }
             DebrisAction::Close => {
@@ -919,11 +940,7 @@ impl EditorApp {
             Insertable::MeshPart,
             near,
             kind.name(),
-            vec![
-                ("MeshId", Value::String(files.mesh_id)),
-                ("Size", Value::Vector3(files.size)),
-                ("Anchored", Value::Bool(true)),
-            ],
+            piece_properties(files.mesh_id, kind, files.size),
         );
     }
 

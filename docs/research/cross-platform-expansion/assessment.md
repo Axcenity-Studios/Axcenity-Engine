@@ -39,7 +39,7 @@ This is not the first look at these targets. It extends, and where they disagree
 | Record | What it says | Status after this assessment |
 |---|---|---|
 | [research/platform-expansion.md](../platform-expansion.md) (R20) | Research only: Android first, iOS after, PC VR through OpenXR as a desktop add-on, consoles impossible without a program, web later | Agrees. This file replaces its many **[check]** marks with repository evidence where it could |
-| `plans/axcenity-engine-unified.md`, Milestone 20 (Phases 82–88) | A full mobile plan with acceptance criteria: one player library in three shapes, NativeActivity, Vulkan/Metal, no JIT, ASTC, touch controls, export, store builds. **Deferred** by the development policy | Its decisions hold, with two corrections (below). AXP2, AXP3, AXP6 and AXP7 absorb its phases (mapping in [phases.md](phases.md#how-axp-maps-onto-milestone-20)) |
+| `docs/plans/axcenity-engine-unified.md`, Milestone 20 (Phases 82–88) | A full mobile plan with acceptance criteria: one player library in three shapes, NativeActivity, Vulkan/Metal, no JIT, ASTC, touch controls, export, store builds. **Deferred** by the development policy | Its decisions hold, with two corrections (below). AXP2, AXP3, AXP6 and AXP7 absorb its phases (mapping in [phases.md](phases.md#how-axp-maps-onto-milestone-20)) |
 | [development-policy.md](../../development-policy.md) | Desktop first; mobile and web deferred; desktop wins any conflict; "revisit once the desktop engine is reliable" | Paul's AXP brief is that revisit. AXP2 onward needs the policy's Platforms section changed (decision D1); AXP1 fits the policy as written (rule 4, cheap extension points that add no second code path to test) |
 
 **Two corrections to Milestone 20:**

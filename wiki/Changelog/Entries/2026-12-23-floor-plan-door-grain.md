@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Floor plan doors: grain along every piece, a threshold that caps the doorway outside, the plinth stopping at the casing** (`procedural` `floor_plan/openings.rs` `across_grain`, `THRESHOLD_NOSE`; `floor_plan/cladding.rs` `skin` round_trim; `floor_plan/foundation.rs` `is_outside`; Paul 2026-12-23 building realism list, item 3). A frame's head, a window frame's bottom, stools, aprons, ledges and the threshold now have their texture turned a quarter, so the wood's grain runs along them; jambs and stiles stay vertical. In an outside wall the threshold reaches 0.12 past the face, over the plinth. The stone plinth stood out past the door casing's foot and hid it, so it's now cut round the casing, and the casing runs down to the threshold. `docs/editor/floor-plans.md`.

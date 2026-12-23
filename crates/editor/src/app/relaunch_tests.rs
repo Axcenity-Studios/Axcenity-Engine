@@ -132,7 +132,8 @@ fn relaunch_carries_the_edits() {
     );
     let open = |app: &EditorApp| {
         Pane::CLOSABLE
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|&pane| app.layout.is_open(pane))
             .collect::<Vec<_>>()
     };

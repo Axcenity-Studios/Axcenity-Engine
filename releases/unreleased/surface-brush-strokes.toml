@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Paint Surfaces can spray, paint straight lines and steady its strokes"
+details = "The Paint Surfaces brush has a Stroke setting like Model Studio's brushes: Freehand follows the mouse, Spray scatters dabs round it, and Line paints a straight line from where you press to where you let go. Steady trails the brush behind the mouse on a string for smooth lines."
+features = ["materials.surface-paint"]
+fixes = []
+introduces_issues = []
+prs = [1230]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

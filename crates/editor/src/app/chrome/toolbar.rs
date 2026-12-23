@@ -100,6 +100,15 @@ impl EditorApp {
         if clicks.offset {
             self.toggle_offset_tool();
         }
+        if let Some(axis) = clicks.flip {
+            self.flip_selected(axis);
+        }
+        if let Some(kind) = clicks.guide {
+            self.toggle_guide_tool(kind);
+        }
+        if clicks.delete_guides {
+            self.delete_all_guides();
+        }
         if clicks.measure {
             self.toggle_measure_tool();
         }
@@ -1184,6 +1193,78 @@ impl EditorApp {
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
+                    let has_selection = !self.selection_roots().is_empty();
+                    let flip = ui
+                        .add_enabled(
+                            !playing && has_selection,
+                            RibbonButton::new(icons::FLIP_HORIZONTAL, tr("Flip")).dropdown(),
+                        )
+                        .tip(tr(
+                            "Mirror the selected parts left to right, upside down or front to \
+                             back, about the middle of the selection.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Select the parts or models to flip first.")
+                        });
+                    egui::Popup::menu(&flip).show(|ui| {
+                        for axis in super::super::flip::FlipAxis::ALL {
+                            if ui.button(tr(axis.label())).clicked() {
+                                clicks.flip = Some(axis);
+                            }
+                        }
+                    });
+                    use crate::viewport::guide_tool::GuideToolKind;
+                    let guides = ui
+                        .add_enabled(
+                            !playing,
+                            RibbonButton::new(icons::LINE_SEGMENT, tr("Guides"))
+                                .selected(self.guide_tool.is_some())
+                                .dropdown(),
+                        )
+                        .tip(tr(
+                            "Guide lines and points to draw and place against: along an edge, \
+                             a set distance from it, or at an angle. Drawing snaps to them.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."));
+                    egui::Popup::menu(&guides).show(|ui| {
+                        let guide = ui
+                            .selectable_label(
+                                self.guide_tool == Some(GuideToolKind::Line),
+                                tr("Guide"),
+                            )
+                            .tip(tr(
+                                "Drag from an edge for a guide line along it, or from a corner \
+                                 for a guide point. Type a distance and press Enter for an exact \
+                                 one.",
+                            ));
+                        if guide.clicked() {
+                            clicks.guide = Some(GuideToolKind::Line);
+                        }
+                        let angle = ui
+                            .selectable_label(
+                                self.guide_tool == Some(GuideToolKind::Angle),
+                                tr("Angle Guide"),
+                            )
+                            .tip(tr(
+                                "Click a corner, then click again to set the angle from its edge, \
+                                 or type degrees and press Enter.",
+                            ));
+                        if angle.clicked() {
+                            clicks.guide = Some(GuideToolKind::Angle);
+                        }
+                        ui.separator();
+                        if ui
+                            .button(tr("Delete All Guides"))
+                            .tip(tr(
+                                "Take every guide line and point away, as one undo step.",
+                            ))
+                            .clicked()
+                        {
+                            clicks.delete_guides = true;
+                        }
+                    });
                 })
             }
             RibbonGroup::Measure => {

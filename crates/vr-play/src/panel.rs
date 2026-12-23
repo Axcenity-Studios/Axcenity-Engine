@@ -260,6 +260,36 @@ const SCROLL_FROM: f32 = 0.25;
 /// pixels a second.
 const SCROLL_SPEED: f32 = 900.0;
 
+/// How far, in pixels up or down, a bare hand's pinch moves on the open
+/// menu before it scrolls the list instead of only clicking.
+pub(crate) const DRAG_FROM: f32 = 12.0;
+
+/// A bare hand's pinch held on the open menu, which scrolls the list
+/// under it once it has moved more than [`DRAG_FROM`] up or down: the list
+/// follows it, as under a finger on a touch screen.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct PinchDrag {
+    /// Where the pinch began on the panel, where it was last frame, and
+    /// whether it has moved far enough to scroll.
+    held: Option<([f32; 2], [f32; 2], bool)>,
+}
+
+impl PinchDrag {
+    /// How far the list scrolls this frame, in pixels down the screen, for
+    /// a pointer at `pixel` (`None` off the panel), the pinch `held`,
+    /// with the menu `open`.
+    pub(crate) fn step(&mut self, pixel: Option<[f32; 2]>, held: bool, open: bool) -> f32 {
+        let (Some(pixel), true, true) = (pixel, held, open) else {
+            self.held = None;
+            return 0.0;
+        };
+        let (start, last, dragging) = self.held.unwrap_or((pixel, pixel, false));
+        let dragging = dragging || (pixel[1] - start[1]).abs() > DRAG_FROM;
+        self.held = Some((start, pixel, dragging));
+        if dragging { last[1] - pixel[1] } else { 0.0 }
+    }
+}
+
 /// How far a stick held at `stick` (up positive) for `seconds` scrolls
 /// what the pointer is over, in pixels down the screen: pushed up, the
 /// list goes back toward its top, as a mouse wheel rolled away does.
@@ -275,6 +305,28 @@ pub(crate) fn scrolled(stick: f32, seconds: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pinch_dragged_up_the_open_menu_scrolls_it_down_once_it_has_moved_a_little() {
+        let mut drag = PinchDrag::default();
+        // A small wobble while pinching is a click, not a scroll.
+        assert_eq!(drag.step(Some([600.0, 400.0]), true, true), 0.0);
+        assert_eq!(drag.step(Some([601.0, 392.0]), true, true), 0.0);
+        // Past 12 px it scrolls, following the hand: up 20 px, down 20 px.
+        assert_eq!(drag.step(Some([601.0, 372.0]), true, true), 20.0);
+        assert_eq!(drag.step(Some([601.0, 392.0]), true, true), -20.0);
+        // Let go, and the next pinch starts afresh.
+        assert_eq!(drag.step(Some([601.0, 392.0]), false, true), 0.0);
+        assert_eq!(drag.step(Some([601.0, 380.0]), true, true), 0.0);
+    }
+
+    #[test]
+    fn a_pinch_scrolls_nothing_with_the_menu_shut_or_off_the_panel() {
+        let mut drag = PinchDrag::default();
+        drag.step(Some([600.0, 400.0]), true, false);
+        assert_eq!(drag.step(Some([600.0, 300.0]), true, false), 0.0);
+        assert_eq!(drag.step(None, true, true), 0.0);
+    }
 
     const EYES: Vec3 = Vec3::new(0.3, 1.6, -0.2);
 

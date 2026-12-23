@@ -955,6 +955,7 @@ impl EditorApp {
         let mut copies = Vec::new();
         let mut moves = Vec::new();
         let mut names = Vec::new();
+        let mut pairs = Vec::new();
         // Backwards, so each original's place is still right when its copy goes in.
         for id in ids.into_iter().rev() {
             let Some(name) = self.editable_name(id, "duplicate") else {
@@ -981,11 +982,15 @@ impl EditorApp {
                 after: Some(after),
             });
             copies.push(copy);
+            pairs.push((id, copy));
             names.push(name);
         }
         if copies.is_empty() {
             return;
         }
+        // Moved next, the copies can be made into an array (x5, /5).
+        pairs.reverse();
+        self.copy_run = Some(copy_array::CopyRun::new(pairs));
         let texts = self.reid_duplicates(&copies);
         let label = match names.as_slice() {
             [name] => format!("Duplicate {name}"),

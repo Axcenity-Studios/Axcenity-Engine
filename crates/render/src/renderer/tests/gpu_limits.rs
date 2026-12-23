@@ -88,6 +88,10 @@ fn shaders() -> Vec<(&'static str, String)> {
         .map(|(label, source)| (label, source.to_owned()))
         .collect();
     shaders.push((
+        "auto focus",
+        include_str!("../../auto_focus.wgsl").to_owned(),
+    ));
+    shaders.push((
         "material that doesn't compile",
         surface(include_str!("../../surface_error.wgsl")),
     ));

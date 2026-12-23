@@ -1,0 +1,46 @@
+{
+  "de": {
+    "Breaks when hit": "Bricht bei Treffern",
+    "Depth below ground": "Tiefe unter dem Boden"
+  },
+  "es": {
+    "Breaks when hit": "Se rompe al golpearlo",
+    "Depth below ground": "Profundidad bajo el suelo"
+  },
+  "fr": {
+    "Breaks when hit": "Se casse quand on le frappe",
+    "Depth below ground": "Profondeur sous le sol"
+  },
+  "it": {
+    "Breaks when hit": "Si rompe se colpito",
+    "Depth below ground": "Profondità sotto il terreno"
+  },
+  "ja": {
+    "Breaks when hit": "当たると壊れる",
+    "Depth below ground": "地面からの深さ"
+  },
+  "ko": {
+    "Breaks when hit": "맞으면 부서짐",
+    "Depth below ground": "지면 아래 깊이"
+  },
+  "pl": {
+    "Breaks when hit": "Pęka po uderzeniu",
+    "Depth below ground": "Głębokość pod ziemią"
+  },
+  "pt-BR": {
+    "Breaks when hit": "Quebra ao ser atingido",
+    "Depth below ground": "Profundidade abaixo do solo"
+  },
+  "ru": {
+    "Breaks when hit": "Ломается от ударов",
+    "Depth below ground": "Глубина под землёй"
+  },
+  "tr": {
+    "Breaks when hit": "Vurulunca kırılır",
+    "Depth below ground": "Zemin altı derinlik"
+  },
+  "zh-Hans": {
+    "Breaks when hit": "受击时破碎",
+    "Depth below ground": "地面以下深度"
+  }
+}

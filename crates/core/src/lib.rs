@@ -29,6 +29,7 @@ pub mod data_layers;
 pub mod dialogue;
 mod enums;
 pub mod face;
+pub mod guides;
 mod index;
 pub mod input;
 pub mod items;
@@ -65,7 +66,8 @@ mod world;
 
 pub use animation::{
     AnimationTrackState, AnimatorState, LayerWeight, Parameter, PlayRequest,
-    PropertyAnimationState, Trajectory, TrajectoryIntent, TrajectoryPoint,
+    PropertyAnimationState, RagdollHit, RagdollState, Trajectory, TrajectoryIntent,
+    TrajectoryPoint,
 };
 pub use arena::{Arena, Id};
 pub use class::{

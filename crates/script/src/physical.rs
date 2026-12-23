@@ -275,6 +275,46 @@ pub fn body_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, mlu
             add_velocity(lua, body, "AssemblyLinearVelocity", change)
         },
     )?;
+    let hit = lua.create_function(
+        |lua, (this, bone, impulse, point): (LuaInstance, String, mlua::Value, mlua::Value)| {
+            let call = "Hit(bone, impulse, point)";
+            let impulse = vector_arg(lua, impulse, call)?;
+            let point = match point {
+                mlua::Value::Nil => None,
+                point => Some(vector_arg(lua, point, call)?),
+            };
+            let finite = |v: Vector3| [v.x, v.y, v.z].iter().all(|c| c.is_finite());
+            if !finite(impulse) || point.is_some_and(|p| !finite(p)) {
+                return Err(mlua::Error::runtime("Hit needs a finite impulse and point"));
+            }
+            let (body, on) = {
+                let world = world(lua)?;
+                let ragdoll = world.get(this.0).ok_or_else(destroyed)?;
+                let on = ragdoll.property("Enabled").and_then(Value::as_bool) == Some(true);
+                (axcenity_anim::ragdoll::body_of(&world, this.0, &bone), on)
+            };
+            let body = body.ok_or_else(|| {
+                mlua::Error::runtime(format!(
+                    "Hit: the Ragdoll has no body for the bone `{bone}` (Build makes one per body part, named after its bone)"
+                ))
+            })?;
+            if on {
+                // Lying limp, it's a push like ApplyImpulseAtPosition's.
+                let mass = mass(lua, body)?;
+                add_velocity(lua, body, "AssemblyLinearVelocity", mass.velocity_change(impulse))?;
+                if let Some(point) = point {
+                    let spin = mass.spin_change(mass.torque_at(impulse, point));
+                    add_velocity(lua, body, "AssemblyAngularVelocity", spin)?;
+                }
+                return Ok(());
+            }
+            // Standing, the character flinches from it (the Animators).
+            let mut world = world_mut(lua)?;
+            let state = world.ragdoll_mut(this.0).ok_or_else(destroyed)?;
+            state.hits.push(axcenity_core::RagdollHit { body, impulse, point });
+            Ok(())
+        },
+    )?;
     let shatter = lua.create_function(
         |lua, (this, point, force): (LuaInstance, mlua::Value, Option<f64>)| {
             let call = "Shatter(point, force)";
@@ -329,6 +369,7 @@ pub fn body_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, mlu
     )?;
     let mut methods = vec![
         (ClassName::Ragdoll, "ApplyImpulse", knock),
+        (ClassName::Ragdoll, "Hit", hit),
         (ClassName::Fracture, "Shatter", shatter),
         (ClassName::Fracture, "Damage", damage),
     ];

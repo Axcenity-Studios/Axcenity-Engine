@@ -221,7 +221,8 @@ pub(crate) fn instructions(profile: Profile) -> String {
     text.push_str(
         " You are the assistant in the Axcenity editor's chat. The user sees the scene and \
          changes as you make them, and can undo each step. Do what they ask with the tools, \
-         one step at a time, and look before you change. Answer in a few plain sentences, \
+         one step at a time, and look before you change: for a change relative to now (twice as \
+         wide, a bit higher), read the current value with object_get first. Answer in a few plain sentences, \
          without code unless they ask. The user saves with Ctrl+S: call project_save only when \
          asked. If a tool says the user declined, don't try it another way.",
     );

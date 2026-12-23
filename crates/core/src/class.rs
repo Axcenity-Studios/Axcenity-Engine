@@ -676,6 +676,11 @@ pub enum ClassName {
     /// the Sketch `To` (a square base rising into a round top). Made
     /// again whenever either sketch changes and never saved.
     Loft,
+    /// A guide for drawing and placing (the editor's Guide tools): an
+    /// endless line through `Point` along `Direction`, or a guide point
+    /// at `Point` when `Direction` is zero. Shown only while editing, never
+    /// in a game; drawing snaps to it.
+    Guide,
 }
 
 impl ClassName {
@@ -877,6 +882,7 @@ impl ClassName {
         ClassName::Sweep,
         ClassName::Revolve,
         ClassName::Loft,
+        ClassName::Guide,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -1064,6 +1070,7 @@ impl ClassName {
             ClassName::Sweep => "Sweep",
             ClassName::Revolve => "Revolve",
             ClassName::Loft => "Loft",
+            ClassName::Guide => "Guide",
         }
     }
 
@@ -1715,6 +1722,9 @@ impl ClassName {
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
                     ("ShadowStart", Value::Number(0.0)),
+                    // The bulb's radius in units: 0 shines from one point;
+                    // bigger spreads its highlights and softens its shadows.
+                    ("SourceRadius", Value::Number(0.0)),
                 ],
                 free_standing_properties(),
             ]
@@ -1741,6 +1751,9 @@ impl ClassName {
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
                     ("ShadowStart", Value::Number(0.0)),
+                    // The bulb's radius in units: 0 shines from one point;
+                    // bigger spreads its highlights and softens its shadows.
+                    ("SourceRadius", Value::Number(0.0)),
                 ],
                 free_standing_properties(),
             ]
@@ -2145,6 +2158,9 @@ impl ClassName {
                 // lens's blade count (3 to 12), and their turn in degrees.
                 ("ApertureBlades", Value::Number(0.0)),
                 ("BladeRotation", Value::Number(0.0)),
+                // Focus on what's in the middle of the view by itself, in
+                // place of FocusDistance. Off, so worlds look as they did.
+                ("AutoFocus", Value::Bool(false)),
             ],
             ClassName::VignetteEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -2193,6 +2209,10 @@ impl ClassName {
                 // How much of the way something moved in a frame it streaks
                 // over, 0 to 1 (a shutter open for that share of the frame).
                 ("Intensity", Value::Number(0.5)),
+                // How much the camera's own turning and moving streaks the
+                // view, 0 (only what moves in the world) to 1 (all of it,
+                // as worlds saved without it had).
+                ("CameraBlur", Value::Number(1.0)),
             ],
             ClassName::ExposureEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3750,6 +3770,9 @@ impl ClassName {
                 // into the ground (only on the ground floor).
                 ("Foundation", Value::Bool(false)),
                 ("FoundationDepth", Value::Number(4.0)),
+                // Units its footing goes below the lowest terrain under
+                // the house, reaching further down on a slope.
+                ("FoundationBelowGround", Value::Number(2.0)),
                 ("FoundationMaterial", Value::Material(Material::Concrete)),
                 (
                     "FoundationColor",
@@ -3998,6 +4021,9 @@ impl ClassName {
                 ("Fascia", Value::Bool(true)),
                 // Gutters along its eaves with downspouts down the walls.
                 ("Gutters", Value::Bool(true)),
+                // A concrete splash block on the ground under each
+                // downspout's outlet.
+                ("SplashBlocks", Value::Bool(true)),
                 // Under its eaves: a soffit (Boxed), rafter tails (Open) or
                 // nothing (Plain).
                 ("Eaves", enum_item("PlanRoofEaves", "Boxed")),
@@ -4159,6 +4185,12 @@ impl ClassName {
             .into_iter()
             .chain(pattern_properties())
             .collect(),
+            ClassName::Guide => vec![
+                // A point it goes through, in the world, in units.
+                ("Point", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Which way the line runs; zero makes it a guide point.
+                ("Direction", Value::Vector3(Vector3::new(1.0, 0.0, 0.0))),
+            ],
             ClassName::Loft => vec![
                 // The Sketch whose shape it goes to.
                 ("To", Value::Instance(None)),
@@ -4284,6 +4316,12 @@ impl ClassName {
                 ("BlendTime", Value::Number(0.5)),
                 // The Animator state to play when it's turned off, or "".
                 ("GetUpState", Value::String(String::new())),
+                // The one to play instead when it lies face down, or "" for
+                // `GetUpState` either way.
+                ("GetUpFaceDownState", Value::String(String::new())),
+                // How hard the character flinches from a `Hit` while it's
+                // off: 1 as a body would, 0 not at all.
+                ("HitReaction", Value::Number(1.0)),
             ],
             ClassName::IKControl => vec![
                 // "Transform", "Position", "Rotation" or "LookAt".
@@ -5115,6 +5153,7 @@ impl ClassName {
             | ClassName::Sweep
             | ClassName::Revolve
             | ClassName::Loft
+            | ClassName::Guide
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint
