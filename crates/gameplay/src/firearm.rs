@@ -27,9 +27,8 @@
 
 use std::f64::consts::PI;
 
-/// Engine units per metre: the 1.75 m humanoid is 5 units tall (the
-/// project crate's `STUDS_PER_METRE`).
-pub const UNITS_PER_METRE: f64 = 5.0 / 1.75;
+/// Engine units per metre: the 1.75 m humanoid is 5 units tall.
+pub use axcenity_core::units::UNITS_PER_METRE;
 
 /// The powder gas leaves the muzzle at this many times the bullet's speed
 /// (SAAMI's recoil formulae, handguns).

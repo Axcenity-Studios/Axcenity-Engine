@@ -885,6 +885,7 @@ dependencies = [
  "axcenity-render",
  "axcenity-workspace-hack",
  "eframe",
+ "image",
 ]
 
 [[package]]
@@ -1456,6 +1457,7 @@ dependencies = [
  "axcenity-gameplay",
  "axcenity-nav",
  "axcenity-physics",
+ "axcenity-procedural",
  "axcenity-script",
  "axcenity-terrain",
  "axcenity-workspace-hack",

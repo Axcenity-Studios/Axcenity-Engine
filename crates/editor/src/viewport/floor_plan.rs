@@ -1418,9 +1418,9 @@ fn slot(kind: OpeningKind) -> usize {
     }
 }
 
+/// A length in units, in the unit lengths are shown in (Settings > Units).
 fn length_text(length: f32) -> String {
-    let text = format!("{length:.2}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    axcenity_editor_kit::lengths::text(f64::from(length))
 }
 
 /// Draws the FloorPlan `editing`: its walls' lines, corners and openings,

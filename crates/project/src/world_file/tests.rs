@@ -804,7 +804,7 @@ fn an_enum_item_must_belong_to_the_property_enum() {
     assert_eq!(
         message,
         "World.HingeConstraint.ActuatorType: ActuatorType has no item `Rocket`; \
-         it has None, Motor, Servo"
+         it has None, Motor, Servo, Spring"
     );
     let message = parse_err(
         r#"{ "format_version": 1, "workspace": { "children": [
@@ -996,6 +996,7 @@ fn written_world_has_the_hand_written_layout() {
             format!("{indent}    \"Roughness\": {roughness},"),
             format!("{indent}    \"Shape\": \"Block\","),
             format!("{indent}    \"Size\": [4, 1, 2],"),
+            format!("{indent}    \"TextureOffset\": [0, 0],"),
             format!("{indent}    \"TextureRotation\": 0,"),
             format!("{indent}    \"TileSize\": 8,"),
             format!("{indent}    \"Transparency\": 0,"),

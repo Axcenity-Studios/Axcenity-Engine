@@ -199,17 +199,63 @@ fn a_locked_door_or_one_out_of_reach_stays_shut() {
     frames(&mut server, &mut players, 10, None);
     stand(&mut server, &mut players, 1, Vector3::new(30.0, 3.0, 10.0));
     let far = players[1].scripts.local_player().unwrap();
-    assert!(!axcenity_gameplay::doors::toggle(
-        &mut server.world,
-        far,
-        id
-    ));
+    assert!(axcenity_gameplay::doors::toggle(&mut server.world, far, id).is_err());
     assert!(!is_open(&server));
     let near = players[0].scripts.local_player().unwrap();
-    assert!(axcenity_gameplay::doors::toggle(
-        &mut server.world,
-        near,
-        id
-    ));
+    assert!(axcenity_gameplay::doors::toggle(&mut server.world, near, id).is_ok());
     assert!(is_open(&server));
+}
+
+#[test]
+fn a_locked_door_denies_a_player_until_they_hold_its_key() {
+    let (mut server, mut players) = game();
+    let id = door(&server);
+    for (name, value) in [
+        ("IsLocked", Value::Bool(true)),
+        ("KeyItem", Value::String("Cellar Key".to_owned())),
+    ] {
+        server.world.set_property(id, name, value).unwrap();
+    }
+    server
+        .scripts
+        .run_console_lua(
+            &mut server.world,
+            "local door = workspace.House.FrontDoor
+            door.Denied:Connect(function(player, why) print('denied', why) end)
+            door.StateChanged:Connect(function(state) print('state', state) end)",
+        )
+        .unwrap();
+    stand(&mut server, &mut players, 0, Vector3::new(0.0, 3.0, -6.0));
+    server.scripts.take_output();
+    // Its prompt says what the key does, on the player's device.
+    let prompt = players[0].scripts.shown_prompts()[0].prompt;
+    let text = players[0].world.get(prompt).unwrap().property("ActionText");
+    assert_eq!(text, Some(&Value::String("Unlock".to_owned())));
+
+    let said = |server: &mut Device| -> Vec<String> {
+        let lines = server.scripts.take_output().into_iter();
+        lines.map(|line| line.text.replace('\t', " ")).collect()
+    };
+    frames(&mut server, &mut players, 2, Some(0));
+    frames(&mut server, &mut players, 30, None);
+    assert!(!is_open(&server));
+    assert_eq!(said(&mut server), ["denied Locked"]);
+
+    // Holding a Tool named like the key, the same press unlocks and opens.
+    let me = players[0].scripts.local_player().unwrap();
+    let name = server.world.get(me).unwrap().name().to_owned();
+    server
+        .scripts
+        .run_console_lua(
+            &mut server.world,
+            &format!(
+                "local key = Instance.new('Tool') key.Name = 'Cellar Key' \
+                 key.Parent = game.Players.{name}"
+            ),
+        )
+        .unwrap();
+    frames(&mut server, &mut players, 2, Some(0));
+    frames(&mut server, &mut players, 30, None);
+    assert!(is_open(&server));
+    assert_eq!(said(&mut server), ["state Unlocked", "state Open"]);
 }

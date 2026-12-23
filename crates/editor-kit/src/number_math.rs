@@ -67,19 +67,21 @@ pub fn parse(text: &str) -> Option<Change> {
     })
 }
 
-/// Works out typed math: numbers (`1.5`, `2,5`, `1e3`), `+ - * / ^`
+/// Works out typed math (`axcenity_core::formula`, which sketch formulas
+/// use too): numbers (`1.5`, `2,5`, `1e3`), `+ - * / ^`
 /// (also `×`, `÷` and `−`), brackets, `pi`, and `sqrt abs round floor ceil
 /// sin cos tan` (in degrees, as the editor's angles are). Spaces, a
-/// thousands gap and a trailing `°` are ignored. `None` for anything else,
-/// or a result that isn't a finite number (such as `1/0`).
+/// thousands gap (`1 000`) and a trailing `°` are ignored.
+///
+/// Lengths can carry a unit, worked out into the world's units
+/// (`core::units`): `2m`, `30 cm`, `450mm`, `6ft`, `6'`, `4in`, `4"`, `3u`.
+/// A unit applies to the math before it (`1/2"` is half an inch), a mixed
+/// number is one number (`6 1/2"`), and lengths written one after another
+/// add up (`5' 6"`, `1m 20cm`). A bare number is in units, as before.
+/// `None` for anything else, or a result that isn't a finite number (such
+/// as `1/0`).
 pub fn evaluate(text: &str) -> Option<f64> {
-    let tokens = tokens(text)?;
-    let mut parser = Parser {
-        tokens: &tokens,
-        at: 0,
-    };
-    let value = parser.sum()?;
-    (parser.at == tokens.len() && value.is_finite()).then_some(value)
+    axcenity_core::formula::evaluate(text)
 }
 
 /// Adds `drag` (made over a number whose value is `current`) with typed
@@ -130,219 +132,6 @@ pub fn add_enabled(
     (response, typed)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Token {
-    Number(f64),
-    Op(char),
-    Open,
-    Close,
-    Name(Function),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Function {
-    Pi,
-    Sqrt,
-    Abs,
-    Round,
-    Floor,
-    Ceil,
-    Sin,
-    Cos,
-    Tan,
-}
-
-impl Function {
-    fn named(name: &str) -> Option<Self> {
-        Some(match name.to_ascii_lowercase().as_str() {
-            "pi" | "π" => Self::Pi,
-            "sqrt" => Self::Sqrt,
-            "abs" => Self::Abs,
-            "round" => Self::Round,
-            "floor" => Self::Floor,
-            "ceil" => Self::Ceil,
-            "sin" => Self::Sin,
-            "cos" => Self::Cos,
-            "tan" => Self::Tan,
-            _ => return None,
-        })
-    }
-
-    fn of(self, x: f64) -> f64 {
-        match self {
-            Self::Pi => std::f64::consts::PI,
-            Self::Sqrt => x.sqrt(),
-            Self::Abs => x.abs(),
-            Self::Round => x.round(),
-            Self::Floor => x.floor(),
-            Self::Ceil => x.ceil(),
-            Self::Sin => x.to_radians().sin(),
-            Self::Cos => x.to_radians().cos(),
-            Self::Tan => x.to_radians().tan(),
-        }
-    }
-}
-
-fn tokens(text: &str) -> Option<Vec<Token>> {
-    let mut out = Vec::new();
-    let mut chars = text.chars().peekable();
-    while let Some(&c) = chars.peek() {
-        match c {
-            _ if c.is_whitespace() || c == '°' => {
-                chars.next();
-            }
-            '0'..='9' | '.' | ',' => {
-                let mut number = String::new();
-                while let Some(&c) = chars.peek() {
-                    match c {
-                        '0'..='9' | '.' => number.push(c),
-                        // A decimal comma, as many languages write it.
-                        ',' => number.push('.'),
-                        // An exponent, `1e3` or `2.5e-2`.
-                        'e' | 'E' if !number.contains('e') => {
-                            number.push('e');
-                            chars.next();
-                            if let Some(&sign @ ('+' | '-')) = chars.peek() {
-                                number.push(sign);
-                                chars.next();
-                            }
-                            continue;
-                        }
-                        // A thousands gap, `1 000`.
-                        _ if c.is_whitespace() => {}
-                        _ => break,
-                    }
-                    chars.next();
-                }
-                out.push(Token::Number(number.parse().ok()?));
-            }
-            '+' | '-' | '*' | '/' | '^' => {
-                out.push(Token::Op(c));
-                chars.next();
-            }
-            '−' => {
-                out.push(Token::Op('-'));
-                chars.next();
-            }
-            '×' => {
-                out.push(Token::Op('*'));
-                chars.next();
-            }
-            '÷' => {
-                out.push(Token::Op('/'));
-                chars.next();
-            }
-            '(' => {
-                out.push(Token::Open);
-                chars.next();
-            }
-            ')' => {
-                out.push(Token::Close);
-                chars.next();
-            }
-            _ if c.is_alphabetic() => {
-                let mut name = String::new();
-                while let Some(&c) = chars.peek().filter(|c| c.is_alphabetic()) {
-                    name.push(c);
-                    chars.next();
-                }
-                out.push(Token::Name(Function::named(&name)?));
-            }
-            _ => return None,
-        }
-    }
-    Some(out)
-}
-
-/// Recursive descent: `sum` of `product`s of `signed` `power`s of `atom`s.
-struct Parser<'a> {
-    tokens: &'a [Token],
-    at: usize,
-}
-
-impl Parser<'_> {
-    fn peek(&self) -> Option<Token> {
-        self.tokens.get(self.at).copied()
-    }
-
-    fn next(&mut self) -> Option<Token> {
-        let token = self.peek();
-        self.at += 1;
-        token
-    }
-
-    fn sum(&mut self) -> Option<f64> {
-        let mut value = self.product()?;
-        while let Some(Token::Op(op @ ('+' | '-'))) = self.peek() {
-            self.at += 1;
-            let right = self.product()?;
-            value = if op == '+' {
-                value + right
-            } else {
-                value - right
-            };
-        }
-        Some(value)
-    }
-
-    fn product(&mut self) -> Option<f64> {
-        let mut value = self.signed()?;
-        loop {
-            match self.peek() {
-                Some(Token::Op(op @ ('*' | '/'))) => {
-                    self.at += 1;
-                    let right = self.signed()?;
-                    value = if op == '*' {
-                        value * right
-                    } else {
-                        value / right
-                    };
-                }
-                // `2(3+1)` and `2pi` multiply.
-                Some(Token::Open | Token::Name(_)) => value *= self.signed()?,
-                _ => return Some(value),
-            }
-        }
-    }
-
-    fn signed(&mut self) -> Option<f64> {
-        match self.peek() {
-            Some(Token::Op('-')) => {
-                self.at += 1;
-                Some(-self.signed()?)
-            }
-            Some(Token::Op('+')) => {
-                self.at += 1;
-                self.signed()
-            }
-            _ => self.power(),
-        }
-    }
-
-    fn power(&mut self) -> Option<f64> {
-        let base = self.atom()?;
-        if self.peek() == Some(Token::Op('^')) {
-            self.at += 1;
-            // Right to left: 2^3^2 is 2^9; -2^2 is -(2^2).
-            return Some(base.powf(self.signed()?));
-        }
-        Some(base)
-    }
-
-    fn atom(&mut self) -> Option<f64> {
-        match self.next()? {
-            Token::Number(value) => Some(value),
-            Token::Open => {
-                let value = self.sum()?;
-                (self.next()? == Token::Close).then_some(value)
-            }
-            Token::Name(Function::Pi) => Some(std::f64::consts::PI),
-            Token::Name(function) => Some(function.of(self.power()?)),
-            Token::Op(_) | Token::Close => None,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -388,8 +177,41 @@ mod tests {
     }
 
     #[test]
+    fn lengths_with_units_become_units() {
+        let metre = axcenity_core::units::UNITS_PER_METRE;
+        let inch = 0.0254 * metre;
+        close("1m", metre);
+        close("1.75 m", 5.0);
+        close("175cm", 5.0);
+        close("1750 mm", 5.0);
+        close("3u", 3.0);
+        close("2 units", 2.0);
+        close("4in", 4.0 * inch);
+        close("4\"", 4.0 * inch);
+        close("6ft", 72.0 * inch);
+        close("6 feet", 72.0 * inch);
+        close("6'", 72.0 * inch);
+        close("5' 6\"", 66.0 * inch);
+        close("5'6\"", 66.0 * inch);
+        close("5ft 6in", 66.0 * inch);
+        close("6 1/2\"", 6.5 * inch);
+        close("5' 6 1/2\"", 66.5 * inch);
+        close("1/2\"", 0.5 * inch);
+        close("1m 20cm", 1.2 * metre);
+        close("1m + 20cm", 1.2 * metre);
+        close("2*1.5m", 3.0 * metre);
+        close("1m*2", 2.0 * metre);
+        close("(1+2)m", 3.0 * metre);
+        close("2 3/4", 2.75);
+        assert_eq!(parse("+=1m"), Some(Change::Add(metre)));
+    }
+
+    #[test]
     fn what_isnt_math_is_refused() {
-        for text in ["", "10+", "(1+2", "1+2)", "abc", "1/0", "1..2", "sqrt", "+"] {
+        for text in [
+            "", "10+", "(1+2", "1+2)", "abc", "1/0", "1..2", "sqrt", "+", "m", "2kg", "2m m",
+            "1 1/0",
+        ] {
             assert_eq!(evaluate(text), None, "{text:?}");
         }
     }

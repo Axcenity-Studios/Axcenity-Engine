@@ -3,7 +3,8 @@
 //! Toon, Outline and Water sections.
 
 use super::*;
-use axcenity_locale::{tr, tr_args};
+use axcenity_core::sound::ACOUSTIC_PRESETS;
+use axcenity_locale::{tr, tr_args, tr_key};
 
 /// The values of `file` (the material at `path`), each beside its base's
 /// (`chain`), adding a [`Change`] for each one edited.
@@ -206,6 +207,8 @@ pub(super) fn values(
         );
         rotation_row(ui, file.rotation, base.rotation, changes);
     });
+
+    acoustics_rows(ui, file, &base, changes);
 
     shading_rows(ui, scene, file, &base, changes);
 
@@ -935,5 +938,154 @@ pub(super) fn channel_name(channel: Channel) -> &'static str {
         Channel::Green => tr("Green"),
         Channel::Blue => tr("Blue"),
         Channel::Alpha => tr("Alpha"),
+    }
+}
+
+/// The Acoustics presets' names as the editor shows them, in
+/// `core::sound::ACOUSTIC_PRESETS`' order (`core` can't mark them for
+/// translation).
+pub(super) const ACOUSTIC_PRESET_NAMES: [&str; 13] = [
+    tr_key("Concrete"),
+    tr_key("Brick"),
+    tr_key("Plaster"),
+    tr_key("Drywall"),
+    tr_key("Double glazing"),
+    tr_key("Solid door"),
+    tr_key("Glass pane"),
+    tr_key("Wood panel"),
+    tr_key("Hollow door"),
+    tr_key("Tile"),
+    tr_key("Acoustic panel"),
+    tr_key("Curtain"),
+    tr_key("Carpet"),
+];
+
+/// How the material treats sound (Paul's building acoustics ask,
+/// 2026-12-23): what it soaks up of the sound reaching it and what a piece
+/// of it stops of the sound through it, with presets for common surfaces.
+/// Left unset, each part's `Material` decides.
+fn acoustics_rows(
+    ui: &mut egui::Ui,
+    file: &MaterialFile,
+    base: &axcenity_assets::StandardMaterial,
+    changes: &mut Vec<Change>,
+) {
+    let palette = theme::palette(ui.ctx());
+    ui.add_space(6.0);
+    widgets::section_label(ui, tr("Acoustics"));
+    responsive::toolbar(ui, |ui| {
+        for (preset, name) in ACOUSTIC_PRESETS.iter().zip(ACOUSTIC_PRESET_NAMES) {
+            let (absorption, insulation) = (preset.absorption, preset.insulation);
+            if ui
+                .button(tr(name))
+                .on_hover_text(tr_args(
+                    "Soaks up {absorption}% of the sound reaching it and stops {insulation} dB going through.",
+                    &[
+                        ("absorption", &format!("{:.0}", absorption * 100.0)),
+                        ("insulation", &format!("{insulation:.0}")),
+                    ],
+                ))
+                .clicked()
+            {
+                changes.push((
+                    "acoustics preset",
+                    Box::new(move |file| {
+                        file.sound_absorption = Some(absorption);
+                        file.sound_insulation = Some(insulation);
+                    }),
+                ));
+            }
+        }
+    });
+    /// One acoustic value's row: its name and hint, the field it changes,
+    /// its own and inherited values, where a new one starts and its range.
+    struct Row {
+        name: &'static str,
+        hint: &'static str,
+        field: &'static str,
+        own: Option<f32>,
+        inherited: Option<f32>,
+        start: f32,
+        range: std::ops::RangeInclusive<f32>,
+        set: fn(&mut MaterialFile, Option<f32>),
+    }
+    let rows = [
+        Row {
+            name: tr("Soaks up"),
+            hint: tr(
+                "The share of the sound reaching it that it soaks up rather than reflects: \
+                      how much it shortens a room's echo. A bare wall soaks up a few hundredths, \
+                      carpet about a third, an acoustic panel most of it.",
+            ),
+            field: "sound absorption",
+            own: file.sound_absorption,
+            inherited: base.sound_absorption,
+            start: 0.05,
+            range: 0.0..=1.0,
+            set: |file, value| file.sound_absorption = value,
+        },
+        Row {
+            name: tr("Stops (dB)"),
+            hint: tr(
+                "How much a piece of it stops the sound going through, in decibels, as \
+                      built and whatever its thickness: a drywall stud wall about 36, a hollow \
+                      door 20, a concrete wall 52.",
+            ),
+            field: "sound insulation",
+            own: file.sound_insulation,
+            inherited: base.sound_insulation,
+            start: 30.0,
+            range: 0.0..=80.0,
+            set: |file, value| file.sound_insulation = value,
+        },
+    ];
+    responsive::form(ui, "material acoustics", |ui| {
+        for row in rows {
+            let Row { field, set, .. } = row;
+            value_label(ui, row.name, row.own.is_some()).on_hover_text(row.hint);
+            ui.horizontal(|ui| {
+                match row.own.or(row.inherited) {
+                    Some(mut value) => {
+                        if ui.add(egui::Slider::new(&mut value, row.range)).changed() {
+                            changes.push((field, Box::new(move |file| set(file, Some(value)))));
+                        }
+                    }
+                    None => {
+                        ui.label(
+                            egui::RichText::new(tr("From each part's Material"))
+                                .color(palette.text_secondary),
+                        );
+                        let start = row.start;
+                        if ui.button(tr("Set")).clicked() {
+                            changes.push((field, Box::new(move |file| set(file, Some(start)))));
+                        }
+                    }
+                }
+                reset_button(ui, row.own.is_some(), field, changes, move |file| {
+                    set(file, None)
+                });
+            });
+            ui.end_row();
+        }
+    });
+    if let Some(absorption) = file.sound_absorption.or(base.sound_absorption) {
+        ui.label(
+            egui::RichText::new(tr_args(
+                "Reflects {reflected}% of the sound reaching it.",
+                &[("reflected", &format!("{:.0}", (1.0 - absorption) * 100.0))],
+            ))
+            .color(palette.text_secondary),
+        );
+    }
+}
+
+#[cfg(test)]
+mod acoustics_tests {
+    use super::*;
+
+    #[test]
+    fn the_acoustics_presets_are_shown_by_their_own_names() {
+        let names: Vec<&str> = ACOUSTIC_PRESETS.iter().map(|preset| preset.name).collect();
+        assert_eq!(names, ACOUSTIC_PRESET_NAMES);
     }
 }
