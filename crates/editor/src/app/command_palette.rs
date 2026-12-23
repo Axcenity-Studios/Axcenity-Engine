@@ -36,10 +36,11 @@ pub(super) enum Overlay {
     LightProbes,
     Culling,
     Skeletons,
+    Clearances,
 }
 
 impl Overlay {
-    pub(super) const ALL: [Overlay; 14] = [
+    pub(super) const ALL: [Overlay; 15] = [
         Overlay::Colliders,
         Overlay::Raycasts,
         Overlay::Bounds,
@@ -54,6 +55,7 @@ impl Overlay {
         Overlay::LightProbes,
         Overlay::Culling,
         Overlay::Skeletons,
+        Overlay::Clearances,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -72,6 +74,7 @@ impl Overlay {
             Overlay::LightProbes => "Light Probes",
             Overlay::Culling => "Culling",
             Overlay::Skeletons => "Skeletons",
+            Overlay::Clearances => "Clearances",
         }
     }
 
@@ -91,6 +94,7 @@ impl Overlay {
             Overlay::LightProbes => &mut overlays.light_probes,
             Overlay::Culling => &mut overlays.culling,
             Overlay::Skeletons => &mut overlays.skeletons,
+            Overlay::Clearances => &mut overlays.clearances,
         }
     }
 }
@@ -208,6 +212,8 @@ pub(super) enum Command {
     SavedLayout(String),
     SaveLayout,
     LightCones,
+    /// Viewport > Game UI: the game's Screens while editing (P3.2).
+    GameUi,
     /// Stream While Editing (roadmap R16.3).
     StreamEditing,
     ViewCube,
@@ -249,6 +255,8 @@ pub(super) enum Command {
     ResetPivot,
     /// The ribbon's Physics Drop: drop the selected parts under physics.
     PhysicsDrop,
+    /// The ribbon's Paint Surfaces: the scene paint brush on or off.
+    PaintSurfaces,
     Snap(SnapSwitch),
     CollisionGroups,
     Insert(Insertable),
@@ -261,6 +269,8 @@ pub(super) enum Command {
     NewSketch,
     /// The Measure tool, on or off (the Shape tab's Measure group).
     Measure,
+    /// The section view, on or off (the Measure group's Section).
+    Section,
     MakeDrivable,
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
@@ -726,21 +736,20 @@ impl EditorApp {
 
         // Edit.
         let busy = self.viewport.is_dragging() || playing;
-        let undo = self
-            .history
-            .undo_label()
-            .map(|label| format!("Undo {label}"));
-        let redo = self
-            .history
-            .redo_label()
-            .map(|label| format!("Redo {label}"));
+        // A step of the tab in use (`undo_target.rs`).
+        let steps = self.undo_steps();
+        let undo = steps.undo.first().map(|label| format!("Undo {label}"));
+        let redo = steps.redo.first().map(|label| format!("Redo {label}"));
         add(
             Command::Undo,
             undo.as_deref().unwrap_or(tr_key("Undo")),
             tr_key("Edit"),
             &["Undo"],
             None,
-            when(undo.is_some() && !busy, tr_key("Nothing to undo.")),
+            when(
+                undo.is_some() && !self.undo_busy(),
+                tr_key("Nothing to undo."),
+            ),
         );
         add(
             Command::Redo,
@@ -748,7 +757,10 @@ impl EditorApp {
             tr_key("Edit"),
             &["Redo"],
             None,
-            when(redo.is_some() && !busy, tr_key("Nothing to redo.")),
+            when(
+                redo.is_some() && !self.undo_busy(),
+                tr_key("Nothing to redo."),
+            ),
         );
         let selected = self.selected;
         let renamable = selected
@@ -915,6 +927,14 @@ impl EditorApp {
             tr_key("Light Cones"),
             tr_key("Viewport"),
             &[],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::GameUi,
+            tr_key("Game UI"),
+            tr_key("Viewport"),
+            &["HUD", "Screens", "Show UI", "Hide UI", "Development GUI"],
             None,
             when(project, tr_key("Open a project first.")),
         );
@@ -1205,6 +1225,27 @@ impl EditorApp {
             ),
         );
         add(
+            Command::PaintSurfaces,
+            tr_key("Paint Surfaces"),
+            &ribbon(tr_key("Build")),
+            &[
+                "Surface Paint",
+                "Vertex Paint",
+                "Texture Paint",
+                "Blend Materials",
+                "Paint Layers",
+            ],
+            None,
+            when(
+                !playing && !self.surface_brush_parts().is_empty(),
+                if playing {
+                    tr_key("Press Stop to edit.")
+                } else {
+                    tr_key("Select a part to paint first.")
+                },
+            ),
+        );
+        add(
             Command::EditPivot,
             tr_key("Edit Pivot"),
             &ribbon(tr_key("Tools")),
@@ -1320,6 +1361,23 @@ impl EditorApp {
                 "tape",
                 "dimension",
                 "slope",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        add(
+            Command::Section,
+            tr_key("Section"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "cut",
+                "cutaway",
+                "plan view",
+                "clip",
+                "slice",
+                "inside",
+                "x-ray",
+                "section box",
             ],
             None,
             when(!playing, tr_key("Press Stop to edit.")),
@@ -1661,6 +1719,7 @@ impl EditorApp {
             Command::SavedLayout(name) => self.use_saved_layout(&name),
             Command::SaveLayout => self.layout_name = Some(Default::default()),
             Command::LightCones => self.light_cones = !self.light_cones,
+            Command::GameUi => self.game_ui = !self.game_ui,
             Command::StreamEditing => {
                 self.overlays.stream_editing = !self.overlays.stream_editing;
             }
@@ -1722,6 +1781,7 @@ impl EditorApp {
             Command::Tool(tool) => self.toggle_tool(tool),
             Command::PhysicsDrop if !playing => self.start_physics_drop(),
             Command::PhysicsDrop => {}
+            Command::PaintSurfaces => self.toggle_surface_brush(),
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),
             Command::EditPivot | Command::ResetPivot => {}
@@ -1746,6 +1806,7 @@ impl EditorApp {
             Command::Weld if !playing => self.weld_selected(),
             Command::NewSketch if !playing => self.start_sketch(),
             Command::Measure if !playing => self.toggle_measure_tool(),
+            Command::Section if !playing => self.toggle_section(),
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
                     self.make_drivable(id);
@@ -1788,6 +1849,7 @@ impl EditorApp {
             | Command::Weld
             | Command::NewSketch
             | Command::Measure
+            | Command::Section
             | Command::MakeDrivable
             | Command::InsertScript(_)
             | Command::InsertControls

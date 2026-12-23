@@ -52,6 +52,7 @@ fn thicket() -> DrawList {
         height_range: [0.0, 1.0],
         grid_origin: [-10.0, -10.0],
         grid_cell: [1.0, 1.0],
+        on_mesh: false,
     });
     let mut items = vec![DrawItem {
         transform: Mat4::from_translation(Vec3::new(0.0, -2.0, -8.0)),

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Paint Surfaces: brush materials onto the selected parts in the Scene view"
+details = "The Build group's Paint Surfaces (and its section in Properties) turns a brush on: drag on a selected part to paint the chosen layer over its own look, Shift+drag to paint its own look back, and [ and ] to change the size. Pick a layer from the row or add one of the built-in materials, set Size, Strength and Softness, or Fill a whole part at once. One stroke paints several selected walls, and each stroke is one undo step."
+features = ["materials.surface-paint"]
+fixes = []
+introduces_issues = []
+prs = [1128]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

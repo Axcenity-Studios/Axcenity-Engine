@@ -723,7 +723,24 @@ impl EditorApp {
                 }
             }
         }
+        // So do the pieces of what can break (a breakable plan's glass,
+        // doors and railings), cut in memory.
+        let pieces = super::bake_breakable::pieces_in_memory(&self.world, plan);
         let before = self.world.clone();
+        if !pieces.is_empty() {
+            let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+                self.output
+                    .warning("Open or save a project first: the breakable pieces are saved in it.");
+                return;
+            };
+            if let Err(problem) =
+                super::bake_breakable::save_pieces(&mut self.world, &self.assets, &folder, &pieces)
+            {
+                self.output.warning(problem);
+                return;
+            }
+        }
+        super::bake_breakable::own_groups(&mut self.world, plan);
         if let Some(file) = &trims_file {
             for (i, (id, _)) in trims.iter().enumerate() {
                 let mesh = Value::String(format!("{file}#Piece{}", i + 1));

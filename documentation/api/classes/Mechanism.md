@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Motion
 
 ```luau
-Mechanism.Motion: any
+Mechanism.Motion: EnumMechanismMotion | "Hinge" | "Slide"
 ```
 
 Hinge turns the parts around the Pivot's X axis, as a door, lid or valve does; Slide moves them along it, as a drawer or a sliding hatch does.
