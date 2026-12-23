@@ -56,6 +56,7 @@ mod edits;
 mod effect_tab;
 mod engine;
 mod environment;
+mod face_tools;
 mod files;
 mod find_in_scripts;
 mod floating;
@@ -520,6 +521,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// The Pull tool, while it's on (`app/pull.rs`).
     pull_tool: Option<pull::PullTool>,
+    /// The Offset tool or Sweep Around, while one is on
+    /// (`app/face_tools.rs`).
+    face_tool: Option<face_tools::FaceTool>,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -774,6 +778,8 @@ struct RibbonClicks {
     /// Shape ▸ Sketch ▸ Line, Rectangle, Circle or Arc: draw on any
     /// surface.
     draw: Option<crate::viewport::sketch::SketchTool>,
+    /// Shape ▸ Sketch ▸ Offset.
+    offset: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
@@ -1344,6 +1350,7 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             pull_tool: None,
+            face_tool: None,
             clearances: None,
             section: None,
             importing: None,
@@ -2597,6 +2604,10 @@ impl EditorApp {
             self.pull_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.face_tool.take() {
+            self.face_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -2826,6 +2837,8 @@ mod dialogue_tests;
 mod documents_tests;
 #[cfg(test)]
 mod explorer_keys_tests;
+#[cfg(test)]
+mod face_tool_tests;
 #[cfg(test)]
 mod feedback_tests;
 #[cfg(test)]

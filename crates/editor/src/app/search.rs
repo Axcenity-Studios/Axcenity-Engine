@@ -638,6 +638,9 @@ fn command_description(command: &Command) -> String {
                 ),
             }
         }
+        Command::Offset => tr_key(
+            "Draw a face's outline moved in or out by the same distance all round: a frame round a window, a border on a floor. Drag on the face, or type a distance and press Enter.",
+        ),
         Command::Measure => tr_key(
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
         ),

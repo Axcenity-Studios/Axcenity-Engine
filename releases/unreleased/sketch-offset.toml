@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Offset a face's outline, and run a moulding round a face"
+details = "The Shape tab's Sketch group has a new Offset tool: drag on any flat face and a copy of its outline follows the mouse, moved in or out by the same distance all round, for a window frame, a border round a floor or a lip round a box. Type a distance and press Enter for an exact one, then use Pull to raise the new shape or push it in as a recess. In the Sketch panel, Around a Face runs the sketch's shape all round the edge of the next face you click, such as a moulding round the top of a box, making the path for you."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

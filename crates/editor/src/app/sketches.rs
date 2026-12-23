@@ -199,6 +199,8 @@ struct PanelAsk {
     look_at: bool,
     add_extrude: bool,
     add_sweep: bool,
+    /// Sweep Around: pick a face for the sketch's shapes to run round.
+    sweep_around: bool,
     add_revolve: bool,
     add_loft: bool,
     moulding: Option<sketches::Moulding>,
@@ -376,33 +378,10 @@ impl EditorApp {
         });
         let sketch = match into {
             Some(sketch) => sketch,
-            None => {
-                let workspace = self.world.workspace();
-                let sketch = self
-                    .world
-                    .create(ClassName::Sketch)
-                    .expect("sketches can be made");
-                let name = tree::unique_name(&self.world, workspace, "Sketch");
-                self.world.set_name(sketch, &name).expect("just made");
-                let orientation = axcenity_procedural::orientation_from_rotation(turn);
-                let at = Vector3::new(
-                    tidy(origin.x.into()),
-                    tidy(origin.y.into()),
-                    tidy(origin.z.into()),
-                );
-                let _ = self
-                    .world
-                    .set_property(sketch, "Position", Value::Vector3(at));
-                let _ = self
-                    .world
-                    .set_property(sketch, "Orientation", Value::Vector3(orientation));
-                let _ = self.world.set_parent(sketch, Some(workspace));
-                sketch
-            }
+            None => self.flat_sketch(origin, turn),
         };
         let (kind, _, _) = profile_properties(shape);
-        let profile = self.new_profile(sketch, shape, name.unwrap_or(kind));
-        let _ = self.world.set_parent(profile, Some(sketch));
+        let profile = self.add_flat_shape(sketch, shape, name.unwrap_or(kind));
         let shown = self.world.get(profile).map_or("", |p| p.name()).to_owned();
         self.history
             .record_world(&mut self.world, format!("Draw {shown}"), before);
@@ -421,12 +400,11 @@ impl EditorApp {
             input.anywhere = false;
             return;
         }
+        // One tool that takes the left button at a time.
+        self.put_left_button_tools_away();
+        let input = &mut self.viewport.sketch;
         input.anywhere = true;
         input.tool = tool;
-        // One tool that takes the left button at a time.
-        self.pull_tool = None;
-        self.measure_tool = None;
-        self.pick_constraint_tool(None);
         self.output.info(axcenity_locale::tr(
             "Draw on any face or the ground: the shape lies flat on the face under the mouse. \
              Drag it, or click where it starts and again where it ends; type a size and press \
@@ -434,6 +412,19 @@ impl EditorApp {
              edges, and straight along X or Z. Then use Pull to pull the shape into a solid or \
              push it into a hole. Esc puts the tool away.",
         ));
+    }
+
+    /// `shape` added to `sketch` as a SketchProfile named from `base`,
+    /// without an undo step and without an Extrude.
+    pub(super) fn add_flat_shape(
+        &mut self,
+        sketch: InstanceId,
+        shape: &Shape,
+        base: &str,
+    ) -> InstanceId {
+        let profile = self.new_profile(sketch, shape, base);
+        let _ = self.world.set_parent(profile, Some(sketch));
+        profile
     }
 
     /// A SketchProfile of `shape` (with its points), named from `base`
@@ -1119,6 +1110,13 @@ impl EditorApp {
                                     }
                                 }
                             }
+                            if ui
+                                .button(theme::with_icon(icons::SELECTION, "Around a Face"))
+                                .tip("Click a flat face next, and the sketch's shapes run all round its edge, as a moulding round a box's top. Makes the Spline and the Sweep if there isn't one.")
+                                .clicked()
+                            {
+                                ask.sweep_around = true;
+                            }
                         });
                         // The Revolve: which axis, how far round.
                         ui.horizontal_wrapped(|ui| {
@@ -1305,6 +1303,9 @@ impl EditorApp {
         }
         if ask.add_sweep {
             self.add_sketch_feature(sketch, ClassName::Sweep);
+        }
+        if ask.sweep_around {
+            self.start_sweep_around(sketch);
         }
         if ask.add_revolve {
             self.add_sketch_feature(sketch, ClassName::Revolve);

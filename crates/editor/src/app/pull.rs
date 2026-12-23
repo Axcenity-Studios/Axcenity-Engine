@@ -63,10 +63,7 @@ impl EditorApp {
             return;
         }
         // One tool that takes the left button at a time.
-        self.pick_constraint_tool(None);
-        self.measure_tool = None;
-        self.viewport.sketch.anywhere = false;
-        self.viewport.sketch.stop();
+        self.put_left_button_tools_away();
         self.pull_tool = Some(PullTool::default());
         self.output.info(tr(
             "Pull: drag a flat face to pull it out or push it in, or click it and click again \
