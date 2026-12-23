@@ -24,12 +24,16 @@ use std::collections::HashMap;
 mod cut;
 mod loft;
 mod mouldings;
+mod extrude;
+mod pattern;
 mod revolve;
 mod sweep;
 
 pub use cut::{body_mesh, boxes_meet, cut};
+pub use extrude::{Edge, Extrusion, Open, Shell, extrude};
 pub use loft::loft;
 pub use mouldings::Moulding;
+pub use pattern::{MOST_COPIES, Pattern, Place};
 pub use revolve::{DRILL_LIFT, HoleKind, hole_section, revolve, revolve_outline};
 pub use sweep::{Joins, Sweep, flatten, sweep};
 
@@ -56,6 +60,10 @@ pub struct PathPoint {
     pub in_tangent: DVec2,
     /// From the point to its outgoing handle (Free only).
     pub out_tangent: DVec2,
+    /// How round the corner at the point is: the radius of the arc that
+    /// takes its place (a sketch fillet). 0 keeps it sharp; an arc too
+    /// big for the stretches either side is made as big as they allow.
+    pub radius: f64,
 }
 
 impl PathPoint {
@@ -66,6 +74,15 @@ impl PathPoint {
             mode: TangentMode::Linear,
             in_tangent: DVec2::ZERO,
             out_tangent: DVec2::ZERO,
+            radius: 0.0,
+        }
+    }
+
+    /// A corner at `position` rounded by an arc of `radius`.
+    pub fn rounded(position: DVec2, radius: f64) -> Self {
+        Self {
+            radius,
+            ..Self::corner(position)
         }
     }
 }
@@ -217,8 +234,10 @@ fn path(points: &[PathPoint]) -> Vec<DVec2> {
         })
         .collect();
     let mut out = Vec::new();
+    let mut starts = Vec::new();
     for [a, b, c, d] in bezier_controls(&controls, true) {
         let [a, b, c, d] = [a, b, c, d].map(|v| DVec2::new(v.x.into(), v.z.into()));
+        starts.push(out.len());
         out.push(a);
         // How far the curve bends: its control polygon's second
         // differences. A straight stretch (handles on its chord) needs
@@ -243,7 +262,90 @@ fn path(points: &[PathPoint]) -> Vec<DVec2> {
             out.push(a * u * u * u + b * 3.0 * u * u * t + c * 3.0 * u * t * t + d * t * t * t);
         }
     }
+    let radii: Vec<f64> = points
+        .iter()
+        .map(|p| if p.radius.is_finite() { p.radius.max(0.0) } else { 0.0 })
+        .collect();
+    if starts.len() == points.len() && radii.iter().any(|&r| r > SAME) {
+        return rounded_corners(&out, &starts, &radii);
+    }
     out
+}
+
+/// The flattened path `out` (each point's corner at `starts[k]`) with
+/// each corner whose radius is above 0 replaced by an arc that leaves
+/// and joins the stretches either side along their own directions. An
+/// arc reaches at most half way along either stretch, so neighbouring
+/// arcs never cross.
+fn rounded_corners(out: &[DVec2], starts: &[usize], radii: &[f64]) -> Vec<DVec2> {
+    let n = starts.len();
+    // The run of points from each corner to the next, both included.
+    let runs: Vec<Vec<DVec2>> = (0..n)
+        .map(|k| {
+            let end = if k + 1 < n { starts[k + 1] } else { out.len() };
+            let mut run = out[starts[k]..end].to_vec();
+            run.push(out[starts[(k + 1) % n] % out.len()]);
+            run
+        })
+        .collect();
+    let length = |run: &[DVec2]| run.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>();
+    // How far back along each side of each corner its arc starts, the
+    // way the path goes into the corner and out of it, and how far it
+    // turns.
+    let mut cuts = vec![(0.0, DVec2::ZERO, DVec2::ZERO, 0.0); n];
+    for k in 0..n {
+        let before = &runs[(k + n - 1) % n];
+        let after = &runs[k];
+        if radii[k] <= SAME || before.len() < 2 || after.len() < 2 {
+            continue;
+        }
+        let into = (before[before.len() - 1] - before[before.len() - 2]).normalize_or_zero();
+        let out_of = (after[1] - after[0]).normalize_or_zero();
+        let turn = into.angle_to(out_of).abs();
+        if turn < 1e-3 || turn > std::f64::consts::PI - 1e-3 {
+            continue;
+        }
+        let back = (radii[k] * (turn / 2.0).tan())
+            .min(length(before) / 2.0)
+            .min(length(after) / 2.0);
+        cuts[k] = (back, into, out_of, turn);
+    }
+    let mut rounded = Vec::new();
+    for k in 0..n {
+        let (back, into, out_of, turn) = cuts[k];
+        let start = runs[k][0];
+        if back > SAME {
+            // A cubic Bezier between the two cut points, its handles
+            // along the stretches: within a hair of a circle's arc.
+            let radius = back / (turn / 2.0).tan();
+            let from = start - into * back;
+            let to = start + out_of * back;
+            let reach = 4.0 / 3.0 * (turn / 4.0).tan() * radius;
+            let (b, c) = (from + into * reach, to - out_of * reach);
+            let steps = arc_steps(radius, turn).max(2);
+            for s in 0..=steps {
+                let t = s as f64 / steps as f64;
+                let u = 1.0 - t;
+                rounded.push(
+                    from * u * u * u + b * 3.0 * u * u * t + c * 3.0 * u * t * t + to * t * t * t,
+                );
+            }
+        } else {
+            rounded.push(start);
+        }
+        // The run between, cut back at both ends.
+        let run = &runs[k];
+        let (from, to) = (cuts[k].0, length(run) - cuts[(k + 1) % n].0);
+        let mut walked = 0.0;
+        for w in run.windows(2) {
+            let step = w[0].distance(w[1]);
+            if walked + step > from + SAME && walked + step < to - SAME {
+                rounded.push(w[1]);
+            }
+            walked += step;
+        }
+    }
+    rounded
 }
 
 fn on_plane(p: DVec2) -> Vector3 {
@@ -351,19 +453,6 @@ fn inside_of(inner: &[DVec2], outer: &[DVec2]) -> bool {
     contains(outer, probe)
 }
 
-/// How an [`extrude`] pushes its regions off the plane.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Extrusion {
-    /// Heights its bottom and top are at, in units off the plane.
-    pub bottom: f64,
-    pub top: f64,
-    /// Degrees its sides lean in going away from the plane (out when
-    /// negative): the plane's own outline is the true one.
-    pub taper: f64,
-    /// Units one copy of a texture covers.
-    pub tile: f64,
-}
-
 /// A solid's triangles and the convex pieces it collides as.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Body {
@@ -374,171 +463,6 @@ pub struct Body {
     pub indices: Vec<u32>,
     /// The corners of each convex piece.
     pub pieces: Vec<Vec<[f32; 3]>>,
-}
-
-/// The solid `sides` (from [`arrange`]) make pushed up as `extrusion`
-/// says: a cap at its bottom and top, walls round every side, holes
-/// through it. An error says why it can't be made (nothing to push, no
-/// height, a taper so steep the shape turns inside out).
-pub fn extrude(sides: &[Vec<DVec2>], extrusion: &Extrusion) -> Result<Body, String> {
-    let sides: Vec<&Vec<DVec2>> = sides.iter().filter(|s| s.len() >= 3).collect();
-    if sides.is_empty() {
-        return Err("it has no closed shape to extrude".to_owned());
-    }
-    let (bottom, top) = if extrusion.bottom <= extrusion.top {
-        (extrusion.bottom, extrusion.top)
-    } else {
-        (extrusion.top, extrusion.bottom)
-    };
-    if !(top - bottom).is_finite() || top - bottom <= SAME {
-        return Err("its distance is 0".to_owned());
-    }
-    let slope = extrusion.taper.to_radians().tan();
-    if !slope.is_finite() || extrusion.taper.abs() >= 89.0 {
-        return Err("its taper is too steep".to_owned());
-    }
-    let mut heights = vec![bottom];
-    if slope != 0.0 && bottom < 0.0 && top > 0.0 {
-        heights.push(0.0);
-    }
-    heights.push(top);
-    // Each side at each height: moved in (to its left, into the solid) by
-    // how far the taper has leaned it there.
-    let mut rings: Vec<Vec<Vec<DVec2>>> = Vec::new();
-    for &h in &heights {
-        let mut at = Vec::new();
-        for side in &sides {
-            let moved = offset(side, h.abs() * slope);
-            if !same_way(side, &moved) {
-                return Err(format!(
-                    "its taper of {}° turns the shape inside out {} units from the sketch",
-                    extrusion.taper,
-                    h.abs()
-                ));
-            }
-            at.push(moved);
-        }
-        rings.push(at);
-    }
-
-    // The caps: the regions filled on the plane, the same triangles at
-    // the bottom and top heights.
-    let flat: Vec<DVec2> = sides.iter().flat_map(|s| s.iter().copied()).collect();
-    let mut loops = Vec::new();
-    let mut first = 0u32;
-    for side in &sides {
-        loops.push((first..first + side.len() as u32).collect::<Vec<u32>>());
-        first += side.len() as u32;
-    }
-    let triangles = crate::fill::fill(&flat, loops.clone());
-    if triangles.is_empty() {
-        return Err("its shapes can't be filled (do they cross?)".to_owned());
-    }
-
-    let tile = if extrusion.tile.is_finite() && extrusion.tile > 0.0 {
-        extrusion.tile
-    } else {
-        8.0
-    };
-    let mut body = Body::default();
-    let at3 = |p: DVec2, h: f64| DVec3::new(p.x, h, p.y);
-    for (ring, h, facing) in [(0, bottom, -1.0), (heights.len() - 1, top, 1.0)] {
-        let points: Vec<DVec2> = rings[ring].iter().flat_map(|s| s.iter().copied()).collect();
-        let base = body.positions.len() as u32;
-        for (k, &p) in points.iter().enumerate() {
-            body.push(at3(p, h), DVec3::new(0.0, facing, 0.0), flat[k] / tile);
-        }
-        for &[a, b, c] in &triangles {
-            // Anticlockwise on the plane faces down (-Y): the plane's Y
-            // is the solid's Z.
-            if facing < 0.0 {
-                body.indices.extend([base + a, base + b, base + c]);
-            } else {
-                body.indices.extend([base + a, base + c, base + b]);
-            }
-        }
-    }
-
-    // The walls, band by band between heights, each side's stretch a
-    // quad, smooth across corners that hardly turn.
-    for (s, side) in sides.iter().enumerate() {
-        let n = side.len();
-        let smooth: Vec<bool> = (0..n)
-            .map(|i| {
-                let into = side[i] - side[(i + n - 1) % n];
-                let out = side[(i + 1) % n] - side[i];
-                into.angle_to(out).abs().to_degrees() < SMOOTH_DEGREES
-            })
-            .collect();
-        let mut along = vec![0.0; n + 1];
-        for i in 0..n {
-            along[i + 1] = along[i] + side[i].distance(side[(i + 1) % n]);
-        }
-        for band in 0..heights.len() - 1 {
-            let (h0, h1) = (heights[band], heights[band + 1]);
-            let (low, high) = (&rings[band][s], &rings[band + 1][s]);
-            let corner = |i: usize, upper: bool| {
-                let i = i % n;
-                if upper {
-                    at3(high[i], h1)
-                } else {
-                    at3(low[i], h0)
-                }
-            };
-            // Each stretch's own outward normal.
-            let face: Vec<DVec3> = (0..n)
-                .map(|i| {
-                    let (a, b, c) = (corner(i, false), corner(i + 1, false), corner(i, true));
-                    let normal = (c - a).cross(b - a).normalize_or_zero();
-                    let edge = side[(i + 1) % n] - side[i];
-                    let outward = DVec3::new(edge.y, 0.0, -edge.x);
-                    if normal.dot(outward) < 0.0 {
-                        -normal
-                    } else {
-                        normal
-                    }
-                })
-                .collect();
-            let normal_at = |i: usize, stretch: usize| {
-                let i = i % n;
-                if smooth[i] {
-                    (face[(i + n - 1) % n] + face[i]).normalize_or_zero()
-                } else {
-                    face[stretch]
-                }
-            };
-            for i in 0..n {
-                let base = body.positions.len() as u32;
-                let (u0, u1) = (along[i] / tile, along[i + 1] / tile);
-                let (v0, v1) = (h0 / tile, h1 / tile);
-                body.push(corner(i, false), normal_at(i, i), DVec2::new(u0, v0));
-                body.push(
-                    corner(i + 1, false),
-                    normal_at(i + 1, i),
-                    DVec2::new(u1, v0),
-                );
-                body.push(corner(i + 1, true), normal_at(i + 1, i), DVec2::new(u1, v1));
-                body.push(corner(i, true), normal_at(i, i), DVec2::new(u0, v1));
-                body.indices
-                    .extend([base, base + 2, base + 1, base, base + 3, base + 2]);
-            }
-        }
-    }
-
-    // Convex pieces: the cap's triangles joined into convex polygons,
-    // each pushed up through the heights.
-    for piece in convex_pieces(&flat, &triangles) {
-        let mut corners = Vec::new();
-        for (ring, &h) in heights.iter().enumerate() {
-            let points: Vec<DVec2> = rings[ring].iter().flat_map(|s| s.iter().copied()).collect();
-            for &k in &piece {
-                let p = at3(points[k as usize], h);
-                corners.push([p.x as f32, p.y as f32, p.z as f32]);
-            }
-        }
-        body.pieces.push(corners);
-    }
-    Ok(body)
 }
 
 impl Body {
@@ -561,34 +485,6 @@ impl Body {
             })
             .sum()
     }
-}
-
-/// `side` with every point moved `by` units to its left (into the solid
-/// for an arranged side), its corners mitred.
-fn offset(side: &[DVec2], by: f64) -> Vec<DVec2> {
-    if by == 0.0 {
-        return side.to_vec();
-    }
-    let n = side.len();
-    (0..n)
-        .map(|i| {
-            let into = (side[i] - side[(i + n - 1) % n]).normalize_or_zero();
-            let out = (side[(i + 1) % n] - side[i]).normalize_or_zero();
-            let (a, b) = (into.perp(), out.perp());
-            let miter = (a + b).normalize_or_zero();
-            let cos = miter.dot(a).max(0.25);
-            side[i] + miter * (by / cos)
-        })
-        .collect()
-}
-
-/// True when every stretch of `moved` still runs the way `side`'s does.
-fn same_way(side: &[DVec2], moved: &[DVec2]) -> bool {
-    let n = side.len();
-    (0..n).all(|i| {
-        let j = (i + 1) % n;
-        (side[j] - side[i]).dot(moved[j] - moved[i]) > 0.0
-    })
 }
 
 /// `triangles` (anticlockwise, indices into `points`) joined into convex

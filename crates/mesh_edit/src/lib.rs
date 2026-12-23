@@ -84,6 +84,8 @@ mod primitives;
 pub mod profile;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod profile_finish_tests;
 mod reference;
 mod remesh;
 pub mod rig;
