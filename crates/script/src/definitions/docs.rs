@@ -4618,6 +4618,186 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Whether the solid casts a shadow.",
     ),
     (
+        ClassName::Extrude,
+        "Edges",
+        "Sharp, Fillet (rounded) or Chamfer (cut off flat): how the edges round its caps are finished (`ExtrudeEdges`). An open end of a hollow one stays sharp.",
+    ),
+    (
+        ClassName::Extrude,
+        "EdgeSize",
+        "How far in a Fillet or Chamfer reaches, in units.",
+    ),
+    (
+        ClassName::Extrude,
+        "EdgesOn",
+        "Both, Top or Bottom: which caps' edges Edges finishes (`ExtrudeEdgeEnds`).",
+    ),
+    (
+        ClassName::Extrude,
+        "ShellThickness",
+        "Hollows the solid out to walls this thick, in units (a shell); 0 leaves it solid.",
+    ),
+    (
+        ClassName::Extrude,
+        "ShellOpen",
+        "Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).",
+    ),
+    (
+        ClassName::Extrude,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::Extrude,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::Sweep,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::Sweep,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::Revolve,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::Revolve,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::Loft,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::Loft,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::Loft,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::Loft,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::Loft,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::Loft,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Pattern",
+        "None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternCount",
+        "How many copies, the original included (a Grid's count across the sketch's X).",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternRows",
+        "A Grid's rows, along the sketch's Y.",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternSpacing",
+        "A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternCenter",
+        "The point on the sketch a Circle's copies turn round.",
+    ),
+    (
+        ClassName::SketchHole,
+        "PatternAngle",
+        "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "CornerRadius",
+        "Rounds the corner at the point by an arc of this radius, in units (a sketch fillet); 0 keeps it sharp.",
+    ),
+    (
         ClassName::SketchHole,
         "CountersinkAngle",
         "A Countersink's cone, in degrees across (90 is common for screws).",

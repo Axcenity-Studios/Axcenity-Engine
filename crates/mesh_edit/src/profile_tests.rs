@@ -22,6 +22,7 @@ fn up(distance: f64) -> Extrusion {
         top: distance,
         taper: 0.0,
         tile: 8.0,
+        ..Extrusion::default()
     }
 }
 
@@ -186,6 +187,7 @@ fn a_tapered_symmetric_extrude_shrinks_toward_both_ends() {
             top: 1.0,
             taper: 20.0,
             tile: 8.0,
+            ..Extrusion::default()
         },
     )
     .unwrap();
@@ -211,6 +213,7 @@ fn a_taper_that_turns_the_shape_inside_out_is_refused() {
             top: 10.0,
             taper: 30.0,
             tile: 8.0,
+            ..Extrusion::default()
         },
     );
     assert!(refused.unwrap_err().contains("inside out"));
