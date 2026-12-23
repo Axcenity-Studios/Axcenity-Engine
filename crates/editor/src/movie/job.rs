@@ -611,6 +611,11 @@ impl MovieJob {
         if let Some(strength) = self.motion_blur {
             list.lens.motion_blur = (strength > 0.0).then_some(strength.min(1.0));
         }
+        // A cut through a Camera is drawn with its lens: physical depth of
+        // field, manual exposure and its shutter angle.
+        if let Some(through) = shot.and_then(|shot| shot.camera) {
+            axcenity_scene::look_through_camera(&mut list, &self.world, through);
+        }
         view.renderer
             .render(&list)
             .map_err(|err| format!("could not draw a frame: {err:#}"))?;

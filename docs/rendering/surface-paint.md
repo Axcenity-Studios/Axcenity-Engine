@@ -1,6 +1,6 @@
 # Surface paint
 
-Materials painted onto parts in the scene (Paul's request of 2026-12-23: blend brick, plaster, moss and the like onto walls and models without opening Model Studio). A `SurfacePaint` inside a part holds up to 7 `PaintLayer`s; each is blended over the part's own look wherever it's painted, with soft edges. `core` keeps the paint, `scene` turns a painted part into a layered draw item, and `render` draws it with the terrain pipeline. Stage 1 is the classes, the saved paint, drawing and the script API; stage 2 the Scene view's Paint Surfaces brush ([editor/building.md](../editor/building.md)); stage 3 floor plan walls (below); models come next.
+Materials painted onto parts in the scene (Paul's request of 2026-12-23: blend brick, plaster, moss and the like onto walls and models without opening Model Studio). A `SurfacePaint` inside a part holds up to 7 `PaintLayer`s; each is blended over the part's own look wherever it's painted, with soft edges. `core` keeps the paint, `scene` turns a painted part into a layered draw item, and `render` draws it with the terrain pipeline. Stage 1 is the classes, the saved paint, drawing and the script API; stage 2 the Scene view's Paint Surfaces brush ([editor/building.md](../editor/building.md)); stage 3 floor plan walls (below); stage 4 Weathering on painted layers and sliced paint on models.
 
 ## The classes
 
@@ -12,6 +12,8 @@ Materials painted onto parts in the scene (Paul's request of 2026-12-23: blend b
 The paint isn't stored on the mesh's corners: a plain wall has four, so they couldn't hold a soft edge. It's a `PaintMask` in units on a box projection in the part's own frame (its `Position` and `Orientation`, no scale): six sides (`Face`, PosX to NegZ), each a grid of `Detail` texels per unit, kept as sparse 16 × 16 tiles (`TILE`) that only exist where something is painted. A texel holds one weight (0 to 255) per painted layer; what's left is the part's own look. So resizing a part doesn't stretch the paint (it stays in units from its middle), and a wall gets the same detail whatever its corners.
 
 `Face::coords` places a point on a side's grid: the X sides use (Z, Y), the Y sides (X, Z), the Z sides (X, Y).
+
+A model's surfaces aren't all on its box, so its mask is **sliced**: a MeshPart's first brush dab (painted without bounds) gives it slices `MODEL_SLICE` (0.5 units) deep along each side's axis, each with its own grid (`TileKey::z`, `slice_of`). A dab paints every slice its ball reaches, a surface reads the slice it lies in (scene gives each triangle the slice of its middle, and a rectangle in the atlas per side and slice), and `fill_all` fills every slice through the box. A sliced mask is saved as `SP2:` (its slice depth after the detail, each tile's slice after its place); `SP1:` masks keep one grid a side, and a mask painted before slices keeps it.
 
 - `dab(&Dab, bounds)`: one stroke of the brush round `center` (in the part's frame), with `radius`, `strength`, `hardness` (the soft edge) and a `layer` (0 paints the own look back, which is how erasing works). With the part's box as `bounds`, texels within the radius in 3D are painted on every side facing the dab or next to it (facing > -0.1), so paint goes round an edge but never through to the back of a wall. Without bounds (a model), only sides the surface faces (> 0.3) are painted, less where the surface is at an angle, so two sides blend across a curve. A texel moves toward its target by the strength and rounds toward it, so many light dabs still get there.
 - `fill(face, min, max, layer, amount, erase)`, `clear(layer)` (0 for all), `remove_layer(layer)` (when a PaintLayer is deleted, the ones after it move down), `with_detail` (resamples), `shares_at(point, normal)`.
@@ -44,9 +46,10 @@ A SurfacePaint can sit in a `PlanWall` as well as a part. Where paint lies is a 
 
 ## Limits
 
-- A MeshPart's surfaces at different depths that face the same way share paint (the box projection has one grid per side).
+- A model's surfaces less than a slice (0.5 units) apart that face the same way share paint, and a triangle reads the slice of its middle, so a big triangle crossing slices can show a step where paint ends. Scripts paint a model on its box's nearest side, as a part.
 - Atlas mipmaps can bleed across rectangles far away.
 - A painted item doesn't glow (the terrain pipeline has no emission).
+- Weathering ages a painted part layer by layer, each by its own material ([weathering](weathering.md#how-its-drawn)); weather (wet, snow) on it is the terrain's.
 - Layers whose textures match but whose tints differ are kept as separate arrays.
 - A wall's brushed paint stays where it was in the wall's frame when the wall is made longer or shorter (it's in units from its middle); a room's paint follows the room.
 - A wall with more paint colours than layers (7 in all, the wall's own first) leaves the extra rooms' colours out.

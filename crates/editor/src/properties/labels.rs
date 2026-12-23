@@ -505,6 +505,38 @@ pub const LAYOUTS: &[Layout] = &[
             ("CastShadow", tr_key("Casts a shadow")),
         ],
     },
+    // A placeable Camera: simple (a field of view) or a real camera's lens
+    // (engineering toolkit M5, `core::optics`).
+    Layout {
+        class: ClassName::Camera,
+        sections: &[
+            (
+                tr_key("Lens"),
+                &[
+                    ("LensMode", tr_key("Lens mode")),
+                    ("FieldOfView", tr_key("Field of view")),
+                    ("FocalLength", tr_key("Focal length")),
+                    ("SensorSize", tr_key("Sensor size")),
+                    ("FStop", tr_key("F-stop")),
+                    ("FocusDistance", tr_key("Focus distance")),
+                ],
+            ),
+            (
+                tr_key("Exposure"),
+                &[
+                    ("ExposureMode", tr_key("Exposure mode")),
+                    ("ShutterSpeed", tr_key("Shutter speed")),
+                    ("ISO", tr_key("ISO")),
+                    ("ShutterAngle", tr_key("Shutter angle")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("SensorWidth", tr_key("Sensor width")),
+            ("SensorHeight", tr_key("Sensor height")),
+        ],
+    },
 ];
 
 /// The layout of `class`'s settings, if it has one of its own.
