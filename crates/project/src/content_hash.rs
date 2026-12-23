@@ -106,7 +106,7 @@ mod tests {
     //! Written before the code: a project and the game built from it
     //! match, an edit to a script or data doesn't, and media doesn't count.
 
-    use std::fs;
+    use axcenity_platform::fs;
     use std::path::{Path, PathBuf};
 
     use super::*;
@@ -119,8 +119,10 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-content-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-content-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder

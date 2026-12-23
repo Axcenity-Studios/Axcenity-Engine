@@ -20,7 +20,7 @@ use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use renet::{
     ChannelConfig, ClientId, ConnectionConfig, DisconnectReason, RenetClient, RenetServer, SendType,
@@ -94,7 +94,7 @@ fn connection_config() -> ConnectionConfig {
 /// Netcode's clock: both ends use the time since 1970, so a connection
 /// request's expiry means the same on each.
 fn now() -> Duration {
-    SystemTime::now()
+    axcenity_platform::system_now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
 }
@@ -1349,7 +1349,7 @@ pub(crate) fn resolve(address: &str) -> io::Result<SocketAddr> {
 /// apart by it.
 fn fresh_client_id() -> u64 {
     let nanos = now().as_nanos() as u64;
-    let mixed = nanos ^ (u64::from(std::process::id()) << 32);
+    let mixed = nanos ^ (u64::from(axcenity_platform::process_id()) << 32);
     // SplitMix64's finish, so close times give far-apart ids.
     let mut z = mixed.wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);

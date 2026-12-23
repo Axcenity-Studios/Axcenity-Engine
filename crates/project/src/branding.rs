@@ -151,7 +151,7 @@ pub fn check_picture(folder: &Path, picture: Picture, path: &str) -> Option<Stri
     if !crate::versions::safe_relative(path) {
         return problem("isn't a path inside the project.".to_owned());
     }
-    let bytes = match std::fs::read(folder.join(path)) {
+    let bytes = match axcenity_platform::fs::read(folder.join(path)) {
         Ok(bytes) => bytes,
         Err(error) => return problem(format!("can't be read ({error}).")),
     };
@@ -250,9 +250,11 @@ mod tests {
 
     #[test]
     fn icons_and_banners_are_checked_for_format_size_and_shape() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-branding-test-{}", std::process::id()));
-        std::fs::create_dir_all(folder.join("assets")).unwrap();
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-branding-test-{}",
+            axcenity_platform::process_id()
+        ));
+        axcenity_platform::fs::create_dir_all(folder.join("assets")).unwrap();
         for (name, bytes) in [
             ("icon.png", png(256, 256)),
             ("tall.png", png(256, 300)),
@@ -262,7 +264,7 @@ mod tests {
             ("square.png", png(800, 800)),
             ("small.png", png(320, 80)),
         ] {
-            std::fs::write(folder.join("assets").join(name), bytes).unwrap();
+            axcenity_platform::fs::write(folder.join("assets").join(name), bytes).unwrap();
         }
         let icon = |path: &str| check_picture(&folder, Picture::Icon, path);
         let banner = |path: &str| check_picture(&folder, Picture::Banner, path);
@@ -299,7 +301,7 @@ mod tests {
         };
         assert_eq!(check(&folder, &bad).len(), 2);
         assert_eq!(usable_icon(&folder, &bad), None);
-        std::fs::remove_dir_all(&folder).ok();
+        axcenity_platform::fs::remove_dir_all(&folder).ok();
     }
 
     #[test]

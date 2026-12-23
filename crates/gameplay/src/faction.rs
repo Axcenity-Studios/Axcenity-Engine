@@ -16,6 +16,7 @@
 //! No Lua here but the service at the end; [`relation`] and [`faction_of`]
 //! are plain World functions.
 
+use axcenity_platform::fs::PathExt as _;
 use std::sync::Arc;
 
 pub use axcenity_assets::condition::{RELATION_NAMES as NAMES, Relation};
@@ -61,7 +62,7 @@ pub fn factions_table(assets: &Assets) -> Result<Option<Arc<DataTable>>, String>
     match assets.data_table(FACTIONS_TABLE) {
         Ok(table) => Ok(Some(table)),
         Err(why) => match assets.folder() {
-            Some(folder) if folder.join(data_table_path(FACTIONS_TABLE)).exists() => Err(why),
+            Some(folder) if folder.join(data_table_path(FACTIONS_TABLE)).fs_exists() => Err(why),
             _ => Ok(None),
         },
     }

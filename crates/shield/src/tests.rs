@@ -40,7 +40,8 @@ fn speed_finding() -> Finding {
 
 #[test]
 fn no_file_is_the_standard_profile() {
-    let folder = std::env::temp_dir().join(format!("shield-none-{}", std::process::id()));
+    let folder =
+        std::env::temp_dir().join(format!("shield-none-{}", axcenity_platform::process_id()));
     std::fs::create_dir_all(&folder).unwrap();
     let policy = Policy::load(&folder).unwrap();
     assert_eq!(policy, Policy::standard());
@@ -50,7 +51,8 @@ fn no_file_is_the_standard_profile() {
 
 #[test]
 fn a_file_is_read_from_the_project_folder() {
-    let folder = std::env::temp_dir().join(format!("shield-file-{}", std::process::id()));
+    let folder =
+        std::env::temp_dir().join(format!("shield-file-{}", axcenity_platform::process_id()));
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join(POLICY_FILE),
@@ -755,7 +757,7 @@ fn a_slow_sink_never_holds_a_check_and_drops_are_counted() {
     let mut shield = Shield::new(Policy::standard(), SessionRef::default());
     shield.policy_mut().enforcement.kick_after_flags = 0;
     shield.set_sink(ThreadSink::spawn(Slow(written.clone()), 2));
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     for i in 0..50 {
         shield.report(at(f64::from(i)), &ann(), speed_finding());
     }

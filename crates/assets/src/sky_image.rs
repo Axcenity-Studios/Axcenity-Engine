@@ -140,10 +140,11 @@ pub fn read_sky_image(folder: &Path, path: &str) -> Result<SkyImage, String> {
     let relative = safe_path(path).ok_or(
         "a sky image must be a file inside the project folder, such as \"assets/sky/noon.hdr\"",
     )?;
-    let bytes = std::fs::read(folder.join(&relative)).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
-        _ => err.to_string(),
-    })?;
+    let bytes =
+        axcenity_platform::fs::read(folder.join(&relative)).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
+            _ => err.to_string(),
+        })?;
     decode_sky_image(&bytes, path)
 }
 
@@ -340,10 +341,12 @@ mod tests {
 
     #[test]
     fn assets_read_a_sky_image_once_and_report_a_missing_one_once() {
-        let folder = std::env::temp_dir().join(format!("axcenity-sky-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/sky")).unwrap();
-        std::fs::write(folder.join("assets/sky/noon.hdr"), hdr_file(8, 4, [2.0; 3])).unwrap();
+        let folder =
+            std::env::temp_dir().join(format!("axcenity-sky-{}", axcenity_platform::process_id()));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/sky")).unwrap();
+        axcenity_platform::fs::write(folder.join("assets/sky/noon.hdr"), hdr_file(8, 4, [2.0; 3]))
+            .unwrap();
         let assets = crate::Assets::new(&folder);
         let first = assets.sky_image("assets/sky/noon.hdr").unwrap();
         let again = assets.sky_image("assets/sky/noon.hdr").unwrap();
@@ -356,16 +359,18 @@ mod tests {
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("Could not load the sky image `assets/sky/gone.hdr`"));
         assert!(assets.sky_image("").is_none());
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     #[test]
     fn in_the_background_a_sky_arrives_later_with_a_wake_up() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-sky-background-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/sky")).unwrap();
-        std::fs::write(
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-sky-background-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/sky")).unwrap();
+        axcenity_platform::fs::write(
             folder.join("assets/sky/wide.hdr"),
             hdr_file(16, 9, [1.0; 3]),
         )
@@ -386,7 +391,7 @@ mod tests {
         let errors = assets.take_errors();
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("stretched"), "{errors:?}");
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     #[test]

@@ -2,7 +2,8 @@
 //! network (`Server::emulate_udp`, `axcenity-server --emulate`), so real
 //! processes see real round trips and loss.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use crate::rejoin_tests::game;
 use crate::session::{Host, HostSettings, Join};

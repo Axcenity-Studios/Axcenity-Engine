@@ -21,7 +21,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
+use web_time::Instant;
 
 use renet_netcode::{ConnectToken, NETCODE_KEY_BYTES};
 use ring::digest;
@@ -113,12 +114,12 @@ impl ServerCert {
     /// The certificate saved at `path`, or a new one saved there (readable
     /// only by this user).
     pub fn load_or_make(path: &Path) -> io::Result<ServerCert> {
-        match std::fs::read_to_string(path) {
+        match axcenity_platform::fs::read_to_string(path) {
             Ok(text) => serde_json::from_str(&text).map_err(io::Error::other),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 let made = ServerCert::generate();
                 if let Some(folder) = path.parent() {
-                    std::fs::create_dir_all(folder)?;
+                    axcenity_platform::fs::create_dir_all(folder)?;
                 }
                 let text = serde_json::to_string_pretty(&made).map_err(io::Error::other)?;
                 write_private(path, text.as_bytes())?;
@@ -903,7 +904,7 @@ struct KnownServers {
 
 impl KnownServers {
     fn load(path: &Path) -> KnownServers {
-        std::fs::read_to_string(path)
+        axcenity_platform::fs::read_to_string(path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default()
@@ -911,10 +912,10 @@ impl KnownServers {
 
     fn save(&self, path: &Path) -> io::Result<()> {
         if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder)?;
+            axcenity_platform::fs::create_dir_all(folder)?;
         }
         let text = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
-        std::fs::write(path, text)
+        axcenity_platform::fs::write(path, text)
     }
 }
 
@@ -947,7 +948,7 @@ pub fn join_link(address: &str, fingerprint: &str) -> String {
 }
 
 fn unix_now() -> Duration {
-    SystemTime::now()
+    axcenity_platform::system_now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
 }
@@ -970,7 +971,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        let mut file = std::fs::OpenOptions::new()
+        let mut file = axcenity_platform::fs::OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
@@ -980,6 +981,6 @@ fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     #[cfg(not(unix))]
     {
-        std::fs::write(path, bytes)
+        axcenity_platform::fs::write(path, bytes)
     }
 }

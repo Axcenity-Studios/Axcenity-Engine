@@ -41,7 +41,7 @@ fn part(world: &mut World, name: &str, position: Vector3, size: Vector3) -> Inst
 fn project(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-physics-progressive-{name}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
@@ -418,7 +418,7 @@ fn the_editor_sees_where_the_pieces_are_and_what_holds_them() {
 fn bench_a_200_piece_wall_breaking() {
     let (mut world, mut physics, _, fracture) = wall("bench", 200.0, true);
     // The first step reads the pieces and makes their shapes (AP3c).
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     physics.step(&mut world, 1.0 / 60.0);
     let prepare = start.elapsed().as_secs_f64() * 1000.0;
     run(&mut physics, &mut world, 0.2);
@@ -428,7 +428,7 @@ fn bench_a_200_piece_wall_breaking() {
         .into_iter()
         .enumerate()
     {
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         physics.damage(&mut world, fracture, point, 3000.0);
         physics.step(&mut world, 1.0 / 60.0);
         let took = start.elapsed().as_secs_f64() * 1000.0;
@@ -437,7 +437,7 @@ fn bench_a_200_piece_wall_breaking() {
         }
         worst = worst.max(took);
         for _ in 0..30 {
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             physics.step(&mut world, 1.0 / 60.0);
             worst = worst.max(start.elapsed().as_secs_f64() * 1000.0);
         }

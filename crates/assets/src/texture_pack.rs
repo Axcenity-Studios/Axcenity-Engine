@@ -8,8 +8,9 @@
 //! ([`import_textures`]); [`plan_pack_folders`] works out how to tidy maps
 //! already in a project, which the editor moves with their references.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::import::{ImportError, TEXTURE_EXTENSIONS, import_texture, safe_file_name};
@@ -78,7 +79,7 @@ pub fn pack_folder(parent: &str, name: &str) -> String {
 pub fn pack_set_file(project: &Path, folder: &str) -> Option<String> {
     let own = folder.rsplit('/').next().unwrap_or(folder);
     let own = format!("{folder}/{own}{TEXTURE_SET_SUFFIX}");
-    if project.join(&own).is_file() {
+    if project.join(&own).fs_is_file() {
         return Some(own);
     }
     let mut found: Vec<String> = fs::read_dir(project.join(folder))
@@ -117,7 +118,7 @@ pub fn pack_texture_set(
                 .rsplit_once('.')
                 .map(|(_, extension)| extension.to_lowercase())
                 .unwrap_or_default();
-            if entry.path().is_file() && TEXTURE_EXTENSIONS.contains(&extension.as_str()) {
+            if entry.path().fs_is_file() && TEXTURE_EXTENSIONS.contains(&extension.as_str()) {
                 paths.insert(format!("{folder}/{file}"));
             }
         }
@@ -275,7 +276,8 @@ pub fn plan_pack_folders(project: &Path, images: &[String]) -> Vec<PackMove> {
         for group in texture_packs(&here) {
             let target = pack_folder(&folder, &group.name);
             let disk = project.join(&target);
-            if disk.exists() && (!disk.is_dir() || pack_set_file(project, &target).is_none()) {
+            if disk.fs_exists() && (!disk.fs_is_dir() || pack_set_file(project, &target).is_none())
+            {
                 continue;
             }
             let moves: Vec<(String, String)> = group
@@ -286,7 +288,7 @@ pub fn plan_pack_folders(project: &Path, images: &[String]) -> Vec<PackMove> {
                     let file = from.rsplit('/').next().unwrap_or(from);
                     (from.to_owned(), format!("{target}/{file}"))
                 })
-                .filter(|(_, to)| !project.join(to).exists())
+                .filter(|(_, to)| !project.join(to).fs_exists())
                 .collect();
             if !moves.is_empty() {
                 plan.push(PackMove {
@@ -364,7 +366,7 @@ mod tests {
     fn temp_project(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-texture-pack-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

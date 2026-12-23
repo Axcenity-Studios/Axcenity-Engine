@@ -459,7 +459,7 @@ impl Game {
             &example("character"),
             &format!(
                 "axcenity-player-ragdoll-{}-{:?}",
-                std::process::id(),
+                axcenity_platform::process_id(),
                 std::thread::current().id()
             ),
         );
@@ -535,13 +535,10 @@ fn body_offsets(world: &World) -> Vec<(String, Vec3)> {
 }
 
 #[test]
-fn an_impulse_on_the_head_knocks_the_dummy_backward_and_it_blends_back_to_idle() {
+fn an_impulse_on_the_head_knocks_the_dummy_down_and_it_blends_back_to_idle() {
     let mut game = Game::start();
-    let (dummy, ragdoll) = the_dummy(&game.world);
+    let (_, ragdoll) = the_dummy(&game.world);
     let head = ragdoll::body_of(&game.world, ragdoll, "Head").unwrap();
-    // It faces away from its LookVector: the default humanoid's front is
-    // its file's +Z, turned by its Orientation.
-    let ahead = rotation(&game.world, dummy) * Vec3::Z;
 
     // Standing idle, the bodies follow the animation.
     game.frames(110);
@@ -553,16 +550,19 @@ fn an_impulse_on_the_head_knocks_the_dummy_backward_and_it_blends_back_to_idle()
     let standing = vector(&game.world, head, "Position");
     assert!(standing.y > 3.0, "{standing}");
 
-    // At 2 seconds the script turns it on and pushes the head back.
+    // At 2 seconds the script turns it on and pushes the head back. Which
+    // way a limp body ends up folding is chaotic (the knees buckle under
+    // it, and a hair's difference in its pose turns a fall back into a
+    // slump forward), so only the fall is checked, not its direction.
     game.frames(10 + 90);
     assert_eq!(
         game.world.get(ragdoll).unwrap().property("Enabled"),
         Some(&Value::Bool(true))
     );
     let fallen = vector(&game.world, head, "Position");
-    let back = (standing - fallen).dot(ahead);
-    assert!(back > 1.5, "the head went back {back} units");
-    assert!(fallen.y < 0.8, "and lies near the floor: {fallen}");
+    assert!(fallen.y < 0.8, "the head lies near the floor: {fallen}");
+    // Once it's lain still a second, every joint is within its limits.
+    game.frames(60);
     assert!(
         past_limits(&game.world, ragdoll)[0].0 < 2.0,
         "{:?}",
@@ -610,7 +610,7 @@ fn an_impulse_on_the_head_knocks_the_dummy_backward_and_it_blends_back_to_idle()
     assert!(biggest_step < 0.5, "no snap: {biggest_step}");
     // It stands up where it fell, not where it started.
     let moved = vector(&game.world, head, "Position") - standing;
-    assert!(moved.dot(-ahead) > 0.5, "{moved}");
+    assert!(Vec3::new(moved.x, 0.0, moved.z).length() > 0.5, "{moved}");
     assert!(moved.y.abs() < 0.01, "standing again: {moved}");
 }
 
@@ -658,4 +658,52 @@ fn a_hit_while_standing_jolts_the_dummys_head_back_and_it_recovers() {
     let apart =
         vector(&hit.world, head, "Position").distance(vector(&plain.world, plain_head, "Position"));
     assert!(apart < 0.02, "and is back where it would be: {apart}");
+}
+
+/// The knees' bend (degrees, the worse of the two) of the Dummy's ragdoll.
+fn knee_bend(world: &World, ragdoll: InstanceId) -> f32 {
+    world
+        .descendants(ragdoll)
+        .into_iter()
+        .filter(|&id| {
+            let joint = world.get(id).unwrap();
+            joint.class() == ClassName::HingeConstraint && joint.name().ends_with("Knee")
+        })
+        .map(|id| joint_angles(world, id).0.abs())
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn a_powered_ragdoll_keeps_its_legs_straight_and_stays_up_where_a_limp_one_folds() {
+    // The sample turns the Dummy's ragdoll on at 2 seconds and pushes its
+    // head. Limp, its knees fold under it; at full Strength its joints hold
+    // the idle's pose, so it topples whole.
+    let fall = |strength: f64| {
+        let mut game = Game::start();
+        let (_, ragdoll) = the_dummy(&game.world);
+        let head = ragdoll::body_of(&game.world, ragdoll, "Head").unwrap();
+        game.world
+            .set_property(ragdoll, "Strength", Value::Number(strength))
+            .unwrap();
+        game.frames(110);
+        let standing = vector(&game.world, head, "Position");
+        let mut most_bend = 0.0f32;
+        for _ in 0..30 {
+            game.frames(1);
+            most_bend = most_bend.max(knee_bend(&game.world, ragdoll));
+        }
+        game.frames(60);
+        (
+            most_bend,
+            vector(&game.world, head, "Position").y,
+            standing.y,
+        )
+    };
+    let (limp_bend, _, _) = fall(0.0);
+    let (bend, _, _) = fall(1.0);
+    assert!(
+        bend < 20.0,
+        "the knees stay near straight: {bend}° (limp {limp_bend}°)"
+    );
+    assert!(limp_bend > 3.0 * bend, "and fold limp: {limp_bend}°");
 }

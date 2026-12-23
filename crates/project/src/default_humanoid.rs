@@ -18,6 +18,7 @@
 
 use super::*;
 use axcenity_core::{Value, Vector3};
+use axcenity_platform::fs::PathExt as _;
 
 /// The model, in a project.
 pub const DEFAULT_HUMANOID_MODEL_PATH: &str = "assets/models/Humanoid/Humanoid.glb";
@@ -289,7 +290,7 @@ fn write_default_humanoid(
 /// Writes `bytes` to `path` in `project` unless a file is there already.
 pub(crate) fn write_missing(project: &Path, path: &str, bytes: &[u8]) -> Result<(), SaveError> {
     let file = project.join(path);
-    if file.is_file() {
+    if file.fs_is_file() {
         return Ok(());
     }
     if let Some(folder) = file.parent() {
@@ -695,7 +696,7 @@ mod tests {
     fn adding_it_writes_the_prefab_and_its_files_and_keeps_changed_ones() {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-default-humanoid-test-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
@@ -745,7 +746,7 @@ mod tests {
     fn refreshing_it_replaces_an_earlier_builds_files_and_adding_it_keeps_them() {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-default-humanoid-refresh-test-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

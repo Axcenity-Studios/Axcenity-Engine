@@ -301,7 +301,7 @@ mod tests {
         use axcenity_assets::{ModelFormat, Pick, load_models};
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/characters/human/HumanParts.glb");
-        let bytes = std::fs::read(file).unwrap();
+        let bytes = axcenity_platform::fs::read(file).unwrap();
         let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];
         load_models(&bytes, std::path::Path::new("."), ModelFormat::Gltf, &picks)
             .unwrap()

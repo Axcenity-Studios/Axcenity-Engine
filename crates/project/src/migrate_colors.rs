@@ -158,7 +158,7 @@ fn keep_node_colours(properties: &mut serde_json::Map<String, Json>, class: Clas
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use axcenity_platform::fs;
 
     use axcenity_core::{Color3, World};
 
@@ -193,8 +193,10 @@ mod tests {
 
     #[test]
     fn an_upgrade_gives_patterned_parts_the_colour_they_showed() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-migrate-colours-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-migrate-colours-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join("assets/prefabs")).unwrap();
         fs::create_dir_all(folder.join("levels")).unwrap();

@@ -180,7 +180,7 @@ fn blends_rotate_about_the_part_not_the_origin() {
 #[test]
 #[ignore]
 fn blend_cost() {
-    use std::time::Instant;
+    use web_time::Instant;
     let mut world = World::new();
     let mut moving = Vec::new();
     for i in 0..10_000 {

@@ -4,8 +4,9 @@
 //! model; the editor, the release tooling and the MCP toolkit all read it
 //! through these functions, never the files.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -251,7 +252,7 @@ impl History {
         }
         for file in [ISSUES_FILE, FORMATS_FILE] {
             let path = dir.join(file);
-            if path.exists() {
+            if path.fs_exists() {
                 sources.push((file.to_owned(), read(&path)?));
             }
         }

@@ -2,7 +2,7 @@
 # Type-checks the shipped runtime (the player, and the dedicated server where
 # it makes sense) for the cross-platform expansion's targets, without a
 # device: Android (ARM64 and x86-64 emulator), iOS (device and Apple-silicon
-# simulator) and ARM64 Linux. Windows: scripts/check-targets.ps1. See
+# simulator), ARM64 Linux and web pages (wasm32-unknown-unknown). Windows: scripts/check-targets.ps1. See
 # docs/architecture/portability.md ("Other targets").
 #
 #   scripts/check-targets.sh [--strict] [target...]
@@ -19,6 +19,11 @@
 #   - ARM64 Linux: an ARM64 Linux computer, or aarch64-linux-gnu-gcc plus
 #     the ARM64 libraries the player links (Debian/Ubuntu multiarch:
 #     libasound2-dev:arm64 libdbus-1-dev:arm64 libudev-dev:arm64)
+#   - web: wasi-sdk (WASI_SDK_PATH, or target/wasi-sdk, which
+#     scripts/web/build.sh downloads). The web check is clippy, not only
+#     `cargo check`: it also refuses std calls that have no files or clock in
+#     a web page (clippy.toml's disallowed-methods), which desktop builds
+#     can't tell from the axcenity_platform ones.
 #
 # Two feature checks need no toolchain and always run: Android builds
 # winit's NativeActivity, and iOS builds have no Luau code generator.
@@ -26,6 +31,8 @@
 
 set -u
 cd "$(dirname "$0")/.."
+# shellcheck source=web/toolchain.sh
+source scripts/web/toolchain.sh
 
 strict=0
 targets=()
@@ -36,7 +43,7 @@ for arg in "$@"; do
     esac
 done
 if [ ${#targets[@]} -eq 0 ]; then
-    targets=(aarch64-linux-android x86_64-linux-android aarch64-apple-ios aarch64-apple-ios-sim aarch64-unknown-linux-gnu)
+    targets=(aarch64-linux-android x86_64-linux-android aarch64-apple-ios aarch64-apple-ios-sim aarch64-unknown-linux-gnu wasm32-unknown-unknown)
 fi
 
 summary="target/target-check.txt"
@@ -100,6 +107,8 @@ packages_for() {
     case "$1" in
         *-apple-ios*) echo "-p axcenity-player -p axcenity-player-mobile" ;;
         *-linux-android) echo "-p axcenity-player -p axcenity-server -p axcenity-player-mobile" ;;
+        # A web page runs the player only, through its web host.
+        wasm32-*) echo "-p axcenity-player-web" ;;
         *) echo "-p axcenity-player -p axcenity-server" ;;
     esac
 }
@@ -142,9 +151,21 @@ for target in "${targets[@]}"; do
             { record SKIP "$name (needs Xcode on a Mac)"; continue; } ;;
         aarch64-unknown-linux-gnu) linux_arm64_toolchain ||
             { record SKIP "$name (install gcc-aarch64-linux-gnu / g++-aarch64-linux-gnu)"; continue; } ;;
+        wasm32-unknown-unknown) (web_toolchain "$PWD") ||
+            { record SKIP "$name (set WASI_SDK_PATH to wasi-sdk $web_sdk_version, or run scripts/web/build.sh once)"; continue; } ;;
     esac
     echo
     echo "==> $name"
+    if [ "$target" = wasm32-unknown-unknown ]; then
+        if (web_toolchain "$PWD" &&
+            cargo clippy --locked --target "$target" $(packages_for "$target") -- \
+                -D warnings -D clippy::disallowed_methods); then
+            record PASS "$name"
+        else
+            record FAIL "$name"
+        fi
+        continue
+    fi
     # shellcheck disable=SC2046
     if cargo check --locked --target "$target" $(packages_for "$target"); then
         record PASS "$name"

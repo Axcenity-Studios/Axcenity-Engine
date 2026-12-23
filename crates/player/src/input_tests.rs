@@ -23,7 +23,7 @@ pub(super) fn open(name: &str, map: Option<&InputMap>) -> (App, TempCopy) {
         &example,
         &format!(
             "axcenity-player-input-{name}-{}-{:?}",
-            std::process::id(),
+            axcenity_platform::process_id(),
             std::thread::current().id()
         ),
     );

@@ -923,7 +923,7 @@ impl Assets {
             .folder
             .clone()
             .ok_or_else(|| "there is no project folder".to_owned())?;
-        std::fs::read(folder.join(relative)).map_err(|err| match err.kind() {
+        axcenity_platform::fs::read(folder.join(relative)).map_err(|err| match err.kind() {
             std::io::ErrorKind::NotFound => format!("the file `{path}` isn't there"),
             _ => err.to_string(),
         })
@@ -1214,7 +1214,7 @@ fn read_model(folder: &Path, mesh_id: &str) -> Result<Model, String> {
         return Ok(model);
     }
     let path = folder.join(&relative);
-    let bytes = std::fs::read(&path).map_err(|err| match err.kind() {
+    let bytes = axcenity_platform::fs::read(&path).map_err(|err| match err.kind() {
         std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
         _ => err.to_string(),
     })?;
@@ -1243,7 +1243,7 @@ fn read_models(folder: &Path, file: &str, picks: &[Pick]) -> Option<Vec<Model>> 
     let relative = safe_path(file)?;
     let format = ModelFormat::of(&relative)?;
     let path = folder.join(&relative);
-    let bytes = std::fs::read(&path).ok()?;
+    let bytes = axcenity_platform::fs::read(&path).ok()?;
     let relative = relative.to_string_lossy().replace('\\', "/");
     let in_project = model::InProject {
         project: folder,
@@ -1264,10 +1264,11 @@ fn read_takes(folder: &Path, path: &str) -> Result<Vec<Take>, String> {
     if format.is_none() && !xr_take {
         return Err("animations come from .fbx, .glb, .gltf or .xrtake files".to_owned());
     }
-    let bytes = std::fs::read(folder.join(relative)).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
-        _ => err.to_string(),
-    })?;
+    let bytes =
+        axcenity_platform::fs::read(folder.join(relative)).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
+            _ => err.to_string(),
+        })?;
     match format {
         Some(format) => load_takes(&bytes, format).map_err(|err| with_causes(&err)),
         None => load_xr_takes(&bytes).map_err(|err| err.to_string()),
@@ -1278,10 +1279,13 @@ fn read_takes(folder: &Path, path: &str) -> Result<Vec<Take>, String> {
 /// can't.
 fn read_table(folder: &Path, path: &str) -> Result<DataTable, String> {
     let relative = safe_path(path).ok_or("a data table's name must stay inside `assets/data`")?;
-    let text = std::fs::read_to_string(folder.join(relative)).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => format!("there's no data table file `{path}`"),
-        _ => format!("could not read `{path}`: {err}"),
-    })?;
+    let text =
+        axcenity_platform::fs::read_to_string(folder.join(relative)).map_err(|err| {
+            match err.kind() {
+                std::io::ErrorKind::NotFound => format!("there's no data table file `{path}`"),
+                _ => format!("could not read `{path}`: {err}"),
+            }
+        })?;
     DataTable::from_json(&text)
         .map_err(|err| format!("`{path}` can't be read: {}", with_causes(&err)))
 }
@@ -1373,10 +1377,11 @@ pub fn read_texture(folder: &Path, path: &str) -> Result<Image, String> {
         image.file = Some(path.to_owned());
         return Ok(image);
     }
-    let bytes = std::fs::read(folder.join(&relative)).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
-        _ => err.to_string(),
-    })?;
+    let bytes =
+        axcenity_platform::fs::read(folder.join(&relative)).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
+            _ => err.to_string(),
+        })?;
     let mut image = model::decode_image(&bytes, path)?.with_origin(model::ImageOrigin::File(
         relative.to_string_lossy().replace('\\', "/"),
     ));
@@ -1470,11 +1475,13 @@ mod tests {
 
     #[test]
     fn project_files_can_be_read_without_leaving_the_asset_folder() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-audio-asset-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/audio")).unwrap();
-        std::fs::write(folder.join("assets/audio/tone.wav"), b"audio data").unwrap();
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-audio-asset-test-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/audio")).unwrap();
+        axcenity_platform::fs::write(folder.join("assets/audio/tone.wav"), b"audio data").unwrap();
 
         let assets = Assets::new(&folder);
         assert_eq!(
@@ -1487,7 +1494,7 @@ mod tests {
                 .unwrap_err()
                 .contains("inside the project folder")
         );
-        std::fs::remove_dir_all(folder).unwrap();
+        axcenity_platform::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
@@ -1500,9 +1507,9 @@ mod tests {
     #[test]
     fn textures_load_once_and_failures_are_reported_once() {
         let folder = std::env::temp_dir().join("axcenity-assets-textures");
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/textures")).unwrap();
-        std::fs::write(
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/textures")).unwrap();
+        axcenity_platform::fs::write(
             folder.join("assets/textures/checker.png"),
             model::checker_png(),
         )
@@ -1524,9 +1531,9 @@ mod tests {
     #[test]
     fn background_textures_arrive_later_with_progress_and_a_wake_up() {
         let folder = std::env::temp_dir().join("axcenity-assets-background");
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/textures")).unwrap();
-        std::fs::write(
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/textures")).unwrap();
+        axcenity_platform::fs::write(
             folder.join("assets/textures/checker.png"),
             model::checker_png(),
         )
@@ -1558,7 +1565,7 @@ mod tests {
         let errors = assets.take_errors();
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("gone.png"), "{errors:?}");
-        std::fs::remove_dir_all(folder).unwrap();
+        axcenity_platform::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

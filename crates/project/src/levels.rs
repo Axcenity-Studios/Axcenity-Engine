@@ -12,7 +12,8 @@
 //! Workspace ([`load_with_level`]) and saves it back to both files
 //! ([`save_level`]). Games get every level from [`load_levels`].
 
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::path::Path;
 
 use axcenity_core::{InstanceId, World};
@@ -308,7 +309,7 @@ pub fn write_files(folder: &Path, changes: &[FileChange]) -> Result<(), SaveErro
 /// `world.json`. Returns the new name, or `None` if there was no file.
 pub fn keep_level_file(folder: &Path, name: &str) -> Result<Option<String>, SaveError> {
     let path = folder.join(level_path(name));
-    if !path.exists() {
+    if !path.fs_exists() {
         return Ok(None);
     }
     let kept = (1u32..)
@@ -316,7 +317,7 @@ pub fn keep_level_file(folder: &Path, name: &str) -> Result<Option<String>, Save
             1 => format!("{LEVELS_FOLDER}/{name}.backup.json"),
             n => format!("{LEVELS_FOLDER}/{name}.backup{n}.json"),
         })
-        .find(|kept| !folder.join(kept).exists())
+        .find(|kept| !folder.join(kept).fs_exists())
         .expect("some number is always free");
     let disk = folder.join(&kept);
     fs::rename(&path, &disk).map_err(SaveError::new(&disk))?;

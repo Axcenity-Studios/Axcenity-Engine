@@ -234,7 +234,10 @@ mod tests {
 
     #[test]
     fn no_file_is_the_defaults_and_a_damaged_one_is_reported() {
-        let folder = std::env::temp_dir().join(format!("axcenity-touch-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-touch-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         let map = InputMap::default();

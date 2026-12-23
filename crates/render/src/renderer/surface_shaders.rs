@@ -154,7 +154,7 @@ fn module_source(code: &str) -> String {
         source.push('\n');
     }
     source.push_str(code);
-    if axcenity_render_types::PHONE {
+    if super::gpu::PHONE_SHADERS {
         super::gpu::for_this_device(&source).into_owned()
     } else {
         source
@@ -305,7 +305,7 @@ impl ScenePipeline {
                 cached.get().gpu.is_some()
             }
             Entry::Vacant(slot) => {
-                let compiling = std::time::Instant::now();
+                let compiling = web_time::Instant::now();
                 let pipelines = compile(&self.device, shader, layouts, samples);
                 log::debug!(
                     "surface shader of {:?} compiled in {} ms",

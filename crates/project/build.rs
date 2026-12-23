@@ -2,6 +2,9 @@
 //! crate, so New Project can write them anywhere. Each file becomes
 //! `(template folder, path inside it, its bytes)` in `TEMPLATE_FILES`.
 
+// A build script runs on the computer that builds, where std has files.
+#![allow(clippy::disallowed_methods)]
+
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 

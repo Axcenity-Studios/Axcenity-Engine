@@ -32,7 +32,10 @@ fn scene_list() -> axcenity_render::DrawList {
             .unwrap();
     }
     // An empty project: this world reads no files.
-    let folder = std::env::temp_dir().join(format!("axcenity-surface-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-surface-{}",
+        axcenity_platform::process_id()
+    ));
     std::fs::create_dir_all(&folder).unwrap();
     let assets = Assets::new(&folder);
     let camera = FlyCamera::looking_at(Vec3::new(0.0, 20.0, 20.0), Vec3::ZERO);

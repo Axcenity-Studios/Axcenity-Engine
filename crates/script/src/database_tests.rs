@@ -8,8 +8,10 @@ use axcenity_core::{ClassName, World};
 use super::*;
 
 fn scratch(test: &str) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-database-{test}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-database-{test}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     folder
 }
@@ -35,7 +37,7 @@ fn run(runtime: &mut ScriptRuntime, world: &mut World, class: ClassName, source:
 /// Steps until no script waits on the database (at most 10 s).
 fn settle(runtime: &mut ScriptRuntime, world: &mut World) -> Vec<String> {
     let mut lines = Vec::new();
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     loop {
         runtime.step(world, 1.0 / 60.0);
         lines.extend(
@@ -126,7 +128,7 @@ fn two_servers_incrementing_and_updating_the_same_keys_lose_nothing() {
     run(&mut first, &mut first_world, ClassName::Script, script);
     run(&mut second, &mut second_world, ClassName::Script, script);
     let mut lines = [Vec::new(), Vec::new()];
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     while lines
         .iter()
         .any(|lines| !lines.contains(&"finished".to_owned()))

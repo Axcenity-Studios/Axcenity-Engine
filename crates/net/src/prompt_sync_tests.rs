@@ -293,7 +293,10 @@ fn the_second_player_takes_a_seat_by_its_prompt_and_the_server_seats_them_not_th
 
 /// A game folder with a two-line dialogue, `assets/dialogue/Host.dialogue.json`.
 fn dialogue_project() -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("axcenity-prompt-sync-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-prompt-sync-{}",
+        axcenity_platform::process_id()
+    ));
     let file = folder.join("assets/dialogue/Host.dialogue.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let dialogue = r#"{"format_version": 1,

@@ -1684,6 +1684,9 @@ pub(super) struct DrawPlan {
     /// Which of the frame's draws the camera sees, by the draw's index:
     /// the others are planned only as shadow casters.
     pub(super) in_view: Vec<bool>,
+    /// The draw each of the scene pass's instances is of, by the
+    /// instance's place in the instance buffer (the capture's labels).
+    pub(super) instance_draws: Vec<u32>,
     /// The items in view that blend into the terrain they stand in, and
     /// the terrain chunks in view they can blend into
     /// (renderer/terrain_blend.rs).
@@ -2270,6 +2273,7 @@ fn join_plan(
     let mut seen = seen;
     for mut part in parts {
         plan.culled += part.culled;
+        plan.instance_draws.extend(&part.in_view);
         for draw in part.in_view {
             plan.in_view[draw as usize] = true;
         }

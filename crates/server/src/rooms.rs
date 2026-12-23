@@ -296,7 +296,7 @@ impl Room {
                 match inbox.try_recv() {
                     Ok(ToThread::Obey(command, answer)) => {
                         let mut out = String::new();
-                        crate::obey(
+                        crate::commands::obey(
                             &command,
                             None,
                             &mut self.server,
@@ -315,7 +315,7 @@ impl Room {
                     Err(TryRecvError::Empty) => break,
                 }
             }
-            crate::take_in_imports(&mut self.server);
+            crate::commands::take_in_imports(&mut self.server);
             let revision = self.server.network.shield().ban_revision();
             if revision != self.bans_seen {
                 self.bans_seen = revision;
@@ -324,7 +324,7 @@ impl Room {
             }
             // Its own lock, which only the main thread's status reads.
             if let Ok(mut seen) = self.seen.lock() {
-                seen.players = crate::player_names(&self.server.sim.world);
+                seen.players = crate::commands::player_names(&self.server.sim.world);
                 seen.max_players = crate::max_players(&self.server.sim.world);
                 seen.frames.note(started.elapsed());
             }

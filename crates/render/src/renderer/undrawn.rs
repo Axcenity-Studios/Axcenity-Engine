@@ -126,7 +126,7 @@ impl ScenePipeline {
     pub(super) fn forget_undrawn(&mut self) {
         let frame = self.frame;
         // The first frame of the last `KEEP_UNDRAWN_SECONDS`.
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         self.frame_clock.push_back((frame, now));
         while self
             .frame_clock

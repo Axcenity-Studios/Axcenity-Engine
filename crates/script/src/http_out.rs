@@ -11,7 +11,8 @@
 //! Shield log (`ScriptRuntime::take_http_log`).
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_core::InstanceId;
 use mlua::{Function, IntoLua, Lua, MultiValue, Table, Thread, Value};

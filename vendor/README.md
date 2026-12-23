@@ -47,7 +47,10 @@ upstream commit), with four changes:
   where upstream read every axis on the whole turn, so a twist mixed into
   both swings; `angle_gradient` makes each limit row's gradient that
   measure's exact one, where upstream used the plain axis, which it is
-  only for a turn about that axis alone. Without them an arm held between
+  only for a turn about that axis alone; `motor_angular` reads its angle
+  and pushes along it the same way, so a ball socket's spring toward a
+  target off one axis (a powered ragdoll's hip) pulls straight toward it
+  (`a_stiff_ball_socket_holds_its_arm_at_its_target_orientation`). Without them an arm held between
   two swing limits slid 20° to 70° past one, and a twist limit didn't hold
   while the joint was swung (`physics` tests
   `a_ball_socket_held_at_two_swing_limits_at_once_stays_within_both`,
@@ -123,3 +126,16 @@ PATCH`), `cargo check --target x86_64-pc-windows-gnu -p axcenity-render`,
 and time two starts of a project on Windows: the second's `graphics
 pipelines ready` should be well under the first's. Drop the copy once
 wgpu keeps DirectX 12 shaders between launches itself.
+
+## mlua 0.12.2 (web player)
+
+The release as published on crates.io (`.cargo_vcs_info.json` names its
+upstream commit; MIT, `LICENSE`, https://github.com/mlua-rs/mlua), without
+its benches, examples, tests and docs, with one change:
+
+- `src/luau/heap_dump.rs`: on `wasm32-unknown-unknown` (the web player,
+  `crates/player-web`) a heap dump returns `None`. It writes the dump to a C
+  `tmpfile()`, and the `libc` crate describes no C library for that target
+  (the web player links wasi-libc's), so the release doesn't build there.
+  `heap_dump.rs` and `src/luau/json.rs`, which only heap dumps use, allow
+  their unused imports and code on that target.

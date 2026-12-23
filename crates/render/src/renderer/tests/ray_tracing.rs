@@ -1177,9 +1177,9 @@ mod sun_shadows {
         renderer.set_one_frame_ahead(true);
         let waiting = middle_of(&mut renderer, &list);
         assert_eq!(renderer.stats().ray_tracing.textures_waiting, 1);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(20);
         while renderer.stats().ray_tracing.textures_waiting > 0
-            && std::time::Instant::now() < deadline
+            && web_time::Instant::now() < deadline
         {
             std::thread::sleep(std::time::Duration::from_millis(5));
             renderer.render(&list).unwrap();

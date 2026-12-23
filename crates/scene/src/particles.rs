@@ -1593,9 +1593,12 @@ mod tests {
     #[test]
     fn particles_show_their_flipbook_frame_of_a_texture() {
         const IMAGE: &str = "assets/textures/flip.png";
-        let folder = std::env::temp_dir().join(format!("axcenity-flipbook-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/textures")).unwrap();
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-flipbook-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/textures")).unwrap();
         image::RgbaImage::new(4, 4)
             .save(folder.join(IMAGE))
             .unwrap();
@@ -1660,7 +1663,7 @@ mod tests {
             item("ParticleFlipbookLayout", "None"),
         );
         assert!(frames(&particles, &world).iter().all(Option::is_none));
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     #[test]

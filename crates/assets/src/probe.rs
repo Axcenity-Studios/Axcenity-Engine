@@ -71,10 +71,11 @@ pub fn read_probe(folder: &Path, path: &str) -> Result<ProbeImage, String> {
         "a reflection probe's bake must be a file inside the project folder, \
          such as \"assets/probes/Hall.probe.hdr\"",
     )?;
-    let bytes = std::fs::read(folder.join(&relative)).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
-        _ => err.to_string(),
-    })?;
+    let bytes =
+        axcenity_platform::fs::read(folder.join(&relative)).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
+            _ => err.to_string(),
+        })?;
     decode_probe(&bytes)
 }
 
@@ -118,9 +119,9 @@ pub fn write_probe(folder: &Path, path: &str, size: u32, rgb: &[f32]) -> Result<
     let bytes = encode_probe(size, rgb)?;
     let file = folder.join(relative);
     if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        axcenity_platform::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    std::fs::write(file, bytes).map_err(|err| err.to_string())
+    axcenity_platform::fs::write(file, bytes).map_err(|err| err.to_string())
 }
 
 #[cfg(test)]
@@ -136,8 +137,11 @@ mod tests {
 
     #[test]
     fn a_bake_round_trips_through_its_file() {
-        let folder = std::env::temp_dir().join(format!("axcenity-probe-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-probe-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
         let path = probe_path("Hall");
         assert_eq!(path, "assets/probes/Hall.probe.hdr");
         assert!(is_probe_file(&path) && !is_probe_file("assets/sky/noon.hdr"));
@@ -155,7 +159,7 @@ mod tests {
                 );
             }
         }
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     #[test]

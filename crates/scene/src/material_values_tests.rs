@@ -541,8 +541,10 @@ fn cloth_values_modulate_the_authored_sheen_and_anisotropy() {
 /// it. A file that can't be read leaves the material as authored.
 #[test]
 fn a_colour_map_takes_the_place_of_the_materials_own_and_keeps_the_rest() {
-    let project =
-        std::env::temp_dir().join(format!("axcenity-scene-colour-map-{}", std::process::id()));
+    let project = std::env::temp_dir().join(format!(
+        "axcenity-scene-colour-map-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&project);
     std::fs::create_dir_all(project.join("assets/characters/skins")).unwrap();
     let image = image::RgbaImage::from_pixel(2, 2, image::Rgba([90, 60, 40, 255]));
@@ -616,7 +618,7 @@ fn a_skin_between_two_colour_maps_draws_the_second_by_its_amount() {
     use axcenity_core::{MATERIAL_COLOUR_AMOUNT, MATERIAL_COLOUR_MAP, MATERIAL_COLOUR_TOWARD};
     let project = std::env::temp_dir().join(format!(
         "axcenity-scene-colour-blend-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&project);
     std::fs::create_dir_all(project.join("skins")).unwrap();

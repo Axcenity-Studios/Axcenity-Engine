@@ -340,8 +340,10 @@ fn kept_game(saves: &std::path::Path) -> (Device, Vec<Device>) {
 
 #[test]
 fn two_players_items_come_back_after_the_server_restarts() {
-    let saves =
-        std::env::temp_dir().join(format!("axcenity-net-kept-items-{}", std::process::id()));
+    let saves = std::env::temp_dir().join(format!(
+        "axcenity-net-kept-items-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&saves);
     {
         let (mut server, mut players) = kept_game(&saves);

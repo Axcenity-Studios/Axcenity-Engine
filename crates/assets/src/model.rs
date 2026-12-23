@@ -52,6 +52,7 @@ pub use rig::{
 #[cfg(test)]
 pub(crate) use fbx::tests::{TestTexture, checker_png, pyramid_fbx, pyramid_fbx_with_textures};
 
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
@@ -1135,11 +1136,11 @@ impl PixelSource {
     fn bytes(&self) -> Option<(Vec<u8>, String)> {
         match self {
             PixelSource::File(path) => Some((
-                std::fs::read(path).ok()?,
+                axcenity_platform::fs::read(path).ok()?,
                 path.to_string_lossy().into_owned(),
             )),
             PixelSource::InModel { model, hash } => {
-                let bytes = std::fs::read(model).ok()?;
+                let bytes = axcenity_platform::fs::read(model).ok()?;
                 let format = ModelFormat::of(model)?;
                 embedded_files(&bytes, format)
                     .ok()?
@@ -1587,7 +1588,7 @@ fn obj_library(bytes: &[u8], folder: &Path) -> ObjLibrary {
     let path = fbx::obj_library(bytes);
     let bytes = path
         .as_ref()
-        .and_then(|path| std::fs::read(folder.join(path)).ok());
+        .and_then(|path| axcenity_platform::fs::read(folder.join(path)).ok());
     ObjLibrary { path, bytes }
 }
 
@@ -1700,7 +1701,7 @@ fn read(
     // Checked here, not left to `gltf`, so nothing outside `folder` is read
     // and a missing file is named.
     for uri in external_files(&document) {
-        if !folder.join(uri_path(&uri)?).is_file() {
+        if !folder.join(uri_path(&uri)?).fs_is_file() {
             return Err(ModelError::MissingFile(uri));
         }
     }
@@ -2697,9 +2698,9 @@ fn referenced_file_key(project: Option<&Path>, name: &str, file: &Path) -> Embed
     project.hash(&mut hasher);
     "referenced file".hash(&mut hasher);
     name.hash(&mut hasher);
-    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let file = axcenity_platform::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     file.hash(&mut hasher);
-    std::fs::metadata(&file)
+    axcenity_platform::fs::metadata(&file)
         .and_then(|meta| meta.modified())
         .ok()
         .hash(&mut hasher);

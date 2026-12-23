@@ -249,9 +249,9 @@ mod tests {
     fn a_volume_lights_its_parts_box_and_a_missing_bake_falls_back_to_the_sky() {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-scene-light-probes-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
         let path = axcenity_assets::light_probes_path("Hall");
         let baked =
             axcenity_assets::LightProbes::new([3, 2, 2], 7, vec![[[0.5; 3]; 4]; 12]).unwrap();
@@ -295,7 +295,7 @@ mod tests {
         let errors = assets.take_errors();
         assert_eq!(errors.len(), 1, "reported once: {errors:?}");
         assert!(errors[0].contains("gone.lightprobes.json"), "{errors:?}");
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     #[test]

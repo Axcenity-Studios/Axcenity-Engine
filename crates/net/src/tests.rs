@@ -1,7 +1,8 @@
 //! Hosting and joining between two games in this process, over real UDP
 //! on this computer and over the loopback.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_core::{ClassName, Value, World};
 use axcenity_script::{OutputKind, ScriptRuntime};
@@ -485,7 +486,10 @@ fn the_release_files_list_this_replay_format() {
 
 #[test]
 fn a_secured_host_keeps_its_certificate_and_its_join_link_joins_it() {
-    let folder = std::env::temp_dir().join(format!("axcenity-net-cert-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-net-cert-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     let mut host = Game::new("1.0");
     host.network.set_data_folder(Some(folder.clone()));

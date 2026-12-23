@@ -387,7 +387,7 @@ fn a_hundred_thousand_triangles_optimize_quickly() {
         }
     }
     let triangles = build.mesh.triangles.len();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let (mesh, report) = optimize(&build.mesh, &build.part_of, &build.parts, &[PLAIN, PLAIN]);
     println!(
         "{} parts, {triangles} → {} triangles in {:?}: {report:?}",
@@ -411,7 +411,7 @@ fn a_wall_of_flush_bricks_optimizes_quickly() {
         }
     }
     let triangles = build.mesh.triangles.len();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let (mesh, report) = optimize(&build.mesh, &build.part_of, &build.parts, &[PLAIN, PLAIN]);
     println!(
         "{} parts, {triangles} → {} triangles in {:?}: {report:?}",
@@ -461,7 +461,7 @@ fn bricks_on_a_tiled_floor_optimize_quickly() {
         }
     }
     let triangles = build.mesh.triangles.len();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let (mesh, report) = optimize(&build.mesh, &build.part_of, &build.parts, &[PLAIN, PLAIN]);
     println!(
         "{} parts, {triangles} → {} triangles in {:?}: {report:?}",

@@ -17,8 +17,9 @@
 //! Scripts aren't changed: a path to an animation file written in Lua is
 //! left as it was.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::path::Path;
 
 use axcenity_anim::{ANIMATIONS_FOLDER, CLIP_EXTENSION, STATE_MACHINE_EXTENSION};
@@ -82,7 +83,7 @@ pub(crate) fn upgrade_world_and_prefabs(
 ) -> Result<(), String> {
     // The world, then each prefab.
     let world_path = folder.join(WORLD_FILE);
-    if world_path.exists() {
+    if world_path.fs_exists() {
         let text = fs::read_to_string(&world_path)
             .map_err(|err| format!("could not read `{WORLD_FILE}`: {err}"))?;
         if let Some(text) = upgrade_instances(&text, &upgrade, Kind::World)? {
@@ -342,7 +343,7 @@ mod tests {
     fn old_project(name: &str) -> std::path::PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-migrate-anim-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         let write = |path: &str, text: &str| {

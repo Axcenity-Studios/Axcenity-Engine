@@ -760,7 +760,7 @@ fn an_items_own_parameters_are_live_weights_on_its_part() {
         .folder
         .join("assets/characters/human/wardrobe/crude_male_shirt/CrudeMaleShirt.item.json");
     let mut manifest: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        serde_json::from_str(&axcenity_platform::fs::read_to_string(&file).unwrap()).unwrap();
     manifest["parameters"] = serde_json::json!([{
         "id": "looseness",
         "label": "Looseness",
@@ -768,7 +768,7 @@ fn an_items_own_parameters_are_live_weights_on_its_part() {
         "default": 0.0,
         "shapes": [{"shape": "Masculine_Muscle_Up"}]
     }]);
-    std::fs::write(&file, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+    axcenity_platform::fs::write(&file, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
     let character = game.character();
     let body = game.world.find_first_child(character, "Body").unwrap();
     let worn = |value: f32| {

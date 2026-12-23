@@ -394,6 +394,9 @@ struct RagdollRun {
     /// Whether it lay face down at the last update while it was on, so it
     /// gets up with `GetUpFaceDownState`.
     face_down: bool,
+    /// The joints a powered ragdoll (`Strength`) is driving, with their own
+    /// stiffness and damping to put back.
+    undriven: std::collections::HashMap<InstanceId, ragdoll::Undriven>,
 }
 
 /// An Animator's state machine and where it is in it.
@@ -1951,7 +1954,7 @@ impl Animators {
             });
         }
         let rig = running.face.as_ref()?.rig.clone()?;
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let lod = self.face_lod(world, face, owner);
         let lod_run = &mut running.face_lod;
         lod_run.waited += dt;
@@ -2088,6 +2091,26 @@ fn run_ragdoll(
         let Some(place) = ragdoll::placement(world, owner, rig) else {
             return base;
         };
+        // A powered ragdoll's joints pull toward the animation under it.
+        let strength = world
+            .get(ragdoll)
+            .and_then(|r| r.property("Strength"))
+            .and_then(Value::as_number)
+            .filter(|s| s.is_finite())
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0) as f32;
+        ragdoll::drive(
+            world,
+            ragdoll,
+            ragdoll::Animated {
+                rig,
+                place,
+                pose: &base,
+                bodies: &bodies,
+            },
+            strength,
+            &mut run.undriven,
+        );
         let pose = ragdoll::pose_from_bodies(world, rig, place, &base, &bodies);
         run.face_down = bodies
             .first()
@@ -2098,6 +2121,20 @@ fn run_ragdoll(
     if run.on {
         // Physics takes the MeshPart back from rest.
         run.on = false;
+        if let Some(place) = ragdoll::placement(world, owner, rig) {
+            ragdoll::drive(
+                world,
+                ragdoll,
+                ragdoll::Animated {
+                    rig,
+                    place,
+                    pose: &base,
+                    bodies: &bodies,
+                },
+                0.0,
+                &mut run.undriven,
+            );
+        }
         run.root_at = None;
         let still = Value::Vector3(Vector3::new(0.0, 0.0, 0.0));
         let _ = world.set_property(owner, "AssemblyLinearVelocity", still.clone());

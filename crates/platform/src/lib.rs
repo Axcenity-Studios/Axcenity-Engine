@@ -26,6 +26,37 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+pub mod fs;
+
+/// The clock a web page's host sets with [`set_clock`].
+static CLOCK: OnceLock<fn() -> std::time::Duration> = OnceLock::new();
+
+/// Gives [`system_now`] the time since 1970, for a web page, where
+/// `SystemTime::now` panics. Desktop and phones never call it.
+pub fn set_clock(since_1970: fn() -> std::time::Duration) -> bool {
+    CLOCK.set(since_1970).is_ok()
+}
+
+/// `SystemTime::now`, also in a web page (from the clock its host set).
+pub fn system_now() -> std::time::SystemTime {
+    #[cfg(target_arch = "wasm32")]
+    return std::time::UNIX_EPOCH
+        + CLOCK
+            .get()
+            .map_or(std::time::Duration::ZERO, |clock| clock());
+    #[cfg(not(target_arch = "wasm32"))]
+    std::time::SystemTime::now()
+}
+
+/// This program's process id, as `std::process::id`; 0 in a web page,
+/// which has none (`std::process::id` panics there).
+pub fn process_id() -> u32 {
+    #[cfg(target_arch = "wasm32")]
+    return 0;
+    #[cfg(not(target_arch = "wasm32"))]
+    std::process::id()
+}
+
 #[cfg(test)]
 mod tests;
 
