@@ -214,12 +214,17 @@ fn the_illuminance_view_colors_lux_by_the_shared_ramp_hotter_for_more_light() {
     };
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
     // The surface's own color doesn't count: only the light reaching it.
-    let dark = front_face(Material {
+    // Ambient light a gives pi * a light units of irradiance, a light unit
+    // being 100,000 / 3 lux: 0.02 is about 2,100 lux and 0.16 about
+    // 16,800, both inside the 1 to 100,000 lux ramp (0.5, the scenes'
+    // usual, is 52,000 and near its top).
+    let mut dark = front_face(Material {
         base_color: [0.05, 0.05, 0.05],
         ..Material::default()
     });
+    dark.ambient.intensity = 0.02;
     let mut bright = front_face(Material::default());
-    bright.ambient.intensity = 4.0;
+    bright.ambient.intensity = 0.16;
     let mut place = |list: &DrawList| {
         renderer.set_debug_view(Some(DebugView::Illuminance));
         renderer.set_illuminance(crate::Illuminance::default());
@@ -237,10 +242,16 @@ fn the_illuminance_view_colors_lux_by_the_shared_ramp_hotter_for_more_light() {
     );
     assert!(bright_t > dim_t + 0.05, "{dim_t} then {bright_t}");
     // Eight times the light is log10(8) / 5 further along the 1 to
-    // 100,000 lux ramp.
-    let mut doubled = front_face(Material::default());
-    doubled.ambient.intensity = 0.5;
-    let (low, _) = place(&doubled);
+    // 100,000 lux ramp, whatever the surface's color.
+    let mut low_light = front_face(Material::default());
+    low_light.ambient.intensity = 0.02;
+    let (low, _) = place(&low_light);
+    assert!(
+        (low - dim_t).abs() < 0.02,
+        "{low} and {dim_t}: the color counted"
+    );
+    let expected = (std::f32::consts::PI * 0.02 * 100_000.0 / 3.0).log10() / 5.0;
+    assert!((low - expected).abs() < 0.03, "{low}, not {expected}");
     assert!(
         ((bright_t - low) - 8f32.log10() / 5.0).abs() < 0.03,
         "{low} to {bright_t}"
