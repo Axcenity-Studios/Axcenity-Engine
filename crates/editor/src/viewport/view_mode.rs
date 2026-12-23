@@ -18,6 +18,10 @@ pub enum ViewMode {
     /// picked and each item's bounds outlined, as View > Overlays > Culling
     /// does.
     CullingBounds,
+    /// The lit scene, each floor plan room's floor tinted by how long it
+    /// echoes, or by how loud the selected Sound is there
+    /// (`acoustics_view.rs`).
+    Acoustics,
 }
 
 impl ViewMode {
@@ -25,14 +29,14 @@ impl ViewMode {
     pub fn all() -> impl Iterator<Item = ViewMode> {
         std::iter::once(ViewMode::Lit)
             .chain(DebugView::ALL.map(ViewMode::Debug))
-            .chain([ViewMode::CullingBounds])
+            .chain([ViewMode::CullingBounds, ViewMode::Acoustics])
     }
 
     /// The debug view the renderer draws, or `None` for the lit scene.
     pub fn debug_view(self) -> Option<DebugView> {
         match self {
             ViewMode::Debug(view) => Some(view),
-            ViewMode::Lit | ViewMode::CullingBounds => None,
+            ViewMode::Lit | ViewMode::CullingBounds | ViewMode::Acoustics => None,
         }
     }
 
@@ -53,6 +57,7 @@ impl ViewMode {
                 DebugView::PathTraced => tr("Path Traced"),
             },
             ViewMode::CullingBounds => tr("Culling Bounds"),
+            ViewMode::Acoustics => tr("Acoustics"),
         }
     }
 
@@ -96,6 +101,10 @@ impl ViewMode {
                 "Holds what's drawn to the current view, and outlines what's drawn (green) and \
                  culled (red).",
             ),
+            ViewMode::Acoustics => tr(
+                "How long each floor plan room echoes, from blue (dry) to red (long). Select a \
+                 Sound to see how loud it is in each room instead.",
+            ),
         }
     }
 
@@ -112,7 +121,7 @@ mod tests {
     #[test]
     fn every_mode_is_listed_once_with_its_own_name() {
         let modes: Vec<ViewMode> = ViewMode::all().collect();
-        assert_eq!(modes.len(), 2 + DebugView::ALL.len());
+        assert_eq!(modes.len(), 3 + DebugView::ALL.len());
         let mut labels: Vec<&str> = modes.iter().map(|mode| mode.label()).collect();
         labels.sort_unstable();
         labels.dedup();

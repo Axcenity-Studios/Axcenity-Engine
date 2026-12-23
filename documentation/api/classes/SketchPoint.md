@@ -54,3 +54,35 @@ SketchPoint.CornerRadius: number
 
 Rounds the corner at the point by an arc of this radius, in units (a sketch fillet); 0 keeps it sharp.
 
+#### Lock
+
+```luau
+SketchPoint.Lock: EnumSketchLock | "None" | "Horizontal" | "Vertical"
+```
+
+None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.
+
+#### Length
+
+```luau
+SketchPoint.Length: number
+```
+
+Keeps the stretch from this point to the next this many units long; 0 for any length.
+
+#### Fixed
+
+```luau
+SketchPoint.Fixed: boolean
+```
+
+Never moves this point to keep the path's constraints: the others move instead.
+
+#### Formulas
+
+```luau
+SketchPoint.Formulas: string
+```
+
+Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+

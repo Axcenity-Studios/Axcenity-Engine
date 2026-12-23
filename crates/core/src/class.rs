@@ -3575,6 +3575,9 @@ impl ClassName {
                 // A locked door's prompt says so and won't open it; scripts
                 // can still set IsOpen. (`Locked` is the editor's lock.)
                 ("IsLocked", Value::Bool(false)),
+                // A player holding an item or Tool of this name unlocks a
+                // locked door with its prompt. "" for none.
+                ("KeyItem", Value::String(String::new())),
                 // Players open and close a door with a prompt in Play.
                 ("Interactive", Value::Bool(true)),
                 // Swaps its inside and outside: which way a door opens and
@@ -3675,6 +3678,10 @@ impl ClassName {
                 // an Extrude rises along its local Y.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
             ],
             ClassName::SketchProfile => vec![
                 ("Shape", enum_item("SketchShape", "Rectangle")),
@@ -3690,6 +3697,10 @@ impl ClassName {
                 ("CornerRadius", Value::Number(0.0)),
                 // Degrees it's turned round its Center.
                 ("Rotation", Value::Number(0.0)),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
             ],
             ClassName::SketchPoint => vec![
                 // On the sketch, in units, as a SketchProfile's Center.
@@ -3704,6 +3715,17 @@ impl ClassName {
                 // Rounds the corner at a Linear point by an arc of this
                 // radius, in units (a sketch fillet). 0 keeps it sharp.
                 ("CornerRadius", Value::Number(0.0)),
+                // Constraints on the stretch from this point to the next:
+                // kept Horizontal (along the sketch's X) or Vertical (along
+                // its Y), and Length units long (0 for any). Fixed points
+                // never move to keep them; the others share the moves.
+                ("Lock", enum_item("SketchLock", "None")),
+                ("Length", Value::Number(0.0)),
+                ("Fixed", Value::Bool(false)),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
             ],
             ClassName::Extrude => vec![
                 // How far it rises off the sketch, in units (below it when
@@ -4582,7 +4604,6 @@ impl ClassName {
             | ClassName::BuildingGenerator
             | ClassName::FloorPlan
             | ClassName::PlanWall
-            | ClassName::PlanOpening
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
@@ -4668,7 +4689,9 @@ impl ClassName {
             // `Opened` and `Closed` as IsOpen changes, `StateChanged` with
             // "Open", "Closed", "Locked" or "Unlocked", and `Denied` with the
             // Player and why ("Locked" or "NoPower").
-            ClassName::Mechanism => &["Opened", "Closed", "StateChanged", "Denied"],
+            ClassName::Mechanism | ClassName::PlanOpening => {
+                &["Opened", "Closed", "StateChanged", "Denied"]
+            }
             // In and out of the hand, and the Primary action pressed and
             // let go while it's in the hand.
             ClassName::Tool => &["Equipped", "Unequipped", "Activated", "Deactivated"],
@@ -5068,6 +5091,10 @@ fn pattern_properties() -> Vec<(&'static str, Value)> {
         ("PatternSpacing", Value::Vector2(Vector2::new(4.0, 4.0))),
         ("PatternCenter", Value::Vector2(Vector2::new(0.0, 0.0))),
         ("PatternAngle", Value::Number(360.0)),
+        // One line a setting, worked out from parameters (number
+        // attributes of this or any ancestor): `Distance = Height * 2`,
+        // `Size.X = Width`. "" for none.
+        ("Formulas", Value::String(String::new())),
     ]
 }
 

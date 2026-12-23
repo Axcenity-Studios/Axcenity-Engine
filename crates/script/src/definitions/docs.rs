@@ -4296,7 +4296,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "IsLocked",
-        "A locked door's prompt says Locked and doesn't open or close it. Scripts can still set IsOpen.",
+        "A locked door's prompt says Locked and doesn't open or close it (a player trying fires Denied). Scripts can still set IsOpen.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "KeyItem",
+        "The name of the item (or Tool) that unlocks a locked door: its prompt then says Unlock, and a player holding one unlocks and opens the door with it. \"\" for none.",
     ),
     (
         ClassName::PlanOpening,
@@ -4851,6 +4856,61 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SketchHole,
         "PatternAngle",
         "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Lock",
+        "None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Length",
+        "Keeps the stretch from this point to the next this many units long; 0 for any length.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Fixed",
+        "Never moves this point to keep the path's constraints: the others move instead.",
+    ),
+    (
+        ClassName::Sketch,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Extrude,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Sweep,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Revolve,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Loft,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
     ),
     (
         ClassName::SketchPoint,
@@ -8222,6 +8282,26 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "Fires on the server with the Player and why (\"Locked\" or \"NoPower\") when a player tries to open or close it and can't, such as to play a rattle.",
     ),
     (
+        ClassName::PlanOpening,
+        "Opened",
+        "Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Closed",
+        "Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "StateChanged",
+        "Fires with what the door became: \"Open\", \"Closed\", \"Locked\" or \"Unlocked\", on the server and on every player's device.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Denied",
+        "Fires on the server with the Player and \"Locked\" when a player tries to open a locked door, such as to play a rattle.",
+    ),
+    (
         ClassName::Tool,
         "Equipped",
         "Fires when it goes into the hand: Equip, the hotbar, or a save slot loading with it in hand.",
@@ -8444,7 +8524,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanOpening => {
-            "Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved. A door opens in Play while IsOpen (players use its prompt unless it's IsLocked); scripts set IsOpen or call Toggle, Close, Lock and Unlock, and hear Opened, Closed, StateChanged and Denied, as on a Mechanism."
         }
         ClassName::PlanRoom => {
             "Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on, and can paint the walls' faces round it (PaintWalls) and trim them with a Baseboard and a Crown. Its parts are made again on every device whenever the plan changes and are never saved."
