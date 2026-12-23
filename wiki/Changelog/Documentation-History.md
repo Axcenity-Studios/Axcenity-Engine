@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-22 | Engine-Systems/Animation, Engine-Systems/Characters, Roadmap/Known-Limitations | The human base's corrective shapes: shoulders, elbows and knees (`correctives.py`) | Claude |
 | 2026-12-21 | Engine-Systems/Vehicles (new), Architecture/System-Inventory | Added creator vehicle guide (`documentation/learn/vehicles.md`), wiki system page, and ribbon/Command Palette access to Make Drivable | Antigravity |
 | 2026-12-21 | Changelog/Engineering-Changelog | Stochastic terrain anti-tiling, soft particle depth fade, and outward wheel dust clearance | Antigravity |
 | 2026-12-21 | Changelog/Engineering-Changelog | Remote multiplayer character animation sync (`TrajectoryIntent`, stall-resistant Walk/Idle, inferred Jump/Fall/Land) | Antigravity |

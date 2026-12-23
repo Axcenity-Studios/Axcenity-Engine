@@ -10230,7 +10230,8 @@
   "Lashes",
   "Skin",
   "Teeth",
-  "Tongue"
+  "Tongue",
+  "Cornea"
  ],
  "knuckles": {
   "version": 1,
@@ -10249,6 +10250,148 @@
    "RightMiddleProximal": 9.71,
    "RightRingProximal": 10.86,
    "RightLittleProximal": 10.86
+  }
+ },
+ "correctives": {
+  "Corrective_Shoulder_Level_Left": {
+   "bone": "LeftUpperArm",
+   "axis": [
+    0.0,
+    -0.03013,
+    0.99955
+   ],
+   "start": 0.0,
+   "full": 45.0
+  },
+  "Corrective_Shoulder_Raised_Left": {
+   "bone": "LeftUpperArm",
+   "axis": [
+    0.0,
+    -0.03013,
+    0.99955
+   ],
+   "start": 45.0,
+   "full": 105.0
+  },
+  "Corrective_Shoulder_Lowered_Left": {
+   "bone": "LeftUpperArm",
+   "axis": [
+    0.0,
+    0.03013,
+    -0.99955
+   ],
+   "start": 0.0,
+   "full": 35.0
+  },
+  "Corrective_Elbow_Bent_Left": {
+   "bone": "LeftLowerArm",
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "start": 30.0,
+   "full": 90.0
+  },
+  "Corrective_Elbow_Folded_Left": {
+   "bone": "LeftLowerArm",
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "start": 90.0,
+   "full": 135.0
+  },
+  "Corrective_Knee_Bent_Left": {
+   "bone": "LeftLowerLeg",
+   "axis": [
+    -0.99999,
+    -0.00403,
+    0.00033
+   ],
+   "start": 30.0,
+   "full": 90.0
+  },
+  "Corrective_Knee_Folded_Left": {
+   "bone": "LeftLowerLeg",
+   "axis": [
+    -0.99999,
+    -0.00403,
+    0.00033
+   ],
+   "start": 90.0,
+   "full": 135.0
+  },
+  "Corrective_Shoulder_Level_Right": {
+   "bone": "RightUpperArm",
+   "axis": [
+    0.0,
+    0.03013,
+    -0.99955
+   ],
+   "start": 0.0,
+   "full": 45.0
+  },
+  "Corrective_Shoulder_Raised_Right": {
+   "bone": "RightUpperArm",
+   "axis": [
+    0.0,
+    0.03013,
+    -0.99955
+   ],
+   "start": 45.0,
+   "full": 105.0
+  },
+  "Corrective_Shoulder_Lowered_Right": {
+   "bone": "RightUpperArm",
+   "axis": [
+    0.0,
+    -0.03013,
+    0.99955
+   ],
+   "start": 0.0,
+   "full": 35.0
+  },
+  "Corrective_Elbow_Bent_Right": {
+   "bone": "RightLowerArm",
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "start": 30.0,
+   "full": 90.0
+  },
+  "Corrective_Elbow_Folded_Right": {
+   "bone": "RightLowerArm",
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "start": 90.0,
+   "full": 135.0
+  },
+  "Corrective_Knee_Bent_Right": {
+   "bone": "RightLowerLeg",
+   "axis": [
+    -0.99999,
+    0.00403,
+    -0.00033
+   ],
+   "start": 30.0,
+   "full": 90.0
+  },
+  "Corrective_Knee_Folded_Right": {
+   "bone": "RightLowerLeg",
+   "axis": [
+    -0.99999,
+    0.00403,
+    -0.00033
+   ],
+   "start": 90.0,
+   "full": 135.0
   }
  }
 }

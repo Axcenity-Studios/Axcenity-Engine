@@ -1,10 +1,10 @@
 //! Pose-driven corrective shapes (Character Studio overhaul, CO5): blend
 //! shapes a body leans on as a bone turns, which put back what skinning
-//! loses at a joint. The realistic base body had ten, for its shoulders:
-//! raised, level, lowered, and the hanging arm swung forward and back as a
-//! walk swings it. That base was retired (ADR-0050) and the human base has
-//! none yet, so no shipped body leans on these rules now; a body that
-//! carries shapes of these names does.
+//! loses at a joint. The human base has fourteen since 2026-12-22 (Paul,
+//! after comparing Humanoit's characters; `assets/characters/human/
+//! correctives.py`): each shoulder raised to level, raised on above it and
+//! lowered to hang, and each elbow and knee bent and folded. A body that
+//! carries shapes of these names leans on them.
 //!
 //! **The rule.** A shape's weight is how far its bone has turned from rest
 //! about an axis, from 0 at `start` degrees to 1 at `full` and beyond. The
@@ -20,9 +20,10 @@
 //! weights by name, so a garment that has a shape of the same name follows.
 //!
 //! The rules are constants here because `anim` doesn't read manifests; a
-//! test holds them to the build data's. Architecture.md section 7 keeps
-//! the same form for a manifest field (`correctives`), which would replace
-//! the constants.
+//! test holds them to the build data's (`Human.build.json`'s
+//! `correctives`, which the generator writes). Architecture.md section 7
+//! keeps the same form for a manifest field (`correctives`), which would
+//! replace the constants.
 
 use axcenity_assets::{Model, Pose, Posed, Rig};
 use glam::{Quat, Vec3};
@@ -34,85 +35,117 @@ use crate::twist::twist_angle;
 /// is full).
 pub type Rule = (&'static str, &'static str, [f32; 3], f32, f32);
 
-/// The corrective shapes of a body built as the realistic one was: the shoulder's cap, held as the
-/// arm is raised to level (45° up from its rest, which is 45° below
-/// level) and on to 150° from hanging, and as it is lowered to hang (35°
-/// down from rest: about the raise axis reversed, so the rule's form is
-/// the same); and the hanging arm swung forward (full at 40°) and back
-/// (full at 50°) about the axis across the body, which keeps the skin
-/// where the arm meets the chest or the back from folding out in a walk
-/// (CO9 part 2). A swing has no part about the raise axis, nor a raise
-/// about the swing's, so the two kinds lean independently.
-pub const CORRECTIVES: [Rule; 10] = [
+/// The human base's corrective shapes (`correctives.py`): each made
+/// where dual quaternion skinning puts the joint's skin, where linear
+/// skinning thins it.
+///
+/// - **Shoulder**: the upper arm raised from rest (45° below level) to
+///   level (`Level`, full at 45°) and on to 60° above level (`Raised`, 45°
+///   to 105°, what `Level` doesn't already give), on the top of the
+///   shoulder only, and lowered to hang (`Lowered`, full at 35°: about the
+///   raise axis reversed).
+/// - **Elbow** and **knee**, on the outside of the bend only: `Bent` from
+///   30° to 90° and `Folded` from 90° to 135° on top of it. The skin's
+///   correction grows faster than the angle, which two ramps follow where
+///   one eased from 0 overshot in the first half of the bend.
+pub const CORRECTIVES: [Rule; 14] = [
     (
         "Corrective_Shoulder_Level_Left",
         "LeftUpperArm",
-        [0.0, -0.37768, 0.92594],
+        [0.0, -0.03013, 0.99955],
         0.0,
         45.0,
     ),
     (
         "Corrective_Shoulder_Level_Right",
         "RightUpperArm",
-        [0.0, 0.37698, -0.92622],
+        [0.0, 0.03013, -0.99955],
         0.0,
         45.0,
     ),
     (
         "Corrective_Shoulder_Raised_Left",
         "LeftUpperArm",
-        [0.0, -0.37768, 0.92594],
+        [0.0, -0.03013, 0.99955],
         45.0,
         105.0,
     ),
     (
         "Corrective_Shoulder_Raised_Right",
         "RightUpperArm",
-        [0.0, 0.37698, -0.92622],
+        [0.0, 0.03013, -0.99955],
         45.0,
         105.0,
     ),
     (
         "Corrective_Shoulder_Lowered_Left",
         "LeftUpperArm",
-        [0.0, 0.37768, -0.92594],
+        [0.0, 0.03013, -0.99955],
         0.0,
         35.0,
     ),
     (
         "Corrective_Shoulder_Lowered_Right",
         "RightUpperArm",
-        [0.0, -0.37698, 0.92622],
+        [0.0, -0.03013, 0.99955],
         0.0,
         35.0,
     ),
     (
-        "Corrective_Shoulder_Forward_Left",
-        "LeftUpperArm",
-        [0.32884, -0.87444, -0.35668],
-        0.0,
-        40.0,
+        "Corrective_Elbow_Bent_Left",
+        "LeftLowerArm",
+        [1.0, 0.0, 0.0],
+        30.0,
+        90.0,
     ),
     (
-        "Corrective_Shoulder_Forward_Right",
-        "RightUpperArm",
-        [0.32888, 0.8747, 0.35601],
-        0.0,
-        40.0,
+        "Corrective_Elbow_Bent_Right",
+        "RightLowerArm",
+        [1.0, 0.0, 0.0],
+        30.0,
+        90.0,
     ),
     (
-        "Corrective_Shoulder_Back_Left",
-        "LeftUpperArm",
-        [-0.32884, 0.87444, 0.35668],
-        0.0,
-        50.0,
+        "Corrective_Elbow_Folded_Left",
+        "LeftLowerArm",
+        [1.0, 0.0, 0.0],
+        90.0,
+        135.0,
     ),
     (
-        "Corrective_Shoulder_Back_Right",
-        "RightUpperArm",
-        [-0.32888, -0.8747, -0.35601],
-        0.0,
-        50.0,
+        "Corrective_Elbow_Folded_Right",
+        "RightLowerArm",
+        [1.0, 0.0, 0.0],
+        90.0,
+        135.0,
+    ),
+    (
+        "Corrective_Knee_Bent_Left",
+        "LeftLowerLeg",
+        [-0.99999, -0.00403, 0.00033],
+        30.0,
+        90.0,
+    ),
+    (
+        "Corrective_Knee_Bent_Right",
+        "RightLowerLeg",
+        [-0.99999, 0.00403, -0.00033],
+        30.0,
+        90.0,
+    ),
+    (
+        "Corrective_Knee_Folded_Left",
+        "LeftLowerLeg",
+        [-0.99999, -0.00403, 0.00033],
+        90.0,
+        135.0,
+    ),
+    (
+        "Corrective_Knee_Folded_Right",
+        "RightLowerLeg",
+        [-0.99999, 0.00403, -0.00033],
+        90.0,
+        135.0,
     ),
 ];
 
@@ -283,6 +316,54 @@ mod tests {
         // Swung and raised: only the raise counts.
         let both = Quat::from_axis_angle(other, 0.5) * turned(rest, AXIS, 22.5);
         assert!((weight(rest, both, AXIS, 0.0, 45.0) - 0.5).abs() < 0.02);
+    }
+
+    /// The rules are the ones the build made the shapes for, and the
+    /// human base's body has every one of them.
+    #[test]
+    fn the_human_base_leans_on_every_rule_its_build_made() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/characters/human/Human.build.json");
+        let data: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let built = data["correctives"]
+            .as_object()
+            .expect("the build's correctives");
+        assert_eq!(built.len(), CORRECTIVES.len());
+        for (shape, bone, axis, start, full) in CORRECTIVES {
+            let rule = &built[shape];
+            assert_eq!(rule["bone"], bone, "{shape}");
+            let read: Vec<f32> = rule["axis"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_f64().unwrap() as f32)
+                .collect();
+            assert_eq!(read, axis, "{shape}");
+            assert_eq!(rule["start"].as_f64().unwrap() as f32, start, "{shape}");
+            assert_eq!(rule["full"].as_f64().unwrap() as f32, full, "{shape}");
+        }
+        let body = shipped("Body");
+        let rig = body.rig.clone().unwrap();
+        let found = Correctives::detect(&body, &rig);
+        assert_eq!(found.0.len(), CORRECTIVES.len());
+
+        // An elbow bent 135° leans fully on both of its shapes and on
+        // nothing else; at rest nothing leans.
+        let elbow = rig.bone("LeftLowerArm").unwrap();
+        let mut pose = rig.rest_pose();
+        assert!(found.weights(&rig, &pose).all(|(_, w)| w == 0.0));
+        let axis = Vec3::from(CORRECTIVES[6].2);
+        pose[elbow].rotation = turned(pose[elbow].rotation, axis, 135.0);
+        let leaning: Vec<String> = found
+            .weights(&rig, &pose)
+            .filter(|(_, w)| *w > 0.999)
+            .map(|(morph, _)| body.morph_targets[morph].name.clone())
+            .collect();
+        assert_eq!(
+            leaning,
+            ["Corrective_Elbow_Bent_Left", "Corrective_Elbow_Folded_Left"]
+        );
     }
 
     #[test]

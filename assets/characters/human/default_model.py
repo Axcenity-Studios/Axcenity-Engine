@@ -2,9 +2,9 @@
 drawn as before its description is applied, and where a project has no
 character library. It is the base's default body out of `HumanParts.glb`
 with its face parts and the boxer briefs, on the same skeleton bone for
-bone, with only the face's control shapes kept (339 shapes and 30 MB
-become 30 shapes and about 2 MB), so the engine can carry it inside the
-program.
+bone, with only the face's control shapes and the body's pose correctives
+kept (339 shapes and 30 MB become 44 shapes and about 2 MB), so the
+engine can carry it inside the program.
 
     python default_model.py            (no Blender needed)
 
@@ -61,7 +61,10 @@ def shrink_normal_maps(model, size=NORMAL_SIZE):
 
 def main(out=None):
     with open(os.path.join(HERE, "Human.build.json")) as file:
-        controls = set(json.load(file)["face"]["controls"])
+        data = json.load(file)
+    # The face's control shapes and the pose correctives (`correctives.py`),
+    # which the engine drives as the character moves.
+    controls = set(data["face"]["controls"]) | set(data.get("correctives", {}))
     model = Glb(os.path.join(HERE, PARTS))
     if not any((node.get("extras") or {}).get(knuckles.MARK) == knuckles.VERSION for node in model.json["nodes"]):
         raise SystemExit(f"{PARTS} still has its knuckles at the finger webs: run knuckles.py first")
