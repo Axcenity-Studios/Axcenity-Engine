@@ -33,6 +33,7 @@ use crate::v3;
 mod cladding;
 mod finish;
 mod foundation;
+mod grade;
 mod openings;
 mod railings;
 mod ramps;
@@ -46,6 +47,7 @@ mod styles;
 mod sweeps;
 mod trims;
 pub use finish::{PaintedFace, finish_blocks, room_paint};
+pub use grade::{Grade, Terrains};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
@@ -399,6 +401,9 @@ pub struct Plan {
     /// How high the ground under the whole house is, on this plan: 0, or
     /// below it for a level above (where downspouts reach down to).
     pub ground: f32,
+    /// The terrain under it, if any ([`Grade`]): `None` from
+    /// [`Plan::of`], which `Generators::update` fills in.
+    pub grade: Option<std::rc::Rc<Grade>>,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -504,6 +509,7 @@ impl Plan {
             },
             foundation: flag(instance, "Foundation", false).then(|| foundation::Foundation {
                 depth: number(instance, "FoundationDepth", 4.0).clamp(0.1, 1000.0),
+                below_ground: number(instance, "FoundationBelowGround", 2.0).clamp(0.0, 1000.0),
                 material: material(instance, "FoundationMaterial", Material::Concrete),
                 color: color(instance, "FoundationColor", Color3::new(0.6, 0.6, 0.58)),
             }),
@@ -748,6 +754,7 @@ impl Plan {
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             ground: 0.0,
+            grade: None,
         };
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance

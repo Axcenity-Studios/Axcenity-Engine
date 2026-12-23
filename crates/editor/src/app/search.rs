@@ -327,6 +327,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::TerrainStudio
         | Command::ModelStudio
         | Command::TreeStudio
+        | Command::DebrisStudio
         | Command::CharacterStudio
         | Command::Scatter
         | Command::PlanTool(_)
@@ -340,8 +341,9 @@ pub(super) fn command_category(command: &Command) -> Category {
 
 /// The panels that are tools of their own (editors, studios, monitors),
 /// rather than the Explorer, Properties, Console and Assets.
-const TOOL_PANES: [Pane; 29] = [
+const TOOL_PANES: [Pane; 31] = [
     Pane::Animation,
+    Pane::Assistant,
     Pane::UiDesigner,
     Pane::Terrain,
     Pane::Scatter,
@@ -362,6 +364,7 @@ const TOOL_PANES: [Pane; 29] = [
     Pane::Tests,
     Pane::ModelStudio,
     Pane::TreeStudio,
+    Pane::DebrisStudio,
     Pane::ObjectViewer,
     Pane::Effect,
     Pane::CharacterStudio,
@@ -623,6 +626,39 @@ fn command_description(command: &Command) -> String {
         Command::NewSketch => tr_key(
             "Sketch on a part's face or the ground: click where, then draw lines, Bezier curves, rectangles, circles, polygons and slots. Closed shapes rise into a solid you can push and taper; a shape inside another is a hole. Everything stays editable until you Bake it.",
         ),
+        Command::Pull => tr_key(
+            "Pull a flat face out or push it in: a part's side, the top or a side of a sketch solid, or a flat sketch shape. Drag it, or click it and click again where it should go; type a distance and press Enter for an exact one. Ctrl makes a new solid from the face instead. A shape drawn on a part, pushed in, cuts into it.",
+        ),
+        Command::Draw(tool) => {
+            use crate::viewport::sketch::SketchTool;
+            match tool {
+                SketchTool::Line => tr_key(
+                    "Draw a shape point by point on any face or the ground. Click the first point again, double-click or press Enter to close it.",
+                ),
+                SketchTool::Rectangle => tr_key(
+                    "Draw a rectangle on any face or the ground, corner to corner. Type 3,4 and press Enter for an exact size.",
+                ),
+                SketchTool::Circle => tr_key(
+                    "Draw a circle on any face or the ground, from the middle out. Type a radius and press Enter for an exact one.",
+                ),
+                _ => tr_key(
+                    "Draw an arch on any face or the ground: from one end to the other, then click how far it bulges.",
+                ),
+            }
+        }
+        Command::Guide(crate::viewport::guide_tool::GuideToolKind::Line) => tr_key(
+            "Drag from an edge for a guide line along it, or from a corner for a guide point. Type a distance and press Enter for an exact one.",
+        ),
+        Command::Guide(crate::viewport::guide_tool::GuideToolKind::Angle) => tr_key(
+            "Click a corner, then click again to set the angle from its edge, or type degrees and press Enter.",
+        ),
+        Command::DeleteGuides => tr_key("Take every guide line and point away, as one undo step."),
+        Command::Flip(_) => tr_key(
+            "Mirror the selected parts left to right, upside down or front to back, about the middle of the selection.",
+        ),
+        Command::Offset => tr_key(
+            "Draw a face's outline moved in or out by the same distance all round: a frame round a window, a border on a floor. Drag on the face, or type a distance and press Enter.",
+        ),
         Command::Measure => tr_key(
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
         ),
@@ -646,6 +682,14 @@ fn command_description(command: &Command) -> String {
             tr_key("Make and edit models: meshes, UVs, painting, sculpting and rigs.")
         }
         Command::InsertTree(species) => return species.description().to_owned(),
+        Command::InsertDebris(kind) => return tr(kind.description()).to_owned(),
+        Command::DebrisPalette(environment) => return tr(environment.description()).to_owned(),
+        Command::SwitchDebris(_) => tr_key(
+            "Turn every rock and stick in the scene, on the terrain and in your scatter palettes into the same piece made for this environment. Undo puts them back.",
+        ),
+        Command::DebrisStudio => tr_key(
+            "Shape a rock or piece of wood with a few sliders and a live preview. Every copy in the scene changes with it.",
+        ),
         Command::TreeStudio => tr_key(
             "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview.",
         ),

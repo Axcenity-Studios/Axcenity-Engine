@@ -29,6 +29,7 @@ use super::parallel::{
 use super::posing::PENDING;
 use super::skinning::JointRaw;
 use super::terrain::LastArrays;
+use super::terrain_blend::{BlendItem, GroundChunk};
 use super::{
     Batch, CASCADE_SPLIT_BLEND, CLASSIC_CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_LENGTH,
     CONTACT_SHADOW_THICKNESS, FAR_PLANE, FrameUniform, InstanceRaw, LIGHT_SCALE, LIGHTS_PER_TILE,
@@ -172,6 +173,8 @@ pub(super) fn frame_uniform(
     let (weather_boxes, weather_box_count) = weather_boxes_uniform(list, camera.position);
     let (water_ripples, water_ripple_count) = water_ripples_uniform(list, camera.position);
     let (section, section_planes) = section_uniform(list);
+    let (plant_touches, plant_touch_bounds, plant_touch_count) =
+        plant_touches_uniform(list, camera.position);
 
     FrameUniform {
         view_proj: view_proj.to_cols_array_2d(),
@@ -261,7 +264,65 @@ pub(super) fn frame_uniform(
         water_ripples,
         section,
         section_planes,
+        plant_touch: [plant_touch_count as f32, 0.0, 0.0, 0.0],
+        plant_touch_bounds,
+        plant_touches,
     }
+}
+
+/// What pushes plants aside as `Frame::plant_touches` holds it, the box
+/// round them all and how many: the [`crate::MAX_PLANT_TOUCHES`] nearest
+/// `camera` (along the ground), leaving out any that aren't valid.
+pub(super) fn plant_touches_uniform(
+    list: &DrawList,
+    camera: Vec3,
+) -> (
+    [[f32; 4]; 2 * crate::MAX_PLANT_TOUCHES],
+    [[f32; 4]; 2],
+    usize,
+) {
+    let mut out = [[0.0; 4]; 2 * crate::MAX_PLANT_TOUCHES];
+    let mut touches: Vec<&crate::PlantTouch> = list
+        .plant_touches
+        .iter()
+        .filter(|touch| touch.is_valid())
+        .collect();
+    let eye = Vec2::new(camera.x, camera.z);
+    let away = |touch: &crate::PlantTouch| {
+        let line = touch.to - touch.from;
+        let along = line.length_squared();
+        let t = if along > 1e-8 {
+            ((eye - touch.from).dot(line) / along).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (touch.from + line * t).distance_squared(eye)
+    };
+    if touches.len() > crate::MAX_PLANT_TOUCHES {
+        touches.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        touches.truncate(crate::MAX_PLANT_TOUCHES);
+    }
+    let mut low = Vec3::splat(f32::INFINITY);
+    let mut high = Vec3::splat(f32::NEG_INFINITY);
+    for (i, touch) in touches.iter().enumerate() {
+        let strength = touch.strength.min(1.0);
+        out[2 * i] = [touch.from.x, touch.from.y, touch.to.x, touch.to.y];
+        out[2 * i + 1] = [
+            touch.bottom,
+            touch.top,
+            touch.radius,
+            if touch.trodden { -strength } else { strength },
+        ];
+        let (min, max) = touch.level_bounds();
+        low = low.min(Vec3::new(min.x, touch.bottom, min.y));
+        high = high.max(Vec3::new(max.x, touch.top, max.y));
+    }
+    let bounds = if touches.is_empty() {
+        [[0.0; 4]; 2]
+    } else {
+        [low.extend(0.0).to_array(), high.extend(0.0).to_array()]
+    };
+    (out, bounds, touches.len())
 }
 
 /// `DrawList::section` as `Frame::section` and `Frame::section_planes`
@@ -1118,7 +1179,7 @@ pub(super) fn shadow_setup(
 /// The smallest sphere around the slice of a view between `near` and `far`
 /// units along it: how far along the view its middle is, and its radius.
 /// `k2` is the view's widening, `tan²(fov / 2) × (1 + aspect²)`.
-fn slice_sphere(near: f32, far: f32, k2: f32) -> (f32, f32) {
+pub(super) fn slice_sphere(near: f32, far: f32, k2: f32) -> (f32, f32) {
     let center = (0.5 * (far + near) * (1.0 + k2)).min(far);
     let radius = ((far - center).powi(2) + far * far * k2).sqrt().max(1.0);
     (center, radius)
@@ -1618,6 +1679,10 @@ pub(super) struct DrawPlan {
     /// Which of the frame's draws the camera sees, by the draw's index:
     /// the others are planned only as shadow casters.
     pub(super) in_view: Vec<bool>,
+    /// The items in view that blend into the terrain they stand in, and
+    /// the terrain chunks in view they can blend into
+    /// (renderer/terrain_blend.rs).
+    pub(super) terrain_blends: (Vec<BlendItem>, Vec<GroundChunk>),
 }
 
 /// Puts the `draws` (`list`'s items at their levels of detail, see
@@ -1933,6 +1998,10 @@ struct PlanPart<'a> {
     skins: Vec<SkinUse<'a>>,
     /// The draws the camera sees, by index.
     in_view: Vec<u32>,
+    /// As [`DrawPlan::terrain_blends`], the items' instances counted from
+    /// the share's own start.
+    blends: Vec<BlendItem>,
+    grounds: Vec<GroundChunk>,
 }
 
 /// Plans the draws `ordered` picks, in that order.
@@ -2065,6 +2134,26 @@ fn plan_part<'a>(
             instance_at = Some(index);
             part.instances.push(raw);
             part.in_view.push(at);
+            if let Some(ground) = item
+                .material
+                .terrain
+                .as_ref()
+                .filter(|terrain| !terrain.layers.on_mesh)
+                .and_then(|terrain| terrain.ground.clone())
+            {
+                part.grounds.push(GroundChunk {
+                    terrain: uses.materials[key.material as usize].terrain,
+                    ground,
+                });
+            } else if blends_into_terrain(item, transparent, key.shader.is_some()) {
+                part.blends.push(BlendItem {
+                    instance: index,
+                    mesh,
+                    center: sphere.0,
+                    radius: sphere.1,
+                    height: item.material.terrain_blend,
+                });
+            }
             let water = item.material.water.is_some();
             let outline = !transparent && outline_uniform(&item.material)[3] > 0.0;
             // A solid item of the standard material with no holes, of
@@ -2123,6 +2212,25 @@ fn plan_part<'a>(
     part
 }
 
+/// Whether `item` (`transparent` or not, drawn by a surface shader or
+/// not) is drawn blended into the terrain it stands in: a still, unposed,
+/// solid item of the standard material with a blend height, whose corners
+/// `vs_terrain_blend` places as `vs_main` does. Not water, terrain, or a
+/// mesh drawn by its clusters, whose whole mesh may not be on the GPU.
+fn blends_into_terrain(item: &DrawItem, transparent: bool, shaded: bool) -> bool {
+    let clustered =
+        matches!(&item.shape, crate::Shape::Mesh(source) if source.clusters().is_some());
+    item.material.terrain_blend > 0.0
+        && !transparent
+        && !shaded
+        && item.material.terrain.is_none()
+        && item.material.water.is_none()
+        && item.skin.is_none()
+        && item.sway.is_none()
+        && item.decal_role != DecalRole::Decal
+        && !clustered
+}
+
 /// A caster's own mesh's two simpler copies (`Caster::lods`).
 fn caster_lods(item: &DrawItem) -> [Option<MeshKey>; 2] {
     match &item.shape {
@@ -2166,6 +2274,13 @@ fn join_plan(
         if let Some(seen) = seen.as_deref_mut() {
             seen.append(&mut part.seen);
         }
+        plan.terrain_blends
+            .0
+            .extend(part.blends.into_iter().map(|blend| BlendItem {
+                instance: blend.instance + first_instance,
+                ..blend
+            }));
+        plan.terrain_blends.1.append(&mut part.grounds);
         for (kind, mut batch) in part.batches {
             batch.instances =
                 batch.instances.start + first_instance..batch.instances.end + first_instance;
@@ -2579,6 +2694,13 @@ fn aging_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
     {
         return ([0.0; 4], [0.0; 4]);
     }
+    aging_values(&aging)
+}
+
+/// [`MapsUniform::aging`] and [`MapsUniform::aging_place`] for `aging`, as
+/// aging.wgsl's `aged_by` takes them (also a painted part's layers', in
+/// renderer/terrain.rs).
+pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
     let share = |value: f32| {
         if value.is_finite() {
             value.clamp(0.0, 1.0)
@@ -2857,6 +2979,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         params,
         aging,
         aging_place,
+        levels: [0.0; 4],
     };
     MaterialKey {
         textures,
@@ -2886,6 +3009,7 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             params: [[0.0; 4]; SURFACE_PARAMETERS],
             aging: [0.0; 4],
             aging_place: [0.0; 4],
+            levels: [0.0; 4],
         };
     }
     bytemuck::cast(key.maps)

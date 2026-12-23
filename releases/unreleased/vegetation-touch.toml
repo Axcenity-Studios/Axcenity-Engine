@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Grass and plants bend aside round characters and objects in them"
+details = "Grass and swaying plants now move out of the way of what stands or moves among them: a character walking through a meadow pushes the blades over and leaves a trodden trail that springs back over a few seconds, a crate dropped in the grass presses it flat, and bushes and leafy plants lean away from whoever brushes through. Large floors and buildings don't press, and anchored parts only while they move."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = [1163]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

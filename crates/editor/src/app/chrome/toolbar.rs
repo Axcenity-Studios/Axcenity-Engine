@@ -91,6 +91,24 @@ impl EditorApp {
         if clicks.new_sketch {
             self.start_sketch();
         }
+        if clicks.pull {
+            self.toggle_pull_tool();
+        }
+        if let Some(tool) = clicks.draw {
+            self.toggle_draw_tool(tool);
+        }
+        if clicks.offset {
+            self.toggle_offset_tool();
+        }
+        if let Some(axis) = clicks.flip {
+            self.flip_selected(axis);
+        }
+        if let Some(kind) = clicks.guide {
+            self.toggle_guide_tool(kind);
+        }
+        if clicks.delete_guides {
+            self.delete_all_guides();
+        }
         if clicks.measure {
             self.toggle_measure_tool();
         }
@@ -148,12 +166,14 @@ impl EditorApp {
             )
             .on_hover_text(tr(
                 "Insert a tree of a species (oak, maple, birch, willow, poplar, pine, spruce, \
-                 bush or a dead tree) grown from a recipe written into the project, or open \
-                 the Tree Studio to shape them.",
+                 bush or a dead tree) or rocks and wood for an environment, each made from a \
+                 recipe written into the project, or open the Tree Studio to shape trees.",
             ))
             .on_disabled_hover_text(tr("Press Stop to edit."));
         let mut species = None;
         let mut studio = false;
+        let mut debris = None;
+        let environment = self.debris_environment();
         egui::Popup::menu(&button).show(|ui| {
             insert_items(ui, &[&Insertable::NATURE], chosen);
             ui.separator();
@@ -173,6 +193,8 @@ impl EditorApp {
                     ui.close();
                 }
             }
+            ui.separator();
+            debris = crate::app::debris::rocks_and_wood_menu(ui, environment);
             ui.separator();
             if ui
                 .button(theme::menu_item(
@@ -195,6 +217,10 @@ impl EditorApp {
         }
         if studio {
             self.open_tree_studio();
+        }
+        if let Some(choice) = debris {
+            let near = self.selected;
+            self.debris_choice(choice, near);
         }
     }
 
@@ -1083,6 +1109,156 @@ impl EditorApp {
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
+                    let button = RibbonButton::new(icons::ARROW_FAT_LINES_UP, tr("Pull"))
+                        .selected(self.pull_tool.is_some());
+                    clicks.pull = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Pull a flat face out or push it in: a part's side, the top or a \
+                         side of a sketch solid, or a flat sketch shape. Drag it, or click it \
+                         and click again where it should go; type a distance and press Enter \
+                         for an exact one. Ctrl makes a new solid from the face instead. A \
+                         shape drawn on a part, pushed in, cuts into it.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    use crate::viewport::sketch::SketchTool;
+                    let drawing = &self.viewport.sketch;
+                    for (tool, icon, label, tip) in [
+                        (
+                            SketchTool::Line,
+                            icons::LINE_SEGMENTS,
+                            tr("Line"),
+                            tr(
+                                "Draw a shape point by point on any face or the ground. Click \
+                             the first point again, double-click or press Enter to close it.",
+                            ),
+                        ),
+                        (
+                            SketchTool::Rectangle,
+                            icons::RECTANGLE,
+                            tr("Rectangle"),
+                            tr(
+                                "Draw a rectangle on any face or the ground, corner to corner. \
+                             Type 3,4 and press Enter for an exact size.",
+                            ),
+                        ),
+                        (
+                            SketchTool::Circle,
+                            icons::CIRCLE,
+                            tr("Circle"),
+                            tr(
+                                "Draw a circle on any face or the ground, from the middle out. \
+                             Type a radius and press Enter for an exact one.",
+                            ),
+                        ),
+                        (
+                            SketchTool::Arc,
+                            icons::RAINBOW,
+                            tr("Arc"),
+                            tr(
+                                "Draw an arch on any face or the ground: from one end to the \
+                             other, then click how far it bulges.",
+                            ),
+                        ),
+                    ] {
+                        let on = drawing.anywhere && drawing.tool == tool;
+                        let button = RibbonButton::new(icon, label).selected(on);
+                        if ui
+                            .add_enabled(!playing, button)
+                            .tip(tip)
+                            .on_disabled_hover_text(tr("Press Stop to edit."))
+                            .clicked()
+                        {
+                            clicks.draw = Some(tool);
+                        }
+                    }
+                    let offsetting = self.face_tool.as_ref().is_some_and(|tool| {
+                        tool.kind == crate::viewport::face_tool::FaceToolKind::Offset
+                    });
+                    let button =
+                        RibbonButton::new(icons::FRAME_CORNERS, tr("Offset")).selected(offsetting);
+                    clicks.offset = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Draw a face's outline moved in or out by the same distance all \
+                             round: a frame round a window, a border on a floor. Drag on the \
+                             face, or type a distance and press Enter.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let has_selection = !self.selection_roots().is_empty();
+                    let flip = ui
+                        .add_enabled(
+                            !playing && has_selection,
+                            RibbonButton::new(icons::FLIP_HORIZONTAL, tr("Flip")).dropdown(),
+                        )
+                        .tip(tr(
+                            "Mirror the selected parts left to right, upside down or front to \
+                             back, about the middle of the selection.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Select the parts or models to flip first.")
+                        });
+                    egui::Popup::menu(&flip).show(|ui| {
+                        for axis in super::super::flip::FlipAxis::ALL {
+                            if ui.button(tr(axis.label())).clicked() {
+                                clicks.flip = Some(axis);
+                            }
+                        }
+                    });
+                    use crate::viewport::guide_tool::GuideToolKind;
+                    let guides = ui
+                        .add_enabled(
+                            !playing,
+                            RibbonButton::new(icons::LINE_SEGMENT, tr("Guides"))
+                                .selected(self.guide_tool.is_some())
+                                .dropdown(),
+                        )
+                        .tip(tr(
+                            "Guide lines and points to draw and place against: along an edge, \
+                             a set distance from it, or at an angle. Drawing snaps to them.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."));
+                    egui::Popup::menu(&guides).show(|ui| {
+                        let guide = ui
+                            .selectable_label(
+                                self.guide_tool == Some(GuideToolKind::Line),
+                                tr("Guide"),
+                            )
+                            .tip(tr(
+                                "Drag from an edge for a guide line along it, or from a corner \
+                                 for a guide point. Type a distance and press Enter for an exact \
+                                 one.",
+                            ));
+                        if guide.clicked() {
+                            clicks.guide = Some(GuideToolKind::Line);
+                        }
+                        let angle = ui
+                            .selectable_label(
+                                self.guide_tool == Some(GuideToolKind::Angle),
+                                tr("Angle Guide"),
+                            )
+                            .tip(tr(
+                                "Click a corner, then click again to set the angle from its edge, \
+                                 or type degrees and press Enter.",
+                            ));
+                        if angle.clicked() {
+                            clicks.guide = Some(GuideToolKind::Angle);
+                        }
+                        ui.separator();
+                        if ui
+                            .button(tr("Delete All Guides"))
+                            .tip(tr(
+                                "Take every guide line and point away, as one undo step.",
+                            ))
+                            .clicked()
+                        {
+                            clicks.delete_guides = true;
+                        }
+                    });
                 })
             }
             RibbonGroup::Measure => {

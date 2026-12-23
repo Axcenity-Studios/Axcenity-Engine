@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "The default character's underwear no longer shows holes from far away"
+details = "The default character's own boxer briefs were drawn from a simplified copy when far away, which cut into the skin under them and left holes. Clothing and other skinned parts that come in the same file as a character's body are now always drawn at full detail, like the body and the wardrobe's clothes already were."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

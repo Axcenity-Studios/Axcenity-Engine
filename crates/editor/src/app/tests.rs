@@ -715,6 +715,7 @@ fn every_panel_fits_a_narrow_column_and_a_short_strip() {
                         }
                         Pane::LodInspector => app.lod_inspector_pane(ui),
                         Pane::PerformanceAdvisor => app.advisor_pane(ui),
+                        Pane::Assistant => app.assistant_pane(ui),
                         Pane::BehaviorTree => app.behavior_tree_pane(ui),
                         Pane::Dialogue => app.dialogue_pane(ui),
                         Pane::DataTable => app.data_table_pane(ui),
@@ -728,6 +729,7 @@ fn every_panel_fits_a_narrow_column_and_a_short_strip() {
                         Pane::Plugins => app.plugins_pane(ui),
                         Pane::ModelStudio => app.model_studio_pane(ui, None),
                         Pane::TreeStudio => app.tree_studio_pane(ui, None),
+                        Pane::DebrisStudio => app.debris_studio_pane(ui, None),
                         Pane::ObjectViewer => app.object_viewer.ui(ui, None, &app.assets),
                         Pane::Effect => app.effect_pane(ui, None),
                         Pane::CharacterStudio => app.character_studio_pane(ui, None),

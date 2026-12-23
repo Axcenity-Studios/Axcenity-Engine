@@ -398,8 +398,12 @@ fn render(
     pixels
 }
 
-/// Saves rows of RGBA `pixels`, `width` × `height`, as a PNG at `path`.
+/// Saves rows of RGBA `pixels`, `width` × `height`, as a PNG at `path`,
+/// making its folder if there isn't one yet.
 pub fn save_png(path: &std::path::Path, (width, height): (u32, u32), pixels: &[u8]) {
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
     let file = std::fs::File::create(path).unwrap();
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
     encoder.set_color(png::ColorType::Rgba);

@@ -541,6 +541,17 @@ pub fn show(
                                 Edit::Property(name, Value::PhysicalProperties(custom))
                             })
                         }
+                        // A part's built-in material and its material file, in
+                        // one list (its MaterialVariant row isn't shown).
+                        Value::Material(material)
+                            if name == "Material" && instance.class().is_base_part() =>
+                        {
+                            let variant = instance
+                                .property("MaterialVariant")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default();
+                            material_control(ui, material, variant, assets)
+                        }
                         value => value_control(ui, instance.class(), name, value, assets),
                     })
                     .inner;
@@ -554,6 +565,10 @@ pub fn show(
                 let mut advanced = Vec::new();
                 for mut group in sections(instance) {
                     group.properties.retain(|(name, _)| shows(group.title, name));
+                    // The Material row picks a part's material file too.
+                    if class.is_base_part() {
+                        group.properties.retain(|(name, _)| *name != "MaterialVariant");
+                    }
                     let (rare, common): (Vec<_>, Vec<_>) = group
                         .properties
                         .into_iter()
@@ -674,6 +689,7 @@ pub use many::shared_names;
 pub use many::{count_name, show_many};
 pub use plugin_rows::{PluginRows, RowAction, plugin_sections};
 
+pub use files::offer_material_files;
 use files::*;
 use groups::*;
 pub use groups::{is_advanced, is_map, sections};
@@ -1267,6 +1283,7 @@ fn value_control(
         }
         Value::String(path) if is_map(name) => map_control(ui, name, &path, assets),
         Value::String(path) if name == "SoundId" => sound_control(ui, &path, assets),
+        Value::String(path) if name == "LinkMesh" => link_mesh_control(ui, &path, assets),
         Value::String(path) if name == "Image" => image_control(ui, &path),
         Value::String(path) if name == "StateMachine" => controller_control(ui, &path, assets),
         Value::String(path) if name == "Clip" => clip_control(ui, &path, assets),

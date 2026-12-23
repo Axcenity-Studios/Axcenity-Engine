@@ -2359,6 +2359,9 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::TextChatService => icons::CHAT_CIRCLE_TEXT,
         ClassName::DataLayerService => icons::STACK_SIMPLE,
         ClassName::DataLayer => icons::SQUARES_FOUR,
+        ClassName::VariantSet => icons::SWAP,
+        ClassName::Variant => icons::TOGGLE_RIGHT,
+        ClassName::VariantOverride => icons::PENCIL_SIMPLE_LINE,
         ClassName::SoundGroup => icons::FADERS,
         ClassName::ReverbSoundEffect => icons::WAVEFORM,
         ClassName::EqualizerSoundEffect => icons::EQUALIZER,
@@ -2489,6 +2492,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Sweep => icons::PATH,
         ClassName::Revolve => icons::ARROWS_CLOCKWISE,
         ClassName::Loft => icons::STACK,
+        ClassName::Guide => icons::LINE_SEGMENT,
         ClassName::ThirdPersonController => icons::PERSON_SIMPLE_WALK,
         ClassName::FirstPersonController => icons::EYE,
         ClassName::NavigationAgent => icons::ROBOT,
@@ -2503,6 +2507,9 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::CylindricalConstraint => icons::CYLINDER,
         ClassName::SpringConstraint => icons::SCRIBBLE_LOOP,
         ClassName::RopeConstraint => icons::SCRIBBLE,
+        ClassName::Rope => icons::SCRIBBLE_LOOP,
+        ClassName::Cloth => icons::FLAG_BANNER,
+        ClassName::ClothSimulation => icons::T_SHIRT,
         ClassName::RodConstraint => icons::LINE_SEGMENT,
         ClassName::LinearVelocity => icons::NAVIGATION_ARROW,
         ClassName::AngularVelocity => icons::ARROWS_CLOCKWISE,
@@ -2642,7 +2649,8 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::SketchHole
         | ClassName::Sweep
         | ClassName::Revolve
-        | ClassName::Loft => pick((90, 200, 160), (20, 130, 100)),
+        | ClassName::Loft
+        | ClassName::Guide => pick((90, 200, 160), (20, 130, 100)),
         class
             if class == ClassName::Attachment
                 || class == ClassName::WeldConstraint

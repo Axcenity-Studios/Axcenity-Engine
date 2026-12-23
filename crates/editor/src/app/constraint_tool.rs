@@ -25,6 +25,10 @@ impl EditorApp {
         if let Some(class) = class {
             // One tool that takes the left button at a time.
             self.measure_tool = None;
+            self.pull_tool = None;
+            self.viewport.sketch.anywhere = false;
+            self.face_tool = None;
+            self.guide_tool = None;
             let clicks = if crate::constraints::takes_two_surfaces(class) {
                 "click a surface on one part, then a surface on another"
             } else {
@@ -60,7 +64,9 @@ impl EditorApp {
         }
         tool.first = None;
         let ids = match second {
-            Some(second) if class.is_joint() => {
+            Some(second)
+                if class.is_joint() || matches!(class, ClassName::Rope | ClassName::Cloth) =>
+            {
                 crate::constraints::new_joint(&mut self.world, class, first, second).to_vec()
             }
             _ => crate::constraints::new_mover(&mut self.world, class, first, second),

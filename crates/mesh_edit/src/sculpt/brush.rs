@@ -9,6 +9,7 @@ use glam::Vec3;
 
 use super::Sculpt;
 use crate::paint::BrushFalloff;
+use crate::stamp::StampSettings;
 
 /// How far Draw, Inflate and Crease push a vertex at the middle of a dab
 /// at full strength, as a share of the radius.
@@ -73,10 +74,14 @@ pub enum SculptTool {
     /// Grab with a soft falloff reaching a quarter of a radius further, so
     /// what's moved stretches instead of tearing.
     ElasticGrab,
+    /// Pulls the surface back toward a shape to go back to: with a sculpt
+    /// layer picked, the shape without it; otherwise the kept shape
+    /// ([`Sculpt::set_restore`]).
+    Restore,
 }
 
 impl SculptTool {
-    pub const ALL: [SculptTool; 17] = [
+    pub const ALL: [SculptTool; 18] = [
         SculptTool::Draw,
         SculptTool::DrawSharp,
         SculptTool::ClayStrips,
@@ -93,6 +98,7 @@ impl SculptTool {
         SculptTool::ElasticGrab,
         SculptTool::SnakeHook,
         SculptTool::Nudge,
+        SculptTool::Restore,
         SculptTool::Mask,
     ];
 
@@ -115,6 +121,7 @@ impl SculptTool {
             SculptTool::DrawSharp => "Draw Sharp",
             SculptTool::Nudge => "Nudge",
             SculptTool::ElasticGrab => "Elastic Grab",
+            SculptTool::Restore => "Restore",
         }
     }
 
@@ -143,6 +150,10 @@ impl SculptTool {
             SculptTool::ElasticGrab => {
                 "Grab with a soft reach past the radius, so the surface stretches"
             }
+            SculptTool::Restore => {
+                "Pull the surface back: to the shape without the picked layer, or to the \
+                 kept shape"
+            }
         }
     }
 
@@ -153,6 +164,20 @@ impl SculptTool {
             self,
             SculptTool::Grab | SculptTool::ElasticGrab | SculptTool::SnakeHook
         )
+    }
+
+    /// True for the brushes a stamp's grey below its zero turns the other
+    /// way (in for out); the rest only do less there.
+    pub fn signed_stamp(self) -> bool {
+        matches!(
+            self,
+            SculptTool::Draw | SculptTool::DrawSharp | SculptTool::Inflate | SculptTool::Blob
+        )
+    }
+
+    /// True for the brushes a stamp shapes (not the ones that drag).
+    pub fn takes_stamp(self) -> bool {
+        !self.drags() && self != SculptTool::Smooth
     }
 }
 
@@ -172,6 +197,8 @@ pub struct SculptBrush {
     /// Pen pressure changes the radius, and the strength.
     pub pressure_radius: bool,
     pub pressure_strength: bool,
+    /// The grey shape each dab takes, and how it turns.
+    pub stamp: StampSettings,
 }
 
 impl Default for SculptBrush {
@@ -185,12 +212,13 @@ impl Default for SculptBrush {
             symmetry: [true, false, false],
             pressure_radius: false,
             pressure_strength: true,
+            stamp: StampSettings::default(),
         }
     }
 }
 
 /// One dab of a stroke, in the object's space.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SculptDab {
     /// Where the brush is on the surface.
     pub center: Vec3,
@@ -205,6 +233,8 @@ pub struct SculptDab {
     pub motion: Vec3,
     /// The brush's other way (Ctrl).
     pub invert: bool,
+    /// The way the stamp's top points, along the surface (zero: any way).
+    pub up: Vec3,
 }
 
 impl SculptDab {
@@ -229,6 +259,7 @@ impl SculptDab {
                         center: flip(dab.center),
                         normal: flip(dab.normal),
                         motion: flip(dab.motion),
+                        up: flip(dab.up),
                         ..*dab
                     };
                     (dab, mirror)
@@ -272,8 +303,8 @@ impl Sculpt {
         self.layer.clear();
     }
 
-    /// One dab of `tool` (and its mirrored copies). True if it moved or
-    /// masked anything.
+    /// One dab of `tool` (and its mirrored copies). True if it moved,
+    /// masked or painted anything.
     pub fn dab(
         &mut self,
         tool: SculptTool,
@@ -284,6 +315,12 @@ impl Sculpt {
         let copies = dab.mirrored(symmetry);
         if tool == SculptTool::Mask {
             return self.paint_mask(&copies, falloff);
+        }
+        // The paint goes on where the vertices are before the dab moves
+        // them.
+        let painted = self.paints_with(tool) && self.paint_vertices(tool, falloff, &copies);
+        if !self.shapes_with(tool) {
+            return painted;
         }
         let mut moves: Vec<(u32, Vec3)> = Vec::new();
         if matches!(tool, SculptTool::Grab | SculptTool::ElasticGrab) {
@@ -345,7 +382,7 @@ impl Sculpt {
             }
         }
         self.after_move(&moved);
-        !moved.is_empty()
+        painted || !moved.is_empty()
     }
 
     /// Adds the moves one copy of a dab makes to `moves`.
@@ -397,6 +434,24 @@ impl Sculpt {
         for (v, out) in near {
             let p = self.positions[v as usize];
             let t = out * reach / radius;
+            // The stamp's grey here: below its zero, Draw-like brushes go
+            // the other way; the rest just do less.
+            // The stamp's, and the projector's grey where it shows.
+            let shape = if tool.takes_stamp() {
+                self.stamp
+                    .on_surface(p - dab.center, dab.normal, dab.up, radius)
+                    * self.projected_shape(p)
+            } else {
+                1.0
+            };
+            let shape = if tool.signed_stamp() {
+                shape
+            } else {
+                shape.max(0.0)
+            };
+            if shape == 0.0 {
+                continue;
+            }
             let step = match tool {
                 SculptTool::ClayStrips => {
                     let t = match strip {
@@ -449,7 +504,7 @@ impl Sculpt {
                 SculptTool::Layer => {
                     // Each vertex rises toward its own height for this
                     // stroke, and no further however often it's gone over.
-                    let goal = sign * radius * LAYER * strength * falloff.weight(t);
+                    let goal = sign * radius * LAYER * strength * falloff.weight(t) * shape;
                     let risen = self.layer.get(&v).copied().unwrap_or(0.0);
                     let left = goal - risen;
                     if left * sign <= 0.0 {
@@ -479,7 +534,19 @@ impl Sculpt {
                 SculptTool::Nudge => {
                     along_plane(dab.motion, normal) * (falloff.weight(t) * strength)
                 }
+                SculptTool::Restore => {
+                    let Some(&goal) = self.restore.as_ref().and_then(|to| to.get(v as usize))
+                    else {
+                        continue;
+                    };
+                    (goal - p) * (falloff.weight(t) * strength).min(1.0)
+                }
                 SculptTool::Grab | SculptTool::ElasticGrab | SculptTool::Mask => continue,
+            };
+            let step = if tool == SculptTool::Layer {
+                step
+            } else {
+                step * shape
             };
             moves.push((v, step));
         }
@@ -493,8 +560,15 @@ impl Sculpt {
             let center = dab.center;
             let sign = if dab.invert { -1.0 } else { 1.0 };
             for (v, t) in self.gather(center, radius, |p| p.distance(center) / radius) {
+                let p = self.positions[v as usize];
+                let shape = self
+                    .stamp
+                    .on_surface(p - center, dab.normal, dab.up, radius)
+                    .max(0.0)
+                    * self.projected_shape(p);
                 let mask = &mut self.mask[v as usize];
-                let next = (*mask + sign * falloff.weight(t) * dab.strength).clamp(0.0, 1.0);
+                let next =
+                    (*mask + sign * falloff.weight(t) * dab.strength * shape).clamp(0.0, 1.0);
                 if next != *mask {
                     *mask = next;
                     changed.push(v);

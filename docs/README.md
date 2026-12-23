@@ -91,6 +91,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Sketches: 2D shapes (lines, Bezier curves, rectangles, circles, polygons, slots, holes) on a face or the ground, extruded into solids (Sketch, SketchProfile, SketchPoint, Extrude) | [editor/sketches.md](editor/sketches.md) |
 | Physics Drop: dropping selected parts under physics in edit mode (without Play), Scatter, Apply or Discard | [editor/physics-drop.md](editor/physics-drop.md) |
 | The Assets panel | [editor/assets.md](editor/assets.md) |
+| Rocks and wood: the generator for boulders, rocks, stones, pebbles, slabs, outcrops, sticks, branches and logs (`.axdebris`), its six environments, Insert ▸ Nature ▸ Rocks and wood, Rocks and Wood scatter palettes, switching a scene to another environment | [editor/debris.md](editor/debris.md) |
 | The Scatter pane (painting a palette of props and models onto terrain), `.axscatter` palettes, the Scatter brush op, an item's masks (noise, slope, height, moisture), the Ground Clutter palette, the decal brush (Paint decals) | [editor/scatter.md](editor/scatter.md) |
 | Learn, the Documentation page, the API Reference page, `documentation/` (user docs and GitBook) or generating `documentation/api/` | [editor/learn-and-docs.md](editor/learn-and-docs.md) |
 | The illustrated HTML guides to the bigger tools (`guides/`), their screenshots or porting them to Axcenity Hub | [../guides/README.md](../guides/README.md) |
@@ -105,7 +106,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Gameplay conditions and `GameplayService` (feature expansion AE-01), firearms' recoil, bullets and shots (`FirearmService`), Mechanisms (doors, drawers, lids, valves that open and close, locks, keys, power) | [scripting/api-gameplay.md](scripting/api-gameplay.md) |
 | AutoRecover (Settings > Saving, `.axcenity/autorecover/`, the Recover unsaved work? prompt) | [project/autorecover.md](project/autorecover.md) |
 | The engine's own sample projects (`crates/samples/projects/`, the `samples` crate): where tests, benchmarks and the Learn page find them, and the rules for adding one | [project/samples.md](project/samples.md) |
-| New Project's genre templates (`templates/`) and your own (`.axtemplate`, Save as Template…) | [project/templates.md](project/templates.md) |
+| New Project's templates (Ground, Empty, the game menu kit in `templates/`), the Arena sample, and your own (`.axtemplate`, Save as Template…) | [project/templates.md](project/templates.md) |
 | Game tests (`tests/*.spec.lua`), the Tests panel, `axcenity-test` | [project/game-tests.md](project/game-tests.md) |
 | Editor plugins (`plugins/`, the plugin API, the Plugins panel) | [editor/plugins.md](editor/plugins.md) |
 | Team Create (real-time collaboration): the proposed architecture, sync model, identity and phases TC0–TC8 | [research/team-create.md](research/team-create.md) |
@@ -117,6 +118,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | The Team Board tab: `team/board/` files, sharing, the panel and item window | [editor/team-board.md](editor/team-board.md) |
 | The cohesion pass (brief of 2026-11-12): audit of the editor's design system, documents and saving, scripting IRs, previews, physics, Collaborate security and game branding, phases CP1–CP9 | [research/cohesion-pass.md](research/cohesion-pass.md) |
 | The MCP server for AI clients (`axcenity-editor --mcp`, its tools, connecting Claude Code, Cursor or Codex) | [editor/mcp.md](editor/mcp.md) |
+| The Assistant panel: chatting with Claude, GPT, Gemini, Ollama, LM Studio or any OpenAI-compatible model in the editor, keys, tool sets, Allow cards | [editor/assistant.md](editor/assistant.md) |
 | Setting up an AI assistant with a project (user guide: `--mcp --check`, client configs, profiles, local models, troubleshooting) | [mcp/README.md](mcp/README.md) |
 | MCP measurements: definition tokens, result sizes, workflows, latency, S10k, small local models, the confusing-tool review | [mcp/benchmarks.md](mcp/benchmarks.md) |
 | In-game UI, the string table and languages | [ui.md](ui.md) |

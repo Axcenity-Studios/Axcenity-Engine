@@ -1,5 +1,5 @@
 category = "improvement"
-subsystem = "server"
+subsystem = "networking"
 title = "A dedicated server that stops cleanly no longer leaves server.lock in its save folder"
 details = "The dedicated server keeps a server.lock file in the game's save folder while it runs, so a second server can't use the same saves. It now takes the file away when it stops with quit, Ctrl+C or a stop signal. After a crash the file can stay, but nothing holds it and the next server starts as before."
 features = []

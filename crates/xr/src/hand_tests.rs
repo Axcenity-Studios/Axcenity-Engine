@@ -545,7 +545,8 @@ fn off_hinge(solver: &Solver, pose: &[BoneTransform]) -> f32 {
     let world = solver.rig.world(pose);
     let mut worst = 0.0f32;
     for side in HandSide::BOTH {
-        for finger in &solver.fingers[side.index()] {
+        // The thumb swings freely (it has no hinge on the rig).
+        for finger in &solver.fingers[side.index()][1..] {
             for segment in 1..3 {
                 let (Some(bone), Some(parent)) = (finger.bones[segment], finger.bones[segment - 1])
                 else {

@@ -42,6 +42,7 @@
 use axcenity_render::glam::{Quat, Vec3};
 use axcenity_render::{Camera, EyeView};
 
+mod bare;
 mod controllers;
 mod frame_times;
 mod hands;
@@ -182,9 +183,12 @@ mod headset {
     use axcenity_render::{Camera, Capabilities, DrawList, EyeShade, GraphicsSettings, Renderer};
     use axcenity_script::CameraState;
     pub use axcenity_xr::openxr::adopt_installed_runtime;
-    use axcenity_xr::openxr::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
+    use axcenity_xr::openxr::{
+        Holding, PlayController, PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep,
+    };
     use axcenity_xr::{HandSide, Pose};
 
+    use super::bare::{self, BareHand, BareHands};
     use super::controllers::{self, Held, Pad};
     use super::frame_times::FrameTimes;
     use super::moving::{Hand, Kept, Mover, Settings, Tracked};
@@ -219,6 +223,14 @@ mod headset {
         head: Option<Pose>,
         /// The controllers as the game's gamepad (`controllers.rs`).
         pad: Pad,
+        /// The hands that hold no controller, as rays and pinches
+        /// (`bare.rs`), and what they are this frame, left then right.
+        bare_hands: BareHands,
+        bare: [Option<BareHand>; 2],
+        /// When they were last stepped, and whether the log has said
+        /// where a bare hand's ray comes from.
+        bare_stepped: Instant,
+        bare_logged: bool,
         /// How the wearer moves: teleport or smooth, turning, comfort
         /// (`moving.rs`).
         mover: Mover,
@@ -256,6 +268,8 @@ mod headset {
         times: FrameTimes,
         began_at: Option<Instant>,
         ended_at: Option<Instant>,
+        /// A loading screen covers the game ([`Vr::set_covered`]).
+        covered: bool,
     }
 
     /// How often the log says how fast frames reach the headset
@@ -337,6 +351,10 @@ mod headset {
                 centre: None,
                 head: None,
                 pad: Pad::default(),
+                bare_hands: BareHands::default(),
+                bare: [None; 2],
+                bare_stepped: Instant::now(),
+                bare_logged: false,
                 mover: Mover::default(),
                 folder: None,
                 panel: Panel::default(),
@@ -353,6 +371,7 @@ mod headset {
                 times: FrameTimes::default(),
                 began_at: None,
                 ended_at: None,
+                covered: false,
             },
         ))
     }
@@ -365,6 +384,26 @@ mod headset {
         assert!(bits::PRIMARY == buttons::PRIMARY && bits::SECONDARY == buttons::SECONDARY);
         assert!(bits::STICK == buttons::THUMBSTICK && bits::MENU == buttons::MENU);
     };
+
+    /// What a hand holds, for `bare.rs`: a controller, or the bare hand
+    /// as the runtime reads it (by its hand layout, or by the plain layout
+    /// where hand tracking sees the hand: `tracked`), or nothing.
+    fn held(controller: Option<PlayController>, tracked: bool) -> bare::Held {
+        let Some(controller) = controller else {
+            return bare::Held::Nothing;
+        };
+        match controller.holding {
+            Holding::Hand => bare::Held::Hand {
+                aim: controller.aim.map(|aim| (aim.position, aim.orientation)),
+                pinch: controller.trigger,
+            },
+            Holding::Simple if tracked => bare::Held::Hand {
+                aim: controller.aim.map(|aim| (aim.position, aim.orientation)),
+                pinch: controller.trigger,
+            },
+            Holding::Simple | Holding::Controller => bare::Held::Controller,
+        }
+    }
 
     /// The middle of a standing character's feet, for the renderer's
     /// maths.
@@ -405,11 +444,55 @@ mod headset {
                     }
                     self.began_at = Some(Instant::now());
                     self.frame = Some(*frame);
+                    self.step_bare_hands();
                     Step::Frame
                 }
                 PlayStep::Idle => Step::Idle,
                 PlayStep::Ended => Step::Ended,
             })
+        }
+
+        /// Which hands are bare this frame, and their rays and pinches
+        /// (`bare.rs`). A runtime that gives a bare hand the plain
+        /// layout gives it a controller's input: it is a hand when hand
+        /// tracking sees one there.
+        fn step_bare_hands(&mut self) {
+            let seconds = self.bare_stepped.elapsed().as_secs_f32().min(0.1);
+            self.bare_stepped = Instant::now();
+            let Some(frame) = &self.frame else {
+                self.bare = [None; 2];
+                return;
+            };
+            let joints = frame.hands.map(|hand| {
+                hand.map(|hand| bare::Joints {
+                    positions: hand.joints.map(|joint| joint.position),
+                    tracked: hand.tracked,
+                })
+            });
+            let held = [0, 1].map(|side| held(frame.controllers[side], joints[side].is_some()));
+            let head = frame
+                .head
+                .or(self.head)
+                .map(|head| (head.position, head.orientation));
+            self.bare = self.bare_hands.step(
+                head,
+                [joints[0].as_ref(), joints[1].as_ref()],
+                held,
+                seconds,
+            );
+            if !self.bare_logged
+                && let Some(hand) = self.bare.iter().flatten().next()
+            {
+                self.bare_logged = true;
+                log::info!(
+                    "VR: a bare hand points by {}",
+                    if hand.runtime_ray {
+                        "the runtime's own ray for it"
+                    } else {
+                        "a ray worked out from its joints"
+                    }
+                );
+            }
         }
 
         /// What the controllers did since the last frame, as a gamepad's
@@ -428,6 +511,13 @@ mod headset {
                 }),
                 None => [None; 2],
             };
+            // A bare hand's pinch is the built-in pointing's and moving's,
+            // not a gamepad's trigger.
+            for (controller, bare) in controllers.iter_mut().zip(self.bare) {
+                if bare.is_some() {
+                    *controller = None;
+                }
+            }
             // A trigger clicking the screen UI isn't the game's too.
             if let Some(hand) = self.ui_press
                 && let Some(controller) = &mut controllers[hand]
@@ -710,8 +800,15 @@ mod headset {
                         .and_then(|controller| controller.grip)
                         .or(palm)
                         .map(placed);
-                    tracked.aims[side] =
-                        controller.and_then(|controller| controller.aim).map(placed);
+                    // A bare hand's is its ray (`bare.rs`), the one it
+                    // points and pinches along.
+                    tracked.aims[side] = match self.bare[side] {
+                        Some(hand) => Some(placed(Pose {
+                            position: hand.from,
+                            orientation: hand.turn,
+                        })),
+                        None => controller.and_then(|controller| controller.aim).map(placed),
+                    };
                 }
             }
             tracked
@@ -735,6 +832,16 @@ mod headset {
         /// itself; their own steps about the room still walk the body.
         pub fn set_movement(&mut self, on: bool) {
             self.mover.set_enabled(on);
+        }
+
+        /// Whether a loading screen covers the game this frame (the
+        /// game's own, the splash, or the host's plain one). While one
+        /// does, the world fades out and the panel the screen stands on
+        /// is bigger, so the loading screen fills the view, as in most
+        /// headset games, instead of hanging small in front of the world.
+        pub fn set_covered(&mut self, covered: bool) {
+            self.covered = covered;
+            self.panel.set_covering(covered);
         }
 
         /// [`Vr::head`] as the camera scripts see: X is how far it looks
@@ -843,6 +950,8 @@ mod headset {
             let screen = self.panel.in_world(&room, dot);
             let views = [room.eye(&room_eye(&eyes[0])), room.eye(&room_eye(&eyes[1]))];
             let (vignette, fade) = self.mover.shade();
+            // Behind a loading screen the world is dark.
+            let fade = if self.covered { 1.0 } else { fade };
             let shade = EyeShade { vignette, fade };
             self.drawn_in = Some(room);
             let drawn = renderer.render_eyes(list, &views, shade, screen.as_ref(), pictures);
@@ -1029,6 +1138,10 @@ mod headset {
         }
 
         pub fn set_movement(&mut self, _: bool) {
+            match *self {}
+        }
+
+        pub fn set_covered(&mut self, _: bool) {
             match *self {}
         }
 

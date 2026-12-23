@@ -372,6 +372,36 @@ The choices of `Enum.SunMode`.
 
 Items: `Simple`, `Geographic`
 
+## Enum.LightUnits
+
+The choices of `Enum.LightUnits`.
+
+Items: `Artistic`, `Physical`
+
+## Enum.CameraLensMode
+
+The choices of `Enum.CameraLensMode`.
+
+Items: `Simple`, `Physical`
+
+## Enum.CameraSensorSize
+
+The choices of `Enum.CameraSensorSize`.
+
+Items: `FullFrame`, `Super35`, `ApsC`, `MicroFourThirds`, `Imax`, `Custom`
+
+## Enum.CameraExposureMode
+
+The choices of `Enum.CameraExposureMode`.
+
+Items: `Auto`, `Manual`
+
+## Enum.CameraShake
+
+The choices of `Enum.CameraShake`.
+
+Items: `None`, `Handheld`, `Dolly`, `Drone`
+
 ## Enum.ExtrudeEdges
 
 The choices of `Enum.ExtrudeEdges`.

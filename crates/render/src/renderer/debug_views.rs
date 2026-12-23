@@ -59,11 +59,16 @@ pub enum DebugView {
     /// averaged while nothing changes (`renderer/path_tracer.rs`). Needs a
     /// GPU with ray queries.
     PathTraced,
+    /// The light reaching each surface before its own color takes any
+    /// (`surface_irradiance` in lighting.wgsl: sun, lamps, sky, probes and
+    /// screen-space GI, with their shadows), in lux on a log scale, colored
+    /// by the shared heat ramp ([`Illuminance`]).
+    Illuminance,
 }
 
 impl DebugView {
     /// Every view, in menu order.
-    pub const ALL: [DebugView; 11] = [
+    pub const ALL: [DebugView; 12] = [
         DebugView::Unlit,
         DebugView::Wireframe,
         DebugView::Normals,
@@ -71,11 +76,47 @@ impl DebugView {
         DebugView::Metalness,
         DebugView::Roughness,
         DebugView::AmbientOcclusion,
+        DebugView::Illuminance,
         DebugView::Overdraw,
         DebugView::LodLevels,
         DebugView::RayHits,
         DebugView::PathTraced,
     ];
+}
+
+/// How the Illuminance view turns light into lux and colors it: the
+/// renderer's light units are relative (a sun of 3 overhead), so the host
+/// says what one is in lux (`core::photometry` in the engine).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Illuminance {
+    /// Lux per unit of the renderer's light.
+    pub lux_per_light_unit: f32,
+    /// Lux at the ramp's ends, on a log scale.
+    pub lowest: f32,
+    pub highest: f32,
+}
+
+impl Default for Illuminance {
+    /// The engine's: a sun of 3 is 100,000 lux, and the ramp runs from 1
+    /// lux (a dim street at night) to 100,000 (full sun).
+    fn default() -> Self {
+        Illuminance {
+            lux_per_light_unit: 100_000.0 / 3.0,
+            lowest: 1.0,
+            highest: 100_000.0,
+        }
+    }
+}
+
+impl Illuminance {
+    /// Its ramp's scale, for a legend.
+    pub fn scale(self) -> crate::heat_ramp::HeatScale {
+        crate::heat_ramp::HeatScale {
+            min: self.lowest,
+            max: self.highest,
+            log: true,
+        }
+    }
 }
 
 /// What `fs_debug` is told about one batch. Must match `Debug` in
@@ -127,6 +168,8 @@ pub(super) struct DebugViews {
     ray_hits: Option<super::ray_tracing::RayHitsPass>,
     /// The Path Traced view's passes and sums, while it's shown.
     pub(super) path_tracer: Option<Box<super::path_tracer::PathTracer>>,
+    /// How the Illuminance view reads lux.
+    pub(super) illuminance: Illuminance,
 }
 
 impl ScenePipeline {
@@ -163,6 +206,16 @@ impl ScenePipeline {
                 )));
                 self.bind_frame();
             }
+        }
+    }
+}
+
+impl ScenePipeline {
+    /// How the Illuminance view reads lux, while a debug view is shown (a
+    /// new one starts from [`Illuminance::default`]).
+    pub(super) fn set_illuminance(&mut self, illuminance: Illuminance) {
+        if let Some(debug) = &mut self.debug_views {
+            debug.illuminance = illuminance;
         }
     }
 }
@@ -316,6 +369,7 @@ impl DebugViews {
             depth: None,
             ray_hits: None,
             path_tracer: None,
+            illuminance: Illuminance::default(),
         }
     }
 
@@ -369,11 +423,12 @@ impl DebugViews {
             .filter_map(|draw| Some((draw.mesh(), draw.level?)))
             .collect();
         let scene_size = scene.frame_targets.size;
+        let lux = self.illuminance;
         let scale = [
             scene_size.0 as f32 / size.0.max(1) as f32,
             scene_size.1 as f32 / size.1.max(1) as f32,
-            0.0,
-            0.0,
+            lux.lowest.max(1e-6).log10(),
+            lux.highest.max(lux.lowest * 1.001).log10(),
         ];
         let mut bytes = vec![0; batches.len() * self.stride as usize];
         for (batch, slot) in batches
@@ -390,7 +445,7 @@ impl DebugViews {
                     self.view as u32 as f32,
                     f32::from(u8::from(sixteen)),
                     level,
-                    0.0,
+                    lux.lux_per_light_unit,
                 ],
                 scale,
             };

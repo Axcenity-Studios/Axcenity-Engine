@@ -15,7 +15,7 @@ use crate::ops::{Soup, SoupFace, key};
 const MAX_FACES: u64 = 2_000_000;
 
 /// `mesh` subdivided `levels` times (0 leaves it as it is).
-pub(super) fn catmull_clark(mesh: &EditMesh, levels: u32) -> Result<EditMesh, String> {
+pub(crate) fn catmull_clark(mesh: &EditMesh, levels: u32) -> Result<EditMesh, String> {
     if levels == 0 {
         return Ok(mesh.clone());
     }
@@ -32,6 +32,22 @@ pub(super) fn catmull_clark(mesh: &EditMesh, levels: u32) -> Result<EditMesh, St
         soup = level(&soup);
     }
     Ok(soup.build(false).mesh)
+}
+
+/// `values` (one per vertex of `mesh`) carried through `levels` levels of
+/// subdivision as its vertices are: each level's values. Each level's
+/// points are a fixed blend of the last level's (weights adding up to
+/// one), so differences between two shapes, or colors, subdivide just as
+/// positions do (Detail levels).
+pub(crate) fn subdivide_values(mesh: &EditMesh, values: &[Vec3], levels: u32) -> Vec<Vec<Vec3>> {
+    let mut soup = Soup::of(mesh);
+    soup.positions = values.to_vec();
+    let mut out = Vec::with_capacity(levels as usize);
+    for _ in 0..levels {
+        soup = level(&soup);
+        out.push(soup.positions.clone());
+    }
+    out
 }
 
 /// One level of Catmull-Clark: the new soup's vertices are the old ones

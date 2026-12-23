@@ -1,6 +1,6 @@
 # R4's second pass (RA2, wave 3): hand-back
 
-Branch `r4-face-2`, from `refinement-wave2` (b39a9ed7). Plan 11.5 R4 and brief §5 (face), §7.3 (brows are grooming). Red run: [r4-face-2-red-run.txt](r4-face-2-red-run.txt). Sheets: [r4-face-2/](r4-face-2/).
+Branch `r4-face-2`, from `refinement-wave2` (b39a9ed7). Plan 11.5 R4 and brief §5 (face), §7.3 (brows are grooming). Red run: [r4-face-2-red-run.txt](r4-face-2-red-run.txt). Sheets: `r4-face-2/`.
 
 The lead's review of wave 2: the brows were heavy dark cards on both frames and made every face read harsh; the feminine face was only a little more its own; the masculine face presets barely differed from the default. Done here: brows drawn as hair, a more feminine feminine face and a heavier masculine brow ridge, every face preset at least 3% different from the default in front and profile, and the two leftovers (the pale line under the columella, ends short of 2.5 SD).
 
@@ -43,7 +43,7 @@ The lead's review of wave 2: the brows were heavy dark cards on both frames and 
 - **Material in the engine.** `Brows` stays a blended card (glTF `BLEND`), `hair` shading, and a matte metal so it reflects only its own colour.
   - It is drawn in the see-through pass after the skin, with depth test on and depth write off. It sorts behind nothing it should be in front of.
   - Under TAA and MSAA 4x the brow crops are the same picture: 0.2% (masculine) and 0.0% (feminine) of a 256 x 100 px brow crop differ by more than 15 between TAA and MSAA. Those pixels are at the lashes, and the figure is the same before and after.
-  - I saw no halo and no visible card edge in front, three-quarter or profile, under studio or hard light ([brows-close.jpg](r4-face-2/brows-close.jpg), [brows-taa.jpg](r4-face-2/brows-taa.jpg), [brows-msaa.jpg](r4-face-2/brows-msaa.jpg)).
+  - I saw no halo and no visible card edge in front, three-quarter or profile, under studio or hard light (`r4-face-2/brows-close.jpg`, `r4-face-2/brows-taa.jpg`, `r4-face-2/brows-msaa.jpg`).
   - The brow parameters still work: height, arch and ridge move the skin, and the card follows by its binding. Length is the card's own shape. `avatar`'s `realistic_parameters` holds every parameter's end moving its part, and `brow_length_*` moves the `Brows` part.
 
 ### 2. The frames' faces (`face.py`)
@@ -121,7 +121,7 @@ The same measure at 960 x 540 is `player`'s `face_preset_tests`, which passes wi
   - `nose_tip_projection` moves 6.75 mm (6.5): 2.5 SD of sn-prn on both frames.
   - The others short of 2.5 SD have their reasons in wave 2's hand-back (philtrum, earlobe, jaw angle, the lids).
 - **The pale line under the columella at `nose_tip_rotation` -1.** The turn is now eased in over 8 mm above subnasale rather than 4 (`NOSE_TURN_EASE`).
-  - It is only a little weaker. On the masculine studio front capture, the brightest thin ridge of luminance in the columella's box is 7.1 levels (8-bit) at -1, against 7.5 in wave 2 and 2.7 for the neutral face ([nose-tip-rotation-minus-one.jpg](r4-face-2/nose-tip-rotation-minus-one.jpg)).
+  - It is only a little weaker. On the masculine studio front capture, the brightest thin ridge of luminance in the columella's box is 7.1 levels (8-bit) at -1, against 7.5 in wave 2 and 2.7 for the neutral face (`r4-face-2/nose-tip-rotation-minus-one.jpg`).
   - Not fixed (open issues).
 
 ## Files changed
@@ -169,7 +169,7 @@ Red first ([r4-face-2-red-run.txt](r4-face-2-red-run.txt)), against wave 2's pac
 
 Bounds changed after the red run:
 - `realistic_face_controls`' frames' difference was set to 5.5 mm in the red run. The faces that reached 5.58, 5.16 and 5.01 mm failed the gates (section 2). The shipped face measures 4.78 mm, so the bar is now 4.6 mm, above wave 2's 4.50. The references' own measures are held one by one in `the_feminine_face_differs_where_the_references_say`.
-- Two bounds of `the_brow_texture_is_hair_not_a_card`. The red run asked for the densest part to cover under a third of the card and for 35% of texels to be part-covered. A texture that met both (0.24 of the card covered, 49% part-covered) drew nearly no brow in the engine at face distance ([brows-close.jpg](r4-face-2/brows-close.jpg) shows the shipped one). The bounds are now 0.40 and 25%; wave 2's solid band was 0.47 and 7%. `the_brows_sit_where_the_references_put_them` holds the length only as the feminine-to-masculine ratio (0.80 to 0.96); the reason is under Open issues.
+- Two bounds of `the_brow_texture_is_hair_not_a_card`. The red run asked for the densest part to cover under a third of the card and for 35% of texels to be part-covered. A texture that met both (0.24 of the card covered, 49% part-covered) drew nearly no brow in the engine at face distance (`r4-face-2/brows-close.jpg` shows the shipped one). The bounds are now 0.40 and 25%; wave 2's solid band was 0.47 and 7%. `the_brows_sit_where_the_references_put_them` holds the length only as the feminine-to-masculine ratio (0.80 to 0.96); the reason is under Open issues.
 
 Green:
 - `cargo nextest run -p axcenity-avatar -p axcenity-anim --no-fail-fast`: 280 tests run, 280 passed.
@@ -189,7 +189,7 @@ Green:
 
 ## Visual evidence and what I saw
 
-Sheets, all in-engine at 1280 x 720 and cropped: [brows-taa.jpg](r4-face-2/brows-taa.jpg) and [brows-msaa.jpg](r4-face-2/brows-msaa.jpg) (face-front, face-three-quarter, face-side under studio and hard light, both frames, before and after), [brows-close.jpg](r4-face-2/brows-close.jpg) (brows close: before TAA, after TAA, after MSAA), [frames-before-after.jpg](r4-face-2/frames-before-after.jpg), [presets-masculine.jpg](r4-face-2/presets-masculine.jpg) and [presets-feminine.jpg](r4-face-2/presets-feminine.jpg) (the default first, then the nine; before and after, front and side), [nose-tip-rotation-minus-one.jpg](r4-face-2/nose-tip-rotation-minus-one.jpg).
+Sheets, all in-engine at 1280 x 720 and cropped: `r4-face-2/brows-taa.jpg` and `r4-face-2/brows-msaa.jpg` (face-front, face-three-quarter, face-side under studio and hard light, both frames, before and after), `r4-face-2/brows-close.jpg` (brows close: before TAA, after TAA, after MSAA), `r4-face-2/frames-before-after.jpg`, `r4-face-2/presets-masculine.jpg` and `r4-face-2/presets-feminine.jpg` (the default first, then the nine; before and after, front and side), `r4-face-2/nose-tip-rotation-minus-one.jpg`.
 
 - **Brows.**
   - **Masculine:** the brow now reads as a soft, brown, tapered brow with a hair texture in the close crop. The head is sparser and the body fullest, the tail thins out. The wave 2 picture had a black, square-ended block.
@@ -303,7 +303,7 @@ Appended to [r4-face-2-red-run.txt](r4-face-2-red-run.txt).
   - `NOSE_TURN_EASE` (0.002, 0.009) m from subnasale, weight smoothed `NOSE_TURN_SMOOTH` 4 rounds over the nose above the lip, the turn smoothed `NOSE_TURN_ROUND` 10 rounds with subnasale held, and `NOSE_TURNS_DEG` 34.
   - Masculine -1 measures **4.0**, against 3.5 for the neutral face (first pass 10.0). That is within the review's "about one level of neutral".
   - Feminine -1 measures 4.5 (first pass 3.5; the feminine line was already faint), under the feminine neutral's 5.5 in the same box, which also catches a nostril's edge.
-  - In the crops ([review1-nose-tip-rotation.jpg](r4-face-2/review1-nose-tip-rotation.jpg)), the masculine -1 still has a faint grey lower edge, like the neutral face's. The first pass's bright line is gone. In profile the -1 and +1 tips are rounder; the first pass's -1 tip came to a point.
+  - In the crops (`r4-face-2/review1-nose-tip-rotation.jpg`), the masculine -1 still has a faint grey lower edge, like the neutral face's. The first pass's bright line is gone. In profile the -1 and +1 tips are rounder; the first pass's -1 tip came to a point.
 - **The cost: range.** The line grows with how far the tip drops.
   - The tip (pronasale) now turns about 9.5 degrees about subnasale either way: 32.3 and 51.1 against 41.6 at rest. The first pass turned it 14 degrees.
   - The largest move is 5.5 mm (7.3 mm).
@@ -350,13 +350,13 @@ No new dependency, and no contract changed: no new parameter, shape or manifest 
 
 ### Visual evidence and what I saw
 
-- [review1-brows-taa.jpg](r4-face-2/review1-brows-taa.jpg) and [review1-brows-msaa.jpg](r4-face-2/review1-brows-msaa.jpg): first pass against review fix, both frames, studio and hard, face-front, face-three-quarter and face-side.
+- `r4-face-2/review1-brows-taa.jpg` and `r4-face-2/review1-brows-msaa.jpg`: first pass against review fix, both frames, studio and hard, face-front, face-three-quarter and face-side.
   - **Masculine.** A full, dark-brown brow at face-front distance: clearly readable, about as heavy as a real man's brow without wave 2's black block. It is tallest over the inner half and tapers to a point past the eye's outer corner. In three-quarter view it reads along its whole length. In profile, a brown tuft (the tail on the temple) shows under both lights, where the first pass showed nothing.
   - **Feminine.** Thinner and arched with a lifted tail: a groomed brow, not a pencil line, readable under the hard light. In profile, a thin dark line along the brow, faint but present.
   - **Both.** No card edge or halo in any view. TAA and MSAA look the same.
   - **Weakness.** The masculine brow's lower edge is fairly even along its length; a real brow's is more broken.
-- [review1-brows-close.jpg](r4-face-2/review1-brows-close.jpg): masculine studio face-front at 4x, first pass, fix TAA, fix MSAA. The fix shows hair texture with a soft upper edge and single hairs. The tail comes to a point.
-- [review1-nose-tip-rotation.jpg](r4-face-2/review1-nose-tip-rotation.jpg): -1, 0, +1, front and side, both frames, first pass and fix. The first pass's bright line at masculine -1 is gone. A faint grey edge remains, like the neutral face's. The profiles at both ends are rounder.
+- `r4-face-2/review1-brows-close.jpg`: masculine studio face-front at 4x, first pass, fix TAA, fix MSAA. The fix shows hair texture with a soft upper edge and single hairs. The tail comes to a point.
+- `r4-face-2/review1-nose-tip-rotation.jpg`: -1, 0, +1, front and side, both frames, first pass and fix. The first pass's bright line at masculine -1 is gone. A faint grey edge remains, like the neutral face's. The profiles at both ends are rounder.
 - `frames-before-after.jpg`, `brows-*.jpg` (first pass) and the preset sheets show the first pass's brows. The face shapes and presets are unchanged.
 
 ### Gates (this round)
@@ -438,7 +438,7 @@ Appended to [r4-face-2-red-run.txt](r4-face-2-red-run.txt). On review fixes 1's 
 - 38 degrees gives +21.3 masculine and +22.6 feminine. That is inside the test's 20 to 24 on both frames: 2.2 and 2.4 SD.
 - The cap is the brief's 2.5 SD. 40 degrees would have put the feminine end over it.
 
-**What +1 looks like** ([review2-nose-tip-rotation.jpg](r4-face-2/review2-nose-tip-rotation.jpg)):
+**What +1 looks like** (`r4-face-2/review2-nose-tip-rotation.jpg`):
 - In profile the tip turns up a little more than in review fixes 1. It stays rounded, not pointed.
 - The columella shows. From the front the nostrils show but do not face forward.
 - A jagged bright sliver shows inside the right nostril at +1, face-front: the lit side of the columella. It is there before and after, and small at 0. I did not check it at 4K.
@@ -448,7 +448,7 @@ Appended to [r4-face-2-red-run.txt](r4-face-2-red-run.txt). On review fixes 1's 
 
 ### 2. The square preset's forehead band (`presets.py`)
 
-**What it was.** I cropped it at 3x ([review2-forehead.jpg](r4-face-2/review2-forehead.jpg), the "square before" column).
+**What it was.** I cropped it at 3x (`r4-face-2/review2-forehead.jpg`, the "square before" column).
 - On the masculine frame, from the front, a straight, hard-edged dark band sat right above the brows with a lit shelf over it, under both lights.
 - In profile there was a shelf with a hollow over it.
 - The midline profile measures the hollow: the forehead's outline dips 0.85 mm behind a straight line from glabella to 4 cm above it. The default face and every other preset dip 0.00 mm, except angular at 0.40.
@@ -475,7 +475,7 @@ Appended to [r4-face-2-red-run.txt](r4-face-2-red-run.txt). On review fixes 1's 
 - **Eye spacing.** `the_feminine_face_differs_where_the_references_say` no longer requires the feminine ratio of eye spacing to face width to be 3% above the masculine's. That bar rewarded a wide feminine IPD; the references' own ratio is about 1.02. The test now requires only that the feminine ratio not be smaller, and prints both: 0.449 and 0.486, a ratio of 1.08.
   - The feminine IPD itself (67.4 mm, about +1.5 SD for women) is an open issue. Changing it moves the feminine frame's eyes and needs both gates again, so I left it for the lead to decide.
 - **`co6/README.md`.** The wave 3 brows bullet is now one current description, with review fixes 1's numbers and the build's lengths (59.2 and 51.4 mm). The nose bullet describes the split and gives the ends on the references' measure.
-- **A full-face sheet with the final brows.** [review2-frames-final-brows.jpg](r4-face-2/review2-frames-final-brows.jpg) shows both default frames under studio and hard light, face-front, three-quarter and side. The new preset sheets also show the final brows.
+- **A full-face sheet with the final brows.** `r4-face-2/review2-frames-final-brows.jpg` shows both default frames under studio and hard light, face-front, three-quarter and side. The new preset sheets also show the final brows.
 - **A guard for the columella line.** The droop's upper bound in the nose test (section 1).
 
 ### Non-blocking notes not acted on
@@ -515,15 +515,15 @@ No new dependency, and no schema or contract change: a parameter whose `shapes` 
 ### Visual evidence and what I saw
 
 All sheets are in-engine 1280 x 720 captures with TAA, cropped. "Before" is review fixes 1's package (a copy of fd463fd2's library) and "after" is this round's.
-- [review2-nose-tip-rotation.jpg](r4-face-2/review2-nose-tip-rotation.jpg): -1, 0 and +1, front and side, both frames.
+- `r4-face-2/review2-nose-tip-rotation.jpg`: -1, 0 and +1, front and side, both frames.
   - +1 turns up a little further than before and stays rounded.
   - -1 is unchanged.
   - The sliver inside the nostril at +1 is unchanged.
-- [review2-forehead.jpg](r4-face-2/review2-forehead.jpg): the forehead at 3x, front and side, studio and hard light, both frames. The columns are default, square before, square after and angular. What I saw is in section 2.
-- [review2-presets-masculine.jpg](r4-face-2/review2-presets-masculine.jpg) and [review2-presets-feminine.jpg](r4-face-2/review2-presets-feminine.jpg): the default first, then the nine presets, front and side, before and after.
+- `r4-face-2/review2-forehead.jpg`: the forehead at 3x, front and side, studio and hard light, both frames. The columns are default, square before, square after and angular. What I saw is in section 2.
+- `r4-face-2/review2-presets-masculine.jpg` and `r4-face-2/review2-presets-feminine.jpg`: the default first, then the nine presets, front and side, before and after.
   - Only square changes visibly: the forehead band is gone and the chin is a little further forward.
   - Soft's slight upturn (+0.2) is a little stronger.
-- [review2-frames-final-brows.jpg](r4-face-2/review2-frames-final-brows.jpg): both default frames with the final brows.
+- `r4-face-2/review2-frames-final-brows.jpg`: both default frames with the final brows.
   - The masculine brow reads full and dark brown in all three views under both lights.
   - The feminine brow is thin and arched, and faint in profile.
 

@@ -54,6 +54,12 @@ mod csg;
 #[cfg(test)]
 mod csg_tests;
 mod cut;
+pub mod cut_lines;
+#[cfg(test)]
+mod cut_lines_tests;
+pub mod detail_levels;
+#[cfg(test)]
+mod detail_levels_tests;
 mod fill;
 mod fracture;
 mod fracture_graph;
@@ -65,6 +71,9 @@ mod group;
 #[cfg(test)]
 mod group_tests;
 mod half_edge;
+pub mod live_detail;
+#[cfg(test)]
+mod live_detail_tests;
 mod low_poly;
 mod merge;
 mod model_doc;
@@ -86,18 +95,28 @@ pub mod profile;
 mod profile_finish_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod projector_tests;
 mod reference;
+#[cfg(test)]
+mod regions_tests;
 mod remesh;
 pub mod rig;
 #[cfg(test)]
 mod rig_tests;
 pub mod sculpt;
+pub mod sculpt_layers;
+#[cfg(test)]
+mod sculpt_layers_tests;
 #[cfg(test)]
 mod sculpt_tests;
 mod select;
 mod shapes;
 mod sidecar;
 mod solid;
+pub mod stamp;
+#[cfg(test)]
+mod stamp_tests;
 #[cfg(test)]
 mod studio_tests;
 pub mod surface;
@@ -106,6 +125,9 @@ mod tests;
 pub mod uv;
 #[cfg(test)]
 mod uv_tests;
+pub mod vertex_paint;
+#[cfg(test)]
+mod vertex_paint_tests;
 
 pub use bake::{BakeReport, BakeSettings, Overlap};
 pub use csg::{Operation, boolean};
@@ -114,7 +136,9 @@ pub use fracture::{
     voronoi_pieces,
 };
 pub use fracture_graph::{SUPPORT_REACH, fracture_graph};
-pub use generate::{Settings, generate, generate_for, pieces_of_part, signature, weak_spots};
+pub use generate::{
+    Settings, generate, generate_for, pieces_of_mesh_part, pieces_of_part, signature, weak_spots,
+};
 pub use glb::{
     EmbeddedImage, EmbeddedMaps, GlbMaterial, MaterialMaps, write_glb, write_objects_glb,
 };
