@@ -715,6 +715,7 @@ fn every_panel_fits_a_narrow_column_and_a_short_strip() {
                         }
                         Pane::LodInspector => app.lod_inspector_pane(ui),
                         Pane::PerformanceAdvisor => app.advisor_pane(ui),
+                        Pane::Assistant => app.assistant_pane(ui),
                         Pane::BehaviorTree => app.behavior_tree_pane(ui),
                         Pane::Dialogue => app.dialogue_pane(ui),
                         Pane::DataTable => app.data_table_pane(ui),

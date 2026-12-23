@@ -169,6 +169,18 @@ evidence = "reconstructed"
 source = "PR #102 (MCP toolkit: axcenity-mcp crate and a read-only server), after v0.1.0-alpha.3"
 
 [[feature]]
+id = "editor.assistant"
+name = "Assistant panel"
+subsystem = "editor"
+description = "Chat with an AI model (Claude, GPT, Gemini, Ollama, LM Studio or any OpenAI-compatible server) that builds and fixes things in the open project through the MCP tools, each change a step in Undo."
+status = "experimental"
+docs = "docs/editor/assistant.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "PR #TBD (Assistant panel)"
+
+[[feature]]
 id = "editor.render-movie"
 name = "Render Movie"
 subsystem = "editor"
