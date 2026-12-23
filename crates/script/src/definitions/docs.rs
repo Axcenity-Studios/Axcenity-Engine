@@ -2593,6 +2593,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Weather,
+        "Icicles",
+        "How long the icicles hanging from the eaves of roofs are, from 0 (none, the default) to 1 (up to about 1.4 units). They hang wherever a roof's edge stands well over the ground beside it near the camera. A Climate grows them while roof snow melts in sunny frost and melts them in a thaw, when they drip.",
+    ),
+    (
+        ClassName::Weather,
         "Lightning",
         "How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.",
     ),
@@ -7755,6 +7760,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), an item dropped on it asks the server to move it there: RequestMove from another grid, RequestSwap within one, RequestEquip onto equipment and RequestUnequip off it. Off, only ItemDropped fires, for the game to handle.",
     ),
     (
+        ClassName::GearConstraint,
+        "Joint0",
+        "The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Joint1",
+        "The joint that follows Joint0, moving Ratio times as far. Either can drive the other.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Ratio",
+        "How far Joint1 moves for each of Joint0's: turns for each turn between two turning joints (the first gear's teeth over the second's), units for each turn between a turning joint and a sliding one (a rack and pinion), or units for each unit between two slides.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Direction",
+        "`Enum.GearDirection.Opposite` (like two gears that mesh: one turns left, the other right) or `Same` (like a belt or chain). If it runs the wrong way, swap it.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Enabled",
+        "Off, the joints move on their own again.",
+    ),
+    (
         ClassName::LinearVelocity,
         "Attachment0",
         "The Attachment it pushes or turns, on the part it moves (with everything welded to it).",
@@ -8940,6 +8970,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."
+        }
+        ClassName::GearConstraint => {
+            "Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated."
         }
         ClassName::LinearVelocity => {
             "Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. It holds the part up against gravity too, so a zero VectorVelocity holds it still in the air."
