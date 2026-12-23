@@ -238,6 +238,49 @@ fn look_along(way: Vec3) -> Quat {
     Quat::from_mat3(&axcenity_render::glam::Mat3::from_cols(x, y, -way)).normalize()
 }
 
+/// A hand's pinch as read this frame, for a game's `XRService.Pinched`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Pinch {
+    /// Not seen.
+    None,
+    /// A bare hand: whether it pinches ([`BareHand::pinched`]).
+    Bare(bool),
+    /// A controller: how far its trigger is pulled, 0 to 1.
+    Trigger(f32),
+}
+
+/// Each hand's pinch from frame to frame, so a game hears each one close
+/// once.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Pinches {
+    closed: [bool; 2],
+}
+
+impl Pinches {
+    /// The hands (0 left, 1 right) whose pinch closed this frame. A
+    /// trigger closes as a runtime's pinch does (at [`RUNTIME_PINCHED`],
+    /// open below [`RUNTIME_OPENED`]). `clicking` is the hand whose
+    /// press is clicking the screen UI: that one isn't the game's.
+    pub(crate) fn step(&mut self, read: [Pinch; 2], clicking: Option<usize>) -> Vec<usize> {
+        let mut closed_now = Vec::new();
+        for (side, pinch) in read.into_iter().enumerate() {
+            let was = self.closed[side];
+            let closed = match pinch {
+                Pinch::None => false,
+                Pinch::Bare(pinched) => pinched,
+                Pinch::Trigger(pulled) => {
+                    pulled >= RUNTIME_PINCHED || (was && pulled >= RUNTIME_OPENED)
+                }
+            };
+            self.closed[side] = closed;
+            if closed && !was && clicking != Some(side) {
+                closed_now.push(side);
+            }
+        }
+        closed_now
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,5 +481,45 @@ mod tests {
         let right = step(&mut BareHands::default(), &hand(0.05), Held::Nothing).unwrap();
         assert!((left.aim().x + right.aim().x).abs() < 1e-4);
         assert!((left.aim().z - right.aim().z).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_pinch_or_a_trigger_closing_is_heard_once_and_not_while_it_clicks_the_ui() {
+        let mut pinches = Pinches::default();
+        let bare = |pinched| Pinch::Bare(pinched);
+        assert!(
+            pinches
+                .step([bare(false), Pinch::Trigger(0.2)], None)
+                .is_empty()
+        );
+        assert_eq!(
+            pinches.step([bare(true), Pinch::Trigger(0.95)], None),
+            [0, 1]
+        );
+        assert!(
+            pinches
+                .step([bare(true), Pinch::Trigger(0.7)], None)
+                .is_empty(),
+            "held"
+        );
+        // The trigger eased off a little is still held; well off, let go.
+        assert!(
+            pinches
+                .step([bare(false), Pinch::Trigger(0.65)], None)
+                .is_empty()
+        );
+        assert!(
+            pinches
+                .step([bare(false), Pinch::Trigger(0.3)], None)
+                .is_empty()
+        );
+        // A press clicking the UI isn't the game's, nor is it later.
+        assert_eq!(
+            pinches.step([bare(true), Pinch::Trigger(1.0)], Some(0)),
+            [1]
+        );
+        assert!(pinches.step([bare(true), Pinch::None], None).is_empty());
+        // A hand lost and found pinching again closes again.
+        assert_eq!(pinches.step([bare(false), Pinch::Trigger(1.0)], None), [1]);
     }
 }
