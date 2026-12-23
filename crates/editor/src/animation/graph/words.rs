@@ -74,7 +74,7 @@ pub fn transition_header(transition: &TransitionDef) -> String {
         _ => "when all of these are true",
     };
     format!(
-        "Transition: {when}, blend from {} to {}.",
+        "Rule: {when}, blend from {} to {}.",
         transition.from, transition.to
     )
 }
@@ -157,7 +157,7 @@ mod tests {
         );
         assert_eq!(
             transition_header(&two),
-            "Transition: when all of these are true, blend from Walk to Run."
+            "Rule: when all of these are true, blend from Walk to Run."
         );
     }
 }
