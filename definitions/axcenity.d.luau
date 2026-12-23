@@ -8440,6 +8440,16 @@ declare extern type PlanStair extends Instance with
 	RailingHeight: number
 	--- Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
 	Solid: boolean
+	--- How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.
+	Nosing: number
+	--- Open stairs (Solid off) have nothing between their treads (the default); off, a riser board closes each step.
+	OpenRisers: boolean
+	--- How deep the landing at its top is along the way up, in units, where another flight carries on from it. 0 (the default) is as deep as the wider flight is wide.
+	LandingDepth: number
+	--- If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
+	WellRailing: boolean
+	--- If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
+	SmoothCollision: boolean
 	--- What its steps are made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.

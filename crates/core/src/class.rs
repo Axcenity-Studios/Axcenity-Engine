@@ -3649,6 +3649,21 @@ impl ClassName {
                 // Filled in down to the floor; off, open treads on a
                 // stringer each side, and landings on posts.
                 ("Solid", Value::Bool(true)),
+                // Units each tread reaches out over the riser below it.
+                ("Nosing", Value::Number(0.1)),
+                // Open stairs (Solid off) have nothing between their
+                // treads; off, a riser board closes each step.
+                ("OpenRisers", Value::Bool(true)),
+                // How deep the landing at its top is, along the way up,
+                // where another flight carries on; 0 is as deep as the
+                // wider flight is wide.
+                ("LandingDepth", Value::Number(0.0)),
+                // A railing round its stairwell on the level above, but
+                // where it comes up.
+                ("WellRailing", Value::Bool(true)),
+                // Walked on as one smooth slope (an unseen ramp over each
+                // flight), not a bump at each step.
+                ("SmoothCollision", Value::Bool(true)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),

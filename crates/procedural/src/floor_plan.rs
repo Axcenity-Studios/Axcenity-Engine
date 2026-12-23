@@ -40,7 +40,9 @@ pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
-pub use stairs::{Flight, HEADROOM, Stair, StairShape, stair_blocks, well};
+pub use stairs::{
+    Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
+};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
@@ -262,6 +264,8 @@ pub struct Plan {
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
     pub wells_below: Vec<Vec<Vec2>>,
+    /// The railings round those stairwells (see [`guards`]), on this plan.
+    pub guards_below: Vec<Guard>,
 }
 
 fn number(instance: &axcenity_core::Instance, name: &str, default: f32) -> f32 {
@@ -486,6 +490,11 @@ impl Plan {
                     railing: railings::Sides::of(item.property("Railing")),
                     railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
                     solid: !matches!(item.property("Solid"), Some(Value::Bool(false))),
+                    nosing: number(item, "Nosing", 0.1).clamp(0.0, 0.5),
+                    open_risers: !matches!(item.property("OpenRisers"), Some(Value::Bool(false))),
+                    landing_depth: number(item, "LandingDepth", 0.0).clamp(0.0, 100.0),
+                    well_railing: !matches!(item.property("WellRailing"), Some(Value::Bool(false))),
+                    smooth: !matches!(item.property("SmoothCollision"), Some(Value::Bool(false))),
                     step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
@@ -505,6 +514,7 @@ impl Plan {
             roofs,
             railings,
             wells_below: Vec::new(),
+            guards_below: Vec::new(),
         };
         // A level above: the level below's stairs come up through it.
         if let Some(below) = instance
@@ -520,6 +530,16 @@ impl Plan {
                     well.into_iter()
                         .map(|p| plan.to_plan(below.to_world(p, 0.0)))
                         .collect()
+                })
+                .collect();
+            let onto = |p: Vec2| plan.to_plan(below.to_world(p, 0.0));
+            plan.guards_below = guards(&below.stairs)
+                .into_iter()
+                .map(|guard| Guard {
+                    a: onto(guard.a),
+                    b: onto(guard.b),
+                    out: (onto(guard.a + guard.out) - onto(guard.a)).normalize_or_zero(),
+                    ..guard
                 })
                 .collect();
         }
@@ -1390,11 +1410,58 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
     out
 }
 
+/// The railings round the stairwells below (`guards`) on the floor
+/// `inner`: the stretches of each with this floor beside them, so a room
+/// rails what of a stairwell's edge is its own and none goes into a wall.
+fn guard_blocks(out: &mut Vec<Block>, inner: &[Vec2], guards: &[Guard]) {
+    const STEP: f32 = 0.1;
+    const BESIDE: f32 = 0.3;
+    let mut posts: Vec<Vec2> = Vec::new();
+    for guard in guards {
+        // Its posts on the floor at the well's edge, and two railings
+        // that meet at a corner of it sharing one there.
+        let half = railings::POST / 2.0;
+        let u = (guard.b - guard.a).normalize_or_zero();
+        let (a, b) = (
+            guard.a + (guard.out - u) * half,
+            guard.b + (guard.out + u) * half,
+        );
+        let length = a.distance(b);
+        let n = (length / STEP).ceil().max(1.0) as usize;
+        let at = |k: usize| a.lerp(b, k as f32 / n as f32);
+        let on_floor = |k: usize| inside(inner, at(k) + guard.out * BESIDE);
+        let look = part(guard.material, guard.color, 0.0).with_variant(guard.variant.as_deref());
+        let mut rails = railings::Rails::new(out, &look, guard.height);
+        let mut k = 0;
+        while k <= n {
+            if !on_floor(k) {
+                k += 1;
+                continue;
+            }
+            let first = k;
+            while k < n && on_floor(k + 1) {
+                k += 1;
+            }
+            let (a, b) = (at(first), at(k));
+            if a.distance(b) >= 0.5 {
+                for at in [a, b] {
+                    if !posts.iter().any(|p| p.distance(at) < railings::POST) {
+                        posts.push(at);
+                        rails.post(at, 0.0);
+                    }
+                }
+                rails.level(a, b, 0.0);
+            }
+            k += 1;
+        }
+    }
+}
+
 /// What `room` makes, on the plan: a floor under the plan's ground over
 /// the space the walls close round its point (in to the walls' faces,
 /// leaving stairwells for the level below's stairs), and a ceiling under
 /// the top of its walls if asked (leaving stairwells for this plan's
-/// stairs). Nothing if no walls close round it.
+/// stairs), with railings round those stairwells. Nothing if no walls close round it.
 pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     let Some(outline) = layout.room(plan, room.point) else {
         return Vec::new();
@@ -1404,6 +1471,7 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     // through the floor and up to the ceiling.
     let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
     let mut out = finish_blocks(plan, &inner, room);
+    guard_blocks(&mut out, &inner, &plan.guards_below);
     if thickness < 0.01 {
         out.truncate(MAX_BLOCKS);
         return out;
