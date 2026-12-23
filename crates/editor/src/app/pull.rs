@@ -113,7 +113,7 @@ impl EditorApp {
     }
 
     /// Pulls `face` `distance` out (in when less than 0), as one undo step.
-    fn pull(&mut self, face: Face, distance: f32, copy: bool) {
+    pub(super) fn pull(&mut self, face: Face, distance: f32, copy: bool) {
         if distance == 0.0 {
             return;
         }

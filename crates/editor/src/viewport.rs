@@ -87,6 +87,7 @@ mod skeleton_overlay;
 pub mod sketch;
 mod streaming_overlay;
 pub mod sun_path;
+pub mod typed_line;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
@@ -957,6 +958,8 @@ pub struct Viewport {
     pub lod_preview: Option<(u64, usize)>,
     /// The camera swinging round after a click on the view cube.
     swing: Option<view_cube::Swing>,
+    /// Where the camera swings to from the next frame ([`Viewport::swing_to`]).
+    swing_next: Option<FlyCamera>,
     /// The measuring grid's printed distances.
     grid_labels: grid::Labels,
     grid_glow: grid::NearbyGlow,
@@ -1168,6 +1171,7 @@ impl Viewport {
             rays_hidden: false,
             lod_preview: None,
             swing: None,
+            swing_next: None,
             grid_labels: Default::default(),
             grid_glow: Default::default(),
         }
@@ -1384,7 +1388,25 @@ impl Viewport {
     /// Create member's camera, and tests).
     pub fn look_at(&mut self, position: Vec3, target: Vec3) {
         self.swing = None;
+        self.swing_next = None;
         self.camera = FlyCamera::looking_at(position, target);
+    }
+
+    /// Swings the camera smoothly round to `to` from the next frame (at
+    /// once when motion is reduced), keeping its flying speed.
+    pub fn swing_to(&mut self, to: FlyCamera) {
+        self.swing_next = Some(to);
+    }
+
+    /// Where the camera is about to swing to, in tests.
+    #[cfg(test)]
+    pub fn swinging_to(&self) -> Option<FlyCamera> {
+        self.swing_next
+    }
+
+    /// The camera as it is now, to swing back to later.
+    pub fn fly_camera(&self) -> FlyCamera {
+        self.camera
     }
 
     /// Swings the camera round to look at a box around `center` reaching
@@ -1576,6 +1598,16 @@ impl Viewport {
             play_camera.is_some_and(|play| play.holds),
             wheel_taken,
         );
+        if let Some(mut to) = self.swing_next.take() {
+            to.set_speed(self.camera.speed());
+            let seconds = if ui.ctx().global_style().animation_time > 0.0 {
+                view_cube::SWING_SECONDS
+            } else {
+                0.0
+            };
+            let now = ui.input(|input| input.time);
+            self.swing = Some(view_cube::Swing::new(self.camera, to, now, seconds));
+        }
         // Moving the camera yourself stops a view cube swing; otherwise it
         // carries on.
         if let Some(swing) = self.swing {
@@ -1787,6 +1819,8 @@ impl Viewport {
             && !handle_taken
             && !box_taken
         {
+            self.sketch.extrude =
+                sketch_editing.and_then(|sketch| sketch::shown_extrude(world, sketch, selected));
             self.sketch
                 .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {

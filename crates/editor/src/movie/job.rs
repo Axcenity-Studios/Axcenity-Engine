@@ -637,6 +637,16 @@ impl MovieJob {
         list.ui = layout.draw_items;
         axcenity_scene::attach_ui_textures(&mut list.ui, &self.assets);
         self.particles.draw(&mut list, &self.world, &self.assets);
+        // The weather's sky grids are one for both of a dissolve's views,
+        // and in Play they fill round the camera over many frames: here
+        // they're filled round this view's camera before it's drawn, so a
+        // cut's first frame, and each of a dissolve's two pictures, shows
+        // the sky's light under the roofs (Lighting.SkyOcclusion) whole.
+        let (world, assets) = (&self.world, &self.assets);
+        self.particles
+            .settle_weather(world, camera, &mut |skip, paths| {
+                crate::play::particle_surfaces(world, assets, skip, paths)
+            });
         self.particles.add_weather(&mut list);
         list.time = clock;
         if let Some(strength) = self.motion_blur {
