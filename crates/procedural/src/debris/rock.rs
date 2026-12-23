@@ -75,9 +75,10 @@ impl RockShape {
         let mut cuts = Vec::new();
         let count = match recipe.kind {
             Kind::Pebble => 2 + (sharp * 4.0) as usize,
-            Kind::Stone => 3 + (sharp * 6.0) as usize,
-            Kind::Outcrop => 6 + (sharp * 8.0) as usize,
-            _ => 4 + (sharp * 9.0) as usize,
+            Kind::Stone => 4 + (sharp * 8.0) as usize,
+            Kind::Outcrop => 8 + (sharp * 10.0) as usize,
+            // Broken rock: many flat faces meeting at edges, not a lump.
+            _ => 6 + (sharp * 12.0) as usize,
         };
         for _ in 0..count {
             let n = match recipe.kind {
@@ -88,7 +89,7 @@ impl RockShape {
                 Kind::Outcrop => horizontal(&mut rng, 0.45),
                 _ => sphere(&mut rng),
             };
-            let depth = rng.range(0.08, 0.16 + 0.34 * sharp);
+            let depth = rng.range(0.08, 0.18 + 0.4 * sharp);
             cuts.push((n, support(n) * (1.0 - depth)));
         }
         if recipe.kind == Kind::Slab {
@@ -121,15 +122,15 @@ impl RockShape {
                 Kind::Pebble => 0.0,
                 // A rock face, not a cube.
                 Kind::Outcrop => (sharp * 0.3).clamp(0.0, 0.3),
-                _ => (sharp * 0.6).clamp(0.0, 0.6),
+                _ => (sharp * 0.8).clamp(0.0, 0.8),
             },
             bottom: -radii.y * (1.0 - 2.0 * shape.buried).clamp(0.05, 1.2),
             bumps: small * 0.09 * roughness,
             bump_scale,
             octaves,
-            cracks: small * 0.07 * shape.cracks * (1.0 - look.worn),
+            cracks: small * 0.05 * shape.cracks * (1.0 - look.worn),
             crack_scale: 1.1 / small.max(1e-3),
-            layers: small * 0.06 * layers,
+            layers: small * 0.11 * layers,
             layer_scale: 5.0 / radii.y.max(1e-3),
             pits: small * 0.05 * look.pitted,
             pit_scale: 7.0 / small.max(1e-3),
@@ -165,15 +166,27 @@ impl RockShape {
             let q = p * self.crack_scale + Vec3::new(0.31, 0.57, 0.73);
             let warp = Vec3::splat(noise(q * 0.5, self.seed ^ 3)) * 0.4;
             let c = fbm(q + warp, self.seed ^ 1, 2).abs();
-            let groove = 1.0 - smoothstep(0.0, 0.08, c);
+            // Wide enough to read as a crack, not a black slit.
+            let groove = 1.0 - smoothstep(0.0, 0.12, c);
             d += self.cracks * groove * groove;
         }
         if self.layers > 0.0 {
-            // Ledges: each layer steps in at its top.
+            // Ledges: each layer is set back by its own amount, so they
+            // stack like a cliff's beds (some stand out, some are worn
+            // back), turning over a narrow band at their tops.
             let wander = noise(p * self.layer_scale * 0.15, self.seed ^ 5) * 0.8;
             let s = p.y * self.layer_scale + wander;
-            let f = s - s.floor();
-            d += self.layers * f * f;
+            let bed = s.floor();
+            let f = s - bed;
+            let inset = |bed: f32| {
+                let n = noise(Vec3::new(bed * 1.37 + 0.5, 0.31, 0.77), self.seed ^ 11);
+                (0.5 + 0.7 * n).clamp(0.0, 1.0)
+            };
+            let turn = smoothstep(0.8, 1.0, f);
+            let set_back = inset(bed) + (inset(bed + 1.0) - inset(bed)) * turn;
+            // A shallow groove where two beds meet.
+            let parting = 1.0 - smoothstep(0.0, 0.1, f.min(1.0 - f));
+            d += self.layers * (set_back + 0.2 * parting);
         }
         if self.pits > 0.0 {
             let n = noise(

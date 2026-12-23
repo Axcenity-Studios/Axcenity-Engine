@@ -454,6 +454,47 @@ fn the_game_menu_kit_goes_into_a_plain_project_without_touching_its_files() {
     fs::remove_dir_all(parent).unwrap();
 }
 
+/// `add_review_kit` (engineering toolkit M9) gives any project the review
+/// panel's files and the LocalGui module it claims its Screen with,
+/// keeping what's there, and no template carries it.
+#[test]
+fn the_review_kit_goes_into_any_project_without_touching_its_files() {
+    let parent = temp_folder("add-review-kit");
+    let folder = create_project(&parent, "Plain").unwrap();
+    fs::create_dir_all(folder.join("scripts")).unwrap();
+    fs::write(folder.join("scripts/LocalGui.module.lua"), "-- mine").unwrap();
+    let written = add_review_kit(&folder).unwrap();
+    assert!(written.contains(&REVIEW_PREFAB), "{written:?}");
+    for path in [
+        "scripts/Review.server.lua",
+        "scripts/Review.client.lua",
+        "review.css",
+    ] {
+        assert!(written.contains(&path), "{path} in {written:?}");
+        assert!(folder.join(path).exists());
+    }
+    assert!(!written.contains(&"scripts/LocalGui.module.lua"));
+    assert_eq!(
+        fs::read_to_string(folder.join("scripts/LocalGui.module.lua")).unwrap(),
+        "-- mine",
+        "kept the project's own"
+    );
+    assert!(
+        add_review_kit(&folder).unwrap().is_empty(),
+        "nothing new twice"
+    );
+    for template in Template::ALL {
+        assert!(
+            template
+                .files()
+                .iter()
+                .all(|(path, _)| *path != REVIEW_PREFAB),
+            "{template:?}"
+        );
+    }
+    fs::remove_dir_all(parent).unwrap();
+}
+
 fn tone_mapping(world: &World) -> ToneMapping {
     world
         .get(world.lighting())

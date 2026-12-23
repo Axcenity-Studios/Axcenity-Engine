@@ -106,6 +106,9 @@ impl EditorApp {
         if let Some(kind) = clicks.guide {
             self.toggle_guide_tool(kind);
         }
+        if let Some(preset) = clicks.road {
+            self.toggle_road_tool(preset);
+        }
         if clicks.delete_guides {
             self.delete_all_guides();
         }
@@ -120,6 +123,9 @@ impl EditorApp {
         }
         if clicks.keep_dimensions {
             self.keep_dimensions();
+        }
+        if clicks.review_kit {
+            self.insert_review_kit();
         }
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
@@ -1309,6 +1315,20 @@ impl EditorApp {
                             tr("Turn on Measure and click two or more points first.")
                         })
                         .clicked();
+                    let button = RibbonButton::new(icons::PRESENTATION, tr("Review Panel"));
+                    clicks.review_kit = ui
+                        .add_enabled(!playing && self.project.is_some(), button)
+                        .tip(tr(
+                            "Add a Review panel for Play and built games: it lists the pins \
+                         (click one to walk to it) and switches the design options, for \
+                         everyone when the game is hosted.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Save the world as a project first: the review panel is files in it.")
+                        })
+                        .clicked();
                     let button = RibbonButton::new(icons::SCISSORS, tr("Section"))
                         .selected(self.section_cut().is_some());
                     clicks.section = ui
@@ -1599,6 +1619,35 @@ impl EditorApp {
                 {
                     self.open_scatter();
                 }
+                    let road = ui
+                        .add_enabled(
+                            !playing && can_play,
+                            RibbonButton::new(icons::PATH, tr("Road"))
+                                .selected(self.road_tool.is_some())
+                                .dropdown(),
+                        )
+                        .tip(tr(
+                            "Draw a road, street, path or trail: click points on the ground, \
+                             then press Enter. The ground is shaped and painted under it.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            "Press Stop to edit."
+                        } else {
+                            "Open a project first."
+                        });
+                    egui::Popup::menu(&road).show(|ui| {
+                        for preset in axcenity_procedural::PathPreset::ALL {
+                            let item = ui
+                                .selectable_label(
+                                    self.road_tool == Some(preset),
+                                    super::super::roads::preset_label(preset),
+                                )
+                                .tip(tr(super::super::roads::preset_hint(preset)));
+                            if item.clicked() {
+                                clicks.road = Some(preset);
+                            }
+                        }
+                    });
                 })
             }
             RibbonGroup::Panels => {

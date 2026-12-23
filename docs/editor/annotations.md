@@ -12,16 +12,30 @@ Review pins and kept dimensions: notes left in the world for someone else to rea
 - A Dimension is drawn between its **Start** and **End** with end ticks, its length in the unit chosen in Settings > Viewport > Units ([units.md](units.md)) in the middle, or its **Text** instead when that is set. **Offset** moves the line off the measured points, with leaders back to them.
 - Each Pin and each Keep as Dimensions is one undo step. Pins and dimensions are saved with the world, and drawn only while editing: not in Play, and not while looking through a camera.
 
+## Review panel
+
+**Build > Measure > Review Panel** (or search "review") adds a review panel to a saved project, for walking a client or a team through a design in Play or in a built game (M9 part 2). It's a kit, like the game menu: files the project owns and can change.
+
+- It writes `assets/prefabs/Review.prefab.json` (a Screen with a **Review** button at the top right and a hidden panel), `review.css`, `scripts/Review.server.lua` and `scripts/Review.client.lua`, plus the game menu kit's `scripts/LocalGui.module.lua` if the project has none (`project::add_review_kit`, which keeps every file the project has). Then it places the prefab in the Workspace and selects it, as one undo step. A second insert only selects the one already there.
+- In Play, **Review** opens the panel:
+  - **Pins** lists every Annotation, shown as "label · status", with its text as the tooltip. Clicking one moves your character to stand in front of it.
+  - **Options** lists the DataLayerService's VariantSets, with an **As built** button and one button for each variant (the active one is marked). Clicking a variant activates it on the server, so in a hosted game everyone sees the same option.
+  - Each pin gets a Billboard label (`ReviewLabel`) in the world, dimmed once it's Resolved.
+- The server script answers through SharedStorage: `ReviewOptions` (a NetworkFunction listing the sets) and the NetworkEvents `ReviewChoose` and `ReviewGoTo`. Change the look in `review.css` (`rv-*` classes) or the panel in the UI Designer.
+- For a group review, host the game (`--host`) and have the others join.
+
 ## Scripts
 
 `Annotation` and `Dimension` are ordinary classes: a script can make them, read `Status` (`Enum.AnnotationStatus`) and list a world's notes. Neither draws anything in a game.
 
 ## Not yet
 
-- The review build (a read-only build of the world that opens on its pins) is the second half of M9.
+- The review panel can't edit pins: adding or resolving them is done in the editor. A built game has no read-only mode of its own yet.
 - Measure doesn't snap to the modeling tools' Guides yet.
 
 ## Tests
 
 - `core annotations::tests`: pins and lines are read from the world, statuses by name.
 - `editor app::annotations::tests`: a pin about the selection stands above it in the folder as one step; a measured path becomes one dimension a segment, and a closed one closes.
+- `editor app::review_kit_tests`: the review panel inserts once, labels each pin in Play, lists and switches the design options and walks to a pin.
+- `project tests::the_review_kit_goes_into_any_project_without_touching_its_files`.

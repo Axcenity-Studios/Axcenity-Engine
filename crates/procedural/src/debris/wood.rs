@@ -10,7 +10,7 @@ use glam::{Vec2, Vec3};
 
 use super::DebrisMesh;
 use super::noise::{fbm, noise};
-use super::recipe::{DebrisRecipe, Kind};
+use super::recipe::{DebrisRecipe, Environment, Kind};
 use crate::rng::Rng;
 
 /// How a tube ends.
@@ -41,6 +41,8 @@ pub(super) struct Tube {
     pub end: End,
     /// Its seed for bark bumps and splinters.
     pub seed: u64,
+    /// How far a broken end's longest splinters reach, in radii.
+    pub splinters: f32,
 }
 
 /// Samples along each centre line.
@@ -49,6 +51,31 @@ const LINE_SAMPLES: usize = 64;
 impl Tube {
     pub(super) fn length(&self) -> f32 {
         *self.along.last().unwrap_or(&0.0)
+    }
+
+    /// Works out its lengths along and its frames again after its points
+    /// were moved.
+    pub(super) fn refresh_frames(&mut self) {
+        let count = self.points.len();
+        let mut total = 0.0;
+        for k in 0..count {
+            if k > 0 {
+                total += (self.points[k] - self.points[k - 1]).length();
+            }
+            self.along[k] = total;
+        }
+        let side = self.across[0].0;
+        let first_dir = (self.points[1] - self.points[0]).normalize_or(Vec3::X);
+        let mut n = side.reject_from_normalized(first_dir).normalize_or(Vec3::Y);
+        for k in 0..count {
+            let dir = if k + 1 < count {
+                (self.points[k + 1] - self.points[k]).normalize_or(first_dir)
+            } else {
+                (self.points[k] - self.points[k - 1]).normalize_or(first_dir)
+            };
+            n = n.reject_from_normalized(dir).normalize_or(Vec3::Y);
+            self.across[k] = (n, dir.cross(n));
+        }
     }
 
     /// The radius averaged along it.
@@ -79,7 +106,8 @@ impl Tube {
         let around = Vec3::new(angle.cos(), angle.sin(), 0.0) * 1.2;
         let along = t * length / (r * 6.0);
         let p = around + Vec3::new(0.0, 0.0, along);
-        0.06 * fbm(p, self.seed, 3)
+        // Ridges and knobs, and a cross-section that isn't a circle.
+        0.07 * fbm(p, self.seed, 3) + 0.05 * noise(p * 0.35, self.seed ^ 0x0FA1)
     }
 }
 
@@ -87,13 +115,27 @@ impl Tube {
 pub(super) fn tubes(recipe: &DebrisRecipe) -> Vec<Tube> {
     let shape = &recipe.shape;
     let mut rng = Rng::new(recipe.seed, 0x51C4_0F0C);
+    if recipe.kind == Kind::Stump {
+        return stump(recipe, &mut rng);
+    }
     let length = recipe.size;
     let thick = shape.thickness;
+    // Driftwood is worn smooth and twisted by the water.
+    let bend = if recipe.environment == Environment::Riverbed {
+        (shape.bend * 1.6 + 0.2).min(1.2)
+    } else {
+        shape.bend
+    };
     let (radius, taper, start, end) = match recipe.kind {
+        // Most fallen trunks snapped; some were sawn.
         Kind::Log => (
             length * (0.035 + 0.05 * thick),
             0.12,
-            End::Sawn,
+            if rng.unit() < 0.3 {
+                End::Sawn
+            } else {
+                End::Broken
+            },
             End::Broken,
         ),
         Kind::Branch => (
@@ -116,7 +158,7 @@ pub(super) fn tubes(recipe: &DebrisRecipe) -> Vec<Tube> {
         length,
         radius,
         taper,
-        shape.bend,
+        bend,
         (start, end),
     );
     let mut tubes = vec![main];
@@ -164,7 +206,7 @@ pub(super) fn tubes(recipe: &DebrisRecipe) -> Vec<Tube> {
             fork_length,
             fork_radius,
             0.6,
-            shape.bend,
+            bend,
             (End::Hidden, fork_end),
         );
         // A branch's longer limbs carry a twig or two.
@@ -184,7 +226,7 @@ pub(super) fn tubes(recipe: &DebrisRecipe) -> Vec<Tube> {
                     twig_length,
                     r * 0.6,
                     0.6,
-                    shape.bend,
+                    bend,
                     (End::Hidden, End::Tip),
                 );
                 tubes.push(twig);
@@ -193,6 +235,108 @@ pub(super) fn tubes(recipe: &DebrisRecipe) -> Vec<Tube> {
         tubes.push(fork);
     }
     tubes
+}
+
+/// A stump: a short trunk standing up from the ground, flared at its foot,
+/// snapped (most) or sawn across the top, and its roots: thick where they
+/// leave the trunk, diving a little and then running over the ground,
+/// tapering to points.
+fn stump(recipe: &DebrisRecipe, rng: &mut Rng) -> Vec<Tube> {
+    let shape = &recipe.shape;
+    let size = recipe.size;
+    let radius = size * (0.14 + 0.1 * shape.thickness);
+    let height = size * rng.range(0.32, 0.45);
+    let top = if rng.unit() < 0.35 {
+        End::Sawn
+    } else {
+        End::Broken
+    };
+    let mut trunk = line(
+        rng,
+        Vec3::new(0.0, -radius * 0.2, 0.0),
+        Vec3::Y,
+        height,
+        radius,
+        0.12,
+        shape.bend * 0.15,
+        (End::Hidden, top),
+    );
+    // A snapped stump's top is jagged, but not a spire.
+    trunk.splinters = 0.7;
+    // The flare where it meets the roots.
+    for (k, r) in trunk.radii.iter_mut().enumerate() {
+        let t = k as f32 / (LINE_SAMPLES - 1) as f32;
+        let flare = (1.0 - t / 0.3).max(0.0);
+        *r *= 1.0 + 0.45 * flare * flare;
+    }
+    let mut tubes = vec![trunk];
+    let roots = (shape.forks as usize).max(3);
+    let turn = rng.range(0.0, TAU);
+    for k in 0..roots {
+        let angle = turn + TAU * (k as f32 + rng.range(-0.25, 0.25)) / roots as f32;
+        let out = Vec3::new(angle.cos(), 0.0, angle.sin());
+        let foot = out * radius * 0.6 + Vec3::Y * radius * rng.range(0.3, 0.55);
+        let heading = (out + Vec3::Y * rng.range(-0.5, -0.25)).normalize();
+        let (root_length, root_radius) =
+            (size * rng.range(0.45, 0.8), radius * rng.range(0.42, 0.58));
+        let mut root = line(
+            rng,
+            foot,
+            heading,
+            root_length,
+            root_radius,
+            0.85,
+            (shape.bend * 1.5 + 0.4).min(1.4),
+            (End::Hidden, End::Tip),
+        );
+        // Over the ground, not into it: a root arches down from the trunk.
+        lay_along_ground(&mut root, root_radius, 0.4);
+        // A side root or two, splitting off and spreading wider.
+        let sides = 1 + (rng.unit() < 0.5) as usize;
+        for _ in 0..sides {
+            let t = rng.range(0.3, 0.6);
+            let (at, _, r, dir) = root.at(t);
+            let side = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+            let heading = (dir + Vec3::Y.cross(dir) * side * rng.range(0.7, 1.2)).normalize();
+            let length = root_length * rng.range(0.35, 0.55);
+            let radius = r * rng.range(0.55, 0.75);
+            let mut rootlet = line(
+                rng,
+                at - heading * radius,
+                heading,
+                length,
+                radius,
+                0.85,
+                (shape.bend * 1.5 + 0.4).min(1.4),
+                (End::Hidden, End::Tip),
+            );
+            lay_along_ground(&mut rootlet, radius, 0.0);
+            tubes.push(rootlet);
+        }
+        tubes.push(root);
+    }
+    tubes
+}
+
+/// Bends `root` (of radius `radius`) down from where it starts until it's
+/// part sunk, by a share `reach` along it, then lets it snake along the
+/// surface, rising and dipping a little.
+fn lay_along_ground(root: &mut Tube, radius: f32, reach: f32) {
+    let floor = -radius * 0.3;
+    let start_y = root.points[0].y;
+    let seed = root.seed;
+    let count = root.points.len();
+    for (k, p) in root.points.iter_mut().enumerate() {
+        let t = k as f32 / (count - 1) as f32;
+        let down = if reach > 0.0 {
+            smoothstep_f(0.0, reach, t)
+        } else {
+            1.0
+        };
+        let ripple = noise(Vec3::new(t * 4.0, 0.5, 0.5), seed ^ 0x2007) * radius * 0.35;
+        p.y = start_y + (floor - start_y) * down + ripple * down;
+    }
+    root.refresh_frames();
 }
 
 /// One limb from `foot` heading `heading`, wandering by `bend`.
@@ -257,6 +401,7 @@ fn line(
         start,
         end,
         seed,
+        splinters: 1.5,
     }
 }
 
@@ -531,9 +676,19 @@ fn smooth_normals(mesh: &mut DebrisMesh, first: usize, rings: usize, row: usize)
 /// angle)` (rho 0 in the middle to 1 at the bark), as a share of the
 /// radius: jagged splinters, longest in the middle.
 pub(super) fn splinter(seed: u64, rho: f32, angle: f32) -> f32 {
+    // A snapped end isn't a point: an uneven, stepped plateau across most
+    // of the face, long splinters standing out of it anywhere (near the
+    // bark too), falling away only at the rim.
     let around = Vec3::new(angle.cos() * 2.2, angle.sin() * 2.2, rho * 1.5);
-    let jag = noise(around, seed ^ 0xB0).abs() * 1.6 + noise(around * 3.0, seed ^ 0xB1) * 0.35;
-    (1.0 - rho * rho) * (0.25 + jag).max(0.0)
+    let step = (noise(around * 0.7, seed ^ 0xB2) * 2.5).round() * 0.12;
+    let jag = noise(around, seed ^ 0xB0).abs() * 1.3 + noise(around * 3.5, seed ^ 0xB1) * 0.3;
+    let spike = smoothstep_f(0.55, 0.9, noise(around * 2.5, seed ^ 0xB3)) * 0.8;
+    (1.0 - rho.powi(6)) * (0.2 + step + jag * 0.6 + spike).max(0.0)
+}
+
+fn smoothstep_f(low: f32, high: f32, x: f32) -> f32 {
+    let t = ((x - low) / (high - low)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// An end's face: rings from the bark in to the middle, flat when sawn,
@@ -550,7 +705,8 @@ fn end_face(
     let t = if at_start { 0.0 } else { 1.0 };
     let (p, (n, b), r, dir) = tube.at(t);
     let outward = if at_start { -dir } else { dir };
-    let rings = 4usize;
+    // Enough rings for a broken face's splinters to stand out.
+    let rings = if end == End::Broken { 8usize } else { 4 };
     let first = mesh.positions.len() as u32;
     for ring in 0..=rings {
         let rho = 1.0 - ring as f32 / rings as f32;
@@ -564,7 +720,9 @@ fn end_face(
                 1.0
             };
             let stand = match end {
-                End::Broken => splinter(tube.seed ^ at_start as u64, rho, angle) * r * 1.4,
+                End::Broken => {
+                    splinter(tube.seed ^ at_start as u64, rho, angle) * r * tube.splinters
+                }
                 _ => 0.0,
             };
             let point = p + radial * r * rho * relief + outward * stand;
@@ -621,6 +779,48 @@ fn end_face(
             }
         }
     }
+}
+
+/// What `tube` collides as: straight pieces about four radii long (at most
+/// six), each two rings of eight points round the limb, closed.
+pub(super) fn collision(tube: &Tube) -> Vec<DebrisMesh> {
+    const SIDES: usize = 8;
+    let r = tube.mean_radius().max(1e-3);
+    let pieces = ((tube.length() / (r * 4.0)).ceil() as usize).clamp(1, 6);
+    let ring = |t: f32| -> Vec<Vec3> {
+        let (p, (n, b), radius, _) = tube.at(t);
+        let radius = if tube.end == End::Tip {
+            radius * tip_shape(t)
+        } else {
+            radius
+        };
+        (0..SIDES)
+            .map(|k| {
+                let angle = k as f32 / SIDES as f32 * TAU;
+                p + (n * angle.cos() + b * angle.sin()) * radius
+            })
+            .collect()
+    };
+    (0..pieces)
+        .map(|k| {
+            let (t0, t1) = (k as f32 / pieces as f32, (k + 1) as f32 / pieces as f32);
+            let mut mesh = DebrisMesh::default();
+            for p in ring(t0).into_iter().chain(ring(t1)) {
+                mesh.positions.push(p.to_array());
+                mesh.normals.push([0.0, 1.0, 0.0]);
+                mesh.uvs.push([0.0, 0.0]);
+            }
+            let s = SIDES as u32;
+            for i in 0..s {
+                let j = (i + 1) % s;
+                mesh.indices.extend([i, j, s + i, j, s + j, s + i]);
+            }
+            for i in 1..s - 1 {
+                mesh.indices.extend([0, i + 1, i, s, s + i, s + i + 1]);
+            }
+            mesh
+        })
+        .collect()
 }
 
 /// How much finer than the coarsest the full copy of `recipe`'s wood is.

@@ -82,6 +82,7 @@ mod plugin_handles;
 mod probe_overlay;
 pub mod pull;
 pub(crate) mod ray_badge;
+pub mod road;
 pub mod section;
 mod skeleton_overlay;
 pub mod sketch;
@@ -250,6 +251,9 @@ pub struct ViewportOutput {
     /// With a guide tool on: a guide placed, or the tool put away
     /// (`guide_tool.rs`).
     pub guide_tool: Option<guide_tool::GuideAction>,
+    /// With the Draw Road tool on: a road drawn, or the tool put away
+    /// (`road.rs`).
+    pub road_tool: Option<road::RoadAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
@@ -488,6 +492,9 @@ pub struct ViewportScene<'a> {
     pub face_tool: Option<face_tool::FaceToolKind>,
     /// The guide tool on, if one is: the left button places guides.
     pub guide_tool: Option<guide_tool::GuideToolKind>,
+    /// With the Draw Road tool on, how wide the road's strip is drawn
+    /// (units): the left button puts the road's points.
+    pub road_tool: Option<f32>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -983,6 +990,8 @@ pub struct Viewport {
     /// The Guide and Angle Guide tools: what the mouse can take, a guide
     /// being placed.
     pub guide_tool: guide_tool::GuideToolInput,
+    /// The Draw Road tool: the road being drawn.
+    pub road_tool: road::RoadToolInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag).
     box_drag: Option<box_select::BoxDrag>,
 }
@@ -1138,6 +1147,7 @@ impl Viewport {
             pull: pull::PullInput::default(),
             face_tool: face_tool::FaceToolInput::default(),
             guide_tool: guide_tool::GuideToolInput::default(),
+            road_tool: road::RoadToolInput::default(),
             box_drag: None,
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
@@ -1505,6 +1515,7 @@ impl Viewport {
             pull: pulling,
             face_tool: face_tool_kind,
             guide_tool: guide_tool_kind,
+            road_tool: road_width,
             clearances,
             section: section_cut,
             spline_editing,
@@ -1538,6 +1549,10 @@ impl Viewport {
         let guide_tool_kind =
             guide_tool_kind.filter(|_| tool.is_some() && !game_playing && picking.is_none());
         let picking = picking.or(guide_tool_kind.map(|_| None));
+        // And the Draw Road tool.
+        let road_width =
+            road_width.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(road_width.map(|_| None));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -1821,6 +1836,8 @@ impl Viewport {
         {
             self.sketch.extrude =
                 sketch_editing.and_then(|sketch| sketch::shown_extrude(world, sketch, selected));
+            self.sketch.sized =
+                sketch_editing.and_then(|sketch| sketch::sized_profile(world, sketch, selected));
             self.sketch
                 .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
@@ -2448,7 +2465,13 @@ impl Viewport {
         }
         let surface = match measuring {
             Some(_) => None,
-            None if pulling || face_tool_kind.is_some() || guide_tool_kind.is_some() => None,
+            None if pulling
+                || face_tool_kind.is_some()
+                || guide_tool_kind.is_some()
+                || road_width.is_some() =>
+            {
+                None
+            }
             None => picking.and_then(|first| {
                 self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
             }),
@@ -2500,6 +2523,19 @@ impl Viewport {
             self.guide_tool.stop();
             None
         };
+        let road_action = if let Some(width) = road_width {
+            let step = if snap.rotate_on {
+                snap.rotate_step
+            } else {
+                0.0
+            };
+            let action = self.road_tool.input(ui, &response, &screen, world, step);
+            road::paint(&ui.painter_at(rect), &screen, &self.road_tool, width);
+            action
+        } else {
+            self.road_tool.stop();
+            None
+        };
         let plugin_mouse = plugin_mouse
             .filter(|_| play_camera.is_none())
             .and_then(|_| self.plugin_input(ui, &response, &screen, world));
@@ -2524,6 +2560,7 @@ impl Viewport {
             pull,
             face_tool: face_action,
             guide_tool: guide_action,
+            road_tool: road_action,
             spline,
             plan,
             sketch,
