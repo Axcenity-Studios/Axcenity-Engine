@@ -23,7 +23,7 @@ pub const DOOR_PROMPT: &str = "DoorPrompt";
 
 /// Properties of a PlanOpening that only move its door, so they're left
 /// out of its plan's signature.
-pub(crate) const MOVING: [&str; 2] = ["IsOpen", "IsLocked"];
+pub(crate) const MOVING: [&str; 3] = ["IsOpen", "IsLocked", "KeyItem"];
 
 /// One door's made parts, and what they were made from.
 pub(crate) struct Rig {
@@ -93,8 +93,11 @@ impl Doors {
             };
             let flag = |name| matches!(door.property(name), Some(Value::Bool(true)));
             let (opened, locked) = (flag("IsOpen"), flag("IsLocked"));
+            let keyed = matches!(door.property("KeyItem"), Some(Value::String(key)) if !key.trim().is_empty());
             if let Some(prompt) = rig.prompt {
-                let text = if locked {
+                let text = if locked && keyed {
+                    "Unlock"
+                } else if locked {
                     "Locked"
                 } else if opened {
                     "Close"

@@ -8163,7 +8163,7 @@ declare extern type PlanWall extends Instance with
 	[string]: any
 end
 
---- Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved. A door opens in Play while IsOpen (players use its prompt unless it's IsLocked); scripts set IsOpen or call Toggle, Close, Lock and Unlock, and hear Opened, Closed, StateChanged and Denied, as on a Mechanism.
 declare extern type PlanOpening extends Instance with
 	--- The PlanWall it's cut into, in the same FloorPlan. With none, it cuts nothing.
 	Wall: Instance?
@@ -8195,8 +8195,10 @@ declare extern type PlanOpening extends Instance with
 	IsOpen: boolean
 	--- Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).
 	SwingAngle: number
-	--- A locked door's prompt says Locked and doesn't open or close it. Scripts can still set IsOpen.
+	--- A locked door's prompt says Locked and doesn't open or close it (a player trying fires Denied). Scripts can still set IsOpen.
 	IsLocked: boolean
+	--- The name of the item (or Tool) that unlocks a locked door: its prompt then says Unlock, and a player holding one unlocks and opens the door with it. "" for none.
+	KeyItem: string
 	--- Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.
 	Interactive: boolean
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
@@ -8205,7 +8207,23 @@ declare extern type PlanOpening extends Instance with
 	LeafColor: Color
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
+	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
+	Opened: Signal
+	--- Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.
+	Closed: Signal
+	--- Fires with what the door became: "Open", "Closed", "Locked" or "Unlocked", on the server and on every player's device.
+	StateChanged: Signal
+	--- Fires on the server with the Player and "Locked" when a player tries to open a locked door, such as to play a rattle.
+	Denied: Signal
 	[string]: any
+	--- Scripts only: closes the door, even a locked one. Returns true.
+	function Close(self): boolean
+	--- Scripts only: opens the door if it's shut and shuts it if it's open; a locked door stays shut. Returns whether it moved. (To open it, set IsOpen or call Toggle: its Open property is how far it stands ajar.)
+	function Toggle(self): boolean
+	--- Scripts only: turns IsLocked on, so players can't open it. Fires StateChanged with "Locked".
+	function Lock(self): ()
+	--- Scripts only: turns IsLocked off. Fires StateChanged with "Unlocked".
+	function Unlock(self): ()
 end
 
 --- Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on, and can paint the walls' faces round it (PaintWalls) and trim them with a Baseboard and a Crown. Its parts are made again on every device whenever the plan changes and are never saved.

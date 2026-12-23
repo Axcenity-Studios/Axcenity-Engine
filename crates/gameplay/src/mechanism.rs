@@ -207,6 +207,15 @@ fn mechanisms(world: &World) -> Vec<InstanceId> {
     world.all_below(world.workspace(), |class| class == ClassName::Mechanism)
 }
 
+/// What fires Opened, Closed and StateChanged: every Mechanism, and every
+/// floor plan PlanOpening (its door's leaves swing on each device, by
+/// `procedural::doors`, but it shares a Mechanism's state and events).
+fn watched(world: &World) -> Vec<InstanceId> {
+    world.all_below(world.workspace(), |class| {
+        matches!(class, ClassName::Mechanism | ClassName::PlanOpening)
+    })
+}
+
 fn is_part(world: &World, id: InstanceId) -> bool {
     world
         .get(id)
@@ -472,7 +481,7 @@ impl State {
         side: Side,
     ) -> Vec<(InstanceId, &'static str, &'static str)> {
         let seen = &mut self.seen[side_index(side)];
-        let ids = mechanisms(world);
+        let ids = watched(world);
         seen.retain(|id, _| ids.contains(id));
         let mut events = Vec::new();
         for id in ids {
@@ -767,16 +776,35 @@ impl GameSystem for MechanismSystem {
     }
 }
 
-/// `Open`, `Close`, `Toggle`, `Lock` and `Unlock`.
+/// `Open`, `Close`, `Toggle`, `Lock` and `Unlock`, on Mechanisms and on
+/// floor plan PlanOpenings (doors: always powered, and with no key). A
+/// PlanOpening has no `Open` method: its `Open` property is how far its
+/// door stands ajar, so scripts set `IsOpen` or call `Toggle`.
 fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
-    fn on_server(lua: &Lua, call: &str) -> mlua::Result<()> {
+    let mut all = Vec::new();
+    for class in [ClassName::Mechanism, ClassName::PlanOpening] {
+        all.extend(methods_of(lua, class)?);
+    }
+    Ok(all)
+}
+
+fn methods_of(
+    lua: &Lua,
+    class: ClassName,
+) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
+    let on_server = move |lua: &Lua, call: &str| -> mlua::Result<()> {
         if system::side(lua) == Side::Client {
+            let what = match class {
+                ClassName::PlanOpening => "opens and closes doors",
+                _ => "moves mechanisms",
+            };
             return Err(mlua::Error::runtime(format!(
-                "Mechanism:{call} can only be called from a Script: the server moves mechanisms"
+                "{}:{call} can only be called from a Script: the server {what}",
+                class.as_str()
             )));
         }
         Ok(())
-    }
+    };
     /// Sets IsOpen if it can move; returns whether it's going there.
     fn go(lua: &Lua, id: InstanceId, open: bool) -> mlua::Result<bool> {
         let mut world = world_mut(lua)?;
@@ -798,15 +826,15 @@ fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> 
             .set_property(id, "IsLocked", Value::Bool(locked))
             .map_err(mlua::Error::runtime)
     }
-    let open = lua.create_function(|lua, this: LuaInstance| {
+    let open = lua.create_function(move |lua, this: LuaInstance| {
         on_server(lua, "Open")?;
         go(lua, this.0, true)
     })?;
-    let close = lua.create_function(|lua, this: LuaInstance| {
+    let close = lua.create_function(move |lua, this: LuaInstance| {
         on_server(lua, "Close")?;
         go(lua, this.0, false)
     })?;
-    let toggle = lua.create_function(|lua, this: LuaInstance| {
+    let toggle = lua.create_function(move |lua, this: LuaInstance| {
         on_server(lua, "Toggle")?;
         let open = {
             let world = axcenity_script::lent_world(lua)?;
@@ -814,19 +842,23 @@ fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> 
         };
         go(lua, this.0, !open)
     })?;
-    let lock_fn = lua.create_function(|lua, this: LuaInstance| {
+    let lock_fn = lua.create_function(move |lua, this: LuaInstance| {
         on_server(lua, "Lock")?;
         lock(lua, this.0, true)
     })?;
-    let unlock = lua.create_function(|lua, this: LuaInstance| {
+    let unlock = lua.create_function(move |lua, this: LuaInstance| {
         on_server(lua, "Unlock")?;
         lock(lua, this.0, false)
     })?;
-    Ok(vec![
-        (ClassName::Mechanism, "Open", open),
-        (ClassName::Mechanism, "Close", close),
-        (ClassName::Mechanism, "Toggle", toggle),
-        (ClassName::Mechanism, "Lock", lock_fn),
-        (ClassName::Mechanism, "Unlock", unlock),
-    ])
+    let mut methods = vec![
+        (class, "Open", open),
+        (class, "Close", close),
+        (class, "Toggle", toggle),
+        (class, "Lock", lock_fn),
+        (class, "Unlock", unlock),
+    ];
+    if class == ClassName::PlanOpening {
+        methods.retain(|(_, name, _)| *name != "Open");
+    }
+    Ok(methods)
 }
