@@ -7085,6 +7085,8 @@ declare extern type Ragdoll extends Instance with
 	GetUpFaceDownState: string
 	--- How strongly the character flinches from a Hit while the ragdoll is off: 1 as a body of its weight would, 0 not at all, 2 twice as far.
 	HitReaction: number
+	--- While Enabled, how hard its joints pull toward the pose the Animator is playing under it (a powered ragdoll): 0 limp, 1 holding the pose against gravity, as stiff as the heavier side of each joint needs. Set it high as a character is hit and back to 0 as it gives way, so it falls stiffly, then slumps.
+	Strength: number
 	[string]: any
 	--- Pushes the body of the bone named `bone` (`"Head"` finds `rig:Head`) through its center of mass: its velocity changes by `impulse` over its mass. Turn the ragdoll on in the same frame (or before) for the push to knock it.
 	function ApplyImpulse(self, bone: string, impulse: Vector3): ()
@@ -7863,8 +7865,10 @@ declare extern type BallSocketConstraint extends Instance with
 	SwingRightAngle: number
 	--- Slows how fast the two parts turn against each other: torque per radian a second. 0 lets them swing freely; a ragdoll's joints use some so its limbs don't flop. It slows leaning only with SwingLimitsEnabled or no limit; with the UpperAngle cone it slows only the twist.
 	AngularDamping: number
-	--- Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.
+	--- Pulls Attachment1's frame toward TargetOrientation from Attachment0's (lined up, unless that's set): torque per radian it's off. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.
 	AngularStiffness: number
+	--- The turn (degrees, YXZ as Orientation) of Attachment1's frame from Attachment0's that AngularStiffness pulls toward: zero is lined up. Each way is read as the limits read it, so with the cone on only its twist counts. A powered Ragdoll sets it every frame to its animated pose.
+	TargetOrientation: Vector3
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
 	[string]: any

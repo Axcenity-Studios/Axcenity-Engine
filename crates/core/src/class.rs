@@ -4381,6 +4381,10 @@ impl ClassName {
                 // How hard the character flinches from a `Hit` while it's
                 // off: 1 as a body would, 0 not at all.
                 ("HitReaction", Value::Number(1.0)),
+                // While it's on, how hard its joints pull toward the
+                // animation under it: 0 limp, 1 holding the pose (a powered
+                // ragdoll).
+                ("Strength", Value::Number(0.0)),
             ],
             ClassName::IKControl => vec![
                 // "Transform", "Position", "Rotation" or "LookAt".
@@ -4764,10 +4768,18 @@ impl ClassName {
                     // turn against each other: a joint that doesn't flop.
                     // With the cone on, only the twist is slowed.
                     ("AngularDamping", Value::Number(0.0)),
-                    // Torque per radian pulling Attachment1's frame back to
-                    // line up with Attachment0's (a neck's muscle tone);
-                    // likewise only the twist with the cone on.
+                    // Torque per radian pulling Attachment1's frame toward
+                    // `TargetOrientation` from Attachment0's (a neck's muscle
+                    // tone, a powered ragdoll's pose); likewise only the
+                    // twist with the cone on.
                     ("AngularStiffness", Value::Number(0.0)),
+                    // The turn (degrees, as Orientation) of Attachment1's
+                    // frame from Attachment0's that AngularStiffness pulls
+                    // toward; zero is lined up.
+                    (
+                        "TargetOrientation",
+                        Value::Vector3(Vector3::new(0.0, 0.0, 0.0)),
+                    ),
                 ]);
                 properties
             }
