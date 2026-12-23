@@ -78,9 +78,14 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("Foundation", tr_key("Foundation under the walls")),
                     ("FoundationDepth", tr_key("Foundation depth")),
+                    ("FoundationBelowGround", tr_key("Depth below ground")),
                     ("FoundationMaterial", tr_key("Foundation material")),
                     ("FoundationColor", tr_key("Foundation color")),
                 ],
+            ),
+            (
+                tr_key("Play"),
+                &[("Breakable", tr_key("Breaks when hit"))],
             ),
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],

@@ -3,7 +3,10 @@
 //! `FoundationDepth` below the floors, onto a footing a step wider on
 //! both sides, in its own material (concrete). On a slope, or with the
 //! house set above the ground, the house stands on it instead of
-//! floating; on level ground it's out of sight below.
+//! floating; on level ground it's out of sight below. Over terrain it
+//! reaches further down when it must: its footing's underside is
+//! `FoundationBelowGround` under the lowest ground under the footing
+//! ([`Grade`]), so no corner stands over a gap.
 //!
 //! It follows the plan's outlines (the centre lines round the outside
 //! walls) moved out and in by half of each wall's thickness (and the
@@ -22,8 +25,11 @@ const FOOTING: f32 = 1.0;
 /// A plan's foundation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Foundation {
-    /// Units below the floors' undersides it reaches.
+    /// Units below the floors' undersides it reaches, at least.
     pub depth: f32,
+    /// Units its footing's underside goes below the lowest ground under
+    /// the house, so no corner stands over a gap on a slope.
+    pub below_ground: f32,
     pub material: Material,
     pub color: Color3,
 }
@@ -58,6 +64,20 @@ fn moved(outline: &[Vec2], by: impl Fn(usize) -> f32) -> Vec<Vec2> {
         .collect()
 }
 
+/// Where the footing's underside is under `outline`, below the floors'
+/// undersides at `top`: `depth` below them, or further down to
+/// `below_ground` under the lowest ground under the footing.
+fn bottom(plan: &Plan, foundation: &Foundation, outline: &[Vec2], top: f32) -> f32 {
+    let deepest = top - foundation.depth;
+    let footing = moved(outline, |_| plan.settings.wall_thickness / 2.0 + STEP);
+    plan.grade
+        .as_ref()
+        .and_then(|grade| grade.lowest_under(&footing))
+        .map_or(deepest, |lowest| {
+            deepest.min(lowest - foundation.below_ground)
+        })
+}
+
 /// The foundation under the wall at `index`: its pieces under each
 /// outline edge along it.
 pub(super) fn foundation_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
@@ -66,14 +86,14 @@ pub(super) fn foundation_blocks(plan: &Plan, layout: &Layout, index: usize) -> V
     };
     let look = part(foundation.material, foundation.color, 0.0);
     let top = -plan.settings.floor_thickness;
-    let bottom = top - foundation.depth;
-    let footing = FOOTING.min(foundation.depth / 2.0);
     let mut out = Vec::new();
     for outline in layout.outlines(plan) {
         let n = outline.len();
         if n < 3 {
             continue;
         }
+        let bottom = bottom(plan, foundation, &outline, top);
+        let footing = FOOTING.min((top - bottom) / 2.0);
         let walls: Vec<Option<usize>> = (0..n)
             .map(|i| wall_along(plan, outline[i], outline[(i + 1) % n]))
             .collect();
