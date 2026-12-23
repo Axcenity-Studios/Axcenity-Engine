@@ -22,6 +22,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 
 | Item | PR | Area | Headline (Measured) | Machine |
 |---|---|---|---|---|
+| A dedicated server loads a player's character's models as it starts, not in the first join's frame | 2026-12-23 (readiness P5) | Server | Arena server, the frame a bot joined in: 1,106 → 37 ms | Container (debug build) |
 | A dedicated server loads models without their images, and a body's blend shapes one at a time | 2026-12-23 (readiness P5) | Server, assets | Arena server after one bot joined: 577 → 211 MB (60 MB before the join) | Container (debug build) |
 | Editor open never waits for the Scene View's renderer; anti-aliasing set on its thread | 2026-12-18 | Editor startup | Hello Part opened on a software GPU (debug, lavapipe): before, a blank window with only the header, the frame's thread blocked in the renderer's `recv` for over 6 minutes; after, the loading screen says "Setting up the Scene View's shaders" and frames keep coming (the frame's thread sampled every 40 s, always in egui's paint), and the first frame's 56–68 s pipeline rebuild for 1 sample per pixel runs on the renderer's thread | Container |
 | Ray traced shadows: no second query for a solid blocker's distance; the soft edge's width comes from whatever the one query met first | 2026-12-05 (#772) | Render | Overgrown Street RDR2-style Golden look (sun ClockTime 14), `owner-rt-all`, 2560 × 1440, 600 frames, 2 runs a case, GPU otherwise idle: ray traced shadows −0.73 ms (spawn, 9.40 → 8.67), −0.23 (houseA), −0.91 (canopy); stills unchanged | Desktop (Fedora) |
@@ -785,5 +786,19 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Solution** | `axcenity_assets::leave_out_model_images()` (`crates/assets/src/headless.rs`), called first by `axcenity-server` and `axcenity-bots`: a model's images are 1 × 1 stand-ins from the model file and from its cooked copy, and no cooked copy is written (it would have them). Blend shapes are read and made sparse one at a time (`model.rs` `morphs`), for every program |
 | **Affected components** | `crates/assets/src/headless.rs`, `crates/assets/src/model.rs`, `crates/assets/src/model/cooked_model.rs`, `crates/server/src/main.rs`, `crates/server/src/bots/main.rs` |
 | **Before → after** | Server memory after the join: 577 → 449 MB without images → 211 MB with blend shapes streamed (before the join 60 MB) |
-| **Trade-offs** | Nothing on the server reads a model's images (no script, physics or network code does). Texture files read on their own (trim sheets that shape floor plans) are read as before. The join frame itself (1.19 s in this debug build, 507 ms in release on the PC) still loads the models it needs while it waits: loading them before the first player comes would be the next step |
+| **Trade-offs** | Nothing on the server reads a model's images (no script, physics or network code does). Texture files read on their own (trim sheets that shape floor plans) are read as before. The join frame's own wait for those models is the next entry |
+| **Detail** | `docs/architecture/networking.md`, the dedicated server |
+
+### The first join's frame (readiness P5)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Production readiness P5, after the entry above |
+| **Evidence** | Measured (Container, debug build, `axcenity-server --stats 5` on a new Arena, one `axcenity-bots` bot joining 10 s in), once each; the PC's release run had shown a 507 ms frame |
+| **Problem** | The frame a player joined in took 1.1 s, so every player already in the game froze for that long |
+| **Root cause** | A player's character is the StarterCharacter with its look applied, and its models (the body and its eyes, teeth, brows and lashes, the clothes, the hair) were first read when physics met them in the join frame: the body 530 ms, the clothes 113 ms, the hair 75 ms, and `HumanParts.glb` read again for each of its five small parts (about 45 ms each) |
+| **Solution** | As it starts, the server applies the look to the StarterCharacter in a copy of its world on a thread of its own and loads every MeshPart's model, each file's parts read together (`gameplay::description::load_starter_character_models`, `WorldTemplate::load_character_models`) |
+| **Affected components** | `crates/gameplay/src/description.rs`, `crates/server/src/template.rs`, `crates/server/src/main.rs` |
+| **Before → after** | Slowest frame in the interval the bot joined in: 1,106 → 37 ms. Loading them at start: 1.0 s, off the frame. Memory: 216 MB from the start rather than after the first join (222 MB once joined) |
+| **Trade-offs** | The memory a character takes is held from the start, though nobody may join. A look a script sets later (another body, other clothes) is still read when it's first used; a level's own characters (NPCs) load with their level, as before |
 | **Detail** | `docs/architecture/networking.md`, the dedicated server |
