@@ -1005,7 +1005,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let lit = frame.sun_radiance.rgb * max(dot(up, frame.sun_direction.xyz), 0.0)
         * sun_visibility(in.world_position, up, pixel)
         * cloud_shadow(frame.clouds, in.world_position, frame.sun_direction.xyz) / PI
-        + frame.ambient.rgb + surrounding_diffuse(in.world_position, up, environment);
+        + surrounding_diffuse(in.world_position, up, environment);
     let scattered = look.deep * lit;
     let through = 1.0 - reflectance.x;
 
