@@ -4217,6 +4217,12 @@ impl ClassName {
                 ("BlendTime", Value::Number(0.5)),
                 // The Animator state to play when it's turned off, or "".
                 ("GetUpState", Value::String(String::new())),
+                // The one to play instead when it lies face down, or "" for
+                // `GetUpState` either way.
+                ("GetUpFaceDownState", Value::String(String::new())),
+                // How hard the character flinches from a `Hit` while it's
+                // off: 1 as a body would, 0 not at all.
+                ("HitReaction", Value::Number(1.0)),
             ],
             ClassName::IKControl => vec![
                 // "Transform", "Position", "Rotation" or "LookAt".

@@ -4288,6 +4288,19 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Ragdoll,
+        Function {
+            name: "Hit",
+            doc: "A blow of `impulse` (mass times velocity) to the body of the bone named `bone`, landing at `point` in the world (or the body's middle when nil). While the ragdoll is off, the character flinches away from it as a body of its weight would, joint by joint from that body up to the waist, and springs back to its animation in about half a second (scaled by HitReaction; a flinch never turns a joint more than about 35°). While it's on, it's a push at that point, like ApplyImpulseAtPosition. To knock the character down, turn the ragdoll on and hit it.",
+            params: &[
+                ("bone", "string"),
+                ("impulse", "Vector3"),
+                ("point", "Vector3?"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
         ClassName::Part,
         Function {
             name: "ApplyImpulse",

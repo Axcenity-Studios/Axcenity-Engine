@@ -6205,6 +6205,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The name of the Animator's state to play (with no blend of its own) when Enabled turns false, such as a getting-up clip, or empty to carry on with the state playing.",
     ),
     (
+        ClassName::Ragdoll,
+        "GetUpFaceDownState",
+        "The state to play instead of GetUpState when the ragdoll lies face down as Enabled turns false (a getting-up clip that starts on the front), or empty to use GetUpState either way.",
+    ),
+    (
+        ClassName::Ragdoll,
+        "HitReaction",
+        "How strongly the character flinches from a Hit while the ragdoll is off: 1 as a body of its weight would, 0 not at all, 2 twice as far.",
+    ),
+    (
         ClassName::FaceControls,
         "Enabled",
         "If false, the face rests: the model's own blend shape values, and the eyes and jaw as the body's pose has them.",
