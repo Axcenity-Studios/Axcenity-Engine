@@ -12,6 +12,7 @@ mod alpha_cards;
 mod ambient_occlusion;
 mod anisotropy;
 mod anti_aliasing;
+mod area_lights;
 mod auto_exposure;
 mod camera_probe;
 mod camera_view;
@@ -511,6 +512,7 @@ fn point_light(position: Vec3, range: f32) -> Light {
         cone: None,
         rect: None,
         point_shadows: None,
+        radius: 0.0,
     }
 }
 
@@ -1875,6 +1877,7 @@ fn shadowing_point_light(position: Vec3, range: f32) -> Light {
     Light {
         brightness: 4.0,
         point_shadows: Some(crate::PointShadows { near: [0.0; 6] }),
+        radius: 0.0,
         ..point_light(position, range)
     }
 }

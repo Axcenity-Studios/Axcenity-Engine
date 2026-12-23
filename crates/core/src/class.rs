@@ -1673,6 +1673,9 @@ impl ClassName {
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
                     ("ShadowStart", Value::Number(0.0)),
+                    // The bulb's radius in units: 0 shines from one point;
+                    // bigger spreads its highlights and softens its shadows.
+                    ("SourceRadius", Value::Number(0.0)),
                 ],
                 free_standing_properties(),
             ]
@@ -1699,6 +1702,9 @@ impl ClassName {
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
                     ("ShadowStart", Value::Number(0.0)),
+                    // The bulb's radius in units: 0 shines from one point;
+                    // bigger spreads its highlights and softens its shadows.
+                    ("SourceRadius", Value::Number(0.0)),
                 ],
                 free_standing_properties(),
             ]
