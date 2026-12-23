@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Mocap: the character follows your head and hands, not a headset's guessed body"
+details = "When a headset also sends an estimated body (a Quest guesses the elbows and makes up the legs), the character now uses it only where it agrees with your tracked head and hands. Elbows no longer shrug up when the estimate is off, the forearm turns with your palm, and the legs stay straight while you stand instead of copying a made-up lunge. Thumbs can wrap into a fist again."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
