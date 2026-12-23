@@ -52,7 +52,7 @@
         "name": "Metal",
         "properties": {
           "Anchored": true,
-          "Color": [0.95, 0.8, 0.45],
+          "Color": [0.9607, 0.8091, 0.4584],
           "Material": "Metal",
           "Metalness": 1,
           "Orientation": [0, 0, 0],
@@ -196,7 +196,7 @@
         "properties": {
           "Anchored": true,
           "CastShadow": false,
-          "Color": [0.2, 0.2, 0.22],
+          "Color": [0.2027, 0.2027, 0.2246],
           "Material": "Metal",
           "Metalness": 1,
           "Orientation": [0, 0, 0],

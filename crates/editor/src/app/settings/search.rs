@@ -179,6 +179,12 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             tr_key("How often unsaved work is copied, so a crash or power cut doesn't lose it."),
         ),
         setting(
+            Saving,
+            tr_key("Undo memory"),
+            &["Undo limit", "Undo steps", "History size", "Memory"],
+            tr_key("The most memory undo keeps before its oldest steps go."),
+        ),
+        setting(
             Tools,
             tr_key("Blender"),
             &[
@@ -212,6 +218,12 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             tr_key("Show every light's cone"),
             &["Light cones", "Spotlight"],
             tr_key("Off, only the selected light shows where it shines."),
+        ),
+        setting(
+            Viewport,
+            tr_key("Show the game's UI while editing"),
+            &["HUD", "Game UI", "Screens", "Hide UI"],
+            tr_key("Off, the game's HUD and menus show only in Play or while one is selected."),
         ),
         setting(
             Viewport,

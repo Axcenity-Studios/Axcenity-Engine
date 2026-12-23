@@ -400,6 +400,24 @@ pub(crate) fn drive(rapier: &mut PhysicsWorld, joints: &mut BTreeMap<InstanceId,
     }
 }
 
+impl Joint {
+    /// The two bodies it joins.
+    pub(crate) fn bodies(&self) -> (RigidBodyHandle, RigidBodyHandle) {
+        self.bodies
+    }
+
+    /// Its frames on its two bodies, where they are in the world now.
+    pub(crate) fn frames(&self, rapier: &PhysicsWorld) -> Option<(Pose, Pose)> {
+        let live = rapier.impulse_joints.get(self.handle)?;
+        let body1 = rapier.bodies.get(self.bodies.0)?;
+        let body2 = rapier.bodies.get(self.bodies.1)?;
+        Some((
+            body1.position() * live.data.local_frame1,
+            body2.position() * live.data.local_frame2,
+        ))
+    }
+}
+
 /// The bodies an enabled constraint joins, and its attachments' frames on
 /// them. `None` if it's disabled, an attachment isn't on a part with a
 /// body, or both are on the same body (welded together).
@@ -685,21 +703,21 @@ fn max_force(n: f32) -> f32 {
 }
 
 /// An angle in radians brought into -π..π.
-fn wrap(angle: f32) -> f32 {
+pub(crate) fn wrap(angle: f32) -> f32 {
     use std::f32::consts::{PI, TAU};
     (angle + PI).rem_euclid(TAU) - PI
 }
 
 /// How far `frame2` is turned from `frame1` around `frame1`'s X axis, in
 /// radians from -π to π.
-fn angle(frame1: Pose, frame2: Pose) -> f32 {
+pub(crate) fn angle(frame1: Pose, frame2: Pose) -> f32 {
     let turn = frame1.rotation.inverse() * frame2.rotation;
     // The twist around X of the relative turn.
     wrap(2.0 * turn.x.atan2(turn.w))
 }
 
 /// How far `frame2` is from `frame1` along `frame1`'s X axis, in units.
-fn offset(frame1: Pose, frame2: Pose) -> f32 {
+pub(crate) fn offset(frame1: Pose, frame2: Pose) -> f32 {
     (frame2.translation - frame1.translation).dot(frame1.rotation * Vec3::X)
 }
 

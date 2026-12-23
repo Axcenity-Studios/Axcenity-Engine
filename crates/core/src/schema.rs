@@ -39,6 +39,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "ActuatorType",
         items: &["None", "Motor", "Servo", "Spring"],
     },
+    // Which way a GearConstraint's Joint1 moves: against Joint0, like
+    // meshed gears, or with it, like a belt.
+    PropertyEnum {
+        name: "GearDirection",
+        items: &["Opposite", "Same"],
+    },
     // The axes a mover's vector is in (Phase 37).
     PropertyEnum {
         name: "ActuatorRelativeTo",
@@ -269,6 +275,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "ParticleFlipbookMode",
         items: &["Loop", "OneShot", "PingPong", "Random"],
+    },
+    // How Lighting places the sun (the engineering toolkit's solar study).
+    PropertyEnum {
+        name: "SunMode",
+        items: &["Simple", "Geographic"],
     },
 ];
 

@@ -306,15 +306,18 @@ impl EditorApp {
         let mut edit = Items::default();
         // Nothing can be edited mid-drag, or while the game plays.
         let busy = self.viewport.is_dragging() || playing;
-        // "Undo Move Pad", so it's clear what will be undone.
-        let undo = self.history.undo_label();
-        let redo = self.history.redo_label();
+        // "Undo Move Pad", so it's clear what will be undone: a step of the
+        // tab in use (`undo_target.rs`).
+        let steps = self.undo_steps();
+        let undo_busy = self.undo_busy();
+        let undo = steps.undo.first();
+        let redo = steps.redo.first();
         edit.command(
             undo.map_or(tr("Undo").to_owned(), |label| {
                 tr_args("Undo {label}", &[("label", &label)])
             }),
             Command::Undo,
-            when(undo.is_some() && !busy),
+            when(undo.is_some() && !undo_busy),
         )
         .keys(shortcuts::Action::Undo)
         .command(
@@ -322,10 +325,13 @@ impl EditorApp {
                 tr_args("Redo {label}", &[("label", &label)])
             }),
             Command::Redo,
-            when(redo.is_some() && !busy),
+            when(redo.is_some() && !undo_busy),
         )
         .keys(shortcuts::Action::Redo)
-        .submenu(tr_key("Undo History"), self.undo_history_items(when(!busy)))
+        .submenu(
+            tr_key("Undo History"),
+            Self::undo_history_items(&steps, when(!undo_busy)),
+        )
         .separator();
         // These act on the selection, the same as its right-click menu in the Explorer.
         let selected = self.selected;
@@ -395,6 +401,7 @@ impl EditorApp {
             ("Viewport Bar", Command::ViewportBar, self.viewport_bar),
             ("Ray Tracing Badge", Command::RayBadge, self.ray_badge),
             ("Light Cones", Command::LightCones, self.light_cones),
+            ("Game UI", Command::GameUi, self.game_ui),
             ("Movement Guide", Command::MovementGuide, self.move_guide),
             (
                 "Stream While Editing",
@@ -610,10 +617,9 @@ impl EditorApp {
 
     /// Edit > Undo History: the steps that can be redone (the furthest at
     /// the top), then those that can be undone, newest first.
-    fn undo_history_items(&self, enabled: bool) -> Items {
+    fn undo_history_items(steps: &super::undo_target::UndoSteps, enabled: bool) -> Items {
         let mut items = Items::default();
-        let undo = self.history.undo_labels();
-        let redo = self.history.redo_labels();
+        let (undo, redo) = (&steps.undo, &steps.redo);
         if undo.is_empty() && redo.is_empty() {
             items.heading(tr("Nothing to undo yet."));
             return items;
@@ -630,7 +636,7 @@ impl EditorApp {
         }
         for (index, label) in undo.iter().enumerate().take(HISTORY_ROWS) {
             items.item(
-                *label,
+                label.as_str(),
                 MenuAction::HistoryJump(-(index as isize + 1)),
                 enabled,
             );

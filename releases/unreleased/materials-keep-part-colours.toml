@@ -1,0 +1,12 @@
+category = "breaking"
+subsystem = "renderer"
+title = "A material never changes a part's colour, and the built-in textures look real"
+details = "Picking a material now keeps the part's Color: Wood, Brick, Slate and the other patterned materials add only their grey pattern, bumps and shine, so a part shows the colour it's given. Wood, WoodPlanks, Marble, Concrete, Brick, Fabric and Sand are now photographed textures (Poly Haven, CC0) instead of drawn ones, and Granite is finer. Textures hide that they repeat: Wood, Marble, Concrete, Sand, Granite, Metal, Ice and Rubber shuffle their copies, every built-in has soft light and dark patches, and a material file can do the same with hideRepeats (keepJointsLinedUp for tiles and bricks). The default ground's photos lose the broad patches that showed as stripes from above. A part's box now stands its texture the same way on all four sides and matches its top and bottom, so the +X and -Z sides and the top of a textured part turn 90°; a TextureRotation set by hand to straighten one of those faces may need changing. Projects open as format 7: each patterned part (and Extrude and BuildingGenerator) gets the colour it showed, so scenes look as before; floor plans keep their colours, which now show as picked."
+features = ["renderer.pbr", "terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
