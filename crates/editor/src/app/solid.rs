@@ -233,16 +233,38 @@ impl EditorApp {
         let Some(place) = history::place_of(&self.world, first) else {
             return;
         };
-        let name = tree::unique_name(&self.world, place.parent, "Union");
-        let path = match axcenity_mesh_edit::save_union(&folder, &self.assets, &name, &combined) {
-            Ok(path) => path,
+        let before = self.world.clone();
+        let (union, path) = match self.make_union(&folder, place, "Union", &combined, &parts) {
+            Ok(made) => made,
             Err(problem) => {
                 self.output.error(problem);
                 return;
             }
         };
+        let label = format!("{} {} parts", capitalized(verb), parts.len());
+        self.history.record_world(&mut self.world, label, before);
+        self.select_from_viewport(Some(union));
+        for note in combined.notes {
+            self.output.warning(note);
+        }
+        self.output.info(format!("Saved the solid in {path}."));
+    }
 
-        let before = self.world.clone();
+    /// A UnionOperation of `parts` shaped as `combined`: its model saved
+    /// in the project at `folder` and named from `base`, the first part's
+    /// colour, physics and shadows, SurfaceAppearances for looks glTF
+    /// can't hold, put at `place` with `parts` moved inside it. Records
+    /// nothing: the caller makes it one step.
+    pub(in crate::app) fn make_union(
+        &mut self,
+        folder: &std::path::Path,
+        place: Place,
+        base: &str,
+        combined: &axcenity_mesh_edit::Combined,
+        parts: &[InstanceId],
+    ) -> Result<(InstanceId, String), String> {
+        let name = tree::unique_name(&self.world, place.parent, base);
+        let path = axcenity_mesh_edit::save_union(folder, &self.assets, &name, combined)?;
         let union = self
             .world
             .create(ClassName::UnionOperation)
@@ -265,7 +287,7 @@ impl EditorApp {
             ),
         ];
         // The rest as the first part has them.
-        if let Some(instance) = self.world.get(first) {
+        if let Some(instance) = parts.first().and_then(|&first| self.world.get(first)) {
             for name in [
                 "Anchored",
                 "Color",
@@ -304,16 +326,10 @@ impl EditorApp {
             }
         }
         let _ = history::put(&mut self.world, union, Some(place));
-        for &part in &parts {
+        for &part in parts {
             let _ = self.world.set_parent(part, Some(union));
         }
-        let label = format!("{} {} parts", capitalized(verb), parts.len());
-        self.history.record_world(&mut self.world, label, before);
-        self.select_from_viewport(Some(union));
-        for note in combined.notes {
-            self.output.warning(note);
-        }
-        self.output.info(format!("Saved the solid in {path}."));
+        Ok((union, path))
     }
 
     /// Turns each selected Part, MeshPart or union into a NegateOperation,

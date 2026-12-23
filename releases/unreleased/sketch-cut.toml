@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Sketches: cut pockets and drill holes, and cut them out of ordinary parts"
+details = "An Extrude set to Cut cuts its shapes out of every sketch solid it reaches instead of making one. The Hole tool drills plain, counterbored or countersunk holes down into solids, sized in the panel and dragged in Select. Cut Parts cuts a sketch's holes and Cut extrudes out of the ordinary parts they reach as unions, in one undo step. Scripts drill with Sketch:AddHole and set Extrude.Operation."
+features = ["editor.sketches"]
+prs = []

@@ -189,3 +189,132 @@ fn baking_saves_the_solid_and_keeps_it_as_a_mesh_part_in_a_model() {
     assert!(app.world.get(sketch).is_some());
     let _ = std::fs::remove_dir_all(&parent);
 }
+
+#[test]
+fn the_hole_tool_drills_into_the_solid_in_one_step_and_moves_with_a_drag() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    // A plate below the sketch, for the hole to drill down into.
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: plate(),
+    });
+    let extrude = children_of(&app, sketch, ClassName::Extrude)[0];
+    app.world
+        .set_property(extrude, "Distance", Value::Number(-1.0))
+        .unwrap();
+    app.generate_frame();
+    app.history.seal();
+    let triangles = |app: &EditorApp| {
+        let body = app.world.get(extrude).unwrap().children()[0];
+        let Some(Value::String(model)) = app.world.get(body).unwrap().property("MeshId") else {
+            panic!("the solid has a model");
+        };
+        app.assets
+            .model_blocking(model)
+            .map(|m| m.primitives.iter().map(|p| p.indices.len()).sum::<usize>())
+            .unwrap_or(0)
+    };
+    let plain = triangles(&app);
+    app.viewport.sketch.tool = SketchTool::Hole;
+    app.viewport.sketch.hole_diameter = 1.0;
+    app.viewport.sketch.hole_depth = 2.0;
+    app.viewport.sketch.hole_type = 1;
+    app.sketch_action(SketchAction::AddHole {
+        sketch,
+        at: DVec2::new(1.0, 1.0),
+    });
+    let holes = children_of(&app, sketch, ClassName::SketchHole);
+    assert_eq!(holes.len(), 1);
+    assert_eq!(app.selected, Some(holes[0]));
+    assert_eq!(
+        app.sketch_editing(),
+        Some(sketch),
+        "a hole keeps the sketch open"
+    );
+    let hole = app.world.get(holes[0]).unwrap();
+    assert_eq!(
+        hole.property("Position"),
+        Some(&Value::Vector2(Vector2::new(1.0, 1.0)))
+    );
+    assert_eq!(hole.property("Diameter"), Some(&Value::Number(1.0)));
+    assert!(matches!(
+        hole.property("HoleType"),
+        Some(Value::EnumItem(e)) if e.item == "Counterbore"
+    ));
+    assert_eq!(app.history.undo_label(), Some("Drill Hole"));
+    app.generate_frame();
+    assert!(triangles(&app) > plain, "the plate has a hole in it");
+    app.history.seal();
+    app.sketch_action(SketchAction::MoveHole {
+        hole: holes[0],
+        position: DVec2::new(-2.0, 0.5),
+    });
+    assert_eq!(
+        app.world.get(holes[0]).unwrap().property("Position"),
+        Some(&Value::Vector2(Vector2::new(-2.0, 0.5)))
+    );
+    app.history.seal();
+    app.undo();
+    app.undo();
+    app.generate_frame();
+    assert!(children_of(&app, sketch, ClassName::SketchHole).is_empty());
+    assert_eq!(triangles(&app), plain, "undone, the plate is whole again");
+}
+
+#[test]
+fn cut_parts_cuts_a_sketchs_holes_out_of_parts_it_reaches_as_one_step() {
+    let parent =
+        std::env::temp_dir().join(format!("axcenity-editor-sketch-cut-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Cut Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    let workspace = app.world.workspace();
+    let block = |app: &mut EditorApp, x: f32| {
+        let part = app.world.create(ClassName::Part).unwrap();
+        app.world.set_name(part, "Block").unwrap();
+        app.world
+            .set_property(part, "Position", Value::Vector3(Vector3::new(x, 0.5, 2.0)))
+            .unwrap();
+        app.world
+            .set_property(part, "Size", Value::Vector3(Vector3::new(4.0, 1.0, 4.0)))
+            .unwrap();
+        app.world.set_parent(part, Some(workspace)).unwrap();
+        part
+    };
+    let under = block(&mut app, 4.0);
+    let far = block(&mut app, 40.0);
+    // On the block's top, drilled not quite through it, so the project's
+    // Ground under it isn't cut too.
+    app.sketch_action(SketchAction::Place {
+        origin: Vec3::new(4.0, 1.0, 2.0),
+        turn: Quat::IDENTITY,
+    });
+    let sketch = app.selected.unwrap();
+    app.viewport.sketch.hole_depth = 0.9;
+    app.sketch_action(SketchAction::AddHole {
+        sketch,
+        at: DVec2::ZERO,
+    });
+    app.history.seal();
+    app.cut_parts(sketch);
+    let union = app.world.get(under).unwrap().parent().unwrap();
+    let cut = app.world.get(union).unwrap();
+    assert_eq!(cut.class(), ClassName::UnionOperation);
+    assert_eq!(cut.parent(), Some(workspace));
+    let Some(Value::String(file)) = cut.property("MeshId").cloned() else {
+        panic!("the cut part has a model file");
+    };
+    assert!(folder.join(&file).is_file(), "{file} is saved");
+    assert_eq!(
+        app.world.get(far).unwrap().parent(),
+        Some(workspace),
+        "a part the hole doesn't reach stays as it was"
+    );
+    assert_eq!(app.history.undo_label(), Some("Cut 1 part"));
+    app.undo();
+    assert_eq!(app.world.get(under).unwrap().parent(), Some(workspace));
+    assert!(app.world.get(union).is_none());
+    let _ = std::fs::remove_dir_all(&parent);
+}
