@@ -3720,6 +3720,13 @@ impl ClassName {
                 ("Fascia", Value::Bool(true)),
                 // Gutters along its eaves with downspouts down the walls.
                 ("Gutters", Value::Bool(true)),
+                // Under its eaves: a soffit (Boxed), rafter tails (Open) or
+                // nothing (Plain).
+                ("Eaves", enum_item("PlanRoofEaves", "Boxed")),
+                // Caps along its ridges and hips, in its own material.
+                ("RidgeCaps", Value::Bool(true)),
+                // Metal flashing down its valleys.
+                ("ValleyFlashing", Value::Bool(true)),
                 ("Material", Value::Material(Material::Slate)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),

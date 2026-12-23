@@ -5,10 +5,15 @@
 //! round the corners: one piece round a hip roof, one along each run of
 //! eaves between a gable roof's ends. A flat roof gets a fascia round its
 //! edge.
+//!
+//! Under the eaves is a level soffit board from the fascia back to the
+//! wall (Boxed, swept along the eaves too), or the rafters' tails showing
+//! under the slope (Open), or nothing.
 
 use axcenity_mesh_edit::profile::{Moulding, Sweep};
+use glam::DVec2;
 
-use super::roofs::{Roof, velocity};
+use super::roofs::{Roof, UnderEaves, velocity};
 use super::*;
 
 /// Units: how thick the fascia board is, where a gutter hangs on it.
@@ -21,16 +26,29 @@ const GUTTER: (f32, f32) = (0.6, 0.3);
 const OFF_WALL: f32 = 0.2;
 /// Units past the corner of the walls that a downspout comes down.
 const SPOUT_IN: f32 = 0.5;
+/// Units under the fascia's top that a soffit's top is, at least: in the
+/// fascia's groove, over its drip (`Moulding::Fascia` is 0.8 deep).
+const SOFFIT_DROP: f32 = 0.68;
+/// Units: how thick a soffit board is.
+const SOFFIT: f32 = 0.07;
+/// Units between open eaves' rafters, and each one's width and depth.
+const RAFTER_SPACING: f32 = 2.0;
+const RAFTER: (f32, f32) = (0.17, 0.45);
+/// Units a rafter's tail runs back in over the wall's top.
+const RAFTER_IN: f32 = 0.3;
 
 /// A gable or hip roof's eaves: the corners of its slopes' foot at the
 /// walls' outer faces (`outer`), which edges are gable `ends` (no
-/// eaves), how far the eaves reach past the walls, and the height of the
-/// roof's top at the eaves' edge.
+/// eaves), how far the eaves reach past the walls, the height of the
+/// roof's top at the eaves' edge, the height of its underside over the
+/// walls' outer faces (`base`), and its pitch (radians).
 pub(super) struct Eaves<'a> {
     pub outer: &'a [Vec2],
     pub ends: &'a [bool],
     pub overhang: f32,
     pub top: f32,
+    pub base: f32,
+    pub pitch: f32,
 }
 
 impl Eaves<'_> {
@@ -81,12 +99,21 @@ impl Eaves<'_> {
         runs
     }
 
-    /// The fascia, gutters and downspouts `roof` asks for, in `out`.
+    /// The fascia, gutters, downspouts and what's under the eaves that
+    /// `roof` asks for, in `out`.
     pub fn blocks(&self, out: &mut Vec<Block>, plan: &Plan, roof: &Roof) {
-        if self.overhang <= 0.01 || !(roof.fascia || roof.gutters) {
+        if self.overhang <= 0.01 {
             return;
         }
         let trim = part(Material::SmoothPlastic, plan.settings.trim_color, 0.0);
+        match roof.under_eaves {
+            UnderEaves::Boxed => self.soffits(out, &trim),
+            UnderEaves::Open => self.rafters(out, &trim),
+            UnderEaves::Plain => {}
+        }
+        if !(roof.fascia || roof.gutters) {
+            return;
+        }
         let metal = part(Material::Metal, plan.settings.trim_color, 0.0);
         let fascia = sweeps::profile_of(Moulding::Fascia);
         let gutter = sweeps::profile_of(Moulding::Gutter);
@@ -142,6 +169,68 @@ impl Eaves<'_> {
                     &sweeps::open(),
                     &metal,
                 ));
+            }
+        }
+    }
+}
+
+impl Eaves<'_> {
+    /// Level boards under the eaves, from their edge (the fascia's back)
+    /// in to the walls' faces, swept along each run of eaves.
+    fn soffits(&self, out: &mut Vec<Block>, look: &Look) {
+        // In the fascia's groove, but under the slope's underside at the
+        // eaves' edge however steep it is.
+        let underside = self.base - self.overhang * self.pitch.tan();
+        let top = (self.top - SOFFIT_DROP).min(underside - 0.02);
+        let (o, t) = (self.overhang as f64, SOFFIT as f64);
+        // Drawn at the path's right and mirrored outward (as the fascia
+        // is): in from the edge is -X.
+        let board = [(0.0, 0.0), (0.0, -t), (-o, -t), (-o, 0.0)].map(|(x, y)| DVec2::new(x, y));
+        for (points, closed) in self.runs() {
+            let how = Sweep {
+                closed,
+                flip: true,
+                ..sweeps::open()
+            };
+            let path: Vec<Vec3> = points.iter().map(|p| Vec3::new(p.x, top, p.y)).collect();
+            out.extend(sweeps::swept("Soffit", &board, &path, &how, look));
+        }
+    }
+
+    /// Open eaves: a rafter's tail every [`RAFTER_SPACING`] along each
+    /// eave, from over the wall's top out to the eaves' edge, its top
+    /// against the slope's underside. None within the overhang of a
+    /// corner with the next eave, where the slopes meet.
+    fn rafters(&self, out: &mut Vec<Block>, look: &Look) {
+        let (outer, ends, o) = (self.outer, self.ends, self.overhang);
+        let n = outer.len();
+        if n < 3 || ends.len() != n {
+            return;
+        }
+        let rise = self.pitch.tan();
+        // A rafter's middle line `inwards` in from the walls' faces.
+        let middle = self.base - RAFTER.1 / 2.0 * (1.0 + rise * rise).sqrt();
+        let at = |p: Vec2, inwards: f32| Vec3::new(p.x, middle + inwards * rise, p.y);
+        for i in (0..n).filter(|&i| !ends[i]) {
+            let (a, b) = (outer[i], outer[(i + 1) % n]);
+            let length = a.distance(b);
+            let d = (b - a) / length.max(1e-6);
+            let inward = d.perp();
+            let clear = |end: bool| if end { RAFTER.0 } else { o + RAFTER.0 };
+            let (from, to) = (
+                clear(ends[(i + n - 1) % n]),
+                length - clear(ends[(i + 1) % n]),
+            );
+            if to < from {
+                continue;
+            }
+            let count = ((to - from) / RAFTER_SPACING).floor() as usize + 1;
+            let first = from + (to - from - (count - 1) as f32 * RAFTER_SPACING) / 2.0;
+            for k in 0..count {
+                let foot = a + d * (first + k as f32 * RAFTER_SPACING);
+                let tail = at(foot - inward * o, -o);
+                let back = at(foot + inward * RAFTER_IN, RAFTER_IN);
+                out.extend(railings::beam("Rafter", back, tail, RAFTER, look));
             }
         }
     }

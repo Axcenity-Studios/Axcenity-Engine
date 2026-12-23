@@ -491,3 +491,166 @@ fn eaves_get_a_fascia_a_gutter_on_it_and_downspouts_down_the_walls() {
         1
     );
 }
+
+#[test]
+fn boxed_eaves_have_a_level_soffit_back_to_the_walls_and_open_eaves_show_rafter_tails() {
+    // How far past the walls' middles a point is (seen from above): the
+    // walls' outer faces are 0.5 out, the eaves' edge 1.5.
+    let past_faces = |p: glam::Vec3| (-p.x).max(-p.z).max(p.x - 20.0).max(p.z - 20.0);
+    let rise = 30f32.to_radians().tan();
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let hip = roof(&mut world, plan, "Hip");
+    // Boxed (the default): one level board round a hip roof, from the
+    // eaves' edge in to the walls, under the slope.
+    let soffits = swept_named(&world, plan, hip, "Soffit");
+    assert_eq!(soffits.len(), 1);
+    let (points, _, closed) = &soffits[0];
+    assert!(*closed);
+    let underside_at_edge = 10.0 - rise;
+    for p in points {
+        let past = past_faces(*p);
+        assert!(past > 0.5 - 1e-3 && past < 1.5 + 1e-3, "{p}");
+        assert!(p.y < underside_at_edge, "{p}");
+        assert!(p.y > underside_at_edge - 0.3, "{p}");
+    }
+    assert!(swept_named(&world, plan, hip, "Rafter").is_empty());
+    // Open: no soffit, a rafter's tail every 2 units along each wall,
+    // clear of the corners, sloping down out to the eaves' edge.
+    world
+        .set_property(
+            hip,
+            "Eaves",
+            Value::EnumItem(EnumItem {
+                enum_name: "PlanRoofEaves".to_owned(),
+                item: "Open".to_owned(),
+            }),
+        )
+        .unwrap();
+    assert!(swept_named(&world, plan, hip, "Soffit").is_empty());
+    make(&mut world);
+    let made = parts(&world, &[hip]);
+    let rafters: Vec<_> = made.iter().filter(|(n, ..)| n == "Rafter").collect();
+    // 21 along each outer face, 1.17 clear of each corner: 10 each.
+    assert_eq!(rafters.len(), 40, "{}", rafters.len());
+    for (_, center, size, _) in &rafters {
+        let past = past_faces(*center);
+        assert!(past > 0.5 && past < 1.5, "{center}");
+        // Its top against the slope's underside at its middle.
+        let underside = 10.0 - (past - 0.5) * rise;
+        assert!(
+            center.y < underside && center.y > underside - 0.45,
+            "{center}"
+        );
+        assert!(
+            (size.x - 1.3 / 30f32.to_radians().cos()).abs() < 0.01,
+            "{size}"
+        );
+    }
+    // Plain: neither.
+    world
+        .set_property(
+            hip,
+            "Eaves",
+            Value::EnumItem(EnumItem {
+                enum_name: "PlanRoofEaves".to_owned(),
+                item: "Plain".to_owned(),
+            }),
+        )
+        .unwrap();
+    assert!(swept_named(&world, plan, hip, "Soffit").is_empty());
+    assert!(swept_named(&world, plan, hip, "Rafter").is_empty());
+}
+
+#[test]
+fn ridges_and_hips_get_caps_valleys_get_flashing_and_gables_get_rake_boards() {
+    let rise = 30f32.to_radians().tan();
+    // A square hip roof: four hips up to a point, a cap on each.
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let hip = roof(&mut world, plan, "Hip");
+    let caps = swept_named(&world, plan, hip, "RidgeCap");
+    assert_eq!(caps.len(), 4);
+    for (_, path, closed) in &caps {
+        assert!(!closed && path.len() >= 2);
+        // From a corner of the walls' outer faces up to the middle, on the
+        // roof's top.
+        let low = path.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        let high = path.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        assert!(low < 10.7 && high > 10.0 + 10.5 * rise, "{path:?}");
+    }
+    assert!(swept_named(&world, plan, hip, "Flashing").is_empty());
+    assert!(swept_named(&world, plan, hip, "Rake").is_empty());
+    // A gable roof: one cap along its ridge, a rake board up and down
+    // each gable from eave to eave, out at the rakes' edge.
+    let gable = roof(&mut world, plan, "Gable");
+    world.destroy(hip).unwrap();
+    let caps = swept_named(&world, plan, gable, "RidgeCap");
+    assert_eq!(caps.len(), 1);
+    let ridge = &caps[0].1;
+    let ridge_height = 10.0 + 10.5 * rise;
+    assert!(
+        ridge
+            .iter()
+            .all(|p| (p.y - ridge.first().unwrap().y).abs() < 1e-3)
+    );
+    assert!(ridge[0].y > ridge_height, "{ridge:?}");
+    let rakes = swept_named(&world, plan, gable, "Rake");
+    assert_eq!(rakes.len(), 2);
+    for (_, path, _) in &rakes {
+        // Over a gable end (z 0 or 20), 1.5 out past its middle.
+        assert!(
+            path.iter()
+                .all(|p| (p.z + 1.5).abs() < 1e-3 || (p.z - 21.5).abs() < 1e-3),
+            "{path:?}"
+        );
+        // Eave to ridge to eave: down to the eaves' edge at both feet.
+        assert!(path.len() >= 3, "{path:?}");
+        let ends = [path[0], path[path.len() - 1]];
+        for end in ends {
+            assert!(
+                (end.x + 1.5).abs() < 1e-3 || (end.x - 21.5).abs() < 1e-3,
+                "{end}"
+            );
+        }
+        let high = path.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        assert!((high - ridge[0].y).abs() < 0.01, "{high}");
+    }
+    // Off, none.
+    for (name, setting) in [("RidgeCap", "RidgeCaps"), ("Rake", "Fascia")] {
+        world
+            .set_property(gable, setting, Value::Bool(false))
+            .unwrap();
+        assert!(swept_named(&world, plan, gable, name).is_empty(), "{name}");
+    }
+    // An L: a valley into its inside corner gets flashing.
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    for (from, to) in [
+        ((0.0, 0.0), (20.0, 0.0)),
+        ((20.0, 0.0), (20.0, 10.0)),
+        ((20.0, 10.0), (10.0, 10.0)),
+        ((10.0, 10.0), (10.0, 20.0)),
+        ((10.0, 20.0), (0.0, 20.0)),
+        ((0.0, 20.0), (0.0, 0.0)),
+    ] {
+        wall(&mut world, plan, from, to);
+    }
+    let hip = roof(&mut world, plan, "Hip");
+    let flashing = swept_named(&world, plan, hip, "Flashing");
+    assert_eq!(flashing.len(), 1);
+    let path = &flashing[0].1;
+    // From the walls' inside corner (their outer faces meet at 10.5,
+    // 10.5) up and in.
+    let low = path.iter().min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+    assert!(
+        (low.x - 10.5).abs() < 1e-2 && (low.z - 10.5).abs() < 1e-2,
+        "{path:?}"
+    );
+    world
+        .set_property(hip, "ValleyFlashing", Value::Bool(false))
+        .unwrap();
+    assert!(swept_named(&world, plan, hip, "Flashing").is_empty());
+}

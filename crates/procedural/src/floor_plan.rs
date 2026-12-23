@@ -34,6 +34,7 @@ mod finish;
 mod openings;
 mod railings;
 mod ramps;
+mod roof_creases;
 mod roof_edges;
 mod roofs;
 mod stairs;
@@ -43,7 +44,7 @@ pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
-pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
+pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
@@ -468,6 +469,9 @@ impl Plan {
                     base: number(item, "Base", 0.0).clamp(0.0, 1000.0),
                     fascia: !matches!(item.property("Fascia"), Some(Value::Bool(false))),
                     gutters: !matches!(item.property("Gutters"), Some(Value::Bool(false))),
+                    under_eaves: UnderEaves::of(item.property("Eaves")),
+                    ridge_caps: flag(item, "RidgeCaps", true),
+                    flashing: flag(item, "ValleyFlashing", true),
                 }),
                 ClassName::PlanRamp => ramps.push(Ramp {
                     id: child,
