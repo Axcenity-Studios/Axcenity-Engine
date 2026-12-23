@@ -4528,6 +4528,23 @@ impl ClassName {
                     ("TwistLimitsEnabled", Value::Bool(false)),
                     ("TwistLowerAngle", Value::Number(-45.0)),
                     ("TwistUpperAngle", Value::Number(45.0)),
+                    // On instead of the cone, how far it may lean each way
+                    // on its own, in degrees: toward Attachment0's Y axis
+                    // (up) and away (down), and toward its Z axis (right)
+                    // and away (left). A hip swings far forward, little back.
+                    ("SwingLimitsEnabled", Value::Bool(false)),
+                    ("SwingUpAngle", Value::Number(45.0)),
+                    ("SwingDownAngle", Value::Number(45.0)),
+                    ("SwingLeftAngle", Value::Number(45.0)),
+                    ("SwingRightAngle", Value::Number(45.0)),
+                    // Torque per radian a second slowing how fast the parts
+                    // turn against each other: a joint that doesn't flop.
+                    // With the cone on, only the twist is slowed.
+                    ("AngularDamping", Value::Number(0.0)),
+                    // Torque per radian pulling Attachment1's frame back to
+                    // line up with Attachment0's (a neck's muscle tone);
+                    // likewise only the twist with the cone on.
+                    ("AngularStiffness", Value::Number(0.0)),
                 ]);
                 properties
             }
