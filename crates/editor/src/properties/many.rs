@@ -155,7 +155,10 @@ pub fn show_many(
             let filtering = !filter.is_empty();
             let open = filtering.then_some(true);
             let shows = |title: &str, name: &str| {
-                !filtering || matches_filter(name, filter) || matches_filter(title, filter)
+                !filtering
+                    || super::name_matches(primary.class(), name, filter)
+                    || matches_filter(title, filter)
+                    || matches_filter(tr(title), filter)
             };
             let all_locked = locked == count;
             let class = primary.class();

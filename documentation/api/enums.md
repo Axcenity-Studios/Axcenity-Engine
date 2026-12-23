@@ -214,7 +214,7 @@ Items: `First`, `Input`, `Camera`, `Character`, `Last`
 
 The choices of `Enum.ActuatorType`.
 
-Items: `None`, `Motor`, `Servo`
+Items: `None`, `Motor`, `Servo`, `Spring`
 
 ## Enum.ActuatorRelativeTo
 
@@ -377,6 +377,12 @@ Items: `Top`, `Bottom`, `Both`
 The choices of `Enum.SketchPattern`.
 
 Items: `None`, `Row`, `Grid`, `Circle`
+
+## Enum.SketchLock
+
+The choices of `Enum.SketchLock`.
+
+Items: `None`, `Horizontal`, `Vertical`
 
 ## Enum.BuildingRoofStyle
 

@@ -89,8 +89,15 @@ fn through(assets: &Assets, variant: Option<&str>) -> f32 {
         group: None,
         walls: 0.0,
         struck: None,
+        reverb: None,
     }];
-    hear_one_shots(&world, assets, Vector3::new(0.0, 3.0, 0.0), &mut actions);
+    hear_one_shots(
+        &world,
+        assets,
+        Vector3::new(0.0, 3.0, 0.0),
+        &[],
+        &mut actions,
+    );
     match &actions[0] {
         SoundAction::PlayAt { walls, .. } => *walls,
         _ => unreachable!(),

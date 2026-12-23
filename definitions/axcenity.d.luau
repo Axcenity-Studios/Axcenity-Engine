@@ -1698,6 +1698,7 @@ declare extern type EnumActuatorTypeItems with
 	None: EnumActuatorType
 	Motor: EnumActuatorType
 	Servo: EnumActuatorType
+	Spring: EnumActuatorType
 	function GetEnumItems(self): { EnumActuatorType }
 end
 
@@ -2033,6 +2034,18 @@ declare extern type EnumSketchPatternItems with
 	function GetEnumItems(self): { EnumSketchPattern }
 end
 
+--- One choice of `Enum.SketchLock`.
+declare extern type EnumSketchLock extends EnumItem with
+end
+
+--- The choices of `Enum.SketchLock`.
+declare extern type EnumSketchLockItems with
+	None: EnumSketchLock
+	Horizontal: EnumSketchLock
+	Vertical: EnumSketchLock
+	function GetEnumItems(self): { EnumSketchLock }
+end
+
 --- One choice of `Enum.BuildingRoofStyle`.
 declare extern type EnumBuildingRoofStyle extends EnumItem with
 end
@@ -2322,6 +2335,7 @@ declare extern type EnumLibrary with
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
 	SketchPattern: EnumSketchPatternItems
+	SketchLock: EnumSketchLockItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
@@ -5318,6 +5332,31 @@ declare extern type ClimateSeason extends Instance with
 	[string]: any
 end
 
+--- Ages what it's in: moss and damp near the ground and on what faces up, rust on metal, peeling paint and grime streaked down walls. Put it in a Model, Folder, FloorPlan or part for that alone, or in Lighting for the whole world; the nearest one wins.
+declare extern type Weathering extends Instance with
+	--- Ages what it's in (true by default). When false, nothing it covers is aged, even by a Weathering further out or in Lighting.
+	Enabled: boolean
+	--- How old and neglected it looks, from 0 (new) to 1 (long abandoned); 0.5 by default. Grime comes first, then damp, rust, moss and peeling paint.
+	Age: number
+	--- How much moss and lichen grows on tops, feet and damp, shaded spots, from 0 to 1 (0.6 by default). Stone and plaster take the most, metal hardly any.
+	Moss: number
+	--- How much damp darkens walls rising from the ground, from 0 to 1 (0.6 by default).
+	Damp: number
+	--- How much metal parts rust, from 0 to 1 (0.6 by default), with runs streaking down below the patches.
+	Rust: number
+	--- How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.
+	PeelingPaint: number
+	--- How much dirt streaks down from tops, settles in corners and splashes up from the ground, from 0 to 1 (0.6 by default).
+	Grime: number
+	--- How high damp rises from the ground, in units (3 by default, up to 50). The ground is the bottom of what it's in; from Lighting, each part's own foot.
+	DampHeight: number
+	--- If true (the default), a Climate grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one.
+	FollowsClimate: boolean
+	--- Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).
+	Seed: number
+	[string]: any
+end
+
 --- Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. A material file's outline draws a line around its own parts instead (see docs/rendering/stylized.md).
 declare extern type OutlineEffect extends Instance with
 	--- Whether the lines are drawn. Off (or with no OutlineEffect in Lighting) they cost nothing.
@@ -7164,6 +7203,55 @@ declare extern type Clickable extends Instance with
 	[string]: any
 end
 
+--- Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored.
+declare extern type Mechanism extends Instance with
+	--- Hinge turns the parts around the Pivot's X axis, as a door, lid or valve does; Slide moves them along it, as a drawer or a sliding hatch does.
+	Motion: any
+	--- The Attachment it turns around or slides along: on the frame it hangs in, or on its own moving part, such as one at a door's hinge edge with its X axis pointing up. nil: a Hinge turns like a door around the left edge (-X side) of its part (a Model's PrimaryPart), upright, and a Slide moves toward the front (LookVector).
+	Pivot: Instance?
+	--- How far it goes when open: degrees for a Hinge (negative turns the other way), units for a Slide (negative slides back).
+	OpenAmount: number
+	--- Seconds to go all the way open or closed. It eases in and out; 0 jumps there.
+	OpenTime: number
+	--- Whether it's open or opening. Setting it opens or closes it, as Open and Close do but without checking IsLocked. With it on when the game starts, a closed one swings open.
+	IsOpen: boolean
+	--- On, it stays as it is: its prompt says Locked, Open and Toggle return false, and players who try get Denied. A player holding its KeyItem unlocks it with the prompt.
+	IsLocked: boolean
+	--- On, it only moves while IsPowered is on too, such as a shutter on a switch or a lift gate; players who try without power get Denied with "NoPower".
+	NeedsPower: boolean
+	--- Whether its power is on, for one that NeedsPower. Turning it off stops it where it is; on again, it carries on.
+	IsPowered: boolean
+	--- Seconds after it's fully open before it closes itself, such as a self-closing door. 0 stays open.
+	AutoCloseDelay: number
+	--- On, players open and close it with its Prompt during Play. Off, only scripts move it.
+	Interactive: boolean
+	--- The InteractPrompt players use it with. nil: one is made in its part (its Model's PrimaryPart, or first part) when the game starts, saying Open, Close, Locked or Unlock.
+	Prompt: Instance?
+	--- An item name, such as "Cellar Key". While it's locked, a player who holds one (in one of their item containers, or as a Tool of that name) unlocks and opens it with the prompt. Empty: no key unlocks it.
+	KeyItem: string
+	--- Read-only: how far open it is now, from 0 (closed) to 1 (OpenAmount). The server moves it over OpenTime. Its parts are placed at this much open: 0, closed, unless the editor left it open.
+	Openness: number
+	--- Fires as IsOpen turns on (it starts opening), on the server and on every player's device.
+	Opened: Signal
+	--- Fires as IsOpen turns off (it starts closing), on the server and on every player's device.
+	Closed: Signal
+	--- Fires with what it became: "Open", "Closed", "Locked" or "Unlocked", on the server and on every player's device.
+	StateChanged: Signal
+	--- Fires on the server with the Player and why ("Locked" or "NoPower") when a player tries to open or close it and can't, such as to play a rattle.
+	Denied: Signal
+	[string]: any
+	--- Scripts only: opens it, unless it's locked or needs power it hasn't got. Returns whether it's opening (true if it already was).
+	function Open(self): boolean
+	--- Scripts only: closes it, unless it needs power it hasn't got (a locked one can still be closed by a script). Returns whether it's closing.
+	function Close(self): boolean
+	--- Scripts only: opens it if it's closed and closes it if it's open, as a player's prompt does but with no Denied. Returns whether it moved.
+	function Toggle(self): boolean
+	--- Scripts only: turns IsLocked on, so it stays as it is. Fires StateChanged with "Locked".
+	function Lock(self): ()
+	--- Scripts only: turns IsLocked off. Fires StateChanged with "Unlocked".
+	function Unlock(self): ()
+end
+
 --- Something a character carries: a Model of parts with a Handle. Touching a dropped Tool puts it in the character's Inventory, if there's room; equipping it holds its Grip in the right hand (a skinned character's right hand bone, a part named RightHand, or beside the body). Activated fires on the Primary action while it's in hand. Drop with the Drop action (Backspace, or Y) or tool:Drop().
 declare extern type Tool extends Instance with
 	--- The part held in the hand and touched to pick the Tool up. nil uses its child part named "Handle".
@@ -7483,7 +7571,7 @@ declare extern type WeldConstraint extends Instance with
 	[string]: any
 end
 
---- Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it. `CurrentAngle` (read-only) is how far it's turned, in degrees.
+--- Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it, Spring pulls it back toward TargetAngle (a self-closing door); with no actuator, AngularFriction keeps it where it's left. `CurrentAngle` (read-only) is how far it's turned, in degrees.
 declare extern type HingeConstraint extends Instance with
 	--- The Attachment on the first part. The joint's axis is this attachment's X axis (its `Axis`).
 	Attachment0: Instance?
@@ -7505,18 +7593,24 @@ declare extern type HingeConstraint extends Instance with
 	LowerAngle: number
 	--- While LimitsEnabled is on, the farthest it turns the other way, in degrees.
 	UpperAngle: number
-	--- What turns it: `Enum.ActuatorType.None` (free), `Motor` (spins at AngularVelocity) or `Servo` (turns to TargetAngle and holds it).
-	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+	--- What turns it: `Enum.ActuatorType.None` (free, with AngularFriction), `Motor` (spins at AngularVelocity), `Servo` (turns to TargetAngle and holds it) or `Spring` (pulled back toward TargetAngle with AngularStiffness and AngularDamping, like a self-closing door).
+	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 	--- With a Motor actuator, how fast it turns Attachment1 around the axis, in radians a second.
 	AngularVelocity: number
 	--- With a Motor actuator, the most torque it turns with. `math.huge` has no limit.
 	MotorMaxTorque: number
-	--- With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees.
+	--- With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees. With a Spring, the angle it rests at.
 	TargetAngle: number
 	--- With a Servo actuator, the fastest it turns toward TargetAngle, in radians a second.
 	AngularSpeed: number
 	--- With a Servo actuator, the most torque it turns and holds with. Too little, and a heavy load drags it.
 	ServoMaxTorque: number
+	--- With a Spring actuator, how hard it pulls back toward TargetAngle: torque for each radian away. Heavier parts need more.
+	AngularStiffness: number
+	--- With a Spring actuator, how much it slows the swing. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+	AngularDamping: number
+	--- With no actuator, the torque it takes to turn it at all. It stays where it is left (a stiff lid, a heavy valve wheel) until pushed harder than this. 0 turns freely.
+	AngularFriction: number
 	--- How far Attachment1 is turned from Attachment0 around the axis now, in degrees from -180 to 180 (read-only).
 	CurrentAngle: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
@@ -7555,7 +7649,7 @@ declare extern type BallSocketConstraint extends Instance with
 	[string]: any
 end
 
---- Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition. `CurrentPosition` (read-only) is how far along it is, in units.
+--- Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition, Spring pulls it back toward TargetPosition; with no actuator, Friction keeps it where it's left. `CurrentPosition` (read-only) is how far along it is, in units. Visible draws a piston: a rod in a barrel as long as its travel.
 declare extern type PrismaticConstraint extends Instance with
 	--- The Attachment on the first part. The joint's axis is this attachment's X axis (its `Axis`).
 	Attachment0: Instance?
@@ -7577,18 +7671,24 @@ declare extern type PrismaticConstraint extends Instance with
 	LowerLimit: number
 	--- While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in units.
 	UpperLimit: number
-	--- What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).
-	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+	--- What slides it: `Enum.ActuatorType.None` (free, with Friction), `Motor` (slides at Velocity), `Servo` (slides to TargetPosition and holds it) or `Spring` (pulled back toward TargetPosition with Stiffness and Damping, like a sprung plunger).
+	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 	--- With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in units a second.
 	Velocity: number
 	--- With a Motor ActuatorType, the most force it slides with. `math.huge` has no limit.
 	MotorMaxForce: number
-	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.
+	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units. With a Spring, where it rests.
 	TargetPosition: number
 	--- With a Servo ActuatorType, the fastest it slides toward TargetPosition, in units a second.
 	Speed: number
 	--- With a Servo ActuatorType, the most force it slides and holds with.
 	ServoMaxForce: number
+	--- With a Spring ActuatorType, how hard it pulls back toward TargetPosition: force for each unit away. Heavier parts need more.
+	Stiffness: number
+	--- With a Spring ActuatorType, how much it slows the slide. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+	Damping: number
+	--- With no ActuatorType, the force it takes to slide it at all. It stays where it is left (a stiff drawer runner) until pushed harder than this. 0 slides freely.
+	Friction: number
 	--- How far Attachment1 is from Attachment0 along the axis now, in units (read-only).
 	CurrentPosition: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
@@ -7618,36 +7718,48 @@ declare extern type CylindricalConstraint extends Instance with
 	LowerLimit: number
 	--- While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in units.
 	UpperLimit: number
-	--- What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).
-	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+	--- What slides it: `Enum.ActuatorType.None` (free, with Friction), `Motor` (slides at Velocity), `Servo` (slides to TargetPosition and holds it) or `Spring` (pulled back toward TargetPosition with Stiffness and Damping, like a sprung plunger).
+	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 	--- With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in units a second.
 	Velocity: number
 	--- With a Motor ActuatorType, the most force it slides with. `math.huge` has no limit.
 	MotorMaxForce: number
-	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.
+	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units. With a Spring, where it rests.
 	TargetPosition: number
 	--- With a Servo ActuatorType, the fastest it slides toward TargetPosition, in units a second.
 	Speed: number
 	--- With a Servo ActuatorType, the most force it slides and holds with.
 	ServoMaxForce: number
+	--- With a Spring ActuatorType, how hard it pulls back toward TargetPosition: force for each unit away. Heavier parts need more.
+	Stiffness: number
+	--- With a Spring ActuatorType, how much it slows the slide. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+	Damping: number
+	--- With no ActuatorType, the force it takes to slide it at all. It stays where it is left (a stiff drawer runner) until pushed harder than this. 0 slides freely.
+	Friction: number
 	--- On, it only turns between LowerAngle and UpperAngle.
 	AngularLimitsEnabled: boolean
 	--- While AngularLimitsEnabled is on, the farthest it turns one way, in degrees.
 	LowerAngle: number
 	--- While AngularLimitsEnabled is on, the farthest it turns the other way, in degrees.
 	UpperAngle: number
-	--- What turns it around the axis: `Enum.ActuatorType.None` (free), `Motor` (spins at AngularVelocity) or `Servo` (turns to TargetAngle).
-	AngularActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
+	--- What turns it around the axis: `Enum.ActuatorType.None` (free, with AngularFriction), `Motor` (spins at AngularVelocity), `Servo` (turns to TargetAngle) or `Spring` (pulled back toward TargetAngle with AngularStiffness and AngularDamping).
+	AngularActuatorType: EnumActuatorType | "None" | "Motor" | "Servo" | "Spring"
 	--- With a Motor actuator, how fast it turns Attachment1 around the axis, in radians a second.
 	AngularVelocity: number
 	--- With a Motor actuator, the most torque it turns with. `math.huge` has no limit.
 	MotorMaxTorque: number
-	--- With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees.
+	--- With a Servo actuator, the angle it turns Attachment1 to and holds, in degrees. With a Spring, the angle it rests at.
 	TargetAngle: number
 	--- With a Servo actuator, the fastest it turns toward TargetAngle, in radians a second.
 	AngularSpeed: number
 	--- With a Servo actuator, the most torque it turns and holds with. Too little, and a heavy load drags it.
 	ServoMaxTorque: number
+	--- With a Spring actuator, how hard it pulls back toward TargetAngle: torque for each radian away. Heavier parts need more.
+	AngularStiffness: number
+	--- With a Spring actuator, how much it slows the swing. Raise it if the part bounces back and forth; too much, and it creeps back slowly.
+	AngularDamping: number
+	--- With no actuator, the torque it takes to turn it at all. It stays where it is left (a stiff lid, a heavy valve wheel) until pushed harder than this. 0 turns freely.
+	AngularFriction: number
 	--- How far Attachment1 is turned from Attachment0 around the axis now, in degrees from -180 to 180 (read-only).
 	CurrentAngle: number
 	--- How far Attachment1 is from Attachment0 along the axis now, in units (read-only).
@@ -8233,7 +8345,7 @@ declare extern type PlanWall extends Instance with
 	[string]: any
 end
 
---- Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved. A door opens in Play while IsOpen (players use its prompt unless it's IsLocked); scripts set IsOpen or call Toggle, Close, Lock and Unlock, and hear Opened, Closed, StateChanged and Denied, as on a Mechanism.
 declare extern type PlanOpening extends Instance with
 	--- The PlanWall it's cut into, in the same FloorPlan. With none, it cuts nothing.
 	Wall: Instance?
@@ -8265,8 +8377,10 @@ declare extern type PlanOpening extends Instance with
 	IsOpen: boolean
 	--- Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).
 	SwingAngle: number
-	--- A locked door's prompt says Locked and doesn't open or close it. Scripts can still set IsOpen.
+	--- A locked door's prompt says Locked and doesn't open or close it (a player trying fires Denied). Scripts can still set IsOpen.
 	IsLocked: boolean
+	--- The name of the item (or Tool) that unlocks a locked door: its prompt then says Unlock, and a player holding one unlocks and opens the door with it. "" for none.
+	KeyItem: string
 	--- Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.
 	Interactive: boolean
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
@@ -8275,7 +8389,23 @@ declare extern type PlanOpening extends Instance with
 	LeafColor: Color
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
+	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
+	Opened: Signal
+	--- Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.
+	Closed: Signal
+	--- Fires with what the door became: "Open", "Closed", "Locked" or "Unlocked", on the server and on every player's device.
+	StateChanged: Signal
+	--- Fires on the server with the Player and "Locked" when a player tries to open a locked door, such as to play a rattle.
+	Denied: Signal
 	[string]: any
+	--- Scripts only: closes the door, even a locked one. Returns true.
+	function Close(self): boolean
+	--- Scripts only: opens the door if it's shut and shuts it if it's open; a locked door stays shut. Returns whether it moved. (To open it, set IsOpen or call Toggle: its Open property is how far it stands ajar.)
+	function Toggle(self): boolean
+	--- Scripts only: turns IsLocked on, so players can't open it. Fires StateChanged with "Locked".
+	function Lock(self): ()
+	--- Scripts only: turns IsLocked off. Fires StateChanged with "Unlocked".
+	function Unlock(self): ()
 end
 
 --- Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on, and can paint the walls' faces round it (PaintWalls) and trim them with a Baseboard and a Crown. Its parts are made again on every device whenever the plan changes and are never saved.
@@ -8386,6 +8516,8 @@ declare extern type Sketch extends Instance with
 	Position: Vector3
 	--- How its plane is turned, in degrees round X, Y and Z: at (0, 0, 0) it lies flat, its X along the world's X and its Y along the world's Z (as a FloorPlan's), and Extrudes rise up the world's Y.
 	Orientation: Vector3
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 	--- Draws a rectangle `size` across (width, depth) round `center` on the sketch, its corners rounded by `cornerRadius` (0 if left out), and returns its SketchProfile. A shape inside another is a hole.
 	function AddRectangle(self, center: Vector2, size: Vector2, cornerRadius: number?): SketchProfile
@@ -8431,6 +8563,8 @@ declare extern type SketchProfile extends Instance with
 	CornerRadius: number
 	--- How far a Rectangle, Polygon or Slot is turned on the sketch, in degrees.
 	Rotation: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8446,6 +8580,14 @@ declare extern type SketchPoint extends Instance with
 	OutTangent: Vector2
 	--- Rounds the corner at the point by an arc of this radius, in units (a sketch fillet); 0 keeps it sharp.
 	CornerRadius: number
+	--- None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.
+	Lock: EnumSketchLock | "None" | "Horizontal" | "Vertical"
+	--- Keeps the stretch from this point to the next this many units long; 0 for any length.
+	Length: number
+	--- Never moves this point to keep the path's constraints: the others move instead.
+	Fixed: boolean
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8495,6 +8637,8 @@ declare extern type Extrude extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8526,6 +8670,8 @@ declare extern type SketchHole extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8563,6 +8709,8 @@ declare extern type Sweep extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8596,6 +8744,8 @@ declare extern type Revolve extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8627,6 +8777,8 @@ declare extern type Loft extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8712,6 +8864,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Season") -> Season)
 		& ((className: "Climate") -> Climate)
 		& ((className: "ClimateSeason") -> ClimateSeason)
+		& ((className: "Weathering") -> Weathering)
 		& ((className: "OutlineEffect") -> OutlineEffect)
 		& ((className: "ColorCorrectionEffect") -> ColorCorrectionEffect)
 		& ((className: "DepthOfFieldEffect") -> DepthOfFieldEffect)
@@ -8758,6 +8911,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Health") -> Health)
 		& ((className: "InteractPrompt") -> InteractPrompt)
 		& ((className: "Clickable") -> Clickable)
+		& ((className: "Mechanism") -> Mechanism)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)
 		& ((className: "ItemContainer") -> ItemContainer)

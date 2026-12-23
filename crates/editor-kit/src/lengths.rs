@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use axcenity_core::units::{LengthUnit, format_length};
+use axcenity_core::units::{LengthUnit, format_area, format_length, format_volume};
 
 /// The chosen unit, as its place in [`LengthUnit::ALL`].
 static SHOWN: AtomicU8 = AtomicU8::new(0);
@@ -29,6 +29,18 @@ pub fn shown() -> LengthUnit {
 /// with Units chosen, `1.75 m`, `5' 8 7/8"`.
 pub fn text(units: f64) -> String {
     format_length(units, shown())
+}
+
+/// `square_units` (an area in square world units) as text for the chosen
+/// unit: `12.5 units²`, `4 m²`, `43.06 ft²`.
+pub fn area_text(square_units: f64) -> String {
+    format_area(square_units, shown())
+}
+
+/// `cubic_units` (a volume in cubic world units) as text for the chosen
+/// unit: `8 units³`, `0.34 m³`, `12.1 ft³`.
+pub fn volume_text(cubic_units: f64) -> String {
+    format_volume(cubic_units, shown())
 }
 
 #[cfg(test)]

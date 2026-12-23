@@ -85,6 +85,8 @@ pub struct TerrainCache {
     grass: crate::grass::GrassCache,
     /// The ground under WaterVolumes' water, baked when it changes.
     pub(crate) water_ground: crate::water_ground::WaterGrounds,
+    /// What the world's Weatherings do, measured again when they change.
+    pub(crate) aging: crate::aging::AgingCache,
 }
 
 impl Default for TerrainCache {
@@ -103,6 +105,7 @@ impl Default for TerrainCache {
             unseen: Default::default(),
             grass: Default::default(),
             water_ground: Default::default(),
+            aging: Default::default(),
         }
     }
 }

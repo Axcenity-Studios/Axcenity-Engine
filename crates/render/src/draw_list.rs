@@ -2739,6 +2739,50 @@ pub struct Material {
     /// A line around its silhouette (an inverted hull), for solid items.
     /// Water and terrain ignore it.
     pub outline: Option<Outline>,
+    /// How weathered it looks (a Weathering over it): moss, damp, rust,
+    /// peeling paint and grime laid over the surface by where it is
+    /// (`aging.wgsl`). Standard shading only; leaves, water and terrain
+    /// ignore it.
+    pub aging: Option<Aging>,
+}
+
+/// A Weathering's look on one material (`docs/rendering/weathering.md`):
+/// the share of the surface each covers where it's most likely, 0 to 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Aging {
+    /// Green moss and lichen on what faces up, near the ground and in
+    /// cracks, where water stays.
+    pub moss: f32,
+    /// Darker, damp masonry and wood rising from the ground.
+    pub damp: f32,
+    /// Rust on metallic pixels, from edges, cracks and the ground up.
+    pub rust: f32,
+    /// Paint flaked off, showing what's under it (`wood_under`).
+    pub peel: f32,
+    /// Dirt streaked down walls by the rain, splashed up near the ground
+    /// and settled in cracks and under shelter.
+    pub grime: f32,
+    /// The ground's height (world units) that damp and splash rise from:
+    /// the bottom of what the Weathering is in. `None`: the item's own
+    /// bottom.
+    pub ground: Option<f32>,
+    /// How high damp rises from the ground, in units.
+    pub damp_height: f32,
+    /// Moves every patch, so two things don't age alike.
+    pub seed: f32,
+    /// Bare grey wood under the paint, not pale plaster.
+    pub wood_under: bool,
+}
+
+impl Aging {
+    /// Whether it changes nothing.
+    pub fn is_none(&self) -> bool {
+        self.moss <= 0.0
+            && self.damp <= 0.0
+            && self.rust <= 0.0
+            && self.peel <= 0.0
+            && self.grime <= 0.0
+    }
 }
 
 /// A material's outline: its item is drawn again behind itself, back faces
@@ -3081,6 +3125,7 @@ impl Default for Material {
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
             outline: None,
+            aging: None,
         }
     }
 }

@@ -48,7 +48,7 @@ pub type Rule = (&'static str, &'static str, [f32; 3], f32, f32);
 ///   30° to 90° and `Folded` from 90° to 135° on top of it. The skin's
 ///   correction grows faster than the angle, which two ramps follow where
 ///   one eased from 0 overshot in the first half of the bend.
-pub const CORRECTIVES: [Rule; 14] = [
+pub const CORRECTIVES: [Rule; 38] = [
     (
         "Corrective_Shoulder_Level_Left",
         "LeftUpperArm",
@@ -146,6 +146,174 @@ pub const CORRECTIVES: [Rule; 14] = [
         [-0.99999, 0.00403, -0.00033],
         90.0,
         135.0,
+    ),
+    (
+        "Corrective_Index_Proximal_Left",
+        "LeftIndexProximal",
+        [0.01516, 0.1507, -0.98846],
+        0.0,
+        90.0,
+    ),
+    (
+        "Corrective_Index_Proximal_Right",
+        "RightIndexProximal",
+        [0.01517, -0.15071, 0.98846],
+        0.0,
+        90.0,
+    ),
+    (
+        "Corrective_Index_Intermediate_Left",
+        "LeftIndexIntermediate",
+        [-0.99994, 0.0, 0.01133],
+        0.0,
+        110.0,
+    ),
+    (
+        "Corrective_Index_Intermediate_Right",
+        "RightIndexIntermediate",
+        [-0.99994, 0.0, -0.01133],
+        0.0,
+        110.0,
+    ),
+    (
+        "Corrective_Index_Distal_Left",
+        "LeftIndexDistal",
+        [-0.99877, 0.0376, 0.03228],
+        0.0,
+        70.0,
+    ),
+    (
+        "Corrective_Index_Distal_Right",
+        "RightIndexDistal",
+        [-0.99877, -0.0376, -0.03228],
+        0.0,
+        70.0,
+    ),
+    (
+        "Corrective_Middle_Proximal_Left",
+        "LeftMiddleProximal",
+        [0.01836, -0.14005, -0.98997],
+        0.0,
+        90.0,
+    ),
+    (
+        "Corrective_Middle_Proximal_Right",
+        "RightMiddleProximal",
+        [0.01837, 0.14005, 0.98997],
+        0.0,
+        90.0,
+    ),
+    (
+        "Corrective_Middle_Intermediate_Left",
+        "LeftMiddleIntermediate",
+        [-0.99997, 0.0, 0.00821],
+        0.0,
+        110.0,
+    ),
+    (
+        "Corrective_Middle_Intermediate_Right",
+        "RightMiddleIntermediate",
+        [-0.99997, 0.0, -0.0082],
+        0.0,
+        110.0,
+    ),
+    (
+        "Corrective_Middle_Distal_Left",
+        "LeftMiddleDistal",
+        [-0.99804, -0.05936, -0.01967],
+        0.0,
+        70.0,
+    ),
+    (
+        "Corrective_Middle_Distal_Right",
+        "RightMiddleDistal",
+        [-0.99804, 0.05936, 0.01967],
+        0.0,
+        70.0,
+    ),
+    (
+        "Corrective_Ring_Proximal_Left",
+        "LeftRingProximal",
+        [0.01958, -0.31579, -0.94863],
+        0.0,
+        90.0,
+    ),
+    (
+        "Corrective_Ring_Proximal_Right",
+        "RightRingProximal",
+        [0.01958, 0.31579, 0.94863],
+        0.0,
+        90.0,
+    ),
+    (
+        "Corrective_Ring_Intermediate_Left",
+        "LeftRingIntermediate",
+        [-0.99998, 0.0, 0.00569],
+        0.0,
+        110.0,
+    ),
+    (
+        "Corrective_Ring_Intermediate_Right",
+        "RightRingIntermediate",
+        [-0.99998, 0.0, -0.00569],
+        0.0,
+        110.0,
+    ),
+    (
+        "Corrective_Ring_Distal_Left",
+        "LeftRingDistal",
+        [-0.99679, -0.07494, -0.02833],
+        0.0,
+        70.0,
+    ),
+    (
+        "Corrective_Ring_Distal_Right",
+        "RightRingDistal",
+        [-0.99679, 0.07494, 0.02834],
+        0.0,
+        70.0,
+    ),
+    (
+        "Corrective_Little_Proximal_Left",
+        "LeftLittleProximal",
+        [0.02004, -0.43011, -0.90255],
+        0.0,
+        90.0,
+    ),
+    (
+        "Corrective_Little_Proximal_Right",
+        "RightLittleProximal",
+        [0.02004, 0.43011, 0.90255],
+        0.0,
+        90.0,
+    ),
+    (
+        "Corrective_Little_Intermediate_Left",
+        "LeftLittleIntermediate",
+        [-0.99999, 0.0, 0.00404],
+        0.0,
+        110.0,
+    ),
+    (
+        "Corrective_Little_Intermediate_Right",
+        "RightLittleIntermediate",
+        [-0.99999, 0.0, -0.00404],
+        0.0,
+        110.0,
+    ),
+    (
+        "Corrective_Little_Distal_Left",
+        "LeftLittleDistal",
+        [-0.99876, -0.04426, -0.02271],
+        0.0,
+        70.0,
+    ),
+    (
+        "Corrective_Little_Distal_Right",
+        "RightLittleDistal",
+        [-0.99876, 0.04426, 0.02271],
+        0.0,
+        70.0,
     ),
 ];
 
@@ -436,6 +604,69 @@ mod tests {
                 "{bone} at {degrees}°: normals off by {middle:.1}° (middle), {most:.1}° (95%)"
             );
         }
+    }
+
+    /// A closed hand (each finger at its knuckle 90°, middle joint 110° and
+    /// tip 70°) leans fully on its fingers' twelve shapes, which fill out
+    /// the backs of the fingers by a couple of millimetres and leave the
+    /// palm side, which holds a grip, within about a millimetre of where it
+    /// was (agreed with the pistol work, 2026-12-22: the back of the
+    /// firing hand's fingers is a contact surface in two-hand holds, so
+    /// its numbers are in the PR). The thumb has none.
+    #[test]
+    fn a_closed_hand_fills_out_the_backs_of_its_fingers_only() {
+        let body = shipped("Body");
+        let rig = body.rig.clone().unwrap();
+        let primitive = &body.primitives[0];
+        let head = |name: &str| {
+            let world = rig.world(&rig.rest_pose());
+            world[rig.bone(name).unwrap()].w_axis.truncate()
+        };
+        let knuckles: Vec<Vec3> = ["Index", "Middle", "Ring", "Little"]
+            .iter()
+            .map(|f| head(&format!("Left{f}Proximal")))
+            .collect();
+        let along = (knuckles.iter().copied().sum::<Vec3>() / 4.0 - head("LeftHand")).normalize();
+        let palm = along.cross(knuckles[0] - knuckles[3]).normalize();
+        let mut pose = rig.rest_pose();
+        let mut fist = Vec::new();
+        for &(shape, bone, axis, _, full) in &CORRECTIVES {
+            if bone.starts_with("Left") && !bone.contains("Arm") && !bone.contains("Leg") {
+                let index = rig.bone(bone).unwrap();
+                pose[index].rotation = turned(pose[index].rotation, Vec3::from(axis), full);
+                fist.push(shape);
+            }
+        }
+        assert_eq!(fist.len(), 12);
+        assert!(fist.iter().all(|shape| !shape.contains("Thumb")));
+        let found = Correctives::detect(&body, &rig);
+        let leaning: Vec<&str> = found
+            .weights(&rig, &pose)
+            .filter(|(_, w)| *w > 0.999)
+            .map(|(morph, _)| body.morph_targets[morph].name.as_str())
+            .collect();
+        assert_eq!(leaning, fist);
+        let plain = body
+            .pose(&pose)
+            .unwrap()
+            .primitive(&body, 0, 0)
+            .positions
+            .clone();
+        let mut posed = body.pose(&pose).unwrap();
+        drive(&body, &rig, &pose, &mut posed);
+        let shaped = &posed.primitive(&body, 0, 0).positions;
+        let (mut back, mut front) = (0.0f32, 0.0f32);
+        for (v, normal) in primitive.normals.iter().enumerate() {
+            let moved = Vec3::from(plain[v]).distance(Vec3::from(shaped[v]));
+            let facing = Vec3::from(*normal).dot(palm);
+            if facing > 0.5 {
+                front = front.max(moved);
+            } else if facing < -0.5 {
+                back = back.max(moved);
+            }
+        }
+        assert!(back > 0.0015 && back < 0.003, "the backs move {back} m");
+        assert!(front < 0.0015, "the palm side moves {front} m");
     }
 
     #[test]

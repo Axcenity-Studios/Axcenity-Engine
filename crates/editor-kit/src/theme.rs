@@ -2393,6 +2393,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Effect => icons::FLASK,
         ClassName::ProximityPrompt => icons::HAND_TAP,
         ClassName::ClickDetector => icons::CURSOR_CLICK,
+        ClassName::Mechanism => icons::DOOR_OPEN,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
         ClassName::ItemContainer => icons::BAG,
@@ -2439,6 +2440,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Season => icons::LEAF,
         ClassName::Climate => icons::THERMOMETER,
         ClassName::ClimateSeason => icons::CALENDAR_BLANK,
+        ClassName::Weathering => icons::HOURGLASS,
         ClassName::OutlineEffect => icons::PEN_NIB,
         ClassName::ColorCorrectionEffect => icons::SWATCHES,
         ClassName::DepthOfFieldEffect => icons::BINOCULARS,
@@ -2583,6 +2585,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::Season
         | ClassName::Climate
         | ClassName::ClimateSeason
+        | ClassName::Weathering
         | ClassName::OutlineEffect
         | ClassName::ColorCorrectionEffect
         | ClassName::DepthOfFieldEffect

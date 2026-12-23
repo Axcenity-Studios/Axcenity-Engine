@@ -18,6 +18,7 @@
 //! - [`rotation_from_orientation`] and back turn a Part's `Orientation` into
 //!   a rotation, for drawing and for the editor's rotate tool.
 
+mod aging;
 mod blend;
 #[cfg(test)]
 mod blend_tests;

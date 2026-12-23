@@ -126,3 +126,11 @@ Revolve.PatternAngle: number
 
 Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 
+#### Formulas
+
+```luau
+Revolve.Formulas: string
+```
+
+Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+

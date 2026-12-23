@@ -75,6 +75,7 @@ Instance classes: everything that can be in the tree.
 | [Season](classes/Season.md) | Inside Lighting: the time of year. |
 | [Climate](classes/Climate.md) | Inside Lighting: the climate. |
 | [ClimateSeason](classes/ClimateSeason.md) | Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. |
+| [Weathering](classes/Weathering.md) | Ages what it's in: moss and damp near the ground and on what faces up, rust on metal, peeling paint and grime streaked down walls. |
 | [OutlineEffect](classes/OutlineEffect.md) | Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. |
 | [ColorCorrectionEffect](classes/ColorCorrectionEffect.md) | Inside Lighting: changes the colors of the finished picture, after tone mapping. |
 | [DepthOfFieldEffect](classes/DepthOfFieldEffect.md) | Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius units away, blurring toward the camera by NearIntensity and away from it by FarIntensity. |
@@ -121,6 +122,7 @@ Instance classes: everything that can be in the tree.
 | [Health](classes/Health.md) | How much a Model can take: Health out of MaxHealth, put in any Model. |
 | [InteractPrompt](classes/InteractPrompt.md) | A prompt to do something, under a part or an Attachment. |
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
+| [Mechanism](classes/Mechanism.md) | Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
 | [Inventory](classes/Inventory.md) | The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. |
 | [ItemContainer](classes/ItemContainer.md) | Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. |

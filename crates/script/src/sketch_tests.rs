@@ -204,3 +204,36 @@ fn a_script_rounds_hollows_and_patterns_a_sketchs_solid() {
         .collect();
     assert_eq!(output, ["ok"]);
 }
+
+#[test]
+fn a_script_sets_parameters_formulas_and_constraints() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    let source = r#"
+        local box = Instance.new("Sketch")
+        box.Parent = world
+        box:SetAttribute("Width", 8)
+        local outline = box:AddRectangle(Vector2.new(0, 0), Vector2.new(1, 1))
+        outline.Formulas = "Size.X = Width\nSize.Y = Width / 2"
+        local solid = box:Extrude(1)
+        solid.Formulas = "Distance = Width / 4"
+        assert(string.find(solid.Formulas, "Width / 4"), "formulas")
+        local path = box:AddPath({ Vector2.new(10, 0), Vector2.new(14, 0), Vector2.new(12, 3) })
+        path.Point1.Lock = Enum.SketchLock.Horizontal
+        path.Point1.Length = 5
+        path.Point1.Fixed = true
+        assert(path.Point1.Lock == Enum.SketchLock.Horizontal and path.Point1.Length == 5 and path.Point1.Fixed, "constraints")
+        print("ok")
+    "#;
+    runtime.start_script(&mut world, script, "scripts/test.server.lua", source);
+    let output: Vec<String> = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(output, ["ok"]);
+}
