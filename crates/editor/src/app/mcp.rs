@@ -34,6 +34,7 @@ mod anim_edit;
 mod asset_find;
 mod asset_import;
 mod asset_manage;
+mod assistant;
 mod batch;
 mod changes;
 pub(in crate::app) mod check;
@@ -77,6 +78,9 @@ mod benchmarks;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use assistant::{
+    Ran, Runner as AssistantRunner, all_tools, instructions, selection_note,
+};
 pub(crate) use live::AiConnections;
 pub(crate) use render_stats::LastDrawn;
 

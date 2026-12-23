@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "A sample and a Learn guide for painting materials onto surfaces"
+details = "The new surface-paint sample shows a wall with brick showing through plaster and moss along its foot, a floor plan house with moss on its front wall, and a script that grows the moss. The Learn page on materials now walks through Paint Surfaces step by step: picking a layer, painting, rubbing paint off with Shift, Fill with and Take off, floor plan walls and Weathering."
+features = ["materials.surface-paint"]
+fixes = []
+introduces_issues = []
+prs = [1173]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

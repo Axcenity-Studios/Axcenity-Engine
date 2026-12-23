@@ -65,6 +65,7 @@ use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 mod acoustics_view;
 mod box_select;
 pub mod clearance;
+pub mod face_tool;
 pub mod floor_plan;
 mod game_input;
 mod grid;
@@ -240,6 +241,9 @@ pub struct ViewportOutput {
     /// With the Pull tool on: a face pulled, or a typed distance
     /// (`pull.rs`).
     pub pull: Option<pull::PullAction>,
+    /// With the Offset tool or Sweep Around on: an outline offset or a
+    /// face picked (`face_tool.rs`).
+    pub face_tool: Option<face_tool::FaceAction>,
     /// A Spline's curve or point clicked, or a point dragged or added.
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
@@ -474,6 +478,8 @@ pub struct ViewportScene<'a> {
     pub measure: Option<measure::MeasureView<'a>>,
     /// Whether the Pull tool is on: the left button pulls faces.
     pub pull: bool,
+    /// The face tool on, if one is: the left button offsets or picks faces.
+    pub face_tool: Option<face_tool::FaceToolKind>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
     /// How the view is cut open (Model > Measure > Section), if it is:
@@ -961,6 +967,9 @@ pub struct Viewport {
     /// The Pull tool: the face under the mouse or being pulled, a typed
     /// distance.
     pub pull: pull::PullInput,
+    /// The Offset tool and Sweep Around: the face under the mouse, an
+    /// outline being offset.
+    pub face_tool: face_tool::FaceToolInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag).
     box_drag: Option<box_select::BoxDrag>,
 }
@@ -1114,6 +1123,7 @@ impl Viewport {
             plan: floor_plan::PlanInput::default(),
             sketch: sketch::SketchInput::default(),
             pull: pull::PullInput::default(),
+            face_tool: face_tool::FaceToolInput::default(),
             box_drag: None,
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
@@ -1460,6 +1470,7 @@ impl Viewport {
             constraint_pick,
             measure: measuring,
             pull: pulling,
+            face_tool: face_tool_kind,
             clearances,
             section: section_cut,
             spline_editing,
@@ -1485,6 +1496,10 @@ impl Viewport {
         // And the Pull tool, which pulls faces.
         let pulling = pulling && tool.is_some() && !game_playing && picking.is_none();
         let picking = picking.or(pulling.then_some(None));
+        // And the Offset tool or Sweep Around, which take faces.
+        let face_tool_kind =
+            face_tool_kind.filter(|_| tool.is_some() && !game_playing && picking.is_none());
+        let picking = picking.or(face_tool_kind.map(|_| None));
         let plugin_button = plugin_mouse == Some(true) && play_camera.is_none();
         let drag_tool = if brush.is_some() || picking.is_some() || plugin_button {
             None
@@ -1757,7 +1772,7 @@ impl Viewport {
             && !box_taken
         {
             self.sketch
-                .input(ui, &response, &screen, world, sketch_editing)
+                .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
             self.sketch.stop();
             (None, false)
@@ -2378,7 +2393,7 @@ impl Viewport {
         }
         let surface = match measuring {
             Some(_) => None,
-            None if pulling => None,
+            None if pulling || face_tool_kind.is_some() => None,
             None => picking.and_then(|first| {
                 self.surface_input(ui, &response, rect, &screen, world, (first, snap.points))
             }),
@@ -2395,6 +2410,17 @@ impl Viewport {
             action
         } else {
             self.pull.stop();
+            None
+        };
+        let face_action = if let Some(kind) = face_tool_kind {
+            let step = if snap.move_on { snap.move_step } else { 0.0 };
+            let action =
+                self.face_tool
+                    .input(ui, &response, &screen, world, section_cut, kind, step);
+            face_tool::paint(&ui.painter_at(rect), &screen, &self.face_tool);
+            action
+        } else {
+            self.face_tool.stop();
             None
         };
         let plugin_mouse = plugin_mouse
@@ -2419,6 +2445,7 @@ impl Viewport {
             surface,
             measure,
             pull,
+            face_tool: face_action,
             spline,
             plan,
             sketch,

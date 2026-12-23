@@ -17,6 +17,10 @@
 //! - Masks: painted by the Mask brush; [`Sculpt::invert_mask`],
 //!   [`Sculpt::clear_mask`], and [`Sculpt::hide_masked`] (which brushes
 //!   and the view then pass over until [`Sculpt::reveal`]).
+//! - Vertex Paint (`paint.rs`, `../vertex_paint.rs`): with a
+//!   [`VertexBrush`] that paints, the same dabs (stamps too) paint color,
+//!   roughness and metalness onto the vertices, with or without moving
+//!   them; [`Sculpt::painted_chunk`] is a chunk to draw with its paint.
 //! - Detail (`../remesh.rs`): [`voxel_remesh`] rebuilds the surface as even
 //!   quads a voxel apart, and [`subdivide`] splits every face into four.
 //!
@@ -25,10 +29,12 @@
 
 mod brush;
 mod filter;
+mod paint;
 
 pub use crate::remesh::{MAX_VOXELS, subdivide, voxel_remesh};
 pub use brush::{SculptBrush, SculptDab, SculptTool};
 pub use filter::MeshFilter;
+pub use paint::PaintedChunk;
 
 use std::collections::HashMap;
 
@@ -36,7 +42,9 @@ use glam::Vec3;
 
 use crate::bvh::Bvh;
 use crate::half_edge::EditMesh;
+use crate::live_detail::LiveMesh;
 use crate::stamp::StampSettings;
+use crate::vertex_paint::{VertexBrush, VertexPaint};
 
 /// Triangles in a chunk drawn as one mesh, at most.
 pub const CHUNK_TRIANGLES: usize = 4096;
@@ -105,6 +113,13 @@ pub struct Sculpt {
     layer: HashMap<u32, f32>,
     /// The stamp the brushes take ([`Sculpt::set_stamp`]).
     stamp: StampSettings,
+    /// The vertex paint the brushes paint, if the object has any
+    /// ([`Sculpt::set_vertex_paint`]).
+    paint: Option<VertexPaint>,
+    /// What a dab changes: the shape, the paint ([`Sculpt::set_vertex_brush`]).
+    vertex_brush: VertexBrush,
+    /// Painted since the last [`Sculpt::take_painted`].
+    painted: bool,
 }
 
 /// What one copy of a Grab dab holds: vertices and their weights, and the
@@ -346,6 +361,38 @@ impl Sculpt {
             self.reindex_all();
         }
         any
+    }
+
+    /// Hides the triangles `hidden` marks (one per triangle; ignored if
+    /// the count is wrong), as kept across a rebuild.
+    pub fn set_hidden(&mut self, hidden: &[bool]) {
+        if hidden.len() == self.hidden.len() && hidden != self.hidden.as_slice() {
+            self.hidden.copy_from_slice(hidden);
+            self.reindex_all();
+        }
+    }
+
+    /// The triangles as they are now, to split and merge for live detail;
+    /// `mesh` is the mesh this was made from, for each face's material.
+    pub fn live_mesh(&self, mesh: &EditMesh) -> Option<LiveMesh> {
+        let slots: Vec<u32> = (0..mesh.face_count() as u32)
+            .flat_map(|face| {
+                let slot = mesh.face(face).material;
+                std::iter::repeat_n(slot, mesh.triangles(face).len())
+            })
+            .collect();
+        (slots.len() == self.triangles.len() && mesh.vertex_count() == self.positions.len()).then(
+            || {
+                LiveMesh::new(
+                    &self.positions,
+                    &self.triangles,
+                    slots,
+                    self.hidden.clone(),
+                    &self.mask,
+                    self.paint.as_ref().map(|paint| paint.values.as_slice()),
+                )
+            },
+        )
     }
 
     /// Shows every hidden triangle again.

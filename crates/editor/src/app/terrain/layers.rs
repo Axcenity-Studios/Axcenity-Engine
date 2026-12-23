@@ -61,6 +61,15 @@ pub(in crate::app) fn refresh_old_ground_textures(folder: &Path) -> Vec<String> 
     replaced
 }
 
+/// The built-in ground texture at `file` (a path in a project), if it is
+/// one: the debris baker reads the sand and snow (`app/debris.rs`).
+pub(in crate::app) fn ground_texture_bytes(file: &str) -> Option<&'static [u8]> {
+    GROUND_TEXTURE_BYTES
+        .iter()
+        .find(|(known, _)| *known == file)
+        .map(|(_, bytes)| *bytes)
+}
+
 /// Writes the built-in ground textures `name` into the project in
 /// `folder`, where they aren't there already (a project's own edit of one
 /// is kept).

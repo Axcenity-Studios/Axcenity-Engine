@@ -508,6 +508,14 @@ pub enum ClassName {
     /// between `Attachment0` and `Attachment1` (or from `Attachment0` alone)
     /// and pulling on unanchored parts at its ends.
     Rope,
+    /// A sheet of cloth that physics simulates: a flag, banner, curtain,
+    /// cape or sheet hung by its top edge from `Attachment0` to
+    /// `Attachment1`. It drapes over what it touches and flaps in the wind.
+    Cloth,
+    /// Inside a worn clothing MeshPart: its loose parts (a skirt's hem, a
+    /// coat's tails, a cape) swing, sway and settle as the character
+    /// moves, while what fits close stays on the body.
+    ClothSimulation,
     /// Couples two joints so one moves `Ratio` times as far as the other:
     /// two meshed gears, a belt, or a rack and pinion.
     GearConstraint,
@@ -540,6 +548,17 @@ pub enum ClassName {
     /// together, hidden or locked in the editor and turned on and off in a
     /// game.
     DataLayer,
+    /// Design options (engineering toolkit M6), inside DataLayerService:
+    /// its Variants are the choices, one active at a time
+    /// (`variants.rs`).
+    VariantSet,
+    /// One choice of a VariantSet: its VariantOverrides set properties, and
+    /// it switches data layers on and off, while it's active.
+    Variant,
+    /// Inside a Variant: sets `Target`'s `Property` to its `Value`
+    /// attribute while the Variant is active (its `Base` attribute keeps
+    /// what it was).
+    VariantOverride,
     /// Inside a Terrain (or a Biome): a rule that places plants, props or
     /// models over the ground by itself, by height, slope, material layer
     /// and noise (procedural worlds PW1). What it places is made on every
@@ -802,6 +821,8 @@ impl ClassName {
         ClassName::RopeConstraint,
         ClassName::RodConstraint,
         ClassName::Rope,
+        ClassName::Cloth,
+        ClassName::ClothSimulation,
         ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
@@ -819,6 +840,9 @@ impl ClassName {
         ClassName::ObjectValue,
         ClassName::DataLayerService,
         ClassName::DataLayer,
+        ClassName::VariantSet,
+        ClassName::Variant,
+        ClassName::VariantOverride,
         ClassName::ScatterRule,
         ClassName::Biome,
         ClassName::TerrainPath,
@@ -982,6 +1006,8 @@ impl ClassName {
             ClassName::RopeConstraint => "RopeConstraint",
             ClassName::RodConstraint => "RodConstraint",
             ClassName::Rope => "Rope",
+            ClassName::Cloth => "Cloth",
+            ClassName::ClothSimulation => "ClothSimulation",
             ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
@@ -999,6 +1025,9 @@ impl ClassName {
             ClassName::ObjectValue => "ObjectValue",
             ClassName::DataLayerService => "DataLayerService",
             ClassName::DataLayer => "DataLayer",
+            ClassName::VariantSet => "VariantSet",
+            ClassName::Variant => "Variant",
+            ClassName::VariantOverride => "VariantOverride",
             ClassName::ScatterRule => "ScatterRule",
             ClassName::Biome => "Biome",
             ClassName::TerrainPath => "TerrainPath",
@@ -1437,6 +1466,21 @@ impl ClassName {
                 // Read-only for scripts: whether the layer is on in a
                 // running game (`DataLayerService:SetLayerActive`).
                 ("Active", Value::Bool(true)),
+            ],
+            ClassName::VariantSet => vec![
+                // Read-only for scripts: the Name of the Variant now
+                // applied, "" for none (`VariantSet:Activate`).
+                ("ActiveVariant", Value::String(String::new())),
+            ],
+            ClassName::Variant => vec![
+                // Data layers it switches on and off while active, their
+                // names split by commas.
+                ("ShowLayers", Value::String(String::new())),
+                ("HideLayers", Value::String(String::new())),
+            ],
+            ClassName::VariantOverride => vec![
+                ("Target", Value::Instance(None)),
+                ("Property", Value::String(String::new())),
             ],
             ClassName::Team => vec![
                 ("TeamColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
@@ -2941,6 +2985,11 @@ impl ClassName {
                     // Whether rain and snow reach its surface: Auto as the
                     // sky over it says, Interior never, Exterior always.
                     ("WeatherSurface", weather_surface()),
+                    // Units up from the ground over which a Terrain it
+                    // stands in blends its own look over it, so a rock or
+                    // a wall seems to grow out of the ground. 0 blends
+                    // nothing.
+                    ("TerrainBlend", Value::Number(0.0)),
                     // 0 is as solid as the material, 1 invisible.
                     ("Transparency", Value::Number(0.0)),
                     // Off, other parts pass through it (it still fires Touched).
@@ -2975,7 +3024,8 @@ impl ClassName {
                         | ClassName::WaterVolume
                 ) {
                     // A box to be in, not a surface the weather lands on.
-                    properties.retain(|(name, _)| *name != "WeatherSurface");
+                    properties
+                        .retain(|(name, _)| !matches!(*name, "WeatherSurface" | "TerrainBlend"));
                 }
                 if self == ClassName::NegateOperation {
                     // Negated from a MeshPart or a union: the model it's
@@ -3231,6 +3281,7 @@ impl ClassName {
                     ("PivotOffset", Value::CFrame(CFrame::IDENTITY)),
                     ("CastShadow", Value::Bool(true)),
                     ("WeatherSurface", weather_surface()),
+                    ("TerrainBlend", Value::Number(0.0)),
                     ("Transparency", Value::Number(0.0)),
                     // How much farther it keeps its model's finer levels of
                     // detail: 2 keeps each twice as far (weapons POC E6).
@@ -3267,6 +3318,7 @@ impl ClassName {
                     ("CollisionFidelity", collision_fidelity("Hull")),
                     ("CastShadow", Value::Bool(true)),
                     ("WeatherSurface", weather_surface()),
+                    ("TerrainBlend", Value::Number(0.0)),
                     ("Transparency", Value::Number(0.0)),
                     ("CanCollide", Value::Bool(true)),
                     ("WindAffected", Value::Bool(false)),
@@ -4535,6 +4587,23 @@ impl ClassName {
                     ("TwistLimitsEnabled", Value::Bool(false)),
                     ("TwistLowerAngle", Value::Number(-45.0)),
                     ("TwistUpperAngle", Value::Number(45.0)),
+                    // On instead of the cone, how far it may lean each way
+                    // on its own, in degrees: toward Attachment0's Y axis
+                    // (up) and away (down), and toward its Z axis (right)
+                    // and away (left). A hip swings far forward, little back.
+                    ("SwingLimitsEnabled", Value::Bool(false)),
+                    ("SwingUpAngle", Value::Number(45.0)),
+                    ("SwingDownAngle", Value::Number(45.0)),
+                    ("SwingLeftAngle", Value::Number(45.0)),
+                    ("SwingRightAngle", Value::Number(45.0)),
+                    // Torque per radian a second slowing how fast the parts
+                    // turn against each other: a joint that doesn't flop.
+                    // With the cone on, only the twist is slowed.
+                    ("AngularDamping", Value::Number(0.0)),
+                    // Torque per radian pulling Attachment1's frame back to
+                    // line up with Attachment0's (a neck's muscle tone);
+                    // likewise only the twist with the cone on.
+                    ("AngularStiffness", Value::Number(0.0)),
                 ]);
                 properties
             }
@@ -4598,6 +4667,47 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::ClothSimulation => vec![
+                ("Enabled", Value::Bool(true)),
+                // From 0 (it all stays on the body, as without this) to 1:
+                // how far the parts that hang away from the body may swing.
+                ("Looseness", Value::Number(0.5)),
+                // From 0 (stretches like jersey) to 1 (keeps its size).
+                ("Stiffness", Value::Number(0.8)),
+                // From 0 to 1: how quickly its swinging dies down.
+                ("Damping", Value::Number(0.15)),
+                ("WindAffected", Value::Bool(true)),
+            ],
+            ClassName::Cloth => vec![
+                // Its top edge runs from one to the other.
+                ("Attachment0", Value::Instance(None)),
+                ("Attachment1", Value::Instance(None)),
+                ("Enabled", Value::Bool(true)),
+                // How far it hangs from its top edge, in units.
+                ("Height", Value::Number(4.0)),
+                // "Edge": held all along its top edge. "Corners": held at
+                // its two top corners only, so it sags between them.
+                ("Pinned", Value::String("Edge".to_owned())),
+                ("Color", Value::Color3(Color3::new(0.62, 0.12, 0.12))),
+                ("Material", Value::Material(Material::Fabric)),
+                ("Transparency", Value::Number(0.0)),
+                // How much it weighs in all, in the same mass as parts.
+                ("Mass", Value::Number(1.0)),
+                // From 0 (stretches like rubber) to 1 (hardly stretches).
+                ("Stiffness", Value::Number(1.0)),
+                // From 0 (silk) to 1 (stiff canvas that keeps its shape).
+                ("BendStiffness", Value::Number(0.02)),
+                // From 0 to 1: how quickly its swinging dies down.
+                ("Damping", Value::Number(0.1)),
+                // Points across its top edge, 2 to 48, or 0 to choose from
+                // its width (about two a unit, at most 16).
+                ("Resolution", Value::Number(0.0)),
+                // How thick it is where it touches things, in units.
+                ("Thickness", Value::Number(0.05)),
+                ("WindAffected", Value::Bool(true)),
+                // On, it drapes over and pushes parts and terrain.
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::Rope => vec![
                 // Its ends. With only Attachment0 it hangs from there; with
                 // neither it isn't simulated or drawn.
@@ -4850,6 +4960,9 @@ impl ClassName {
             | ClassName::Teams
             | ClassName::Team
             | ClassName::DataLayer
+            | ClassName::VariantSet
+            | ClassName::Variant
+            | ClassName::VariantOverride
             | ClassName::SoundService
             | ClassName::SoundGroup
             | ClassName::ReverbSoundEffect
@@ -4863,6 +4976,8 @@ impl ClassName {
             | ClassName::ForceField
             | ClassName::GearConstraint
             | ClassName::Rope
+            | ClassName::Cloth
+            | ClassName::ClothSimulation
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript
@@ -5644,11 +5759,13 @@ mod tests {
             Some(Value::Color3(Color3::new(0.35, 0.75, 0.9)))
         );
         assert_ne!(color(class), color(ClassName::GraphicsVolume));
-        // Everything else a Part has but `WeatherSurface` (it's a box to
-        // be in, not a surface the weather lands on), with no property
+        // Everything else a Part has but `WeatherSurface` and
+        // `TerrainBlend` (it's a box to be in, not a surface the weather
+        // lands on or that grows out of the ground), with no property
         // named twice.
         for (name, _) in ClassName::Part.default_properties() {
-            assert_eq!(value(name).is_some(), name != "WeatherSurface", "{name}");
+            let surface_only = matches!(name, "WeatherSurface" | "TerrainBlend");
+            assert_eq!(value(name).is_some(), !surface_only, "{name}");
         }
         let mut names: Vec<_> = properties.iter().map(|(name, _)| *name).collect();
         names.sort_unstable();

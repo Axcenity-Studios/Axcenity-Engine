@@ -1588,3 +1588,40 @@ fn a_file_with_old_type_and_member_names_reads() {
         "{text}"
     );
 }
+
+#[test]
+fn a_variant_set_saves_with_its_overrides_and_what_to_put_back() {
+    use axcenity_core::variants::{self, Layers};
+    let mut world = World::new();
+    let door = world.create(ClassName::Part).unwrap();
+    world.set_name(door, "Door").unwrap();
+    world.set_parent(door, Some(world.workspace())).unwrap();
+    let was = world.get(door).unwrap().property("Color").cloned().unwrap();
+    let set = world.create(ClassName::VariantSet).unwrap();
+    world.set_name(set, "Facade").unwrap();
+    world
+        .set_parent(set, Some(world.data_layer_service()))
+        .unwrap();
+    let option = world.create(ClassName::Variant).unwrap();
+    world.set_name(option, "Option B").unwrap();
+    world.set_parent(option, Some(set)).unwrap();
+    let red = Value::Color3(axcenity_core::Color3::new(1.0, 0.0, 0.0));
+    let made = variants::record(&mut world, option, door, "Color", &was, red.clone());
+    assert!(made.is_some());
+    world.set_property(door, "Color", red.clone()).unwrap();
+    world
+        .set_property(set, "ActiveVariant", Value::String("Option B".into()))
+        .unwrap();
+
+    // Saved with Option B on, it still knows what the door was.
+    let mut reloaded = parse_world(&write_world(&world)).unwrap();
+    let set = variants::sets(&reloaded)[0];
+    let door = reloaded
+        .find_first_child(reloaded.workspace(), "Door")
+        .unwrap();
+    assert_eq!(reloaded.get(door).unwrap().property("Color"), Some(&red));
+    variants::activate(&mut reloaded, set, None, Layers::Editing).unwrap();
+    assert_eq!(reloaded.get(door).unwrap().property("Color"), Some(&was));
+    variants::activate(&mut reloaded, set, Some("Option B"), Layers::Editing).unwrap();
+    assert_eq!(reloaded.get(door).unwrap().property("Color"), Some(&red));
+}

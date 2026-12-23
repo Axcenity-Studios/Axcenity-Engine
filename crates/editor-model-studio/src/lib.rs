@@ -42,6 +42,8 @@
 
 pub mod bake;
 mod collision;
+mod detail_levels;
+mod live_detail;
 mod lods;
 pub mod materials;
 mod modal;
@@ -55,11 +57,13 @@ mod surface;
 mod tools;
 pub mod uv_editor;
 mod validation;
+mod vertex_paint;
 mod view;
 
 use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 pub use bake::BakeState;
 pub use collision::{COLLISION_HEADER, CollisionShape};
+pub use live_detail::LiveDetail;
 pub use materials::{MaterialDropTarget, MaterialState};
 pub use modal::{Modal, ModalKind};
 pub use paint::PaintState;
@@ -68,6 +72,7 @@ pub use rig::RigState;
 pub use sculpt::SculptState;
 pub use uv_editor::UvEditor;
 pub use validation::GameReadyReport;
+pub use vertex_paint::PaintChannels;
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -2582,6 +2587,10 @@ fn hash(bytes: &[u8]) -> u64 {
 pub mod bake_tests;
 #[cfg(test)]
 mod collision_tests;
+#[cfg(test)]
+mod detail_levels_tests;
+#[cfg(test)]
+mod live_detail_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod modifiers_tests;
@@ -2608,3 +2617,5 @@ mod usability_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod uv_tests;
+#[cfg(test)]
+mod vertex_paint_tests;

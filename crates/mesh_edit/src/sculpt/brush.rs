@@ -293,8 +293,8 @@ impl Sculpt {
         self.layer.clear();
     }
 
-    /// One dab of `tool` (and its mirrored copies). True if it moved or
-    /// masked anything.
+    /// One dab of `tool` (and its mirrored copies). True if it moved,
+    /// masked or painted anything.
     pub fn dab(
         &mut self,
         tool: SculptTool,
@@ -305,6 +305,12 @@ impl Sculpt {
         let copies = dab.mirrored(symmetry);
         if tool == SculptTool::Mask {
             return self.paint_mask(&copies, falloff);
+        }
+        // The paint goes on where the vertices are before the dab moves
+        // them.
+        let painted = self.paints_with(tool) && self.paint_vertices(tool, falloff, &copies);
+        if !self.shapes_with(tool) {
+            return painted;
         }
         let mut moves: Vec<(u32, Vec3)> = Vec::new();
         if matches!(tool, SculptTool::Grab | SculptTool::ElasticGrab) {
@@ -366,7 +372,7 @@ impl Sculpt {
             }
         }
         self.after_move(&moved);
-        !moved.is_empty()
+        painted || !moved.is_empty()
     }
 
     /// Adds the moves one copy of a dab makes to `moves`.

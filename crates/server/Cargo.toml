@@ -48,6 +48,8 @@ axcenity-relay.workspace = true
 # Signs throwaway Shield rule bundles in `tests/shield_exchange.rs` and
 # `tests/shield_cost.rs`.
 minisign.workspace = true
+# Tests start from the Arena sample (`create_project_from_sample`).
+axcenity-samples.workspace = true
 
 [features]
 default = ["dedicated-server"]

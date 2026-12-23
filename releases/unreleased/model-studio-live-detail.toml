@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio sculpting adds detail where the brush goes"
+details = "Turn on Live detail in the Sculpt panel and strokes split big triangles and merge small ones under the brush, so a rough shape gets fine detail only where you sculpt. Detail size sets how fine, as a share of the brush; a smaller brush gives finer detail. The mask and Vertex Paint carry over, and each stroke is one undo step."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1191]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

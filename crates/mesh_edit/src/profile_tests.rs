@@ -569,3 +569,47 @@ fn a_loft_from_a_square_up_to_a_circle_is_closed_between_them() {
     assert!((block.volume() - 32.0).abs() < 1e-6, "{}", block.volume());
     assert!(loft(&[lift(&rectangle((0.0, 0.0), (1.0, 1.0)), 0.0)], 8.0).is_err());
 }
+
+#[test]
+fn an_offset_keeps_each_side_parallel_and_the_set_distance_off() {
+    let square = vec![
+        DVec2::new(0.0, 0.0),
+        DVec2::new(4.0, 0.0),
+        DVec2::new(4.0, 4.0),
+        DVec2::new(0.0, 4.0),
+    ];
+    let near = |a: &[DVec2], b: &[DVec2]| {
+        a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.distance(*q) < 1e-9)
+    };
+    let inset = crate::profile::offset(&square, -1.0);
+    let wanted = [
+        DVec2::new(1.0, 1.0),
+        DVec2::new(3.0, 1.0),
+        DVec2::new(3.0, 3.0),
+        DVec2::new(1.0, 3.0),
+    ];
+    assert!(near(&inset, &wanted), "{inset:?}");
+    // Clockwise in, anticlockwise out; outward grows it.
+    let mut clockwise = square.clone();
+    clockwise.reverse();
+    let grown = crate::profile::offset(&clockwise, 0.5);
+    assert!((signed_area(&grown) - 25.0).abs() < 1e-9);
+    // In further than half its width, nothing is left.
+    assert!(crate::profile::offset(&square, -2.5).is_empty());
+    // An L: its inside corner moves out of the way too.
+    let l = vec![
+        DVec2::new(0.0, 0.0),
+        DVec2::new(4.0, 0.0),
+        DVec2::new(4.0, 2.0),
+        DVec2::new(2.0, 2.0),
+        DVec2::new(2.0, 4.0),
+        DVec2::new(0.0, 4.0),
+    ];
+    let thin = crate::profile::offset(&l, -0.5);
+    assert_eq!(thin.len(), 6);
+    assert!(
+        thin.iter().any(|p| p.distance(DVec2::new(1.5, 1.5)) < 1e-9),
+        "{thin:?}"
+    );
+    assert!((signed_area(&thin) - (3.0 * 1.0 + 1.0 * 2.0)).abs() < 1e-9);
+}
