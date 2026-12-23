@@ -58,6 +58,8 @@ pub(crate) fn lens_of(world: &World) -> LensEffects {
             intensity: number(effect, "Intensity", 0.3).clamp(0.0, 1.0),
             dirt: number(effect, "Dirt", 0.0).clamp(0.0, 1.0),
         }),
+        motion_blur_camera: first(ClassName::MotionBlurEffect)
+            .map(|effect| number(effect, "CameraBlur", 1.0).clamp(0.0, 1.0)),
     }
 }
 
@@ -134,11 +136,16 @@ mod tests {
                     intensity: 0.3,
                     dirt: 0.0,
                 }),
+                motion_blur_camera: Some(1.0),
             },
             "each class's defaults"
         );
         set_number(&mut world, streak, 1.0);
         assert_eq!(lens_of(&world).motion_blur, Some(1.0));
+        world
+            .set_property(streak, "CameraBlur", Value::Number(0.0))
+            .unwrap();
+        assert_eq!(lens_of(&world).motion_blur_camera, Some(0.0));
         world
             .set_property(streak, "Enabled", Value::Bool(false))
             .unwrap();

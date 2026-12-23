@@ -280,7 +280,8 @@ impl TemporalPasses {
         );
         let tile_layout = layout(
             "motion blur tiles",
-            &[uniform_entry(fragment), unfiltered(4)],
+            // The depth for CameraBlur's motion less the camera's.
+            &[uniform_entry(fragment), depth(), unfiltered(4)],
         );
         let blur_layout = layout(
             "motion blur",
@@ -714,7 +715,7 @@ impl TemporalTargets {
                 group(
                     "motion blur tiles",
                     &passes.tile_layout,
-                    &[(4, &motion[parity])],
+                    &[(1, scene.depth), (4, &motion[parity])],
                 )
             });
             let groups = [0, 1].map(|parity| {
@@ -1105,7 +1106,8 @@ impl TemporalPasses {
     /// `view_proj` (without the jitter) and as drawn (`drawn`, moved by
     /// `jitter` pixels), in a scene of `size` (upscaled by TAA to
     /// `upscaled_to`, if it is), with motion blur's `share` of a frame's
-    /// motion (0 for none) at `quality`.
+    /// motion (0 for none) and the `camera`'s share of the streaks (1 all
+    /// of it, 0 objects only) at `quality`.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn prepare(
         &mut self,
@@ -1113,7 +1115,7 @@ impl TemporalPasses {
         history: &History,
         (view_proj, drawn, jitter): (Mat4, Mat4, Vec2),
         (size, upscaled_to): ((u32, u32), Option<(u32, u32)>),
-        (share, quality): (f32, MotionBlurQuality),
+        ((share, camera), quality): ((f32, f32), MotionBlurQuality),
         (clock, exposure, phases): ([f32; 4], f32, u64),
         moved: &Moved,
     ) {
@@ -1153,7 +1155,7 @@ impl TemporalPasses {
                 quality.samples() as f32,
                 blur_tile(size.1) as f32,
             ],
-            noise: [(history.frame % 64) as f32, probe.flags as f32, 0.0, 0.0],
+            noise: [(history.frame % 64) as f32, probe.flags as f32, camera, 0.0],
             output: [
                 output_width,
                 output_height,

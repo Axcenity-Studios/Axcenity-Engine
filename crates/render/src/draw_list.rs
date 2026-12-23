@@ -1556,6 +1556,11 @@ pub struct LensEffects {
     /// Ghosts and a halo of the brightest lights, and smudges on the lens
     /// they light up. Drawn from the bloom, so only while bloom is on.
     pub lens_flare: Option<LensFlare>,
+    /// How much of motion blur's streaks the camera's own motion makes, 0
+    /// to 1: at 1 (or `None`) everything streaks as the camera turns and
+    /// moves; at 0 only what moves in the world does (parts, characters,
+    /// plants in the wind), so turning the view leaves the world sharp.
+    pub motion_blur_camera: Option<f32>,
 }
 
 /// A lens flare: the bloom's light mirrored through the middle of the
