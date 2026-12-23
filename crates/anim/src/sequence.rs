@@ -761,6 +761,23 @@ pub struct Shot {
     pub camera: Option<InstanceId>,
 }
 
+impl Shot {
+    /// The shot again with its Camera's place as `world` has it now: after
+    /// a camera rig (`core::camera_rig::step`) moved the Camera since the
+    /// shot was worked out.
+    pub fn refreshed(self, world: &World) -> Shot {
+        let Some(camera) = self.camera.and_then(|id| world.get(id)) else {
+            return self;
+        };
+        let vector = |name| camera.property(name).and_then(Value::as_vector3);
+        Shot {
+            position: vector("Position").unwrap_or(self.position),
+            orientation: vector("Orientation").unwrap_or(self.orientation),
+            ..self
+        }
+    }
+}
+
 /// A Sound to start or stop. A started one plays from the seconds given:
 /// where the playhead is in its section, plus the section's offset.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -457,6 +457,7 @@ impl EditorApp {
                     }),
                     holds: true,
                     through: session.looks_through(),
+                    shake_at: Some(session.clock()),
                 },
                 // A LocalScript's change lasts until Stop; else the game's
                 // own settings, if Play uses them.
