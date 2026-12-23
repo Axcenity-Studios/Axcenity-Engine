@@ -5241,6 +5241,31 @@ declare extern type ClimateSeason extends Instance with
 	[string]: any
 end
 
+--- Ages what it's in: moss and damp near the ground and on what faces up, rust on metal, peeling paint and grime streaked down walls. Put it in a Model, Folder, FloorPlan or part for that alone, or in Lighting for the whole world; the nearest one wins.
+declare extern type Weathering extends Instance with
+	--- Ages what it's in (true by default). When false, nothing it covers is aged, even by a Weathering further out or in Lighting.
+	Enabled: boolean
+	--- How old and neglected it looks, from 0 (new) to 1 (long abandoned); 0.5 by default. Grime comes first, then damp, rust, moss and peeling paint.
+	Age: number
+	--- How much moss and lichen grows on tops, feet and damp, shaded spots, from 0 to 1 (0.6 by default). Stone and plaster take the most, metal hardly any.
+	Moss: number
+	--- How much damp darkens walls rising from the ground, from 0 to 1 (0.6 by default).
+	Damp: number
+	--- How much metal parts rust, from 0 to 1 (0.6 by default), with runs streaking down below the patches.
+	Rust: number
+	--- How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.
+	PeelingPaint: number
+	--- How much dirt streaks down from tops, settles in corners and splashes up from the ground, from 0 to 1 (0.6 by default).
+	Grime: number
+	--- How high damp rises from the ground, in units (3 by default, up to 50). The ground is the bottom of what it's in; from Lighting, each part's own foot.
+	DampHeight: number
+	--- If true (the default), a Climate grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one.
+	FollowsClimate: boolean
+	--- Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).
+	Seed: number
+	[string]: any
+end
+
 --- Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. A material file's outline draws a line around its own parts instead (see docs/rendering/stylized.md).
 declare extern type OutlineEffect extends Instance with
 	--- Whether the lines are drawn. Off (or with no OutlineEffect in Lighting) they cost nothing.
@@ -8414,6 +8439,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Season") -> Season)
 		& ((className: "Climate") -> Climate)
 		& ((className: "ClimateSeason") -> ClimateSeason)
+		& ((className: "Weathering") -> Weathering)
 		& ((className: "OutlineEffect") -> OutlineEffect)
 		& ((className: "ColorCorrectionEffect") -> ColorCorrectionEffect)
 		& ((className: "DepthOfFieldEffect") -> DepthOfFieldEffect)

@@ -288,6 +288,56 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How hard the strongest storm gets at its peak, from 0 to 1 (0.7 by default).",
     ),
     (
+        ClassName::Weathering,
+        "Enabled",
+        "Ages what it's in (true by default). When false, nothing it covers is aged, even by a Weathering further out or in Lighting.",
+    ),
+    (
+        ClassName::Weathering,
+        "Age",
+        "How old and neglected it looks, from 0 (new) to 1 (long abandoned); 0.5 by default. Grime comes first, then damp, rust, moss and peeling paint.",
+    ),
+    (
+        ClassName::Weathering,
+        "Moss",
+        "How much moss and lichen grows on tops, feet and damp, shaded spots, from 0 to 1 (0.6 by default). Stone and plaster take the most, metal hardly any.",
+    ),
+    (
+        ClassName::Weathering,
+        "Damp",
+        "How much damp darkens walls rising from the ground, from 0 to 1 (0.6 by default).",
+    ),
+    (
+        ClassName::Weathering,
+        "Rust",
+        "How much metal parts rust, from 0 to 1 (0.6 by default), with runs streaking down below the patches.",
+    ),
+    (
+        ClassName::Weathering,
+        "PeelingPaint",
+        "How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.",
+    ),
+    (
+        ClassName::Weathering,
+        "Grime",
+        "How much dirt streaks down from tops, settles in corners and splashes up from the ground, from 0 to 1 (0.6 by default).",
+    ),
+    (
+        ClassName::Weathering,
+        "DampHeight",
+        "How high damp rises from the ground, in units (3 by default, up to 50). The ground is the bottom of what it's in; from Lighting, each part's own foot.",
+    ),
+    (
+        ClassName::Weathering,
+        "FollowsClimate",
+        "If true (the default), a Climate grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one.",
+    ),
+    (
+        ClassName::Weathering,
+        "Seed",
+        "Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).",
+    ),
+    (
         ClassName::Season,
         "Season",
         "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",
@@ -8188,6 +8238,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::ClimateSeason => {
             "Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values."
+        }
+        ClassName::Weathering => {
+            "Ages what it's in: moss and damp near the ground and on what faces up, rust on metal, peeling paint and grime streaked down walls. Put it in a Model, Folder, FloorPlan or part for that alone, or in Lighting for the whole world; the nearest one wins."
         }
         ClassName::ColorCorrectionEffect => {
             "Inside Lighting: changes the colors of the finished picture, after tone mapping. Brightness, Contrast, Saturation and TintColor come first, then the LookupTable, Posterize and the Palette. Several in Lighting add up (their tints multiply). Inside a GraphicsVolume, those in the volume replace Lighting's while the camera is there."

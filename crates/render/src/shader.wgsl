@@ -44,6 +44,12 @@ struct Maps {
     outline: vec4<f32>,
     // The surface shader's values (`Material::surface_parameters`).
     params: array<vec4<f32>, 8>,
+    // Its Weathering's look (aging.wgsl's `aged`): the shares of moss,
+    // damp, rust and peeling paint; then grime's, the ground's height
+    // (below -1e8: the item's own bottom), how high damp rises, and 1 for
+    // bare wood under the paint plus the seed's fraction.
+    aging: vec4<f32>,
+    aging_place: vec4<f32>,
 }
 
 // The item's material textures. Color ones (base color, emission) are read
@@ -1275,8 +1281,16 @@ fn lit_pixel(
         if foliage {
             base_color = weathered_wood(base_color, in.foliage.y);
         }
-        color = light_surface_low(in.world_position, geometric, shaded.normal, in.clip_position.xy,
-            base_color, metalness, roughness, occlusion, dielectric, solid,
+        // Its Weathering's moss, damp, rust, peeling paint and grime
+        // (aging.wgsl), before the weather wets and snows on it.
+        var surface = Aged(base_color, metalness, roughness, shaded.normal);
+        if maps.aging_place.x > 0.0 && !foliage {
+            surface = aged(in.world_position, geometric, shaded.normal, base_color, metalness,
+                roughness, cavity, in.item_middle.y - in.item_half_size.y);
+        }
+        color = light_surface_low(in.world_position, geometric, surface.normal,
+            in.clip_position.xy, surface.base_color, surface.metalness,
+            clamp(surface.roughness, 0.04, 1.0), occlusion, dielectric, solid,
             maps.settings.x != 0.0, cavity, true);
     }
 

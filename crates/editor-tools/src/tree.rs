@@ -70,6 +70,10 @@ pub enum Insertable {
     Season,
     /// The climate (seasons, temperature, storms), always in Lighting.
     Climate,
+    /// Moss, damp, rust, peeling paint and grime on what it's in: the
+    /// selected Model, Folder, FloorPlan or part, or the whole world from
+    /// Lighting.
+    Weathering,
     /// Screen-space outlines, always in Lighting.
     OutlineEffect,
     /// Color grading of the finished picture, in Lighting or the selected
@@ -257,12 +261,13 @@ impl Insertable {
     /// Ribbon ▸ Lighting ▸ Reflections.
     pub const PROBES: [Insertable; 2] = [Insertable::ReflectionProbe, Insertable::LightProbeVolume];
     /// Ribbon ▸ Lighting ▸ Sky.
-    pub const SKY: [Insertable; 7] = [
+    pub const SKY: [Insertable; 8] = [
         Insertable::Atmosphere,
         Insertable::Clouds,
         Insertable::Weather,
         Insertable::Season,
         Insertable::Climate,
+        Insertable::Weathering,
         Insertable::OutlineEffect,
         Insertable::ColorCorrectionEffect,
     ];
@@ -451,6 +456,7 @@ impl Insertable {
             Insertable::Weather => "Weather",
             Insertable::Season => "Season",
             Insertable::Climate => "Climate",
+            Insertable::Weathering => "Weathering",
             Insertable::OutlineEffect => "Outlines",
             Insertable::ColorCorrectionEffect => "Color Correction",
             Insertable::LensEffect(ClassName::DepthOfFieldEffect) => "Depth of Field",
@@ -553,6 +559,7 @@ impl Insertable {
             Insertable::Weather => ClassName::Weather,
             Insertable::Season => ClassName::Season,
             Insertable::Climate => ClassName::Climate,
+            Insertable::Weathering => ClassName::Weathering,
             Insertable::OutlineEffect => ClassName::OutlineEffect,
             Insertable::ColorCorrectionEffect => ClassName::ColorCorrectionEffect,
             Insertable::LensEffect(class) => class,
@@ -1113,6 +1120,20 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
         && let Some(volume) = near.filter(|&id| is_graphics_volume(world, id))
     {
         return volume;
+    }
+    // A Weathering ages what it's in: the selected group or part, or else
+    // the whole world from Lighting.
+    if what == Insertable::Weathering {
+        return near
+            .filter(|&id| {
+                world.get(id).is_some_and(|instance| {
+                    matches!(
+                        instance.class(),
+                        ClassName::Model | ClassName::Folder | ClassName::FloorPlan
+                    ) || instance.class().is_base_part()
+                }) && is_saved(world, id)
+            })
+            .unwrap_or(world.lighting());
     }
     if matches!(
         what,

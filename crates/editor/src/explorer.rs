@@ -1911,6 +1911,12 @@ pub fn insert_hint(what: Insertable) -> String {
              days, nights and fronts, and seeded storms whose rain, sleet or snow follows it, and \
              drives the Weather, Season, clock and clouds. Pick a Biome, or Customize Seasons."
         }
+        Insertable::Weathering => {
+            "Insert a Weathering: moss and damp near the ground and on what faces up, rust on \
+             metal, paint peeling and grime streaked down walls, on everything in the selected \
+             Model, Folder, FloorPlan or part (or the whole world, from Lighting). Age moves it \
+             from new to long abandoned; a Climate grows more moss in a wet, mild year."
+        }
         Insertable::Season => {
             "Insert a Season into Lighting: the time of year. Set Season and Progress: through \
              autumn trees' leaves turn yellow, orange and red and fall, in winter they're bare, \

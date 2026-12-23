@@ -2541,6 +2541,52 @@ fn clear_coat_uniform(material: &Material) -> [f32; 4] {
     ]
 }
 
+/// [`MapsUniform::aging`] and [`MapsUniform::aging_place`] for
+/// `material`'s Weathering (aging.wgsl's `aged`): all 0 for none, and on
+/// what isn't lit by the standard shading as a solid surface (a leaf,
+/// water, terrain, toon, skin, hair or cloth).
+fn aging_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
+    let Some(aging) = material.aging.filter(|aging| !aging.is_none()) else {
+        return ([0.0; 4], [0.0; 4]);
+    };
+    if material.water.is_some()
+        || material.terrain.is_some()
+        || material.translucency > 0.0
+        || !matches!(material.shading, Shading::Standard)
+    {
+        return ([0.0; 4], [0.0; 4]);
+    }
+    let share = |value: f32| {
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    let ground = aging.ground.filter(|y| y.is_finite()).unwrap_or(-1.0e9);
+    // Seeds 0, 1, 2… spread over 0 to 1 (the golden ratio's steps).
+    let seed = if aging.seed.is_finite() {
+        (aging.seed * 0.618_034).rem_euclid(1.0)
+    } else {
+        0.0
+    };
+    (
+        [
+            share(aging.moss),
+            share(aging.damp),
+            share(aging.rust),
+            share(aging.peel),
+        ],
+        [
+            // Never exactly 0, so the fast path above sees the aging.
+            share(aging.grime).max(1.0e-6),
+            ground,
+            aging.damp_height.clamp(0.0, 50.0),
+            f32::from(aging.wood_under) + seed.min(0.999),
+        ],
+    )
+}
+
 /// [`MapsUniform::shading`] and [`MapsUniform::toon`] for `material`.
 /// Water draws its own way, as standard.
 fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
@@ -2685,11 +2731,14 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         toon = layer_toon;
         skin_specular = specular;
     }
+    let (aging, aging_place) = aging_uniform(&item.material);
     if textures.iter().all(Option::is_none)
         && params == [[0.0; 4]; SURFACE_PARAMETERS]
         && shading == [SHADING_STANDARD, 0.0, 0.0, 0.0]
         && toon == [0.0; 4]
         && outline[3] == 0.0
+        && aging == [0.0; 4]
+        && aging_place[0] == 0.0
     {
         return MaterialKey::default();
     }
@@ -2763,6 +2812,8 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         toon,
         outline,
         params,
+        aging,
+        aging_place,
     };
     MaterialKey {
         textures,
@@ -2790,6 +2841,8 @@ pub(super) fn maps_uniform_of(key: &MaterialKey) -> MapsUniform {
             toon: [0.0; 4],
             outline: [0.0; 4],
             params: [[0.0; 4]; SURFACE_PARAMETERS],
+            aging: [0.0; 4],
+            aging_place: [0.0; 4],
         };
     }
     bytemuck::cast(key.maps)

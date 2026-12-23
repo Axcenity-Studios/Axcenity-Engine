@@ -149,6 +149,7 @@
     * [Season](api/classes/Season.md)
     * [Climate](api/classes/Climate.md)
     * [ClimateSeason](api/classes/ClimateSeason.md)
+    * [Weathering](api/classes/Weathering.md)
     * [OutlineEffect](api/classes/OutlineEffect.md)
     * [ColorCorrectionEffect](api/classes/ColorCorrectionEffect.md)
     * [DepthOfFieldEffect](api/classes/DepthOfFieldEffect.md)

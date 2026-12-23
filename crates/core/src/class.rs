@@ -244,6 +244,11 @@ pub enum ClassName {
     /// Inside a Climate: one season's own length, temperatures and storms,
     /// in place of its biome's.
     ClimateSeason,
+    /// Ages what it's in, as time and the weather do: moss and damp near
+    /// the ground and on what faces up, rust on metal, paint peeling, and
+    /// grime streaked down walls. Inside a Model, Folder, FloorPlan or
+    /// part it ages everything there; inside Lighting, the whole world.
+    Weathering,
     /// Inside Lighting: lines drawn along the edges of everything solid
     /// (silhouettes and creases), found on screen, with no setup per part.
     OutlineEffect,
@@ -673,6 +678,7 @@ impl ClassName {
         ClassName::Season,
         ClassName::Climate,
         ClassName::ClimateSeason,
+        ClassName::Weathering,
         ClassName::OutlineEffect,
         ClassName::ColorCorrectionEffect,
         ClassName::DepthOfFieldEffect,
@@ -844,6 +850,7 @@ impl ClassName {
             ClassName::Season => "Season",
             ClassName::Climate => "Climate",
             ClassName::ClimateSeason => "ClimateSeason",
+            ClassName::Weathering => "Weathering",
             ClassName::OutlineEffect => "OutlineEffect",
             ClassName::ColorCorrectionEffect => "ColorCorrectionEffect",
             ClassName::DepthOfFieldEffect => "DepthOfFieldEffect",
@@ -1850,6 +1857,28 @@ impl ClassName {
                 // How hard a storm gets at its peak, 0 to 1.
                 ("IntensityMin", Value::Number(0.3)),
                 ("IntensityMax", Value::Number(0.7)),
+            ],
+            ClassName::Weathering => vec![
+                ("Enabled", Value::Bool(true)),
+                // How far along it is, from new (0) to long abandoned (1):
+                // grime comes first, then damp and rust, then moss and
+                // peeling paint. A script can move it on over a game's
+                // years.
+                ("Age", Value::Number(0.5)),
+                // How much of each it can come to at an Age of 1, 0 to 1.
+                ("Moss", Value::Number(0.6)),
+                ("Damp", Value::Number(0.6)),
+                ("Rust", Value::Number(0.6)),
+                ("PeelingPaint", Value::Number(0.5)),
+                ("Grime", Value::Number(0.6)),
+                // How high damp rises up a wall from the ground, in units.
+                ("DampHeight", Value::Number(3.0)),
+                // Lighting's Climate, if it has one, grows more moss, damp
+                // and rust in a wet, mild climate and less in a dry or
+                // frozen one.
+                ("FollowsClimate", Value::Bool(true)),
+                // Moves every patch, so two houses don't age alike.
+                ("Seed", Value::Number(0.0)),
             ],
             ClassName::OutlineEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -4364,6 +4393,7 @@ impl ClassName {
             | ClassName::Season
             | ClassName::Climate
             | ClassName::ClimateSeason
+            | ClassName::Weathering
             | ClassName::OutlineEffect
             | ClassName::ColorCorrectionEffect
             | ClassName::DepthOfFieldEffect
