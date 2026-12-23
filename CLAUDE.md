@@ -6,7 +6,7 @@ Rust 3D game engine and editor; Luau scripting. How to run it: [README.md](READM
 
 The map is [docs/README.md](docs/README.md). Open that only to find the file for this task, then open **that one file**. Do not open a topic folder, a plan, or a PRD in full. A plan or a PRD is one phase or one story, found from its headings.
 
-When behavior changes, update the topic file. Keep each crate `CLAUDE.md` under 10 lines: what the crate is, which topic file to open, and local constraints.
+When behavior changes, update the topic file. Shared history and catalogs get a file per change, never an edit in a feature PR: a changelog or wiki-history line is a new `wiki/Changelog/Entries/<date>-<slug>.md`, new interface text a new `assets/locales/changes/<slug>.json` (`strings.py add`), a release note a new `releases/unreleased/<slug>.toml`; folding them in (`scripts/changelog.py fold`, `strings.py fold`) is a PR of its own ([development.md](docs/development.md#changelog-entries-and-translation-changes)). Keep each crate `CLAUDE.md` under 10 lines: what the crate is, which topic file to open, and local constraints.
 
 ## Engineering wiki
 
