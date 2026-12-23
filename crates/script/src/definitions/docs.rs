@@ -408,6 +408,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.",
     ),
     (
+        ClassName::Rope,
+        "LinkMesh",
+        "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkStyle",
+        "How LinkMesh is laid along the rope. \"Links\" (the default): stiff copies one after another, each turned LinkTwist further round, like a chain. \"Bend\": the copies bend with the rope, like a cable or a braid.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkLength",
+        "Units from one LinkMesh copy to the next along the rope, or 0 (the default) for the model's own length. Set it shorter than the model for links that hook into each other. The spacing is stretched a little so a whole number of copies fit.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkTwist",
+        "Degrees each LinkMesh link turns about the rope from the one before, with LinkStyle \"Links\". 90 (the default) hooks a chain's links into each other; 0 keeps them all the same way up.",
+    ),
+    (
         ClassName::Season,
         "Season",
         "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",

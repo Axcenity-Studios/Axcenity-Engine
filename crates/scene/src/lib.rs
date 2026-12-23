@@ -47,6 +47,7 @@ mod preload;
 #[cfg(test)]
 mod reload_tests;
 mod retained;
+mod rope_links;
 mod ropes;
 mod skin_tone;
 mod streaming;
