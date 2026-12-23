@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "build"
+title = "Build Game from the source tree no longer recompiles the player after a docs-only commit"
+details = "An editor run from the engine's source tree compiled the game's player again after every new commit, which took 3 to 5 minutes even when the commit only changed documentation. The player is now stamped with the commit its code last changed in, so a repeat Build Game with no code changes takes seconds (6 s for the Multiplayer Arena). Installed editors, which ship their players, are unchanged."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
