@@ -262,6 +262,17 @@ impl EditorApp {
             )
             .separator()
             .command(tr_key("Import…"), Command::Import, when(editing))
+            .separator()
+            .command(
+                tr_key("Export Quantities as CSV…"),
+                Command::ExportQuantities(super::quantities::QuantitiesFormat::Csv),
+                when(project),
+            )
+            .command(
+                tr_key("Export Quantities as JSON…"),
+                Command::ExportQuantities(super::quantities::QuantitiesFormat::Json),
+                when(project),
+            )
             .separator();
         let solo = self.team.is_none();
         file.command(

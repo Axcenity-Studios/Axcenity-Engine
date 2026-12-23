@@ -163,3 +163,21 @@ FloorPlan:ToPlan(position: Vector3): Vector2
 
 Where `position` in the world is on the plan (X across, Y deep), whatever its height.
 
+#### GetQuantities
+
+```luau
+FloorPlan:GetQuantities(unit: string?): {[string]: any}
+```
+
+How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give metres, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
+
+```lua
+local takeoff = world.House:GetQuantities("m")
+for _, room in takeoff.rooms do
+    print(room.name, room.floorArea, "m²")
+end
+for _, line in takeoff.schedule do
+    print(line.count, "×", line.type, line.width, "by", line.height)
+end
+```
+

@@ -338,7 +338,7 @@ pub(super) fn command_category(command: &Command) -> Category {
 
 /// The panels that are tools of their own (editors, studios, monitors),
 /// rather than the Explorer, Properties, Console and Assets.
-const TOOL_PANES: [Pane; 28] = [
+const TOOL_PANES: [Pane; 29] = [
     Pane::Animation,
     Pane::UiDesigner,
     Pane::Terrain,
@@ -353,6 +353,7 @@ const TOOL_PANES: [Pane; 28] = [
     Pane::Material,
     Pane::Tags,
     Pane::FloorPlan,
+    Pane::Quantities,
     Pane::Layers,
     Pane::Levels,
     Pane::Sequencer,
@@ -489,6 +490,9 @@ fn command_description(command: &Command) -> String {
         Command::Import => {
             tr_key("Bring models, images, sounds or prefabs into the project's assets.")
         }
+        Command::ExportQuantities(_) => tr_key(
+            "Write the Quantities panel's wall areas, room areas, door and window schedule, stairs and part counts to a file.",
+        ),
         Command::BuildGame(_) => {
             tr_key("Package the game so it runs without the editor, for the chosen computer.")
         }

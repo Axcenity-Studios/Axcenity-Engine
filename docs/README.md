@@ -78,7 +78,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Selection or Properties | [editor/selection.md](editor/selection.md) |
 | Move, scale, rotate, or undo | [editor/transforms.md](editor/transforms.md) |
 | How long a unit is (0.35 m), showing lengths in metres or feet, typing `2m` or `5' 6"`, importing at real size | [editor/units.md](editor/units.md) |
-| The Measure tool: distances, path lengths, areas, slopes, the selection's volume and surface area; the Clearances overlay; section views (the Scene View cut open at a height or to a box); the sun study (the real sun for a date and place, its path drawn) | [editor/measure.md](editor/measure.md) |
+| The Measure tool: distances, path lengths, areas, slopes, the selection's volume and surface area; the Clearances overlay; section views (the Scene View cut open at a height or to a box); the sun study (the real sun for a date and place, its path drawn); quantity takeoff (the Quantities panel, CSV and JSON export, `FloorPlan:GetQuantities`) | [editor/measure.md](editor/measure.md) |
 | The Explorer tree | [editor/tree.md](editor/tree.md) |
 | Data layers: `DataLayerService`, `DataLayer`, the Layers panel, hidden and locked layers (`.axcenity/layers.json`) | [editor/layers.md](editor/layers.md) |
 | Code tabs, file watching, hot reload of scripts with their state kept, or rebuilding the engine | [editor/scripts.md](editor/scripts.md) |
