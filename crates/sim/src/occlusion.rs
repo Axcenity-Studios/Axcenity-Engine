@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use axcenity_assets::Assets;
-use axcenity_core::sound::{MAX_WALLS, emitter_part, emitter_position, wall_weight};
+use axcenity_core::sound::{MAX_WALLS, emitter_part, emitter_position, impact_weight, wall_weight};
 use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3, World};
 use axcenity_physics::{QueryParams, RayHit};
 
@@ -112,11 +112,28 @@ fn walls_between(
     listener: Vector3,
     at: Vector3,
 ) -> (f32, usize) {
+    let own: Vec<InstanceId> = own_object(world, sound).into_iter().collect();
+    walls_on_the_way(world, assets, listener, at, &own, None)
+}
+
+/// How many plain walls the anchored, solid parts a ray from `listener`
+/// to `at` passes through count as (up to [`MAX_WALLS`] parts, each by its
+/// material and thickness, [`wall_weight`]), passing by `skip`, loose
+/// parts and characters, and the rays it took. `struck`, the part an
+/// impact rang from, counts by [`impact_weight`] instead.
+pub(crate) fn walls_on_the_way(
+    world: &World,
+    assets: &Assets,
+    listener: Vector3,
+    at: Vector3,
+    skip: &[InstanceId],
+    struck: Option<InstanceId>,
+) -> (f32, usize) {
     let mut params = QueryParams {
         respect_can_collide: true,
         ..QueryParams::default()
     };
-    params.filter.extend(own_object(world, sound));
+    params.filter.extend_from_slice(skip);
     let direction = between(listener, at);
     let mut walls = 0.0;
     let mut parts = 0;
@@ -129,7 +146,11 @@ fn walls_between(
         if is_wall(world, hit.instance) {
             parts += 1;
             let (material, thickness) = wall_of(world, hit.instance);
-            walls += wall_weight(material, thickness);
+            walls += if struck == Some(hit.instance) {
+                impact_weight(material, thickness)
+            } else {
+                wall_weight(material, thickness)
+            };
         }
         params.filter.push(hit.instance);
     }

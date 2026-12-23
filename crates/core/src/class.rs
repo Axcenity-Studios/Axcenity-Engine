@@ -589,6 +589,19 @@ pub enum ClassName {
     /// counterbored or countersunk. It cuts the Extrudes' solids it
     /// overlaps, and parts with the editor's Cut Parts.
     SketchHole,
+    /// Inside a Sketch: a solid made by carrying the sketch's shapes
+    /// along the Spline `Path` (a handrail, a moulding, a gutter), its
+    /// corners mitred or rounded. Made again whenever the sketch or the
+    /// spline changes and never saved.
+    Sweep,
+    /// Inside a Sketch: a solid made by turning the sketch's shapes
+    /// `Angle` degrees round its X or Y axis (a column, a baluster, a
+    /// vase). Made again whenever the sketch changes and never saved.
+    Revolve,
+    /// Inside a Sketch: a solid from the sketch's shape to the shape of
+    /// the Sketch `To` (a square base rising into a round top). Made
+    /// again whenever either sketch changes and never saved.
+    Loft,
 }
 
 impl ClassName {
@@ -770,6 +783,9 @@ impl ClassName {
         ClassName::SketchPoint,
         ClassName::Extrude,
         ClassName::SketchHole,
+        ClassName::Sweep,
+        ClassName::Revolve,
+        ClassName::Loft,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -937,6 +953,9 @@ impl ClassName {
             ClassName::SketchPoint => "SketchPoint",
             ClassName::Extrude => "Extrude",
             ClassName::SketchHole => "SketchHole",
+            ClassName::Sweep => "Sweep",
+            ClassName::Revolve => "Revolve",
+            ClassName::Loft => "Loft",
         }
     }
 
@@ -3675,6 +3694,51 @@ impl ClassName {
                 // The countersink cone's angle, in degrees.
                 ("CountersinkAngle", Value::Number(90.0)),
             ],
+            ClassName::Sweep => vec![
+                // The Spline it follows (its Closed setting makes a ring).
+                ("Path", Value::Instance(None)),
+                // Mitre corners sharp; Round bends them round JoinRadius.
+                ("Joins", enum_item("SweepJoins", "Mitre")),
+                ("JoinRadius", Value::Number(1.0)),
+                // The shapes go to the path's left instead of its right.
+                ("Flip", Value::Bool(false)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ],
+            ClassName::Revolve => vec![
+                // The sketch's axis it turns round: X or Y, through the
+                // sketch's origin.
+                ("Axis", enum_item("RevolveAxis", "Y")),
+                // Degrees it turns: 360 all the way round; less leaves
+                // flat ends (negative turns the other way).
+                ("Angle", Value::Number(360.0)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ],
+            ClassName::Loft => vec![
+                // The Sketch whose shape it goes to.
+                ("To", Value::Instance(None)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ],
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
                 properties.extend([
@@ -4411,6 +4475,9 @@ impl ClassName {
             | ClassName::SketchPoint
             | ClassName::Extrude
             | ClassName::SketchHole
+            | ClassName::Sweep
+            | ClassName::Revolve
+            | ClassName::Loft
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

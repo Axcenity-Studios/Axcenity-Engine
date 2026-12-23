@@ -11,7 +11,7 @@ use rapier3d::glamx::{Quat, Vec3};
 use rapier3d::math::Pose;
 use rapier3d::parry::query::{self, ShapeCastOptions, ShapeCastStatus};
 use rapier3d::parry::shape::{Ball, Cuboid, Cylinder, Shape};
-use rapier3d::prelude::{Collider, Ray};
+use rapier3d::prelude::{Collider, ColliderBuilder, Ray};
 
 use super::{Groups, PartState, to_vec3, to_vector3};
 use crate::ball_tree::BallTree;
@@ -1332,7 +1332,8 @@ pub fn solids(world: &World, assets: &Assets, skip: &[InstanceId]) -> Vec<Solid>
 }
 
 /// The solid colliders of one Part, MeshPart or Terrain, as [`solids`]
-/// gives them: none for a sensor (`CanCollide` off) or anything else.
+/// gives them: none for a sensor (`CanCollide` off) or anything else, and
+/// one per piece for a part that collides as several pieces.
 pub fn part_solids(world: &World, assets: &Assets, id: InstanceId) -> Vec<Solid> {
     let mut solids = Vec::new();
     let mut add = |collider: rapier3d::prelude::Collider, open_below| {
@@ -1352,12 +1353,25 @@ pub fn part_solids(world: &World, assets: &Assets, id: InstanceId) -> Vec<Solid>
     if state.can_collide {
         let mut collider = shapes::collider(&state.shape, to_vec3(state.size));
         collider.set_position(pose);
-        // Ground is solid all the way down, unless it has holes: then
-        // there may be caves under it, so it's a sheet like a part.
-        add(
-            collider,
-            matches!(&state.shape, Form::Terrain(terrain) if !terrain.data.has_holes()),
-        );
+        if let Some(compound) = collider.shape().as_compound() {
+            // A part made of pieces (a model's `_COL` pieces, a precise
+            // decomposition, a merged building) is a solid per piece, so a
+            // column through a house's floor and roof sees the room
+            // between them instead of one block from floor to ridge.
+            for (local, piece) in compound.shapes() {
+                let piece = ColliderBuilder::new(piece.clone())
+                    .position(*collider.position() * *local)
+                    .build();
+                add(piece, false);
+            }
+        } else {
+            // Ground is solid all the way down, unless it has holes: then
+            // there may be caves under it, so it's a sheet like a part.
+            add(
+                collider,
+                matches!(&state.shape, Form::Terrain(terrain) if !terrain.data.has_holes()),
+            );
+        }
     }
     if let Form::Terrain(terrain) = &state.shape {
         // Colliding foliage is solid even when the ground isn't.

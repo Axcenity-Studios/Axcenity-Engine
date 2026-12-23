@@ -6,7 +6,7 @@ Where characters can walk, and agents that walk there. The `nav` crate builds on
 
 `NavMesh::build(world, assets, NavSettings)` reads the world and never changes it. Its input is the ground: the colliders physics simulates (`physics::part_solids`) of the parts that hold still:
 
-- Anchored Parts and MeshParts with `CanCollide` on, and unanchored ones welded (by an enabled, unbreakable WeldConstraint) to an anchored part, at their positions when the mesh is built. MeshParts use their convex hulls.
+- Anchored Parts and MeshParts with `CanCollide` on, and unanchored ones welded (by an enabled, unbreakable WeldConstraint) to an anchored part, at their positions when the mesh is built. MeshParts use the shape they collide as; one that collides as several pieces (its model's `_COL` pieces, a precise decomposition, a building merged by Bake as Meshes) is one solid per piece, so a column through a house's floor and roof finds the room between them (before, the column ran from the floor's underside to the ridge, and an upper floor wasn't walkable).
 - Terrains (their heightfield, solid all the way down) and their colliding foliage.
 - Not: unanchored parts (crates, balls, debris: they move, so they'd rebuild the mesh whenever they did, and agents walk through where they lie; roadmap item I7), parts with `CanCollide` off, visual foliage, and the parts a `ThirdPersonController`, `FirstPersonController` or `NavigationAgent` moves (`character::character_parts`, `nav::agent_parts`). Characters and agents aren't ground.
 

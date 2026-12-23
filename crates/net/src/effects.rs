@@ -70,6 +70,7 @@ impl WireSound {
                 min_distance,
                 max_distance,
                 group,
+                ..
             } => WireSound::PlayAt {
                 sound_id: sound_id.clone(),
                 position: [position.x, position.y, position.z],
@@ -115,6 +116,9 @@ impl WireSound {
                 min_distance: *min_distance,
                 max_distance: *max_distance,
                 group: group.map(InstanceId::from_bits),
+                // Each device finds the walls between it and the sound.
+                walls: 0.0,
+                struck: None,
             },
         }
     }

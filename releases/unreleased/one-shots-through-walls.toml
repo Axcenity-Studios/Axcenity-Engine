@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "Footsteps and gunshots behind walls and floors are muffled"
+details = "Footsteps, gunshots and other sounds played once at a place used to come through walls at full strength, so steps on the floor above sounded as if they were in your room. Walls and floors between them and you now muffle them by their material and thickness, as they already did for Sounds. Steps on a wooden floor upstairs thud through the ceiling, while a concrete floor keeps most of them back. Carpet softens the knock."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

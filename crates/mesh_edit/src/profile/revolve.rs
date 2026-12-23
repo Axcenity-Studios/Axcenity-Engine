@@ -1,5 +1,5 @@
-//! Solids turned round an axis (sketch modeling): a hole's drill shape
-//! now, Revolve later. A section is a line in the (radius, height) plane
+//! Solids turned round an axis (sketch modeling): a hole's drill shape,
+//! and a Revolve's solid ([`revolve_outline`]). A section is a line in the (radius, height) plane
 //! from a point on the axis at the top, out and down, back to a point on
 //! the axis at the bottom; turning it round the Y axis makes a closed
 //! solid.
@@ -140,4 +140,95 @@ pub fn revolve(section: &[DVec2], tile: f64) -> Result<Body, String> {
         along += length;
     }
     Ok(body)
+}
+
+/// `outline` (a closed shape on a sketch's plane, as [`super::outline`]
+/// gives it) turned `angle` degrees round the line through `axis_point`
+/// along `axis_direction` on the same plane: a closed solid in the
+/// sketch's frame (the plane's X is X, its Y is Z, up is Y), with caps
+/// where a part-way turn starts and ends. Positive angles turn the
+/// shape's side of the axis up off the plane. The shape must keep to one
+/// side of the axis (touching it is fine). Made as a sweep round a
+/// circle, so it has the sweep's normals, texture coordinates and
+/// convex collision pieces.
+pub fn revolve_outline(
+    outline: &[DVec2],
+    axis_point: DVec2,
+    axis_direction: DVec2,
+    angle: f64,
+    tile: f64,
+) -> Result<Body, String> {
+    use super::sweep::{Joins, Sweep, sweep};
+    let along = axis_direction
+        .try_normalize()
+        .ok_or("its axis has no direction")?;
+    if outline.len() < 3 {
+        return Err("it has no closed shape to revolve".to_owned());
+    }
+    let angle = angle.clamp(-360.0, 360.0);
+    if angle.abs() < 0.5 {
+        return Err("its angle is 0".to_owned());
+    }
+    // Each point as (distance out from the axis, distance along it).
+    let out = along.perp();
+    let mut section: Vec<DVec2> = outline
+        .iter()
+        .map(|&p| DVec2::new((p - axis_point).dot(out), (p - axis_point).dot(along)))
+        .collect();
+    let (low, high) = section
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p.x), hi.max(p.x))
+        });
+    if low < -TOLERANCE && high > TOLERANCE {
+        return Err("its shape crosses its axis".to_owned());
+    }
+    // The shape's side of the axis, in the plane, as a direction.
+    let side = if high > TOLERANCE { out } else { -out };
+    if high <= TOLERANCE {
+        for p in &mut section {
+            p.x = -p.x;
+        }
+    }
+    let widest = section.iter().map(|p| p.x).fold(0.0, f64::max);
+    if widest <= TOLERANCE {
+        return Err("its shape has no width off its axis".to_owned());
+    }
+    let full = angle.abs() >= 360.0 - 1e-6;
+    let turn = angle.to_radians();
+    let steps = (arc_steps(widest, turn.abs()).max(if full { 12 } else { 2 }) * 2).min(256);
+    // The circle the sweep follows: radius `widest`, round the axis, from
+    // the plane, turning the shape's side up first.
+    let to3 = |p: DVec2| DVec3::new(p.x, 0.0, p.y);
+    let center = to3(axis_point);
+    let axis = to3(along);
+    let e1 = to3(side);
+    let lift = DVec3::Y * if angle > 0.0 { 1.0 } else { -1.0 };
+    // The circle's travel: e1 turns toward `lift`, so the axis it turns
+    // round (right-handed) is e1 × lift's direction.
+    let spin_axis = e1.cross(lift).normalize();
+    let point = |t: f64| center + (e1 * t.cos() + lift * t.sin()) * widest;
+    let count = if full { steps } else { steps + 1 };
+    let path: Vec<DVec3> = (0..count)
+        .map(|k| point(turn.abs() * k as f64 / steps as f64))
+        .collect();
+    let tangent = |t: f64| -e1 * t.sin() + lift * t.cos();
+    let how = Sweep {
+        closed: full,
+        joins: Joins::Mitre,
+        up: spin_axis,
+        flip: false,
+        tile,
+        ends: (!full).then(|| [tangent(0.0), tangent(turn.abs())]),
+    };
+    // In the sweep's frame X is the path's right, which round this
+    // circle is straight out from the axis (e1 at the start), and Y is
+    // `up` (the spin axis), which runs along the sketch's axis one way or
+    // the other.
+    let upward = spin_axis.dot(axis).signum();
+    let profile: Vec<DVec2> = section
+        .iter()
+        .map(|p| DVec2::new(p.x - widest, p.y * upward))
+        .collect();
+    sweep(&profile, &path, &how)
 }
