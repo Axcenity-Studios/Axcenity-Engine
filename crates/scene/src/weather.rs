@@ -28,7 +28,7 @@ use axcenity_core::weather::{WeatherTarget, WeatherVolumeBox};
 use axcenity_core::{ClassName, Instance, Value, Vector3, World};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
 use axcenity_render::{
-    Camera, DEFAULT_SNOW_SHARES, DEFAULT_SNOW_THICKNESS, DrawList, FlipbookFrame, Sprite,
+    Camera, DEFAULT_SNOW_SHARES, DEFAULT_SNOW_THICKNESS, DrawItem, DrawList, FlipbookFrame, Sprite,
     TextureSource, WEATHER_FIELD_SIZE, Weather, WeatherBox, WeatherField, WeatherPrints,
 };
 
@@ -38,6 +38,7 @@ use crate::particles::{
 };
 
 mod far;
+mod icicles;
 mod leaves;
 mod prints;
 #[cfg(test)]
@@ -307,6 +308,10 @@ struct Target {
     snow_shares: [f32; 2],
     /// How often lightning flashes (0 to 1).
     lightning: f32,
+    /// How long the icicles along the eaves are (0 to 1), and how far it's
+    /// thawing (0 to 1, by a Climate's temperature): they drip then.
+    icicles: f32,
+    thaw: f32,
     /// Seconds a change takes to ease in.
     transition: f32,
     /// Whether sky-visibility occlusion is active.
@@ -329,6 +334,8 @@ impl Default for Target {
             snow_thickness: DEFAULT_SNOW_THICKNESS,
             snow_shares: DEFAULT_SNOW_SHARES,
             lightning: 0.0,
+            icicles: 0.0,
+            thaw: 0.0,
             transition: 0.0,
             occlusion: true,
             footprints: true,
@@ -340,10 +347,12 @@ impl Default for Target {
 
 impl Target {
     fn of(world: &World) -> Self {
-        world
+        let mut target = world
             .get(world.lighting())
             .and_then(|lighting| weather_in(world, lighting))
-            .map_or_else(Self::default, Self::read)
+            .map_or_else(Self::default, Self::read);
+        target.thaw = thaw_of(world);
+        target
     }
 
     fn read(weather: &Instance) -> Self {
@@ -374,6 +383,11 @@ impl Target {
             snow_thickness: shared.snow_thickness,
             snow_shares: shared.snow_shares,
             lightning: shared.lightning,
+            icicles: match weather.property("Icicles") {
+                Some(Value::Number(value)) if value.is_finite() => value.clamp(0.0, 1.0) as f32,
+                _ => 0.0,
+            },
+            thaw: 0.0,
             transition: shared.transition,
             occlusion,
             footprints,
@@ -414,6 +428,30 @@ pub(crate) fn settled(world: &World) -> Weather {
     Target::of(world).look()
 }
 
+/// How far it's thawing, 0 to 1, by the temperature of Lighting's first
+/// Climate (none: 0): icicles drip from 0.5 degrees, fully by 4.
+fn thaw_of(world: &World) -> f32 {
+    let Some(climate) = world
+        .get(world.lighting())
+        .and_then(|lighting| {
+            lighting
+                .children()
+                .iter()
+                .filter_map(|&id| world.get(id))
+                .find(|child| child.class() == ClassName::Climate)
+        })
+        .filter(|climate| climate.property("Enabled").and_then(Value::as_bool) != Some(false))
+    else {
+        return 0.0;
+    };
+    match climate.property("Temperature") {
+        Some(Value::Number(degrees)) if degrees.is_finite() => {
+            ((*degrees as f32 - 0.5) / 3.5).clamp(0.0, 1.0)
+        }
+        _ => 0.0,
+    }
+}
+
 /// The weather now, partway to what the world asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Eased {
@@ -424,6 +462,7 @@ struct Eased {
     snow_thickness: f32,
     snow_shares: [f32; 2],
     lightning: f32,
+    icicles: f32,
 }
 
 impl Eased {
@@ -436,6 +475,7 @@ impl Eased {
             snow_thickness: target.snow_thickness,
             snow_shares: target.snow_shares,
             lightning: target.lightning,
+            icicles: target.icicles,
         }
     }
 }
@@ -1075,6 +1115,11 @@ pub(crate) struct WeatherState {
     /// upwind ([`shelter`]): it slows the drops, flakes and leaves there,
     /// and the plants sway less (`WeatherField::shelter`).
     shelter: Option<shelter::ShelterGrid>,
+    /// The eaves round the camera, which icicles hang from
+    /// ([`icicles`]), and how far it's thawing (they drip then).
+    eaves: icicles::Eaves,
+    thaw: f32,
+    icicle_drip_debt: f32,
 }
 
 impl WeatherState {
@@ -1127,6 +1172,7 @@ impl WeatherState {
                         toward(now.snow_shares[1], target.snow_shares[1]),
                     ],
                     lightning: toward(now.lightning, target.lightning),
+                    icicles: toward(now.icicles, target.icicles),
                 }
             }
         };
@@ -1177,6 +1223,7 @@ impl WeatherState {
         // (aging.wgsl), so the field is kept in dry weather too.
         let aged = world.all_of(ClassName::Weathering).next().is_some();
         let weathering = now.rain > 0.0
+            || now.icicles > 0.0
             || now.snow > 0.0
             || now.wetness > 0.0
             || now.cover > 0.0
@@ -1194,6 +1241,7 @@ impl WeatherState {
             self.volumes.clear();
             self.shelter = None;
             self.field = None;
+            self.eaves.clear();
             return;
         }
 
@@ -1238,7 +1286,17 @@ impl WeatherState {
             self.shelter = None;
         }
 
+        // Icicles hang from the eaves the sky grid shows, measured
+        // exactly with a few rays each.
+        self.thaw = target.thaw;
+        match self.sky_grid.as_ref() {
+            Some(grid) if self.occlusion_enabled && now.icicles > 0.0 => {
+                self.eaves.update(grid, surfaces, camera);
+            }
+            _ => self.eaves.clear(),
+        }
         self.update_drips(seconds, now.rain, random);
+        self.drip_from_icicles(seconds, now.icicles, random);
         let grid = self.sky_grid.as_ref().filter(|_| self.occlusion_enabled);
         self.leaves.update(
             seconds,
@@ -1386,6 +1444,46 @@ impl WeatherState {
             self.splashes
                 .push(Splash::new(position, scale, on_water, random));
         }
+    }
+
+    /// Starts drops falling from the icicles' tips while it thaws, each
+    /// icicle [`icicles::DRIPS_A_SECOND`] a second in a full thaw.
+    fn drip_from_icicles(&mut self, seconds: f32, icicles: f32, random: &mut Random) {
+        if self.thaw <= 0.0 || icicles <= 0.0 {
+            self.icicle_drip_debt = 0.0;
+            return;
+        }
+        let tips: Vec<(Vec3, f32)> = self
+            .eaves
+            .hangs()
+            .filter_map(|hang| {
+                let icicle = icicles::icicle(hang, icicles)?;
+                Some((icicle.tip(), hang.at.y - hang.clear))
+            })
+            .collect();
+        if tips.is_empty() {
+            return;
+        }
+        self.icicle_drip_debt += icicles::DRIPS_A_SECOND * tips.len() as f32 * self.thaw * seconds;
+        let starting = (self.icicle_drip_debt as usize)
+            .min(DRIPS_AN_UPDATE)
+            .min(MOST_DRIPS.saturating_sub(self.drips.len()));
+        self.icicle_drip_debt = (self.icicle_drip_debt - starting as f32).min(1.0);
+        for _ in 0..starting {
+            let pick = ((random.next() * tips.len() as f32) as usize).min(tips.len() - 1);
+            let (tip, floor) = tips[pick];
+            self.drips.push(Drip {
+                position: tip,
+                speed: 0.5 * random.next(),
+                floor,
+            });
+        }
+    }
+
+    /// The icicles hanging from the eaves round `camera` now.
+    pub(crate) fn icicles(&self, camera: Vec3) -> Vec<DrawItem> {
+        let icicles = self.now.map_or(0.0, |now| now.icicles);
+        self.eaves.draw(icicles, camera)
     }
 
     /// Moves the drips on by `seconds` (each splashes where it lands) and
@@ -2347,7 +2445,7 @@ mod tests {
     }
 
     /// A camera at `position`, looking north.
-    fn view(position: Vec3) -> Camera {
+    pub(super) fn view(position: Vec3) -> Camera {
         Camera {
             position,
             look_at: position + Vec3::NEG_Z,
@@ -2362,14 +2460,14 @@ mod tests {
         })
     }
 
-    fn world_with_weather() -> (World, InstanceId) {
+    pub(super) fn world_with_weather() -> (World, InstanceId) {
         let mut world = World::new();
         let weather = world.create(ClassName::Weather).unwrap();
         world.set_parent(weather, Some(world.lighting())).unwrap();
         (world, weather)
     }
 
-    fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    pub(super) fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
         world.set_property(id, name, value).unwrap();
     }
 
@@ -3552,7 +3650,10 @@ mod tests {
     /// Solid boxes (low and high corners) as the weather's `Surfaces`: the
     /// first face each path meets, passing out of a box it starts in, as
     /// physics' `surface_hits` does.
-    fn box_hits(solids: &[(Vec3, Vec3)], paths: &[(Vector3, Vector3)]) -> Vec<Option<SurfaceHit>> {
+    pub(super) fn box_hits(
+        solids: &[(Vec3, Vec3)],
+        paths: &[(Vector3, Vector3)],
+    ) -> Vec<Option<SurfaceHit>> {
         paths
             .iter()
             .map(|&(from, to)| {

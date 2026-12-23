@@ -403,6 +403,14 @@ fn pipelines_of(
             transparent: item(true, false),
             double_sided: item(false, true),
             double_sided_transparent: item(true, true),
+            capped: create_pipeline(
+                device,
+                module,
+                ("vs_main", "fs_capped"),
+                &layouts,
+                (HDR_FORMAT, samples),
+                (false, true),
+            ),
         },
         prepass: [prepass(false), prepass(true)],
     }

@@ -378,6 +378,12 @@ fn sun_and_sky(inputs: &LookInputs) -> Vec<Finding> {
     let Some(lighting) = world.get(lighting_id) else {
         return Vec::new();
     };
+    // A Geographic sun is set by its date and place, which a sky picture's
+    // sun can't give back: only the Simple one is checked and moved.
+    if matches!(lighting.property("SunMode"), Some(Value::EnumItem(item)) if item.item != "Simple")
+    {
+        return Vec::new();
+    }
     let Some(path) = lighting
         .property("SkyImage")
         .and_then(Value::as_str)

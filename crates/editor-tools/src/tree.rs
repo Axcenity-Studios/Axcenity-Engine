@@ -108,6 +108,9 @@ pub enum Insertable {
     /// A box that lays a picture on what's inside it, at the camera's
     /// focus point, lying on the ground (Phase 75).
     ProjectedDecal,
+    /// Paint on the selected part: a SurfacePaint and its first PaintLayer,
+    /// blended over the part's own look where it's painted.
+    SurfacePaint,
     Animator,
     Animation,
     /// Plays a cutscene sequence (Phase 51), in the Workspace.
@@ -201,6 +204,8 @@ pub enum Insertable {
     Camera,
     /// A point and direction on the selected part, at its middle.
     Attachment,
+    /// A GearConstraint, between the two joints selected if there are two.
+    Gear,
     /// An IntValue, StringValue or other Value object.
     Value(ClassName),
 }
@@ -311,10 +316,11 @@ impl Insertable {
     ];
     /// Effects: particles from the part they are inside, a picture on
     /// one of its faces, and one laid on whatever is in a box.
-    pub const EFFECTS: [Insertable; 3] = [
+    pub const EFFECTS: [Insertable; 4] = [
         Insertable::ParticleEmitter,
         Insertable::Decal,
         Insertable::ProjectedDecal,
+        Insertable::SurfacePaint,
     ];
     /// Animators (skeletal) and Animations (property clips).
     /// Ragdolls go in a skinned MeshPart too.
@@ -388,7 +394,7 @@ impl Insertable {
     /// Camera viewpoints, placed where the editor's camera is.
     pub const CAMERAS: [Insertable; 1] = [Insertable::Camera];
     /// Points on parts, for constraints and effects.
-    pub const CONSTRAINTS: [Insertable; 1] = [Insertable::Attachment];
+    pub const CONSTRAINTS: [Insertable; 2] = [Insertable::Attachment, Insertable::Gear];
     /// What scripts ask and tell each other with, after the RemoteEvent.
     pub const MESSENGERS: [Insertable; 3] = [
         Insertable::Messenger(ClassName::RemoteFunction),
@@ -456,6 +462,7 @@ impl Insertable {
             Insertable::ReflectionProbe => "Reflection Probe",
             Insertable::Decal => "Decal",
             Insertable::ProjectedDecal => "Projected Decal",
+            Insertable::SurfacePaint => "Surface Paint",
             Insertable::LightProbeVolume => "Light Probes",
             Insertable::Atmosphere => "Atmosphere",
             Insertable::Clouds => "Clouds",
@@ -523,6 +530,7 @@ impl Insertable {
             Insertable::VehicleWheel => "Wheel",
             Insertable::Camera => "Camera",
             Insertable::Attachment => "Attachment",
+            Insertable::Gear => "Gear",
             Insertable::Value(class) => class.as_str(),
         }
     }
@@ -581,6 +589,7 @@ impl Insertable {
             Insertable::ParticleEmitter => ClassName::ParticleEmitter,
             Insertable::Decal => ClassName::Decal,
             Insertable::ProjectedDecal => ClassName::ProjectedDecal,
+            Insertable::SurfacePaint => ClassName::SurfacePaint,
             Insertable::Animator => ClassName::Animator,
             Insertable::Ragdoll => ClassName::Ragdoll,
             Insertable::IKControl => ClassName::IKControl,
@@ -621,6 +630,7 @@ impl Insertable {
             Insertable::VehicleWheel => ClassName::VehicleWheel,
             Insertable::Camera => ClassName::Camera,
             Insertable::Attachment => ClassName::Attachment,
+            Insertable::Gear => ClassName::GearConstraint,
             Insertable::Value(class) => class,
         }
     }
@@ -1200,6 +1210,7 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
                     | Insertable::VehicleWheel
                     | Insertable::ClickDetector
                     | Insertable::Decal
+                    | Insertable::SurfacePaint
             ) && is_part
                 && is_saved(world, id))
             // A SplineFollower or Mechanism moves the part or Model it's

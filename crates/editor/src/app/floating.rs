@@ -222,8 +222,10 @@ impl EditorApp {
             if save {
                 self.save();
             }
-            // Keyboard shortcuts go to the window with focus.
+            // Keyboard shortcuts go to the window with focus, and so does
+            // undo: to its tab in use.
             if focused {
+                self.window_focus = Some((id, super::undo_target::focused_tab(&dock)));
                 self.shortcuts(ctx);
             }
             let mut asked = None;

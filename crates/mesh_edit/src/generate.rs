@@ -246,6 +246,42 @@ pub fn generate_for(
     Ok(path)
 }
 
+/// Cuts the Part `part` (not a MeshPart) by `settings` as
+/// [`generate_for`] does, and gives the pieces' `.glb` file as bytes,
+/// writing nothing: for parts made while running, such as a floor plan's
+/// panes and railings, whose pieces are kept in memory
+/// ([`Assets::insert_model_file`]). The same part and settings always give
+/// the same bytes. No connections are worked out: such pieces shatter.
+pub fn pieces_of_part(part: &Instance, settings: &Settings) -> Result<Vec<u8>, String> {
+    if !part.class().is_base_part() || part.class() == ClassName::MeshPart {
+        return Err(not_in_a_part());
+    }
+    let source = part_source(part)?;
+    let focus: Vec<Vec3> = settings
+        .focus
+        .iter()
+        .map(|spot| source.in_mesh(part, *spot))
+        .collect();
+    let (pieces, _) = fracture_cells_near(
+        &source.mesh,
+        settings.pieces,
+        settings.seed,
+        settings.pattern,
+        &focus,
+    );
+    if pieces.is_empty() {
+        return Err(format!(
+            "`{}` has nothing to break: its mesh has no volume",
+            part.name()
+        ));
+    }
+    let mut interior = interior_material(settings.interior, &source.materials);
+    if interior.surface.is_some() {
+        interior.uv_scale = 1.0 / source.tile;
+    }
+    Ok(write_glb(&pieces, &source.materials, &interior))
+}
+
 fn not_in_a_part() -> String {
     "A Fracture breaks the Part or MeshPart it's in".to_owned()
 }
