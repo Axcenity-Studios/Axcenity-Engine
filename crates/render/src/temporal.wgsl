@@ -42,7 +42,8 @@ struct Temporal {
     // longest half-streak in pixels, z samples, w the tile size in pixels.
     blur: vec4<f32>,
     // x: the frame, for the noise; y: a measuring switch (`TAA_PROBE_*`,
-    // 0 unless `AXCENITY_TAA_PROBE` asks).
+    // 0 unless `AXCENITY_TAA_PROBE` asks); z: motion blur's camera share,
+    // 1 for streaks of all motion, 0 for only what moves in the world.
     noise: vec4<f32>,
     // Upscaling TAA: the output's width and height, and 1 over each.
     output: vec4<f32>,
@@ -317,9 +318,38 @@ fn fs_taau(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     return vec4<f32>(blended, 1.0);
 }
 
+// How the prepass's surface at `pixel` would have moved across the screen
+// were it standing still: the camera's motion alone, as
+// `fs_camera_motion` works it out.
+fn camera_motion_at(pixel: vec2<i32>) -> vec2<f32> {
+    let depth = textureLoad(depth_texture, pixel, 0);
+    let uv = (vec2<f32>(pixel) + 0.5) * temporal.size.zw;
+    let ndc = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    let world = temporal.inv_view_proj * ndc;
+    let point = vec4<f32>(world.xyz / world.w, 1.0);
+    return clip_to_uv(temporal.view_proj * point) - clip_to_uv(temporal.previous_view_proj * point);
+}
+
+// The motion at `pixel` motion blur streaks: all of it, or with a camera
+// share below 1 less of what the camera's own motion made. What moved in
+// the world keeps the shorter of its whole motion and its motion less the
+// camera's: a still wall turning past has none of its own, a car crossing
+// a still view all of it, and a gun held in front of the camera, or a
+// car the camera follows, stays as sharp as it looks.
+fn blurred_motion(pixel: vec2<i32>) -> vec2<f32> {
+    let whole = textureLoad(motion, pixel, 0).xy;
+    let camera_share = temporal.noise.z;
+    if camera_share >= 1.0 {
+        return whole;
+    }
+    let own = whole - camera_motion_at(pixel);
+    let objects = select(whole, own, dot(own, own) < dot(whole, whole));
+    return mix(objects, whole, camera_share);
+}
+
 // A pixel's streak: half of it each way, in pixels, held to the longest.
 fn streak_at(pixel: vec2<i32>) -> vec2<f32> {
-    let streak = textureLoad(motion, pixel, 0).xy * temporal.size.xy * temporal.blur.x * 0.5;
+    let streak = blurred_motion(pixel) * temporal.size.xy * temporal.blur.x * 0.5;
     let length_now = length(streak);
     if length_now > temporal.blur.y {
         return streak * (temporal.blur.y / length_now);
@@ -394,7 +424,12 @@ fn fs_motion_blur(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f
     if reach < 0.5 {
         return vec4<f32>(center, 1.0);
     }
-    let own = length(streak_at(pixel));
+    let own_streak = streak_at(pixel);
+    let own = length(own_streak);
+    // Every other sample goes along this pixel's own streak when it runs
+    // another way than the tiles' longest (Jimenez 2014), so a spinning
+    // wheel or two things crossing in one tile each streak their own way.
+    let own_way = own > 0.5 && abs(dot(own_streak, longest)) < 0.9 * own * reach;
     let distance = distance_at(pixel);
     var weight = 1.0 / max(own, 0.5);
     var sum = center * weight;
@@ -404,8 +439,10 @@ fn fs_motion_blur(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f
     for (var i = 0u; i < samples; i += 1u) {
         // Evenly along the streak, both ways, turned a little per pixel.
         let t = mix(-1.0, 1.0, (f32(i) + noise) / f32(samples));
-        let at = clamp(vec2<i32>(floor(position.xy + longest * t)), vec2<i32>(0), last);
-        let along = reach * abs(t);
+        let mine = own_way && (i & 1u) == 1u;
+        let way = select(longest, own_streak, mine);
+        let at = clamp(vec2<i32>(floor(position.xy + way * t)), vec2<i32>(0), last);
+        let along = select(reach, own, mine) * abs(t);
         let theirs = length(streak_at(at));
         let their_distance = distance_at(at);
         let front = in_front(their_distance, distance);

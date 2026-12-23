@@ -42,6 +42,7 @@
 
 pub mod bake;
 mod collision;
+mod cut_lines;
 mod detail_levels;
 mod live_detail;
 mod lods;
@@ -66,6 +67,7 @@ mod view;
 use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 pub use bake::BakeState;
 pub use collision::{COLLISION_HEADER, CollisionShape};
+pub use cut_lines::{CutAction, CutLineTool};
 pub use live_detail::LiveDetail;
 pub use materials::{MaterialDropTarget, MaterialState};
 pub use modal::{Modal, ModalKind};
@@ -2601,6 +2603,8 @@ fn hash(bytes: &[u8]) -> u64 {
 pub mod bake_tests;
 #[cfg(test)]
 mod collision_tests;
+#[cfg(test)]
+mod cut_lines_tests;
 #[cfg(test)]
 mod detail_levels_tests;
 #[cfg(test)]

@@ -770,6 +770,31 @@ fn a_free_standing_lights_shadows_start_at_its_shadow_start() {
     assert_eq!(nears(&world).0, [0.0; 6]);
 }
 
+#[test]
+fn a_point_or_spot_lights_source_radius_sizes_its_bulb() {
+    let mut world = World::new();
+    let point = world.create(ClassName::PointLight).unwrap();
+    let spot = world.create(ClassName::SpotLight).unwrap();
+    let rect = world.create(ClassName::RectLight).unwrap();
+    for light in [point, spot, rect] {
+        world.set_parent(light, Some(world.workspace())).unwrap();
+    }
+    let radii = |world: &World| {
+        let list = build_draw_list(world, &Assets::default(), camera());
+        let mut radii: Vec<_> = list.lights.iter().map(|light| light.radius).collect();
+        radii.sort_by(f32::total_cmp);
+        radii
+    };
+    assert_eq!(radii(&world), [0.0; 3], "a point by default");
+    world
+        .set_property(point, "SourceRadius", Value::Number(0.25))
+        .unwrap();
+    world
+        .set_property(spot, "SourceRadius", Value::Number(-1.0))
+        .unwrap();
+    assert_eq!(radii(&world), [0.0, 0.0, 0.25], "a negative radius is none");
+}
+
 fn examples() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects")
 }

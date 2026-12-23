@@ -287,7 +287,8 @@ fn blocker_distance(origin: vec3<f32>, direction: vec3<f32>) -> f32 {
 
 // How much of `light` reaches the surface at `point` (facing `normal`): 1
 // lit, 0 in shadow. Rays go to points spread over the bulb (a disc as wide
-// as `rays.lamp.x`, facing the surface) or, for a rect light with soft
+// as `rays.lamp.x`, or the light's own radius in `rect.w` if that's wider,
+// facing the surface) or, for a rect light with soft
 // shadows, over its rectangle, and stop short of the light by its shadows'
 // start, so the part it sits in doesn't shade it.
 fn lamp_lit(light: Light, point: vec3<f32>, normal: vec3<f32>, distance: f32, turn: f32) -> f32 {
@@ -331,7 +332,10 @@ fn lamp_lit(light: Light, point: vec3<f32>, normal: vec3<f32>, distance: f32, tu
         } else if soft {
             let k = (f32(i) + 0.5) / f32(count);
             let angle = turn * 6.2831853 + f32(i) * 2.3999632;
-            let offset = sqrt(k) * rays.lamp.x * 0.5 * vec2<f32>(cos(angle), sin(angle));
+            // A bulb with a radius of its own (`SourceRadius`) spreads its
+            // rays over that, if it's wider than the setting's.
+            let bulb = max(rays.lamp.x * 0.5, light.rect.w);
+            let offset = sqrt(k) * bulb * vec2<f32>(cos(angle), sin(angle));
             aim += side * offset.x + other * offset.y;
         }
         let toward = aim - origin;

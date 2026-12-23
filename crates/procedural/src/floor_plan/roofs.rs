@@ -120,6 +120,8 @@ pub struct Roof {
     pub fascia: bool,
     /// Gutters along its eaves, with downspouts down the walls.
     pub gutters: bool,
+    /// A concrete splash block on the ground under each downspout.
+    pub splash_blocks: bool,
     /// What's under its eaves.
     pub under_eaves: UnderEaves,
     /// Caps along its ridges and hips.

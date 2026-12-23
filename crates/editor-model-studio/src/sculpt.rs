@@ -37,6 +37,7 @@ use axcenity_render::{
 };
 use eframe::egui;
 
+use super::cut_lines::CutLineTool;
 use super::live_detail::{LiveDetail, LiveStroke};
 use super::projector::ProjectorState;
 use super::regions::AreaTool;
@@ -79,6 +80,8 @@ pub struct SculptState {
     pub show_regions: bool,
     /// Draw areas: dragging draws a box or lasso to mask or hide.
     pub area: AreaTool,
+    /// Cut lines: Trim, Split or Hide Side along a line on the view.
+    pub cut: CutLineTool,
     /// The Projector: an image over the view that strokes go through.
     pub projector: ProjectorState,
     pub(super) cache: Option<SculptCache>,
@@ -102,6 +105,7 @@ impl Default for SculptState {
             live: LiveDetail::default(),
             show_regions: false,
             area: AreaTool::default(),
+            cut: CutLineTool::default(),
             projector: ProjectorState::default(),
             cache: None,
             stroke: None,
@@ -309,6 +313,28 @@ impl StudioDoc {
         mesh: axcenity_mesh_edit::EditMesh,
         subdivided: bool,
     ) -> bool {
+        let Some(object) = self.model.objects.get(self.active) else {
+            return false;
+        };
+        let regions = object
+            .regions()
+            .zip(object.mesh.as_ref())
+            .filter(|_| subdivided)
+            .and_then(|(regions, old)| regions_at_level(old, regions, 0, 1))
+            .filter(|regions| regions.len() == mesh.face_count())
+            .unwrap_or_default();
+        self.put_mesh(label, mesh, regions)
+    }
+
+    /// Puts `mesh` in place of the active object's, its faces in
+    /// `regions` (or none), as one undo step. True if the object's sculpt
+    /// layers were merged into the shape.
+    pub(super) fn put_mesh(
+        &mut self,
+        label: &str,
+        mesh: axcenity_mesh_edit::EditMesh,
+        regions: Vec<u32>,
+    ) -> bool {
         let before = self.snapshot();
         let Some(object) = self.model.objects.get_mut(self.active) else {
             return false;
@@ -321,13 +347,11 @@ impl StudioDoc {
             .zip(object.mesh.as_ref())
             .and_then(|(paint, old)| paint.carried(old, &mesh))
             .map(Arc::new);
-        object.regions = object
-            .regions()
-            .zip(object.mesh.as_ref())
-            .filter(|_| subdivided)
-            .and_then(|(regions, old)| regions_at_level(old, regions, 0, 1))
-            .filter(|regions| regions.len() == mesh.face_count())
-            .unwrap_or_default();
+        object.regions = if regions.len() == mesh.face_count() && regions.iter().any(|&r| r > 0) {
+            regions
+        } else {
+            Vec::new()
+        };
         object.mesh = Some(mesh);
         object.mask.clear();
         // Not a level of the old ones: they go (and come back with undo).
@@ -702,7 +726,11 @@ impl ModelStudio {
     ) {
         // Alt-drag moves the Projector; it's drawn under the brush.
         let placing = self.projector_in_view(ui, response);
-        if self.sculpt.stroke.is_none() && (placing || self.area_in_view(ui, response, screen)) {
+        if self.sculpt.stroke.is_none()
+            && (placing
+                || self.area_in_view(ui, response, screen)
+                || self.cut_line_in_view(ui, response, screen))
+        {
             return;
         }
         self.sculpt.read_pressure(ui);
@@ -938,6 +966,8 @@ impl ModelStudio {
             self.mask_more_ui(ui);
             ui.add_space(8.0);
             self.regions_ui(ui);
+            ui.add_space(8.0);
+            self.cut_lines_ui(ui);
             ui.add_space(8.0);
             widgets::section_label(ui, tr("Mesh Filter"));
             responsive::form(ui, "studio sculpt filter", |ui| {

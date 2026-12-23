@@ -70,4 +70,31 @@ fn cladding_skins_the_outside_faces_within_the_wall_and_round_its_openings() {
     for (_, at, size, _) in named(&world, &[walls[0]], "Cladding") {
         assert!(at.y - size.y / 2.0 >= 2.0 - 1e-3, "{at} {size}");
     }
+    // A door through it: the plinth stops at the door's casing (it stands
+    // out past the casing's foot), so the casing runs down to the
+    // threshold; over the floor nothing of it is in the doorway or under
+    // the casing.
+    let door = opening(&mut world, plan, walls[0], "Door");
+    for (name, value) in [("Offset", 15.0), ("Width", 3.0), ("Sill", 0.0)] {
+        world
+            .set_property(door, name, Value::Number(value))
+            .unwrap();
+    }
+    make(&mut world);
+    let casing = crate::floor_plan::Plan::of(&world, plan)
+        .unwrap()
+        .holes(0)
+        .into_iter()
+        .max_by(|a, b| a.from.total_cmp(&b.from))
+        .map(|hole| (hole.from - hole.trim, hole.to + hole.trim))
+        .unwrap();
+    assert!(casing.0 > 10.0 && casing.1 - casing.0 > 3.2, "{casing:?}");
+    for (_, at, size, _) in named(&world, &[walls[0]], "Plinth") {
+        let (from, to) = (at.x - size.x / 2.0, at.x + size.x / 2.0);
+        let over_floor = at.y + size.y / 2.0 > 0.01;
+        assert!(
+            !(over_floor && from < casing.1 - 0.01 && to > casing.0 + 0.01),
+            "{at} {size} {casing:?}"
+        );
+    }
 }

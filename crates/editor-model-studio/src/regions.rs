@@ -213,7 +213,7 @@ impl ModelStudio {
 
     /// `change` on the sculpt; the object keeps a changed mask. Not an
     /// undo step.
-    fn change_mask_or_hidden(
+    pub(super) fn change_mask_or_hidden(
         &mut self,
         action: AreaAction,
         change: impl FnOnce(&mut Sculpt) -> bool,
@@ -368,11 +368,19 @@ impl ModelStudio {
         ui.add_space(8.0);
         widgets::section_label(ui, tr("Areas"));
         let area = &mut self.sculpt.area;
-        ui.checkbox(&mut area.on, tr("Draw areas"))
+        if ui
+            .checkbox(&mut area.on, tr("Draw areas"))
             .on_hover_text(tr(
                 "Drag on the model to draw a box or lasso instead of sculpting; click a region to \
              use all of it",
-            ));
+            ))
+            .changed()
+            && area.on
+        {
+            // One drawing tool at a time.
+            self.sculpt.cut.on = false;
+        }
+        let area = &mut self.sculpt.area;
         if area.on {
             responsive::form(ui, "studio sculpt area", |ui| {
                 ui.label(tr("Shape"));

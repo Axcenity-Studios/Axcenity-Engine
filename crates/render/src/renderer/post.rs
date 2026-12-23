@@ -505,11 +505,13 @@ impl FrameTargets {
                     &alive.depth_of_field,
                 )
             });
-        // While TAA upscales, depth of field is drawn before it, on the
-        // scene, and TAA reads its blurred copy.
+        // With TAA, depth of field is drawn before it, on the scene, and TAA
+        // reads its blurred copy: so TAA averages the blur's per-pixel turn
+        // away, at the scene's size and while it upscales alike.
+        let taa = occlusion.is_some() && temporal.taa;
         let taa_source = depth_of_field
             .as_ref()
-            .filter(|_| taa_upscales)
+            .filter(|_| taa)
             .map_or(&hdr_view, |target| &target.view);
         let temporal = occlusion
             .as_ref()
@@ -528,12 +530,14 @@ impl FrameTargets {
                     alive,
                 )
             });
-        // What bloom and the composite pass read: the scene, or with depth
-        // of field its blurred copy, or TAA's upscaled picture.
+        // What bloom and the composite pass read: the scene (where TAA
+        // copies its result, depth of field's included), or without TAA
+        // depth of field's blurred copy, or TAA's upscaled picture.
         let scene = match temporal.as_ref().and_then(TemporalTargets::upscaled_view) {
             Some(upscaled) => upscaled,
             None => depth_of_field
                 .as_ref()
+                .filter(|_| !taa)
                 .map_or(&hdr_view, |target| &target.view),
         };
         let prefilter_group = group(&post.layout, scene, None);

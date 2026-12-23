@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan foundations reach the ground on slopes"
+details = "On sloping terrain a floor plan's foundation now reaches down to the lowest ground under the house, and Depth below ground (2 by default) under it, so no corner floats over the grass. It's made again when the terrain under the house changes."
+features = ["editor.floor-plans"]
+prs = [1211]

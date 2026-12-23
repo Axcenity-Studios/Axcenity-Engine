@@ -160,7 +160,7 @@ None added.
 - **`Primitive` literal fields.** CO8 (compute posing) may also touch `Primitive` literals in `assets`. Merge by adding `regions` beside the other per-corner lists. `cooked_model.rs` encodes it after `tangents`.
 - **`shell.rs`.** The viewport now returns intents, and the top-of-frame drag commit skips while a handle drag is on. The studio-polish branch (RA1) also edits `shell.rs`, `toolbar.rs` and `panel.rs` (the title), so expect small conflicts there.
 - **`shipped_library.rs`.** `the_realistic_parameters_say_what_they_are` asserted "handles are R2's" (empty); it now asserts there are handles.
-- **Plan and progress.** Tick R2's "Done when" in plan 11.5 and add a progress entry; this branch didn't edit `plans/` or `progress.md`.
+- **Plan and progress.** Tick R2's "Done when" in plan 11.5 and add a progress entry; this branch didn't edit `docs/plans/` or `progress.md`.
 
 ## Review fixes 1
 

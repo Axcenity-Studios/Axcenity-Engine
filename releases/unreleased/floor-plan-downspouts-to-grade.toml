@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan downspouts reach the ground"
+details = "A floor plan roof's downspouts now run all the way down to the ground under them, even on a slope, and turn out from the wall in a square elbow. A concrete splash block lies under each one (Splash blocks, on by default)."
+features = ["editor.floor-plans"]
+prs = [1218]
