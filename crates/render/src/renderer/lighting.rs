@@ -2556,6 +2556,13 @@ fn aging_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
     {
         return ([0.0; 4], [0.0; 4]);
     }
+    aging_values(&aging)
+}
+
+/// [`MapsUniform::aging`] and [`MapsUniform::aging_place`] for `aging`, as
+/// aging.wgsl's `aged_by` takes them (also a painted part's layers', in
+/// renderer/terrain.rs).
+pub(super) fn aging_values(aging: &crate::Aging) -> ([f32; 4], [f32; 4]) {
     let share = |value: f32| {
         if value.is_finite() {
             value.clamp(0.0, 1.0)

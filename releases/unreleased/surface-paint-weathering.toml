@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "rendering"
+title = "Weathering ages painted surfaces, each painted material in its own way"
+details = "Parts painted with Paint Surfaces now take the Weathering they're in: moss and damp on painted brick or stone, rust on painted metal, grime on all of them, each layer by its own material. Before, painted parts stayed new."
+features = ["materials.surface-paint"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

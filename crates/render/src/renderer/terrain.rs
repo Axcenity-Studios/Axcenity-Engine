@@ -50,9 +50,12 @@ struct TerrainLayerRaw {
     options: [f32; 4],
     /// Linear color in the Weights view.
     debug: [f32; 4],
-    /// Macro variation (0 to 1, RP4), the parallax depth in units, then
-    /// nothing.
+    /// Macro variation (0 to 1, RP4), the parallax depth in units, 1 to
+    /// read the mesh's own UVs, and its Weathering's grime.
     variation: [f32; 4],
+    /// Its Weathering's moss, damp, rust and peeling paint (a painted
+    /// part's, [`TerrainLayers::aging`]; 0 on a terrain).
+    aging: [f32; 4],
 }
 
 /// Must match `Terrain` in terrain.wgsl.
@@ -67,6 +70,9 @@ struct TerrainUniform {
     /// 1 when the layers are placed in the mesh's own space
     /// ([`TerrainLayers::on_mesh`]), then nothing.
     place: [f32; 4],
+    /// Where its Weathering is (aging.wgsl's `aged_by` place, x above 0
+    /// when it ages; [`TerrainLayers::aging`]), all 0 for none.
+    aging_place: [f32; 4],
 }
 
 /// The layers' textures, one slice per layer.
@@ -483,7 +489,19 @@ fn uniform(layers: &TerrainLayers) -> TerrainUniform {
                 f32::from(layer.mesh_uv),
                 0.0,
             ],
+            aging: [0.0; 4],
         };
+    }
+    // A painted part's Weathering, layer by layer, its place from the
+    // first layer.
+    let mut aging_place = [0.0; 4];
+    for (index, aging) in layers.aging.iter().take(TERRAIN_LAYERS).enumerate() {
+        let (shares, place) = super::lighting::aging_values(aging);
+        raw[index].aging = shares;
+        raw[index].variation[3] = place[0];
+        if index == 0 {
+            aging_place = place;
+        }
     }
     let view = match layers.view {
         TerrainView::Shaded => 0.0,
@@ -507,6 +525,7 @@ fn uniform(layers: &TerrainLayers) -> TerrainUniform {
             layers.grid_cell[1],
         ],
         place: [f32::from(layers.on_mesh), 0.0, 0.0, 0.0],
+        aging_place,
     }
 }
 
@@ -811,6 +830,7 @@ pub(super) mod tests {
             grid_origin: [0.0; 2],
             grid_cell: [1.0; 2],
             on_mesh: false,
+            aging: Vec::new(),
         };
         let before = arrays_key(&layers);
         layers.layers[0].color = [0.2, 0.5, 0.1];

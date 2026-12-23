@@ -155,17 +155,21 @@ fn color_layer(color: axcenity_core::Color3, index: usize) -> TerrainLayer {
 
 /// Makes the items the part `id` just drew, `items[first..]`, painted
 /// ones, if it has paint (or is a piece of a painted floor plan wall). See
-/// the module docs.
-pub(crate) fn paint_part(world: &World, assets: &Assets, id: InstanceId, items: &mut [DrawItem]) {
+/// the module docs. Returns its layers' built-in materials, for its
+/// Weathering (`aging.rs`): `None` for its own look, first.
+pub(crate) fn paint_part(
+    world: &World,
+    assets: &Assets,
+    id: InstanceId,
+    items: &mut [DrawItem],
+) -> Option<Vec<Option<axcenity_core::Material>>> {
     if items.is_empty() {
-        return;
+        return None;
     }
     // A floor plan wall's pieces share the wall's paint, in its frame, and
     // its rooms' paint lies under it.
     let wall = generator_wall(world, id);
-    let Some(owner) = paint_frame::paint_owner(world, id).or(wall) else {
-        return;
-    };
+    let owner = paint_frame::paint_owner(world, id).or(wall)?;
     let brushed = world.get(owner).and_then(|owner| paint_of(world, owner));
     let fills = if Some(owner) == wall {
         paint_frame::room_fills(world, owner)
@@ -173,11 +177,9 @@ pub(crate) fn paint_part(world: &World, assets: &Assets, id: InstanceId, items: 
         Vec::new()
     };
     if brushed.is_none() && fills.is_empty() {
-        return;
+        return None;
     }
-    let Some(frame) = paint_frame::frame_of(world, owner).map(|frame| frame.matrix()) else {
-        return;
-    };
+    let frame = paint_frame::frame_of(world, owner)?.matrix();
     let detail = brushed
         .as_ref()
         .map_or(DEFAULT_DETAIL, |paint| paint.mask.detail());
@@ -196,7 +198,7 @@ pub(crate) fn paint_part(world: &World, assets: &Assets, id: InstanceId, items: 
         None => (rooms, &[][..]),
     };
     if mask.is_empty() {
-        return;
+        return None;
     }
     let paint = Paint {
         mask,
@@ -242,6 +244,21 @@ pub(crate) fn paint_part(world: &World, assets: &Assets, id: InstanceId, items: 
             ..Material::default()
         };
     }
+    let mut kinds = vec![None];
+    kinds.extend(
+        colors
+            .iter()
+            .map(|_| Some(axcenity_core::Material::SmoothPlastic)),
+    );
+    kinds.extend(paint.layers.iter().map(|layer| {
+        Some(
+            layer
+                .property("Material")
+                .and_then(Value::as_material)
+                .unwrap_or(axcenity_core::Material::Brick),
+        )
+    }));
+    Some(kinds)
 }
 
 /// A mesh's corners as painting reads them.
@@ -726,6 +743,7 @@ fn surface_layers(which: (InstanceId, usize), layers: Vec<TerrainLayer>) -> Terr
         grid_origin: [0.0, 0.0],
         grid_cell: [1.0, 1.0],
         on_mesh: true,
+        aging: Vec::new(),
     }
 }
 

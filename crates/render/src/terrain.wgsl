@@ -21,8 +21,11 @@ struct TerrainLayer {
     // x: macro variation (0 to 1, RP4), y: parallax depth in units (0
     // flat), z: 1 to read the mesh's own texture coordinates (a painted
     // part's own look, `TerrainLayer::mesh_uv`) in place of placing it by
-    // position; w unused.
+    // position; w: its Weathering's grime (`aged_by`'s `place.x`).
     variation: vec4<f32>,
+    // Its Weathering's moss, damp, rust and peeling paint (a painted
+    // part's; 0 on a terrain).
+    aging: vec4<f32>,
 }
 
 // Must match `TerrainUniform` in renderer/terrain.rs.
@@ -38,6 +41,10 @@ struct Terrain {
     // and moves, so they go with the part and tile on each of its sides;
     // and no snow lifts its corners. 0 for a terrain's, placed in the world.
     place: vec4<f32>,
+    // A painted part's Weathering's place (aging.wgsl's `aged_by`: x above
+    // 0 when it ages, y the ground, z how high damp rises, w the seed and
+    // what's under the paint). All 0 for none.
+    aging_place: vec4<f32>,
 }
 
 @group(1) @binding(0) var splat_low: texture_2d<f32>;
@@ -535,6 +542,9 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     var occlusion = 1.0;
     // How high the layers' height maps stand here (0.5 with none blended).
     var height = 0.5;
+    // A painted part's Weathering, blended as its layers are.
+    var aging = vec4<f32>(0.0);
+    var grime = 0.0;
     if count > 0u {
         var samples: array<LayerSample, 8>;
         var shares = array<f32, 8>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
@@ -581,6 +591,8 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             roughness += share * s.surface.r * layer.surface.y * drift.z;
             occlusion += share * s.surface.b;
             height += share * s.surface.a;
+            aging += share * layer.aging;
+            grime += share * layer.variation.w;
         }
         if dot(blended_normal, blended_normal) > 1e-8 {
             let b = normalize(blended_normal);
@@ -616,6 +628,18 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // the hollows between stones) or their occlusion is dark.
     let cavity = saturate(max((TERRAIN_CAVITY.x - height) * TERRAIN_CAVITY.y,
         (1.0 - clamp(occlusion, 0.0, 1.0)) * TERRAIN_CAVITY.z));
+    // A painted part ages as its Weathering says, each layer by its own
+    // material (moss on brick, rust on metal), before the light and the
+    // weather. Its ground is always known (scene `aging.rs`).
+    if terrain.aging_place.x > 0.0 && view == 0u {
+        let place = vec4<f32>(max(grime, 1.0e-6), terrain.aging_place.yzw);
+        let surface = aged_by(aging, place, in.world_position, n, shading_normal, base_color,
+            metalness, roughness, cavity, terrain.aging_place.y);
+        base_color = surface.base_color;
+        metalness = surface.metalness;
+        roughness = surface.roughness;
+        shading_normal = surface.normal;
+    }
     var color = light_ground(in.world_position, n, shading_normal, in.clip_position.xy,
         base_color, clamp(metalness, 0.0, 1.0), clamp(roughness, 0.04, 1.0),
         clamp(occlusion, 0.0, 1.0) * screen_occlusion(in.clip_position.xy), vec3<f32>(0.04),

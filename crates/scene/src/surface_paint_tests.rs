@@ -342,3 +342,40 @@ fn a_room_s_wall_paint_and_a_wall_s_brushed_paint_draw_on_its_pieces() {
         .max();
     assert_eq!(most, Some(3), "own look, room paint, brushed layer");
 }
+
+#[test]
+fn a_weathering_ages_each_painted_layer_by_its_own_material() {
+    let mut world = World::new();
+    let (wall, paint) = painted_wall(&mut world);
+    // A metal layer too: rust where it's painted, none on the brick.
+    let metal = world.create(ClassName::PaintLayer).unwrap();
+    world
+        .set_property(metal, "Material", Value::Material(PartMaterial::Metal))
+        .unwrap();
+    world.set_parent(metal, Some(paint)).unwrap();
+    let weathering = world.create(ClassName::Weathering).unwrap();
+    for (name, value) in [("Age", 1.0), ("Moss", 1.0), ("Rust", 1.0)] {
+        world
+            .set_property(weathering, name, Value::Number(value))
+            .unwrap();
+    }
+    world
+        .set_parent(weathering, Some(world.workspace()))
+        .unwrap();
+    let item = wall_item(&world);
+    let layers = &item
+        .material
+        .terrain
+        .as_ref()
+        .expect("still painted")
+        .layers;
+    // Its own look (Concrete), brick, slate, metal.
+    assert_eq!(layers.aging.len(), 4, "{:?}", layers.aging);
+    let [concrete, brick, _, metal] = [0, 1, 2, 3].map(|i| layers.aging[i]);
+    assert!(brick.moss > 0.0 && brick.rust == 0.0, "{brick:?}");
+    assert!(metal.rust > 0.0, "{metal:?}");
+    assert!(concrete.moss > 0.0);
+    // Damp rises from the wall's foot (its bottom, at y 0).
+    assert!(layers.aging.iter().all(|aging| aging.ground == Some(0.0)));
+    let _ = wall;
+}

@@ -60,6 +60,7 @@ fn ground_of(key: u64, color: [f32; 3]) -> DrawItem {
         grid_origin: [-100.0, -100.0],
         grid_cell: [200.0, 200.0],
         on_mesh: false,
+        aging: Vec::new(),
     });
     DrawItem {
         lod_bias: 1.0,

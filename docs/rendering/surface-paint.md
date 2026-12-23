@@ -1,6 +1,6 @@
 # Surface paint
 
-Materials painted onto parts in the scene (Paul's request of 2026-12-23: blend brick, plaster, moss and the like onto walls and models without opening Model Studio). A `SurfacePaint` inside a part holds up to 7 `PaintLayer`s; each is blended over the part's own look wherever it's painted, with soft edges. `core` keeps the paint, `scene` turns a painted part into a layered draw item, and `render` draws it with the terrain pipeline. Stage 1 is the classes, the saved paint, drawing and the script API; stage 2 the Scene view's Paint Surfaces brush ([editor/building.md](../editor/building.md)); stage 3 floor plan walls (below); models come next.
+Materials painted onto parts in the scene (Paul's request of 2026-12-23: blend brick, plaster, moss and the like onto walls and models without opening Model Studio). A `SurfacePaint` inside a part holds up to 7 `PaintLayer`s; each is blended over the part's own look wherever it's painted, with soft edges. `core` keeps the paint, `scene` turns a painted part into a layered draw item, and `render` draws it with the terrain pipeline. Stage 1 is the classes, the saved paint, drawing and the script API; stage 2 the Scene view's Paint Surfaces brush ([editor/building.md](../editor/building.md)); stage 3 floor plan walls (below); stage 4 Weathering on painted layers, then models.
 
 ## The classes
 
@@ -47,6 +47,7 @@ A SurfacePaint can sit in a `PlanWall` as well as a part. Where paint lies is a 
 - A MeshPart's surfaces at different depths that face the same way share paint (the box projection has one grid per side).
 - Atlas mipmaps can bleed across rectangles far away.
 - A painted item doesn't glow (the terrain pipeline has no emission).
+- Weathering ages a painted part layer by layer, each by its own material ([weathering](weathering.md#how-its-drawn)); weather (wet, snow) on it is the terrain's.
 - Layers whose textures match but whose tints differ are kept as separate arrays.
 - A wall's brushed paint stays where it was in the wall's frame when the wall is made longer or shorter (it's in units from its middle); a room's paint follows the room.
 - A wall with more paint colours than layers (7 in all, the wall's own first) leaves the extra rooms' colours out.
