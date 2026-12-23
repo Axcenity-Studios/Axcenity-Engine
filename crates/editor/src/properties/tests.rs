@@ -973,6 +973,134 @@ mod decal_section_tests {
     }
 }
 
+/// A part's Material row lists the built-in materials and the project's
+/// material files together (ease-of-use M5): picking a file there asks for
+/// it, a part drawn with one shows the file, and its MaterialVariant row
+/// is gone. With `AXCENITY_SNAPSHOTS`, `properties-material-row.png`.
+#[test]
+fn the_material_row_offers_built_ins_and_the_projects_files_together() {
+    const FILE: &str = "assets/materials/Red Brick.material.json";
+    let mut world = World::new();
+    let part = world.create(ClassName::Part).unwrap();
+    let ctx = crate::theme::test_context();
+    offer_material_files(&ctx, vec![FILE.to_owned()]);
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("properties filter"), String::new()));
+    // One frame: the texts drawn, where, and the edit made.
+    let frame = |world: &World, events: Vec<egui::Event>| {
+        fn walk(shape: &egui::Shape, found: &mut Vec<(String, egui::Pos2)>) {
+            match shape {
+                egui::Shape::Text(text) => {
+                    let rect = text.galley.rect.translate(text.pos.to_vec2());
+                    found.push((text.galley.text().to_owned(), rect.center()));
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
+                _ => {}
+            }
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(300.0, 2000.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut edit = None;
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                edit = show(
+                    ui,
+                    world,
+                    &Assets::default(),
+                    Some(part),
+                    false,
+                    &[],
+                    |_| {},
+                );
+            });
+        });
+        let mut found = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut found);
+        }
+        (found, edit)
+    };
+    let click = |at: egui::Pos2| {
+        vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            },
+        ]
+    };
+    let at = |found: &[(String, egui::Pos2)], text: &str| {
+        found
+            .iter()
+            .find(|(t, _)| t.ends_with(text))
+            .map(|(_, at)| *at)
+            .unwrap_or_else(|| panic!("`{text}` isn't drawn: {found:?}"))
+    };
+    let _ = frame(&world, Vec::new());
+    let (found, _) = frame(&world, Vec::new());
+    assert!(
+        !found.iter().any(|(t, _)| t == "Material file"),
+        "{found:?}"
+    );
+    // Open the list, then pick the project's file.
+    let _ = frame(&world, click(at(&found, "Plastic")));
+    let (found, _) = frame(&world, Vec::new());
+    assert!(found.iter().any(|(t, _)| t == "Built in"), "{found:?}");
+    assert!(found.iter().any(|(t, _)| t == "Wood"), "{found:?}");
+    let (_, edit) = frame(&world, click(at(&found, "Red Brick")));
+    assert_eq!(edit, Some(Edit::UseMaterialFile(FILE.to_owned())));
+
+    // Drawn with the file: the row names it, and Edit opens it.
+    world
+        .set_property(part, "MaterialVariant", Value::String(FILE.to_owned()))
+        .unwrap();
+    let _ = frame(&world, Vec::new());
+    let (found, _) = frame(&world, Vec::new());
+    assert!(
+        found.iter().any(|(t, _)| t.ends_with("Red Brick")),
+        "{found:?}"
+    );
+    assert!(
+        !found.iter().any(|(t, _)| t == "Material file"),
+        "{found:?}"
+    );
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("properties-material-row.png"),
+            egui::vec2(300.0, 420.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                offer_material_files(ui.ctx(), vec![FILE.to_owned()]);
+                ui.data_mut(|d| d.insert_temp(egui::Id::new("properties filter"), String::new()));
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let _ = show(
+                        ui,
+                        &world,
+                        &Assets::default(),
+                        Some(part),
+                        false,
+                        &[],
+                        |_| {},
+                    );
+                });
+            },
+        );
+    }
+}
+
 mod sky_control_tests {
     use super::*;
 

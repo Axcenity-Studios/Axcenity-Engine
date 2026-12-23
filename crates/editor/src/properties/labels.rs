@@ -60,6 +60,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WallMaterial", tr_key("Wall material")),
                     ("WallColor", tr_key("Wall color")),
                     ("TrimColor", tr_key("Frame color")),
+                    ("Breakable", tr_key("Breaks when hit")),
                 ],
             ),
             (
