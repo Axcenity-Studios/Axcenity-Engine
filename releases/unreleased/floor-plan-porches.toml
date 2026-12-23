@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plan porches"
+details = "A new Porch tool in the floor plan panel: drag along the outside of a wall to add a porch with a deck level with the floor on a skirt or piers, steps down to the ground, posts carrying a beam, and a roof from under the house's eaves out over the beam with its own gutter and downspouts."
+features = ["editor.floor-plans"]
+prs = [1239]

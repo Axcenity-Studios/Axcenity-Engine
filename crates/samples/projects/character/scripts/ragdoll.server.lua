@@ -1,4 +1,4 @@
--- The Dummy stands idle, is knocked over backward by a push on its head,
+-- The Dummy stands idle, is knocked down by a push on its head,
 -- lies there, gets up again, and flinches from a blow to the chest, over
 -- and over: its Ragdoll's capsules take over its skeleton while Enabled is
 -- true, and BlendTime blends it back to its Animator's idle once it's

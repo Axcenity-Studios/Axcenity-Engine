@@ -37,6 +37,7 @@ mod foundation;
 mod gable_accents;
 mod grade;
 mod openings;
+mod porches;
 mod railings;
 mod ramps;
 mod roof_creases;
@@ -53,6 +54,9 @@ pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
 pub use grade::{Grade, Terrains};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
+pub use porches::{
+    HEADROOM as PORCH_HEADROOM, Placed as PlacedPorch, Porch, place as place_porch, porch_blocks,
+};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes};
@@ -396,6 +400,7 @@ pub struct Plan {
     pub columns: Vec<Column>,
     pub beams: Vec<Beam>,
     pub skylights: Vec<Skylight>,
+    pub porches: Vec<Porch>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -534,6 +539,7 @@ impl Plan {
         let mut columns = Vec::new();
         let mut beams = Vec::new();
         let mut skylights = Vec::new();
+        let mut porches = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -677,6 +683,28 @@ impl Plan {
                     glass: GlassKind::of(item.property("Glass")),
                     color: color(item, "Color", Color3::new(0.25, 0.26, 0.28)),
                 }),
+                ClassName::PlanPorch => porches.push(Porch {
+                    id: child,
+                    start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
+                    end: vector2(item, "End").unwrap_or(Vec2::new(16.0, 0.0)),
+                    depth: number(item, "Depth", 6.0).clamp(1.0, 100.0),
+                    deck: flag(item, "Deck", true),
+                    skirt: flag(item, "Skirt", true),
+                    steps: flag(item, "Steps", true),
+                    deck_material: material(item, "DeckMaterial", Material::WoodPlanks),
+                    deck_variant: path(item, "DeckMaterialVariant"),
+                    deck_color: color(item, "DeckColor", Color3::new(0.55, 0.42, 0.3)),
+                    post_spacing: number(item, "PostSpacing", 8.0).clamp(1.0, 100.0),
+                    post_width: number(item, "PostWidth", 0.8).clamp(0.1, 10.0),
+                    post_shape: ColumnShape::of(item.property("PostShape")),
+                    post_material: material(item, "PostMaterial", Material::Wood),
+                    post_variant: path(item, "PostMaterialVariant"),
+                    post_color: color(item, "PostColor", Color3::new(0.93, 0.92, 0.89)),
+                    roof: flag(item, "Roof", true),
+                    roof_pitch: number(item, "RoofPitch", 14.0)
+                        .clamp(1.0, 60.0)
+                        .to_radians(),
+                }),
                 ClassName::PlanBeam => beams.push(Beam {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -761,6 +789,7 @@ impl Plan {
             columns,
             beams,
             skylights,
+            porches,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             ground: 0.0,

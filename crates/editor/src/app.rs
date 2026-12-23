@@ -27,6 +27,7 @@
 mod advisor;
 mod animation_list;
 mod animator_inspector;
+mod annotations;
 mod asset_fixes;
 mod asset_refs;
 mod assets;
@@ -824,6 +825,10 @@ struct RibbonClicks {
     measure: bool,
     /// Shape ▸ Measure ▸ Section.
     section: bool,
+    /// Shape ▸ Measure ▸ Pin.
+    pin: bool,
+    /// Shape ▸ Measure ▸ Keep as Dimensions.
+    keep_dimensions: bool,
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,

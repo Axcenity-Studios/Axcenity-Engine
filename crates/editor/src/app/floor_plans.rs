@@ -66,6 +66,7 @@ impl EditorApp {
                 PlanTool::Railing,
                 PlanTool::Column,
                 PlanTool::Beam,
+                PlanTool::Porch,
                 PlanTool::Skylight,
             ] {
                 let button = RibbonButton::new(tool.icon(), tool.label())
@@ -211,6 +212,17 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![beam], format!("Add {name}"));
                 self.select_from_viewport(Some(beam));
             }
+            PlanAction::AddPorch { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Porch");
+                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                let porch = self.new_plan_item(
+                    ClassName::PlanPorch,
+                    &name,
+                    vec![("Start", point(start)), ("End", point(end))],
+                );
+                self.place_in_plan(plan, vec![porch], format!("Add {name}"));
+                self.select_from_viewport(Some(porch));
+            }
             PlanAction::AddRailing { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Railing");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
@@ -253,6 +265,8 @@ impl EditorApp {
                     "Move Column"
                 } else if all(ClassName::PlanBeam) {
                     "Move Beam Point"
+                } else if all(ClassName::PlanPorch) {
+                    "Move Porch End"
                 } else if all(ClassName::PlanSkylight) {
                     "Move Skylight"
                 } else {
