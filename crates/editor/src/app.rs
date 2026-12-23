@@ -39,6 +39,7 @@ mod character_round_trip;
 mod character_studio;
 mod character_workspace;
 mod chrome;
+mod clearances;
 mod collab_trust;
 mod collision_groups;
 mod command_palette;
@@ -511,6 +512,8 @@ pub struct EditorApp {
     constraint_tool: Option<constraint_tool::ConstraintTool>,
     /// The Measure tool, while it's on (`app/measure.rs`).
     measure_tool: Option<measure::MeasureTool>,
+    /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
+    clearances: Option<clearances::ClearanceCache>,
     /// A model file waiting for its objects to be chosen.
     importing: Option<ImportDialog>,
     /// Model files imported together, waiting for the dialog to be free.
@@ -1067,6 +1070,7 @@ const OVERLAY_STREAMING_KEY: &str = "overlay streaming";
 const STREAM_EDITING_KEY: &str = "stream while editing";
 const OVERLAY_LIGHT_PROBES_KEY: &str = "overlay light probes";
 const OVERLAY_SKELETONS_KEY: &str = "overlay skeletons";
+const OVERLAY_CLEARANCES_KEY: &str = "overlay clearances";
 const CONSOLE_HISTORY_KEY: &str = "console history";
 /// The graphics settings, as JSON.
 const GRAPHICS_KEY: &str = "graphics";
@@ -1304,6 +1308,7 @@ impl EditorApp {
             build_window: files::BuildWindow::default(),
             constraint_tool: None,
             measure_tool: None,
+            clearances: None,
             importing: None,
             import_queue: VecDeque::new(),
             converted: HashMap::new(),
@@ -1549,6 +1554,8 @@ impl EditorApp {
                 storage.get_string(OVERLAY_LIGHT_PROBES_KEY).as_deref() == Some("on");
             self.overlays.skeletons =
                 storage.get_string(OVERLAY_SKELETONS_KEY).as_deref() == Some("on");
+            self.overlays.clearances =
+                storage.get_string(OVERLAY_CLEARANCES_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(welcome::RecentTabs::KEY) {
                 self.recent_tabs = welcome::RecentTabs::from_text(&text);
             }
@@ -1755,6 +1762,10 @@ impl eframe::App for EditorApp {
         storage.set_string(
             OVERLAY_SKELETONS_KEY,
             flag(self.overlays.skeletons).to_owned(),
+        );
+        storage.set_string(
+            OVERLAY_CLEARANCES_KEY,
+            flag(self.overlays.clearances).to_owned(),
         );
         storage.set_string(CONSOLE_HISTORY_KEY, self.console.history_text());
         storage.set_string(welcome::RecentTabs::KEY, self.recent_tabs.to_text());
