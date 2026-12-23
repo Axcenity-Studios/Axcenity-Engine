@@ -3765,6 +3765,12 @@ impl ClassName {
                 // which side a window's ledge is on.
                 ("Flip", Value::Bool(false)),
                 ("LeafColor", Value::Color3(Color3::new(0.45, 0.33, 0.22))),
+                // Model files for a door's lever or knob (on both faces), its
+                // deadbolt (`Outside` and `Inside` objects) and a kickplate
+                // along its foot outside. "" for the built-in handle, or none.
+                ("HandleModel", Value::String(String::new())),
+                ("DeadboltModel", Value::String(String::new())),
+                ("KickplateModel", Value::String(String::new())),
                 // How a window opens: Fixed glass, Casement (side-hinged
                 // sashes, Leaves of them), Awning (top-hinged), DoubleHung or
                 // Sliding. Open stands a casement or awning open.
@@ -3774,6 +3780,11 @@ impl ClassName {
                 ("Glass", enum_item("PlanGlass", "Clear")),
                 // A window's stool (inside sill) and the apron under it.
                 ("Stool", Value::Bool(true)),
+                // A model file of a window's shutters, hung on the outside
+                // beside it (its `Left` and `Right` objects), painted
+                // ShutterColor. "" for none.
+                ("Shutters", Value::String(String::new())),
+                ("ShutterColor", Value::Color3(Color3::new(0.18, 0.3, 0.24))),
                 // A model file stretched over the opening instead of the
                 // built-in frame, leaves and glass.
                 ("Model", Value::String(String::new())),

@@ -589,6 +589,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                     &trim,
                 ));
             }
+            shutters::shutter_blocks(&mut out, opening, &hole, wall, side);
         }
         OpeningKind::Door => {
             let look = part(Material::Wood, opening.leaf_color, 0.0);
@@ -672,6 +673,7 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
                         look,
                         glazed: opening.glazed,
                         panes: opening.panes,
+                        fit: opening.fittings.door(),
                     };
                     // Seen from outside (looking in), its left is this way.
                     let left = d * side;
@@ -959,6 +961,8 @@ struct Leaf {
     look: Look,
     glazed: bool,
     panes: (u32, u32),
+    /// Its handle, deadbolt and kickplate models.
+    fit: shutters::DoorFit,
 }
 
 impl Leaf {
@@ -1093,7 +1097,19 @@ impl Leaf {
     /// knuckles on the hinge edge, towards the side it opens to.
     fn hardware(&self, frame: &Frame, metal: &Look, out: &mut Vec<Block>) {
         let (w, bottom, top) = (self.width, self.bottom, self.top);
-        if w > 1.0 {
+        // The leaf's faces: outside at -LEAF, inside at 0, on its frame.
+        let on_face = |along: f32, z: f32| frame.origin + frame.x * along + frame.z * z;
+        let outward = -frame.z;
+        if w > 1.0 && self.fit.has_handle() {
+            // Model handles: one on each face, their levers towards the
+            // hinges, and a deadbolt over them.
+            let at = self.handle_height();
+            let spindle = w - 0.34;
+            let hinge = -frame.x;
+            for (z, facing) in [(-LEAF, outward), (0.0, -outward)] {
+                out.extend(shutters::handle(&self.fit, on_face(spindle, z), at, facing, hinge));
+            }
+        } else if w > 1.0 {
             let at = self.handle_height();
             let spindle = (w - 0.38, w - 0.3);
             out.extend(frame.block(
@@ -1120,6 +1136,17 @@ impl Leaf {
                     metal,
                 ));
             }
+        }
+        if w > 1.0 {
+            shutters::leaf_fittings(
+                &self.fit,
+                on_face,
+                outward,
+                (-LEAF, 0.0),
+                (w, bottom, top),
+                (w - 0.34, self.handle_height()),
+                out,
+            );
         }
         if self.hinged && top - bottom > HINGE * 4.0 {
             for middle in [bottom + 0.9, (bottom + top) / 2.0, top - 0.7] {
