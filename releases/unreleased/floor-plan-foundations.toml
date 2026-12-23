@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Foundations under floor plans"
 details = "A floor plan can have a foundation: a concrete stem wall under its outside walls onto a wider footing, reaching down into the ground, so a house on a slope or set above the ground stands on it instead of floating. Turn it on under Foundation on the floor plan; every style preset turns it on."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1150]
