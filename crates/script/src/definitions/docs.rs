@@ -288,6 +288,56 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How hard the strongest storm gets at its peak, from 0 to 1 (0.7 by default).",
     ),
     (
+        ClassName::Weathering,
+        "Enabled",
+        "Ages what it's in (true by default). When false, nothing it covers is aged, even by a Weathering further out or in Lighting.",
+    ),
+    (
+        ClassName::Weathering,
+        "Age",
+        "How old and neglected it looks, from 0 (new) to 1 (long abandoned); 0.5 by default. Grime comes first, then damp, rust, moss and peeling paint.",
+    ),
+    (
+        ClassName::Weathering,
+        "Moss",
+        "How much moss and lichen grows on tops, feet and damp, shaded spots, from 0 to 1 (0.6 by default). Stone and plaster take the most, metal hardly any.",
+    ),
+    (
+        ClassName::Weathering,
+        "Damp",
+        "How much damp darkens walls rising from the ground, from 0 to 1 (0.6 by default).",
+    ),
+    (
+        ClassName::Weathering,
+        "Rust",
+        "How much metal parts rust, from 0 to 1 (0.6 by default), with runs streaking down below the patches.",
+    ),
+    (
+        ClassName::Weathering,
+        "PeelingPaint",
+        "How much paint flakes off painted (Plastic and Wood) parts, from 0 to 1 (0.5 by default), showing plaster or grey wood under it.",
+    ),
+    (
+        ClassName::Weathering,
+        "Grime",
+        "How much dirt streaks down from tops, settles in corners and splashes up from the ground, from 0 to 1 (0.6 by default).",
+    ),
+    (
+        ClassName::Weathering,
+        "DampHeight",
+        "How high damp rises from the ground, in units (3 by default, up to 50). The ground is the bottom of what it's in; from Lighting, each part's own foot.",
+    ),
+    (
+        ClassName::Weathering,
+        "FollowsClimate",
+        "If true (the default), a Climate grows more moss, damp and rust in a wet, mild year and less in a dry or frozen one.",
+    ),
+    (
+        ClassName::Weathering,
+        "Seed",
+        "Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).",
+    ),
+    (
         ClassName::Season,
         "Season",
         "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",
@@ -4236,7 +4286,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanOpening,
         "IsLocked",
-        "A locked door's prompt says Locked and doesn't open or close it. Scripts can still set IsOpen.",
+        "A locked door's prompt says Locked and doesn't open or close it (a player trying fires Denied). Scripts can still set IsOpen.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "KeyItem",
+        "The name of the item (or Tool) that unlocks a locked door: its prompt then says Unlock, and a player holding one unlocks and opens the door with it. \"\" for none.",
     ),
     (
         ClassName::PlanOpening,
@@ -4791,6 +4846,61 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SketchHole,
         "PatternAngle",
         "Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Lock",
+        "None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Length",
+        "Keeps the stretch from this point to the next this many units long; 0 for any length.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Fixed",
+        "Never moves this point to keep the path's constraints: the others move instead.",
+    ),
+    (
+        ClassName::Sketch,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Extrude,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Sweep,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Revolve,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Loft,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
     ),
     (
         ClassName::SketchPoint,
@@ -8162,6 +8272,26 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "Fires on the server with the Player and why (\"Locked\" or \"NoPower\") when a player tries to open or close it and can't, such as to play a rattle.",
     ),
     (
+        ClassName::PlanOpening,
+        "Opened",
+        "Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Closed",
+        "Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "StateChanged",
+        "Fires with what the door became: \"Open\", \"Closed\", \"Locked\" or \"Unlocked\", on the server and on every player's device.",
+    ),
+    (
+        ClassName::PlanOpening,
+        "Denied",
+        "Fires on the server with the Player and \"Locked\" when a player tries to open a locked door, such as to play a rattle.",
+    ),
+    (
         ClassName::Tool,
         "Equipped",
         "Fires when it goes into the hand: Equip, the hotbar, or a save slot loading with it in hand.",
@@ -8384,7 +8514,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanOpening => {
-            "Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved. A door opens in Play while IsOpen (players use its prompt unless it's IsLocked); scripts set IsOpen or call Toggle, Close, Lock and Unlock, and hear Opened, Closed, StateChanged and Denied, as on a Mechanism."
         }
         ClassName::PlanRoom => {
             "Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on, and can paint the walls' faces round it (PaintWalls) and trim them with a Baseboard and a Crown. Its parts are made again on every device whenever the plan changes and are never saved."
@@ -8651,6 +8781,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::ClimateSeason => {
             "Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values."
+        }
+        ClassName::Weathering => {
+            "Ages what it's in: moss and damp near the ground and on what faces up, rust on metal, peeling paint and grime streaked down walls. Put it in a Model, Folder, FloorPlan or part for that alone, or in Lighting for the whole world; the nearest one wins."
         }
         ClassName::ColorCorrectionEffect => {
             "Inside Lighting: changes the colors of the finished picture, after tone mapping. Brightness, Contrast, Saturation and TintColor come first, then the LookupTable, Posterize and the Palette. Several in Lighting add up (their tints multiply). Inside a GraphicsVolume, those in the volume replace Lighting's while the camera is there."

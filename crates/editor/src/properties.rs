@@ -406,7 +406,10 @@ pub fn show(
             let filtering = !filter.is_empty();
             let open = filtering.then_some(true);
             let shows = |title: &str, name: &str| {
-                !filtering || matches_filter(name, filter) || matches_filter(title, filter)
+                !filtering
+                    || name_matches(instance.class(), name, filter)
+                    || matches_filter(title, filter)
+                    || matches_filter(tr(title), filter)
             };
             let mut shown_any = false;
             // Only `Locked` itself can be changed on something locked.
@@ -557,6 +560,35 @@ pub fn show(
                         }
                     });
                 }
+                // A stair's steps as its settings make them, read-only.
+                if let Some(steps) = stairs::of(world, id) {
+                    let rows: Vec<(&str, String)> = [
+                        Some((tr_key("Steps"), steps.count.to_string())),
+                        Some((tr_key("Step height"), stairs::number(steps.height))),
+                        steps
+                            .tread
+                            .map(|tread| (tr_key("Tread depth"), stairs::number(tread))),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .filter(|(label, _)| {
+                        shows("Steps", label) || matches_filter(tr(label), filter)
+                    })
+                    .collect();
+                    if !rows.is_empty() {
+                        shown_any = true;
+                        section(ui, tr_key("Steps"), open, true, |ui| {
+                            for (label, value) in rows {
+                                field_name(ui, tr(label));
+                                ui.label(value).tip(tr(
+                                    "Worked out from Climb, Width and Max step height: \
+                                     change those to change it.",
+                                ));
+                                ui.end_row();
+                            }
+                        });
+                    }
+                }
                 if !advanced.is_empty() {
                     shown_any = true;
                     let changed = advanced
@@ -621,9 +653,11 @@ pub fn show(
 mod curves;
 mod files;
 mod groups;
+mod labels;
 mod lengths;
 mod many;
 mod plugin_rows;
+mod stairs;
 mod values;
 #[cfg(test)]
 pub use many::shared_names;
@@ -860,6 +894,27 @@ fn section_titled(
         "Effect" => icons::APERTURE,
         "Post-processing" => icons::SPARKLE,
         "Light" => icons::LIGHTBULB,
+        // The building tools' sections (`labels.rs`).
+        "Walls" | "Wall" => icons::WALL,
+        "Opening" | "Door" => icons::DOOR,
+        "Play" => icons::PLAY,
+        "Glass" => icons::FRAME_CORNERS,
+        "Floor" => icons::SQUARE,
+        "Ceiling" => icons::SQUARE_HALF,
+        "Stairs" => icons::STAIRS,
+        "Steps" => icons::RULER,
+        "Railing" => icons::COLUMNS,
+        "Roof" => icons::HOUSE_LINE,
+        "Placement" => icons::MAP_PIN,
+        "Shape" => icons::SHAPES,
+        "Point" => icons::BEZIER_CURVE,
+        "Hole" => icons::CIRCLE_DASHED,
+        "Extrude" => icons::ARROW_FAT_LINE_UP,
+        "Sweep" => icons::PATH,
+        "Revolve" => icons::ARROWS_CLOCKWISE,
+        "Loft" => icons::STACK,
+        "Pattern" => icons::DOTS_NINE,
+        "Hollow" => icons::CUBE_TRANSPARENT,
         "Attributes" => icons::LIST_BULLETS,
         "Tags" => icons::TAG,
         ADVANCED => icons::SLIDERS_HORIZONTAL,
@@ -1008,20 +1063,39 @@ fn field_name(ui: &mut egui::Ui, name: &str) {
 /// only while hovered.
 fn described_name(ui: &mut egui::Ui, class: ClassName, name: &str) {
     let palette = theme::palette(ui.ctx());
+    // The building tools' settings go by plain names (`labels.rs`); the
+    // code name scripts use is in the hover.
+    let plain = labels::label(class, name).map(tr);
     let label = ui.add(
-        egui::Label::new(egui::RichText::new(name).color(palette.text_secondary))
+        egui::Label::new(egui::RichText::new(plain.unwrap_or(name)).color(palette.text_secondary))
             .truncate()
             .show_tooltip_when_elided(false),
     );
-    if label.hovered()
-        && let Some(about) = description(class, name)
-    {
+    let about = description(class, name);
+    if label.hovered() && (about.is_some() || plain.is_some()) {
         label.on_hover_ui(|ui| {
             ui.set_max_width(320.0);
-            ui.strong(name);
-            ui.label(about);
+            ui.strong(plain.unwrap_or(name));
+            if let Some(about) = about {
+                ui.label(about);
+            }
+            if plain.is_some() {
+                ui.label(
+                    egui::RichText::new(tr_args("In scripts: {name}", &[("name", &name)]))
+                        .small()
+                        .color(palette.text_weak),
+                );
+            }
         });
     }
+}
+
+/// Whether the filter's text matches `class`'s `name`, by its code name or
+/// the plain name Properties shows it by.
+pub fn name_matches(class: ClassName, name: &str, filter: &str) -> bool {
+    matches_filter(name, filter)
+        || labels::label(class, name)
+            .is_some_and(|plain| matches_filter(plain, filter) || matches_filter(tr(plain), filter))
 }
 
 /// What `class`'s `name` does, for its hover: the Data rows' own words, or
@@ -1170,6 +1244,16 @@ fn value_control(
             if class == ClassName::WeatherVolume && matches!(name, "Snow" | "Wetness") =>
         {
             weather_share_control(ui, share).map(|share| Edit::Property(name, Value::Number(share)))
+        }
+        // A door's leaves, by what they make rather than a count.
+        Value::Number(leaves) if class == ClassName::PlanOpening && name == "Leaves" => {
+            let current = leaves.round().clamp(0.0, 2.0) as u8;
+            choice_control(ui, name, current, &[0, 1, 2], |leaves| match leaves {
+                0 => tr("Open doorway"),
+                1 => tr("Single door"),
+                _ => tr("Double door"),
+            })
+            .map(|leaves| Edit::Property(name, Value::Number(f64::from(leaves))))
         }
         Value::String(path) if is_map(name) => map_control(ui, name, &path, assets),
         Value::String(path) if name == "SoundId" => sound_control(ui, &path, assets),

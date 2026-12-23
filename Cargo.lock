@@ -885,6 +885,7 @@ dependencies = [
  "axcenity-render",
  "axcenity-workspace-hack",
  "eframe",
+ "image",
 ]
 
 [[package]]

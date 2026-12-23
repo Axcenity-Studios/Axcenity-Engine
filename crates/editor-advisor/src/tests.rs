@@ -640,10 +640,24 @@ fn textured_materials_without_roughness_maps_are_a_look_finding() {
 
 #[test]
 fn a_sun_away_from_the_sky_pictures_sun_is_offered_the_pictures_time_of_day() {
-    let bytes = include_bytes!("../../../assets/sky/partly-cloudy-sky.hdr");
-    let sky = std::sync::Arc::new(
-        axcenity_assets::decode_sky_image(bytes, "partly-cloudy-sky.hdr").unwrap(),
-    );
+    // A sky picture whose sun stands where ClockTime 10.52 at latitude
+    // -36.77 puts it: an even sky with a bright 3 × 3 patch there.
+    let (width, height) = (512u32, 256u32);
+    let mut pixels = vec![image::Rgb([1.0f32; 3]); (width * height) as usize];
+    let [x, y, z] = [0.3778f32, 0.7416, -0.5543];
+    let u = x.atan2(-z) / std::f32::consts::TAU + 0.5;
+    let v = y.acos() / std::f32::consts::PI;
+    let (column, row) = ((u * width as f32) as u32, (v * height as f32) as u32);
+    for row in row - 1..=row + 1 {
+        for column in column - 1..=column + 1 {
+            pixels[(row * width + column) as usize] = image::Rgb([5000.0; 3]);
+        }
+    }
+    let mut bytes = Vec::new();
+    image::codecs::hdr::HdrEncoder::new(&mut bytes)
+        .encode(&pixels, width as usize, height as usize)
+        .unwrap();
+    let sky = std::sync::Arc::new(axcenity_assets::decode_sky_image(&bytes, "sky.hdr").unwrap());
     let sky_image = |_: &str| Some(sky.clone());
     let mut world = set_up_world();
     let lighting = world.lighting();
@@ -674,7 +688,7 @@ fn a_sun_away_from_the_sky_pictures_sun_is_offered_the_pictures_time_of_day() {
     let Some(Value::Number(time)) = time else {
         panic!("{time:?}")
     };
-    // The picture's own time of day (`project`'s DEFAULT_SKY_CLOCK_TIME).
+    // The picture's own time of day.
     assert!((time - 10.52).abs() < 0.15, "{time}");
     assert!(looks_of(&asked(&world)).is_empty());
 }
