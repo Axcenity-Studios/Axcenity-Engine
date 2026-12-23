@@ -196,11 +196,11 @@ fn cloth_surface(
     let sky = around.light;
     let sheen_sky = sheen * cloth_sheen_albedo(n_dot_v, sheen_roughness);
     let ambient = occlusion * (
-        under * (frame.ambient.rgb * (diffuse_color + reflectance)
+        under * (around.ambient * reflectance
             + sky * diffuse_color
             + traced_reflected(world_position, reflect(-v, reflect_n), rough, environment, pixel,
                 solid, around) * reflectance)
-        + (frame.ambient.rgb + sky) * sheen_sky);
+        + sky * sheen_sky);
     return lit + ambient;
     // PHONE END
 }

@@ -2395,6 +2395,59 @@ mod global_illumination {
         list
     }
 
+    /// Lighting's flat ambient light fills only what the sky does
+    /// (`open_ambient`): in a closed room lit by ray traced GI's probes, a
+    /// stronger one leaves the floor as dark as it was, where it used to
+    /// light the walls a flat blue and build up in the room's probes, its
+    /// rays adding it again at each bounce. With GI off, nothing says
+    /// what's around, and it still lights the floor.
+    #[test]
+    fn traced_in_software_a_closed_room_takes_no_flat_ambient_light() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let floor = |gi: RayTracedGlobalIllumination, ambient: f32| {
+            let mut world = dark_room_by_a_sunlit_yard();
+            world.ambient.intensity = ambient;
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(gi));
+            let frames = if gi == RayTracedGlobalIllumination::Off {
+                2
+            } else {
+                48
+            };
+            for _ in 0..frames {
+                renderer.render(&world).unwrap();
+            }
+            let (darker, lighter) = floor_by_each_wall(&renderer);
+            0.5 * (darker + lighter)
+        };
+        let (plain, strong) = (
+            floor(RayTracedGlobalIllumination::Medium, 0.0),
+            floor(RayTracedGlobalIllumination::Medium, 0.3),
+        );
+        let (off_plain, off_strong) = (
+            floor(RayTracedGlobalIllumination::Off, 0.0),
+            floor(RayTracedGlobalIllumination::Off, 0.3),
+        );
+        eprintln!(
+            "the floor: with GI {plain} without ambient, {strong} with; GI off {off_plain}, {off_strong}"
+        );
+        assert!(
+            off_strong > off_plain + 10.0,
+            "GI off, it lights the floor: {off_strong} against {off_plain}"
+        );
+        // What's left comes in where the room's probes leak a little of the
+        // yard's light (its walls are thinner than their spacing), and the
+        // flat light with it: before, the stronger light took the floor
+        // from 17 to 106 (twice what it adds with GI off), now to 31.
+        assert!(
+            strong - plain < 0.5 * (off_strong - off_plain),
+            "with GI, the closed room takes little: {strong} against {plain} (GI off: \
+             {off_strong} against {off_plain})"
+        );
+    }
+
     /// Probe relocation (DDGI-style, `gi_relocate`): the corridor's probes
     /// are moved out of its walls and roof into it, and light its floor as
     /// dark as it is. Left out where they stand, the corridor took its
@@ -2572,6 +2625,7 @@ mod global_illumination {
                     height_range: [0.0, 1.0],
                     grid_origin: [0.0, 0.0],
                     grid_cell: [1.0, 1.0],
+                    on_mesh: false,
                 }),
                 weights: [
                     std::sync::Arc::new(Weights(u64::from(weights[0]) + 900, weights)),

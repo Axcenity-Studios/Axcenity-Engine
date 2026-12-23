@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -89,6 +90,25 @@ fn a_second_server_on_the_same_data_folder_refuses_and_another_folder_works() {
     assert!(files(&other).len() > 1, "{:?}", files(&other));
     assert_eq!(files(&elsewhere), Vec::<String>::new());
     drop(first);
-    drop(third);
+
+    // A clean stop takes its lock file away, and keeps the rest (readiness
+    // P5: a stopped server left `server.lock` behind).
+    let mut third = third;
+    let mut input = third.process.0.stdin.take().unwrap();
+    writeln!(input, "quit").unwrap();
+    let started = Instant::now();
+    while third.process.0.try_wait().unwrap().is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the server stops"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        !files(&other).contains(&lock.to_owned()),
+        "{:?}",
+        files(&other)
+    );
+    assert!(!files(&other).is_empty(), "the certificate and saves stay");
     let _ = std::fs::remove_dir_all(&folder);
 }
