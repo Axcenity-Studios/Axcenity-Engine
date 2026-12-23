@@ -73,6 +73,15 @@ pub const LAYOUTS: &[Layout] = &[
                     ("PlinthColor", tr_key("Plinth color")),
                 ],
             ),
+            (
+                tr_key("Foundation"),
+                &[
+                    ("Foundation", tr_key("Foundation under the walls")),
+                    ("FoundationDepth", tr_key("Foundation depth")),
+                    ("FoundationMaterial", tr_key("Foundation material")),
+                    ("FoundationColor", tr_key("Foundation color")),
+                ],
+            ),
             (PLACEMENT, &[POSITION, ORIENTATION]),
         ],
         advanced: &[

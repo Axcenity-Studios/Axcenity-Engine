@@ -95,6 +95,7 @@ fn walls(
         ("WallColor", wall.1),
         ("TrimColor", trim),
         ("Cladding", Value::Bool(cladding.is_some())),
+        ("Foundation", Value::Bool(true)),
     ];
     if let Some((material, color, thickness)) = cladding {
         out.extend([
