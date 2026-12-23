@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Skylights in floor plan roofs"
 details = "Floor plans have a Skylight tool: click under a gable or hip roof to set a skylight in the slope above, lined up with its eave. The roof leaves a hole for it, and it has a curb and clear, tinted or frosted glass, square to the slope."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1151]
