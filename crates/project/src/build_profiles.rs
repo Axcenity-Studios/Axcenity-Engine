@@ -61,6 +61,11 @@ pub struct BuildProfile {
     /// make or change looks with items no look in the world wears.
     #[serde(default = "yes")]
     pub used_character_parts_only: bool,
+    /// The widest or tallest a texture ships, in pixels (2048 halves a
+    /// 4096 one); larger ones ship their next level down (P2.3). 0, the
+    /// usual, ships every texture as cooked.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub max_texture_size: u32,
     /// zstd's level for the game file, 1 (fastest) to 19 (smallest); 0 is
     /// the usual 3.
     #[serde(default)]
@@ -91,12 +96,17 @@ fn yes() -> bool {
     true
 }
 
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
 impl Default for BuildProfile {
     fn default() -> Self {
         BuildProfile {
             target: None,
             cooked_only: true,
             used_character_parts_only: true,
+            max_texture_size: 0,
             compression_level: 0,
             developer_console: None,
             stop_on_problems: false,
@@ -112,6 +122,7 @@ impl BuildProfile {
         PackOptions {
             cooked_only: self.cooked_only,
             used_character_parts_only: self.used_character_parts_only,
+            max_texture_size: self.max_texture_size,
             compression_level: self.compression_level,
             developer_console: self.developer_console,
         }
@@ -137,6 +148,10 @@ impl BuildProfile {
         } else {
             ""
         };
+        let textures = match self.max_texture_size {
+            0 => String::new(),
+            size => format!(", textures at most {size} pixels"),
+        };
         let console = match self.developer_console {
             Some(true) => ", Game Console on",
             Some(false) => ", Game Console off",
@@ -161,7 +176,9 @@ impl BuildProfile {
         } else {
             ""
         };
-        format!("For {target}, {sources}{characters}{level}{console}{stop}{steam}{signed}.")
+        format!(
+            "For {target}, {sources}{characters}{textures}{level}{console}{stop}{steam}{signed}."
+        )
     }
 }
 
@@ -175,6 +192,7 @@ pub fn built_in_profiles() -> [(&'static str, BuildProfile); 2] {
                 target: None,
                 cooked_only: false,
                 used_character_parts_only: false,
+                max_texture_size: 0,
                 compression_level: 1,
                 developer_console: Some(true),
                 stop_on_problems: false,
@@ -330,6 +348,14 @@ pub struct BuildReport {
     /// paths, with the bytes of their sources.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unused_character_parts: Vec<ReportFile>,
+    /// Models that ship without their embedded images, for the images'
+    /// cooked copies (P2.3), with the bytes each saved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models_without_images: Vec<ReportFile>,
+    /// Cooked textures shipped smaller for the profile's size cap (P2.3),
+    /// with the bytes each saved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub smaller_textures: Vec<ReportFile>,
     /// Asset Check's problems before packing, one line each.
     pub problems: Vec<String>,
     /// Textures that ship as they are, and why.
@@ -433,6 +459,24 @@ impl BuildReport {
                     stored: 0,
                 })
                 .collect(),
+            models_without_images: pack
+                .models_without_images
+                .iter()
+                .map(|(path, bytes)| ReportFile {
+                    path: path.clone(),
+                    bytes: *bytes,
+                    stored: 0,
+                })
+                .collect(),
+            smaller_textures: pack
+                .smaller_textures
+                .iter()
+                .map(|(path, bytes)| ReportFile {
+                    path: path.clone(),
+                    bytes: *bytes,
+                    stored: 0,
+                })
+                .collect(),
             problems: Vec::new(),
             uncooked: Vec::new(),
             notes: Vec::new(),
@@ -478,6 +522,26 @@ impl BuildReport {
             line(format!(
                 "Left out {} character files ({}, and their cooked copies) that no look uses.",
                 self.unused_character_parts.len(),
+                size_text(bytes)
+            ));
+        }
+        if !self.models_without_images.is_empty() {
+            let bytes: u64 = self
+                .models_without_images
+                .iter()
+                .map(|file| file.bytes)
+                .sum();
+            line(format!(
+                "{} models ship without their embedded images ({}), for the images' cooked copies.",
+                self.models_without_images.len(),
+                size_text(bytes)
+            ));
+        }
+        if !self.smaller_textures.is_empty() {
+            let bytes: u64 = self.smaller_textures.iter().map(|file| file.bytes).sum();
+            line(format!(
+                "{} textures ship at the profile's size cap ({} smaller).",
+                self.smaller_textures.len(),
                 size_text(bytes)
             ));
         }
@@ -622,7 +686,7 @@ mod tests {
         fs::write(
             project.join(BUILD_PROFILES_FILE),
             r#"{ "format_version": 1, "profiles": {
-                "Shipping": { "target": "windows", "compression_level": 9, "stop_on_problems": true },
+                "Shipping": { "target": "windows", "compression_level": 9, "stop_on_problems": true, "max_texture_size": 2048 },
                 "Release": { "developer_console": false }
             } }"#,
         )
@@ -633,6 +697,7 @@ mod tests {
         assert_eq!(shipping.target.as_deref(), Some("windows"));
         assert!(shipping.cooked_only, "on unless said");
         assert!(shipping.stop_on_problems);
+        assert_eq!(shipping.pack_options().max_texture_size, 2048);
         assert_eq!(
             profiles.get(RELEASE_PROFILE).unwrap().developer_console,
             Some(false),
@@ -741,6 +806,11 @@ mod tests {
                 "assets/characters/human/skins/old_asian_male.jpg".to_owned(),
                 570_000,
             )],
+            models_without_images: vec![("assets/models/crate.glb".to_owned(), 2_097_152)],
+            smaller_textures: vec![(
+                ".axcenity/imported/textures/wood.png-1.axtex".to_owned(),
+                300_000,
+            )],
         };
         let mut report = BuildReport::new(
             &project,
@@ -773,6 +843,14 @@ mod tests {
         );
         assert!(
             text.contains("Left out 1 character files (556.6 KB, and their cooked copies)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("1 models ship without their embedded images (2.0 MB)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("1 textures ship at the profile's size cap (293.0 KB smaller)"),
             "{text}"
         );
         assert!(text.contains("Asset Check problems (1):"), "{text}");

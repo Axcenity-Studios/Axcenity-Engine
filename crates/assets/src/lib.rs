@@ -78,11 +78,11 @@ pub use color_grading::{
 };
 pub use cooked::{
     COOKED_EXTENSION, COOKED_FOLDER, COOKED_ONLY_FILE, CookedFormat, CookedTexture, SourceStamp,
-    content_hash, cooked_format, cooked_header, cooked_path, cooked_relative_path, decode_cooked,
-    decode_top_level, embedded_cooked_done, embedded_cooked_files, embedded_cooked_format,
-    embedded_cooked_path, embedded_cooked_relative_path, encode_cooked, has_alpha, is_cooked,
-    mark_embedded_cooked, read_cooked, remove_cooked, sampled_average, texture_file_size,
-    write_cooked, write_embedded_cooked,
+    content_hash, cooked_at_most, cooked_format, cooked_header, cooked_path, cooked_relative_path,
+    decode_cooked, decode_top_level, embedded_cooked_done, embedded_cooked_files,
+    embedded_cooked_format, embedded_cooked_path, embedded_cooked_relative_path, encode_cooked,
+    has_alpha, is_cooked, mark_embedded_cooked, read_cooked, remove_cooked, restamp_cached,
+    sampled_average, texture_file_size, write_cooked, write_embedded_cooked,
 };
 pub use data_table::{
     AssetType, Cell, Column, ColumnType, DATA_FOLDER, DATA_TABLE_SUFFIX, DataTable, DataTableError,
@@ -132,8 +132,8 @@ pub use material::{
 };
 pub use memory::{AssetMemory, CacheUse, model_bytes};
 pub use model::{
-    AlphaMode, Anisotropy, Blend, Bone, BoneChange, BoneDelta, BoneTransform, Channel,
-    ChannelTexture, ClearCoat, Identity, IdentityLayer, Image, Joint, Keys, LevelReport,
+    AlphaMode, Anisotropy, Blend, Bone, BoneChange, BoneDelta, BoneTransform, COOKED_IMAGE_SCHEME,
+    Channel, ChannelTexture, ClearCoat, Identity, IdentityLayer, Image, Joint, Keys, LevelReport,
     LiveIdentity, LodReport, LodWarning, LookReport, MESH_CACHE_FOLDER, MODEL_CACHE_FOLDER,
     MODEL_EXTENSIONS, MapSlot, MaterialLook, Model, ModelError, ModelFormat, ModelMaterial,
     ModelObject, ModelShading, MorphTarget, Pick, Pose, Posed, PosedBone, PosedPrimitive,
@@ -141,7 +141,7 @@ pub use model::{
     TakeEvent, TextureRole, Track, apply_morphs, cached_meshes, cooked_models, derived_mesh_id,
     embedded_files, is_collision_piece, list_objects, load_model, load_models, load_takes,
     lod_level, simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents,
-    texture_pack_name, texture_roles,
+    texture_pack_name, texture_roles, without_cooked_images,
 };
 pub use model_presets::{
     BringIn, DEFAULT_MODEL_PRESET, ImportCollision, LAST_MODEL_PRESET_FILE, ModelSettings, UpAxis,
