@@ -367,6 +367,9 @@ pub struct World {
     animation_tracks: FxHashMap<InstanceId, AnimationTrackState>,
     /// Each FaceControls' live state (see [`crate::face::FaceState`]).
     faces: FxHashMap<InstanceId, crate::face::FaceState>,
+    /// Where physics last put each simulated Rope's (or cloth's) points
+    /// (see [`crate::rope::SoftShape`]), for drawing.
+    soft_shapes: FxHashMap<InstanceId, Arc<crate::rope::SoftShape>>,
     /// Each Terrain's heightfield and paint. Every Terrain has one, made
     /// with it. Shared with copies of the world until one changes it.
     terrains: FxHashMap<InstanceId, Arc<TerrainData>>,
@@ -554,6 +557,7 @@ impl World {
             property_animations: FxHashMap::default(),
             animation_tracks: FxHashMap::default(),
             faces: FxHashMap::default(),
+            soft_shapes: FxHashMap::default(),
             terrains: FxHashMap::default(),
             strings: Arc::default(),
             items: crate::items::ItemStore::default(),
@@ -723,6 +727,27 @@ impl World {
             return None;
         }
         Some(self.faces.entry(id).or_default())
+    }
+
+    /// Where physics last put the points of the Rope `id` (see
+    /// [`crate::rope::SoftShape`]), or `None` while it isn't simulated
+    /// (editing, or before its first step), when it's drawn at rest.
+    pub fn soft_shape(&self, id: InstanceId) -> Option<&Arc<crate::rope::SoftShape>> {
+        self.soft_shapes.get(&id)
+    }
+
+    /// Sets (or, with `None`, forgets) where the Rope `id`'s points are.
+    /// Physics calls it after its steps; it records no change and isn't
+    /// saved or sent, since every device simulates its own.
+    pub fn set_soft_shape(&mut self, id: InstanceId, shape: Option<Arc<crate::rope::SoftShape>>) {
+        match shape {
+            Some(shape) if self.contains(id) => {
+                self.soft_shapes.insert(id, shape);
+            }
+            _ => {
+                self.soft_shapes.remove(&id);
+            }
+        }
     }
 
     /// The live playback of the property Animation `id`, if any yet.
@@ -1622,6 +1647,7 @@ impl World {
             self.property_animations.remove(&descendant);
             self.animation_tracks.remove(&descendant);
             self.faces.remove(&descendant);
+            self.soft_shapes.remove(&descendant);
             self.terrains.remove(&descendant);
             self.items.container_destroyed(descendant);
         }
@@ -1630,6 +1656,7 @@ impl World {
         self.property_animations.remove(&id);
         self.animation_tracks.remove(&id);
         self.faces.remove(&id);
+        self.soft_shapes.remove(&id);
         self.terrains.remove(&id);
         self.items.container_destroyed(id);
         Ok(())

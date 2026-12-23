@@ -216,6 +216,7 @@
     * [SpringConstraint](api/classes/SpringConstraint.md)
     * [RopeConstraint](api/classes/RopeConstraint.md)
     * [RodConstraint](api/classes/RodConstraint.md)
+    * [Rope](api/classes/Rope.md)
     * [GearConstraint](api/classes/GearConstraint.md)
     * [LinearVelocity](api/classes/LinearVelocity.md)
     * [AngularVelocity](api/classes/AngularVelocity.md)

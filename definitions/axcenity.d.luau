@@ -7830,6 +7830,39 @@ declare extern type RodConstraint extends Instance with
 	[string]: any
 end
 
+--- A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. Every device simulates its own, so it looks smooth everywhere; what it pulls is the part owner's. In the editor it's drawn hanging still, as it starts when Play begins. Unlike a RopeConstraint, which only stops its parts getting further apart, it has weight and shape.
+declare extern type Rope extends Instance with
+	--- The Attachment it hangs from. It must be on a part; with none it isn't simulated or drawn.
+	Attachment0: Instance?
+	--- The Attachment its other end is tied to, or nil to let that end hang free, Length below Attachment0.
+	Attachment1: Instance?
+	--- When false it's left out of the simulation and not drawn (true by default).
+	Enabled: boolean
+	--- How long it is, in units (10 by default). Shorter than the gap between its attachments, it's pulled taut and stretches as its Stiffness lets it.
+	Length: number
+	--- How thick it's drawn and collides, in units (0.2 by default).
+	Thickness: number
+	--- Its color (a rope's tan by default), tinting its Material's look.
+	Color: Color
+	--- What it looks like it's made of (`Enum.Material`, Fabric by default), as for a part.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- How much the whole rope weighs, in the same mass as parts (1 by default). Heavier ropes sag the same but pull harder on what they hold and swing slower when struck.
+	Mass: number
+	--- How little it stretches, from 0 (a bungee cord) to 1 (the default: it hardly stretches, even holding up a part much heavier than itself).
+	Stiffness: number
+	--- How much it keeps its curve, from 0 (a floppy rope that folds anywhere) to 1 (a stiff cable or hose); 0.05 by default.
+	BendStiffness: number
+	--- How quickly its swinging dies down, from 0 (swings on) to 1 (stops at once); 0.1 by default.
+	Damping: number
+	--- How many pieces it's simulated in, 1 to 199, or 0 (the default) for about two a unit of Length. More is smoother and costs more.
+	Segments: number
+	--- When true (the default) the Workspace's GlobalWind blows it about.
+	WindAffected: boolean
+	--- When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.
+	CanCollide: boolean
+	[string]: any
+end
+
 --- Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated.
 declare extern type GearConstraint extends Instance with
 	--- The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.
@@ -8904,6 +8937,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SpringConstraint") -> SpringConstraint)
 		& ((className: "RopeConstraint") -> RopeConstraint)
 		& ((className: "RodConstraint") -> RodConstraint)
+		& ((className: "Rope") -> Rope)
 		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)

@@ -338,6 +338,76 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Moves where the patches fall, so two houses with the same settings don't look alike (0 by default).",
     ),
     (
+        ClassName::Rope,
+        "Attachment0",
+        "The Attachment it hangs from. It must be on a part; with none it isn't simulated or drawn.",
+    ),
+    (
+        ClassName::Rope,
+        "Attachment1",
+        "The Attachment its other end is tied to, or nil to let that end hang free, Length below Attachment0.",
+    ),
+    (
+        ClassName::Rope,
+        "Enabled",
+        "When false it's left out of the simulation and not drawn (true by default).",
+    ),
+    (
+        ClassName::Rope,
+        "Length",
+        "How long it is, in units (10 by default). Shorter than the gap between its attachments, it's pulled taut and stretches as its Stiffness lets it.",
+    ),
+    (
+        ClassName::Rope,
+        "Thickness",
+        "How thick it's drawn and collides, in units (0.2 by default).",
+    ),
+    (
+        ClassName::Rope,
+        "Color",
+        "Its color (a rope's tan by default), tinting its Material's look.",
+    ),
+    (
+        ClassName::Rope,
+        "Material",
+        "What it looks like it's made of (`Enum.Material`, Fabric by default), as for a part.",
+    ),
+    (
+        ClassName::Rope,
+        "Mass",
+        "How much the whole rope weighs, in the same mass as parts (1 by default). Heavier ropes sag the same but pull harder on what they hold and swing slower when struck.",
+    ),
+    (
+        ClassName::Rope,
+        "Stiffness",
+        "How little it stretches, from 0 (a bungee cord) to 1 (the default: it hardly stretches, even holding up a part much heavier than itself).",
+    ),
+    (
+        ClassName::Rope,
+        "BendStiffness",
+        "How much it keeps its curve, from 0 (a floppy rope that folds anywhere) to 1 (a stiff cable or hose); 0.05 by default.",
+    ),
+    (
+        ClassName::Rope,
+        "Damping",
+        "How quickly its swinging dies down, from 0 (swings on) to 1 (stops at once); 0.1 by default.",
+    ),
+    (
+        ClassName::Rope,
+        "Segments",
+        "How many pieces it's simulated in, 1 to 199, or 0 (the default) for about two a unit of Length. More is smoother and costs more.",
+    ),
+    (
+        ClassName::Rope,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows it about.",
+    ),
+    (
+        ClassName::Rope,
+        "CanCollide",
+        "When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.",
+    ),
+    (
         ClassName::Season,
         "Season",
         "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",
@@ -8957,6 +9027,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::RopeConstraint => {
             "Keeps its attachments at most Length apart; closer, it's slack. With WinchEnabled, a winch reels it toward WinchTarget at WinchSpeed, lifting loads up to WinchForce. `CurrentLength` (read-only) is how far apart they are."
+        }
+        ClassName::Rope => {
+            "A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. Every device simulates its own, so it looks smooth everywhere; what it pulls is the part owner's. In the editor it's drawn hanging still, as it starts when Play begins. Unlike a RopeConstraint, which only stops its parts getting further apart, it has weight and shape."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."

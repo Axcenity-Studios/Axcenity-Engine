@@ -36,6 +36,7 @@ pub mod movement_preset;
 pub mod prefab;
 pub mod renames;
 mod revisions;
+pub mod rope;
 pub mod schema;
 mod sequence;
 pub mod sound;

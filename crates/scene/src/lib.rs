@@ -46,6 +46,7 @@ mod preload;
 #[cfg(test)]
 mod reload_tests;
 mod retained;
+mod ropes;
 mod skin_tone;
 mod streaming;
 mod surface_pick;
