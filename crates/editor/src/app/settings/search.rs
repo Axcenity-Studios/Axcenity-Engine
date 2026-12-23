@@ -265,6 +265,22 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Viewport,
+            tr_key("Show lengths in"),
+            &[
+                "Units",
+                "Metric",
+                "Imperial",
+                "Metres",
+                "Meters",
+                "Feet",
+                "Inches",
+                "Millimetres",
+                "Measurement",
+            ],
+            tr_key("The unit lengths are shown in: units, metres, feet and inches."),
+        ),
+        setting(
+            Viewport,
             tr_key("Show colliders"),
             &["Collision shapes", "Physics", "Hitboxes"],
             tr_key("The shape each part collides with."),

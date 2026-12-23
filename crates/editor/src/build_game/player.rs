@@ -14,6 +14,12 @@
 //! `cargo build --profile game -p axcenity-player` (release without debug
 //! info, in its own `target/game` folder), which does nothing when it's
 //! already current.
+//!
+//! The program says which engine commit it's from (`--version`), and a new
+//! commit used to make cargo build it again (3 to 5 minutes, thin LTO)
+//! even when only documentation changed. It's now given the commit its
+//! code last changed in ([`code_commit`]), so a commit to docs, the wiki,
+//! plans or release notes leaves it current (production readiness P2.4).
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -258,6 +264,36 @@ fn no_window(command: &mut Command) {
     let _ = command;
 }
 
+/// The source tree's folders (and its top-level `.md` files) that no
+/// program is made from: a commit that changes only these doesn't make the
+/// player or server older.
+const NOT_CODE: [&str; 9] = [
+    ":(exclude)docs",
+    ":(exclude)wiki",
+    ":(exclude)plans",
+    ":(exclude)prd",
+    ":(exclude)guides",
+    ":(exclude)benchmarks",
+    ":(exclude)releases",
+    ":(exclude)local",
+    ":(exclude,glob)*.md",
+];
+
+/// The newest commit in `workspace` that changed anything a program is
+/// made from (all but [`NOT_CODE`]), or `None` without git or a repository.
+pub(crate) fn code_commit(workspace: &Path) -> Option<String> {
+    let mut command = Command::new("git");
+    command
+        .current_dir(workspace)
+        .args(["log", "-1", "--format=%H", "--", "."])
+        .args(NOT_CODE)
+        .stdin(Stdio::null());
+    no_window(&mut command);
+    let out = command.output().ok()?;
+    let commit = String::from_utf8(out.stdout).ok()?.trim().to_owned();
+    (out.status.success() && commit.len() == 40).then_some(commit)
+}
+
 /// The workspace's Cargo profile a game's player is compiled with: release
 /// without debug info, so the program players get is about a quarter of its
 /// size (83 MB, not 345 MB with release's line tables), in a folder of its own so it
@@ -306,6 +342,15 @@ pub fn compile_program(
         // build picks its own.
         .env_remove("CARGO_PRIMARY_PACKAGE")
         .env_remove("CARGO_MANIFEST_DIR");
+    // The commit it's from, so one that changes no code doesn't build it
+    // again (`release/build.rs` reads this instead of git's `HEAD`). A
+    // release build's own setting stays.
+    if std::env::var_os("AXCENITY_BUILD_COMMIT").is_none()
+        && std::env::var_os("AXCENITY_OFFICIAL_BUILD").is_none()
+        && let Some(commit) = code_commit(workspace)
+    {
+        command.env("AXCENITY_BUILD_COMMIT", commit);
+    }
     if let Some(triple) = rust_target {
         command.args(["--target", triple]);
         if target == ExportTarget::Windows {
@@ -460,6 +505,46 @@ pub fn player_commit(player: &Path) -> Option<String> {
 mod tests {
     use super::*;
     use std::fs;
+
+    /// P2.4: a commit to the docs leaves the programs' commit as it was;
+    /// one to code moves it.
+    #[test]
+    fn only_a_commit_to_code_makes_the_player_older() {
+        let root =
+            std::env::temp_dir().join(format!("axcenity-code-commit-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("crates/player")).unwrap();
+        fs::create_dir_all(root.join("docs")).unwrap();
+        let git = |args: &[&str]| {
+            let done = Command::new("git")
+                .current_dir(&root)
+                .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+                .args(args)
+                .output()
+                .expect("git runs");
+            assert!(done.status.success(), "{args:?}: {done:?}");
+            String::from_utf8(done.stdout).unwrap().trim().to_owned()
+        };
+        let commit = |message: &str| {
+            git(&["add", "-A"]);
+            git(&["commit", "-q", "-m", message]);
+            git(&["rev-parse", "HEAD"])
+        };
+        git(&["init", "-q"]);
+        fs::write(root.join("crates/player/lib.rs"), "// one").unwrap();
+        let code = commit("code");
+        assert_eq!(code_commit(&root).as_deref(), Some(code.as_str()));
+        fs::write(root.join("docs/guide.md"), "words").unwrap();
+        fs::write(root.join("README.md"), "words").unwrap();
+        let docs = commit("docs");
+        assert_ne!(docs, code);
+        assert_eq!(code_commit(&root).as_deref(), Some(code.as_str()));
+        fs::write(root.join("crates/player/lib.rs"), "// two").unwrap();
+        let newer = commit("more code");
+        assert_eq!(code_commit(&root).as_deref(), Some(newer.as_str()));
+        assert_eq!(code_commit(&root.join("crates/player/none")), None);
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn an_editor_in_a_source_trees_target_folder_finds_the_tree() {

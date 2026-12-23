@@ -1911,6 +1911,12 @@ pub fn insert_hint(what: Insertable) -> String {
              days, nights and fronts, and seeded storms whose rain, sleet or snow follows it, and \
              drives the Weather, Season, clock and clouds. Pick a Biome, or Customize Seasons."
         }
+        Insertable::Weathering => {
+            "Insert a Weathering: moss and damp near the ground and on what faces up, rust on \
+             metal, paint peeling and grime streaked down walls, on everything in the selected \
+             Model, Folder, FloorPlan or part (or the whole world, from Lighting). Age moves it \
+             from new to long abandoned; a Climate grows more moss in a wet, mild year."
+        }
         Insertable::Season => {
             "Insert a Season into Lighting: the time of year. Set Season and Progress: through \
              autumn trees' leaves turn yellow, orange and red and fall, in winter they're bare, \
@@ -1962,6 +1968,12 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::ClickDetector => {
             "Insert a Click Detector into the selected part. During Play, clicking the part \
              fires MouseClick, and the cursor changes over it."
+        }
+        Insertable::Mechanism => {
+            "Insert a Mechanism into the selected part or Model to make it open and close \
+             during Play: a door swinging on its left edge by default, or a drawer, lid, \
+             hatch or valve (set Motion, Pivot and OpenAmount). Players use it with the \
+             prompt it makes; lock it with IsLocked and give it a KeyItem."
         }
         Insertable::Character => {
             "Insert a Character: the human character in its default clothes, with an Avatar, \

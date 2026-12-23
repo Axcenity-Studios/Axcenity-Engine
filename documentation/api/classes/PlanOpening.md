@@ -8,7 +8,7 @@ description: "Inside a FloorPlan: a door, window or plain opening cut into its W
 Instance.new("PlanOpening")
 ```
 
-Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved.
+Inside a FloorPlan: a door, window or plain opening cut into its Wall, Width by Height from Sill above the floor, its middle Offset units along the wall. A door gets a frame and Leaves (solid with panels, or Glazed), hung on its Hinge side and standing Open into the room; a window gets a frame, glass split into PanesAcross by PanesUp panes and a ledge outside. The inside is the side its wall closes a room on, unless Flip. A Model stretches a model file over the hole instead. Its parts are made again on every device whenever the plan changes and are never saved. A door opens in Play while IsOpen (players use its prompt unless it's IsLocked); scripts set IsOpen or call Toggle, Close, Lock and Unlock, and hear Opened, Closed, StateChanged and Denied, as on a Mechanism.
 
 It also has every member of [Instance](Instance.md).
 
@@ -140,7 +140,15 @@ Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 12
 PlanOpening.IsLocked: boolean
 ```
 
-A locked door's prompt says Locked and doesn't open or close it. Scripts can still set IsOpen.
+A locked door's prompt says Locked and doesn't open or close it (a player trying fires Denied). Scripts can still set IsOpen.
+
+#### KeyItem
+
+```luau
+PlanOpening.KeyItem: string
+```
+
+The name of the item (or Tool) that unlocks a locked door: its prompt then says Unlock, and a player holding one unlocks and opens the door with it. "" for none.
 
 #### Interactive
 
@@ -173,4 +181,72 @@ PlanOpening.Model: string
 ```
 
 A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
+
+### Events
+
+#### Opened
+
+```luau
+PlanOpening.Opened: Signal
+```
+
+Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
+
+#### Closed
+
+```luau
+PlanOpening.Closed: Signal
+```
+
+Fires as a door's IsOpen turns off (it starts closing), on the server and on every player's device.
+
+#### StateChanged
+
+```luau
+PlanOpening.StateChanged: Signal
+```
+
+Fires with what the door became: "Open", "Closed", "Locked" or "Unlocked", on the server and on every player's device.
+
+#### Denied
+
+```luau
+PlanOpening.Denied: Signal
+```
+
+Fires on the server with the Player and "Locked" when a player tries to open a locked door, such as to play a rattle.
+
+### Functions
+
+#### Close
+
+```luau
+PlanOpening:Close(): boolean
+```
+
+Scripts only: closes the door, even a locked one. Returns true.
+
+#### Toggle
+
+```luau
+PlanOpening:Toggle(): boolean
+```
+
+Scripts only: opens the door if it's shut and shuts it if it's open; a locked door stays shut. Returns whether it moved. (To open it, set IsOpen or call Toggle: its Open property is how far it stands ajar.)
+
+#### Lock
+
+```luau
+PlanOpening:Lock(): ()
+```
+
+Scripts only: turns IsLocked on, so players can't open it. Fires StateChanged with "Locked".
+
+#### Unlock
+
+```luau
+PlanOpening:Unlock(): ()
+```
+
+Scripts only: turns IsLocked off. Fires StateChanged with "Unlocked".
 

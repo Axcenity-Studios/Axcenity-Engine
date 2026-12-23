@@ -40,6 +40,9 @@ pub enum RibbonGroup {
     /// solids (sketch modeling). Appended to the saved names, so older
     /// custom tabs still read.
     Sketch,
+    /// The Measure tool: lengths, areas and the selection's volume
+    /// (`app/measure.rs`). Appended to the saved names like Sketch.
+    Measure,
     /// The move and rotate steps, Surfaces, Collisions, Join Surfaces and
     /// Collision Groups.
     Snapping,
@@ -83,7 +86,7 @@ impl RibbonGroup {
         use crate::theme::Hue;
         match self {
             RibbonGroup::Game | RibbonGroup::Clients | RibbonGroup::Check => Hue::Green,
-            RibbonGroup::Tools | RibbonGroup::Snapping => Hue::Blue,
+            RibbonGroup::Tools | RibbonGroup::Snapping | RibbonGroup::Measure => Hue::Blue,
             RibbonGroup::Build
             | RibbonGroup::Solid
             | RibbonGroup::Sketch
@@ -100,13 +103,14 @@ impl RibbonGroup {
         }
     }
 
-    pub const ALL: [RibbonGroup; 21] = [
+    pub const ALL: [RibbonGroup; 22] = [
         RibbonGroup::Game,
         RibbonGroup::Clients,
         RibbonGroup::Tools,
         RibbonGroup::Build,
         RibbonGroup::Solid,
         RibbonGroup::Sketch,
+        RibbonGroup::Measure,
         RibbonGroup::Snapping,
         RibbonGroup::Parts,
         RibbonGroup::Architecture,
@@ -134,6 +138,7 @@ impl RibbonGroup {
                 | RibbonGroup::Build
                 | RibbonGroup::Solid
                 | RibbonGroup::Sketch
+                | RibbonGroup::Measure
                 | RibbonGroup::Snapping
                 | RibbonGroup::Parts
                 | RibbonGroup::Architecture
@@ -150,6 +155,7 @@ impl RibbonGroup {
             RibbonGroup::Build => tr("Build"),
             RibbonGroup::Solid => tr("Combine"),
             RibbonGroup::Sketch => tr("Sketch"),
+            RibbonGroup::Measure => tr("Measure"),
             RibbonGroup::Snapping => tr("Snapping"),
             RibbonGroup::Parts => tr("Parts"),
             RibbonGroup::Architecture => tr("Architecture"),
@@ -193,6 +199,9 @@ impl RibbonGroup {
                 "Insert characters, health, seats, prompts, spawns, tools, vehicles and cameras"
             }
             RibbonGroup::Constraints => "Weld parts together and insert Attachments",
+            RibbonGroup::Measure => {
+                "Measure distances, path lengths, areas and the selected parts' volume"
+            }
             RibbonGroup::Import => {
                 "Import models, images, sounds and prefabs, or make and edit models in the Model Studio"
             }
@@ -271,7 +280,7 @@ impl BuiltInTab {
             BuiltInTab::Home => &[Tools, Snapping, Parts, Architecture, Panels],
             // Building and joining parts; what lights and fills the world,
             // and what plays in it, are on World.
-            BuiltInTab::Model => &[Build, Sketch, Solid, Constraints, Import],
+            BuiltInTab::Model => &[Build, Sketch, Solid, Measure, Constraints, Import],
             // Each of these is a few menus, not a wall of buttons: the
             // Explorer's Insert menu has every class too.
             BuiltInTab::World => &[Lights, Effects, Gameplay, Terrain],
@@ -644,6 +653,7 @@ mod tests {
                 RibbonGroup::Build,
                 RibbonGroup::Sketch,
                 RibbonGroup::Solid,
+                RibbonGroup::Measure,
                 RibbonGroup::Constraints,
                 RibbonGroup::Import,
             ]

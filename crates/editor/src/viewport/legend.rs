@@ -2,7 +2,8 @@
 //! stand for numbers: LOD Levels (which color is which level, how many
 //! items in view draw each, and the thresholds) and Overdraw (how many
 //! layers each shade is, and on request the frame's numbers,
-//! `OverdrawStats`), and Ray Hits (what the ray traced scene holds). What they measure: `docs/rendering/performance.md`.
+//! `OverdrawStats`), and Ray Hits (what the ray traced scene holds); the
+//! Acoustics view draws its own through [`show`]. What they measure: `docs/rendering/performance.md`.
 
 use axcenity_locale::{tr, tr_args};
 use axcenity_render::{
@@ -240,6 +241,36 @@ pub fn paint(
         _ => return false,
     };
     let mut measure = false;
+    show_with(ui, rect, title, &lines, |ui| {
+        if matches!(view_mode, ViewMode::Debug(DebugView::Overdraw)) {
+            measure = ui
+                .button(tr("Measure"))
+                .on_hover_text(tr("Reads this frame's overdraw back as numbers"))
+                .clicked();
+        }
+    });
+    measure
+}
+
+/// Draws a legend titled `title` with `lines` (each with a colour swatch
+/// or none) at the top left of `rect`, as the view modes' legends are: the
+/// Acoustics view's too.
+pub(super) fn show(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    title: &str,
+    lines: &[(Option<Color32>, String)],
+) {
+    show_with(ui, rect, title, lines, |_| {});
+}
+
+fn show_with(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    title: &str,
+    lines: &[(Option<Color32>, String)],
+    after: impl FnOnce(&mut egui::Ui),
+) {
     egui::Area::new(egui::Id::new("view mode legend"))
         .order(ui.layer_id().order)
         .fixed_pos(rect.left_top() + egui::vec2(10.0, 10.0))
@@ -249,7 +280,7 @@ pub fn paint(
                 ui.set_max_width(320.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.label(RichText::new(title).strong());
-                for (swatch, text) in &lines {
+                for (swatch, text) in lines {
                     ui.horizontal(|ui| {
                         if let Some(color) = swatch {
                             let (square, _) = ui
@@ -259,15 +290,9 @@ pub fn paint(
                         ui.add(egui::Label::new(RichText::new(text).small()).wrap());
                     });
                 }
-                if matches!(view_mode, ViewMode::Debug(DebugView::Overdraw)) {
-                    measure = ui
-                        .button(tr("Measure"))
-                        .on_hover_text(tr("Reads this frame's overdraw back as numbers"))
-                        .clicked();
-                }
+                after(ui);
             });
         });
-    measure
 }
 
 #[cfg(test)]

@@ -560,6 +560,11 @@ pub enum EnumType {
     SketchHoleType,
     SweepJoins,
     RevolveAxis,
+    ExtrudeEdges,
+    ExtrudeEdgeEnds,
+    ShellOpen,
+    SketchPattern,
+    SketchLock,
     BuildingRoofStyle,
     WeatherSurface,
     EffectOperation,
@@ -654,6 +659,11 @@ impl EnumType {
         EnumType::SketchHoleType,
         EnumType::SweepJoins,
         EnumType::RevolveAxis,
+        EnumType::ExtrudeEdges,
+        EnumType::ExtrudeEdgeEnds,
+        EnumType::ShellOpen,
+        EnumType::SketchPattern,
+        EnumType::SketchLock,
         EnumType::BuildingRoofStyle,
         EnumType::WeatherSurface,
         EnumType::EffectOperation,
@@ -745,6 +755,11 @@ impl EnumType {
             EnumType::SketchHoleType => "SketchHoleType",
             EnumType::SweepJoins => "SweepJoins",
             EnumType::RevolveAxis => "RevolveAxis",
+            EnumType::ExtrudeEdges => "ExtrudeEdges",
+            EnumType::ExtrudeEdgeEnds => "ExtrudeEdgeEnds",
+            EnumType::ShellOpen => "ShellOpen",
+            EnumType::SketchPattern => "SketchPattern",
+            EnumType::SketchLock => "SketchLock",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
             EnumType::WeatherSurface => "WeatherSurface",
             EnumType::EffectOperation => "EffectOperation",
@@ -830,6 +845,11 @@ impl EnumType {
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
             | EnumType::RevolveAxis
+            | EnumType::ExtrudeEdges
+            | EnumType::ExtrudeEdgeEnds
+            | EnumType::ShellOpen
+            | EnumType::SketchPattern
+            | EnumType::SketchLock
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation
@@ -1005,6 +1025,11 @@ impl LuaEnumItem {
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
             | EnumType::RevolveAxis
+            | EnumType::ExtrudeEdges
+            | EnumType::ExtrudeEdgeEnds
+            | EnumType::ShellOpen
+            | EnumType::SketchPattern
+            | EnumType::SketchLock
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation
