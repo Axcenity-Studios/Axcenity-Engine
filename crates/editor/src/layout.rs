@@ -244,7 +244,7 @@ impl Pane {
     ];
 
     /// The panels that can be closed and opened again, in menu order.
-    pub const CLOSABLE: [Pane; 35] = [
+    pub const CLOSABLE: [Pane; 36] = [
         Pane::Explorer,
         Pane::Properties,
         Pane::Console,
