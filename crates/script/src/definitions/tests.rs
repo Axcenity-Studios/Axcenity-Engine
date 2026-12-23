@@ -458,6 +458,7 @@ fn described_fields_and_methods_exist() {
         (ClassName::Animation, "Instance.new('Animation')"),
         (ClassName::Sequence, "Instance.new('Sequence')"),
         (ClassName::Spline, "Instance.new('Spline')"),
+        (ClassName::VariantSet, "Instance.new('VariantSet')"),
         (ClassName::Terrain, "Instance.new('Terrain')"),
         (ClassName::WaterVolume, "Instance.new('WaterVolume')"),
         (ClassName::ProgressBar, "Instance.new('ProgressBar')"),

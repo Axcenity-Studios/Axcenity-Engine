@@ -437,3 +437,23 @@ fn five_hundred_bullet_holes_from_the_blaster_stay_under_the_cap() {
     }
     assert!(game.printed().is_empty(), "no script errors");
 }
+
+/// Scene paint: the surface-paint example's wall starts with brick and
+/// moss painted on it, and its script grows the moss along the foot, a
+/// dab a second, with SurfacePaint:PaintAt.
+#[test]
+fn the_surface_paint_example_grows_moss_along_the_wall() {
+    let mut game = Game::start_in("surface-paint", "moss");
+    let paint = game.find(&["Wall", "SurfacePaint"]);
+    let data = |game: &Game| match game.world.get(paint).unwrap().property("Data") {
+        Some(Value::String(data)) => data.clone(),
+        other => panic!("{other:?}"),
+    };
+    let start = data(&game);
+    assert!(start.starts_with("SP1:"), "{start}");
+    let front = game.find(&["House", "Front", "SurfacePaint"]);
+    assert_eq!(game.world.get(front).unwrap().children().len(), 1);
+    game.frames(150);
+    assert_ne!(data(&game), start, "two seconds in, the moss has grown");
+    assert!(game.printed().is_empty(), "no script errors");
+}

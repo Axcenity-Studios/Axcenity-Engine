@@ -87,6 +87,15 @@ pub(super) struct Hang {
     pub(super) seed: u32,
 }
 
+/// Where the drops falling from one edge land: the middle of the line,
+/// the way along it and the way out from under the roof.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct DripLine {
+    pub(super) middle: Vec3,
+    pub(super) along: Vec3,
+    pub(super) out: Vec3,
+}
+
 /// The eaves round the camera and the icicles that hang from them.
 #[derive(Debug, Default)]
 pub(super) struct Eaves {
@@ -159,6 +168,31 @@ impl Eaves {
     /// Every place an icicle may hang, measured so far.
     pub(super) fn hangs(&self) -> impl Iterator<Item = &Hang> {
         self.edges.values().flat_map(|edge| edge.hangs.iter())
+    }
+
+    /// Where the drops from each measured edge land ([`DripLine`]), in
+    /// the same order whatever the map's: under the edge, on what's
+    /// below it.
+    pub(super) fn drip_lines(&self) -> Vec<DripLine> {
+        let mut lines: Vec<(EdgeKey, DripLine)> = self
+            .edges
+            .iter()
+            .filter(|(_, edge)| !edge.hangs.is_empty())
+            .map(|(key, edge)| {
+                let count = edge.hangs.len() as f32;
+                let middle = edge
+                    .hangs
+                    .iter()
+                    .map(|hang| hang.at - Vec3::Y * hang.clear)
+                    .sum::<Vec3>()
+                    / count;
+                let out = Vec3::new(f32::from(key.way[0]), 0.0, f32::from(key.way[1]));
+                let along = Vec3::new(-out.z, 0.0, out.x);
+                (*key, DripLine { middle, along, out })
+            })
+            .collect();
+        lines.sort_by_key(|(key, _)| (key.cell, key.way));
+        lines.into_iter().map(|(_, line)| line).collect()
     }
 
     /// The icicles `icicles` (0 to 1) long hanging within reach of

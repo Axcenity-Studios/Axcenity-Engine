@@ -16,7 +16,7 @@ and `NOTICE` names the three copies.
 ## rapier3d 0.36.1
 
 The release as published on crates.io (`.cargo_vcs_info.json` names its
-upstream commit), with three changes:
+upstream commit), with four changes:
 
 - `src/geometry/narrow_phase/pair_update.rs`: contact recycling (reusing a
   pair's contact points while the pair has barely moved) skipped every pair
@@ -40,6 +40,21 @@ upstream commit), with three changes:
   through a standing breakable part it breaks (`physics/src/ploughs.rs`);
   without this, the truck still stopped at each part of a fence for a step
   (`physics` test `a_truck_goes_through_the_showcase_fence_without_slowing`).
+- `src/dynamics/solver/joint_constraint/joint_constraint_helper.rs`:
+  angular limits on several axes at once (a ragdoll's hip, limited each way
+  on its own). `angle_parts` reads each swing axis (Y, Z) on the relative
+  turn's swing, with its twist about X taken out (`r = swing * twist`),
+  where upstream read every axis on the whole turn, so a twist mixed into
+  both swings; `angle_gradient` makes each limit row's gradient that
+  measure's exact one, where upstream used the plain axis, which it is
+  only for a turn about that axis alone. Without them an arm held between
+  two swing limits slid 20° to 70° past one, and a twist limit didn't hold
+  while the joint was swung (`physics` tests
+  `a_ball_socket_held_at_two_swing_limits_at_once_stays_within_both`,
+  `a_ball_socket_twist_limit_holds_while_it_is_swung_to_a_limit`). With
+  only X limited, or no twist, the reading is upstream's. The multibody
+  path (`generic_joint_constraint_builder.rs`, `limit_angular_generic`) is
+  unchanged; Axcenity's joints don't use it.
 
 ### Upgrading rapier
 

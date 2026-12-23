@@ -62,6 +62,7 @@ mod blast;
 mod blend;
 mod buoyancy;
 mod carry;
+mod cloths;
 mod debug;
 mod drag;
 mod fracture;
@@ -80,6 +81,7 @@ mod progressive;
 mod query;
 mod rest;
 mod riders;
+mod ropes;
 mod shapes;
 mod shelter;
 mod sync;
@@ -181,6 +183,11 @@ pub struct Physics {
     assets: Assets,
     /// The joint of each enabled constraint between two bodies.
     joints: BTreeMap<InstanceId, joints::Joint>,
+    /// The soft body of each enabled Rope (AP6, see [`ropes`]).
+    ropes: BTreeMap<InstanceId, ropes::Rope>,
+    cloths: BTreeMap<InstanceId, cloths::Cloth>,
+    /// Each rope with the bodies at its ends, which it doesn't collide with.
+    rope_ends: ropes::EndBodies,
     /// The enabled gears, read again every frame, and where each one's
     /// joints have got to since it started.
     gears: Vec<gears::Gear>,
@@ -631,6 +638,9 @@ impl Physics {
             touch_ends: Vec::new(),
             assets,
             joints: BTreeMap::new(),
+            ropes: BTreeMap::new(),
+            cloths: BTreeMap::new(),
+            rope_ends: ropes::EndBodies::default(),
             gears: Vec::new(),
             gear_tracks: BTreeMap::new(),
             movers: Vec::new(),
@@ -792,6 +802,8 @@ impl Physics {
                 self.remember_before_last_step(&wheels);
             }
             self.blow(wind);
+            ropes::before_step(&mut self.rapier, &self.ropes, wind);
+            cloths::before_step(&mut self.rapier, &self.cloths, wind);
             self.roll();
             joints::drive(&mut self.rapier, &mut self.joints);
             // After the servos and motors are set, so a driven joint leads.
@@ -867,6 +879,8 @@ impl Physics {
             }
             vehicles::write_wheels(world, &mut self.parts, &wheels);
             vehicles::write_seats(world, &mut self.parts, &self.vehicles, &self.engines);
+            ropes::write(world, &self.rapier, &mut self.ropes);
+            cloths::write(world, &self.rapier, &mut self.cloths);
         }
         if !interpolating {
             self.blending.forget();
@@ -884,6 +898,7 @@ impl Physics {
         let hooks = riders::Hooks {
             riders: &self.riders,
             ploughs: &self.ploughs,
+            ropes: &self.rope_ends,
         };
         let mut step = || rapier.step_with_events(&hooks, &());
         #[cfg(feature = "parallel")]
@@ -1622,7 +1637,11 @@ pub(crate) fn quat_to_orientation(rotation: Quat) -> Vector3 {
 }
 
 #[cfg(test)]
+mod cloth_tests;
+#[cfg(test)]
 mod compound_rest_tests;
+#[cfg(test)]
+mod rope_tests;
 #[cfg(test)]
 mod tests;
 

@@ -104,11 +104,11 @@ fn the_start_screen_draws_each_page_and_the_new_project_dialog() {
             theme::ThemeChoice::Dark,
             StartNav::default(),
         ),
-        // A genre template picked: its picture, and the rest beside it.
+        // Ground picked, in the light theme.
         (
-            "start-new-project-arena",
+            "start-new-project-ground",
             Page::Projects,
-            Some(Template::Arena),
+            Some(Template::Ground),
             theme::ThemeChoice::Light,
             StartNav::default(),
         ),
@@ -217,7 +217,14 @@ fn searching_the_reference_opens_classes_properties_and_functions() {
     // A member name finds members of every class that has it.
     let sizes = reference::search_entries(&entries, "Size");
     assert!(sizes.len() > 1);
-    assert!(sizes.iter().all(|&i| entries[i].name.contains("Size")));
+    assert!(entries[sizes[0]].name.contains("Size"));
+    // Members come first; then what only an owner's name matches (the
+    // items of Enum.CameraSensorSize).
+    assert!(
+        sizes
+            .iter()
+            .all(|&i| entries[i].qualified_name().contains("Size"))
+    );
     assert!(reference::search_entries(&entries, "no such thing").is_empty());
 }
 

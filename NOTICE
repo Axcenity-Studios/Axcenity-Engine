@@ -219,6 +219,28 @@ every set: CC0 1.0 Universal
 - Dense Sand by Dimitrios Savva (https://polyhaven.com/a/dense_sand):
   sand_color.jpg, sand_normal.jpg, sand_rough_ao.jpg.
 
+Rocks and wood photographs
+--------------------------
+assets/debris/textures/ (built into the editor; each generated rock and
+stick's own maps are baked from them, with the terrain's sand and snow and
+the trees' bark) are baked by bake.py from Poly Haven's 1K maps
+(https://polyhaven.com): the colour and OpenGL normal maps, and height,
+roughness and ambient occlusion packed into one. Licence of every set:
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+- Rock 3 by Rob Tuytel (https://polyhaven.com/a/rock_3): granite_color.jpg,
+  granite_height_rough_ao.jpg, granite_normal.jpg.
+- Mossy Rock by Rob Tuytel (https://polyhaven.com/a/mossy_rock):
+  lichen_color.jpg, lichen_height_rough_ao.jpg, lichen_normal.jpg.
+- Sandstone Cracks by Rob Tuytel (https://polyhaven.com/a/sandstone_cracks):
+  sandstone_color.jpg, sandstone_height_rough_ao.jpg, sandstone_normal.jpg.
+- Dark Rock 02 by Amal Kumar (https://polyhaven.com/a/dark_rock_02):
+  basalt_color.jpg, basalt_height_rough_ao.jpg, basalt_normal.jpg.
+- Rock Surface by Amal Kumar (https://polyhaven.com/a/rock_surface):
+  riverstone_color.jpg, riverstone_height_rough_ao.jpg,
+  riverstone_normal.jpg.
+- Moss Wood by Rob Tuytel (https://polyhaven.com/a/moss_wood):
+  moss_color.jpg, moss_height_rough_ao.jpg, moss_normal.jpg.
+
 Footstep sounds
 ---------------
 assets/sounds/footsteps/ (built into the editor and the player, played as

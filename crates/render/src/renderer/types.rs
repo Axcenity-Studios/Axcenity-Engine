@@ -255,6 +255,16 @@ pub(super) struct FrameUniform {
     /// Each keeps the points where xyz · point <= w (lighting.wgsl's
     /// `sectioned_out`).
     pub(super) section_planes: [[f32; 4]; crate::MAX_SECTION_PLANES],
+    /// x: how many of `plant_touches` are drawn, then unused.
+    pub(super) plant_touch: [f32; 4],
+    /// The box round every one of `plant_touches` (xyz: its least corner,
+    /// then its greatest), so plants far from all of them skip them.
+    pub(super) plant_touch_bounds: [[f32; 4]; 2],
+    /// What pushes plants aside (`DrawList::plant_touches`), two entries
+    /// each: xy where its line along the ground starts and zw where it
+    /// ends (world X and Z), then its bottom, top, radius and strength,
+    /// below 0 along a trail (lighting.wgsl's `plant_touch_at`).
+    pub(super) plant_touches: [[f32; 4]; 2 * crate::MAX_PLANT_TOUCHES],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.

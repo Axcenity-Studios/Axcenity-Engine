@@ -30,24 +30,32 @@ use crate::building::{
 use crate::rotation_from_orientation;
 use crate::v3;
 
+mod cladding;
 mod finish;
+mod foundation;
 mod openings;
 mod railings;
 mod ramps;
 mod roof_creases;
 mod roof_edges;
 mod roofs;
+mod skylights;
 mod stairs;
+mod structure;
+mod styles;
 mod sweeps;
 mod trims;
-pub use finish::finish_blocks;
+pub use finish::{PaintedFace, finish_blocks, room_paint};
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes};
+pub use skylights::{Skylight, skylight_blocks, skylight_hole};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
 };
+pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
+pub use styles::{STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
@@ -253,6 +261,12 @@ pub struct PlanSettings {
     pub trim_sheet: Option<String>,
     pub floor_thickness: f32,
     pub can_collide: bool,
+    /// A layer on the outside of its outside walls, if any.
+    pub cladding: Option<cladding::Layer>,
+    /// A plinth at the foot of its outside walls: how high, and its layer.
+    pub plinth: Option<(f32, cladding::Layer)>,
+    /// The stem wall and footing under the outside walls, if any.
+    pub foundation: Option<foundation::Foundation>,
 }
 
 /// One wall, on the plan.
@@ -373,6 +387,9 @@ pub struct Plan {
     pub roofs: Vec<Roof>,
     pub railings: Vec<Railing>,
     pub ramps: Vec<Ramp>,
+    pub columns: Vec<Column>,
+    pub beams: Vec<Beam>,
+    pub skylights: Vec<Skylight>,
     /// The stairwells the level below's stairs need in this plan's
     /// floors, on this plan (anticlockwise), when it's a level above:
     /// inside another FloorPlan.
@@ -465,6 +482,31 @@ impl Plan {
             trim_color: color(instance, "TrimColor", Color3::new(0.36, 0.3, 0.25)),
             floor_thickness: number(instance, "FloorThickness", 1.0).clamp(0.0, 50.0),
             can_collide: flag(instance, "CanCollide", true),
+            cladding: flag(instance, "Cladding", false).then(|| cladding::Layer {
+                material: material(instance, "CladdingMaterial", Material::Brick),
+                variant: path(instance, "CladdingMaterialVariant"),
+                color: color(instance, "CladdingColor", Color3::new(0.56, 0.3, 0.24)),
+                thickness: number(instance, "CladdingThickness", 0.3).clamp(0.02, 10.0),
+            }),
+            plinth: {
+                let height = number(instance, "PlinthHeight", 0.0).clamp(0.0, 100.0);
+                (height > 0.01).then(|| {
+                    (
+                        height,
+                        cladding::Layer {
+                            material: material(instance, "PlinthMaterial", Material::Granite),
+                            variant: None,
+                            color: color(instance, "PlinthColor", Color3::new(0.45, 0.44, 0.42)),
+                            thickness: 0.3,
+                        },
+                    )
+                })
+            },
+            foundation: flag(instance, "Foundation", false).then(|| foundation::Foundation {
+                depth: number(instance, "FoundationDepth", 4.0).clamp(0.1, 1000.0),
+                material: material(instance, "FoundationMaterial", Material::Concrete),
+                color: color(instance, "FoundationColor", Color3::new(0.6, 0.6, 0.58)),
+            }),
             trim_sheet: match instance.property("TrimSheet") {
                 Some(Value::String(path)) if !path.trim().is_empty() => {
                     Some(path.trim().to_owned())
@@ -479,6 +521,9 @@ impl Plan {
         let mut roofs = Vec::new();
         let mut railings = Vec::new();
         let mut ramps = Vec::new();
+        let mut columns = Vec::new();
+        let mut beams = Vec::new();
+        let mut skylights = Vec::new();
         for &child in instance.children() {
             let Some(item) = world.get(child) else {
                 continue;
@@ -596,6 +641,37 @@ impl Plan {
                     variant: path(item, "MaterialVariant"),
                     color: color(item, "Color", Color3::new(0.62, 0.62, 0.6)),
                 }),
+                ClassName::PlanColumn => columns.push(Column {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    base: number(item, "Base", 0.0).clamp(-1000.0, 1000.0),
+                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+                    width: number(item, "Width", 1.0).clamp(0.1, 50.0),
+                    shape: ColumnShape::of(item.property("Shape")),
+                    trim: flag(item, "Trim", true),
+                    material: material(item, "Material", Material::SmoothPlastic),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.93, 0.92, 0.89)),
+                }),
+                ClassName::PlanSkylight => skylights.push(Skylight {
+                    id: child,
+                    at: vector2(item, "Point").unwrap_or(Vec2::ZERO),
+                    width: number(item, "Width", 3.0).clamp(0.5, 100.0),
+                    length: number(item, "Length", 4.0).clamp(0.5, 100.0),
+                    glass: GlassKind::of(item.property("Glass")),
+                    color: color(item, "Color", Color3::new(0.25, 0.26, 0.28)),
+                }),
+                ClassName::PlanBeam => beams.push(Beam {
+                    id: child,
+                    start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
+                    end: vector2(item, "End").unwrap_or(Vec2::new(10.0, 0.0)),
+                    top: number(item, "Top", 0.0).clamp(0.0, 1000.0),
+                    depth: number(item, "Depth", 1.0).clamp(0.05, 50.0),
+                    width: number(item, "Width", 0.6).clamp(0.05, 50.0),
+                    material: material(item, "Material", Material::Wood),
+                    variant: path(item, "MaterialVariant"),
+                    color: color(item, "Color", Color3::new(0.5, 0.36, 0.24)),
+                }),
                 ClassName::PlanRailing => railings.push(Railing {
                     id: child,
                     start: vector2(item, "Start").unwrap_or(Vec2::ZERO),
@@ -666,6 +742,9 @@ impl Plan {
             roofs,
             railings,
             ramps,
+            columns,
+            beams,
+            skylights,
             wells_below: Vec::new(),
             guards_below: Vec::new(),
             ground: 0.0,
@@ -676,6 +755,8 @@ impl Plan {
             .filter(|&parent| world.get(parent).map(|p| p.class()) == Some(ClassName::FloorPlan))
             .and_then(|parent| Plan::of(world, parent))
         {
+            // It stands on the walls below.
+            plan.settings.foundation = None;
             plan.wells_below = below
                 .stairs
                 .iter()
@@ -1567,6 +1648,8 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             out.extend(prism("Wall", triangle, (base, hub.height), &look));
         }
     }
+    out.extend(cladding::cladding_blocks(plan, layout, index));
+    out.extend(foundation::foundation_blocks(plan, layout, index));
     out.truncate(MAX_BLOCKS);
     out
 }

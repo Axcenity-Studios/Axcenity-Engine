@@ -45,6 +45,7 @@ mod compat;
 mod content_hash;
 mod default_humanoid;
 mod duplicates;
+mod from_sample;
 mod game_character;
 mod levels;
 pub mod memory_budget;
@@ -94,6 +95,7 @@ pub use default_humanoid::{
     ROOT_PART_SIZE, STUDS_PER_METRE, add_default_humanoid, default_character,
     default_humanoid_animation_files, refresh_default_humanoid,
 };
+pub use from_sample::{add_missing_game_character, create_project_from_sample};
 pub use game_character::{
     DEFAULT_GAME_BASE, DEFAULT_GAME_OUTFIT, KEPT_DESCRIPTION, add_default_game_character,
     add_game_character_library, described_character, game_character_description,

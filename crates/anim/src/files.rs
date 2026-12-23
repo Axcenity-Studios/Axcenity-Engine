@@ -272,7 +272,13 @@ pub struct SceneProperty {
 
 /// What a choice property (an `Enum`) can be, in the order its keys count
 /// them: a key of `[1]` on `Precipitation` is `Rain`.
-pub const KEYED_CHOICES: [(&str, &[&str]); 1] = [("Precipitation", &["None", "Rain", "Snow"])];
+pub const KEYED_CHOICES: [(&str, &[&str]); 2] = [
+    ("Precipitation", &["None", "Rain", "Snow"]),
+    (
+        "CameraShake",
+        &axcenity_core::camera_rig::ShakeProfile::NAMES,
+    ),
+];
 
 /// The items of the choice property (or `Enum`) called `name`, if keys
 /// can hold it.
@@ -285,7 +291,8 @@ pub fn keyed_choices(name: &str) -> Option<&'static [&'static str]> {
 
 /// Whether a sequence keys the properties of `class`: the sky and the
 /// weather (Lighting, Atmosphere, Clouds, Weather), lights, lens and
-/// screen effects, and ParticleEmitters.
+/// screen effects, ParticleEmitters, and Cameras (a focus pull, a zoom,
+/// a shake: engineering toolkit M5).
 fn keys_scene_properties(class: ClassName) -> bool {
     class.is_light()
         || class.is_lens_effect()
@@ -301,6 +308,7 @@ fn keys_scene_properties(class: ClassName) -> bool {
                 | ClassName::FogEffect
                 | ClassName::BloomEffect
                 | ClassName::ParticleEmitter
+                | ClassName::Camera
         )
 }
 

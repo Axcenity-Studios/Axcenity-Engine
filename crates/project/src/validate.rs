@@ -1287,6 +1287,8 @@ pub(crate) fn refs(class: ClassName) -> Vec<(&'static str, AssetKind)> {
         // A Fracture's pieces (Phase 42); its connections go with them.
         ClassName::Fracture => vec![("PiecesId", AssetKind::Model)],
         ClassName::Sound => vec![("SoundId", AssetKind::Audio)],
+        // A Rope's own look (custom mesh ropes).
+        ClassName::Rope => vec![("LinkMesh", AssetKind::Model)],
         ClassName::ImageLabel => vec![("Image", AssetKind::Texture)],
         ClassName::ParticleEmitter => vec![("Texture", AssetKind::Texture)],
         ClassName::Animator => vec![("StateMachine", AssetKind::StateMachine)],

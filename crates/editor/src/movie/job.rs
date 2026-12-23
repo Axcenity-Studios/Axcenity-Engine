@@ -403,7 +403,17 @@ impl MovieJob {
     /// Moves the world on to `time`, `seconds` after the frame before, and
     /// works out which shots this frame draws and with which renderer.
     fn pose(&mut self, time: f64, seconds: f32) {
-        let applied = self.run.apply(&mut self.world, time);
+        let mut applied = self.run.apply(&mut self.world, time);
+        // Camera rigs follow and look at what the sequence moved, catching
+        // up frame by frame as in Play (straight there on the first).
+        let rig_step = (self.frame > 0).then_some(f64::from(seconds));
+        axcenity_core::camera_rig::step(&mut self.world, rig_step);
+        let world = &self.world;
+        applied.camera = applied.camera.map(|shot| shot.refreshed(world));
+        if let Some(dissolve) = &mut applied.dissolve {
+            dissolve.from = dissolve.from.map(|shot| shot.refreshed(world));
+            dissolve.to = dissolve.to.map(|shot| shot.refreshed(world));
+        }
         self.size_subtitle();
         self.animators
             .update(&mut self.world, &self.assets, f64::from(seconds));
@@ -610,6 +620,16 @@ impl MovieJob {
         list.time = clock;
         if let Some(strength) = self.motion_blur {
             list.lens.motion_blur = (strength > 0.0).then_some(strength.min(1.0));
+        }
+        // A cut through a Camera is drawn with its lens: physical depth of
+        // field, manual exposure and its shutter angle.
+        if let Some(through) = shot.and_then(|shot| shot.camera) {
+            axcenity_scene::look_through_camera(
+                &mut list,
+                &self.world,
+                through,
+                Some(f64::from(clock)),
+            );
         }
         view.renderer
             .render(&list)

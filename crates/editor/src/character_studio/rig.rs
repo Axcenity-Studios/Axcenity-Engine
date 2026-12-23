@@ -1,4 +1,4 @@
-//! Character Studio's Rig section: the profile a face uses, what doesn't
+//! Face Studio's Rig section: the profile a face uses, what doesn't
 //! fit, the controls as sliders, and the profile editor (shapes to
 //! controls, bones and limits).
 
