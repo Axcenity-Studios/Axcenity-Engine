@@ -1483,7 +1483,6 @@ impl EditorApp {
                 self.start.set_nav(start::StartNav::from_text(&text));
             }
             self.light_cones = storage.get_string(LIGHT_CONES_KEY).as_deref() == Some("on");
-            self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(autorecover::AUTORECOVER_KEY) {
                 self.autorecover.read(&text);
             }
@@ -1495,6 +1494,7 @@ impl EditorApp {
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
+            self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
                 self.play_window = PlayWindow::from_text(&text);
             }
