@@ -107,13 +107,15 @@ impl Riders {
 pub(crate) struct Hooks<'a> {
     pub(crate) riders: &'a Riders,
     pub(crate) ploughs: &'a crate::ploughs::Ploughs,
+    /// Ropes and the bodies at their ends, which they don't collide with.
+    pub(crate) ropes: &'a crate::ropes::EndBodies,
 }
 
 impl PhysicsHooks for Hooks<'_> {
     fn filter_contact_pair(&self, context: &PairFilterContext) -> Option<SolverFlags> {
         let skipped = self.riders.skips(context.collider1, context.rigid_body2)
             || self.riders.skips(context.collider2, context.rigid_body1);
-        if skipped {
+        if skipped || self.ropes.skips(context) {
             return None;
         }
         // Something heavy going through a standing part it breaks keeps

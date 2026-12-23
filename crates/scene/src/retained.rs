@@ -134,6 +134,9 @@ fn drawn_each_frame(class: ClassName) -> bool {
                 | ClassName::ReflectionProbe
                 | ClassName::LightProbeVolume
                 | ClassName::Terrain
+                // Moved by physics without a revision, and reads its
+                // attachments' parts.
+                | ClassName::Rope
         )
 }
 

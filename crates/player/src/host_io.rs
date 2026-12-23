@@ -327,6 +327,11 @@ impl HostIo for App {
         );
         // A camera scripts rolled tilts the picture round its line of sight.
         draw_list.view.up = self.shown_view().up();
+        // Looking through a Camera (a Sequence's cut or the viewpoint)
+        // draws with its lens.
+        if let Some(through) = self.game_camera.through {
+            axcenity_scene::look_through_camera(&mut draw_list, &self.sim.world, through);
+        }
         // Whether the pointer is on something a click is for: in a
         // headset that decides whose a trigger pull is (`vr.rs`).
         // A button, a text box, a slider, toggle or dropdown, or anywhere
