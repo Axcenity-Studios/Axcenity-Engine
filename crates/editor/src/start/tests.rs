@@ -104,11 +104,11 @@ fn the_start_screen_draws_each_page_and_the_new_project_dialog() {
             theme::ThemeChoice::Dark,
             StartNav::default(),
         ),
-        // A genre template picked: its picture, and the rest beside it.
+        // Ground picked, in the light theme.
         (
-            "start-new-project-arena",
+            "start-new-project-ground",
             Page::Projects,
-            Some(Template::Arena),
+            Some(Template::Ground),
             theme::ThemeChoice::Light,
             StartNav::default(),
         ),

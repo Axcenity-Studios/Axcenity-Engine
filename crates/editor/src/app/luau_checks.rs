@@ -680,9 +680,10 @@ print(#steps)
         assert!(errors.is_empty(), "{}", errors.join("\n"));
     }
 
-    /// A project just made from any built-in template opens with nothing
+    /// A project just made from any built-in template, or the Arena sample,
+    /// opens with nothing
     /// underlined in its scripts: no errors or warnings from luau-lsp or the
-    /// editor's own checks (a VR Starter once opened with eight red
+    /// editor's own checks (the VR Starter, a template until 2026-12-23, once opened with eight red
     /// `Unknown global 'Vector3'`s when the definitions didn't load).
     #[test]
     fn every_template_script_checks_without_problems() {
@@ -697,12 +698,31 @@ print(#steps)
         ));
         let mut checked = 0;
         let mut found = Vec::new();
-        for template in axcenity_project::Template::ALL {
+        for template in axcenity_project::Template::ALL
+            .map(Some)
+            .into_iter()
+            .chain([None])
+        {
             let _ = std::fs::remove_dir_all(&parent);
             std::fs::create_dir_all(&parent).unwrap();
-            let folder =
-                axcenity_project::create_project_from(&parent, "My Game", template).unwrap();
-            let (scripts, problems) = problems_in(&checker, template.name(), &folder, true);
+            // Each template, then the Arena sample (a template until
+            // 2026-12-23).
+            let (name, folder) = match template {
+                Some(template) => (
+                    template.name(),
+                    axcenity_project::create_project_from(&parent, "My Game", template).unwrap(),
+                ),
+                None => (
+                    "Arena",
+                    axcenity_project::create_project_from_sample(
+                        &parent,
+                        "My Game",
+                        &axcenity_samples::project("arena"),
+                    )
+                    .unwrap(),
+                ),
+            };
+            let (scripts, problems) = problems_in(&checker, name, &folder, true);
             checked += scripts;
             found.extend(problems.into_iter().map(|(_, text)| text));
         }
