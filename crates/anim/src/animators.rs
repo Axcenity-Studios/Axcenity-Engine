@@ -185,6 +185,9 @@ pub struct Animators {
     defer_held_ik: bool,
     /// This update's IKControls waiting for [`Self::solve_held_ik`].
     late: Vec<held_ik::LateIk>,
+    /// Each model's body capsules, by model key, once asked for
+    /// ([`Self::body_capsules`]).
+    body_shapes: std::sync::Mutex<HashMap<u64, Option<Arc<crate::body_capsules::BodyCapsules>>>>,
 }
 
 /// A pose to work out off the calling thread: everything it needs from
@@ -485,6 +488,40 @@ impl Animators {
     /// The posed models, by MeshPart, after the last [`update`](Self::update).
     pub fn poses(&self) -> &Poses {
         &self.poses
+    }
+
+    /// The body of the skinned MeshPart `part` as capsules in the world,
+    /// where the last [`update`](Self::update) posed it
+    /// ([`crate::body_capsules`]): what cloth collides with. `None` if it
+    /// wasn't posed, its model isn't loaded, or it has no humanoid
+    /// skeleton. The capsules are worked out once per model.
+    pub fn body_capsules(
+        &self,
+        world: &World,
+        assets: &Assets,
+        part: InstanceId,
+    ) -> Option<Vec<crate::body_capsules::Capsule>> {
+        let posed = self.poses.get(&part)?;
+        let model = mesh_model(world, assets, part)?;
+        if model.key() != posed.model_key {
+            return None;
+        }
+        let shape = {
+            let mut shapes = self.body_shapes.lock().unwrap_or_else(|e| e.into_inner());
+            shapes
+                .entry(model.key())
+                .or_insert_with(|| crate::body_capsules::BodyCapsules::of(&model).map(Arc::new))
+                .clone()?
+        };
+        let rig = model.rig.as_deref()?;
+        let place = ragdoll::placement(world, part, rig)?;
+        let unfit = rig.fit.inverse();
+        let places: Vec<Vec3> = posed
+            .bones()
+            .iter()
+            .map(|bone| unfit.transform_point3(bone.position))
+            .collect();
+        Some(shape.place(&places, place))
     }
 
     /// Problems since the last call, one line each ("The Animator

@@ -217,7 +217,14 @@ fn searching_the_reference_opens_classes_properties_and_functions() {
     // A member name finds members of every class that has it.
     let sizes = reference::search_entries(&entries, "Size");
     assert!(sizes.len() > 1);
-    assert!(sizes.iter().all(|&i| entries[i].name.contains("Size")));
+    assert!(entries[sizes[0]].name.contains("Size"));
+    // Members come first; then what only an owner's name matches (the
+    // items of Enum.CameraSensorSize).
+    assert!(
+        sizes
+            .iter()
+            .all(|&i| entries[i].qualified_name().contains("Size"))
+    );
     assert!(reference::search_entries(&entries, "no such thing").is_empty());
 }
 

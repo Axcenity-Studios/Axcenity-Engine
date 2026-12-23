@@ -4,8 +4,8 @@ type: system
 status: current
 implementation: implemented
 crates: [mcp, editor]
-source: [crates/mcp/src/lib.rs, crates/mcp/src/server.rs, crates/mcp/src/spec.rs, crates/mcp/src/safety.rs, crates/mcp/src/extras.rs, crates/editor/src/app/mcp.rs, crates/editor/src/app/mcp/live.rs, crates/editor/src/app/mcp/changes.rs]
-docs: [docs/editor/mcp.md, docs/mcp/README.md, docs/research/mcp/README.md, docs/research/mcp/architecture.md, crates/mcp/CLAUDE.md]
+source: [crates/assistant/src/lib.rs, crates/editor/src/app/assistant.rs, crates/editor/src/app/mcp/assistant.rs, crates/mcp/src/lib.rs, crates/mcp/src/server.rs, crates/mcp/src/spec.rs, crates/mcp/src/safety.rs, crates/mcp/src/extras.rs, crates/editor/src/app/mcp.rs, crates/editor/src/app/mcp/live.rs, crates/editor/src/app/mcp/changes.rs]
+docs: [docs/editor/assistant.md, docs/editor/mcp.md, docs/mcp/README.md, docs/research/mcp/README.md, docs/research/mcp/architecture.md, crates/mcp/CLAUDE.md]
 verified: 2026-11-11
 verified_commit: 7e373ad1
 tags: [system/editor, ai, mcp]
@@ -61,6 +61,14 @@ sequenceDiagram
 - `render_stats` (full profile) reads the viewport's last frame (`EditorApp::last_drawn`) and the Profiler's Play readout; without the window it says to connect to the editor. With `ids` it lists each MeshPart's drawn and picked level of detail and triangles per level (`lod_inspector::inspect`, weapons POC E7), with or without the window.
 - `toolbox_search` and `toolbox_get` (full profile) are the Depot tab's search and Get through `editor_toolbox::agent` (the same sources, licence filter, package choice, asset directory and installs; a texture also gets a material). They are the only tools that reach the network; a get is one undo step for the project's files, and the package stays in the asset directory. Tests answer from memory (`agent::testing`, `Session::toolbox_http`, `Session::asset_dir`).
 - Every live client is a session of its own over one shared change log. Writes are refused while the editor plays. A long call (`game_run`) holds the window. The Depot tools' network half runs on its own thread (`mcp::after`, `Session::later`, `Live::pending`) and finishes on the editor when done, the client's later calls waiting behind it.
+
+## The Assistant panel (2026-12-23)
+
+The editor's own chat (`app/assistant.rs`, settings `app/assistant_settings.rs`) runs the same tools for a model the user talks to in the window, so the MCP toolkit is no longer only for outside clients. The provider half is the engine-free **`assistant`** crate (`axcenity-assistant`): two wire formats cover every provider (Anthropic Messages for Claude; OpenAI Chat Completions for OpenAI, Gemini's compatible endpoint, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, Ollama, LM Studio and any other compatible server), over `ureq` on a thread. `app/mcp/assistant.rs` (`Runner`) gives the panel an MCP `Session` of its own and runs each call through `run`/`run_finish` on the editor thread, sharing the open editor's change log when one exists.
+
+- **Decisions:** raw HTTP for every provider (one provider-neutral client, no SDKs, no `tokio`); the user, not the model, answers confirm tokens (an Allow card), so a model can't confirm its own destructive call; keys live in the Git credential store or the provider's environment variable, never in projects or settings; small models get `lite` automatically (Automatic tool set: Basic for local presets) and the chat trims old tool results to the model's context for Chat Completions, never for Claude (its history is replayed whole, as the API asks).
+- Kept cheap: `lite` + the system prompt ≈ 2,000 tokens (test `the_prompt_and_basic_tools_stay_small_enough_for_local_models`); nulls in arguments are dropped; tool calls written as text are salvaged; a message runs at most 30 rounds.
+- Behavior: `docs/editor/assistant.md`.
 
 ## Development guidance
 

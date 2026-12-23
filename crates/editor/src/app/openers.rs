@@ -52,7 +52,7 @@ impl Editor {
             Editor::Dialogue => "Dialogue",
             Editor::DataTable => "Data Table",
             Editor::Effect => "Effect",
-            Editor::CharacterStudio => "Character Studio",
+            Editor::CharacterStudio => "Face Studio",
         }
     }
 

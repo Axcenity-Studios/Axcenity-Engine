@@ -19,3 +19,6 @@ crates/samples/projects/arena/assets/characters/
 crates/samples/projects/arena/assets/animations/
 crates/samples/projects/arena/assets/models/
 crates/samples/projects/arena/assets/prefabs/Character.prefab.json
+
+# A session hand-over note written by the handoff skill; never committed
+/HANDOFF.md

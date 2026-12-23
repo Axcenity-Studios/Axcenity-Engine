@@ -63,7 +63,7 @@ impl EditorApp {
     }
 
     /// Notes the open sequence as recent, and with none open draws the
-    /// start screen (also inside the Animation window's Sequencer view).
+    /// start screen.
     pub(in crate::app) fn sequencer_opener(&mut self, ui: &mut egui::Ui, files: &[String]) {
         let open = self.sequencer.doc.as_ref().map(|doc| doc.path.clone());
         self.note_opened(Editor::Sequencer, 0, open.clone());

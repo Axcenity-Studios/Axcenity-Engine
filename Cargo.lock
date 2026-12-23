@@ -634,6 +634,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-assistant"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-mcp",
+ "axcenity-repo",
+ "axcenity-workspace-hack",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "axcenity-audio"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -795,6 +807,7 @@ dependencies = [
  "anyhow",
  "axcenity-anim",
  "axcenity-assets",
+ "axcenity-assistant",
  "axcenity-audio",
  "axcenity-avatar",
  "axcenity-blocks",

@@ -68,6 +68,9 @@ pub enum ScatterAction {
     New,
     /// A new palette from the ground clutter preset.
     NewGroundClutter,
+    /// A new "Rocks and Wood" palette of generated pieces for an
+    /// environment (`app/debris.rs`).
+    NewDebris(axcenity_procedural::debris::Environment),
     /// Rename the palette shown.
     Rename(String),
     /// Delete the palette shown (and its file).
@@ -356,7 +359,7 @@ impl ScatterPane {
             let mut chosen = self.current;
             egui::ComboBox::from_id_salt("scatter palette")
                 .selected_text(names.get(self.current).cloned().unwrap_or_default())
-                .width((ui.available_width() - 150.0).max(60.0))
+                .width((ui.available_width() - 180.0).max(60.0))
                 .show_ui(ui, |ui| {
                     for (index, name) in names.iter().enumerate() {
                         ui.selectable_value(&mut chosen, index, name);
@@ -381,6 +384,27 @@ impl ScatterPane {
             {
                 actions.push(ScatterAction::NewGroundClutter);
             }
+            let debris = widgets::icon_button(
+                ui,
+                icons::MOUNTAINS,
+                tr(
+                    "New rocks and wood palette: pebbles, stones, sticks, rocks, a branch and a \
+                    boulder made for an environment",
+                ),
+                false,
+            );
+            egui::Popup::menu(&debris).show(|ui| {
+                for environment in axcenity_procedural::debris::Environment::ALL {
+                    if ui
+                        .button(tr(environment.name()))
+                        .on_hover_text(tr(environment.description()))
+                        .clicked()
+                    {
+                        actions.push(ScatterAction::NewDebris(environment));
+                        ui.close();
+                    }
+                }
+            });
             if widgets::icon_button(ui, icons::PENCIL_SIMPLE, tr("Rename this palette"), false)
                 .clicked()
             {

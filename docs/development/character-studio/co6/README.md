@@ -1,6 +1,6 @@
 # CO6: the realistic head and face
 
-Milestone CO6 of the [Character Studio overhaul](../../../../plans/axcenity-engine-character-studio.md): what the realistic base body's face is, how it is made, how to rebuild and check it, what the engine shows and what still falls short. The package is [assets/characters/realistic/](../../../../assets/characters/realistic/README.md). **The engine's pictures are the judge** ([engine/](engine/)); the Blender sheets beside this file are for forms and for views the capture has no camera for.
+Milestone CO6 of the [Character Studio overhaul](../../../../plans/axcenity-engine-character-studio.md): what the realistic base body's face is, how it is made, how to rebuild and check it, what the engine shows and what still falls short. The package is [assets/characters/realistic/](../../../../assets/characters/realistic/README.md). **The engine's pictures are the judge** (`engine/`); the Blender sheets beside this file are for forms and for views the capture has no camera for.
 
 ## What the face has
 
@@ -27,7 +27,7 @@ Procedural, on the head's own loops, with the eyeball and the teeth as things th
 
 ### The spike
 
-Five hard shapes each way, masculine frame, clay. MakeHuman's CC0 expression units, carried by the CO5 spike's registration (nearest point, no face landmarks): [spike/s_mh_mouth.png](spike/s_mh_mouth.png), [spike/s_mh_eyes.png](spike/s_mh_eyes.png). The smile came over as a good broad form; everything with an edge failed (the eye closure tore the lids and left them open, 7.6 mm of the 11 needed; `mouth-open` tore the lips; the brow moved 5 mm on 67 vertices), and the set has no left and right mouth and no tongue. The procedural blink closed exactly on both frames at the first try. So: procedural.
+Five hard shapes each way, masculine frame, clay. MakeHuman's CC0 expression units, carried by the CO5 spike's registration (nearest point, no face landmarks): `spike/s_mh_mouth.png`, `spike/s_mh_eyes.png`. The smile came over as a good broad form; everything with an edge failed (the eye closure tore the lids and left them open, 7.6 mm of the 11 needed; `mouth-open` tore the lips; the brow moved 5 mm on 67 vertices), and the set has no left and right mouth and no tongue. The procedural blink closed exactly on both frames at the first try. So: procedural.
 
 Licence record for the spike: eight files read from `makehumancommunity/makehuman` at commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`, `makehuman/data/targets/expression/units/caucasian/`, each stating on lines 3 and 4 "This asset was explicitly released as CC0 in september 2020". No code, rig or other file was read; nothing of MakeHuman's is in the package. SHA-256:
 
@@ -158,7 +158,7 @@ The sliders check (`measure.py --only sliders`) is in [Identity parameters at th
 
 ## What the engine shows
 
-**The face as it is now:** [engine/final-expressions-masculine.jpg](engine/final-expressions-masculine.jpg) and [engine/final-expressions-feminine.jpg](engine/final-expressions-feminine.jpg). These are the build this README describes, straight on (`face-front`, 3840 x 2160 captures cropped to the face). They show the neutral face, Happy at 0.5 and 1, the other fourteen recipes, `Jaw_Open` at 0.5 and 1, `Blink` and `Eye_Wide`.
+**The face as it is now:** `engine/final-expressions-masculine.jpg` and `engine/final-expressions-feminine.jpg`. These are the build this README describes, straight on (`face-front`, 3840 x 2160 captures cropped to the face). They show the neutral face, Happy at 0.5 and 1, the other fourteen recipes, `Jaw_Open` at 0.5 and 1, `Blink` and `Eye_Wide`.
 - *Good:* the open mouths are ovals with a dark red inside, a tongue and the lower teeth; the teeth are separate adult teeth; the closed smile is one curve; Laughing closes the eyes to dark arcs over a toothy open mouth; Sad, Worried and Crying bend the brows up at their inner third; a blink and a closed eye are one clean line; Sleepy keeps its lips together.
 - *Still wrong:* see [What still falls short](#what-still-falls-short).
 
@@ -166,20 +166,20 @@ The review rounds below have the close-ups, and the identity section has the par
 
 The sheets that follow are review round 1's, kept as the record of what was seen then.
 
-Sheets in [engine/](engine/): a row per pose; in a row the masculine frame's studio face view, hard-light face view and three-quarter view (the head cut from the full-body picture), then the feminine frame's. 1920 x 1080 captures, tiles at a third of their size.
+Sheets in `engine/`: a row per pose; in a row the masculine frame's studio face view, hard-light face view and three-quarter view (the head cut from the full-body picture), then the feminine frame's. 1920 x 1080 captures, tiles at a third of their size.
 
-- **[engine/face-blink.jpg](engine/face-blink.jpg)** (rest; blink 0.25, 0.5, 0.75, 1; eye closed; blink left). *Good:* at rest both frames have closed lips, brows with body and one dark lash line; the feminine lid covers the top of the iris. The lid comes down evenly and at 1 the eye is closed with one lash line, in studio and hard light, on both frames; no grey band, no strokes above the lid. *Found and fixed on the way:* cut-out (MASK) lash cards showed the backdrop through the skin behind their clear parts in the engine (the grey band under the eye, and the band along a closed lid); lashes are blended now. The streaks down a closed lid were its skin's pores stretched fourfold; that detail is out of the maps. *Still wrong:* in a 4x close-up of a closed eye a red speck of the lid's lining shows at the inner corner, and the closed lid's outer half catches the light as a paler patch; the lash line is a fringe, not hairs; no highlight on the open eye; the whites are flat blue-grey.
-- **[engine/face-eyes.jpg](engine/face-eyes.jpg)** (squint, wide, the four looks, brow raise, brow raise left, brow lower, brow inward, cheek raise, nose sneer, nose sneer right). *Good:* the brow controls move skin and card together by a centimetre or so and the cards stay whole; lower reads as a scowl, inward as worry; the eyes turn (since the lead's engine fix) and the lids stay off them; sneer lifts the nose's wing and the lip. *Still wrong:* cheek raise is the weakest: a slightly fuller cheek and a higher lower lid, easy to miss; the top six rows (squint to look right) were read only at tile size.
-- **[engine/face-mouth.jpg](engine/face-mouth.jpg)** (24 rows: smile to jaw open + smile). *Good:* smile lifts both corners and the cheeks and shows a line of teeth; left and right are mirror images (the built model's two halves agree to 0.7 mm, its resting asymmetry; from the engine's front view the smile is level); the lip edges are smooth curves in mouth open, upper lip raise, lower lip lower and narrow (close-ups); jaw open shows both rows of teeth and the tongue, with a clean neck under hard light. *Still wrong:* the teeth are a 3,600-triangle decimation and look faceted and grey in close-up, and jumbled where both rows show (Crying); cheek puff is slight; pucker and narrow differ little at this size; the face camera looks from the character's right, so a level smile still looks higher on the far side.
-- **[engine/face-visemes.jpg](engine/face-visemes.jpg)**: twelve distinct mouths on both frames. *Still wrong:* FV has no lower lip under the upper teeth; TH shows little tongue; read at tile size only.
-- **[engine/face-expressions.jpg](engine/face-expressions.jpg)**: all 15, both frames. Happy reads as a smile at a glance (corners up, cheeks, teeth, lower lids). Angry (brows down in a V, frown), Confused (one brow up, one down, mouth aside), Determined (brows level and low, mouth set) and Worried (inner brows up, eyes a little wide) are four different faces. *Still wrong:* Determined and Frustrated are close to a mild Angry; Crying's teeth are a jumble.
-- **[engine/face-identity.jpg](engine/face-identity.jpg)**: every parameter at -1, 0, +1 (masculine, 1280 x 720 captures, from the benchmark characters `make.py` writes). *Seen at this size:* brow height, cheek fullness, chin length, ear size and protrusion (left ear), eye height and spacing, forehead height, jaw shift and width, mouth height and width, lip fullness, nose length and tip. *Hard to see:* cheekbone, brow ridge, eye depth, nose bridge, chin width, temple width; and every right-side parameter, which this camera has on the far side of the face. *Wrong:* `brow_arch` bends the brow card into a hook at -1 and a peak at +1. The feminine frame's ends were measured (`face_checks.json`), not captured.
+- **`engine/face-blink.jpg`** (rest; blink 0.25, 0.5, 0.75, 1; eye closed; blink left). *Good:* at rest both frames have closed lips, brows with body and one dark lash line; the feminine lid covers the top of the iris. The lid comes down evenly and at 1 the eye is closed with one lash line, in studio and hard light, on both frames; no grey band, no strokes above the lid. *Found and fixed on the way:* cut-out (MASK) lash cards showed the backdrop through the skin behind their clear parts in the engine (the grey band under the eye, and the band along a closed lid); lashes are blended now. The streaks down a closed lid were its skin's pores stretched fourfold; that detail is out of the maps. *Still wrong:* in a 4x close-up of a closed eye a red speck of the lid's lining shows at the inner corner, and the closed lid's outer half catches the light as a paler patch; the lash line is a fringe, not hairs; no highlight on the open eye; the whites are flat blue-grey.
+- **`engine/face-eyes.jpg`** (squint, wide, the four looks, brow raise, brow raise left, brow lower, brow inward, cheek raise, nose sneer, nose sneer right). *Good:* the brow controls move skin and card together by a centimetre or so and the cards stay whole; lower reads as a scowl, inward as worry; the eyes turn (since the lead's engine fix) and the lids stay off them; sneer lifts the nose's wing and the lip. *Still wrong:* cheek raise is the weakest: a slightly fuller cheek and a higher lower lid, easy to miss; the top six rows (squint to look right) were read only at tile size.
+- **`engine/face-mouth.jpg`** (24 rows: smile to jaw open + smile). *Good:* smile lifts both corners and the cheeks and shows a line of teeth; left and right are mirror images (the built model's two halves agree to 0.7 mm, its resting asymmetry; from the engine's front view the smile is level); the lip edges are smooth curves in mouth open, upper lip raise, lower lip lower and narrow (close-ups); jaw open shows both rows of teeth and the tongue, with a clean neck under hard light. *Still wrong:* the teeth are a 3,600-triangle decimation and look faceted and grey in close-up, and jumbled where both rows show (Crying); cheek puff is slight; pucker and narrow differ little at this size; the face camera looks from the character's right, so a level smile still looks higher on the far side.
+- **`engine/face-visemes.jpg`**: twelve distinct mouths on both frames. *Still wrong:* FV has no lower lip under the upper teeth; TH shows little tongue; read at tile size only.
+- **`engine/face-expressions.jpg`**: all 15, both frames. Happy reads as a smile at a glance (corners up, cheeks, teeth, lower lids). Angry (brows down in a V, frown), Confused (one brow up, one down, mouth aside), Determined (brows level and low, mouth set) and Worried (inner brows up, eyes a little wide) are four different faces. *Still wrong:* Determined and Frustrated are close to a mild Angry; Crying's teeth are a jumble.
+- **`engine/face-identity.jpg`**: every parameter at -1, 0, +1 (masculine, 1280 x 720 captures, from the benchmark characters `make.py` writes). *Seen at this size:* brow height, cheek fullness, chin length, ear size and protrusion (left ear), eye height and spacing, forehead height, jaw shift and width, mouth height and width, lip fullness, nose length and tip. *Hard to see:* cheekbone, brow ridge, eye depth, nose bridge, chin width, temple width; and every right-side parameter, which this camera has on the far side of the face. *Wrong:* `brow_arch` bends the brow card into a hook at -1 and a peak at +1. The feminine frame's ends were measured (`face_checks.json`), not captured.
 
 ## Blender sheets
 
 `render_face.py`'s sheets (`face_*.png` here) are the same poses in the QA studio, whose lights wash the skin pale: use them for forms. Two views the engine capture has no camera for:
 
-- **face_under_chin.png**: jaw closed, open, open with a smile, from below on both sides, both frames. Nothing comes through the skin under the chin. The "red patch on the neck" in the first hand-back's sheets was the jaw's shadow banded by a 256-colour PNG: the engine's hard-light jaw-open pictures ([engine/face-mouth.jpg](engine/face-mouth.jpg), rows `jaw open`) show a clean neck.
+- **face_under_chin.png**: jaw closed, open, open with a smile, from below on both sides, both frames. Nothing comes through the skin under the chin. The "red patch on the neck" in the first hand-back's sheets was the jaw's shadow banded by a 256-colour PNG: the engine's hard-light jaw-open pictures (`engine/face-mouth.jpg`, rows `jaw open`) show a clean neck.
 - **face_lods.png**: blink, jaw open and smile on `Body`, `Body_LOD1`, `Body_LOD2`. The lids close and the lips don't tear on either copy; on `Body_LOD2` the closed eye is a flat band and the open mouth a plain oval.
 
 ## What still falls short
@@ -220,9 +220,9 @@ Judged against reference photographs in 4K engine captures, after the three revi
 
 Engine, 3840 x 2160, studio light, both frames; a row per pose: masculine front, masculine face view, feminine front, feminine face view, feminine three-quarter.
 
-- **[engine/close-open-mouth-and-smile.jpg](engine/close-open-mouth-and-smile.jpg)**: jaw open 0.5 and 1, the smile with the lips closed, Surprised.
-- **[engine/close-happy-laughing-squint.jpg](engine/close-happy-laughing-squint.jpg)**: Happy, Laughing 0.5 and 1, squint with cheek raise at 0.5 and 1, blink 1.
-- **[engine/close-jaw.jpg](engine/close-jaw.jpg)**, **[engine/close-blink.jpg](engine/close-blink.jpg)**: mouth and eye crops from the first build of this round (before the smile and squint changes).
+- **`engine/close-open-mouth-and-smile.jpg`**: jaw open 0.5 and 1, the smile with the lips closed, Surprised.
+- **`engine/close-happy-laughing-squint.jpg`**: Happy, Laughing 0.5 and 1, squint with cheek raise at 0.5 and 1, blink 1.
+- **`engine/close-jaw.jpg`**, **`engine/close-blink.jpg`**: mouth and eye crops from the first build of this round (before the smile and squint changes).
 
 What changed:
 
@@ -265,8 +265,8 @@ What was still short after this part is in part 3, which looked at it from the f
 
 Engine, 3840 x 2160, studio light, the straight-on `face-front` view; a row per pose: the masculine mouth cut at full size and its three-quarter view (the head cut from the full-body picture, enlarged), then the feminine frame's.
 
-- **[engine/mouth-front-open.jpg](engine/mouth-front-open.jpg)**: rest, `Jaw_Open` 0.5 and 1, Surprised.
-- **[engine/mouth-front-smile.jpg](engine/mouth-front-smile.jpg)**: the smile with the lips closed, Happy, Laughing.
+- **`engine/mouth-front-open.jpg`**: rest, `Jaw_Open` 0.5 and 1, Surprised.
+- **`engine/mouth-front-smile.jpg`**: the smile with the lips closed, Happy, Laughing.
 
 What was found:
 
@@ -305,12 +305,12 @@ Checks: `face_checks.py --check` exits 1 with **1 failure**, the masculine `Mout
 
 Engine, 3840 x 2160, the straight-on `face-front` view, the mouth cut at full size; a row per pose, the masculine frame then the feminine. Studio light unless the sheet says otherwise.
 
-- **[engine/teeth-open.jpg](engine/teeth-open.jpg)**: `Jaw_Open` 0.5 and 1, Surprised, the AI viseme.
-- **[engine/teeth-smile.jpg](engine/teeth-smile.jpg)**: rest, the smile with the lips closed, Happy, Laughing.
-- **[engine/teeth-other.jpg](engine/teeth-other.jpg)**: Crying, Disgusted, `Tongue_Out` with the jaw half open.
-- **[engine/teeth-hard-light.jpg](engine/teeth-hard-light.jpg)**: `Jaw_Open` 1, Laughing and Happy under the hard light.
-- **[engine/teeth-close.jpg](engine/teeth-close.jpg)**: Laughing's upper row and the resting lips at twice the size.
-- **[engine/teeth-before.jpg](engine/teeth-before.jpg)**: `Jaw_Open` 1, Laughing and rest as this work found them.
+- **`engine/teeth-open.jpg`**: `Jaw_Open` 0.5 and 1, Surprised, the AI viseme.
+- **`engine/teeth-smile.jpg`**: rest, the smile with the lips closed, Happy, Laughing.
+- **`engine/teeth-other.jpg`**: Crying, Disgusted, `Tongue_Out` with the jaw half open.
+- **`engine/teeth-hard-light.jpg`**: `Jaw_Open` 1, Laughing and Happy under the hard light.
+- **`engine/teeth-close.jpg`**: Laughing's upper row and the resting lips at twice the size.
+- **`engine/teeth-before.jpg`**: `Jaw_Open` 1, Laughing and rest as this work found them.
 
 ### Adult teeth, measured
 
@@ -388,7 +388,7 @@ Identity ends (reported): `chin_forward` at -1 no longer puts the lining through
 
 ### Still short of the photographs
 
-1. **Speckled teeth.** Where a tooth is half in the upper lip's shadow, the engine draws the shadow's edge as a pattern of dots (the laterals and canines in Laughing, [engine/teeth-close.jpg](engine/teeth-close.jpg)). It was there before this work and is the renderer's soft shadow, not the model: nothing in the package changes it.
+1. **Speckled teeth.** Where a tooth is half in the upper lip's shadow, the engine draws the shadow's edge as a pattern of dots (the laterals and canines in Laughing, `engine/teeth-close.jpg`). It was there before this work and is the renderer's soft shadow, not the model: nothing in the package changes it.
 2. **No gloss on the enamel.** The teeth are off-white with a neck and an edge, but no highlight shows in either light: with the mouth's occlusion on, the sky's reflection is gone too, and a lamp's highlight needs the lamp in the right place. Wet teeth and a wet tongue need the engine to shade a mouth's inside.
 3. **The gum's edge is the bundle's cage**: a scallop over each tooth, of three or four straight pieces at twice the size.
 4. **The tongue** is a smooth ramp with a darker middle. No surface, no wet highlight; `Tongue_Out` is still a small bump over the lower lip.
@@ -402,14 +402,14 @@ Identity ends (reported): `chin_forward` at -1 no longer puts the lining through
 
 Engine, 3840 x 2160, the straight-on `face-front` view, the mouth cut at full size; a row per pose, the masculine frame then the feminine.
 
-- **[engine/mouth-closed.jpg](engine/mouth-closed.jpg)**: rest, the smile with the lips closed, Happy, Sad, Worried, Frustrated, Angry, Determined (studio light).
-- **[engine/mouth-closed-hard.jpg](engine/mouth-closed-hard.jpg)**: rest, Happy, Worried, Angry under the hard light.
-- **[engine/teeth-open.jpg](engine/teeth-open.jpg)**: `Jaw_Open` 0.5 and 1, Surprised, Fearful.
-- **[engine/teeth-smile.jpg](engine/teeth-smile.jpg)**: Laughing, Excited, Crying, Disgusted.
-- **[engine/teeth-hard-light.jpg](engine/teeth-hard-light.jpg)**: `Jaw_Open` 1, Laughing and Excited under the hard light.
-- **[engine/teeth-close.jpg](engine/teeth-close.jpg)**: Laughing's upper row and the closed smile at twice the size.
+- **`engine/mouth-closed.jpg`**: rest, the smile with the lips closed, Happy, Sad, Worried, Frustrated, Angry, Determined (studio light).
+- **`engine/mouth-closed-hard.jpg`**: rest, Happy, Worried, Angry under the hard light.
+- **`engine/teeth-open.jpg`**: `Jaw_Open` 0.5 and 1, Surprised, Fearful.
+- **`engine/teeth-smile.jpg`**: Laughing, Excited, Crying, Disgusted.
+- **`engine/teeth-hard-light.jpg`**: `Jaw_Open` 1, Laughing and Excited under the hard light.
+- **`engine/teeth-close.jpg`**: Laughing's upper row and the closed smile at twice the size.
 
-- **[engine/teeth-other.jpg](engine/teeth-other.jpg)**: `Tongue_Out` with the jaw half open.
+- **`engine/teeth-other.jpg`**: `Tongue_Out` with the jaw half open.
 
 (`teeth-before.jpg` is the last section's: the commit that work started from.)
 
@@ -437,13 +437,13 @@ What parts the lips in the closed-mouth recipes is not a hair of error but contr
 
 `LipSeal` (new part, 68 triangles, `face.lip_seal`) is the depth real lips touch over: a flap hanging 1.4 mm from the upper lip's underside and one standing 1.8 mm up from the lower lip's top, each bound vertex by vertex to the loop behind its lip's edge, taking that vertex's move in every shape and its share of the jaw. Closed, each is inside the other lip. Parted by up to 3 mm, the mouth shows them, dark, in front of the teeth. The controls that bare the teeth draw them back (`Jaw_Open`, `Mouth_Open`, `Upper_Lip_Raise`, `Lower_Lip_Lower` all of it, `Nose_Sneer` half the upper one).
 
-Seen ([engine/mouth-closed.jpg](engine/mouth-closed.jpg), [engine/mouth-closed-hard.jpg](engine/mouth-closed-hard.jpg)): in all eight closed-mouth poses on both frames under the studio light, and in rest, Happy, Worried and Angry under the hard light, the line between the lips is dark from corner to corner at full size, with no enamel in it; at twice the size the closed smile, Worried at 0.5 and Angry at 0.5 are the same ([engine/teeth-close.jpg](engine/teeth-close.jpg)). Angry at 1 parts the lips 1.7 mm and shows the flaps as a dark band, not teeth. The other four poses were not looked at under the hard light, and no pose but those three at twice the size.
+Seen (`engine/mouth-closed.jpg`, `engine/mouth-closed-hard.jpg`): in all eight closed-mouth poses on both frames under the studio light, and in rest, Happy, Worried and Angry under the hard light, the line between the lips is dark from corner to corner at full size, with no enamel in it; at twice the size the closed smile, Worried at 0.5 and Angry at 0.5 are the same (`engine/teeth-close.jpg`). Angry at 1 parts the lips 1.7 mm and shows the flaps as a dark band, not teeth. The other four poses were not looked at under the hard light, and no pose but those three at twice the size.
 
 ### 3. The open mouth
 
 - **Dark red, not black.** The engine's own shadows and screen-space occlusion already darken a mouth; the last section's bake on top of them made the black hole. The lining now keeps 0.45 of its light at the back (0.04 before) and only the throat's middle goes near black; the gums and palate fall to 0.3 at the back (0.1); the lining's occlusion takes less (the shade to the power 0.4). **What albedo and occlusion can and cannot do:** occlusion dims only the sky's light and its reflection, so it is right in the studio (mostly sky light) and does nothing under a lamp; albedo dims every light alike, so it is the only thing that works under the hard light, and too much of it is a black hole in the studio. The shade is divided between the two, so under the hard light the inside is lighter than under the studio's than a real mouth's would be. A proper answer is the engine shading a mouth's inside (or the lamp's shadow reaching into it).
 - **The tongue fills the floor.** Its top at the tip is 3.8 mm under the plane the teeth meet on, a millimetre under the lower incisors' edges (6.5 mm before); with the jaw open its root sinks 6 mm (15), it is hollowed 0.8 mm (2.5) and thinned by 0.3 (0.65). `Tongue_Out` rises 7.8 mm (10.5) from the higher rest.
-- **The lower front teeth show.** The last round stood the lower lip 5 mm higher on an open jaw to cover them; it is 1.2 mm now. Seen ([engine/teeth-open.jpg](engine/teeth-open.jpg)): a row of lower teeth over the lip at `Jaw_Open` 1 (thin) and in Surprised (clear), on both frames; at `Jaw_Open` 0.5 none show yet.
+- **The lower front teeth show.** The last round stood the lower lip 5 mm higher on an open jaw to cover them; it is 1.2 mm now. Seen (`engine/teeth-open.jpg`): a row of lower teeth over the lip at `Jaw_Open` 1 (thin) and in Surprised (clear), on both frames; at `Jaw_Open` 0.5 none show yet.
 
 ### 4. The corners of an open mouth
 
@@ -451,7 +451,7 @@ Not solved. The lower back teeth are lit to match the darker red round them (0.3
 
 ### 5. The closed smile
 
-Not solved. The corner travels 7.0 mm out, 8.7 mm up and 6.8 mm back (13.1 mm in all) on both frames, which widens the mouth by a quarter: the travel was not what is short. The cheek's bulge is now 7.2 mm out and 6.2 mm up (6.0 and 5.2) and the fold from the nose's wing 4.2 mm deep (3.0). **The lips' line still meets in a point in the middle** ([engine/mouth-closed.jpg](engine/mouth-closed.jpg), [engine/teeth-close.jpg](engine/teeth-close.jpg)). Found why: a lip vertex takes the larger of two shares of the pull, its own along the lip and the skin's by distance from the corner (a bell 21 mm wide), and over most of the lip the skin's is the larger, which rises evenly from the middle to each corner: two straight halves. The lips' own share now goes by the square of the way to the corner, which changes little while the other governs. Giving the lips only their own share was tried and withdrawn: it left `face_checks.py` with one failure (Excited, masculine: one point of the teeth read as inside the flesh), which is the smile's corner under the open jaw again. What it needs: the two shares blended along the lip instead of the larger taken, with the open smile's corner checked as it is changed.
+Not solved. The corner travels 7.0 mm out, 8.7 mm up and 6.8 mm back (13.1 mm in all) on both frames, which widens the mouth by a quarter: the travel was not what is short. The cheek's bulge is now 7.2 mm out and 6.2 mm up (6.0 and 5.2) and the fold from the nose's wing 4.2 mm deep (3.0). **The lips' line still meets in a point in the middle** (`engine/mouth-closed.jpg`, `engine/teeth-close.jpg`). Found why: a lip vertex takes the larger of two shares of the pull, its own along the lip and the skin's by distance from the corner (a bell 21 mm wide), and over most of the lip the skin's is the larger, which rises evenly from the middle to each corner: two straight halves. The lips' own share now goes by the square of the way to the corner, which changes little while the other governs. Giving the lips only their own share was tried and withdrawn: it left `face_checks.py` with one failure (Excited, masculine: one point of the teeth read as inside the flesh), which is the smile's corner under the open jaw again. What it needs: the two shares blended along the lip instead of the larger taken, with the open smile's corner checked as it is changed.
 
 ### 6. Small things
 
@@ -476,17 +476,17 @@ Not solved. The corner travels 7.0 mm out, 8.7 mm up and 6.8 mm back (13.1 mm in
 
 Engine, 3840 x 2160, the straight-on `face-front` view, the mouth cut at full size unless a line says otherwise; a column per pose, the masculine frame above the feminine. Studio light unless a line says hard.
 
-- **[engine/mouth-smile.jpg](engine/mouth-smile.jpg)**: the smile with the lips closed at 0.5 and 1, Happy at 0.5 and 1.
-- **[engine/mouth-smile-close.jpg](engine/mouth-smile-close.jpg)**: the closed smile and Happy at twice the size, under the studio light and the hard light.
-- **[engine/mouth-smile-before.jpg](engine/mouth-smile-before.jpg)**: the same two at twice the size on the commit this round started from.
-- **[engine/mouth-open.jpg](engine/mouth-open.jpg)**: `Jaw_Open` 0.15, 0.5 and 1, Surprised.
-- **[engine/mouth-laugh.jpg](engine/mouth-laugh.jpg)**: Laughing at 0.5 and 1, Excited at 0.5 and 1.
-- **[engine/mouth-corner.jpg](engine/mouth-corner.jpg)**: one corner of `Jaw_Open` 0.5, Laughing and Surprised at three times the size, as this round found it (above) and now (below), masculine.
-- **[engine/mouth-parted.jpg](engine/mouth-parted.jpg)**: lips a little apart at two and a half times the size: `Jaw_Open` 0.03, 0.05 and 0.08, `Mouth_Open` 0.15, 0.2 and 0.3.
-- **[engine/mouth-parted-hard.jpg](engine/mouth-parted-hard.jpg)**: `Jaw_Open` 0.05, `Mouth_Open` 0.2 and 0.3 under the hard light, the same size.
-- **[engine/mouth-closed.jpg](engine/mouth-closed.jpg)**, **[engine/mouth-closed-hard.jpg](engine/mouth-closed-hard.jpg)**: rest, the closed smile, Happy, Sad, Worried, Frustrated, Angry, Determined under each light (these two replace round 2's).
-- **[engine/mouth-visemes.jpg](engine/mouth-visemes.jpg)**, **[engine/mouth-visemes-half.jpg](engine/mouth-visemes-half.jpg)**: the twelve visemes at full weight and at half, as the engine's lip sync poses them (0.4 of `Mouth_Open` given to the jaw).
-- **[engine/mouth-fear-cry.jpg](engine/mouth-fear-cry.jpg)**: Fearful and Crying as their recipes have them and with the jaw and lower lip numbers of section 4 (set by hand), Disgusted.
+- **`engine/mouth-smile.jpg`**: the smile with the lips closed at 0.5 and 1, Happy at 0.5 and 1.
+- **`engine/mouth-smile-close.jpg`**: the closed smile and Happy at twice the size, under the studio light and the hard light.
+- **`engine/mouth-smile-before.jpg`**: the same two at twice the size on the commit this round started from.
+- **`engine/mouth-open.jpg`**: `Jaw_Open` 0.15, 0.5 and 1, Surprised.
+- **`engine/mouth-laugh.jpg`**: Laughing at 0.5 and 1, Excited at 0.5 and 1.
+- **`engine/mouth-corner.jpg`**: one corner of `Jaw_Open` 0.5, Laughing and Surprised at three times the size, as this round found it (above) and now (below), masculine.
+- **`engine/mouth-parted.jpg`**: lips a little apart at two and a half times the size: `Jaw_Open` 0.03, 0.05 and 0.08, `Mouth_Open` 0.15, 0.2 and 0.3.
+- **`engine/mouth-parted-hard.jpg`**: `Jaw_Open` 0.05, `Mouth_Open` 0.2 and 0.3 under the hard light, the same size.
+- **`engine/mouth-closed.jpg`**, **`engine/mouth-closed-hard.jpg`**: rest, the closed smile, Happy, Sad, Worried, Frustrated, Angry, Determined under each light (these two replace round 2's).
+- **`engine/mouth-visemes.jpg`**, **`engine/mouth-visemes-half.jpg`**: the twelve visemes at full weight and at half, as the engine's lip sync poses them (0.4 of `Mouth_Open` given to the jaw).
+- **`engine/mouth-fear-cry.jpg`**: Fearful and Crying as their recipes have them and with the jaw and lower lip numbers of section 4 (set by hand), Disgusted.
 - `teeth-open.jpg`, `teeth-smile.jpg`, `teeth-hard-light.jpg`, `teeth-close.jpg` and `teeth-other.jpg` (the lists above) are this build's again; `teeth-before.jpg` is as it was.
 
 ### 1. The closed smile's lip line
@@ -495,7 +495,7 @@ Engine, 3840 x 2160, the straight-on `face-front` view, the mouth cut at full si
 
 **Changed** (`Face.smile`, `Face.lips_apart`). The two shares are blended along the lip: the lip's own from the middle out to 0.45 of the way to the corner, the skin's from 0.95, and off the lips the skin's as before, so the lip and the skin beside it move together at the corner (the lips' own share all the way was what put a tooth in the flesh in round 2). The lip's own share rises by a power of 2.6 (2), and the part that crosses the middle adds up to the same from side to side. The lips come off each other in steps of 0.04 mm with one step of room.
 
-**Now.** The masculine line stands 0.05, 0.0, 0.2, 0.3, 0.8, 1.8, 2.6, 3.3, 4.0 and 4.4 mm over its middle at 5, 9, 13, 17, 21, 25, 29, 32, 33 and 34 mm from it: level to within 0.3 mm over the middle half and turning up into the corners. The feminine line stands 0.1, 0.1, 0.4, 0.6, 1.1, 2.2, 3.2, 3.6, 3.8 and 4.0 mm over its middle at 4, 7, 11, 14, 18, 22, 25, 27, 29 and 29 mm: level to within 0.4 mm over the middle third. The lips at the middle are 0.07 mm further apart than at rest. Seen ([engine/mouth-smile.jpg](engine/mouth-smile.jpg), [engine/mouth-smile-close.jpg](engine/mouth-smile-close.jpg)): the closed smile at 0.5 and 1 and Happy at 0.5 and 1 are one curve on both frames, with no point in the middle at twice the size under either light. Excited and Laughing read as they did ([engine/mouth-laugh.jpg](engine/mouth-laugh.jpg)); the smile crosses no faces on either frame.
+**Now.** The masculine line stands 0.05, 0.0, 0.2, 0.3, 0.8, 1.8, 2.6, 3.3, 4.0 and 4.4 mm over its middle at 5, 9, 13, 17, 21, 25, 29, 32, 33 and 34 mm from it: level to within 0.3 mm over the middle half and turning up into the corners. The feminine line stands 0.1, 0.1, 0.4, 0.6, 1.1, 2.2, 3.2, 3.6, 3.8 and 4.0 mm over its middle at 4, 7, 11, 14, 18, 22, 25, 27, 29 and 29 mm: level to within 0.4 mm over the middle third. The lips at the middle are 0.07 mm further apart than at rest. Seen (`engine/mouth-smile.jpg`, `engine/mouth-smile-close.jpg`): the closed smile at 0.5 and 1 and Happy at 0.5 and 1 are one curve on both frames, with no point in the middle at twice the size under either light. Excited and Laughing read as they did (`engine/mouth-laugh.jpg`); the smile crosses no faces on either frame.
 
 ### 2. The corners of an open mouth
 
@@ -518,7 +518,7 @@ Tried and withdrawn: a power of 2 with 4 mm of rise (the opening became a funnel
 | Surprised | 416 | 260 | 196 | 62 |
 | Excited | 328 | 249 | 216 | 140 |
 
-Seen ([engine/mouth-open.jpg](engine/mouth-open.jpg), [engine/mouth-laugh.jpg](engine/mouth-laugh.jpg), [engine/mouth-corner.jpg](engine/mouth-corner.jpg)): no black blocks in the corners of any of these on either frame under the studio light; what shows of the lower back teeth is dark red, the tone of the lip's inner side beside it, with a thin pale rim along each tooth. Under the hard light the corners are in the lip's shadow, as before. The three-quarter and side views show no lining through the cheek, and `face_checks.py` counts none. **Not solved:** the corner itself is still a point where the two lips meet, and at three times the size the lower back teeth are still shapes one can count.
+Seen (`engine/mouth-open.jpg`, `engine/mouth-laugh.jpg`, `engine/mouth-corner.jpg`): no black blocks in the corners of any of these on either frame under the studio light; what shows of the lower back teeth is dark red, the tone of the lip's inner side beside it, with a thin pale rim along each tooth. Under the hard light the corners are in the lip's shadow, as before. The three-quarter and side views show no lining through the cheek, and `face_checks.py` counts none. **Not solved:** the corner itself is still a point where the two lips meet, and at three times the size the lower back teeth are still shapes one can count.
 
 ### 3. The lips' seal, and the visemes
 
@@ -542,9 +542,9 @@ So the lip controls have the flaps gone by 3 mm of parting and the jaw by 5 mm, 
 
 **Held.** `face_checks.py` now measures `lips_open_mm` (how far the lips are apart at the middle, by rays from the front) and `seal_in_view` (vertices of `LipSeal` out of the body's flesh), and fails a pose with the lips more than 6 mm apart and any of it in view. It found two things the pictures had not: the WQ viseme (above), and, once the cheek's lining moved in section 2, the flaps' ends out through it beside the corners (their shorter reach and the lower flap's height are from that).
 
-Seen ([engine/mouth-parted.jpg](engine/mouth-parted.jpg), [engine/mouth-parted-hard.jpg](engine/mouth-parted-hard.jpg), [engine/mouth-open.jpg](engine/mouth-open.jpg), [engine/mouth-closed.jpg](engine/mouth-closed.jpg), [engine/mouth-closed-hard.jpg](engine/mouth-closed-hard.jpg)): no black line along the lower lip at `Jaw_Open` 0.5 or 1, in Excited at 0.5 or round the teeth in Disgusted, on either frame; `Mouth_Open` 0.3 is lips a little apart with teeth between them and no stripes; `Jaw_Open` 0.03 and `Mouth_Open` 0.15 are a dark red slit with no enamel; at `Jaw_Open` 0.05 and `Mouth_Open` 0.2 a sliver of the teeth's edge shows under the red. Under the hard light the flaps are the same dark red. The eight closed-mouth poses are dark from corner to corner under both lights. A dark band stays under the upper lip's edge in an open mouth: that is the lip's own lining in its shadow, not a flap.
+Seen (`engine/mouth-parted.jpg`, `engine/mouth-parted-hard.jpg`, `engine/mouth-open.jpg`, `engine/mouth-closed.jpg`, `engine/mouth-closed-hard.jpg`): no black line along the lower lip at `Jaw_Open` 0.5 or 1, in Excited at 0.5 or round the teeth in Disgusted, on either frame; `Mouth_Open` 0.3 is lips a little apart with teeth between them and no stripes; `Jaw_Open` 0.03 and `Mouth_Open` 0.15 are a dark red slit with no enamel; at `Jaw_Open` 0.05 and `Mouth_Open` 0.2 a sliver of the teeth's edge shows under the red. Under the hard light the flaps are the same dark red. The eight closed-mouth poses are dark from corner to corner under both lights. A dark band stays under the upper lip's edge in an open mouth: that is the lip's own lining in its shadow, not a flap.
 
-**The visemes** ([engine/mouth-visemes.jpg](engine/mouth-visemes.jpg), [engine/mouth-visemes-half.jpg](engine/mouth-visemes-half.jpg); all twelve looked at, at 1 and at 0.5, both frames):
+**The visemes** (`engine/mouth-visemes.jpg`, `engine/mouth-visemes-half.jpg`; all twelve looked at, at 1 and at 0.5, both frames):
 
 | Viseme | At 1 | At 0.5 |
 |---|---|---|
@@ -565,7 +565,7 @@ Seen ([engine/mouth-parted.jpg](engine/mouth-parted.jpg), [engine/mouth-parted-h
 
 ### 4. Fearful and Crying
 
-Seen again after 2 and 3 ([engine/mouth-fear-cry.jpg](engine/mouth-fear-cry.jpg)). The black line round the opening and the black teeth at the sides are gone from both. What is left is the recipes, not the shapes:
+Seen again after 2 and 3 (`engine/mouth-fear-cry.jpg`). The black line round the opening and the black teeth at the sides are gone from both. What is left is the recipes, not the shapes:
 
 - **Fearful** is a slit 6 mm high with the upper teeth's edge along its top and the lower teeth's tops along its bottom, from `Jaw_Open` 0.2 with `Lower_Lip_Lower` 0.3: the lower lip is drawn down off the teeth further than the jaw opens. With `Jaw_Open` 0.3 and `Lower_Lip_Lower` 0.1 (the rest as it is) it is an open, stretched mouth with the upper teeth and the tongue, and the lower teeth behind the lip. Tried in the engine with the controls set by hand; the recipe file is not changed here.
 - **Crying** shows the lower row standing 4 mm over the lip from side to side, from `Lower_Lip_Lower` 0.4 with `Jaw_Open` 0.25. With `Jaw_Open` 0.3 and `Lower_Lip_Lower` 0.15 the lower teeth are a thin row and the mouth still turns down.
@@ -598,7 +598,7 @@ The incisors' edge stays 4.9 mm under the closed lips' line. Moving it wants the
 
 ### What was found
 
-1. **The harness left the eyeballs where they rest.** An eye parameter is a shape that moves the lids and a `bones` driver that moves or scales the eye bone (eye height moves it 4.5 mm). `Character.set_sliders` gave `set_look` the manifest's shape weights as `build`, and `eye_transform` moved the eye bones for the frame and for `face` shapes only, so the lids moved off an eyeball left in place. The engine moves it: `avatar::resolve` sums each parameter's `bones` drivers (an offset times the mapped weight, a scale `1 + (scale - 1) * weight`), and `Model::bake` (`crates/assets/src/model/identity.rs`) carries a model that has none of a layer's shapes (the `Eyes`) by the bone and adds the change to every pose; `gameplay`'s applier bakes `resolved.identity`. Captured in the engine on that build, `eye_height_left` -1 has the iris where it is at rest in the opening, the whole eye about 4 mm lower, and `eye_size_left` -1 a smaller iris, with no eyeball through a lid (the eye shapes are not changed here, so those pictures are the same before and after) ([engine/identity-eyes.jpg](engine/identity-eyes.jpg)). `face_checks.py` already posed the bones and found these ends clean. 13 of the 17 entries on the masculine frame and 14 on the feminine were this; the rest were the tilt and the chin (below) and, on the masculine frame, `eye_size_left` -1, which is a false count (still short, below).
+1. **The harness left the eyeballs where they rest.** An eye parameter is a shape that moves the lids and a `bones` driver that moves or scales the eye bone (eye height moves it 4.5 mm). `Character.set_sliders` gave `set_look` the manifest's shape weights as `build`, and `eye_transform` moved the eye bones for the frame and for `face` shapes only, so the lids moved off an eyeball left in place. The engine moves it: `avatar::resolve` sums each parameter's `bones` drivers (an offset times the mapped weight, a scale `1 + (scale - 1) * weight`), and `Model::bake` (`crates/assets/src/model/identity.rs`) carries a model that has none of a layer's shapes (the `Eyes`) by the bone and adds the change to every pose; `gameplay`'s applier bakes `resolved.identity`. Captured in the engine on that build, `eye_height_left` -1 has the iris where it is at rest in the opening, the whole eye about 4 mm lower, and `eye_size_left` -1 a smaller iris, with no eyeball through a lid (the eye shapes are not changed here, so those pictures are the same before and after) (`engine/identity-eyes.jpg`). `face_checks.py` already posed the bones and found these ends clean. 13 of the 17 entries on the masculine frame and 14 on the feminine were this; the rest were the tilt and the chin (below) and, on the masculine frame, `eye_size_left` -1, which is a false count (still short, below).
 2. **Brow height and brow arch** at -1 together bring the brow down 11.6 mm, nearly all the height between the brow and the lash line. The identity brow shapes put every skin vertex back on the resting surface, the lids' and the fold's too, so the fold under a lowered brow was laid onto the nearest resting skin, the lid's own: the fold's loops 7 and 8 crossed the lid's loops 2 to 4 (20 to 43 pairs). The brow controls had already learned not to slide there (`brow_slide`). On the feminine frame the fold also stands no further forward than the lid below it, so even unslid it came straight down through the lid. Eye size -1 (the skin round the eye drawn in toward it) and eye height +1 (the lid's skin raised toward the brow) with a lowered brow crossed the same way on the masculine frame.
 3. **Temple width** moved the skin round each ear's root out up to 3.7 mm and left the ear itself where it was (`~self.ear`), so the skin went out through the ear's root; with the ear laid back or raised that was 4 to 15 pairs.
 4. **Ear protrusion** measured each ear point's reach from a plane 12 mm inside the ear's middle, so the ear's root moved 2.5 mm against the skin it grows from; laid back with the ear raised, the ear's root went into the skin above it (4 to 6 pairs).
@@ -691,10 +691,10 @@ The sliders check's output is [sliders.json](sliders.json) and its `--check` run
 
 3840 x 2160 captures of the description files for every offending pair and end (left side, which the face view is turned toward), before (the build at the start of this section) and after, on both frames, cropped at about full size; each tile is labelled `before` or `final` and with the description's name (`m` masculine, `f` feminine).
 
-- **[engine/identity-eyes.jpg](engine/identity-eyes.jpg)**: rest, `eye_height_left` -1, `eye_size_left` -1, `eye_tilt_left` +1 before and after. The eyeball goes where the lids go; no white or iris shows through a lid. Before, the tilted eye's white ran over the lower lid's edge on the outer half (plainest under the hard light, [engine/identity-tilt-hard.jpg](engine/identity-tilt-hard.jpg), the outer corner close up); after, the lid's edge lies over it, and the corner shows only the thin light line it shows at rest.
-- **[engine/identity-brows.jpg](engine/identity-brows.jpg)** (`before` and `after`): both brows at -1, eye size -1 with arch -1, brow height +1, brow arch +1, both brows at +1, and brow height +1 with arch -1. Before, a lowered brow left a pale strip under the brow's inner end (the fold's skin turned up to the light) and a hard edge where the fold lay on the lid, with the lashes through it. After, the fold comes down over the lid as a hooded eye's, with no pale strip; at -1 together it covers the lid down to the lashes. Raised, alone or together, the brows are as before (the raising shapes are the build before's).
-- **[engine/identity-brows-split.jpg](engine/identity-brows-split.jpg)**: brow height +1, both brows at +1 and both at -1, in the first version of this section (`first`: one shape a parameter, rolled back as it rose) and now (`after`). The first version's pale crescent over a raised lid is gone; the lowered brows are the same.
-- **[engine/identity-ears.jpg](engine/identity-ears.jpg)** (from the front, 9 degrees aside) and **[engine/identity-side.jpg](engine/identity-side.jpg)** (profile; the last two columns are the chin): before, a wider temple left a dark notch where the skin went through the top of the ear's root, and an ear raised and laid back stood a spike of skin at the top of its root; after, the ear's root stays on the head and goes out with it, and an ear laid back turns in at the rim. The chin at -1 recedes as much as before, with no gum through the lip.
+- **`engine/identity-eyes.jpg`**: rest, `eye_height_left` -1, `eye_size_left` -1, `eye_tilt_left` +1 before and after. The eyeball goes where the lids go; no white or iris shows through a lid. Before, the tilted eye's white ran over the lower lid's edge on the outer half (plainest under the hard light, `engine/identity-tilt-hard.jpg`, the outer corner close up); after, the lid's edge lies over it, and the corner shows only the thin light line it shows at rest.
+- **`engine/identity-brows.jpg`** (`before` and `after`): both brows at -1, eye size -1 with arch -1, brow height +1, brow arch +1, both brows at +1, and brow height +1 with arch -1. Before, a lowered brow left a pale strip under the brow's inner end (the fold's skin turned up to the light) and a hard edge where the fold lay on the lid, with the lashes through it. After, the fold comes down over the lid as a hooded eye's, with no pale strip; at -1 together it covers the lid down to the lashes. Raised, alone or together, the brows are as before (the raising shapes are the build before's).
+- **`engine/identity-brows-split.jpg`**: brow height +1, both brows at +1 and both at -1, in the first version of this section (`first`: one shape a parameter, rolled back as it rose) and now (`after`). The first version's pale crescent over a raised lid is gone; the lowered brows are the same.
+- **`engine/identity-ears.jpg`** (from the front, 9 degrees aside) and **`engine/identity-side.jpg`** (profile; the last two columns are the chin): before, a wider temple left a dark notch where the skin went through the top of the ear's root, and an ear raised and laid back stood a spike of skin at the top of its root; after, the ear's root stays on the head and goes out with it, and an ear laid back turns in at the rim. The chin at -1 recedes as much as before, with no gum through the lip.
 
 ### Checks
 
@@ -720,7 +720,7 @@ Signing by the nearest feature's pseudo-normal would be the principled fix: unli
 
 ## R4: the high-value controls and the frames' faces
 
-The refinement's R4 (plan 11.5; the hand-back, with every number and picture, is [refinement/r2/r4-face-controls.md](../refinement/r2/r4-face-controls.md); the sheets are in [refinement/r4/](../refinement/r4/)).
+The refinement's R4 (plan 11.5; the hand-back, with every number and picture, is [refinement/r2/r4-face-controls.md](../refinement/r2/r4-face-controls.md); the sheets are in `../refinement/r4/`).
 
 - **Fourteen parameters** from the face references' high-value list (`references/face/README.md` §2), each with its `about`, feature and level (detailed): `nose_tip_projection`, `nose_tip_rotation` (`nose_tip` stays for saved characters), `nose_width` (the whole nose, root to wings; `nostril_width` is the wings), `philtrum_length` (the mouth, its bag and the teeth down from a nose that mostly holds; `mouth_height` moves the nose's base with the mouth), and a pair each of `jaw_angle`, `upper_lid_fold`, `lower_lid`, `eye_corner` (the outer corner with the inner one held; `eye_tilt` turns the whole eye about its middle) and `earlobe`. The lid controls never move the rims, so a blink still closes; the lower lid's margin (the eye's opening) is therefore not a control. Chin height is `chin_length` (li-me), now labelled so. Ends and their millimetres against the references' SDs: the hand-back's table.
 - **The feminine frame's face** (`face.FEMININE`, applied in `face.prepare` before the teeth are placed): the bundle's two heads were the same size, so the feminine face is made 5% smaller about the eyes (the eyes hold, so they are larger against the face, as the references' interpupillary-to-face ratios say), the mouth moving as one; lips a little fuller, cheeks fuller, a rounder forehead, brows 2 mm higher, a narrower chin and a jaw corner a little more sloped. The masculine frame and everything below the jaw are unchanged.
@@ -728,7 +728,7 @@ The refinement's R4 (plan 11.5; the hand-back, with every number and picture, is
 
 ## R4, second pass (wave 3): brows, the frames' faces, the presets
 
-The hand-back, with every number and picture: [refinement/wave3/r4-face-2.md](../refinement/wave3/r4-face-2.md); sheets in [refinement/wave3/r4-face-2/](../refinement/wave3/r4-face-2/).
+The hand-back, with every number and picture: [refinement/wave3/r4-face-2.md](../refinement/wave3/r4-face-2.md); sheets in `../refinement/wave3/r4-face-2/`.
 
 - **Brows** (`lashes.py`): the texture is drawn hair by hair (`brow_texture`: 9,000 tapering, curving hairs on a 1024 x 256 image, each near-opaque over its first half and fading to 0.4 at its tip, up at the inner end and lying over toward the tail, those from the band's lower half up and its upper half down; roots held near the band's middle (`BROW_BAND` 0.30, `BROW_ACROSS` 0.45); sparse at the head, densest over the first half, density held up to 75% along (`BROW_FALL_FROM`), thinning to the tail; single hairs at the edges; the alpha fades to nothing at the card's border), coloured by melanin (`hair_colour`: eumelanin 0.8, pheomelanin 0.15, each hair's own eumelanin varying; sRGB about (60, 46, 36), a dark brown) instead of a near-black fill. The card tapers to its tail (`BROW_LOOKS`) and runs from 0.20 before the brow line's inner end to 2.30 along it, carried on past the line's tail along its tangent with 30% of its bend and 55% of its fall toward the eye (`brow_path`; the line's own curve fell toward the eye's outer corner); the brow length parameter's ends are 1.98 and 2.52. The feminine frame's card is its own: thinner (7.2 mm half-height at the head against 9.2), shorter (to 2.12), more arched (2.0 mm) with its tail 2.8 mm up; the skin's `brows_up` of R4 is gone. The build measures where the hair lies against each frame's eyes as F-29 does (`face.brows` in `Realistic.build.json`; first hair to last along the lower edge): 59.2 mm masculine and 51.4 feminine (F-29 69.5 +- 5.8 and 61.4 +- 6.1), the hair 9.7 and 7.4 mm high at the head, its lower edge 16.1 / 11.2 mm (masculine) and 17.2 / 15.0 mm (feminine) over the inner and outer eye corners.
 - **The feminine face** (`face.FEMININE`): R4's 5% smaller about the eyes, and 5% narrower below the brows (`narrower`: the skin of the cheekbones and the jaw, and the ears, easing up the cranium; not within 2 to 5 cm of the mouth), the chin's front up by 5% of its depth under the lips' line (`shorter`; the mouth holds), the brow ridge back 0.5 mm, the nose's tip in 1 mm, the cheeks 1.5 mm higher and fuller, fuller lips, a rounder forehead. Wider reaches of these (the mouth moved with the face, the head's inside narrowed, the face 6.5% smaller, the chin 12% narrower) crossed the mouth's bag or folded the chin in `measure.py`'s sliders check. `Face.measures` (the build's `face.rest.frames`) measures both faces on the skin: zy-zy 0.929, se-me 0.913, go-go 0.881 and al-al 0.895 of the masculine.

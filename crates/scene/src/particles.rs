@@ -49,6 +49,7 @@ mod presets;
 #[cfg(test)]
 mod splash_tests;
 mod splashes;
+mod touches;
 #[cfg(test)]
 mod wheel_tests;
 mod wheels;
@@ -383,6 +384,9 @@ pub struct Particles {
     wheels: wheels::WheelSpray,
     /// Dust and chips from Fracture pieces as they come loose.
     breaks: breaks::BreakDust,
+    /// What stands or moves among plants, pushing them aside, and the
+    /// trails it leaves (vegetation touch). On while editing too.
+    touches: touches::PlantTouches,
 }
 
 impl Default for Particles {
@@ -402,6 +406,7 @@ impl Particles {
             splashes: splashes::Splashes::default(),
             wheels: wheels::WheelSpray::default(),
             breaks: breaks::BreakDust::default(),
+            touches: touches::PlantTouches::default(),
         }
     }
 
@@ -438,6 +443,7 @@ impl Particles {
         self.splashes.clear();
         self.wheels.clear();
         self.breaks.clear();
+        self.touches.clear();
     }
 
     /// How many particles are out. For those on the GPU, which aren't
@@ -463,6 +469,7 @@ impl Particles {
     pub fn is_active(&self, world: &World) -> bool {
         self.count() > 0
             || self.splashes.ring_count() > 0
+            || self.touches.is_active()
             || emitters(world).any(|(_, instance)| Settings::read(instance).enabled)
             || self.weather.is_active(world)
     }
@@ -481,6 +488,8 @@ impl Particles {
         list.sprites.extend(self.weather.sprites(list.camera));
         list.items
             .extend(self.weather.icicles(list.camera.position));
+        list.decals
+            .extend(self.weather.meltwater(list.camera.position));
     }
 
     /// Gives off `count` particles from `emitter` now, whether or not it's
@@ -590,6 +599,7 @@ impl Particles {
         self.splashes.update(world, seconds);
         self.wheels.update(world, seconds, surfaces);
         self.breaks.update(world, seconds);
+        self.touches.update(world, seconds);
         let live: Vec<Live> = emitters(world)
             .map(|(id, instance)| {
                 let subs = subs_of(world, instance);
@@ -763,6 +773,7 @@ impl Particles {
     pub fn draw(&self, list: &mut DrawList, world: &World, assets: &Assets) {
         list.sprites.extend(self.sprites(world, assets));
         list.water_ripples.extend(self.splashes.ripples());
+        list.plant_touches.extend(self.touches.touches());
         for (&id, state) in &self.emitters {
             let (Some(gpu), Some(instance)) = (&state.gpu, world.get(id)) else {
                 continue;
