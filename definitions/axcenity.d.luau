@@ -5147,6 +5147,8 @@ declare extern type Weather extends Instance with
 	OpenSnowShare: number
 	--- The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
 	CanopySnowShare: number
+	--- How long the icicles hanging from the eaves of roofs are, from 0 (none, the default) to 1 (up to about 1.4 units). They hang wherever a roof's edge stands well over the ground beside it near the camera. A Climate grows them while roof snow melts in sunny frost and melts them in a thaw, when they drip.
+	Icicles: number
 	--- How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.
 	Lightning: number
 	--- Seconds a change takes to ease in (10 by default): rain starting and stopping, surfaces wetting and drying, snow settling and melting. 0 changes at once.

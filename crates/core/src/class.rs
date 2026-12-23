@@ -1696,6 +1696,10 @@ impl ClassName {
                 // snow depths).
                 ("OpenSnowShare", Value::Number(1.0)),
                 ("CanopySnowShare", Value::Number(0.35)),
+                // How long the icicles hanging from the eaves of snowy roofs
+                // are, from 0 (none) to 1 (a Climate grows them in sunny
+                // frost and melts them in a thaw).
+                ("Icicles", Value::Number(0.0)),
                 // How often lightning flashes, from 0 (never) to 1.
                 ("Lightning", Value::Number(0.0)),
                 // Seconds a change takes to ease in: rain wetting surfaces,
