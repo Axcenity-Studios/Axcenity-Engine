@@ -39,6 +39,9 @@ pub enum Origin {
     Imported,
     /// A Toolbox source, by its key (`polyhaven`).
     Toolbox(String),
+    /// An asset library's asset this project hasn't got, by the library's
+    /// name (`asset_libraries.rs`).
+    Library(String),
     /// A global asset this project hasn't got yet.
     Global,
 }
@@ -54,6 +57,7 @@ impl Origin {
                 name if name.is_empty() => "Depot".to_owned(),
                 name => name,
             },
+            Origin::Library(name) => name.clone(),
             Origin::Global => tr("Global assets").to_owned(),
         }
     }
@@ -64,6 +68,7 @@ impl Origin {
             Origin::Made => icons::PENCIL_SIMPLE,
             Origin::Imported => icons::FILE_ARROW_DOWN,
             Origin::Toolbox(_) => icons::CLOUD_ARROW_DOWN,
+            Origin::Library(_) => icons::BOOKS,
             Origin::Global => icons::GLOBE,
         }
     }
@@ -84,6 +89,12 @@ impl Origin {
             Origin::Toolbox(_) => tr_args(
                 "Got from {source} through the Depot. Each one's licence is in its tooltip.",
                 &[("source", &self.label())],
+            ),
+            Origin::Library(name) => tr_args(
+                "From the asset library {library} (Settings ▸ Asset libraries). Each one is copied \
+                 into this project the first time it's used, so the project keeps working without \
+                 the library.",
+                &[("library", name)],
             ),
             Origin::Global => tr(
                 "Global assets this project hasn't used yet: each is copied in the first time \
@@ -111,6 +122,7 @@ impl Origins {
         folder: Option<&Path>,
         files: &[AssetEntry],
         shared: &[AssetEntry],
+        shared_origin: &dyn Fn(&str) -> Origin,
         packages: &[Package],
         sources: &Snapshot,
     ) -> Self {
@@ -121,7 +133,9 @@ impl Origins {
                 .map(|record| Origin::Toolbox(record.provider.clone()))
         };
         for entry in shared {
-            origins.by_path.insert(entry.path.clone(), Origin::Global);
+            origins
+                .by_path
+                .insert(entry.path.clone(), shared_origin(&entry.path));
         }
         // A model's folder goes where its model came from.
         for package in packages {
@@ -358,7 +372,14 @@ mod tests {
         let files = scan(&folder);
         let packages = packages(&files);
         let sources = Snapshot::read(&folder).unwrap();
-        let origins = Origins::work_out(Some(&folder), &files, &[], &packages, &sources);
+        let origins = Origins::work_out(
+            Some(&folder),
+            &files,
+            &[],
+            &|_| Origin::Global,
+            &packages,
+            &sources,
+        );
         assert_eq!(
             describe(grouped(files.clone(), &packages, None, false, &origins)),
             [
@@ -427,6 +448,7 @@ mod tests {
             None,
             &[],
             std::slice::from_ref(&shared),
+            &|_| Origin::Global,
             &[],
             &Snapshot::default(),
         );

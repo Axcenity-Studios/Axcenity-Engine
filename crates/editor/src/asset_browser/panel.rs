@@ -28,6 +28,9 @@ impl AssetBrowser {
         }
         self.thumbnails.poll(ui.ctx());
         self.global_thumbnails.poll(ui.ctx());
+        for library in &mut self.libraries {
+            library.thumbnails.poll(ui.ctx());
+        }
         let width = ui.available_width();
         if width >= ONE_ROW_FROM {
             // Everything on one row: the chips, then the rest at the right.
@@ -1227,7 +1230,12 @@ impl AssetBrowser {
                 &[("display_name", &display_name(parent))],
             ));
         }
-        if global && !self.is_local(&entry.path) {
+        if let Some(library) = self.library_of(&entry.path) {
+            hover.push_str(&tr_args(
+                "\nFrom the asset library {library}: copied into this project the first time it's used.",
+                &[("library", &library)],
+            ));
+        } else if global && !self.is_local(&entry.path) {
             hover.push_str("\nGlobal asset: copied into this project the first time it's used.");
         } else if global {
             hover.push_str("\nGlobal asset: in every project.");

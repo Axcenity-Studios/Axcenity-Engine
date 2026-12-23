@@ -302,15 +302,19 @@ fn inserted_stone_blends_into_the_terrain_and_wood_lies_on_it() {
             .unwrap_or_default();
         (blend, height)
     };
-    // A boulder is tall: Blend into Terrain's most.
-    let (blend, _) = blend_of("assets/debris/ForestBoulder.glb");
-    assert_eq!(blend, 0.75);
-    // A pebble takes the ground's look over a third of its height only.
+    // A boulder: an eighth of its height, which only beds it in.
+    let (blend, height) = blend_of("assets/debris/ForestBoulder.glb");
+    let eighth = (f64::from(height) / 8.0).min(MAX_TERRAIN_BLEND);
+    assert!((blend - eighth).abs() < 1e-3, "{blend} for {height}");
+    assert!(blend <= MAX_TERRAIN_BLEND);
+    // A pebble takes the ground's look over an eighth of its height only.
     let (blend, height) = blend_of("assets/debris/ForestPebble.glb");
-    let third = (f64::from(height) / 3.0).max(0.05);
-    assert!((blend - third).abs() < 1e-3, "{blend} for {height}");
+    let eighth = (f64::from(height) / 8.0).max(0.05);
+    assert!((blend - eighth).abs() < 1e-3, "{blend} for {height}");
     assert!(blend < 0.1);
     let (blend, _) = blend_of("assets/debris/ForestLog.glb");
     assert_eq!(blend, 0.0);
     assert_eq!(terrain_blend(Kind::Stick, 1.0), 0.0);
+    // A stump stands in the ground like a rock.
+    assert!(terrain_blend(Kind::Stump, 2.0) > 0.0);
 }

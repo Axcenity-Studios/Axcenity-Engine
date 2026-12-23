@@ -31,10 +31,13 @@ pub enum Kind {
     Branch,
     /// A fallen trunk with broken or sawn ends.
     Log,
+    /// What's left of a felled or snapped tree: a short, flared trunk with
+    /// its roots spreading over the ground.
+    Stump,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 10] = [
         Kind::Boulder,
         Kind::Rock,
         Kind::Stone,
@@ -44,6 +47,7 @@ impl Kind {
         Kind::Stick,
         Kind::Branch,
         Kind::Log,
+        Kind::Stump,
     ];
 
     pub fn name(self) -> &'static str {
@@ -57,6 +61,7 @@ impl Kind {
             Kind::Stick => "Stick",
             Kind::Branch => "Branch",
             Kind::Log => "Log",
+            Kind::Stump => "Stump",
         }
     }
 
@@ -71,13 +76,14 @@ impl Kind {
             Kind::Outcrop => "A tall rock face sticking out of the ground.",
             Kind::Stick => "A thin dead stick, broken at the ends.",
             Kind::Branch => "A fallen branch with a few side limbs.",
-            Kind::Log => "A fallen trunk with a broken end and a sawn one.",
+            Kind::Log => "A fallen trunk, snapped or sawn at its ends.",
+            Kind::Stump => "A tree stump with its roots spread over the ground.",
         }
     }
 
     /// Whether it's made of wood (else of stone).
     pub fn is_wood(self) -> bool {
-        matches!(self, Kind::Stick | Kind::Branch | Kind::Log)
+        matches!(self, Kind::Stick | Kind::Branch | Kind::Log | Kind::Stump)
     }
 
     /// Its usual longest side, in units (1 unit = 0.35 m).
@@ -92,6 +98,7 @@ impl Kind {
             Kind::Stick => 3.0,
             Kind::Branch => 7.0,
             Kind::Log => 12.0,
+            Kind::Stump => 5.0,
         }
     }
 
@@ -158,7 +165,14 @@ impl Kind {
             Kind::Log => Shape {
                 thickness: 0.5,
                 bend: 0.15,
-                forks: 0,
+                forks: 2,
+                ..shape
+            },
+            // Its side limbs are its roots.
+            Kind::Stump => Shape {
+                thickness: 0.5,
+                bend: 0.5,
+                forks: 5,
                 ..shape
             },
         }
@@ -325,6 +339,16 @@ impl Default for Shape {
     }
 }
 
+/// The generator version a recipe file's model was last made with (its
+/// `generator`; 1 for files from before it was noted). A piece made by an
+/// older one is made again.
+pub fn made_with(text: &str) -> u32 {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|value| value.get("generator")?.as_u64())
+        .map_or(1, |version| version as u32)
+}
+
 /// A debris recipe: everything a piece of debris is made from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -381,9 +405,17 @@ impl DebrisRecipe {
         Ok(recipe.clamped())
     }
 
-    /// The recipe as its file's text.
+    /// The recipe as its file's text, noting the generator that makes it
+    /// ([`made_with`]).
     pub fn to_json(&self) -> String {
-        serde_json::to_string_pretty(self).expect("a recipe is plain data") + "\n"
+        let mut value = serde_json::to_value(self).expect("a recipe is plain data");
+        if let Some(fields) = value.as_object_mut() {
+            fields.insert(
+                "generator".to_owned(),
+                super::DEBRIS_GENERATOR_VERSION.into(),
+            );
+        }
+        serde_json::to_string_pretty(&value).expect("a recipe is plain data") + "\n"
     }
 
     /// Every setting within its range (a hand-edited file may not be).
@@ -406,7 +438,7 @@ impl DebrisRecipe {
             *value = finite(*value, default).clamp(0.0, 1.0);
         }
         s.buried = finite(s.buried, defaults.buried).clamp(0.0, 0.5);
-        s.forks = s.forks.min(6);
+        s.forks = s.forks.min(8);
         self.cover = finite(self.cover, 0.5).clamp(0.0, 1.0);
         for channel in &mut self.tint {
             *channel = finite(*channel, 1.0).clamp(0.0, 2.0);

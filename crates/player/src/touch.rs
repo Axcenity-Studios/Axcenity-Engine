@@ -33,6 +33,23 @@ pub const LOOK_SCALE: f32 = 0.6;
 /// True on a phone or tablet, whose screen is its only input.
 pub const TOUCH_DEVICE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
+/// Whether this device's screen is its input: [`TOUCH_DEVICE`], unless the
+/// host says otherwise ([`set_touch_screen`]).
+static TOUCH_SCREEN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(TOUCH_DEVICE);
+
+/// The host's answer, before [`crate::run`]: whether the device's screen is
+/// its input (a web page asks the browser: a phone's has no mouse).
+pub fn set_touch_screen(on: bool) {
+    TOUCH_SCREEN.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether this device's screen is its input: a phone or tablet, or a web
+/// page on one. Its touch controls show; it has no keyboard or mouse.
+pub fn touch_screen() -> bool {
+    TOUCH_SCREEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Whether the left mouse button is a finger this run: `--touch`, or
 /// `AXCENITY_MOUSE_AS_TOUCH=1`.
 pub fn mouse_as_touch(flag: bool) -> bool {

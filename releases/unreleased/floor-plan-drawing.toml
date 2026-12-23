@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plans have a drawing view with room names, areas and dimensions"
+details = "The Floor Plan panel's Drawing button shows the level you're editing as a plan drawing: walls, doors with their swing, windows, stairs with an arrow up, each room's name and floor area, and dimensions round the outside. Click something in it to select it, and double-click a room to name it. A building with levels has a tab for each."
+features = ["editor.floor-plans"]
+prs = []

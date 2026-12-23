@@ -31,7 +31,7 @@ use axcenity_assets::Assets;
 use axcenity_core::{ClassName, Color3, Instance, InstanceId, ParticleType, Value, World};
 use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{
-    CURVE_ENTRIES, DrawList, Flipbook, FlipbookFrame, FlipbookMode, MAX_GPU_PARTICLES,
+    CURVE_ENTRIES, Camera, DrawList, Flipbook, FlipbookFrame, FlipbookMode, MAX_GPU_PARTICLES,
     ParticleCollision, ParticleCurves, ParticleEmitter, ParticleLook, ShapeInOut, SpawnKind,
     SpawnShape, Sprite, TextureSource, curve_at,
 };
@@ -490,6 +490,15 @@ impl Particles {
             .extend(self.weather.icicles(list.camera.position));
         list.decals
             .extend(self.weather.meltwater(list.camera.position));
+    }
+
+    /// Works out at once where the sky's light reaches under roofs round
+    /// `camera` (the weather's sky grids, `WeatherState::settle`), which
+    /// otherwise fills in over a few frames: a movie calls it when its
+    /// camera cuts somewhere new. Nothing moves on.
+    pub fn settle_weather(&mut self, world: &World, camera: Camera, surfaces: &mut Surfaces) {
+        self.weather
+            .settle(world, camera, &mut self.random, surfaces);
     }
 
     /// Gives off `count` particles from `emitter` now, whether or not it's

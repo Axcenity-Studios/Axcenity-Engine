@@ -66,6 +66,7 @@ impl EditorApp {
                 PlanTool::Railing,
                 PlanTool::Column,
                 PlanTool::Beam,
+                PlanTool::Porch,
                 PlanTool::Skylight,
             ] {
                 let button = RibbonButton::new(tool.icon(), tool.label())
@@ -166,24 +167,20 @@ impl EditorApp {
             PlanAction::AddRamp { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Ramp");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                let ramp = self.new_plan_item(
-                    ClassName::PlanRamp,
-                    &name,
-                    vec![("Start", point(start)), ("End", point(end))],
-                );
+                let mut properties = vec![("Start", point(start)), ("End", point(end))];
+                properties.extend(self.base_on_ground(plan, start));
+                let ramp = self.new_plan_item(ClassName::PlanRamp, &name, properties);
                 self.place_in_plan(plan, vec![ramp], format!("Add {name}"));
                 self.select_from_viewport(Some(ramp));
             }
             PlanAction::AddColumn { plan, at } => {
                 let name = tree::unique_name(&self.world, plan, "Column");
-                let column = self.new_plan_item(
-                    ClassName::PlanColumn,
-                    &name,
-                    vec![(
-                        "Point",
-                        Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y))),
-                    )],
-                );
+                let mut properties = vec![(
+                    "Point",
+                    Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y))),
+                )];
+                properties.extend(self.base_on_ground(plan, at));
+                let column = self.new_plan_item(ClassName::PlanColumn, &name, properties);
                 self.place_in_plan(plan, vec![column], format!("Add {name}"));
                 self.select_from_viewport(Some(column));
             }
@@ -211,14 +208,30 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![beam], format!("Add {name}"));
                 self.select_from_viewport(Some(beam));
             }
-            PlanAction::AddRailing { plan, start, end } => {
-                let name = tree::unique_name(&self.world, plan, "Railing");
+            PlanAction::AddPorch { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Porch");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
-                let railing = self.new_plan_item(
-                    ClassName::PlanRailing,
+                let porch = self.new_plan_item(
+                    ClassName::PlanPorch,
                     &name,
                     vec![("Start", point(start)), ("End", point(end))],
                 );
+                self.place_in_plan(plan, vec![porch], format!("Add {name}"));
+                self.select_from_viewport(Some(porch));
+            }
+            PlanAction::AddRailing { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Railing");
+                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                let mut properties = vec![("Start", point(start)), ("End", point(end))];
+                // Each end on the ground under it: the rail follows a slope.
+                if let (Some(low), Some(high)) = (
+                    plan_ground_under(&self.world, plan, start),
+                    plan_ground_under(&self.world, plan, end),
+                ) {
+                    properties.push(("Base", Value::Number(f64::from(tidy(low)))));
+                    properties.push(("Rise", Value::Number(f64::from(tidy(high - low)))));
+                }
+                let railing = self.new_plan_item(ClassName::PlanRailing, &name, properties);
                 self.place_in_plan(plan, vec![railing], format!("Add {name}"));
                 self.select_from_viewport(Some(railing));
             }
@@ -253,6 +266,8 @@ impl EditorApp {
                     "Move Column"
                 } else if all(ClassName::PlanBeam) {
                     "Move Beam Point"
+                } else if all(ClassName::PlanPorch) {
+                    "Move Porch End"
                 } else if all(ClassName::PlanSkylight) {
                     "Move Skylight"
                 } else {
@@ -342,6 +357,13 @@ impl EditorApp {
             let _ = self.world.set_property(id, property, value);
         }
         id
+    }
+
+    /// `Base` on the ground under `at` ([`plan_ground_under`]), if it
+    /// isn't the floor.
+    fn base_on_ground(&self, plan: InstanceId, at: Vec2) -> Option<(&'static str, Value)> {
+        let up = tidy(plan_ground_under(&self.world, plan, at)?);
+        (up.abs() > 0.001).then_some(("Base", Value::Number(f64::from(up))))
     }
 
     /// Puts each of `items` at the end of `plan`, as one undo step.
@@ -480,42 +502,41 @@ impl EditorApp {
                 item: item.to_owned(),
             })
         };
-        let stair = self.new_plan_item(
-            ClassName::PlanStair,
-            &name,
-            vec![
-                (
-                    "Start",
-                    Value::Vector2(Vector2::new(tidy(start.x), tidy(start.y))),
+        let base = self.base_on_ground(plan, start);
+        let mut stair_properties = vec![
+            (
+                "Start",
+                Value::Vector2(Vector2::new(tidy(start.x), tidy(start.y))),
+            ),
+            (
+                "End",
+                Value::Vector2(Vector2::new(tidy(end.x), tidy(end.y))),
+            ),
+            (
+                "Shape",
+                enum_value("PlanStairShape", input.stair_shape.name()),
+            ),
+            (
+                "Turn",
+                enum_value(
+                    "PlanStairTurn",
+                    if input.stair_turn_left {
+                        "Left"
+                    } else {
+                        "Right"
+                    },
                 ),
-                (
-                    "End",
-                    Value::Vector2(Vector2::new(tidy(end.x), tidy(end.y))),
+            ),
+            (
+                "Railing",
+                enum_value(
+                    "PlanStairRailing",
+                    if input.stair_railings { "Both" } else { "None" },
                 ),
-                (
-                    "Shape",
-                    enum_value("PlanStairShape", input.stair_shape.name()),
-                ),
-                (
-                    "Turn",
-                    enum_value(
-                        "PlanStairTurn",
-                        if input.stair_turn_left {
-                            "Left"
-                        } else {
-                            "Right"
-                        },
-                    ),
-                ),
-                (
-                    "Railing",
-                    enum_value(
-                        "PlanStairRailing",
-                        if input.stair_railings { "Both" } else { "None" },
-                    ),
-                ),
-            ],
-        );
+            ),
+        ];
+        stair_properties.extend(base);
+        let stair = self.new_plan_item(ClassName::PlanStair, &name, stair_properties);
         self.place_in_plan(plan, vec![stair], format!("Add {name}"));
         self.select_from_viewport(Some(stair));
     }
@@ -995,6 +1016,7 @@ impl EditorApp {
             })
             .response
             .tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
+            super::plan_drawing::drawing_button(ui);
         });
         if input.tool == PlanTool::Stairs {
             ui.horizontal_wrapped(|ui| {
@@ -1005,8 +1027,7 @@ impl EditorApp {
                         StairShape::U => "U (half turn)",
                         StairShape::Spiral => "Spiral",
                     };
-                    if ui
-                        .selectable_label(input.stair_shape == shape, label)
+                    if super::option_pictures::stair_button(ui, input.stair_shape == shape, shape, label, input.stair_turn_left)
                         .clicked()
                     {
                         input.stair_shape = shape;
@@ -1031,7 +1052,7 @@ impl EditorApp {
                 ui.label("Make");
                 for (index, preset) in Preset::of_kind(kind) {
                     let on = std::ptr::eq(input.preset(kind), preset);
-                    if ui.selectable_label(on, preset.name).clicked() {
+                    if super::option_pictures::preset_button(ui, on, preset).clicked() {
                         input.pick_preset(kind, index);
                     }
                 }
@@ -1051,8 +1072,7 @@ impl EditorApp {
                         }
                         RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
                     };
-                    if ui
-                        .selectable_label(roof.shape == shape, shape.name())
+                    if super::option_pictures::roof_button(ui, roof.shape == shape, shape)
                         .tip(tip)
                         .clicked()
                     {
@@ -1094,8 +1114,7 @@ impl EditorApp {
                         .iter()
                         .filter(|o| o.kind == first.kind)
                         .all(|o| preset.matches(o));
-                    if ui
-                        .selectable_label(on, preset.name)
+                    if super::option_pictures::preset_button(ui, on, preset)
                         .tip("Build the selected openings this way.")
                         .clicked()
                     {
@@ -1125,6 +1144,7 @@ impl EditorApp {
                 .small()
                 .color(theme::palette(ui.ctx()).text_weak),
         );
+        self.plan_drawing(ui, plan, docked);
         if top_view {
             self.look_down_at_plan(plan);
         }
@@ -1338,4 +1358,37 @@ fn made_count(world: &World, plan: InstanceId) -> usize {
 
 fn tidy(value: f32) -> f32 {
     (value * 1000.0).round() / 1000.0 + 0.0
+}
+
+/// How high the ground is under `at` on `plan` (0 is its floor), for a
+/// new stairs, ramp, column or railing to stand on: the terrain or part
+/// under it, the plan's own pieces left out. None inside its walls (that
+/// stands on the floor), on a level above, or with nothing under it within
+/// reach.
+pub(crate) fn plan_ground_under(world: &World, plan: InstanceId, at: Vec2) -> Option<f32> {
+    // Most a new piece reaches down or up to the ground under it.
+    const REACH: f32 = 50.0;
+    // A level above stands on the one below.
+    let parent = world.get(plan)?.parent()?;
+    if world.get(parent)?.class() == ClassName::FloorPlan {
+        return None;
+    }
+    let drawn = Plan::of(world, plan)?;
+    if Layout::of(&drawn)
+        .outlines(&drawn)
+        .iter()
+        .any(|outline| axcenity_procedural::floor_plan::inside(outline, at))
+    {
+        return None;
+    }
+    let origin = drawn.to_world(at, REACH);
+    let ray = axcenity_scene::Ray {
+        origin,
+        direction: -axcenity_render::glam::Vec3::Y,
+    };
+    let hit = axcenity_scene::pick_hit_where(world, ray, |id| {
+        id == plan || world.is_descendant_of(id, plan)
+    })?;
+    let up = REACH - hit.distance;
+    (up > -REACH).then_some(up)
 }

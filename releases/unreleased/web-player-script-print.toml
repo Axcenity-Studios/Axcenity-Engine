@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "player"
+title = "A web game's script print shows in the browser's console"
+details = "What a game's scripts print, warn about or fail with now shows in the browser's developer console when the game plays in a web page, as it does in a terminal on desktop. Before, it went nowhere."
+features = ["project.build-game"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

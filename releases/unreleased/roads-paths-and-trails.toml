@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "terrain"
+title = "Roads, streets, paths and trails"
+details = "World > Terrain > Road draws a road, street, concrete path, footpath or trail: click points on the ground and press Enter. It lays asphalt or concrete with lane paint, curbs with gutters and sidewalks, follows the hills, and shapes and paints the ground under it in one undo step; a trail wears its middle into the ground. A road's Properties switch its kind in one click, and a Spline Follower's Lane Offset keeps cars in their lane."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

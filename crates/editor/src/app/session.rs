@@ -465,6 +465,8 @@ impl EditorApp {
         // This person's hidden and locked data layers (R16.2).
         if let Some(project) = &self.project {
             self.layer_view = crate::layers::LayerView::load(&project.folder);
+            // Rocks and wood an older generator made are made again.
+            super::debris::refresh_old_debris(&project.folder);
         }
         self.layer_sets = Default::default();
         self.close_studio_documents();

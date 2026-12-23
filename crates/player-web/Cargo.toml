@@ -21,7 +21,7 @@ axcenity-player.workspace = true
 log.workspace = true
 wasm-bindgen.workspace = true
 js-sys.workspace = true
-web-sys = { workspace = true, features = ["console"] }
+web-sys = { workspace = true, features = ["console", "MediaQueryList", "Window"] }
 # Randomness from the browser's `crypto.getRandomValues` for the three
 # `getrandom` releases in the tree.
 getrandom02 = { workspace = true, features = ["js"] }

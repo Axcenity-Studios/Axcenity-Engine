@@ -74,17 +74,20 @@ pub fn own_files(folder: &Path, path: &str) -> Vec<String> {
     let is_model =
         crate::asset_browser::kind_of(path) == Some(crate::asset_browser::AssetKind::Model);
     if let Some(rest) = lower.strip_prefix(MODELS).filter(|_| is_model) {
-        // Its folder, or a file on its own (with its glTF buffers and
-        // images, from `needed_files`).
+        // Its folder (an import's `assets/models/<name>/<name>.glb`), or a
+        // file on its own, right in `assets/models` or deeper in folders
+        // of sets (an asset library's `assets/models/fixtures/porch/`),
+        // with its glTF buffers and images from `needed_files`.
         let name = match rest.split_once('/') {
-            Some((name, _)) => {
+            Some((name, file)) if !file.contains('/') => {
                 let folder_path = &path[..MODELS.len() + name.len()];
                 files.extend(files_under(folder, folder_path));
                 name
             }
-            None => {
+            _ => {
                 files.insert(path.to_owned());
-                rest.rsplit_once('.').map_or(rest, |(stem, _)| stem)
+                let file = rest.rsplit_once('/').map_or(rest, |(_, file)| file);
+                file.rsplit_once('.').map_or(file, |(stem, _)| stem)
             }
         };
         if let Some(animations) = folder_named(folder, ANIMATIONS, name) {
@@ -347,6 +350,46 @@ mod tests {
         for folder in [project, library] {
             std::fs::remove_dir_all(folder).unwrap();
         }
+    }
+
+    #[test]
+    fn a_model_in_a_set_folder_brings_only_itself() {
+        // An asset library's sets: many models side by side in a folder.
+        let library = folder_with(
+            "sets",
+            &[
+                ("assets/models/fixtures/porch/DoorMat.glb", "mat"),
+                ("assets/models/fixtures/porch/DoorMat.json", "{}"),
+                ("assets/models/fixtures/porch/Bench.glb", "bench"),
+                (
+                    "assets/prefabs/fixtures/porch/DoorMat.prefab.json",
+                    r#"{"instances":[{"properties":{"MeshId":"assets/models/fixtures/porch/DoorMat.glb"}}]}"#,
+                ),
+            ],
+        );
+        let project = folder_with("sets-project", &[]);
+        assert_eq!(
+            own_files(&library, "assets/models/fixtures/porch/DoorMat.glb"),
+            ["assets/models/fixtures/porch/DoorMat.glb"]
+        );
+        assert_eq!(
+            use_in(
+                &library,
+                &project,
+                "assets/prefabs/fixtures/porch/DoorMat.prefab.json"
+            ),
+            Ok(2)
+        );
+        assert!(
+            project
+                .join("assets/models/fixtures/porch/DoorMat.glb")
+                .is_file()
+        );
+        assert!(
+            !project
+                .join("assets/models/fixtures/porch/Bench.glb")
+                .exists()
+        );
     }
 
     #[test]
