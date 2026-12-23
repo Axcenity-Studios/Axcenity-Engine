@@ -6,7 +6,9 @@
 //!
 //! The lock is the operating system's (`File::try_lock`), so it goes away
 //! with the process, even when it crashes: there are no stale locks to
-//! clear by hand.
+//! clear by hand. A server that stops cleanly also takes the file away
+//! (production readiness P5), so a stopped game's folder has no
+//! `server.lock` left to puzzle over.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, Write};
@@ -29,6 +31,15 @@ impl FolderLock {
     }
 }
 
+impl Drop for FolderLock {
+    /// Takes the file away while the lock is still held (the file closes,
+    /// and the lock goes, after this): a server waiting on it finds it held
+    /// until then, and the next one makes a new file.
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 /// Why [`lock_game_folder`] didn't lock.
 #[derive(Debug)]
 pub enum LockError {
@@ -45,6 +56,22 @@ pub enum LockError {
 pub fn lock_game_folder(folder: &Path, note: &str) -> Result<FolderLock, LockError> {
     std::fs::create_dir_all(folder).map_err(LockError::Unavailable)?;
     let path = folder.join(LOCK_FILE);
+    // A server stopping as this one opens the file can take it away just
+    // before this one locks it: then the lock is on a file no longer in
+    // the folder, which the next server wouldn't see, so lock afresh.
+    for _ in 0..3 {
+        if let Some(lock) = lock_file(path.clone(), note)? {
+            return Ok(lock);
+        }
+    }
+    Err(LockError::Unavailable(std::io::Error::other(
+        "the lock file kept going away as it was locked",
+    )))
+}
+
+/// One try at [`lock_game_folder`]: `None` when the file it locked was
+/// gone from the folder by then (it closes, unlocked, and stays gone).
+fn lock_file(path: PathBuf, note: &str) -> Result<Option<FolderLock>, LockError> {
     let mut file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -53,6 +80,7 @@ pub fn lock_game_folder(folder: &Path, note: &str) -> Result<FolderLock, LockErr
         .open(&path)
         .map_err(LockError::Unavailable)?;
     match file.try_lock() {
+        Ok(()) if !path.exists() => Ok(None),
         Ok(()) => {
             // Best effort: the note only helps the message of a second
             // server.
@@ -61,7 +89,7 @@ pub fn lock_game_folder(folder: &Path, note: &str) -> Result<FolderLock, LockErr
                 .and_then(|()| file.rewind())
                 .and_then(|()| file.write_all(note.as_bytes()))
                 .and_then(|()| file.flush());
-            Ok(FolderLock { _file: file, path })
+            Ok(Some(FolderLock { _file: file, path }))
         }
         Err(std::fs::TryLockError::WouldBlock) => {
             // Windows refuses to read a locked file; then there's no note.
@@ -97,8 +125,13 @@ mod tests {
             other => panic!("the second lock was {other:?}"),
         }
         drop(first);
+        assert!(
+            !folder.join(LOCK_FILE).exists(),
+            "letting go takes the file away"
+        );
         let again = lock_game_folder(&folder, "pid 3, port 47802").unwrap();
         drop(again);
+        assert!(!folder.join(LOCK_FILE).exists());
         let _ = std::fs::remove_dir_all(&folder);
     }
 }
