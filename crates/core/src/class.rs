@@ -559,6 +559,14 @@ pub enum ClassName {
     /// attribute while the Variant is active (its `Base` attribute keeps
     /// what it was).
     VariantOverride,
+    /// A review pin at `Position` (about `Adornee`, when set), with a
+    /// `Label`, `Text`, `Status`, `Color`, `Metadata` and who made it when
+    /// (`annotations.rs`). Shown only while editing.
+    Annotation,
+    /// A measured line from `Start` to `End`, drawn `Offset` away, labelled
+    /// with its length or its own `Text` (`annotations.rs`). Shown only
+    /// while editing.
+    Dimension,
     /// Inside a Terrain (or a Biome): a rule that places plants, props or
     /// models over the ground by itself, by height, slope, material layer
     /// and noise (procedural worlds PW1). What it places is made on every
@@ -633,6 +641,12 @@ pub enum ClassName {
     /// roof over `Point` on the plan, `Width` along the eave and `Length`
     /// up the slope. Made again whenever the plan changes and never saved.
     PlanSkylight,
+    /// Inside a FloorPlan: a porch along the outside of a wall from
+    /// `Start` to `End`, `Depth` out: a deck at the floor on a skirt or
+    /// piers, steps down to the ground, posts and a beam, and a shed roof
+    /// under the main roof's eaves with its own gutter. Made again
+    /// whenever the plan changes and never saved.
+    PlanPorch,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -848,6 +862,8 @@ impl ClassName {
         ClassName::VariantSet,
         ClassName::Variant,
         ClassName::VariantOverride,
+        ClassName::Annotation,
+        ClassName::Dimension,
         ClassName::ScatterRule,
         ClassName::Biome,
         ClassName::TerrainPath,
@@ -864,6 +880,7 @@ impl ClassName {
         ClassName::PlanColumn,
         ClassName::PlanBeam,
         ClassName::PlanSkylight,
+        ClassName::PlanPorch,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -1034,6 +1051,8 @@ impl ClassName {
             ClassName::VariantSet => "VariantSet",
             ClassName::Variant => "Variant",
             ClassName::VariantOverride => "VariantOverride",
+            ClassName::Annotation => "Annotation",
+            ClassName::Dimension => "Dimension",
             ClassName::ScatterRule => "ScatterRule",
             ClassName::Biome => "Biome",
             ClassName::TerrainPath => "TerrainPath",
@@ -1050,6 +1069,7 @@ impl ClassName {
             ClassName::PlanColumn => "PlanColumn",
             ClassName::PlanBeam => "PlanBeam",
             ClassName::PlanSkylight => "PlanSkylight",
+            ClassName::PlanPorch => "PlanPorch",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -1145,7 +1165,11 @@ impl ClassName {
     /// from its own, even inside a part: it's placed, moved and turned the
     /// same way in the editor.
     pub fn can_stand_free(self) -> bool {
-        self.is_light() || matches!(self, ClassName::ParticleEmitter | ClassName::Camera)
+        self.is_light()
+            || matches!(
+                self,
+                ClassName::ParticleEmitter | ClassName::Camera | ClassName::Annotation
+            )
     }
 
     /// A MeshPart or UnionOperation: drawn and collided as the model its
@@ -1488,6 +1512,39 @@ impl ClassName {
             ClassName::VariantOverride => vec![
                 ("Target", Value::Instance(None)),
                 ("Property", Value::String(String::new())),
+            ],
+            ClassName::Annotation => vec![
+                // Where the pin is, in the world (as a Camera's, wherever
+                // it sits in the tree), and a turn the Move handles need.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // What it's about, if anything.
+                ("Adornee", Value::Instance(None)),
+                // A short title drawn by the pin, and the note itself.
+                ("Label", Value::String(String::new())),
+                ("Text", Value::String(String::new())),
+                (
+                    "Status",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "AnnotationStatus".into(),
+                        item: "Open".into(),
+                    }),
+                ),
+                ("Color", Value::Color3(Color3::new(1.0, 0.75, 0.2))),
+                // Free JSON text for tools and scripts.
+                ("Metadata", Value::String(String::new())),
+                // Who made it and when (`YYYY-MM-DDTHH:MM:SSZ`).
+                ("Author", Value::String(String::new())),
+                ("Created", Value::String(String::new())),
+            ],
+            ClassName::Dimension => vec![
+                ("Start", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("End", Value::Vector3(Vector3::new(1.0, 0.0, 0.0))),
+                // How far the line is drawn from the points it measures.
+                ("Offset", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Drawn in place of the length when set.
+                ("Text", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
             ],
             ClassName::Team => vec![
                 ("TeamColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
@@ -2745,6 +2802,21 @@ impl ClassName {
                 // On, it shows only where snow lies, pressed into it as
                 // slush: tyre ruts, trodden paths, the wet band along a curb.
                 ("OnlyOnSnow", Value::Bool(false)),
+                // Its surface, from maps laid like the picture (files
+                // relative to the project, empty for none): an OpenGL
+                // normal map of its bumps and grooves, its roughness in red
+                // (in place of Roughness) and its height in red, light high.
+                ("NormalMap", Value::String(String::new())),
+                ("RoughnessMap", Value::String(String::new())),
+                ("HeightMap", Value::String(String::new())),
+                // 0 mirror-smooth to 1 matte, where there's no RoughnessMap.
+                ("Roughness", Value::Number(0.8)),
+                // How far the NormalMap tips the surface: 1 as made, 0 flat.
+                ("NormalStrength", Value::Number(1.0)),
+                // Units the HeightMap's darkest point lies below the surface
+                // (a crack's floor, a pothole), drawn by parallax up close.
+                // 0 lays it flat.
+                ("Depth", Value::Number(0.0)),
             ],
             ClassName::Ability => vec![
                 // Seconds after activating before it can activate again.
@@ -2844,6 +2916,10 @@ impl ClassName {
                 ("FaceAlong", Value::Bool(false)),
                 // Off, it stops where it is.
                 ("Enabled", Value::Bool(true)),
+                // Units to the right of the curve it rides, facing the way
+                // it goes, so a car keeps to its lane (and to the other
+                // lane on a PingPong's way back). Negative is to the left.
+                ("LaneOffset", Value::Number(0.0)),
             ],
             ClassName::SplineMesh => vec![
                 // The model bent along the spline, such as
@@ -3642,6 +3718,34 @@ impl ClassName {
                 ("ClearFalloff", Value::Number(4.0)),
                 // Route's steepest climb, in degrees.
                 ("MaxGrade", Value::Number(8.0)),
+                // What it lays on the ground (roads and paths): None (the
+                // ground's own paint only), Asphalt or Concrete, `Width`
+                // wide. A material file drawn on it instead, "" for none.
+                ("Surface", enum_item("TerrainPathSurface", "None")),
+                ("SurfaceMaterialVariant", Value::String(String::new())),
+                // Paint down the middle (None, Dashed, Solid or
+                // DoubleSolid) in CenterLineColor, white lines between
+                // lanes going the same way (LanesEachWay), and solid white
+                // lines along its edges.
+                ("CenterLine", enum_item("TerrainPathLine", "None")),
+                (
+                    "CenterLineColor",
+                    Value::Color3(Color3::new(0.93, 0.74, 0.12)),
+                ),
+                ("LanesEachWay", Value::Number(1.0)),
+                ("EdgeLines", Value::Bool(false)),
+                // A concrete curb and gutter along each edge, CurbHeight
+                // units tall, and a sidewalk SidewalkWidth wide behind it
+                // (0 for none).
+                ("Curbs", Value::Bool(false)),
+                ("CurbHeight", Value::Number(0.45)),
+                ("SidewalkWidth", Value::Number(0.0)),
+                // Units the middle of the strip sinks below its edges when
+                // Apply flattens it: a worn trail.
+                ("Dip", Value::Number(0.0)),
+                // On, its height follows the ground beside it, smoothed,
+                // instead of the Spline's points' heights.
+                ("FollowGround", Value::Bool(false)),
             ],
             ClassName::BuildingGenerator => vec![
                 // The same seed gives the same building.
@@ -3788,6 +3892,12 @@ impl ClassName {
                 // which side a window's ledge is on.
                 ("Flip", Value::Bool(false)),
                 ("LeafColor", Value::Color3(Color3::new(0.45, 0.33, 0.22))),
+                // Model files for a door's lever or knob (on both faces), its
+                // deadbolt (`Outside` and `Inside` objects) and a kickplate
+                // along its foot outside. "" for the built-in handle, or none.
+                ("HandleModel", Value::String(String::new())),
+                ("DeadboltModel", Value::String(String::new())),
+                ("KickplateModel", Value::String(String::new())),
                 // How a window opens: Fixed glass, Casement (side-hinged
                 // sashes, Leaves of them), Awning (top-hinged), DoubleHung or
                 // Sliding. Open stands a casement or awning open.
@@ -3797,6 +3907,11 @@ impl ClassName {
                 ("Glass", enum_item("PlanGlass", "Clear")),
                 // A window's stool (inside sill) and the apron under it.
                 ("Stool", Value::Bool(true)),
+                // A model file of a window's shutters, hung on the outside
+                // beside it (its `Left` and `Right` objects), painted
+                // ShutterColor. "" for none.
+                ("Shutters", Value::String(String::new())),
+                ("ShutterColor", Value::Color3(Color3::new(0.18, 0.3, 0.24))),
                 // A model file stretched over the opening instead of the
                 // built-in frame, leaves and glass.
                 ("Model", Value::String(String::new())),
@@ -3955,6 +4070,44 @@ impl ClassName {
                 ("Glass", enum_item("PlanGlass", "Clear")),
                 // Its curb's colour (a dark metal frame).
                 ("Color", Value::Color3(Color3::new(0.25, 0.26, 0.28))),
+            ],
+            ClassName::PlanPorch => vec![
+                // Its ends along the outside of a wall, on the plan: it
+                // reaches out from that wall's face on the side away from
+                // the house.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(16.0, 0.0))),
+                // Units out from the wall's face to its posts' outside.
+                ("Depth", Value::Number(6.0)),
+                // A deck at the floor, its boards running out from the
+                // wall.
+                ("Deck", Value::Bool(true)),
+                ("DeckMaterial", Value::Material(Material::WoodPlanks)),
+                // A material file drawn instead of DeckMaterial. "" for none.
+                ("DeckMaterialVariant", Value::String(String::new())),
+                ("DeckColor", Value::Color3(Color3::new(0.55, 0.42, 0.3))),
+                // Closed in under the deck's edges down into the ground, in
+                // the plinth's or foundation's material; off, the deck
+                // stands on piers under its posts.
+                ("Skirt", Value::Bool(true)),
+                // Steps down from the middle of its front to the ground,
+                // where the deck stands higher than one step.
+                ("Steps", Value::Bool(true)),
+                // The most units between its posts.
+                ("PostSpacing", Value::Number(8.0)),
+                ("PostWidth", Value::Number(0.8)),
+                ("PostShape", enum_item("PlanColumnShape", "Square")),
+                // Its posts' and beam's material.
+                ("PostMaterial", Value::Material(Material::Wood)),
+                // A material file drawn instead of PostMaterial. "" for none.
+                ("PostMaterialVariant", Value::String(String::new())),
+                ("PostColor", Value::Color3(Color3::new(0.93, 0.92, 0.89))),
+                // A shed roof from under the main roof's eaves out over its
+                // beam, with the main roof's material, fascia and gutter.
+                ("Roof", Value::Bool(true)),
+                // Degrees its roof falls; flatter where that would bring
+                // its beam lower than 6.5 over the deck.
+                ("RoofPitch", Value::Number(14.0)),
             ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
@@ -4286,6 +4439,10 @@ impl ClassName {
                 // How hard the character flinches from a `Hit` while it's
                 // off: 1 as a body would, 0 not at all.
                 ("HitReaction", Value::Number(1.0)),
+                // While it's on, how hard its joints pull toward the
+                // animation under it: 0 limp, 1 holding the pose (a powered
+                // ragdoll).
+                ("Strength", Value::Number(0.0)),
             ],
             ClassName::IKControl => vec![
                 // "Transform", "Position", "Rotation" or "LookAt".
@@ -4303,6 +4460,10 @@ impl ClassName {
                 ("Target", Value::Instance(None)),
                 // A Part or Attachment that elbows or knees bend toward.
                 ("Pole", Value::Instance(None)),
+                // A humanoid's hand or foot with no ChainRoot: when its arm
+                // or leg can't reach alone, the spine bends and the hips
+                // move to help, keeping the other feet where they stand.
+                ("ReachWithBody", Value::Bool(false)),
                 // How much of the solved pose is used, 0 to 1.
                 ("Weight", Value::Number(1.0)),
                 // Seconds a change in Weight or Enabled takes, and about how
@@ -4669,10 +4830,18 @@ impl ClassName {
                     // turn against each other: a joint that doesn't flop.
                     // With the cone on, only the twist is slowed.
                     ("AngularDamping", Value::Number(0.0)),
-                    // Torque per radian pulling Attachment1's frame back to
-                    // line up with Attachment0's (a neck's muscle tone);
-                    // likewise only the twist with the cone on.
+                    // Torque per radian pulling Attachment1's frame toward
+                    // `TargetOrientation` from Attachment0's (a neck's muscle
+                    // tone, a powered ragdoll's pose); likewise only the
+                    // twist with the cone on.
                     ("AngularStiffness", Value::Number(0.0)),
+                    // The turn (degrees, as Orientation) of Attachment1's
+                    // frame from Attachment0's that AngularStiffness pulls
+                    // toward; zero is lined up.
+                    (
+                        "TargetOrientation",
+                        Value::Vector3(Vector3::new(0.0, 0.0, 0.0)),
+                    ),
                 ]);
                 properties
             }
@@ -5032,6 +5201,8 @@ impl ClassName {
             | ClassName::VariantSet
             | ClassName::Variant
             | ClassName::VariantOverride
+            | ClassName::Annotation
+            | ClassName::Dimension
             | ClassName::SoundService
             | ClassName::SoundGroup
             | ClassName::ReverbSoundEffect
@@ -5107,6 +5278,7 @@ impl ClassName {
             | ClassName::PlanColumn
             | ClassName::PlanBeam
             | ClassName::PlanSkylight
+            | ClassName::PlanPorch
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint

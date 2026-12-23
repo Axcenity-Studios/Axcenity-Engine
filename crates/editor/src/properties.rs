@@ -296,6 +296,7 @@ pub fn show(
                     | ClassName::PlanColumn
                     | ClassName::PlanBeam
                     | ClassName::PlanSkylight
+                    | ClassName::PlanPorch
                     | ClassName::Sketch
                     | ClassName::SketchProfile
                     | ClassName::SketchPoint
@@ -325,8 +326,14 @@ pub fn show(
             {
                 edit = Some(Edit::BakeAsMeshes);
             }
+            // A TerrainPath shapes the ground itself (Apply to Terrain).
             if !playing
-                && ((generator && instance.class() != ClassName::BuildingGenerator && !plan)
+                && ((generator
+                    && !matches!(
+                        instance.class(),
+                        ClassName::BuildingGenerator | ClassName::TerrainPath
+                    )
+                    && !plan)
                     || instance.class() == ClassName::Spline)
                 && ui
                     .button(theme::with_icon(icons::MOUNTAINS, tr("Flatten Terrain Along")))
@@ -338,6 +345,24 @@ pub fn show(
                 edit = Some(Edit::FlattenTerrainAlong);
             }
             if !playing && instance.class() == ClassName::TerrainPath {
+                // One click sets every road setting (in one undo step);
+                // the kind it's set up as now is lit.
+                let current = axcenity_procedural::PathPreset::of(instance);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(tr("Kind"));
+                    for (index, preset) in axcenity_procedural::PathPreset::ALL.into_iter().enumerate() {
+                        if ui
+                            .selectable_label(
+                                current == Some(preset),
+                                crate::app::road_preset_label(preset),
+                            )
+                            .tip(tr(crate::app::road_preset_hint(preset)))
+                            .clicked()
+                        {
+                            edit = Some(Edit::TerrainPathPreset(index));
+                        }
+                    }
+                });
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .button(theme::with_icon(icons::MOUNTAINS, tr("Apply to Terrain")))
@@ -1289,7 +1314,11 @@ fn value_control(
         Value::String(path) if name == "Clip" => clip_control(ui, &path, assets),
         Value::String(path)
             if (class == ClassName::PlanRoof && matches!(name, "Brackets" | "GableAccent"))
-                || (class == ClassName::PlanOpening && name == "Model") =>
+                || (class == ClassName::PlanOpening
+                    && matches!(
+                        name,
+                        "Model" | "Shutters" | "HandleModel" | "DeadboltModel" | "KickplateModel"
+                    )) =>
         {
             model_control(ui, name, &path, assets)
         }

@@ -202,13 +202,16 @@ pub(crate) fn debris_files_named(
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let recipe_path = folder.join(format!("{stem}.{DEBRIS_EXTENSION}"));
     let model_path = folder.join(format!("{stem}.glb"));
-    let recipe = match std::fs::read_to_string(&recipe_path) {
-        Ok(text) => DebrisRecipe::from_json(&text)
-            .map_err(|e| format!("`{stem}.{DEBRIS_EXTENSION}` {e}"))?,
+    let (recipe, old_generator) = match std::fs::read_to_string(&recipe_path) {
+        Ok(text) => (
+            DebrisRecipe::from_json(&text)
+                .map_err(|e| format!("`{stem}.{DEBRIS_EXTENSION}` {e}"))?,
+            debris::made_with(&text) < debris::DEBRIS_GENERATOR_VERSION,
+        ),
         Err(_) => {
             let recipe = make();
             std::fs::write(&recipe_path, recipe.to_json()).map_err(|e| e.to_string())?;
-            recipe
+            (recipe, false)
         }
     };
     let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
@@ -216,12 +219,18 @@ pub(crate) fn debris_files_named(
         .iter()
         .all(|file| folder.join(file).is_file());
     let stale = !maps_there
+        || old_generator
         || match (modified(&model_path), modified(&recipe_path)) {
             (Some(model), Some(recipe)) => model < recipe,
             _ => true,
         };
     let piece = debris::generate(&recipe);
     if stale {
+        if old_generator {
+            // Noted as made by this generator (the model is written after,
+            // so it's newer than the recipe).
+            std::fs::write(&recipe_path, recipe.to_json()).map_err(|e| e.to_string())?;
+        }
         write_piece(&folder, stem, &recipe, &piece)?;
     }
     let size = piece
@@ -269,16 +278,57 @@ fn write_piece(
     Ok(baked)
 }
 
-/// How far up a stone piece takes the terrain's look where it meets the
-/// ground (`TerrainBlend`, `docs/rendering/terrain-blend.md`): a third of
-/// its height, at most Blend into Terrain's 0.75, so a pebble isn't
-/// covered whole. Wood lies on the ground rather than in it: none.
+/// How far up a piece standing in the ground takes the terrain's look
+/// where it meets it (`TerrainBlend`, `docs/rendering/terrain-blend.md`):
+/// an eighth of its height, 0.05 to 0.3, just enough to bed it in (more
+/// read as grass smeared up a boulder's side). Sticks, branches and logs
+/// lie on the ground rather than in it: none.
 pub(super) fn terrain_blend(kind: Kind, height: f32) -> f64 {
-    if kind.is_wood() {
+    if kind.is_wood() && kind != Kind::Stump {
         0.0
     } else {
-        f64::from(height / 3.0).clamp(0.05, super::terrain_objects::BLEND_HEIGHT)
+        f64::from(height / 8.0).clamp(0.05, MAX_TERRAIN_BLEND)
     }
+}
+
+/// The most [`terrain_blend`] gives.
+const MAX_TERRAIN_BLEND: f64 = 0.3;
+
+/// Makes every piece in `project` that an older generator made again, on
+/// another thread (the files change, and the project's watcher reloads
+/// them into the scene). Run when a project opens.
+pub(in crate::app) fn refresh_old_debris(project: &Path) {
+    let folder = project.join(DEBRIS_FOLDER);
+    let Ok(entries) = std::fs::read_dir(&folder) else {
+        return;
+    };
+    let old: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension()? != DEBRIS_EXTENSION {
+                return None;
+            }
+            let text = std::fs::read_to_string(&path).ok()?;
+            (debris::made_with(&text) < debris::DEBRIS_GENERATOR_VERSION)
+                .then(|| path.file_stem()?.to_str().map(str::to_owned))
+                .flatten()
+        })
+        .collect();
+    if old.is_empty() {
+        return;
+    }
+    let project = project.to_owned();
+    let _ = std::thread::Builder::new()
+        .name("old rocks and wood".to_owned())
+        .spawn(move || {
+            for stem in old {
+                // Its recipe is there, so `make` isn't called.
+                if let Err(err) = debris_files_named(&project, &stem, DebrisRecipe::default) {
+                    log::warn!("couldn't make `{stem}` again: {err}");
+                }
+            }
+        });
 }
 
 /// An inserted piece's MeshPart properties: its model and size, anchored,

@@ -414,6 +414,12 @@ pub(crate) fn look_of(instance: &axcenity_core::Instance) -> ModelMaterial {
         .property("Color")
         .and_then(Value::as_color3)
         .unwrap_or(Color3::new(0.64, 0.66, 0.7));
+    material_look(material, color)
+}
+
+/// The built-in look of `material` in the part colour `color` (sRGB), as
+/// a model's material.
+pub(crate) fn material_look(material: Material, color: Color3) -> ModelMaterial {
     let preset = material.preset();
     // A part's Color is sRGB; a model's colours are linear light (the
     // scene turns them back), so the solid matches a Part of its Color.

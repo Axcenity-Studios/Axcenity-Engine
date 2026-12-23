@@ -276,13 +276,14 @@ impl Painter<'_> {
                 // Thin twigs have finer bark.
                 let tile = self.bark.tile * (radius / 0.4).clamp(0.15, 1.0);
                 let read = self.bark.at(round / tile, along / tile);
-                Look1 {
+                let bark = Look1 {
                     color: read.color * Vec3::from(look.bark_tint),
                     lean: (grain_across * read.bump.x + grain_up * read.bump.y) * 1.2,
                     height: read.height,
                     roughness: read.roughness,
                     occlusion: read.occlusion,
-                }
+                };
+                self.peel(bark, round, along, radius, grain_across)
             }
             What::EndFace {
                 rho,
@@ -318,8 +319,10 @@ impl Painter<'_> {
             lean = lean.lerp(cover_lean, w);
             roughness = roughness + (cover_rough - roughness) * w;
         }
-        // Cracks and the ground's shadow darken the colour a little too.
-        color *= 1.0 - 0.35 * (1.0 - occlusion);
+        // Cracks and the ground's shadow darken the colour a little too
+        // (the occlusion map does the rest while drawing: more here
+        // reads as black smears).
+        color *= 1.0 - 0.15 * (1.0 - occlusion);
         let n = (spot.normal + lean).normalize_or(spot.normal);
         let tangent = Vec3::new(n.dot(spot.across), n.dot(spot.up), n.dot(spot.normal));
         let normal = (tangent.normalize_or(Vec3::Z) * 0.5 + Vec3::splat(0.5)) * 255.0;
@@ -335,6 +338,55 @@ impl Painter<'_> {
         )
     }
 
+    /// `bark` where it's still on, else the bare, weathered wood under it:
+    /// dead wood loses its bark in patches that run along the grain (all
+    /// of it, on driftwood), the bare wood grey and finely grooved, a dark
+    /// line where the bark's edge lifts.
+    fn peel(&self, bark: Look1, round: f32, along: f32, radius: f32, grain_across: Vec3) -> Look1 {
+        let peeled = self.look.peeled;
+        if peeled <= 0.0 {
+            return bark;
+        }
+        let r = radius.max(0.02);
+        // Patches about a radius round and four along.
+        let patch = fbm(
+            Vec3::new(round / (r * 1.2), along / (r * 4.0), 0.37),
+            self.tone_seed ^ 0x9EE1,
+            3,
+        );
+        let edge = patch + (peeled * 2.0 - 1.0) * 0.75;
+        let bare = smoothstep(-0.04, 0.04, edge);
+        if bare <= 0.0 {
+            return bark;
+        }
+        // Fibres along the grain: fine grooves round the limb.
+        let fibre = noise(
+            Vec3::new(round / 0.012, along / 0.4, 0.5),
+            self.tone_seed ^ 0x9EE2,
+        );
+        let streak = noise(
+            Vec3::new(round / 0.05, along / 2.0, 1.5),
+            self.tone_seed ^ 0x9EE3,
+        );
+        let color = Vec3::from(self.look.bare_wood) * (0.78 + 0.18 * fibre + 0.25 * streak);
+        let wood = Look1 {
+            color,
+            lean: grain_across * fibre * 0.25,
+            height: 0.35 + 0.1 * fibre,
+            roughness: 0.85,
+            occlusion: 0.95,
+        };
+        // The bark's lifted edge throws a thin shadow.
+        let lip = 1.0 - smoothstep(0.0, 0.1, (edge - 0.04).abs()) * 0.45;
+        let mut out = bark;
+        out.color = bark.color.lerp(wood.color, bare) * lip;
+        out.lean = bark.lean.lerp(wood.lean, bare);
+        out.height = bark.height + (wood.height - bark.height) * bare;
+        out.roughness = bark.roughness + (wood.roughness - bark.roughness) * bare;
+        out.occlusion = bark.occlusion + (wood.occlusion - bark.occlusion) * bare;
+        out
+    }
+
     /// The stone, read from three sides and blended by which way the
     /// surface faces.
     fn stone_at(&self, spot: &Spot) -> Look1 {
@@ -342,6 +394,9 @@ impl Painter<'_> {
     }
 
     fn cover_height(&self, spot: &Spot) -> f32 {
+        if self.look.cover.maps == Some(MapSet::Moss) {
+            return moss_at(spot.position, self.tone_seed).height;
+        }
         match self.cover {
             Some(cover) => {
                 let read = triplanar(cover, spot.position, spot.normal, cover.tile);
@@ -353,6 +408,10 @@ impl Painter<'_> {
 
     fn cover_at(&self, spot: &Spot) -> (Vec3, Vec3, f32) {
         let tint = Vec3::from(self.look.cover.tint);
+        if self.look.cover.maps == Some(MapSet::Moss) {
+            let moss = moss_at(spot.position, self.tone_seed);
+            return (moss.color * tint, moss.lean, moss.roughness);
+        }
         match self.cover {
             Some(cover) => {
                 let read = triplanar(cover, spot.position, spot.normal, cover.tile);
@@ -364,6 +423,41 @@ impl Painter<'_> {
                 (tint * grain, Vec3::ZERO, 0.95)
             }
         }
+    }
+}
+
+/// Moss grown on stone, made here rather than read from a photograph (the
+/// scan is moss flattened on wood, streaked and smooth): small cushions
+/// a few centimetres across with dark gaps between them, fuzz on each,
+/// brighter yellow-green where they stand up and drier, browner patches.
+fn moss_at(p: Vec3, seed: u64) -> Look1 {
+    // Cushions about 0.12 units (4 cm) across.
+    let cushions = |p: Vec3| fbm(p * 8.0, seed ^ 0x3055, 3);
+    let clump = cushions(p);
+    let fuzz = noise(p * 60.0, seed ^ 0x3056);
+    let height = (0.5 + 0.42 * clump + 0.08 * fuzz).clamp(0.0, 1.0);
+    let gap = Vec3::new(0.012, 0.022, 0.006);
+    let deep = Vec3::new(0.03, 0.055, 0.012);
+    let tip = Vec3::new(0.1, 0.14, 0.025);
+    let dry = Vec3::new(0.12, 0.11, 0.045);
+    let mut color = gap.lerp(deep, smoothstep(0.15, 0.45, height));
+    color = color.lerp(tip, smoothstep(0.5, 0.85, height));
+    let dryness = smoothstep(0.2, 0.8, noise(p * 1.8 + Vec3::splat(0.37), seed ^ 0x3057));
+    color = color.lerp(dry, dryness * 0.45);
+    color *= 0.9 + 0.2 * fuzz;
+    // The cushions' slopes, as a lean of the normal.
+    let h = 0.01;
+    let slope = Vec3::new(
+        cushions(p + Vec3::X * h) - cushions(p - Vec3::X * h),
+        cushions(p + Vec3::Y * h) - cushions(p - Vec3::Y * h),
+        cushions(p + Vec3::Z * h) - cushions(p - Vec3::Z * h),
+    ) / (2.0 * h);
+    Look1 {
+        color,
+        lean: -slope * 0.02,
+        height,
+        roughness: 0.95,
+        occlusion: 0.75 + 0.25 * height,
     }
 }
 
@@ -415,7 +509,9 @@ fn cover_share(
     // Patches about a third of the piece across (and no bigger than a few
     // units), different for every seed.
     let patch_scale = 3.0 / scale.clamp(0.2, 6.0);
-    let patch = fbm(spot.position * patch_scale, seed ^ 0xC0FE, 3);
+    let patch = fbm(spot.position * patch_scale, seed ^ 0xC0FE, 3)
+        // A ragged fringe, finer than the patches.
+        + 0.22 * fbm(spot.position * 7.0, seed ^ 0xF219, 2);
     // The cover reaches further down the sides the more there is.
     let reach = 1.0 - 1.6 * amount.min(1.0);
     let soft = 0.08 + 0.3 * cover.softness;
@@ -458,8 +554,13 @@ fn end_grain(
     let mut roughness = 0.75;
     let mut height = 0.5 + 0.1 * ring;
     if broken {
-        let fibre = noise(Vec3::new(angle * 6.0, rho * 4.0, 0.0), seed ^ 0xF1);
-        color = heart * (1.05 + 0.25 * fibre);
+        // Torn fibres: coarse bundles and fine strands.
+        let fibre = 0.6 * noise(Vec3::new(angle * 20.0, rho * 8.0, 0.0), seed ^ 0xF1)
+            + 0.4 * noise(Vec3::new(angle * 60.0, rho * 25.0, 0.0), seed ^ 0xF3);
+        // Weathered, greyer and darker than fresh wood, dark between strands.
+        let fresh = heart * (0.55 + 0.4 * fibre).max(0.2);
+        let grey = Vec3::splat(fresh.dot(Vec3::new(0.3, 0.59, 0.11)));
+        color = fresh.lerp(grey, 0.3);
         roughness = 0.95;
         height = 0.5 + 0.3 * fibre;
     } else {
@@ -608,7 +709,7 @@ fn wood_spot(
     let broken = end == End::Broken;
     let stand = |rho: f32, angle: f32| {
         if broken {
-            wood::splinter(tube.seed ^ at_start as u64, rho.min(1.0), angle) * r * 1.4
+            wood::splinter(tube.seed ^ at_start as u64, rho.min(1.0), angle) * r * tube.splinters
         } else {
             0.0
         }

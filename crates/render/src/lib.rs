@@ -42,7 +42,7 @@ pub fn built_in_mesh(shape: &Shape) -> Option<MeshData> {
     })
 }
 pub use axcenity_render_types::{Camera, Projection, View, clusters, heat_ramp};
-pub use decal::{Decal, DecalRole, decal_quad};
+pub use decal::{Decal, DecalRole, DecalSurface, decal_quad};
 pub use draw_list::terrain_ground_texel;
 pub use draw_list::{
     Aging, AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
@@ -67,7 +67,9 @@ pub use draw_list::{
     WEATHER_PRINT_CELLS_PER_STUD, WEATHER_PRINT_LEVELS, WEATHER_PRINT_MOST, WEATHER_PRINT_SIZE,
     WeatherFar, WeatherPrintCells, WeatherPrints, WeatherSurface, WindShelter,
 };
-pub use fonts::{BUILT_IN_FONTS, BuiltInFont, UiFont, font_families};
+pub use fonts::{
+    BUILT_IN_FONTS, BuiltInFont, UiFont, font_families, web_streamed_files as streamed_font_files,
+};
 pub use graphics::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DecalLimits, DepthOfFieldQuality,
     EffectiveGraphics, EnvironmentMapSize, GraphicsSettings, GrassDetail, GrassReach,

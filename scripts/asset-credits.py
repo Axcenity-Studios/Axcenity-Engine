@@ -56,6 +56,8 @@ GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
 DEBRIS = ASSETS / "debris" / "textures"
 PLANTS = ASSETS / "plants"
+WEAR_DECALS = ASSETS / "decals"
+ROADS = ASSETS / "roads" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
 
@@ -139,6 +141,31 @@ DEBRIS_MAPS = {
     "moss": ("Moss Wood", "moss_wood", "Rob Tuytel"),
 }
 
+# The built-in wear decals (`assets/decals/`, baked by `bake.py`): each
+# decal's file prefix and the Poly Haven sets its materials are masked from
+# (none: drawn from noise alone), then each set's title and authors.
+WEAR_DECAL_USES = {
+    "AsphaltCracks": ["asphalt_04"],
+    "ConcreteCracks": ["concrete_floor_worn_001", "concrete_debris"],
+    "PatchedPothole": ["asphalt_04", "tarred_gravel"],
+    "WornLanePaint": ["clean_asphalt"],
+    "TireMarks": [],
+    "OilStain": [],
+    "CurbGravel": ["concrete_debris"],
+    "CurbLeaves": ["dirt", "dry_decay_leaves"],
+    "DirtTrail": ["brown_mud_02", "dirt"],
+}
+WEAR_DECAL_SCANS = {
+    "asphalt_04": ("Asphalt 04", "Jenelle van Heerden, Sergej Majboroda"),
+    "clean_asphalt": ("Clean Asphalt", "Dimitrios Savva"),
+    "concrete_floor_worn_001": ("Concrete Floor Worn 001", "Dimitrios Savva, Rico Cilliers"),
+    "tarred_gravel": ("Tarred Gravel", "Dimitrios Savva"),
+    "concrete_debris": ("Concrete Debris", "Amal Kumar"),
+    "dry_decay_leaves": ("Dry Decay Leaves", "Amal Kumar"),
+    "dirt": ("Dirt", "Charlotte Baglioni"),
+    "brown_mud_02": ("Brown Mud 02", "Rob Tuytel"),
+}
+
 # The built-in part materials' photographed maps (`assets/surfaces/`, baked
 # by `bake.py`): each file's prefix, the Poly Haven set and its authors.
 SURFACE_MAPS = {
@@ -164,6 +191,12 @@ PLANT_MODELS = {
     "MossPatch": ([], ["Moss002"]),
     "MossPatchLarge": ([], ["Moss002"]),
     "Twigs": ([], ["Bark016"]),
+}
+
+# The road surface photographs (`assets/roads/textures/`, baked by
+# `bake.py`): each file's prefix, the Poly Haven set and its authors.
+ROAD_MAPS = {
+    "asphalt": ("Clean Asphalt", "clean_asphalt", "Dimitrios Savva"),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -460,6 +493,37 @@ def surfaces(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def roads(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Road surface photographs")
+    out.append(
+        fill(
+            "assets/roads/textures/ (built into the editor and written into a project "
+            "with the material file of a road's asphalt surface) are baked by bake.py "
+            "from Poly Haven's 1K maps (https://polyhaven.com): the colour, the OpenGL "
+            f"normal map, and roughness and ambient occlusion packed into one. Licence: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(ROADS):
+        name = Path(path).name
+        if not name.endswith(".jpg"):
+            continue
+        prefix = next((p for p in ROAD_MAPS if name.startswith(p + "_")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to ROAD_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, (title, set_id, authors) in ROAD_MAPS.items():
+        if prefix in used:
+            out.append(
+                item(
+                    f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
+                    f"{', '.join(sorted(used[prefix]))}."
+                )
+            )
+    return out
+
+
 def debris(credited: set[str], problems: Problems) -> list[str]:
     out = heading("Rocks and wood photographs")
     out.append(
@@ -519,6 +583,42 @@ def plants(credited: set[str], problems: Problems) -> list[str]:
         sources = [f"{title} by {authors} (https://polyhaven.com/a/{set_id})" for title, set_id, authors in models]
         sources += [ambientcg(s) for s in sets]
         out.append(item(f"{name}: from {', '.join(sources)}."))
+    return out
+
+
+def wear_decals(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Wear decals")
+    out.append(
+        fill(
+            "assets/decals/ (built into the editor and written into a project "
+            "when one is used) are baked by bake.py: shapes drawn from seeded "
+            "noise (cracks, a patch, worn paint, tracks, a stain, curb debris, "
+            "a trail) mask Poly Haven's 2K scans (https://polyhaven.com) into a "
+            "colour picture, an OpenGL normal map, a roughness map and a height "
+            "map each. TireMarks and OilStain are drawn from noise alone. "
+            f"Licence of every set: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(WEAR_DECALS):
+        name = Path(path).name
+        if not name.endswith((".png", ".jpg")):
+            continue
+        prefix = next((p for p in WEAR_DECAL_USES if name.startswith(p + "_")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to WEAR_DECAL_USES")
+        if prefix:
+            credited.add(path)
+            for set_id in WEAR_DECAL_USES[prefix]:
+                used[set_id].append(f"{prefix}_*")
+    for set_id, (title, authors) in WEAR_DECAL_SCANS.items():
+        if set_id not in used:
+            continue
+        out.append(
+            item(
+                f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
+                f"{', '.join(sorted(set(used[set_id])))}."
+            )
+        )
     return out
 
 
@@ -769,6 +869,8 @@ def generate() -> tuple[str, Problems]:
         surfaces(credited, problems),
         debris(credited, problems),
         plants(credited, problems),
+        wear_decals(credited, problems),
+        roads(credited, problems),
         footsteps(credited, problems),
         character(credited, problems),
         samples(problems),

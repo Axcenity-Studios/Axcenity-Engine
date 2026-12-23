@@ -780,6 +780,17 @@ impl ApplicationHandler for App {
                     self.touches.push((id, state, position));
                 }
             }
+            // A web page's tab hidden (or its canvas scrolled out of
+            // view): as a phone app sent to the background, the game
+            // waits, and its saves are written for the page to keep.
+            #[cfg(target_arch = "wasm32")]
+            WindowEvent::Occluded(hidden) => {
+                if hidden {
+                    self.go_to_background();
+                } else {
+                    self.come_back();
+                }
+            }
             WindowEvent::Focused(true) => {
                 self.focused = true;
                 // Locked again, if a script asked for it.
@@ -1041,7 +1052,7 @@ impl App {
     /// has focus, and hides when it loses it. (Desktop typing doesn't go
     /// through the system's input method, so it isn't turned on there.)
     fn show_keyboard_for_typing(&mut self) {
-        let wanted = touch::TOUCH_DEVICE && self.text_focus.is_some();
+        let wanted = touch::touch_screen() && self.text_focus.is_some();
         if wanted != self.keyboard_shown {
             self.keyboard_shown = wanted;
             if let Some(window) = &self.window {

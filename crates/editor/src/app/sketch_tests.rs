@@ -26,6 +26,7 @@ fn placed(app: &mut EditorApp) -> InstanceId {
     app.sketch_action(SketchAction::Place {
         origin: Vec3::new(4.0, 0.0, 2.0),
         turn: Quat::IDENTITY,
+        reach: 8.0,
     });
     app.history.seal();
     app.selected.expect("placing selects the sketch")
@@ -70,6 +71,40 @@ fn new_sketch_waits_for_a_click_and_placing_one_edits_it_with_the_rectangle_tool
     assert_eq!(app.sketch_editing(), Some(sketch));
     assert!(!app.viewport.sketch.placing);
     assert_eq!(app.viewport.sketch.tool, SketchTool::Rectangle);
+}
+
+#[test]
+fn placing_a_sketch_turns_the_camera_to_face_it_and_finish_turns_it_back() {
+    let mut app = EditorApp::new(None);
+    app.viewport
+        .look_at(Vec3::new(20.0, 10.0, 30.0), Vec3::new(0.0, 0.0, 0.0));
+    let before = app.viewport.fly_camera();
+    // A sketch on a wall facing +Z, 10 across.
+    let wall = Quat::from_rotation_arc(Vec3::Y, Vec3::Z);
+    app.sketch_action(SketchAction::Place {
+        origin: Vec3::new(0.0, 5.0, 1.0),
+        turn: wall,
+        reach: 5.0,
+    });
+    let sketch = app.selected.unwrap();
+    let facing = app.viewport.swinging_to().expect("the camera swings round");
+    assert!(
+        facing.forward().dot(-Vec3::Z) > 0.99,
+        "{:?}",
+        facing.forward()
+    );
+    let middle =
+        facing.position + facing.forward() * facing.position.distance(Vec3::new(0.0, 5.0, 1.0));
+    assert!(middle.distance(Vec3::new(0.0, 5.0, 1.0)) < 0.01, "{middle}");
+    // Finish swings back to where the camera was.
+    app.finish_sketch(sketch);
+    let back = app.viewport.swinging_to().expect("the camera swings back");
+    assert!(back.position.distance(before.position) < 1e-4);
+    assert!(back.forward().dot(before.forward()) > 0.9999);
+    // Finishing again leaves the camera alone.
+    app.viewport.look_at(Vec3::new(1.0, 2.0, 3.0), Vec3::ZERO);
+    app.finish_sketch(sketch);
+    assert!(app.viewport.swinging_to().is_none());
 }
 
 #[test]
@@ -291,6 +326,7 @@ fn cut_parts_cuts_a_sketchs_holes_out_of_parts_it_reaches_as_one_step() {
     app.sketch_action(SketchAction::Place {
         origin: Vec3::new(4.0, 1.0, 2.0),
         turn: Quat::IDENTITY,
+        reach: 8.0,
     });
     let sketch = app.selected.unwrap();
     app.viewport.sketch.hole_depth = 0.9;
@@ -408,6 +444,7 @@ fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
     app.sketch_action(SketchAction::Place {
         origin: Vec3::new(4.0, 5.0, 2.0),
         turn: Quat::IDENTITY,
+        reach: 8.0,
     });
     let top = app.selected.unwrap();
     app.sketch_action(SketchAction::AddProfile {
@@ -637,4 +674,99 @@ fn the_sketches_sample_opens_with_every_solid_made_and_its_bench_held_square() {
         .map(|line| line.text.clone())
         .collect();
     assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// What the Sketch panel says, drawn twice so its layout settles.
+fn panel_texts(app: &mut EditorApp) -> Vec<String> {
+    let ctx = crate::theme::test_context();
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+    let mut texts = Vec::new();
+    for _ in 0..2 {
+        let output = crate::theme::run(&ctx, Default::default(), |ui| {
+            app.sketch_panel(ui.ctx(), rect);
+        });
+        texts = super::tests::drawn_texts(&output)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+    }
+    texts
+}
+
+fn shows(texts: &[String], words: &str) -> bool {
+    texts.iter().any(|text| text.contains(words))
+}
+
+#[test]
+fn the_sketch_panel_shows_one_step_at_a_time_and_more_options_on_request() {
+    let mut app = EditorApp::new(None);
+    // Face: only where to click, and Cancel.
+    app.start_sketch();
+    let texts = panel_texts(&mut app);
+    assert!(
+        shows(&texts, "Click a face or the ground to draw on it."),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "Cancel"));
+    assert!(!shows(&texts, "Rectangle") && !shows(&texts, "Distance"));
+    // Draw: the tools and Finish, nothing about the solid.
+    let sketch = placed(&mut app);
+    let texts = panel_texts(&mut app);
+    assert!(
+        shows(&texts, "Pick a tool and draw a shape on the grid."),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "Rectangle") && shows(&texts, "Finish"));
+    assert!(
+        !shows(&texts, "Distance") && !shows(&texts, "Taper"),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "More options ▾"));
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: plate(),
+    });
+    let texts = panel_texts(&mut app);
+    assert!(shows(&texts, "Then Finish."), "{texts:?}");
+    // Finish: the Extrude's own settings in plain words, Edit Sketch and
+    // Done, and no drawing tools.
+    app.finish_sketch(sketch);
+    let texts = panel_texts(&mut app);
+    assert!(
+        shows(&texts, "Drag the arrow, or type a distance."),
+        "{texts:?}"
+    );
+    for words in [
+        "Distance",
+        "Makes",
+        "New solid",
+        "Grows",
+        "Both ways",
+        "Taper",
+    ] {
+        assert!(shows(&texts, words), "{words} in {texts:?}");
+    }
+    assert!(shows(&texts, "Edit Sketch") && shows(&texts, "Done"));
+    assert!(
+        !shows(&texts, "Rectangle") && !shows(&texts, "Add Revolve"),
+        "{texts:?}"
+    );
+    // More options: everything else, and it stays open.
+    app.viewport.sketch.more = true;
+    let texts = panel_texts(&mut app);
+    for words in [
+        "Parameters",
+        "Formulas",
+        "Pattern",
+        "Add Sweep",
+        "Add Revolve",
+        "Add Loft",
+    ] {
+        assert!(shows(&texts, words), "{words} in {texts:?}");
+    }
+    // Edit Sketch goes back to drawing.
+    app.edit_sketch(sketch);
+    assert_eq!(app.selected, Some(sketch));
+    let texts = panel_texts(&mut app);
+    assert!(shows(&texts, "Rectangle"), "{texts:?}");
 }

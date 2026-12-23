@@ -907,3 +907,143 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
     );
     assert_eq!(app.world.get(light).unwrap().children().len(), 5);
 }
+
+#[test]
+fn stairs_ramps_columns_and_railings_outside_the_walls_stand_on_the_ground_under_them() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    // The ground: a broad slab whose top is 2.5 under the plan's floor
+    // outside the house, and a step up to 1 under it past x = 40.
+    let floor = Plan::of(&app.world, plan).unwrap().settings.origin.y;
+    let workspace = app.world.workspace();
+    for (x, top, width) in [(0.0, floor - 2.5, 80.0), (50.0, floor - 1.0, 20.0)] {
+        let slab = app.world.create(ClassName::Part).unwrap();
+        app.world.set_parent(slab, Some(workspace)).unwrap();
+        let set = |app: &mut EditorApp, name: &str, value: Value| {
+            app.world.set_property(slab, name, value).unwrap();
+        };
+        set(&mut app, "Anchored", Value::Bool(true));
+        set(
+            &mut app,
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(width, 1.0, 80.0)),
+        );
+        set(
+            &mut app,
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(x, top - 0.5, 10.0)),
+        );
+    }
+    let number = |app: &EditorApp, id: InstanceId, name: &str| match app
+        .world
+        .get(id)
+        .unwrap()
+        .property(name)
+    {
+        Some(Value::Number(n)) => *n as f32,
+        other => panic!("{name} is {other:?}"),
+    };
+    let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+
+    // Outside the walls: on the slab.
+    app.plan_action(PlanAction::AddRamp {
+        plan,
+        start: Vec2::new(25.0, 5.0),
+        end: Vec2::new(25.0, 35.0),
+    });
+    app.plan_action(PlanAction::AddStair {
+        plan,
+        start: Vec2::new(-5.0, 5.0),
+        end: Vec2::new(-5.0, 15.0),
+    });
+    app.plan_action(PlanAction::AddColumn {
+        plan,
+        at: Vec2::new(30.0, 30.0),
+    });
+    // From the low ground up onto the step.
+    app.plan_action(PlanAction::AddRailing {
+        plan,
+        start: Vec2::new(30.0, -5.0),
+        end: Vec2::new(45.0, -5.0),
+    });
+    let one = |class| children_of(&app, plan, class)[0];
+    let (ramp, stair, column, railing) = (
+        one(ClassName::PlanRamp),
+        one(ClassName::PlanStair),
+        one(ClassName::PlanColumn),
+        one(ClassName::PlanRailing),
+    );
+    for id in [ramp, stair, column, railing] {
+        assert!(near(number(&app, id, "Base"), -2.5), "{id:?}");
+    }
+    assert!(near(number(&app, railing, "Rise"), 1.5));
+    // The ramp's solid reaches down to the slab, not hanging at the floor.
+    let lowest = app
+        .world
+        .get(ramp)
+        .unwrap()
+        .children()
+        .iter()
+        .filter_map(|&piece| {
+            let piece = app.world.get(piece)?;
+            let at = piece.property("Position")?.as_vector3()?;
+            let size = piece.property("Size")?.as_vector3()?;
+            Some(at.y - size.y / 2.0)
+        })
+        .fold(f32::MAX, f32::min);
+    assert!(near(lowest, floor - 2.5), "{lowest}");
+
+    // Inside the walls a new column stands on the floor.
+    app.plan_action(PlanAction::AddColumn {
+        plan,
+        at: Vec2::new(10.0, 10.0),
+    });
+    let inside = children_of(&app, plan, ClassName::PlanColumn)[1];
+    assert!(near(number(&app, inside, "Base"), 0.0));
+}
+
+#[test]
+fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    app.plan_action(PlanAction::AddPorch {
+        plan,
+        start: Vec2::new(4.0, 0.0),
+        end: Vec2::new(16.0, 0.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Porch"));
+    let porch = children_of(&app, plan, ClassName::PlanPorch)[0];
+    assert_eq!(app.selected, Some(porch));
+    let names = |app: &EditorApp| -> Vec<String> {
+        app.world
+            .get(porch)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| app.world.get(id).unwrap().name().to_owned())
+            .collect()
+    };
+    let made = names(&app);
+    for name in ["Deck", "Column", "Beam", "Roof", "Gutter"] {
+        assert!(made.iter().any(|n| n == name), "{name}: {made:?}");
+    }
+    app.plan_action(PlanAction::SetStairPoints(vec![(
+        (porch, false),
+        Vec2::new(18.0, 0.0),
+    )]));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Porch End"));
+    assert_eq!(
+        app.world.get(porch).unwrap().property("End"),
+        Some(&Value::Vector2(axcenity_core::Vector2::new(18.0, 0.0)))
+    );
+    // Undo takes it away again, whole.
+    app.undo();
+    app.undo();
+    assert!(children_of(&app, plan, ClassName::PlanPorch).is_empty());
+}

@@ -802,3 +802,32 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Before → after** | Slowest frame in the interval the bot joined in: 1,106 → 37 ms. Loading them at start: 1.0 s, off the frame. Memory: 216 MB from the start rather than after the first join (222 MB once joined) |
 | **Trade-offs** | The memory a character takes is held from the start, though nobody may join. A look a script sets later (another body, other clothes) is still read when it's first used; a level's own characters (NPCs) load with their level, as before |
 | **Detail** | `docs/architecture/networking.md`, the dedicated server |
+
+### Hulls of scanned models (cinematic assets, 2026-12-23)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Cinematic assets thread, found by the CA1b PC run |
+| **Evidence** | Measured: PC (RX 9070 XT, 1440p Ultra, textured stress scene close up) Animation spikes of 21–27 ms every 8 frames; cloud (lavapipe, a step timer in `sim::Schedule::run`) the `particles` step 55 ms every 8th frame, all in `physics::surface_hits` |
+| **Problem** | A scene of 16 still scanned rocks dropped its 1% low to 24–30 fps on the PC |
+| **Root cause** | In clear weather the weather casts its far field's sky-visibility rays every 8th update (`scene::weather` `ROOFS_ONLY_EVERY`), 768 of them. Each rock's collision hull, of its 125,000 corners, had 1,842, and parry's ray cast against a hull walks every corner at each step |
+| **Solution** | A model's hull keeps at most 128 corners (`shapes::HULL_CORNERS`): the farthest out along each of 128 directions round a ball (`shapes::fewer_corners`). Its hull lies inside the whole one |
+| **Affected components** | `crates/physics/src/shapes.rs` |
+| **Before → after** | The 8th frame's `particles` step 55 → 5 ms (cloud); 768 rays against one hull 25 → 2.3 ms |
+| **Trade-offs** | A rounded model's hull is a few hundredths of its size smaller in places (4,000-corner lumpy ball 4 units wide: within 0.07 units); models whose hull has 128 corners or fewer are unchanged. Contacts with such hulls get cheaper too |
+| **Detail** | `docs/architecture/physics.md`, MeshParts and Queries |
+
+### Startup pipelines by memory (cinematic assets, 2026-12-23)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Cinematic assets thread, found by the CA1b PC run |
+| **Evidence** | Measured: PC (RADV) a new build's first start on Desert Homestead 17–26 s and up to 8.6 GB peak against 5.8 s and 2.9 GB warm, then cold starts at 1, 2, 4 and 8 builds at once; cloud (lavapipe, `part`, pipeline and Mesa caches off) 13.1 GB and 392 s with all builds at once against 9.1 GB and 566 s one at a time |
+| **Problem** | The first start after the shaders change could take over 5 GB more memory for a few seconds, enough to end the game on an 8 GB computer |
+| **Root cause** | `gpu::in_parallel` built the scene's eight pipelines (one big shader each) on eight threads at once, and with nothing cached each driver compile holds its memory until done. Phones already built one at a time |
+| **Solution** | One build at once for each GB of the computer's memory past 4 GB (`gpu::builds_at_once`): all eight from 12 GB, four at 8 GB, two when it can't be read; `AXCENITY_PIPELINE_BUILDS` overrides |
+| **Affected components** | `crates/render/src/renderer/gpu.rs`, `crates/render/Cargo.toml` (`sysinfo`) |
+| **Before → after** | PC cold start, peak memory and pipeline time: 8 at once 7.6–8.2 GB, 19–21 s; 4 at once (an 8 GB computer) 5.5 GB, 24 s; 1 at once 3.4 GB, 31 s. About 0.65 GB a build. Unchanged from 12 GB up |
+| **Trade-offs** | A smaller computer's first start after an update takes longer; warm starts are unchanged |
+| **Detail** | `docs/rendering/performance.md`, the disk pipeline cache |
+

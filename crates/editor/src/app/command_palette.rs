@@ -284,10 +284,19 @@ pub(super) enum Command {
     Guide(crate::viewport::guide_tool::GuideToolKind),
     /// Every guide taken away (the Sketch group's Guides).
     DeleteGuides,
+    /// The Draw Road tool for a kind of road, on or off (the Terrain
+    /// group's Road).
+    Road(axcenity_procedural::PathPreset),
     /// The Measure tool, on or off (the Build tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
     Section,
+    /// A review pin (the Measure group's Pin).
+    AddPin,
+    /// The Measure tool's path kept as Dimensions.
+    KeepDimensions,
+    /// The review kit's panel (the Measure group's Review Panel).
+    InsertReviewKit,
     MakeDrivable,
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
@@ -308,6 +317,10 @@ pub(super) enum Command {
     DebrisPalette(axcenity_procedural::debris::Environment),
     /// Turn the scene's rocks and wood into that environment's.
     SwitchDebris(axcenity_procedural::debris::Environment),
+    /// Insert ▸ Decals: a wear decal (a crack, a worn line, a stain...).
+    InsertWearDecal(axcenity_procedural::wear_decals::WearDecal),
+    /// Insert ▸ Decals ▸ Road Wear scatter palette.
+    RoadWearPalette,
     /// Character Studio on the selected character (the Animate tab's
     /// Studios group).
     CharacterStudio,
@@ -369,6 +382,7 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
             all(&[
                 &Insertable::AUDIO,
                 &[Insertable::ParticleEmitter],
+                &[Insertable::ProjectedDecal, Insertable::Decal],
                 &Insertable::LENS,
                 &Insertable::VOLUMES,
             ]),
@@ -1521,6 +1535,51 @@ impl EditorApp {
             when(!playing, tr_key("Press Stop to edit.")),
         );
         add(
+            Command::AddPin,
+            tr_key("Pin"),
+            &ribbon(tr_key("Measure")),
+            &["annotation", "note", "comment", "review", "markup", "issue"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        let measured = self
+            .measure_tool
+            .as_ref()
+            .is_some_and(|tool| tool.points.len() > 1);
+        add(
+            Command::KeepDimensions,
+            tr_key("Keep as Dimensions"),
+            &ribbon(tr_key("Measure")),
+            &["dimension", "annotate", "label", "length", "callout"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")).and_then(|()| {
+                when(
+                    measured,
+                    tr_key("Turn on Measure and click two or more points first."),
+                )
+            }),
+        );
+        add(
+            Command::InsertReviewKit,
+            tr_key("Review Panel"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "review",
+                "walkthrough",
+                "presentation",
+                "client",
+                "options",
+                "variants",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")).and_then(|()| {
+                when(
+                    self.project.is_some(),
+                    tr_key("Save the world as a project first: the review panel is files in it."),
+                )
+            }),
+        );
+        add(
             Command::Section,
             tr_key("Section"),
             &ribbon(tr_key("Measure")),
@@ -1653,6 +1712,24 @@ impl EditorApp {
                 when(!playing, tr_key("Press Stop to edit.")),
             );
         }
+        for decal in axcenity_procedural::wear_decals::WearDecal::ALL {
+            add(
+                Command::InsertWearDecal(decal),
+                &tr_args("Insert {what}", &[("what", &tr(decal.label()))]),
+                &ribbon(tr_key("Decals")),
+                &[decal.label(), "decal", "wear", "road", "damage", "dirt"],
+                None,
+                when(project && !playing, tr_key("Open a project first.")),
+            );
+        }
+        add(
+            Command::RoadWearPalette,
+            tr("Road Wear scatter palette"),
+            &ribbon(tr_key("Decals")),
+            &["road wear palette", "decals", "cracks", "scatter"],
+            None,
+            when(project && !playing, tr_key("Open a project first.")),
+        );
         for environment in axcenity_procedural::debris::Environment::ALL {
             add(
                 Command::DebrisPalette(environment),
@@ -1719,6 +1796,49 @@ impl EditorApp {
             None,
             when(project, tr_key("Open a project first.")),
         );
+        {
+            use axcenity_procedural::PathPreset;
+            for (preset, label, words) in [
+                (
+                    PathPreset::Road,
+                    tr_key("Road"),
+                    &["Draw road", "Road tool", "highway", "lane"][..],
+                ),
+                (
+                    PathPreset::Street,
+                    tr_key("Street"),
+                    &["Draw street", "curb", "kerb", "sidewalk", "pavement"][..],
+                ),
+                (
+                    PathPreset::ConcretePath,
+                    tr_key("Concrete Path"),
+                    &["Draw path", "walkway", "concrete"][..],
+                ),
+                (
+                    PathPreset::Footpath,
+                    tr_key("Footpath"),
+                    &["Draw footpath", "gravel path"][..],
+                ),
+                (
+                    PathPreset::Trail,
+                    tr_key("Trail"),
+                    &["Draw trail", "dirt path", "hiking trail"][..],
+                ),
+            ] {
+                add(
+                    Command::Road(preset),
+                    label,
+                    &ribbon(tr_key("Terrain")),
+                    words,
+                    None,
+                    if playing {
+                        Err(tr_key("Press Stop to edit."))
+                    } else {
+                        when(project, tr_key("Open a project first."))
+                    },
+                );
+            }
+        }
         for tool in [
             crate::viewport::floor_plan::PlanTool::Wall,
             crate::viewport::floor_plan::PlanTool::Room,
@@ -1729,6 +1849,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Railing,
             crate::viewport::floor_plan::PlanTool::Column,
             crate::viewport::floor_plan::PlanTool::Beam,
+            crate::viewport::floor_plan::PlanTool::Porch,
             crate::viewport::floor_plan::PlanTool::Skylight,
         ] {
             let label = tool.label();
@@ -2051,6 +2172,11 @@ impl EditorApp {
             Command::SwitchDebris(environment) if !playing => {
                 self.switch_debris_environment(environment);
             }
+            Command::InsertWearDecal(decal) if !playing => {
+                let near = self.selected;
+                self.insert_wear_decal(decal, near);
+            }
+            Command::RoadWearPalette if !playing => self.new_road_wear_palette(),
             Command::BakeProbes if !playing => self.bake_probes_asked = true,
             Command::FillProbes if !playing => {
                 self.fill_with_probes();
@@ -2064,8 +2190,16 @@ impl EditorApp {
             Command::Flip(axis) if !playing => self.flip_selected(axis),
             Command::Guide(kind) if !playing => self.toggle_guide_tool(kind),
             Command::DeleteGuides if !playing => self.delete_all_guides(),
+            Command::Road(preset) if !playing => self.toggle_road_tool(preset),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
+            Command::AddPin if !playing => {
+                self.add_pin();
+            }
+            Command::KeepDimensions if !playing => {
+                self.keep_dimensions();
+            }
+            Command::InsertReviewKit if !playing => self.insert_review_kit(),
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
                     self.make_drivable(id);
@@ -2112,6 +2246,8 @@ impl EditorApp {
             | Command::InsertDebris(_)
             | Command::DebrisPalette(_)
             | Command::SwitchDebris(_)
+            | Command::InsertWearDecal(_)
+            | Command::RoadWearPalette
             | Command::BakeProbes
             | Command::FillProbes
             | Command::Solid(_)
@@ -2123,8 +2259,12 @@ impl EditorApp {
             | Command::Flip(_)
             | Command::Guide(_)
             | Command::DeleteGuides
+            | Command::Road(_)
             | Command::Measure
             | Command::Section
+            | Command::AddPin
+            | Command::KeepDimensions
+            | Command::InsertReviewKit
             | Command::MakeDrivable
             | Command::InsertScript(_)
             | Command::InsertControls

@@ -42,6 +42,7 @@ pub mod anatomy;
 mod animators;
 mod blend_space;
 pub mod body_capsules;
+pub mod body_reach;
 mod body_shape;
 mod bones;
 mod cleanup;
@@ -138,6 +139,8 @@ pub use animators::FaceStats;
 
 #[cfg(test)]
 mod body_capsules_tests;
+#[cfg(test)]
+mod body_reach_tests;
 #[cfg(test)]
 mod face_tests;
 #[cfg(test)]

@@ -43,7 +43,7 @@ pub struct MoveKeys {
     pub slow: bool,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlyCamera {
     pub position: Vec3,
     /// Turn left and right, in radians. 0 looks toward -Z.

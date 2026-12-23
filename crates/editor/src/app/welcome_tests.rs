@@ -147,7 +147,7 @@ fn the_ribbon_centres_its_groups_when_asked() {
     let mut app = EditorApp::new(Some(&folder));
     let ctx = theme::test_context();
     // Wide enough to leave room either side of Create, the widest tab.
-    const WIDTH: f32 = 2560.0;
+    const WIDTH: f32 = 2800.0;
     let input = || egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,

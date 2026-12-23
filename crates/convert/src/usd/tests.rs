@@ -158,6 +158,13 @@ fn a_usd_scene_becomes_a_glb_the_engine_reads_with_units_and_up_axis() {
     let folder = kitchen_folder("kitchen");
     let (converted, model) = convert_and_load(&folder.join("kitchen.usda"));
     assert!(converted.warnings.is_empty(), "{:?}", converted.warnings);
+    assert_eq!(
+        converted.metres_per_file_unit,
+        Some(0.01),
+        "drawn in centimetres"
+    );
+    assert_eq!(converted.origin_shift, None);
+    assert!(converted.elements.is_empty());
     // Centimeters to meters, Z up to Y up: the table is 2 wide, 1 tall and
     // 2 deep, the chair 0.5 tall beside it at x = 3, the hidden one left out.
     for (size, expected) in model.size.iter().zip([3.5 + 1.0, 1.0, 2.0]) {

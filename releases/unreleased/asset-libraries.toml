@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Use asset libraries from GitHub in every project"
+details = "Settings > Asset libraries downloads a Git repository of models and prefabs, a private GitHub one too with your GitHub sign-in, and the Assets panel lists its pieces under the library's name. Placing one, or dropping it on a model property such as a roof's Brackets, copies it into the project, so built games and shared projects keep working without the library. Update gets the library's newest pieces, and Update this project's copies brings them into the open project."
+features = ["editor.asset-browser"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
