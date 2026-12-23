@@ -348,6 +348,16 @@ pub const LAYOUTS: &[Layout] = &[
                     ("ValleyFlashing", tr_key("Valley flashing")),
                 ],
             ),
+            (
+                tr_key("Brackets and ornaments"),
+                &[
+                    ("Brackets", tr_key("Bracket model")),
+                    ("BracketSpacing", tr_key("Bracket spacing")),
+                    ("BracketHeight", tr_key("Bracket height")),
+                    ("GableAccent", tr_key("Gable peak model")),
+                    ("GableAccentWidth", tr_key("Gable peak width")),
+                ],
+            ),
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[

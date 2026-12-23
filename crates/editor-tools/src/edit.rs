@@ -42,6 +42,10 @@ pub enum Edit {
     OpenController,
     /// Asks for a clip file for an Animation's `Clip`.
     PickClip,
+    /// Asks for a model file for the named property (a PlanRoof's
+    /// `Brackets`, a PlanOpening's `Model`), copying one from outside the
+    /// project into it first.
+    PickModel(&'static str),
     /// Opens the Animation's clip in the Animation tab.
     OpenClip,
     /// Asks for a behavior tree file for a NavigationAgent's `BehaviorTree`.

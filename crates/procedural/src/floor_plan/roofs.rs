@@ -126,6 +126,10 @@ pub struct Roof {
     pub ridge_caps: bool,
     /// Metal flashing down its valleys.
     pub flashing: bool,
+    /// Brackets (corbels) under its eaves, if it has a model for them.
+    pub brackets: Option<super::Brackets>,
+    /// An ornament at each gable's peak, if it has a model for one.
+    pub gable_accent: Option<super::GableAccent>,
 }
 
 /// The height `roof` stands on: its own `base`, or the top of the lowest

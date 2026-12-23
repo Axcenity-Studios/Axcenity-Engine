@@ -1,0 +1,254 @@
+//! Brackets under a PlanRoof's eaves (`Brackets`, `BracketSpacing`,
+//! `BracketHeight`; `floor_plan/brackets.rs`).
+
+use axcenity_assets::{Assets, Model, ModelMaterial, Primitive};
+use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
+use glam::Vec3;
+
+use crate::Generators;
+use crate::floor_plan_tests::{assets, floor_plan, parts, square};
+
+const MODEL: &str = "assets/models/corbel.glb";
+
+/// A box `size` big, as a stand-in for a bracket model.
+fn block_model(size: Vec3) -> Model {
+    let h = size / 2.0;
+    let corners: Vec<[f32; 3]> = (0..8)
+        .map(|i| {
+            let pick = |bit: u32, half: f32| if i & bit == 0 { -half } else { half };
+            [pick(1, h.x), pick(2, h.y), pick(4, h.z)]
+        })
+        .collect();
+    let indices = vec![
+        0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6,
+        1, 3, 5, 3, 7, 5,
+    ];
+    let normals = vec![[0.0, 1.0, 0.0]; 8];
+    let uvs = vec![[0.0, 0.0]; 8];
+    let primitive = Primitive::new(corners, normals, uvs, indices, ModelMaterial::default());
+    Model::from_primitives_with_collision(vec![primitive], Vec::new()).unwrap()
+}
+
+fn gable_roof(world: &mut World, plan: InstanceId, eaves: &str) -> InstanceId {
+    let id = world.create(ClassName::PlanRoof).unwrap();
+    let item = |enum_name: &str, item: &str| {
+        Value::EnumItem(EnumItem {
+            enum_name: enum_name.to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    world
+        .set_property(id, "Shape", item("PlanRoofShape", "Gable"))
+        .unwrap();
+    world
+        .set_property(id, "Eaves", item("PlanRoofEaves", eaves))
+        .unwrap();
+    world.set_parent(id, Some(plan)).unwrap();
+    id
+}
+
+fn make_with(world: &mut World, assets: &Assets) {
+    let problems = Generators::default().update(world, assets);
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+#[test]
+fn brackets_line_the_eaves_backs_on_the_walls_tops_under_the_soffit() {
+    let assets = assets();
+    assets.insert(MODEL, block_model(Vec3::new(0.5, 1.7, 0.7)));
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let roof = gable_roof(&mut world, plan, "Boxed");
+    world
+        .set_property(roof, "Overhang", Value::Number(2.0))
+        .unwrap();
+    // None until a model is named.
+    make_with(&mut world, &assets);
+    let made = parts(&world, &[roof]);
+    assert!(made.iter().all(|(name, ..)| name != "Bracket"));
+    world
+        .set_property(roof, "Brackets", Value::String(MODEL.into()))
+        .unwrap();
+    make_with(&mut world, &assets);
+    let made = parts(&world, &[roof]);
+    let brackets: Vec<_> = made.iter().filter(|(n, ..)| n == "Bracket").collect();
+    // The gable's eaves run along two of the walls (their outer
+    // faces 0.5 out), on past the gable walls by the overhang.
+    // Each bracket keeps the overhang, half its width and 0.25 clear of
+    // the ends, so they spread over 19.1 at most 4 apart: 6 on each.
+    assert_eq!(brackets.len(), 12, "{}", brackets.len());
+    // Lowest point of the soffit's board, which the tops sit under.
+    let soffit_bottom = made
+        .iter()
+        .filter(|(n, ..)| n == "Soffit")
+        .map(|(_, center, size, _)| center.y - size.y / 2.0)
+        .fold(f32::INFINITY, f32::min);
+    assert!(soffit_bottom.is_finite());
+    for (_, center, size, _) in &brackets {
+        // Scaled from 0.7 deep to reach the overhang less 0.03: 1.97 deep,
+        // so 1.407 wide and 4.784 high.
+        let scale = 1.97 / 0.7;
+        assert!(
+            (*size - Vec3::new(0.5, 1.7, 0.7) * scale).length() < 1e-3,
+            "{size}"
+        );
+        // Back on the wall's outer face (0.5 out from the walls' middle
+        // lines at 0 and 20), front out under the eaves, clear of the
+        // gable walls along it.
+        let (across, along) = if (center.x - 10.0).abs() > (center.z - 10.0).abs() {
+            (center.x, center.z)
+        } else {
+            (center.z, center.x)
+        };
+        let back = across + (10.0 - across).signum() * 1.97 / 2.0;
+        assert!(
+            (back - -0.5).abs() < 1e-3 || (back - 20.5).abs() < 1e-3,
+            "{center}"
+        );
+        assert!(
+            along > -0.5 + size.x / 2.0 && along < 20.5 - size.x / 2.0,
+            "{center}"
+        );
+        let top = center.y + size.y / 2.0;
+        assert!(
+            (top - soffit_bottom).abs() < 1e-3,
+            "{top} vs {soffit_bottom}"
+        );
+    }
+}
+
+#[test]
+fn bracket_height_and_spacing_change_the_brackets_and_plain_eaves_keep_them_under_the_slope() {
+    let assets = assets();
+    assets.insert(MODEL, block_model(Vec3::new(0.5, 1.7, 0.7)));
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let roof = gable_roof(&mut world, plan, "Plain");
+    world
+        .set_property(roof, "Brackets", Value::String(MODEL.into()))
+        .unwrap();
+    world
+        .set_property(roof, "BracketHeight", Value::Number(1.5))
+        .unwrap();
+    world
+        .set_property(roof, "BracketSpacing", Value::Number(10.0))
+        .unwrap();
+    make_with(&mut world, &assets);
+    let made = parts(&world, &[roof]);
+    let brackets: Vec<_> = made.iter().filter(|(n, ..)| n == "Bracket").collect();
+    // 10 apart at most along the 19.6 they spread over: 3 on each.
+    assert_eq!(brackets.len(), 6, "{}", brackets.len());
+    let rise = 30f32.to_radians().tan();
+    // The default overhang (1): 0.97 deep, the height asked for.
+    for (_, center, size, _) in &brackets {
+        assert!(
+            (size.y - 1.5).abs() < 1e-4 && (size.z - 0.97).abs() < 1e-4,
+            "{size}"
+        );
+        // Its top under the slope's underside where its front is: the
+        // slope's underside is 10 high over the walls' outer faces.
+        let top = center.y + size.y / 2.0;
+        assert!((top - (10.0 - 0.97 * rise)).abs() < 1e-3, "{top}");
+    }
+}
+
+#[test]
+fn a_bracket_model_that_isnt_there_still_makes_brackets_in_their_usual_proportions() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let roof = gable_roof(&mut world, plan, "Boxed");
+    world
+        .set_property(
+            roof,
+            "Brackets",
+            Value::String("assets/models/gone.glb".into()),
+        )
+        .unwrap();
+    make_with(&mut world, &assets());
+    let made = parts(&world, &[roof]);
+    assert!(made.iter().any(|(n, ..)| n == "Bracket"));
+}
+
+const ORNAMENT: &str = "assets/models/peak.glb";
+
+/// A stand-in for a two-object gable accent: the accent 4 wide and 2.5
+/// high under the peak (at y 0), its back on z 0; a finial 0.4 wide and
+/// 1.5 high above the peak.
+fn peak_models(assets: &Assets) {
+    let mut accent = block_model(Vec3::new(4.0, 2.5, 0.3));
+    accent.center = [0.0, -1.25, -0.15];
+    let mut finial = block_model(Vec3::new(0.4, 1.5, 0.2));
+    finial.center = [0.0, 0.75, -0.1];
+    assets.insert(&format!("{ORNAMENT}#Accent"), accent);
+    assets.insert(&format!("{ORNAMENT}#Finial"), finial);
+}
+
+#[test]
+fn a_gable_accent_hangs_at_each_peak_under_the_rake_its_arms_at_the_roofs_pitch() {
+    let assets = assets();
+    peak_models(&assets);
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let roof = gable_roof(&mut world, plan, "Boxed");
+    world
+        .set_property(roof, "GableAccent", Value::String(ORNAMENT.into()))
+        .unwrap();
+    world
+        .set_property(roof, "GableAccentWidth", Value::Number(6.0))
+        .unwrap();
+    make_with(&mut world, &assets);
+    let made = parts(&world, &[roof]);
+    let accents: Vec<_> = made.iter().filter(|(n, ..)| n == "GableAccent").collect();
+    let finials: Vec<_> = made.iter().filter(|(n, ..)| n == "Finial").collect();
+    assert_eq!((accents.len(), finials.len()), (2, 2));
+    let pitch = 30f32.to_radians();
+    // 6 wide: 1.5 times the file's, its height to the pitch from 45°.
+    for (_, center, size, _) in &accents {
+        let want = Vec3::new(6.0, 2.5 * 1.5 * pitch.tan(), 0.45);
+        assert!((*size - want).length() < 1e-3, "{size}");
+        // Under the middle of the ridge, at a gable end (the roof runs
+        // on 1 past the gable walls' outer faces at -0.5 and 20.5).
+        assert!((center.x - 10.0).abs() < 1e-3 || (center.z - 10.0).abs() < 1e-3);
+        let out = if (center.x - 10.0).abs() < 1e-3 {
+            center.z
+        } else {
+            center.x
+        };
+        // Its back on the gable's edge, its front out past it.
+        assert!(
+            ((out - (-1.5 - 0.225)).abs() < 1e-3) || ((out - (21.5 + 0.225)).abs() < 1e-3),
+            "{center}"
+        );
+    }
+    // The ridge is 10.5 in from the eaves' foot (the walls' outer faces,
+    // 21 apart) at 30°, over walls 10 high, the slope's top its 0.5
+    // thickness over its underside there; the rake board 0.8 deep.
+    let ridge = 10.0 + 0.5 / pitch.cos() + 10.5 * pitch.tan();
+    let under = ridge - 0.8 / pitch.cos();
+    for ((_, accent, accent_size, _), (_, finial, finial_size, _)) in accents.iter().zip(&finials) {
+        assert!(
+            (accent.y + accent_size.y / 2.0 - under).abs() < 1e-3,
+            "{accent} {accent_size} vs {under}"
+        );
+        // The finial stands on the peak, 1.5 times its own size.
+        assert!((*finial_size - Vec3::new(0.6, 2.25, 0.3)).length() < 1e-3);
+        assert!(
+            (finial.y - finial_size.y / 2.0 - under).abs() < 1e-3,
+            "{finial}"
+        );
+    }
+    // Off again: none.
+    world
+        .set_property(roof, "GableAccent", Value::String(String::new()))
+        .unwrap();
+    make_with(&mut world, &assets);
+    let made = parts(&world, &[roof]);
+    assert!(
+        made.iter()
+            .all(|(n, ..)| n != "GableAccent" && n != "Finial")
+    );
+}

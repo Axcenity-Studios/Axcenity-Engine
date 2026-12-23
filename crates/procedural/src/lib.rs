@@ -33,6 +33,8 @@ mod doors;
 mod flatten;
 pub mod floor_plan;
 #[cfg(test)]
+mod floor_plan_bracket_tests;
+#[cfg(test)]
 mod floor_plan_cladding_tests;
 #[cfg(test)]
 mod floor_plan_door_tests;
@@ -442,8 +444,31 @@ fn make_plan_item(
                 floor_plan::room_blocks(&plan, layout, room)
             }
             ClassName::PlanRoof => {
-                let roof = plan.roofs.iter().find(|r| r.id == item)?;
-                floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, roof), roof)
+                let mut roof = plan.roofs.iter().find(|r| r.id == item)?.clone();
+                // A bracket model's own size, to keep its proportions.
+                if let Some(brackets) = &mut roof.brackets {
+                    brackets.size = assets
+                        .model_blocking(&brackets.model)
+                        .map(|model| Vec3::from_array(model.size));
+                }
+                // A gable accent's two objects, or the whole model as its
+                // accent when it hasn't got them.
+                if let Some(accent) = &mut roof.gable_accent {
+                    let piece = |mesh_id: &str| {
+                        assets
+                            .model_blocking(mesh_id)
+                            .map(|model| floor_plan::GablePiece {
+                                size: Vec3::from_array(model.size),
+                                center: Vec3::from_array(model.center),
+                            })
+                    };
+                    let split = piece(&format!("{}#Accent", accent.model));
+                    accent.split = split.is_some();
+                    accent.accent = split.or_else(|| piece(&accent.model));
+                    accent.finial =
+                        piece(&format!("{}#Finial", accent.model)).filter(|_| accent.split);
+                }
+                floor_plan::roof_blocks(&plan, &layout.roof_outlines(&plan, &roof), &roof)
             }
             ClassName::PlanStair => {
                 floor_plan::stair_blocks(plan.stairs.iter().find(|s| s.id == item)?)

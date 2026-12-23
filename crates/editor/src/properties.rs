@@ -1270,6 +1270,12 @@ fn value_control(
         Value::String(path) if name == "Image" => image_control(ui, &path),
         Value::String(path) if name == "StateMachine" => controller_control(ui, &path, assets),
         Value::String(path) if name == "Clip" => clip_control(ui, &path, assets),
+        Value::String(path)
+            if (class == ClassName::PlanRoof && matches!(name, "Brackets" | "GableAccent"))
+                || (class == ClassName::PlanOpening && name == "Model") =>
+        {
+            model_control(ui, name, &path, assets)
+        }
         Value::String(path) if name == "BehaviorTree" => behavior_tree_control(ui, &path),
         Value::String(path) if name == "SourceFile" => source_file_control(ui, &path),
         Value::String(path) if name == "SkyImage" => sky_control(ui, &path, assets),
