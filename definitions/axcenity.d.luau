@@ -8282,6 +8282,8 @@ declare extern type FloorPlan extends Instance with
 	FloorThickness: number
 	--- If true (the default), its walls, frames and floors are solid.
 	CanCollide: boolean
+	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
+	Breakable: boolean
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
 	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}

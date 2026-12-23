@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "physics"
+title = "Floor plans that break: glass, doors and railings"
+details = "Turn on a FloorPlan's new Breakable setting and, in Play, its window and door glass shatters, its doors come off their hinges and its railings and stair balusters break when something hits them hard enough, such as a car or a blast. What breaks stays broken for every player until Play stops, and an old Weathering over the house weakens its wooden doors and railings. Nothing extra is saved: the pieces are worked out when the plan is made."
+features = ["editor.floor-plans"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

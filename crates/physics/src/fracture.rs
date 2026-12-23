@@ -242,7 +242,13 @@ impl Layout {
         Some(Self {
             part: part_id,
             file,
-            parent: part.parent(),
+            // What a generator made (a floor plan's pane) is made again
+            // whenever its generator is, and is never saved or sent to
+            // other devices: its pieces go beside the generator instead.
+            parent: match axcenity_core::spline::generator_of(world, part_id) {
+                Some(generator) => world.get(generator).and_then(Instance::parent),
+                None => part.parent(),
+            },
             name: format!("{}Pieces", part.name()),
             orientation,
             mass,
@@ -266,6 +272,36 @@ impl Layout {
         let model = world.create(ClassName::Model).ok()?;
         let _ = world.set_name(model, self.name.clone());
         Some(model)
+    }
+
+    /// Makes each piece in `model`, moving at `velocity` (the part's) plus
+    /// up to `force` ÷ the part's mass away from `point`: that much for the
+    /// nearest pieces, half for the farthest. Adds them to `made`, with the
+    /// transparency they start fading from.
+    pub(crate) fn throw_pieces(
+        &self,
+        world: &mut World,
+        model: InstanceId,
+        point: Vector3,
+        force: f32,
+        velocity: Vector3,
+        made: &mut Vec<(InstanceId, f64)>,
+    ) {
+        let farthest = self
+            .placed
+            .iter()
+            .map(|(_, center, _)| center.distance(to_vec3(point)))
+            .fold(0.0f32, f32::max)
+            .max(1e-3);
+        for index in 0..self.placed.len() {
+            let center = self.placed[index].1;
+            let away = (center - to_vec3(point)).normalize_or(Vec3::Y);
+            let closeness = 1.0 - 0.5 * center.distance(to_vec3(point)) / farthest;
+            let throw = to_vec3(velocity) + away * (force.max(0.0) / self.mass) * closeness;
+            if let Some(piece) = self.make_piece(world, model, index, false, throw) {
+                made.push((piece, self.transparency));
+            }
+        }
     }
 
     /// Puts `model` where the part was and takes the part out of the game.
@@ -334,25 +370,27 @@ pub(crate) fn shatter(
     }
     let lifetime = debris_lifetime(world, fracture);
     let layout = Layout::of(world, assets, files, fracture)?;
-    let farthest = layout
-        .placed
-        .iter()
-        .map(|(_, center, _)| center.distance(to_vec3(point)))
-        .fold(0.0f32, f32::max)
-        .max(1e-3);
+    // A generated part breaks with the others its generator made whose
+    // Fractures say the same `BreaksWith` (a door leaf's pieces), and
+    // its generator remembers they broke, so it doesn't make them again.
+    let group: Vec<Layout> = breaks_with(world, fracture)
+        .into_iter()
+        .filter_map(|other| Layout::of(world, assets, files, other))
+        .collect();
+    let generated: Vec<InstanceId> = std::iter::once(layout.part)
+        .chain(group.iter().map(|other| other.part))
+        .collect();
+    axcenity_core::breakable::note_broken_all(world, &generated);
 
     let model = layout.model(world)?;
     let mut made = Vec::new();
-    for index in 0..layout.placed.len() {
-        let center = layout.placed[index].1;
-        let away = (center - to_vec3(point)).normalize_or(Vec3::Y);
-        let closeness = 1.0 - 0.5 * center.distance(to_vec3(point)) / farthest;
-        let throw = to_vec3(velocity) + away * (force.max(0.0) / layout.mass) * closeness;
-        if let Some(piece) = layout.make_piece(world, model, index, false, throw) {
-            made.push((piece, layout.transparency));
-        }
+    for layout in std::iter::once(&layout).chain(&group) {
+        layout.throw_pieces(world, model, point, force, velocity, &mut made);
     }
     layout.replace_part(world, model);
+    for other in &group {
+        let _ = world.set_parent(other.part, None);
+    }
     Some(Debris {
         fracture,
         model,
@@ -360,6 +398,53 @@ pub(crate) fn shatter(
         age: 0.0,
         lifetime,
     })
+}
+
+/// The Fractures of the other parts `fracture`'s part's generator made
+/// whose `BreaksWith` is the same as `fracture`'s, if it has one.
+fn breaks_with(world: &World, fracture: InstanceId) -> Vec<InstanceId> {
+    let group_of =
+        |fracture: &Instance| match fracture.attribute(axcenity_core::breakable::BREAKS_WITH) {
+            Some(Value::String(group)) if !group.is_empty() => Some(group.clone()),
+            _ => None,
+        };
+    let Some(instance) = world.get(fracture) else {
+        return Vec::new();
+    };
+    let Some(group) = group_of(instance) else {
+        return Vec::new();
+    };
+    let Some(part) = instance.parent() else {
+        return Vec::new();
+    };
+    let Some(generator) = world.get(part).and_then(Instance::parent).filter(|&g| {
+        world
+            .get(g)
+            .is_some_and(|g| axcenity_core::spline::is_generator(g.class()))
+    }) else {
+        return Vec::new();
+    };
+    let Some(generator) = world.get(generator) else {
+        return Vec::new();
+    };
+    generator
+        .children()
+        .iter()
+        .filter(|&&sibling| sibling != part)
+        .filter_map(|&sibling| {
+            world
+                .get(sibling)?
+                .children()
+                .iter()
+                .copied()
+                .find(|&child| {
+                    world.get(child).is_some_and(|child| {
+                        child.class() == ClassName::Fracture
+                            && group_of(child).as_ref() == Some(&group)
+                    })
+                })
+        })
+        .collect()
 }
 
 /// A Fracture's `DebrisLifetime` in seconds, infinite for 0 or less.

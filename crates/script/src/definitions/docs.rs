@@ -4194,6 +4194,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), its walls, frames and floors are solid.",
     ),
     (
+        ClassName::FloorPlan,
+        "Breakable",
+        "If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.",
+    ),
+    (
         ClassName::PlanWall,
         "Start",
         "One end of the wall on its FloorPlan, in units: X across, Y deep. Walls whose ends are at the same place share a corner.",
