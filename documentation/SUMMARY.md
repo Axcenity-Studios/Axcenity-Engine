@@ -24,6 +24,7 @@
 * [Ray tracing: the best look, simply](learn/ray-tracing.md)
 * [Terrain tools](learn/terrain.md)
 * [Old and breakable buildings](learn/weathering-and-breakage.md)
+* [Rocks and wood](learn/rocks-and-wood.md)
 
 ## Learn: Bringing it to life
 

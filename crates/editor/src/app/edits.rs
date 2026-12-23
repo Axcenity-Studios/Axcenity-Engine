@@ -1644,6 +1644,14 @@ impl EditorApp {
         if files.is_empty() {
             return;
         }
+        // A scatter palette put back (switching rocks and wood rewrites
+        // them): the Scatter panel reads them again.
+        if files.iter().any(|file| {
+            file.path
+                .ends_with(&format!(".{}", axcenity_project::SCATTER_PALETTE_EXTENSION))
+        }) {
+            self.scatter.read_for = None;
+        }
         if let Err(err) = crate::animation::store::apply_file_diffs(&project, &files) {
             self.output
                 .error(format!("Could not restore a project file: {err}"));
