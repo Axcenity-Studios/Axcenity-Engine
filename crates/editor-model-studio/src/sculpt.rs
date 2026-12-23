@@ -29,10 +29,12 @@ use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{DrawItem, Material, MeshSource, Shape};
 use eframe::egui;
 
-use super::{Mode, ModelStudio, Snapshot, StudioDoc};
+use super::stamps::{StampThumbs, stroke_ui};
+use super::{Mode, ModelStudio, Snapshot, StudioAction, StudioDoc};
 use crate::screen::Screen;
 use crate::theme::{self, icons};
 use crate::{responsive, widgets};
+use axcenity_editor_tools::brush_stroke::{BrushStroke, StrokeDab, StrokeGuide, StrokeStyle};
 
 /// Sculpt chunks' mesh keys, apart from the models' own.
 static NEXT_KEY: AtomicU64 = AtomicU64::new(1 << 62);
@@ -46,6 +48,11 @@ const MASKED: [f32; 3] = [0.22, 0.22, 0.25];
 /// Sculpt mode's state.
 pub struct SculptState {
     pub brush: SculptBrush,
+    /// How strokes lay their dabs (Freehand, Spray, Drag a stamp, Line,
+    /// Steady).
+    pub stroke_style: StrokeStyle,
+    /// The stamps' buttons' pictures.
+    thumbs: StampThumbs,
     /// Voxel Remesh's voxel size, in units.
     pub voxel_size: f32,
     /// The Mesh Filter picked, and how much it does (R15.1).
@@ -63,6 +70,8 @@ impl Default for SculptState {
     fn default() -> Self {
         Self {
             brush: SculptBrush::default(),
+            stroke_style: StrokeStyle::default(),
+            thumbs: StampThumbs::default(),
             voxel_size: 0.05,
             filter: MeshFilter::Smooth,
             filter_amount: 0.5,
@@ -97,6 +106,8 @@ struct Stroke {
     /// Grab and Snake Hook: the plane they drag on (a point and its
     /// normal), and the radius they took hold with.
     plane: Option<(Vec3, Vec3, f32)>,
+    /// Where the dabs go on the view (not for the brushes that drag).
+    path: Option<BrushStroke>,
 }
 
 /// One chunk's triangles, drawn as a mesh.
@@ -283,9 +294,16 @@ impl ModelStudio {
         Some(items)
     }
 
-    /// Starts a stroke, if the active object has a mesh. `invert` is the
-    /// brush's other way; `smooth` smooths whatever the brush is.
-    fn begin_sculpt(&mut self, invert: bool, smooth: bool) -> bool {
+    /// Starts a stroke at `at` on the view, if the active object has a
+    /// mesh, and lays its first dabs. `invert` is the brush's other way;
+    /// `smooth` smooths whatever the brush is.
+    fn begin_sculpt(
+        &mut self,
+        screen: &Screen,
+        at: egui::Pos2,
+        invert: bool,
+        smooth: bool,
+    ) -> bool {
         let Some(doc) = &self.doc else {
             return false;
         };
@@ -302,7 +320,15 @@ impl ModelStudio {
             return false;
         };
         cache.sculpt.begin_stroke();
+        cache.sculpt.set_stamp(&self.sculpt.brush.stamp);
         self.sculpt.status = None;
+        let (radius, _) = self.sculpt.radius_and_strength();
+        let (path, dabs) = if tool.drags() {
+            (None, vec![plain_dab(at)])
+        } else {
+            let (path, dabs) = BrushStroke::begin(self.sculpt.stroke_style, at, radius);
+            (Some(path), dabs)
+        };
         self.sculpt.stroke = Some(Stroke {
             before,
             tool,
@@ -310,16 +336,57 @@ impl ModelStudio {
             last: None,
             travelled: 0.0,
             plane: None,
+            path,
         });
+        for dab in dabs {
+            self.sculpt_dab(screen, dab);
+        }
         true
     }
 
-    /// A dab at `at` on the view, and its mirrored copies.
-    fn sculpt_dab(&mut self, screen: &Screen, at: egui::Pos2) {
+    /// The mouse moved to `at` with the button down: the dabs on the way.
+    fn sculpt_move(&mut self, screen: &Screen, at: egui::Pos2) {
+        let (radius, _) = self.sculpt.radius_and_strength();
+        let step = (self.sculpt.brush.spacing * radius).max(1.0);
+        let Some(stroke) = &mut self.sculpt.stroke else {
+            return;
+        };
+        let Some(path) = &mut stroke.path else {
+            self.sculpt_drag_to(screen, at);
+            return;
+        };
+        for dab in path.move_to(at, step, radius) {
+            self.sculpt_dab(screen, dab);
+        }
+    }
+
+    /// The button came up: the last dabs (a dragged stamp, a line), then
+    /// the stroke ends.
+    fn sculpt_release(&mut self, screen: &Screen) {
+        let (radius, _) = self.sculpt.radius_and_strength();
+        let step = (self.sculpt.brush.spacing * radius).max(1.0);
+        let dabs = self
+            .sculpt
+            .stroke
+            .as_mut()
+            .and_then(|stroke| stroke.path.as_mut())
+            .map(|path| path.finish(step, radius))
+            .unwrap_or_default();
+        for dab in dabs {
+            self.sculpt_dab(screen, dab);
+        }
+        self.end_sculpt();
+    }
+
+    /// A dab on the view, and its mirrored copies.
+    fn sculpt_dab(&mut self, screen: &Screen, dab: StrokeDab) {
         let Some(doc) = &self.doc else {
             return;
         };
+        let at = dab.at;
         let (radius_points, strength) = self.sculpt.radius_and_strength();
+        let (radius_points, strength) = (radius_points * dab.size, strength * dab.strength);
+        let turn = self.sculpt.brush.stamp.turn_for(dab.heading, dab.spin);
         let (falloff, symmetry): (BrushFalloff, [bool; 3]) =
             (self.sculpt.brush.falloff, self.sculpt.brush.symmetry);
         let Some(cache) = sculpt_of(&mut self.sculpt.cache, doc) else {
@@ -362,6 +429,7 @@ impl ModelStudio {
             strength,
             motion: stroke.last.map_or(Vec3::ZERO, |(_, last)| center - last),
             invert: stroke.invert,
+            up: stamp_up(screen, at, radius_points, turn, center, normal),
         };
         cache.sculpt.dab(stroke.tool, falloff, symmetry, &dab);
         stroke.last = Some((at, center));
@@ -374,12 +442,12 @@ impl ModelStudio {
             return;
         };
         let Some((from, _)) = stroke.last else {
-            self.sculpt_dab(screen, at);
+            self.sculpt_dab(screen, plain_dab(at));
             return;
         };
         if stroke.tool.drags() {
             if from != at {
-                self.sculpt_dab(screen, at);
+                self.sculpt_dab(screen, plain_dab(at));
             }
             return;
         }
@@ -388,7 +456,7 @@ impl ModelStudio {
         let travelled = stroke.travelled;
         let mut along = step - travelled;
         while along <= distance {
-            self.sculpt_dab(screen, from + (at - from) * (along / distance));
+            self.sculpt_dab(screen, plain_dab(from + (at - from) * (along / distance)));
             along += step;
         }
         if let Some(stroke) = &mut self.sculpt.stroke {
@@ -434,13 +502,16 @@ impl ModelStudio {
     /// mouse along them sculpts it.
     #[cfg(any(test, feature = "test-support"))]
     pub fn sculpt_stroke(&mut self, screen: &Screen, points: &[egui::Pos2], invert: bool) -> bool {
-        if !self.begin_sculpt(invert, false) {
+        let Some((&first, rest)) = points.split_first() else {
+            return false;
+        };
+        if !self.begin_sculpt(screen, first, invert, false) {
             return false;
         }
-        for &at in points {
-            self.sculpt_drag_to(screen, at);
+        for &at in rest {
+            self.sculpt_move(screen, at);
         }
-        self.end_sculpt();
+        self.sculpt_release(screen);
         true
     }
 
@@ -471,25 +542,26 @@ impl ModelStudio {
         let over =
             pointer.is_some_and(|at| response.rect.contains(at)) && response.contains_pointer();
         if pressed && over && self.sculpt.stroke.is_none() {
-            if self.begin_sculpt(modifiers.command, modifiers.shift)
-                && let Some(at) = pointer
-            {
-                self.sculpt_dab(screen, at);
+            if let Some(at) = pointer {
+                self.begin_sculpt(screen, at, modifiers.command, modifiers.shift);
             }
         } else if self.sculpt.stroke.is_some() {
             if let Some(at) = pointer.filter(|_| down) {
-                self.sculpt_drag_to(screen, at);
+                self.sculpt_move(screen, at);
             }
             if !down {
-                self.end_sculpt();
+                self.sculpt_release(screen);
             }
         }
         if let Some(at) = pointer.filter(|_| over) {
             let (radius, _) = self.sculpt.radius_and_strength();
-            let accent = theme::palette(ui.ctx()).accent;
-            let painter = ui.painter_at(response.rect);
-            painter.circle_stroke(at, radius, egui::Stroke::new(1.5_f32, egui::Color32::WHITE));
-            painter.circle_stroke(at, radius, egui::Stroke::new(1.0_f32, accent));
+            let guide = self
+                .sculpt
+                .stroke
+                .as_ref()
+                .and_then(|stroke| stroke.path.as_ref())
+                .map_or(StrokeGuide::None, |path| path.guide(radius));
+            draw_brush(ui, response.rect, at, radius, guide);
         }
     }
 
@@ -591,7 +663,12 @@ impl ModelStudio {
     }
 
     /// The Sculpt panel: the brush, the mask and the detail.
-    pub(super) fn sculpt_panel(&mut self, ui: &mut egui::Ui, editable: bool) {
+    pub(super) fn sculpt_panel(
+        &mut self,
+        ui: &mut egui::Ui,
+        editable: bool,
+        actions: &mut Vec<StudioAction>,
+    ) {
         widgets::section_label(ui, tr("Sculpt"));
         let Some(doc) = &self.doc else {
             return;
@@ -612,6 +689,19 @@ impl ModelStudio {
         ));
         ui.add_enabled_ui(editable, |ui| {
             brush_ui(ui, &mut self.sculpt.brush);
+            ui.add_space(8.0);
+            let takes_stamp = self.sculpt.brush.tool.takes_stamp();
+            stroke_ui(
+                ui,
+                "studio sculpt",
+                &mut self.sculpt.brush.stamp,
+                &mut self.sculpt.stroke_style,
+                &mut self.sculpt.thumbs,
+                true,
+                takes_stamp,
+                &self.images,
+                actions,
+            );
             ui.add_space(8.0);
             widgets::section_label(ui, tr("Mask"));
             let mut mask_action: Option<fn(&mut Sculpt)> = None;
@@ -787,4 +877,86 @@ fn brush_ui(ui: &mut egui::Ui, brush: &mut SculptBrush) {
         ));
     }
     ui.weak(tr("Ctrl: the other way · Shift: Smooth · [ ]: radius"));
+}
+
+/// A dab of the brush's own size and strength at `at`.
+fn plain_dab(at: egui::Pos2) -> StrokeDab {
+    StrokeDab {
+        at,
+        heading: 0.0,
+        spin: 0.0,
+        size: 1.0,
+        strength: 1.0,
+    }
+}
+
+/// The way a dab's stamp points along the surface at `center` (facing
+/// `normal`): its top turned `turn` radians anticlockwise on the view,
+/// found where the view's way up from `at` (a radius off) meets the
+/// surface's plane. Zero if the plane is side-on.
+pub(super) fn stamp_up(
+    screen: &Screen,
+    at: egui::Pos2,
+    radius: f32,
+    turn: f32,
+    center: Vec3,
+    normal: Vec3,
+) -> Vec3 {
+    let (sin, cos) = turn.sin_cos();
+    let probe = at + egui::vec2(-sin, -cos) * radius.max(1.0);
+    let ray = screen.ray(probe);
+    let across = ray.direction.dot(normal);
+    if across.abs() < 1e-6 {
+        return Vec3::ZERO;
+    }
+    let t = (center - ray.origin).dot(normal) / across;
+    let hit = ray.origin + ray.direction * t;
+    (hit - center).try_normalize().unwrap_or(Vec3::ZERO)
+}
+
+/// The brush's circle at `at`, and the stroke's guide (Steady's string,
+/// a Line's line, a dragged stamp's circle and its way up).
+pub(super) fn draw_brush(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    at: egui::Pos2,
+    radius: f32,
+    guide: StrokeGuide,
+) {
+    let accent = theme::palette(ui.ctx()).accent;
+    let painter = ui.painter_at(rect);
+    let ring = |center: egui::Pos2, radius: f32| {
+        painter.circle_stroke(
+            center,
+            radius,
+            egui::Stroke::new(1.5_f32, egui::Color32::WHITE),
+        );
+        painter.circle_stroke(center, radius, egui::Stroke::new(1.0_f32, accent));
+    };
+    let line = |from: egui::Pos2, to: egui::Pos2| {
+        painter.line_segment([from, to], egui::Stroke::new(2.0_f32, egui::Color32::WHITE));
+        painter.line_segment([from, to], egui::Stroke::new(1.0_f32, accent));
+    };
+    match guide {
+        StrokeGuide::None => ring(at, radius),
+        StrokeGuide::String { brush, mouse } => {
+            line(brush, mouse);
+            ring(brush, radius);
+            painter.circle_filled(mouse, 3.0, accent);
+        }
+        StrokeGuide::Line { from, to } => {
+            line(from, to);
+            ring(from, radius);
+            ring(to, radius);
+        }
+        StrokeGuide::Stamp {
+            center,
+            radius,
+            heading,
+        } => {
+            ring(center, radius);
+            let tip = center + egui::Vec2::angled(-heading) * radius;
+            line(center, tip);
+        }
+    }
 }

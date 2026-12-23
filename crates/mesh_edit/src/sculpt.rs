@@ -36,6 +36,7 @@ use glam::Vec3;
 
 use crate::bvh::Bvh;
 use crate::half_edge::EditMesh;
+use crate::stamp::StampSettings;
 
 /// Triangles in a chunk drawn as one mesh, at most.
 pub const CHUNK_TRIANGLES: usize = 4096;
@@ -102,6 +103,8 @@ pub struct Sculpt {
     grabbed: Option<Vec<Held>>,
     /// How far Layer has raised each vertex this stroke (looked up only).
     layer: HashMap<u32, f32>,
+    /// The stamp the brushes take ([`Sculpt::set_stamp`]).
+    stamp: StampSettings,
 }
 
 /// What one copy of a Grab dab holds: vertices and their weights, and the
@@ -224,6 +227,14 @@ impl Sculpt {
 
     pub fn triangles(&self) -> &[[u32; 3]] {
         &self.triangles
+    }
+
+    /// The stamp each dab takes from now on (none: the plain round
+    /// brush). Grab, Elastic Grab and Snake Hook don't use it.
+    pub fn set_stamp(&mut self, stamp: &StampSettings) {
+        if self.stamp != *stamp {
+            self.stamp = stamp.clone();
+        }
     }
 
     pub fn mask(&self) -> &[f32] {
