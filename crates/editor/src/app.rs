@@ -129,6 +129,7 @@ mod inventory;
 mod physics_drop;
 mod plan_drawing;
 mod plan_sheet;
+mod roads;
 mod sketches;
 mod sky;
 mod solid;
@@ -161,6 +162,7 @@ mod update_install;
 mod updates;
 mod version_history;
 pub(crate) use breakable::{already_breakable, can_make_breakable};
+pub(crate) use roads::{preset_hint as road_preset_hint, preset_label as road_preset_label};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
 mod wake_log;
@@ -541,6 +543,9 @@ pub struct EditorApp {
     copy_run: Option<copy_array::CopyRun>,
     /// The Guide or Angle Guide tool, while one is on (`app/guides.rs`).
     guide_tool: Option<crate::viewport::guide_tool::GuideToolKind>,
+    /// The Draw Road tool, while it's on, and what it draws
+    /// (`app/roads.rs`).
+    road_tool: Option<axcenity_procedural::PathPreset>,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
     /// How the Scene view is cut open (Model > Measure > Section), if it
@@ -821,6 +826,8 @@ struct RibbonClicks {
     flip: Option<flip::FlipAxis>,
     /// Build ▸ Sketch ▸ Guides: a guide tool picked.
     guide: Option<crate::viewport::guide_tool::GuideToolKind>,
+    /// World ▸ Terrain ▸ Road: a kind of road to draw picked.
+    road: Option<axcenity_procedural::PathPreset>,
     /// Build ▸ Sketch ▸ Guides ▸ Delete All Guides.
     delete_guides: bool,
     /// Shape ▸ Measure ▸ Measure.
@@ -1408,6 +1415,7 @@ impl EditorApp {
             face_tool: None,
             copy_run: None,
             guide_tool: None,
+            road_tool: None,
             clearances: None,
             section: None,
             quantities: Default::default(),
@@ -2696,6 +2704,10 @@ impl EditorApp {
             self.guide_action(action);
             ctx.request_repaint();
         }
+        if let Some(action) = output.road_tool.take() {
+            self.road_action(action);
+            ctx.request_repaint();
+        }
         if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
@@ -3001,6 +3013,8 @@ mod prefab_tests;
 mod pull_tests;
 #[cfg(test)]
 mod ribbon_editor_tests;
+#[cfg(test)]
+mod roads_tests;
 #[cfg(test)]
 mod round_trip_tests;
 #[cfg(test)]

@@ -10,6 +10,9 @@
 //! devices or kept in save slots (`core::spline::is_generator`). Bake (in
 //! the editor) turns them into ordinary Instances.
 //!
+//! A **TerrainPath** lays its road on the ground ([`roads`]): a surface,
+//! lane paint, curbs and sidewalks swept along its Spline.
+//!
 //! A **BuildingGenerator** makes a building from a footprint
 //! ([`building`], procedural worlds PW6): parts, made and never saved the
 //! same way. A FloorPlan's PlanWalls, PlanOpenings and PlanRooms make its
@@ -75,6 +78,9 @@ pub mod paths;
 mod paths_tests;
 pub mod quantities;
 mod rng;
+mod roads;
+#[cfg(test)]
+mod roads_tests;
 pub mod route;
 mod scatter;
 pub mod sketch;
@@ -103,14 +109,17 @@ pub use building::{Block, BuildingSettings, Footprint, Look, Roof, TexturePlace,
 pub use doors::{DOOR_PROMPT, DOOR_SECONDS};
 pub use flatten::flatten_along;
 pub use footprint::blend_footprint;
-pub use paths::{Applied, KeepOff, PathSettings, apply_path, keep_offs};
+pub use paths::{
+    Applied, KeepOff, Line, PathPreset, PathSettings, Surface, apply_line, apply_path, keep_offs,
+    road_line,
+};
 pub use route::route;
 pub use scatter::{MAX_MODELS, Placed, Settings, layout};
 pub use surface::Surfaces;
 
 /// The made-up model ids of bent pieces: `:runtime/spline<N>.glb`, never
 /// a file. Shared by every world, so two never use one id.
-static NEXT_MODEL: AtomicU64 = AtomicU64::new(1);
+pub(crate) static NEXT_MODEL: AtomicU64 = AtomicU64::new(1);
 
 /// What each SplineMesh, SplineScatter and BuildingGenerator in one world
 /// last made.
@@ -201,6 +210,14 @@ impl Generators {
                 terrains.hash(&mut hasher);
                 self.meshes_made.hash(&mut hasher);
             }
+            // A road that follows the ground is made again when it changes.
+            if class == ClassName::TerrainPath
+                && world
+                    .get(id)
+                    .is_some_and(|i| i.property("FollowGround") == Some(&Value::Bool(true)))
+            {
+                terrains.hash(&mut hasher);
+            }
             let signature = hasher.finish();
             // Its paint (a SurfacePaint) is the user's: kept, never compared.
             let children = world
@@ -225,6 +242,7 @@ impl Generators {
                     make_pieces(world, assets, id)
                 }
                 ClassName::BuildingGenerator => make_building(world, assets, id),
+                ClassName::TerrainPath => roads::make_road(world, assets, id),
                 ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 ClassName::Sweep => sketch::make_sweep(world, assets, id),
                 ClassName::Revolve | ClassName::Loft => sketch::make_turned(world, assets, id),
@@ -717,7 +735,7 @@ fn curve_of(world: &World, generator: InstanceId) -> Option<SplineCurve> {
     SplineCurve::of(world, world.get(generator)?.parent()?)
 }
 
-type Outcome = (Vec<InstanceId>, Vec<String>, Option<String>);
+pub(crate) type Outcome = (Vec<InstanceId>, Vec<String>, Option<String>);
 
 /// A SplineMesh's pieces: MeshParts named Piece1, Piece2, … along the
 /// curve, each with its own bent model.
@@ -945,7 +963,7 @@ fn add_blocks(
 }
 
 /// A new MeshPart named `name` with `properties`, in `generator`.
-fn add_result(
+pub(crate) fn add_result(
     world: &mut World,
     generator: InstanceId,
     name: &str,
@@ -986,7 +1004,7 @@ pub(crate) fn v3(v: Vector3) -> Vec3 {
     Vec3::new(v.x, v.y, v.z)
 }
 
-fn vector3(v: Vec3) -> Vector3 {
+pub(crate) fn vector3(v: Vec3) -> Vector3 {
     Vector3::new(v.x, v.y, v.z)
 }
 

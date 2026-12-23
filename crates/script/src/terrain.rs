@@ -470,7 +470,7 @@ fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Functio
                 "TerrainPath:Apply only works while the game runs: in the editor, use its Apply to Terrain button",
             ));
         }
-        let (settings, curve, terrains) = {
+        let (settings, terrains) = {
             let world = world(lua)?;
             let instance = world.get(this.0).ok_or_else(destroyed)?;
             let Some(settings) = axcenity_procedural::PathSettings::of(instance) else {
@@ -481,14 +481,21 @@ fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Functio
                     "TerrainPath:Apply needs the TerrainPath to be inside a Spline",
                 ));
             };
-            let Some(curve) = SplineCurve::of(&world, spline) else {
+            if SplineCurve::of(&world, spline).is_none() {
                 return Ok(false);
-            };
-            let terrains: Vec<(InstanceId, Option<usize>, Option<usize>)> = world
+            }
+            // The road's line over each terrain, every half sample: its
+            // curve, or the ground beside it with FollowGround.
+            type Target = (InstanceId, Vec<Vec3>, Option<usize>, Option<usize>);
+            let terrains: Vec<Target> = world
                 .descendants(world.workspace())
                 .into_iter()
-                .filter(|&id| world.terrain(id).is_some())
-                .map(|id| {
+                .filter_map(|id| {
+                    let data = world.terrain(id)?;
+                    let placement = Placement::of(world.get(id)?)?;
+                    let cell = placement.cell_size(data).min_element().max(1e-3);
+                    let line =
+                        axcenity_procedural::road_line(&world, this.0, (cell / 2.0).max(0.25))?;
                     let layers = layers(&world, id);
                     let find = |wanted: &str| {
                         (!wanted.is_empty())
@@ -499,15 +506,15 @@ fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Functio
                             })
                             .flatten()
                     };
-                    (id, find(&settings.layer), find(&settings.shoulder_layer))
+                    Some((id, line, find(&settings.layer), find(&settings.shoulder_layer)))
                 })
                 .collect();
-            (settings, curve, terrains)
+            (settings, terrains)
         };
         let mut any = false;
-        for (terrain, layer, shoulder) in terrains {
+        for (terrain, line, layer, shoulder) in terrains {
             any |= edit_terrain(lua, terrain, "Apply", |data, placement| {
-                axcenity_procedural::apply_path(data, placement, &curve, &settings, layer, shoulder)
+                axcenity_procedural::apply_line(data, placement, &line, &settings, layer, shoulder)
                     .any()
             })?;
         }

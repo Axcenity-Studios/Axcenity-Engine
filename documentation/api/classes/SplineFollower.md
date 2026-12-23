@@ -54,6 +54,14 @@ SplineFollower.Enabled: boolean
 
 If false, it stops where it is; true carries on from there.
 
+#### LaneOffset
+
+```luau
+SplineFollower.LaneOffset: number
+```
+
+Units to the right of the curve (seen the way it's going) its parent rides, so cars keep to a lane of a road drawn down its middle and turn round into the other lane when they PingPong back. 0, on the curve, by default; negative is to the left.
+
 ### Events
 
 #### Reached

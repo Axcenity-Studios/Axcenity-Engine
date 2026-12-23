@@ -133,6 +133,15 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "SplineFollowMode",
         items: &["Loop", "PingPong", "Once"],
     },
+    // What a TerrainPath lays on the ground, and the paint down its middle.
+    PropertyEnum {
+        name: "TerrainPathSurface",
+        items: &["None", "Asphalt", "Concrete"],
+    },
+    PropertyEnum {
+        name: "TerrainPathLine",
+        items: &["None", "Dashed", "Solid", "DoubleSolid"],
+    },
     // A BuildingGenerator's roof (procedural worlds PW6).
     PropertyEnum {
         name: "BuildingRoofStyle",

@@ -4294,6 +4294,61 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The steepest the editor's Route lets the road climb, in degrees. 8 by default.",
     ),
     (
+        ClassName::TerrainPath,
+        "Surface",
+        "What it lays on the ground along the curve: `Enum.TerrainPathSurface.None` (the default) lays nothing, so only Apply's painted ground shows (a footpath or trail); `Asphalt` and `Concrete` lay a paved surface Width units across, with its lines, curbs and sidewalks.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "SurfaceMaterialVariant",
+        "A material file the surface is drawn with, such as \"assets/materials/Asphalt.material.json\" (the editor's Road and Street presets write that one into the project). Empty draws it in the built-in look of its Surface.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "CenterLine",
+        "The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the default), `Dashed`, `Solid` or `DoubleSolid`, in CenterLineColor.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "CenterLineColor",
+        "The centre line's colour. Road yellow by default; white for roads that drive on one side without a yellow line.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "LanesEachWay",
+        "Lanes each side of the centre, 1 to 8. With more than one, white dashed lines part them. 1 by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "EdgeLines",
+        "If true, a solid white line runs along each edge of a paved road, half a unit in from it (or from its gutter). False by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Curbs",
+        "If true, a concrete curb stands along each edge of a paved road with a gutter in front of it, and Apply raises the ground beyond it to the curb's top. False by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "CurbHeight",
+        "How tall the curbs stand above the road, in units. 0.45 (about 16 cm) by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "SidewalkWidth",
+        "Units of concrete sidewalk beyond each curb (or each edge without curbs). 0, none, by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "Dip",
+        "Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.",
+    ),
+    (
+        ClassName::TerrainPath,
+        "FollowGround",
+        "If true, the road follows the ground beside it (smoothed) instead of its Spline's points' heights: draw it from above and it lies on the hills. Apply shapes the ground under it to that line. False by default.",
+    ),
+    (
         ClassName::GrassLayer,
         "Enabled",
         "If false, it isn't drawn. True by default.",
@@ -7473,6 +7528,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If false, it stops where it is; true carries on from there.",
     ),
     (
+        ClassName::SplineFollower,
+        "LaneOffset",
+        "Units to the right of the curve (seen the way it's going) its parent rides, so cars keep to a lane of a road drawn down its middle and turn round into the other lane when they PingPong back. 0, on the curve, by default; negative is to the left.",
+    ),
+    (
         ClassName::NegateOperation,
         "MeshId",
         "For a MeshPart or union that was negated: its model, which the negated part is drawn and cut as in place of its Shape. Empty for a negated Part.",
@@ -9612,7 +9672,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a Terrain: an area of the ground, such as a forest or an alpine meadow (procedural worlds PW2). It covers ground where its height, slope and moisture settings hold, with soft edges (later biomes cover earlier ones), and wherever its GroundLayer is painted. Its GroundLayer is laid under the other layers' own rules there, and the ScatterRules inside it place only where it covers, thinning out at its edges. ScatterRules outside every Biome place anywhere."
         }
         ClassName::TerrainPath => {
-            "Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). Put a SplineMesh in the same Spline for the road's surface."
+            "Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). With a Surface it lays the road itself as anchored MeshParts, its children: asphalt or concrete with lane paint, curbs with gutters and sidewalks, made again whenever the spline or its settings change and never saved (Bake keeps them). In the editor, World > Terrain > Road draws one, and its Properties set it up as a Road, Street, Concrete Path, Footpath or Trail in one click."
         }
         ClassName::GrassLayer => {
             "Inside a Terrain: wild grass drawn over the ground on the graphics card, with weeds, flowers, seed heads and dead brush among it. Each tuft stands where the ground's Layer, slope and water let it grow, gathered into patches by Clumping, and nothing grows over holes. It sways in the GlobalWind, takes snow and rain from the Weather like leaves, and thins out with distance up to MaxDistance. It's never saved as parts and nothing collides with it."

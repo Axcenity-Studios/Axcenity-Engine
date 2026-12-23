@@ -257,6 +257,12 @@ impl EditorApp {
                 self.route_terrain_path(id);
                 return;
             }
+            Edit::TerrainPathPreset(index) => {
+                if let Some(&preset) = axcenity_procedural::PathPreset::ALL.get(*index) {
+                    self.set_path_preset(id, preset);
+                }
+                return;
+            }
             Edit::OpenInTreeStudio => {
                 self.open_tree_of(id);
                 return;
@@ -1918,6 +1924,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::FlattenTerrainAlong
         | Edit::ApplyTerrainPath
         | Edit::RouteTerrainPath
+        | Edit::TerrainPathPreset(_)
         | Edit::OpenInModelStudio
         | Edit::OpenInBlender
         | Edit::OpenInTreeStudio
