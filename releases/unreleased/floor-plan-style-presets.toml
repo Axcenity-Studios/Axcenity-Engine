@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Floor plan style presets: a whole house's look in one click"
 details = "The floor plan panel's Style menu dresses a whole building at once, on every level: Brick Cottage, Farmhouse, Modern, Stone Lodge or Classic sets its walls' cladding and plinth, trim colour, roof shape, pitch, covering and eaves, its windows' type, panes and glass, and its rooms' floors and trims. Doors, sizes and places stay as they are, and one undo puts it back."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1148]
