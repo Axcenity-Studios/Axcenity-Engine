@@ -2241,6 +2241,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "LightUnits",
+        "How lights are set. Artistic (the default): lamps by Brightness and the sun at its own strength. Physical: lamps by Lumens and the sun by SunIlluminance, so the editor's Illuminance view reads true lux everywhere, and a lamp is as dim next to the sun as a real one (use the camera's exposure indoors).",
+    ),
+    (
+        ClassName::Lighting,
+        "SunIlluminance",
+        "The sun's light overhead on a clear day, in lux, when LightUnits is Physical: 100000 (the default) is a high summer sun and draws the sun as Artistic does.",
+    ),
+    (
+        ClassName::Lighting,
         "PostProcessingEnabled",
         "If false, the scene is drawn with no tone mapping or bloom.",
     ),
@@ -2318,7 +2328,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PointLight,
         "Brightness",
-        "How bright the light is.",
+        "How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.",
+    ),
+    (
+        ClassName::PointLight,
+        "Lumens",
+        "How much light it gives off in lumens (shining the same every way), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
     ),
     (
         ClassName::PointLight,
@@ -2344,7 +2359,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SpotLight,
         "Brightness",
-        "How bright the light is.",
+        "How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.",
+    ),
+    (
+        ClassName::SpotLight,
+        "Lumens",
+        "How much light it gives off in lumens (counted as the point light its cone is cut from, so a narrower cone is no brighter), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
     ),
     (
         ClassName::SpotLight,
@@ -2420,7 +2440,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RectLight,
         "Brightness",
-        "How bright the light is.",
+        "How bright the light is, when Lighting's LightUnits is Artistic (the default). 1 is a modest lamp next to the sun's 3, far brighter than a real one.",
+    ),
+    (
+        ClassName::RectLight,
+        "Lumens",
+        "How much light it gives off in lumens (all out of its front), used in place of Brightness when Lighting's LightUnits is Physical. A 60 watt bulb is about 800.",
     ),
     (
         ClassName::RectLight,

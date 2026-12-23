@@ -92,12 +92,19 @@ pub mod profile;
 mod profile_finish_tests;
 #[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod projector_tests;
 mod reference;
+#[cfg(test)]
+mod regions_tests;
 mod remesh;
 pub mod rig;
 #[cfg(test)]
 mod rig_tests;
 pub mod sculpt;
+pub mod sculpt_layers;
+#[cfg(test)]
+mod sculpt_layers_tests;
 #[cfg(test)]
 mod sculpt_tests;
 mod select;
