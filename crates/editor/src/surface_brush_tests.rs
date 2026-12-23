@@ -43,13 +43,27 @@ fn a_dab_makes_the_paint_and_its_layer_and_builds_up() {
     let part = wall(&mut world);
     let brush = moss_brush();
     let front = Vec3::new(0.0, 2.0, 0.25);
-    assert!(dab(&mut world, part, front, Vec3::Z, &brush, false));
+    assert!(dab(
+        &mut world,
+        part,
+        (front, Vec3::Z),
+        (1.0, 1.0),
+        &brush,
+        false
+    ));
     let paint = paint_of(&world, part).expect("a SurfacePaint made at the first dab");
     assert_eq!(layers_in(&world, paint).len(), 1);
     let once = share(&world, part, 0.0, 0.0, 1);
     assert!(once > 0.2 && once < 0.6, "one dab covers part way: {once}");
     for _ in 0..12 {
-        dab(&mut world, part, front, Vec3::Z, &brush, false);
+        dab(
+            &mut world,
+            part,
+            (front, Vec3::Z),
+            (1.0, 1.0),
+            &brush,
+            false,
+        );
     }
     assert!(share(&world, part, 0.0, 0.0, 1) > 0.95);
     // Painting the same look again uses the same layer.
@@ -66,13 +80,27 @@ fn shift_paints_the_own_look_back_and_a_bare_part_stays_bare() {
     let brush = moss_brush();
     let front = Vec3::new(0.0, 2.0, 0.25);
     // Erasing a part with no paint makes nothing.
-    assert!(!dab(&mut world, part, front, Vec3::Z, &brush, true));
+    assert!(!dab(
+        &mut world,
+        part,
+        (front, Vec3::Z),
+        (1.0, 1.0),
+        &brush,
+        true
+    ));
     assert!(paint_of(&world, part).is_none());
     for _ in 0..12 {
-        dab(&mut world, part, front, Vec3::Z, &brush, false);
+        dab(
+            &mut world,
+            part,
+            (front, Vec3::Z),
+            (1.0, 1.0),
+            &brush,
+            false,
+        );
     }
     for _ in 0..12 {
-        dab(&mut world, part, front, Vec3::Z, &brush, true);
+        dab(&mut world, part, (front, Vec3::Z), (1.0, 1.0), &brush, true);
     }
     assert!(share(&world, part, 0.0, 0.0, 0) > 0.95);
 }
@@ -118,25 +146,64 @@ fn a_selected_layer_or_paint_stands_for_its_part() {
     assert!(parts(&world, &[world.workspace()]).is_empty());
 }
 
-#[test]
-fn a_stroke_dabs_every_quarter_radius_and_again_while_held() {
-    let mut stroke = Stroke {
+fn stroke() -> Stroke {
+    Stroke {
         before: World::new(),
-        last: None,
+        path: None,
+        radius: 20.0,
         held: 0.0,
         erase: false,
         changed: false,
-    };
-    assert_eq!(stroke_points(&mut stroke, Vec3::ZERO, 1.0, 0.016).len(), 1);
+    }
+}
+
+#[test]
+fn a_stroke_dabs_every_quarter_radius_and_again_while_held() {
+    let mut stroke = stroke();
+    let style = StrokeStyle::default();
+    let at = |x: f32| egui::pos2(x, 100.0);
+    // A brush 20 points across: a dab at the press, then one each 5.
     assert_eq!(
-        stroke_points(&mut stroke, Vec3::new(1.0, 0.0, 0.0), 1.0, 0.016).len(),
+        stroke_dabs(&mut stroke, style, at(100.0), 20.0, 0.016, false).len(),
+        1
+    );
+    assert_eq!(
+        stroke_dabs(&mut stroke, style, at(120.0), 20.0, 0.016, false).len(),
         4
     );
     // Held still, a dab every HOLD_EVERY seconds (0.08): two in 0.2.
     let held: usize = (0..10)
-        .map(|_| stroke_points(&mut stroke, Vec3::new(1.0, 0.0, 0.0), 1.0, 0.02).len())
+        .map(|_| stroke_dabs(&mut stroke, style, at(120.0), 20.0, 0.02, false).len())
         .sum();
     assert_eq!(held, 2);
+    assert!(stroke_dabs(&mut stroke, style, at(120.0), 20.0, 0.016, true).is_empty());
+}
+
+#[test]
+fn a_line_stroke_lays_its_dabs_when_the_button_comes_up_and_spray_scatters_them() {
+    let at = |x: f32| egui::pos2(x, 100.0);
+    let line = StrokeStyle {
+        kind: StrokeKind::Line,
+        ..StrokeStyle::default()
+    };
+    let mut stroke = stroke();
+    assert!(stroke_dabs(&mut stroke, line, at(100.0), 20.0, 0.016, false).is_empty());
+    // Held still, a line lays nothing more until it's let go.
+    for _ in 0..10 {
+        assert!(stroke_dabs(&mut stroke, line, at(200.0), 20.0, 0.02, false).is_empty());
+    }
+    let dabs = stroke_dabs(&mut stroke, line, at(200.0), 20.0, 0.016, true);
+    assert!(dabs.len() >= 20, "{}", dabs.len());
+    assert!(dabs.iter().all(|dab| (dab.at.y - 100.0).abs() < 1e-3));
+    let spray = StrokeStyle {
+        kind: StrokeKind::Spray,
+        ..StrokeStyle::default()
+    };
+    let mut stroke = self::stroke();
+    stroke_dabs(&mut stroke, spray, at(100.0), 20.0, 0.016, false);
+    let dabs = stroke_dabs(&mut stroke, spray, at(200.0), 20.0, 0.016, false);
+    assert!(dabs.iter().any(|dab| (dab.at.y - 100.0).abs() > 1.0));
+    assert!(dabs.iter().all(|dab| dab.size <= 1.0));
 }
 
 #[test]
@@ -163,7 +230,14 @@ fn a_floor_plan_wall_is_painted_as_one_and_keeps_its_paint() {
     assert_eq!(parts(&world, &[wall]), vec![wall]);
     let brush = moss_brush();
     let front = Vec3::new(6.0, 4.0, 0.5);
-    assert!(dab(&mut world, wall, front, Vec3::Z, &brush, false));
+    assert!(dab(
+        &mut world,
+        wall,
+        (front, Vec3::Z),
+        (1.0, 1.0),
+        &brush,
+        false
+    ));
     let paint = paint_of(&world, wall).expect("the wall's own SurfacePaint");
     assert!(!spline::is_generated(&world, paint), "saved with the wall");
     // The plan making its pieces again leaves the paint.
