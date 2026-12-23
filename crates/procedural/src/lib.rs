@@ -33,6 +33,8 @@ mod doors;
 mod flatten;
 pub mod floor_plan;
 #[cfg(test)]
+mod floor_plan_cladding_tests;
+#[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
