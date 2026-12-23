@@ -502,7 +502,8 @@ impl Physics {
         joints::sync(world, &mut self.rapier, &self.parts, &mut self.joints);
         // Ropes hang from those bodies too (AP6).
         crate::ropes::sync(world, &mut self.rapier, &self.parts, &mut self.ropes);
-        self.rope_ends = crate::ropes::EndBodies::of(&self.ropes);
+        crate::cloths::sync(world, &mut self.rapier, &self.parts, &mut self.cloths);
+        self.rope_ends = crate::ropes::EndBodies::of(&self.ropes, &self.cloths);
         // Movers act on those bodies too, read again every frame since
         // they keep no state.
         self.movers = movers::read(world, &self.parts);

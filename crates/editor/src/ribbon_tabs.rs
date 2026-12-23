@@ -212,7 +212,9 @@ impl RibbonGroup {
             RibbonGroup::Gameplay => {
                 "Insert characters, health, seats, prompts, spawns, tools, vehicles and cameras"
             }
-            RibbonGroup::Nature => "Insert trees and plants, and open the Tree Studio or Scatter",
+            RibbonGroup::Nature => {
+                "Insert trees, plants, rocks and wood, and open the Tree Studio or Scatter"
+            }
             RibbonGroup::Studios => {
                 "Open Animation, the Sequencer, Character Studio for the selected character, \
                  or Face Studio"

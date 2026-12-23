@@ -151,7 +151,7 @@ Runs: see "Test runs" at the end.
 
 ## Visual evidence
 
-Snapshots: `AXCENITY_SNAPSHOTS=<folder outside the repo> cargo nextest run -p axcenity-editor -E 'test(wave3_pages_are_drawn)'` (1440 × 900, under Grey and Light). The committed JPGs in [r1-studio-3/](r1-studio-3/) have the status line's local path blanked. What I saw at full size and cropped at 2 to 2.5×:
+Snapshots: `AXCENITY_SNAPSHOTS=<folder outside the repo> cargo nextest run -p axcenity-editor -E 'test(wave3_pages_are_drawn)'` (1440 × 900, under Grey and Light). The committed JPGs in `r1-studio-3/` have the status line's local path blanked. What I saw at full size and cropped at 2 to 2.5×:
 
 - **Face › Eyes, sides uneven** (Grey and Light):
   - "Left and right ⌄" reads as a framed small button under the level row.

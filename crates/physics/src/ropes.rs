@@ -33,21 +33,22 @@ use crate::{Body, WIND_DRAG, orientation_to_quat, to_vec3, to_vector3};
 /// How fast a rope's stretch edges spring back, in Hz, at `Stiffness` 0
 /// (a bungee), growing by [`STRETCH_RANGE`] times at 1, where rapier's
 /// solver can't be any stiffer.
-const SOFTEST_STRETCH: f32 = 1.5;
-const STRETCH_RANGE: f32 = 2000.0;
+pub(crate) const SOFTEST_STRETCH: f32 = 1.5;
+pub(crate) const STRETCH_RANGE: f32 = 2000.0;
 /// Likewise for its bend edges, from `BendStiffness` just above 0 to 1 (a
 /// stiff cable). At 0 it has none.
-const SOFTEST_BEND: f32 = 0.3;
-const BEND_RANGE: f32 = 300.0;
+pub(crate) const SOFTEST_BEND: f32 = 0.3;
+pub(crate) const BEND_RANGE: f32 = 300.0;
 /// How much of its speed a particle loses a second at `Damping` 1.
-const MOST_DAMPING: f32 = 4.0;
+pub(crate) const MOST_DAMPING: f32 = 4.0;
+/// Tethers go from a pinned end to every this many particles.
+const TETHER_EVERY: u32 = 4;
 /// How many particles' worth of the rope's mass an end attached to an
 /// unanchored part takes.
-const TETHER_EVERY: u32 = 4;
-const ATTACHED_END_WEIGHT: f32 = 8.0;
+pub(crate) const ATTACHED_END_WEIGHT: f32 = 8.0;
 
 /// Gives each written shape its own version.
-static VERSIONS: AtomicU64 = AtomicU64::new(1);
+pub(crate) static VERSIONS: AtomicU64 = AtomicU64::new(1);
 
 /// One simulated Rope.
 pub(crate) struct Rope {
@@ -67,7 +68,7 @@ struct Built {
 
 /// Where one end of a rope is held.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum End {
+pub(crate) enum End {
     /// On an unanchored part's body, at this point in the body's own
     /// space: attached both ways, so the rope pulls the part.
     Body { body: RigidBodyHandle, local: Vec3 },
@@ -80,13 +81,13 @@ enum End {
 
 impl End {
     /// True if the end particle is pinned rather than attached.
-    fn pinned(self) -> bool {
+    pub(crate) fn pinned(self) -> bool {
         !matches!(self, End::Body { .. })
     }
 }
 
-/// Each rope's soft body with the bodies its ends are attached to, in
-/// order. A rope doesn't collide with those: its end sits on the part's
+/// Each rope's (and cloth's) soft body with the bodies its ends are
+/// attached to, in order. A rope doesn't collide with those: its end sits on the part's
 /// surface, so the part would push it off its own attachment. It still
 /// collides with every other part, an end part's welded neighbours too
 /// only if they're another body.
@@ -94,7 +95,10 @@ impl End {
 pub(crate) struct EndBodies(Vec<(SoftBodyHandle, RigidBodyHandle)>);
 
 impl EndBodies {
-    pub(crate) fn of(ropes: &BTreeMap<InstanceId, Rope>) -> Self {
+    pub(crate) fn of(
+        ropes: &BTreeMap<InstanceId, Rope>,
+        cloths: &BTreeMap<InstanceId, crate::cloths::Cloth>,
+    ) -> Self {
         let mut pairs: Vec<_> = ropes
             .values()
             .flat_map(|rope| {
@@ -103,6 +107,7 @@ impl EndBodies {
                     _ => None,
                 })
             })
+            .chain(cloths.values().flat_map(crate::cloths::Cloth::end_bodies))
             .collect();
         pairs.sort_unstable_by_key(|&(soft, body)| {
             (soft.0.into_raw_parts(), body.0.into_raw_parts())
@@ -205,8 +210,9 @@ pub(crate) fn sync(
     }
 }
 
-/// Where the Attachment named by `rope`'s property `name` holds it.
-fn end_of(
+/// Where the Attachment named by `rope`'s (or a cloth's) property `name`
+/// holds it.
+pub(crate) fn end_of(
     world: &World,
     rope: &Instance,
     name: &str,
@@ -237,7 +243,7 @@ fn end_of(
 }
 
 /// Where `end` is in the world now.
-fn end_point(rapier: &PhysicsWorld, end: End) -> Option<Vec3> {
+pub(crate) fn end_point(rapier: &PhysicsWorld, end: End) -> Option<Vec3> {
     match end {
         End::Body { body, local } | End::Pinned { body, local } => {
             Some(rapier.bodies.get(body)?.position() * local)
@@ -446,6 +452,7 @@ pub(crate) fn write(
         let shape = SoftShape {
             points,
             version: VERSIONS.fetch_add(1, Ordering::Relaxed),
+            columns: 0,
         };
         world.set_soft_shape(id, Some(Arc::new(shape)));
     }

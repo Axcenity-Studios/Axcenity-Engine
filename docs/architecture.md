@@ -28,6 +28,7 @@ Map only. Open the one file that matches the change.
 - Floor plans (walls, openings, rooms): [editor/floor-plans.md](editor/floor-plans.md)
 - Sketches and Extrude (2D shapes pushed into solids): [editor/sketches.md](editor/sketches.md)
 - Physics Drop (parts fall and settle in edit mode): [editor/physics-drop.md](editor/physics-drop.md)
+- Rocks and wood (generated debris, environments): [editor/debris.md](editor/debris.md)
 - Assets panel: [editor/assets.md](editor/assets.md)
 - Server, client, and modules in the editor: [editor/sides.md](editor/sides.md)
 - Render Movie (a sequence to a video file or PNGs): [editor/movie.md](editor/movie.md)
@@ -35,4 +36,5 @@ Map only. Open the one file that matches the change.
 - Character Studio (faces): [editor/character-studio.md](editor/character-studio.md)
 - Team Board (tasks shared with the team): [editor/team-board.md](editor/team-board.md)
 - The MCP server for AI clients: [editor/mcp.md](editor/mcp.md)
+- The Assistant panel (chat with a model inside the editor): [editor/assistant.md](editor/assistant.md)
 - Performance Advisor (findings, evidence, fixes): [editor/performance-advisor.md](editor/performance-advisor.md)

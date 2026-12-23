@@ -508,6 +508,10 @@ pub enum ClassName {
     /// between `Attachment0` and `Attachment1` (or from `Attachment0` alone)
     /// and pulling on unanchored parts at its ends.
     Rope,
+    /// A sheet of cloth that physics simulates: a flag, banner, curtain,
+    /// cape or sheet hung by its top edge from `Attachment0` to
+    /// `Attachment1`. It drapes over what it touches and flaps in the wind.
+    Cloth,
     /// Couples two joints so one moves `Ratio` times as far as the other:
     /// two meshed gears, a belt, or a rack and pinion.
     GearConstraint,
@@ -540,6 +544,17 @@ pub enum ClassName {
     /// together, hidden or locked in the editor and turned on and off in a
     /// game.
     DataLayer,
+    /// Design options (engineering toolkit M6), inside DataLayerService:
+    /// its Variants are the choices, one active at a time
+    /// (`variants.rs`).
+    VariantSet,
+    /// One choice of a VariantSet: its VariantOverrides set properties, and
+    /// it switches data layers on and off, while it's active.
+    Variant,
+    /// Inside a Variant: sets `Target`'s `Property` to its `Value`
+    /// attribute while the Variant is active (its `Base` attribute keeps
+    /// what it was).
+    VariantOverride,
     /// Inside a Terrain (or a Biome): a rule that places plants, props or
     /// models over the ground by itself, by height, slope, material layer
     /// and noise (procedural worlds PW1). What it places is made on every
@@ -807,6 +822,7 @@ impl ClassName {
         ClassName::RopeConstraint,
         ClassName::RodConstraint,
         ClassName::Rope,
+        ClassName::Cloth,
         ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
@@ -824,6 +840,9 @@ impl ClassName {
         ClassName::ObjectValue,
         ClassName::DataLayerService,
         ClassName::DataLayer,
+        ClassName::VariantSet,
+        ClassName::Variant,
+        ClassName::VariantOverride,
         ClassName::ScatterRule,
         ClassName::Biome,
         ClassName::TerrainPath,
@@ -988,6 +1007,7 @@ impl ClassName {
             ClassName::RopeConstraint => "RopeConstraint",
             ClassName::RodConstraint => "RodConstraint",
             ClassName::Rope => "Rope",
+            ClassName::Cloth => "Cloth",
             ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
@@ -1005,6 +1025,9 @@ impl ClassName {
             ClassName::ObjectValue => "ObjectValue",
             ClassName::DataLayerService => "DataLayerService",
             ClassName::DataLayer => "DataLayer",
+            ClassName::VariantSet => "VariantSet",
+            ClassName::Variant => "Variant",
+            ClassName::VariantOverride => "VariantOverride",
             ClassName::ScatterRule => "ScatterRule",
             ClassName::Biome => "Biome",
             ClassName::TerrainPath => "TerrainPath",
@@ -1444,6 +1467,21 @@ impl ClassName {
                 // Read-only for scripts: whether the layer is on in a
                 // running game (`DataLayerService:SetLayerActive`).
                 ("Active", Value::Bool(true)),
+            ],
+            ClassName::VariantSet => vec![
+                // Read-only for scripts: the Name of the Variant now
+                // applied, "" for none (`VariantSet:Activate`).
+                ("ActiveVariant", Value::String(String::new())),
+            ],
+            ClassName::Variant => vec![
+                // Data layers it switches on and off while active, their
+                // names split by commas.
+                ("ShowLayers", Value::String(String::new())),
+                ("HideLayers", Value::String(String::new())),
+            ],
+            ClassName::VariantOverride => vec![
+                ("Target", Value::Instance(None)),
+                ("Property", Value::String(String::new())),
             ],
             ClassName::Team => vec![
                 ("TeamColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
@@ -4611,6 +4649,36 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::Cloth => vec![
+                // Its top edge runs from one to the other.
+                ("Attachment0", Value::Instance(None)),
+                ("Attachment1", Value::Instance(None)),
+                ("Enabled", Value::Bool(true)),
+                // How far it hangs from its top edge, in units.
+                ("Height", Value::Number(4.0)),
+                // "Edge": held all along its top edge. "Corners": held at
+                // its two top corners only, so it sags between them.
+                ("Pinned", Value::String("Edge".to_owned())),
+                ("Color", Value::Color3(Color3::new(0.62, 0.12, 0.12))),
+                ("Material", Value::Material(Material::Fabric)),
+                ("Transparency", Value::Number(0.0)),
+                // How much it weighs in all, in the same mass as parts.
+                ("Mass", Value::Number(1.0)),
+                // From 0 (stretches like rubber) to 1 (hardly stretches).
+                ("Stiffness", Value::Number(1.0)),
+                // From 0 (silk) to 1 (stiff canvas that keeps its shape).
+                ("BendStiffness", Value::Number(0.02)),
+                // From 0 to 1: how quickly its swinging dies down.
+                ("Damping", Value::Number(0.1)),
+                // Points across its top edge, 2 to 48, or 0 to choose from
+                // its width (about two a unit, at most 16).
+                ("Resolution", Value::Number(0.0)),
+                // How thick it is where it touches things, in units.
+                ("Thickness", Value::Number(0.05)),
+                ("WindAffected", Value::Bool(true)),
+                // On, it drapes over and pushes parts and terrain.
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::Rope => vec![
                 // Its ends. With only Attachment0 it hangs from there; with
                 // neither it isn't simulated or drawn.
@@ -4863,6 +4931,9 @@ impl ClassName {
             | ClassName::Teams
             | ClassName::Team
             | ClassName::DataLayer
+            | ClassName::VariantSet
+            | ClassName::Variant
+            | ClassName::VariantOverride
             | ClassName::SoundService
             | ClassName::SoundGroup
             | ClassName::ReverbSoundEffect
@@ -4876,6 +4947,7 @@ impl ClassName {
             | ClassName::ForceField
             | ClassName::GearConstraint
             | ClassName::Rope
+            | ClassName::Cloth
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript
