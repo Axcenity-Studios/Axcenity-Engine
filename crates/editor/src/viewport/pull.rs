@@ -211,6 +211,15 @@ impl PullInput {
         } else {
             return None;
         };
+        // A drag starts once the mouse has moved a little: take the face
+        // where the button went down, which may be a small one now left.
+        let (face, from) = match ui.input(|input| input.pointer.press_origin()) {
+            Some(press) if held => match face_under(world, screen.ray(press), cut) {
+                Some(face) => (face, press),
+                None => (face, from),
+            },
+            _ => (face, from),
+        };
         self.pulling = Some(Pulling {
             face,
             distance: 0.0,
