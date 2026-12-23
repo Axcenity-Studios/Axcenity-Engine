@@ -259,6 +259,7 @@ fn readme_game_shots() {
             output: frames_folder.clone(),
             // Ray traced noise settles under TAA (not the preset's MSAA).
             anti_aliasing: Some(axcenity_render::AntiAliasing::Taa),
+            passes: Default::default(),
         };
         let source = MovieSource {
             world: project.world,

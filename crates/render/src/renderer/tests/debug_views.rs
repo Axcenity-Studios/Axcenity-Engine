@@ -284,3 +284,65 @@ fn the_illuminance_ramp_in_the_shader_is_the_shared_heat_ramp() {
         .collect();
     assert_eq!(stops, crate::heat_ramp::TURBO);
 }
+
+#[test]
+fn a_capture_gives_each_pixels_depth_normal_and_item_lined_up_with_the_picture() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    // The block's front face is 3 units ahead, facing the camera (+Z); a
+    // smaller one sits in front of its left half.
+    let mut list = front_face(Material::default());
+    list.items[0].id = 41;
+    let mut near = big_block_at(Vec3::new(-2.0, 0.0, -2.0));
+    near.transform = Mat4::from_scale_rotation_translation(
+        Vec3::splat(1.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(-0.6, 0.0, -1.5),
+    );
+    near.id = 7;
+    list.items.push(near);
+    renderer.render(&list).unwrap();
+    let picture = renderer.read_pixels();
+    let capture = renderer.render_capture(&list).unwrap();
+    assert_eq!((capture.width, capture.height), (64, 64));
+    let at = |x: u32, y: u32| (y * 64 + x) as usize;
+    // The big face, right of the middle.
+    let right = at(44, 32);
+    assert!(
+        (capture.depth[right] - 3.0).abs() < 0.02,
+        "{}",
+        capture.depth[right]
+    );
+    let n = capture.normals[right];
+    assert!(
+        n[2] > 0.99 && n[0].abs() < 0.02 && n[1].abs() < 0.02,
+        "{n:?}"
+    );
+    assert_eq!(capture.id_at(44, 32), Some(41));
+    // The small block in front, at its own depth.
+    let left = at(16, 32);
+    assert!(
+        (capture.depth[left] - 1.0).abs() < 0.02,
+        "{}",
+        capture.depth[left]
+    );
+    assert_eq!(capture.id_at(16, 32), Some(7));
+    // The sky in a corner: nothing, at no depth.
+    assert_eq!(capture.id_at(0, 0), None);
+    assert!(capture.depth[at(0, 0)].is_infinite());
+    assert_eq!(capture.ids.len(), 2);
+    // The lit view is back, unchanged.
+    assert!(!renderer.debug_view_alive());
+    renderer.render(&list).unwrap();
+    let again = renderer.read_pixels();
+    let most = picture
+        .iter()
+        .zip(&again)
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(most <= 2, "the picture changed by up to {most}");
+}

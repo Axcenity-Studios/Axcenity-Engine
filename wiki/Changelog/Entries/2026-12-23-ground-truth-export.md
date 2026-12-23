@@ -1,0 +1,4 @@
+---
+date: 2026-12-23
+---
+- **Ground truth beside a movie's frames** (`render` `TextureRenderer::render_capture`, `Capture`, `renderer/capture.rs`, `vs_capture`/`fs_capture`; `scene` `instance_box`; editor `movie/ground_truth.rs`, Render Movie's **Also write** boxes, `--passes depth,normals,ids[,exr]`; engineering toolkit M8). Each kept frame can also write its depth (16-bit millimetre PNG or float EXR in metres), world normals, a 16-bit object-label PNG and a JSON with the camera's pinhole intrinsics, its OpenCV camera-to-world pose and every object seen with its path, class, tags, pixel count, 2D box and 3D box. **Decision:** the passes come from a second renderer kept on a debug view, drawing the same draw list, so the movie's own renderer and its TAA history are never disturbed; the cost is a second set of render targets while passes are on. `docs/editor/movie.md`, `docs/rendering/performance.md`.
