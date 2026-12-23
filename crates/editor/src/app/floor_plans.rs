@@ -200,6 +200,26 @@ impl EditorApp {
                 );
                 self.generate_frame();
             }
+            PlanAction::SetNumbers { label, values } => {
+                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
+                for (id, name, value) in values {
+                    let edit = Edit::Property(name, Value::Number(f64::from(tidy(value))));
+                    match edits.iter_mut().find(|(each, _)| *each == id) {
+                        Some((_, list)) => list.push(edit),
+                        None => edits.push((id, vec![edit])),
+                    }
+                }
+                let first =
+                    edits
+                        .first()
+                        .and_then(|(_, list)| list.first())
+                        .map_or("Height", |edit| match edit {
+                            Edit::Property(name, _) => name,
+                            _ => "Height",
+                        });
+                self.change_many(Field::Property(first), label.to_owned(), edits);
+                self.generate_frame();
+            }
             PlanAction::MoveOpening { opening, offset } => {
                 let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
                 self.change(
