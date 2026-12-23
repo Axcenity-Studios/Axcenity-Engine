@@ -24,6 +24,8 @@ Without the window, `--mcp` writes `.axcenity/mcp-headless.lock` while it serves
 
 Both protocol eras are served: the `initialize` handshake (2025-11-25 and earlier) and the stateless 2026-07-28 one (`server/discover`, version in `_meta`).
 
+The editor's own Assistant panel runs these tools too, for a model the user chats with inside the window, through a session of its own: [assistant.md](assistant.md).
+
 ### Connecting a client
 
 Every client's config, profiles for local models and troubleshooting are in the user guide, [docs/mcp/README.md](../mcp/README.md); `--check` prints the lines for this machine. In short, Claude Code: `claude mcp add axcenity -- axcenity-editor --mcp /path/to/project`; JSON clients: `{"mcpServers": {"axcenity": {"command": "axcenity-editor", "args": ["--mcp", "/path/to/project"]}}}`.

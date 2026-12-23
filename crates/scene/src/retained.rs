@@ -137,6 +137,7 @@ fn drawn_each_frame(class: ClassName) -> bool {
                 // Moved by physics without a revision, and reads its
                 // attachments' parts.
                 | ClassName::Rope
+                | ClassName::Cloth
         )
 }
 

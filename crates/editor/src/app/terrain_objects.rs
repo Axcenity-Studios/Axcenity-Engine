@@ -12,6 +12,11 @@ use super::*;
 
 /// Units around a footprint over which Blend into Terrain fades out.
 pub(super) const BLEND_FALLOFF: f32 = 6.0;
+/// The `TerrainBlend` Blend into Terrain gives a part that stands on the
+/// ground and has none yet, in units: the ground's look reaches this far
+/// up it. Parts whose bottom is more than this over the selection's are
+/// left alone (a roof, the top of a wall).
+pub(super) const BLEND_HEIGHT: f64 = 0.75;
 
 impl EditorApp {
     /// What the selection holds, one group per selected part or model
@@ -113,11 +118,27 @@ impl EditorApp {
         let terrains = self.terrains();
         let before = self.world.clone();
         let mut changed = 0;
-        for (_, boxes) in groups {
+        let mut blended = 0;
+        for (parts, boxes) in groups {
             let bottom = boxes
                 .iter()
                 .map(Obstacle::bottom)
                 .fold(f32::INFINITY, f32::min);
+            // What stands on the ground takes its look a little way up,
+            // unless it already has a blend of its own.
+            for &part in &parts {
+                let Some(instance) = self.world.get(part) else {
+                    continue;
+                };
+                let on_ground = Obstacle::part_box(instance)
+                    .is_some_and(|b| b.bottom() <= bottom + BLEND_HEIGHT as f32);
+                if on_ground && instance.property("TerrainBlend") == Some(&Value::Number(0.0)) {
+                    self.world
+                        .set_property(part, "TerrainBlend", Value::Number(BLEND_HEIGHT))
+                        .ok();
+                    blended += 1;
+                }
+            }
             for &(terrain, placement) in &terrains {
                 let count = axcenity_terrain::materials::layers(&self.world, terrain).len();
                 let layer = (self.terrain.paint_layer < count).then_some(self.terrain.paint_layer);
@@ -148,7 +169,7 @@ impl EditorApp {
         self.history
             .record_world(&mut self.world, "Blend into Terrain".to_owned(), before);
         self.output.info(format!(
-            "Levelled {changed} terrain samples under the selection."
+            "Levelled {changed} terrain samples under the selection, and blended {blended} parts into the ground."
         ));
     }
 }

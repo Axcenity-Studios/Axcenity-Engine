@@ -77,6 +77,7 @@ mod streaming;
 mod sun_rays;
 mod surface_shaders;
 mod temporal;
+mod terrain_blend;
 mod terrain_colour;
 mod texture_budget;
 mod ui;
@@ -1718,6 +1719,7 @@ fn a_terrains_chunks_share_one_working_out_of_their_layers_key() {
             Arc::new(Weights(key, [0; 4])),
             Arc::new(Weights(key + 1, [0; 4])),
         ],
+        ground: None,
     };
     let (sand, rock) = (layers_of(1, [1.0, 0.9, 0.6]), layers_of(2, [0.4; 3]));
     // Chunk after chunk, as a frame asks: two terrains' chunks, then the
@@ -1776,6 +1778,7 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
                         Arc::new(Weights(key, weights)),
                         Arc::new(Weights(key + 1, [0; 4])),
                     ],
+                    ground: None,
                 }),
                 ..Material::default()
             },
@@ -2235,6 +2238,7 @@ fn one_of_everything() -> (DrawList, Vec<Probe>) {
                     Arc::new(Weights(40, [255, 0, 0, 0])),
                     Arc::new(Weights(41, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },

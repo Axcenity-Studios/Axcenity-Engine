@@ -28,9 +28,12 @@ fn the_arenas_character_models_are_loaded_before_anyone_joins() {
     let folder =
         std::env::temp_dir().join(format!("axcenity-character-models-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
-    let project =
-        axcenity_project::create_project_from(&folder, "Arena", axcenity_project::Template::Arena)
-            .unwrap();
+    let project = axcenity_project::create_project_from_sample(
+        &folder,
+        "Arena",
+        &axcenity_samples::project("arena"),
+    )
+    .unwrap();
     let template = template_of(&project);
     let models = template.load_character_models().unwrap().join().unwrap();
 

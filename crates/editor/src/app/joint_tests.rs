@@ -46,6 +46,37 @@ fn two_blocks(app: &mut EditorApp) -> (SurfacePick, SurfacePick) {
     (first, second)
 }
 
+/// A simulated Rope or Cloth is made the same way: a rope a little longer
+/// than the gap so it hangs, a cloth hanging about as far as a banner.
+#[test]
+fn the_constraint_tool_hangs_a_rope_or_a_cloth_between_two_clicks() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    let (first, second) = two_blocks(&mut app);
+    for (class, property, value) in [
+        (ClassName::Rope, "Length", 2.0 * 1.15),
+        (ClassName::Cloth, "Height", 1.5),
+    ] {
+        app.pick_constraint_tool(Some(class));
+        app.constraint_surface(first);
+        app.constraint_surface(second);
+        let made = app.selected.expect("selected");
+        let instance = app.world.get(made).unwrap();
+        assert_eq!(instance.class(), class);
+        let made_value = instance
+            .property(property)
+            .and_then(Value::as_number)
+            .unwrap();
+        assert!(
+            (made_value - value).abs() < 1e-6,
+            "{class:?} {property} {made_value}"
+        );
+        assert!(matches!(
+            instance.property("Attachment1"),
+            Some(Value::Instance(Some(_)))
+        ));
+    }
+}
+
 #[test]
 fn the_constraint_tool_joins_two_clicked_surfaces_in_one_undo_step() {
     let mut app = EditorApp::new(Some(&example("touched")));
