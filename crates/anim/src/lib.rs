@@ -40,6 +40,7 @@
 
 mod animators;
 mod blend_space;
+pub mod body_capsules;
 mod body_shape;
 mod bones;
 mod cleanup;
@@ -131,6 +132,8 @@ pub use threads::{MAX_THREADS as ANIM_MAX_THREADS, ThreadTimes};
 // requests that add to that list don't conflict with this one.
 pub use animators::FaceStats;
 
+#[cfg(test)]
+mod body_capsules_tests;
 #[cfg(test)]
 mod face_tests;
 #[cfg(test)]
