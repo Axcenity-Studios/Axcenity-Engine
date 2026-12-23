@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Drag an arrow on a sketch solid to make it taller or shorter"
+details = "While a sketch or its solid is selected, an arrow stands on the solid's top. Drag it and the top follows the mouse, with the new distance shown beside it; type a distance and press Enter for an exact one. Each drag is one undo step."
+features = ["editor.sketches"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

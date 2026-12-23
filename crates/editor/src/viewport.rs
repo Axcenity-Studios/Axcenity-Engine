@@ -1786,6 +1786,8 @@ impl Viewport {
             && !handle_taken
             && !box_taken
         {
+            self.sketch.extrude =
+                sketch_editing.and_then(|sketch| sketch::shown_extrude(world, sketch, selected));
             self.sketch
                 .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
