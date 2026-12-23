@@ -2,7 +2,7 @@
 
 What the review of the realistic head's upper face found, what was changed and what still falls short. The head itself is described in [README.md](README.md); the package is [assets/characters/realistic/](../../../../assets/characters/realistic/README.md). Code: `rims.py`, `lids.py`, `lashes.py`, `eyes.py`, and in `face.py` the eye, brow, cheek and nose entries of `Face.expressions`, `Face.brow`, `Face.cheek` and `soften_lids`.
 
-Every picture named here is a crop of a 3840 x 2160 capture from the engine's renderer (`capture_characters`, the straight-on `face-front` view) of the committed, baked build; masculine frame on the left, feminine on the right, a row per pose. They are in [engine/](engine/), and are the third round's (the mesh round the lids changed in it, so every picture was made again): sections 1 to 7 are the first round as it was found and changed then, with what the second round changed noted in them; [Round 2](#round-2) is the second and [Round 3](#round-3) the third; [Still short](#still-short) is as things stand.
+Every picture named here is a crop of a 3840 x 2160 capture from the engine's renderer (`capture_characters`, the straight-on `face-front` view) of the committed, baked build; masculine frame on the left, feminine on the right, a row per pose. They are in `engine/`, and are the third round's (the mesh round the lids changed in it, so every picture was made again): sections 1 to 7 are the first round as it was found and changed then, with what the second round changed noted in them; [Round 2](#round-2) is the second and [Round 3](#round-3) the third; [Still short](#still-short) is as things stand.
 
 ## How it was looked at
 
@@ -49,7 +49,7 @@ Every picture named here is a crop of a 3840 x 2160 capture from the engine's re
 - Lashes: a new texture (150 tapering lashes in tufts over a thin dark edge, 512 x 128), a rough metal's shading (it reflects only its own colour), and an upper lid's lashes straighten as it comes down (with their full curl a closed lid's lashes pointed their outer halves at the viewer and the fringe ended in a cut line).
 - The occlusion film thins out toward where it stops short of the corners (`eyes.shell`).
 
-**Now** ([engine/eyes-closed.jpg](engine/eyes-closed.jpg), and at twice the size [engine/eyes-closed-close.jpg](engine/eyes-closed-close.jpg)): at `Blink` 1 and `Eye_Closed` 1, in both lights on both frames, no speck, no blob and no white point; the lash line reads as dark lashes with separate tips; the lit part of the lid is smooth. The closed lid's inner edge stands 1.3 mm off the eyeball at the middle and its outer edge 3.4 mm. `face_checks.py`: no ray bare on either frame.
+**Now** (`engine/eyes-closed.jpg`, and at twice the size `engine/eyes-closed-close.jpg`): at `Blink` 1 and `Eye_Closed` 1, in both lights on both frames, no speck, no blob and no white point; the lash line reads as dark lashes with separate tips; the lit part of the lid is smooth. The closed lid's inner edge stands 1.3 mm off the eyeball at the middle and its outer edge 3.4 mm. `face_checks.py`: no ray bare on either frame.
 
 ## 3. The brows' cards
 
@@ -61,7 +61,7 @@ Every picture named here is a crop of a 3840 x 2160 capture from the engine's re
 - A card is 5 by 23 vertices; each vertex moves as its own point of the skin does, and no face of the card comes nearer the skin than 0.3 mm at rest or under any shape (`lashes.over_skin`).
 - The texture thins to a point at the tail; the card is shaded as the lashes are (a raised brow, turned to the sky, went grey).
 
-**Now** ([engine/brows-controls.jpg](engine/brows-controls.jpg), [engine/brows-controls-hard.jpg](engine/brows-controls-hard.jpg)): the cards are whole at rest, at `Brow_Lower` 0.15 and 1, `Brow_Raise` 1 (both and one side), `Brow_Inward` 1 and `Brow_Raise` with `Brow_Inward`, and in every expression of [engine/eyes-expressions.jpg](engine/eyes-expressions.jpg); no skin shows through. [engine/brows-arch.jpg](engine/brows-arch.jpg): the identity slider `brow_arch` at -1 and +1 flattens and peaks the brow without a hook. (The brow's identity shapes are made on the same weights, so they moved a little: `Face_Brow_Arch` 6.3 mm at its most, 6.1 before.)
+**Now** (`engine/brows-controls.jpg`, `engine/brows-controls-hard.jpg`): the cards are whole at rest, at `Brow_Lower` 0.15 and 1, `Brow_Raise` 1 (both and one side), `Brow_Inward` 1 and `Brow_Raise` with `Brow_Inward`, and in every expression of `engine/eyes-expressions.jpg`; no skin shows through. `engine/brows-arch.jpg`: the identity slider `brow_arch` at -1 and +1 flattens and peaks the brow without a hook. (The brow's identity shapes are made on the same weights, so they moved a little: `Face_Brow_Arch` 6.3 mm at its most, 6.1 before.)
 
 ## 4. Eyes wide
 
@@ -69,7 +69,7 @@ Every picture named here is a crop of a 3840 x 2160 capture from the engine's re
 
 **Changed.** An upper lid drawn up gives its lashes 0.3 of its turn, and they are kept off the skin. `Eye_Wide` raises the upper lid's edge 4.2 mm at the middle.
 
-**Now** ([engine/eyes-wide.jpg](engine/eyes-wide.jpg)): white over the iris at `Eye_Wide` 1 and in Surprised on both frames, the lashes fanned up, nothing left on the skin above the lid.
+**Now** (`engine/eyes-wide.jpg`): white over the iris at `Eye_Wide` 1 and in Surprised on both frames, the lashes fanned up, nothing left on the skin above the lid.
 
 ## 5. The brow controls as muscles
 
@@ -79,17 +79,17 @@ Every picture named here is a crop of a 3840 x 2160 capture from the engine's re
 | `Brow_Raise` | 10.5 mm up (the inner end 7.9 mm), the lid 10% wider. | The same, the fold drawn up with it, the lid 12% wider (the opening 10.5 mm). One side alone leaves the other brow where it was. |
 | `Brow_Inward` | The inner end 8.2 mm up and 3.4 mm inward, the tail 2.6 mm down. | The same moves (the control is the inner brow raise: "draws the eyebrow's inner end in and up, as in worry", and ARKit's `browInnerUp` plays it), on the new weights, with the skin between the brows 1.5 mm forward. No vertex is drawn more than 0.4 of its way to the middle of the face. |
 
-(Round 1 made `Brow_Inward` a level drawing-together, on a wrong reading of the control; it was put back before round 2, and Sad, Worried, Fearful and Crying have their raised inner ends again: [engine/brows-inner-raise.jpg](engine/brows-inner-raise.jpg), [engine/brows-inner-raise-hard.jpg](engine/brows-inner-raise-hard.jpg).)
+(Round 1 made `Brow_Inward` a level drawing-together, on a wrong reading of the control; it was put back before round 2, and Sad, Worried, Fearful and Crying have their raised inner ends again: `engine/brows-inner-raise.jpg`, `engine/brows-inner-raise-hard.jpg`.)
 
-What the pictures show ([engine/brows-controls.jpg](engine/brows-controls.jpg), [engine/brows-controls-hard.jpg](engine/brows-controls-hard.jpg)): `Brow_Lower` brings the inner ends down and toward each other and narrows the eye from above, with a small swelling between the brows; there is no furrow. `Brow_Raise` lifts the brow and shows more lid. `Brow_Inward` tilts the brow about its middle, inner end up, with a swelling between the inner ends. The mesh's edges there are 3 to 4 mm and the skin has no wrinkle maps, so none of them draws a line in the skin.
+What the pictures show (`engine/brows-controls.jpg`, `engine/brows-controls-hard.jpg`): `Brow_Lower` brings the inner ends down and toward each other and narrows the eye from above, with a small swelling between the brows; there is no furrow. `Brow_Raise` lifts the brow and shows more lid. `Brow_Inward` tilts the brow about its middle, inner end up, with a swelling between the inner ends. The mesh's edges there are 3 to 4 mm and the skin has no wrinkle maps, so none of them draws a line in the skin.
 
 ## 6. One eye alone
 
-`Blink` now has 0.22 of the cheek's lift and 0.14 of the lowered brow's skin on its side (`Eye_Closed`, an eye at rest, has the lids alone). [engine/eyes-wink.jpg](engine/eyes-wink.jpg): the eye shuts, its cheek and brow move a little (1.6 mm and 1.1 mm at their most), the other eye is open and still.
+`Blink` now has 0.22 of the cheek's lift and 0.14 of the lowered brow's skin on its side (`Eye_Closed`, an eye at rest, has the lids alone). `engine/eyes-wink.jpg`: the eye shuts, its cheek and brow move a little (1.6 mm and 1.1 mm at their most), the other eye is open and still.
 
 ## 7. The upper face in the expressions
 
-[engine/eyes-expressions.jpg](engine/eyes-expressions.jpg) (twelve at full strength, both frames, tiles at half size), [engine/brows-inner-raise.jpg](engine/brows-inner-raise.jpg) (Sad, Worried, Fearful, Crying, Frustrated at 0.8 of full size) and [engine/eyes-faces.jpg](engine/eyes-faces.jpg) (whole faces at a third: rest, half and whole blinks, Happy, Laughing, Surprised, Angry, Sad).
+`engine/eyes-expressions.jpg` (twelve at full strength, both frames, tiles at half size), `engine/brows-inner-raise.jpg` (Sad, Worried, Fearful, Crying, Frustrated at 0.8 of full size) and `engine/eyes-faces.jpg` (whole faces at a third: rest, half and whole blinks, Happy, Laughing, Surprised, Angry, Sad).
 
 | Expression | From the nose up |
 |---|---|
@@ -124,7 +124,7 @@ Found from the second review's captures and by taking things out of the build on
 - The film is one sheet from corner to corner (`eyes.FILM_ROWS`): its rows keep their distance from the upper lid's edge (and two from the lower's) and stop at the other lid, so a narrowed eye has only the dark rows left in it, and the corners are dark at rest. It is black (a rough metal: as a dielectric it reflected 4% of the sky) and nowhere clearer than 0.42, the shade the renderer's occlusion gave the eyeball; under the upper lid it is 0.88 for 1.5 mm and falls to 0.42 by 5 mm. Under the frame's shape and the identity's it goes with the lids.
 - The tear line is the lower lid's, half a millimetre wide.
 
-**Now** ([engine/eyes-rest.jpg](engine/eyes-rest.jpg), [engine/eyes-squint.jpg](engine/eyes-squint.jpg), [engine/eyes-squint-hard.jpg](engine/eyes-squint-hard.jpg), and at twice the size [engine/eyes-laugh-close.jpg](engine/eyes-laugh-close.jpg)): at rest the whites are darker under the upper lid and into both corners, in both lights, the same on both frames. Laughing is a dark arch under the lashes, the white in it dark, on both frames in both lights; with both controls at 1 the eye is a dark line.
+**Now** (`engine/eyes-rest.jpg`, `engine/eyes-squint.jpg`, `engine/eyes-squint-hard.jpg`, and at twice the size `engine/eyes-laugh-close.jpg`): at rest the whites are darker under the upper lid and into both corners, in both lights, the same on both frames. Laughing is a dark arch under the lashes, the white in it dark, on both frames in both lights; with both controls at 1 the eye is a dark line.
 
 | `Eye_Squint`, `Cheek_Raise` | Opening at the middle between the lids' inner edges (mm) | Between the lash lines |
 |---|---|---|
@@ -147,7 +147,7 @@ Found from the second review's captures and by taking things out of the build on
 
 **Changed.** The brow's shapes leave the fold and the overhang off the resting surface (`face.BROW_SLIDES_FROM`: they slide from the eighth loop, fully from the eleventh) and hold the fold's two loops nearly alike (`BROW_ON_LID`).
 
-**Now** ([engine/brows-controls.jpg](engine/brows-controls.jpg), [engine/brows-controls-hard.jpg](engine/brows-controls-hard.jpg), Angry in [engine/eyes-expressions.jpg](engine/eyes-expressions.jpg)): the lowered lid is one smooth band; the fold's normals turn 6 degrees at most at the place measured; crossing pairs under `Brow_Lower` on the masculine frame 0 and 1 (10 and 7). Under the hard light two thin bright lines still run along the masculine lid (its edge and the fold's).
+**Now** (`engine/brows-controls.jpg`, `engine/brows-controls-hard.jpg`, Angry in `engine/eyes-expressions.jpg`): the lowered lid is one smooth band; the fold's normals turn 6 degrees at most at the place measured; crossing pairs under `Brow_Lower` on the masculine frame 0 and 1 (10 and 7). Under the hard light two thin bright lines still run along the masculine lid (its edge and the fold's).
 
 ### The lit blotch on a closed lid
 
@@ -159,7 +159,7 @@ Found from the second review's captures and by taking things out of the build on
 
 **Changed.** The lashes' root line is thinner (5 to 10% of the lash) and there are fewer lashes (120); the upper lashes leave the lid a little higher and a closing lid turns them 1.3 times as far as itself; and the film now shades the half-shut eye from the lid down.
 
-**Now** ([engine/eyes-closed.jpg](engine/eyes-closed.jpg), [engine/eyes-closed-close.jpg](engine/eyes-closed-close.jpg)): the half-shut eye is shaded from the upper lid down with a thin dark edge of lashes. Paler three-cornered areas remain low on the whites beside the iris (the film's rows run parallel to the upper lid's straight edges).
+**Now** (`engine/eyes-closed.jpg`, `engine/eyes-closed-close.jpg`): the half-shut eye is shaded from the upper lid down with a thin dark edge of lashes. Paler three-cornered areas remain low on the whites beside the iris (the film's rows run parallel to the upper lid's straight edges).
 
 ### `Eye_Wide`, feminine: the streaks above the lid
 
@@ -167,7 +167,7 @@ Found from the second review's captures and by taking things out of the build on
 
 **Changed.** An upper lid drawn up gathers its skin under the fold by weights of its own (`lids.SKIN_UP`): the fold's two loops go up together.
 
-**Now** ([engine/eyes-wide.jpg](engine/eyes-wide.jpg)): crossing pairs under `Eye_Wide` on the masculine frame 2 and 2 (6 and 7). The lid's margin shows as a thin pale rim over the white. On the feminine frame a short faint streak is still there above the key-side lid, in `Eye_Wide` and in Surprised: less than it was, not gone.
+**Now** (`engine/eyes-wide.jpg`): crossing pairs under `Eye_Wide` on the masculine frame 2 and 2 (6 and 7). The lid's margin shows as a thin pale rim over the white. On the feminine frame a short faint streak is still there above the key-side lid, in `Eye_Wide` and in Surprised: less than it was, not gone.
 
 ### The lids' outline
 
@@ -200,7 +200,7 @@ Found from the third review's captures, from measures on the built file (the ski
 | `EyeShell`, `Lashes` | 1,788 and 88 triangles | 2,612 and 188 |
 | `RealisticParts.glb` | 31.04 MB | 31.61 MB |
 
-**Now** ([engine/eyes-rest.jpg](engine/eyes-rest.jpg), [engine/eyes-wide.jpg](engine/eyes-wide.jpg), [engine/eyes-closed.jpg](engine/eyes-closed.jpg), and at twice the size [engine/eyes-outline-close.jpg](engine/eyes-outline-close.jpg)): at rest, wide and half shut the lids' edges are curves on both frames in both lights, at full size and at twice the size. The inner corner is still the bundle's: the lower lid leaves it in a short straight run before it curves.
+**Now** (`engine/eyes-rest.jpg`, `engine/eyes-wide.jpg`, `engine/eyes-closed.jpg`, and at twice the size `engine/eyes-outline-close.jpg`): at rest, wide and half shut the lids' edges are curves on both frames in both lights, at full size and at twice the size. The inner corner is still the bundle's: the lower lid leaves it in a short straight run before it curves.
 
 ### The narrowed eye: one share of the opening from corner to corner
 
@@ -208,7 +208,7 @@ Found from the third review's captures, from measures on the built file (the ski
 
 **Changed.** The lower lid is still held toward the corners (over 6 mm from the inner corner and 4.5 mm from the outer; 5 and 2.5 before, which stood the lid's edge up as a hook at the outer corner). What it is held back by, the upper lid now comes down instead (`lids.Eye._turns`), in the squint and in the raised cheek alike, and the upper lid's own share is not eased. Each control that narrows the eye therefore closes one share of the opening from corner to corner: a narrowed eye has the outline of the open one, pressed flat.
 
-**Now** ([engine/eyes-squint.jpg](engine/eyes-squint.jpg), [engine/eyes-squint-hard.jpg](engine/eyes-squint-hard.jpg), [engine/eyes-laugh-close.jpg](engine/eyes-laugh-close.jpg)): Laughing and the squint with the raised cheek are one dark arch from corner to corner, a curve at full size and at twice the size, on both frames in both lights, its ends coming down to the corners. The ends are no taller than the middle. A thin grey wedge of the white is left at the inner end of the squint and, thinner, of the laugh: the white beside the iris, where the film is at its lightest. Under the hard light a small lit point of skin stands at the outer corner of the lit eye. Reported by `face_checks.py`, not held: 13 pairs of triangles cross under `Eye_Squint` and 27 in Laughing (none before), all of them the two lids' lining behind the outer corner, 7.5 to 8.6 mm behind the opening, where a blink's lining crosses too (172 pairs).
+**Now** (`engine/eyes-squint.jpg`, `engine/eyes-squint-hard.jpg`, `engine/eyes-laugh-close.jpg`): Laughing and the squint with the raised cheek are one dark arch from corner to corner, a curve at full size and at twice the size, on both frames in both lights, its ends coming down to the corners. The ends are no taller than the middle. A thin grey wedge of the white is left at the inner end of the squint and, thinner, of the laugh: the white beside the iris, where the film is at its lightest. Under the hard light a small lit point of skin stands at the outer corner of the lit eye. Reported by `face_checks.py`, not held: 13 pairs of triangles cross under `Eye_Squint` and 27 in Laughing (none before), all of them the two lids' lining behind the outer corner, 7.5 to 8.6 mm behind the opening, where a blink's lining crosses too (172 pairs).
 
 **What a blink has left** (`Realistic.build.json`, `face.blink_shares`, which the build now measures: how much of a blink a control at 1 uses up, at the middle of the eye and the most anywhere between 3 mm inside each corner):
 
@@ -229,7 +229,7 @@ The most is 3 mm inside the outer corner in every case (0.88 of the way along th
 - The skin within 7 mm of the middle of the face slides on the skull all the way (none of it past 13 mm), and its bunch is added afterwards, 0.8 mm (1.5).
 - All four shapes together end on the skull: what their sum is off by is taken out of each by its share of the move. One alone then lies under the skull by that share.
 
-**Now** ([engine/brows-controls.jpg](engine/brows-controls.jpg), [engine/brows-controls-hard.jpg](engine/brows-controls-hard.jpg), Fearful in [engine/brows-inner-raise.jpg](engine/brows-inner-raise.jpg)): no ridge and no lump between the inner ends on either frame, at full size and at twice the size; the hair's inner ends lie flat. What shows there now is the skin's own grain: it has been carried 13 to 16 mm up the root of the nose, and its pores are drawn out into short upright streaks where the light catches them, most with both controls at 1. The same measure:
+**Now** (`engine/brows-controls.jpg`, `engine/brows-controls-hard.jpg`, Fearful in `engine/brows-inner-raise.jpg`): no ridge and no lump between the inner ends on either frame, at full size and at twice the size; the hair's inner ends lie flat. What shows there now is the skin's own grain: it has been carried 13 to 16 mm up the root of the nose, and its pores are drawn out into short upright streaks where the light catches them, most with both controls at 1. The same measure:
 
 | | Before, masculine | Before, feminine | Now, masculine | Now, feminine |
 |---|---|---|---|---|

@@ -411,3 +411,81 @@ fn a_mesh_filter_is_one_undo_step() {
         false
     ));
 }
+
+#[test]
+fn a_dragged_stamp_is_one_dab_as_wide_as_the_drag_and_one_undo_step() {
+    use axcenity_editor_tools::brush_stroke::StrokeKind;
+    use axcenity_mesh_edit::stamp::{Stamp, StampKind};
+
+    let mut studio = remeshed_sphere();
+    studio.sculpt.brush.tool = SculptTool::Draw;
+    studio.sculpt.brush.symmetry = [false; 3];
+    studio.sculpt.brush.stamp.stamp = Some(Stamp::built_in(StampKind::Square));
+    studio.sculpt.stroke_style.kind = StrokeKind::Drag;
+    let screen = front();
+    let before = studio
+        .doc
+        .as_ref()
+        .unwrap()
+        .mesh()
+        .unwrap()
+        .positions()
+        .to_vec();
+    let middle = screen.point(Vec3::Z).unwrap();
+    // Drag 80 points: the stamp's radius is the drag, not the brush's 25.
+    let points = [
+        middle,
+        middle + egui::vec2(0.0, -40.0),
+        middle + egui::vec2(0.0, -80.0),
+    ];
+    assert!(studio.sculpt_stroke(&screen, &points, false));
+    let doc = studio.doc.as_ref().unwrap();
+    assert_eq!(doc.undo_label(), Some("Sculpt Stroke"));
+    let after = doc.mesh().unwrap().positions();
+    let moved: Vec<Vec3> = before
+        .iter()
+        .zip(after)
+        .filter(|(p, q)| p.distance(**q) > 1e-5)
+        .map(|(p, _)| *p)
+        .collect();
+    assert!(!moved.is_empty(), "the stamp raised the surface");
+    // 25 points is about 0.2 units here; the square reaches much further.
+    let reach = moved
+        .iter()
+        .map(|p| p.x.abs().max(p.y.abs()))
+        .fold(0.0_f32, f32::max);
+    assert!(reach > 0.35, "the stamp reached {reach}");
+    // Only the front: one dab, not a stroke along the drag.
+    assert!(moved.iter().all(|p| p.z > 0.4));
+}
+
+#[test]
+fn grab_keeps_its_plain_stroke_with_a_stamp_and_steady_set() {
+    use axcenity_mesh_edit::stamp::{Stamp, StampKind};
+
+    let mut studio = remeshed_sphere();
+    studio.sculpt.brush.tool = SculptTool::Grab;
+    // On the middle line X symmetry's mirrored grab would cancel it out.
+    studio.sculpt.brush.symmetry = [false; 3];
+    studio.sculpt.brush.stamp.stamp = Some(Stamp::built_in(StampKind::Dots));
+    studio.sculpt.stroke_style.steady = true;
+    let screen = front();
+    let before = studio
+        .doc
+        .as_ref()
+        .unwrap()
+        .mesh()
+        .unwrap()
+        .positions()
+        .to_vec();
+    // Grab drags as it always did: the string doesn't hold it back.
+    let points = stroke(&screen, Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.3, 0.0, 1.0));
+    assert!(studio.sculpt_stroke(&screen, &points, false));
+    let after = studio.doc.as_ref().unwrap().mesh().unwrap().positions();
+    let furthest = before
+        .iter()
+        .zip(after)
+        .map(|(p, q)| (*q - *p).x)
+        .fold(0.0_f32, f32::max);
+    assert!(furthest > 0.15, "grab moved {furthest}");
+}

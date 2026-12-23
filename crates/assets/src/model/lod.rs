@@ -14,8 +14,11 @@
 //! what it wears, a face): a copy is made from the rest shape alone and
 //! may move the surface by centimetres, so a garment's simpler copy cut
 //! through the skin under it, and where that skin is hidden
-//! ([`super::hide`]) left holes, from far away only. A file's own copies
-//! of either are still used.
+//! ([`super::hide`]) left holes, from far away only. The same goes for every
+//! skinned primitive of a model that has such a body: the human base's
+//! own boxer briefs, which have no blend shapes of their own, showed the
+//! hidden skin through from far away (Paul, 2026-12-23, in VR). A file's
+//! own copies of any of these are still used.
 //! A project's model also keeps them on disk ([`super::lod_cache`]), so
 //! loading it again doesn't simplify again.
 //!
@@ -145,9 +148,16 @@ pub(super) fn attach_leaving(
             primitive.lods.push(far);
         }
     }
+    // A character: a skinned body with blend shapes. What it wears in the
+    // same file (the human base's own underwear) lies millimetres off its
+    // skin, so a simpler copy of that cuts into the skin too.
+    let character = full
+        .iter()
+        .any(|primitive| !primitive.morphs.is_empty() && !primitive.joints.is_empty());
     let simplify: Vec<usize> = (0..full.len())
         .filter(|&index| {
             full[index].lods.is_empty()
+                && !(character && !full[index].joints.is_empty())
                 && full[index].indices.len() / 3 >= MIN_TRIANGLES
                 && !matches!(full[index].material.alpha_mode, AlphaMode::Mask { .. })
                 && full[index].morphs.is_empty()
@@ -722,6 +732,36 @@ mod tests {
             normals: Vec::new(),
         }];
         assert!(attach(vec![garment], None)[0].lods.is_empty());
+    }
+
+    /// The human base's own underwear has no blend shapes, but the body
+    /// beside it does; its simpler copies showed the hidden skin through
+    /// (Paul, 2026-12-23).
+    #[test]
+    fn what_a_character_wears_in_its_own_file_is_not_simplified() {
+        let skinned = |mut primitive: Primitive| {
+            primitive.joints = vec![[0; 4]; primitive.positions.len()];
+            primitive.weights = vec![[1.0, 0.0, 0.0, 0.0]; primitive.positions.len()];
+            primitive
+        };
+        let mut body = skinned(wavy_grid(40));
+        body.morphs = vec![crate::PrimitiveMorph {
+            target: 0,
+            corners: vec![0],
+            positions: vec![[0.0, 0.1, 0.0]],
+            normals: Vec::new(),
+        }];
+        let underwear = skinned(wavy_grid(40));
+        let still = wavy_grid(40);
+        let attached = attach(vec![body, underwear, still], None);
+        assert!(attached[1].lods.is_empty(), "the underwear");
+        assert!(!attached[2].lods.is_empty(), "a part that isn't skinned");
+        // A skinned model with no blend shapes (a creature) still gets them.
+        assert!(
+            !attach(vec![skinned(wavy_grid(40))], None)[0]
+                .lods
+                .is_empty()
+        );
     }
 
     #[test]

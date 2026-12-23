@@ -51,6 +51,11 @@ pub(super) fn lighting_settings(
     shadows.softness = number_of("ShadowSoftness", shadows.softness);
     let ambient = &mut settings.ambient;
     ambient.occlusion = number_of("AmbientOcclusionIntensity", ambient.occlusion).clamp(0.0, 2.0);
+    ambient.sky_occlusion = if bool_of("SkyOcclusion", true) {
+        1.0
+    } else {
+        0.0
+    };
     sky.top_color = color_of("SkyTopColor", sky.top_color);
     sky.horizon_color = color_of("SkyHorizonColor", sky.horizon_color);
     sky.ground_color = color_of("GroundColor", sky.ground_color);
@@ -416,7 +421,7 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
                 range: 0.0,
                 cone: None,
                 rect: None,
-                view: Some((rotation, number("FieldOfView").clamp(1.0, 120.0))),
+                view: Some((rotation, axcenity_core::optics::field_of_view_of(instance))),
             });
             continue;
         }

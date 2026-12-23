@@ -38,8 +38,10 @@
 //! Poses come from `assets` ([`axcenity_assets::Model::pose`]); `scene`
 //! draws them.
 
+pub mod anatomy;
 mod animators;
 mod blend_space;
+pub mod body_capsules;
 mod body_shape;
 mod bones;
 mod cleanup;
@@ -53,9 +55,11 @@ mod face_play;
 mod face_world;
 mod feet;
 pub mod files;
+pub mod garment_cloth;
 pub mod ik;
 mod ik_control;
 pub mod inertialize;
+pub mod limb;
 mod lip_sync;
 mod live_identity;
 mod measure;
@@ -132,7 +136,11 @@ pub use threads::{MAX_THREADS as ANIM_MAX_THREADS, ThreadTimes};
 pub use animators::FaceStats;
 
 #[cfg(test)]
+mod body_capsules_tests;
+#[cfg(test)]
 mod face_tests;
+#[cfg(test)]
+mod garment_cloth_tests;
 #[cfg(test)]
 mod hold_tests;
 #[cfg(test)]
@@ -141,6 +149,8 @@ mod ik_control_tests;
 mod inertial_tests;
 #[cfg(test)]
 mod layer_tests;
+#[cfg(test)]
+mod limb_tests;
 #[cfg(test)]
 mod motion_db_tests;
 #[cfg(test)]

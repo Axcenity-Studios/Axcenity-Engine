@@ -18,6 +18,7 @@ A `Weather` inside Lighting (the Lighting ribbon's **Weather**, the Explorer's I
 - `Lightning` (0 to 1, default 0): how often lightning flashes: the chance of a flash every 2.6 seconds. See [Lightning](#lightning).
 - `TransitionTime` (seconds, default 10): how long a change takes to ease in. Rain starting and stopping, surfaces wetting and drying, and snow settling and melting each move at most one whole change per `TransitionTime`. 0 changes at once.
 - `OcclusionEnabled` (bool, default `true`): enables precipitation collision occlusion and automatic top-down sky-visibility surface detection.
+- Lighting's `SkyOcclusion` (bool, default `true`) keeps the sky-visibility grid and the far field (not the wind's shelter grid) in clear, still weather too, cast at a fraction of the rate and packed with the roofs alone (`ROOFS_ONLY_EVERY`), for the sky's light under roofs ([sky.md](sky.md#sky-occlusion-under-roofs)); it needs `OcclusionEnabled`. Off, nothing is kept without weather or wind.
 - `FootprintsEnabled` (bool, default `true`) and `FootprintFadeTime` (seconds, default 30, at least 0.5): what touches the snow presses its own shape into it, as deep as it has sunk, and a print fills in by one whole depth of the snow each `FootprintFadeTime` (two and a half times as fast in snowfall at `Intensity` 1). See [Prints in the snow](#prints-in-the-snow).
 - `SurfaceMask` (string, default `""`): manual interior/exterior cell overrides painted in the editor (`"x,z:I;x,z:E"`).
 
@@ -74,6 +75,16 @@ The Weather's `Icicles` (0 none, the default, to 1; a Climate grows and melts th
 - **Thaw.** With a Climate warmer than 0.5° (fully by 4°, `thaw_of`), drops fall from the tips, 0.6 a second each in a full thaw, as rain's drips do (they splash where they land).
 
 Test: `weather/icicles_tests.rs` (along a house's overhanging roof edge and nowhere else; none at 0; drips only in a thaw).
+
+## Meltwater under the eaves
+
+In a thaw the drops from a roof's snow and icicles land in a line under its edge (`scene/src/weather/meltwater.rs`). Only generated projected decals ([decals.md](decals.md)): nothing is added to the world, and each device makes its own from the same Weather and Climate.
+
+- **Where.** Along the eaves the icicles use (`Eaves::drip_lines`: one line per measured edge, at the ground under the edge, 0.12 units out from it), within 30 units of the camera, even with `Icicles` at 0. Each edge's decal is 1.2 units long (so neighbours overlap into one line), 0.7 wide and 1.6 tall round the ground, and stains faces within 50° of facing up: the ground and steps, not the wall.
+- **How it looks.** Two decals share one soft picture (`DripPicture`: a band that fades at its sides and ends, pitted with drop spots, never a hard edge). One darkens the ground, wet, by up to half; the other turns snow lying there to grey slush (only on snow, up to 0.85).
+- **When.** It drips as much as the thaw (`thaw_of`, the Climate warmer than 0.5°, fully by 4°) times the snow cover or the icicles, whichever is more. The line gets wetter toward that over 90 seconds and dries over 15 minutes once it drips less, so it stays a while after a frost returns.
+
+Test: `weather/meltwater_tests.rs` (none while frozen; a thaw wets a soft line on the ground just outside a house's overhang that dries slowly after; the picture is soft at its sides and ends).
 
 ## Lightning
 

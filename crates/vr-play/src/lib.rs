@@ -287,6 +287,8 @@ mod headset {
         times: FrameTimes,
         began_at: Option<Instant>,
         ended_at: Option<Instant>,
+        /// A loading screen covers the game ([`Vr::set_covered`]).
+        covered: bool,
     }
 
     /// How often the log says how fast frames reach the headset
@@ -395,6 +397,7 @@ mod headset {
                 times: FrameTimes::default(),
                 began_at: None,
                 ended_at: None,
+                covered: false,
             },
         ))
     }
@@ -955,6 +958,16 @@ mod headset {
             self.mover.set_enabled(on);
         }
 
+        /// Whether a loading screen covers the game this frame (the
+        /// game's own, the splash, or the host's plain one). While one
+        /// does, the world fades out and the panel the screen stands on
+        /// is bigger, so the loading screen fills the view, as in most
+        /// headset games, instead of hanging small in front of the world.
+        pub fn set_covered(&mut self, covered: bool) {
+            self.covered = covered;
+            self.panel.set_covering(covered);
+        }
+
         /// [`Vr::head`] as the camera scripts see: X is how far it looks
         /// up and Y its turn, in degrees; a head tilted to the side reads
         /// level.
@@ -1067,6 +1080,8 @@ mod headset {
             let screen = self.panel.in_world(&room, dot);
             let views = [room.eye(&room_eye(&eyes[0])), room.eye(&room_eye(&eyes[1]))];
             let (vignette, fade) = self.mover.shade();
+            // Behind a loading screen the world is dark.
+            let fade = if self.covered { 1.0 } else { fade };
             let shade = EyeShade { vignette, fade };
             self.drawn_in = Some(room);
             let drawn = renderer.render_eyes(list, &views, shade, screen.as_ref(), pictures);
@@ -1253,6 +1268,10 @@ mod headset {
         }
 
         pub fn set_movement(&mut self, _: bool) {
+            match *self {}
+        }
+
+        pub fn set_covered(&mut self, _: bool) {
             match *self {}
         }
 

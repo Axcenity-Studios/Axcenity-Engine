@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Material in one click: one Material row in Properties"
+details = "A part's Properties now has one Material row: its list shows the project's material files first, then the built-in materials, and picking either is one undo step. The pencil button beside it opens the part's material file in the Material tab. The MaterialVariant text box is gone from parts' Properties (scripts still set it). With nothing open, the Material tab offers to edit the selected part's material."
+features = ["editor"]
+fixes = []
+introduces_issues = []
+prs = [1189]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
