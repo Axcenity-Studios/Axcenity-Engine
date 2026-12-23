@@ -1939,6 +1939,29 @@ declare extern type EnumExtrudeDirectionItems with
 	function GetEnumItems(self): { EnumExtrudeDirection }
 end
 
+--- One choice of `Enum.ExtrudeOperation`.
+declare extern type EnumExtrudeOperation extends EnumItem with
+end
+
+--- The choices of `Enum.ExtrudeOperation`.
+declare extern type EnumExtrudeOperationItems with
+	NewBody: EnumExtrudeOperation
+	Cut: EnumExtrudeOperation
+	function GetEnumItems(self): { EnumExtrudeOperation }
+end
+
+--- One choice of `Enum.SketchHoleType`.
+declare extern type EnumSketchHoleType extends EnumItem with
+end
+
+--- The choices of `Enum.SketchHoleType`.
+declare extern type EnumSketchHoleTypeItems with
+	Simple: EnumSketchHoleType
+	Counterbore: EnumSketchHoleType
+	Countersink: EnumSketchHoleType
+	function GetEnumItems(self): { EnumSketchHoleType }
+end
+
 --- One choice of `Enum.BuildingRoofStyle`.
 declare extern type EnumBuildingRoofStyle extends EnumItem with
 end
@@ -2220,6 +2243,8 @@ declare extern type EnumLibrary with
 	SplineFollowMode: EnumSplineFollowModeItems
 	SketchShape: EnumSketchShapeItems
 	ExtrudeDirection: EnumExtrudeDirectionItems
+	ExtrudeOperation: EnumExtrudeOperationItems
+	SketchHoleType: EnumSketchHoleTypeItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
@@ -8221,6 +8246,8 @@ declare extern type Sketch extends Instance with
 	function AddPath(self, corners: {Vector2}): SketchProfile
 	--- Adds an Extrude that pushes every closed shape of the sketch `distance` units off its plane (below it when negative), and returns it. Set its Direction, Taper, Material and Color as for any Extrude.
 	function Extrude(self, distance: number): Extrude
+	--- Adds a SketchHole at `position` on the sketch, `diameter` wide, drilled `depth` units down into the sketch solids under its plane, and returns it. Set its HoleType to Counterbore or Countersink for a wider head.
+	function AddHole(self, position: Vector2, diameter: number, depth: number): SketchHole
 	--- Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).
 	function ToWorld(self, point: Vector2, up: number?): Vector3
 	--- Where `position` in the world is on the sketch, however far off its plane.
@@ -8259,7 +8286,7 @@ declare extern type SketchPoint extends Instance with
 	[string]: any
 end
 
---- Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open.
+--- Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open. With Operation Cut it makes no solid: its shapes are cut out of every sketch solid they reach instead.
 declare extern type Extrude extends Instance with
 	--- How far the solid rises off the sketch, in units; below it when negative.
 	Distance: number
@@ -8281,6 +8308,27 @@ declare extern type Extrude extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- NewBody makes a solid of the shapes; Cut cuts them out of every sketch solid they reach (and of parts, with the editor's Cut Parts) (`ExtrudeOperation`).
+	Operation: EnumExtrudeOperation | "NewBody" | "Cut"
+	[string]: any
+end
+
+--- Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. Add one with Sketch:AddHole or the editor's Hole tool.
+declare extern type SketchHole extends Instance with
+	--- Where the hole is on its sketch's plane.
+	Position: Vector2
+	--- How wide the hole is.
+	Diameter: number
+	--- How far down it goes from the sketch, into the solids under its plane.
+	Depth: number
+	--- Simple, Counterbore (a wider, flat-bottomed head) or Countersink (a cone-shaped head) (`SketchHoleType`).
+	HoleType: EnumSketchHoleType | "Simple" | "Counterbore" | "Countersink"
+	--- How wide a Counterbore's or Countersink's head is at the face.
+	HeadDiameter: number
+	--- How deep a Counterbore's head goes.
+	HeadDepth: number
+	--- A Countersink's cone, in degrees across (90 is common for screws).
+	CountersinkAngle: number
 	[string]: any
 end
 
@@ -8458,6 +8506,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)
 		& ((className: "Extrude") -> Extrude)
+		& ((className: "SketchHole") -> SketchHole)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

@@ -179,3 +179,140 @@ fn an_empty_sketch_makes_nothing_and_a_bad_taper_says_why() {
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains("inside out"), "{}", problems[0]);
 }
+
+/// The volume of the model `body` draws, at its Size.
+fn volume(world: &World, assets: &Assets, body: InstanceId) -> f64 {
+    let mesh_id = world.get(body).unwrap().property("MeshId").unwrap().clone();
+    let model = assets.model_blocking(mesh_id.as_str().unwrap()).unwrap();
+    let scale = Vec3::from(model.size);
+    let mut total = 0.0;
+    for primitive in &model.primitives {
+        for t in primitive.indices.chunks_exact(3) {
+            let [a, b, c] = [t[0], t[1], t[2]]
+                .map(|i| (Vec3::from(primitive.positions[i as usize]) * scale).as_dvec3());
+            total += a.dot(b.cross(c)) / 6.0;
+        }
+    }
+    total
+}
+
+fn set_item(world: &mut World, id: InstanceId, name: &str, enum_name: &str, item: &str) {
+    let value = Value::EnumItem(EnumItem {
+        enum_name: enum_name.to_owned(),
+        item: item.to_owned(),
+    });
+    world.set_property(id, name, value).unwrap();
+}
+
+#[test]
+fn a_cut_extrude_on_another_sketch_cuts_a_pocket_out_of_the_solid() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    profile(
+        &mut world,
+        s,
+        "Rectangle",
+        &[("Size", Value::Vector2(Vector2::new(8.0, 6.0)))],
+    );
+    let e = extrude(&mut world, s, 2.0);
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let whole = body(&world, e);
+    assert!((volume(&world, &assets, whole) - 96.0).abs() < 1e-3);
+
+    // A sketch on the top face, a 2 by 2 square cut 1 down into it.
+    let top = sketch(&mut world);
+    world
+        .set_property(top, "Position", Value::Vector3(Vector3::new(1.0, 2.0, 0.0)))
+        .unwrap();
+    profile(
+        &mut world,
+        top,
+        "Rectangle",
+        &[("Size", Value::Vector2(Vector2::new(2.0, 2.0)))],
+    );
+    let cut = extrude(&mut world, top, -1.0);
+    set_item(&mut world, cut, "Operation", "ExtrudeOperation", "Cut");
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(
+        world.get(cut).unwrap().children().is_empty(),
+        "a Cut makes nothing"
+    );
+    let pocketed = body(&world, e);
+    assert_ne!(pocketed, whole);
+    assert!((volume(&world, &assets, pocketed) - 92.0).abs() < 0.01);
+    // It collides as its precise decomposition, the pocket open.
+    let fidelity = world.get(pocketed).unwrap().property("CollisionFidelity");
+    assert!(matches!(fidelity, Some(Value::EnumItem(e)) if e.item == "PreciseConvexDecomposition"));
+
+    // Moving the cut's sketch off the solid leaves it whole again.
+    world
+        .set_property(
+            top,
+            "Position",
+            Value::Vector3(Vector3::new(40.0, 2.0, 0.0)),
+        )
+        .unwrap();
+    generators.update(&mut world, &assets);
+    let again = body(&world, e);
+    assert!((volume(&world, &assets, again) - 96.0).abs() < 1e-3);
+    assert!(
+        world
+            .get(again)
+            .unwrap()
+            .property("CollisionFidelity")
+            .is_none_or(|f| matches!(f, Value::EnumItem(e) if e.item == "Default"))
+    );
+}
+
+#[test]
+fn a_hole_drills_down_into_its_sketchs_solid_and_a_counterbore_takes_more() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    world
+        .set_property(s, "Position", Value::Vector3(Vector3::new(0.0, 4.0, 0.0)))
+        .unwrap();
+    profile(
+        &mut world,
+        s,
+        "Rectangle",
+        &[("Size", Value::Vector2(Vector2::new(8.0, 6.0)))],
+    );
+    // Below the sketch: the plate's top is the sketch's plane.
+    let e = extrude(&mut world, s, -2.0);
+    let hole = world.create(ClassName::SketchHole).unwrap();
+    world
+        .set_property(hole, "Position", Value::Vector2(Vector2::new(2.0, 1.0)))
+        .unwrap();
+    world
+        .set_property(hole, "Diameter", Value::Number(1.0))
+        .unwrap();
+    world
+        .set_property(hole, "Depth", Value::Number(5.0))
+        .unwrap();
+    world.set_parent(hole, Some(s)).unwrap();
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    let drilled = volume(&world, &assets, body(&world, e));
+    let through = std::f64::consts::PI * 0.25 * 2.0;
+    assert!((drilled - (96.0 - through)).abs() < 0.05, "{drilled}");
+
+    set_item(
+        &mut world,
+        hole,
+        "HoleType",
+        "SketchHoleType",
+        "Counterbore",
+    );
+    world
+        .set_property(hole, "HeadDepth", Value::Number(0.5))
+        .unwrap();
+    generators.update(&mut world, &assets);
+    let bored = volume(&world, &assets, body(&world, e));
+    let step = std::f64::consts::PI * (1.0 - 0.25) * 0.5;
+    assert!((bored - (drilled - step)).abs() < 0.05, "{bored}");
+
+    world.destroy(hole).unwrap();
+    generators.update(&mut world, &assets);
+    assert!((volume(&world, &assets, body(&world, e)) - 96.0).abs() < 1e-3);
+}

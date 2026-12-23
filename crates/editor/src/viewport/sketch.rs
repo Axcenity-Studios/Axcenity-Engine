@@ -24,7 +24,7 @@
 use axcenity_core::spline::TangentMode;
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_mesh_edit::profile::{PathPoint, Shape, outline};
-use axcenity_procedural::sketch::{self as sketches, outlines, point_of, shape_of};
+use axcenity_procedural::sketch::{self as sketches, holes, outlines, point_of, shape_of};
 use axcenity_render::glam::{DVec2, Quat, Vec3};
 use eframe::egui;
 
@@ -41,6 +41,8 @@ const LINE_COLOR: egui::Color32 = egui::Color32::from_rgb(120, 210, 255);
 const SELECTED_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
 const GHOST_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 210, 90);
 const HANDLE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 140, 200);
+/// Holes, and shapes an Extrude cuts with.
+const CUT_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 110, 90);
 const AXIS_X: egui::Color32 = egui::Color32::from_rgb(235, 80, 80);
 const AXIS_Z: egui::Color32 = egui::Color32::from_rgb(80, 140, 255);
 
@@ -53,16 +55,21 @@ pub enum SketchTool {
     Circle,
     Polygon,
     Slot,
+    Hole,
 }
 
+/// A SketchHole's types, as the panel offers them.
+pub const HOLE_TYPES: [&str; 3] = ["Simple", "Counterbore", "Countersink"];
+
 impl SketchTool {
-    pub const ALL: [SketchTool; 6] = [
+    pub const ALL: [SketchTool; 7] = [
         SketchTool::Select,
         SketchTool::Line,
         SketchTool::Rectangle,
         SketchTool::Circle,
         SketchTool::Polygon,
         SketchTool::Slot,
+        SketchTool::Hole,
     ];
 
     pub fn label(self) -> &'static str {
@@ -73,6 +80,7 @@ impl SketchTool {
             SketchTool::Circle => "Circle",
             SketchTool::Polygon => "Polygon",
             SketchTool::Slot => "Slot",
+            SketchTool::Hole => "Hole",
         }
     }
 
@@ -88,6 +96,9 @@ impl SketchTool {
             SketchTool::Circle => "Drag from the middle out to the edge.",
             SketchTool::Polygon => "Drag from the middle out to a corner.",
             SketchTool::Slot => "Drag from the middle of one round end to the other's.",
+            SketchTool::Hole => {
+                "Click where to drill a hole down into the face, as wide, deep and shaped as the panel says."
+            }
         }
     }
 }
@@ -111,6 +122,10 @@ pub enum SketchAction {
         in_tangent: DVec2,
         out_tangent: DVec2,
     },
+    /// A hole drilled at `at` on the sketch.
+    AddHole { sketch: InstanceId, at: DVec2 },
+    /// A hole dragged here.
+    MoveHole { hole: InstanceId, position: DVec2 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -119,6 +134,7 @@ enum Drag {
     /// The point, and whether the end dragged is its out handle's.
     Handle(InstanceId, bool),
     Profile(InstanceId),
+    Hole(InstanceId),
 }
 
 /// The Sketch tools' state, kept while the editor runs.
@@ -132,6 +148,11 @@ pub struct SketchInput {
     /// A Polygon's corners, and a Slot's width.
     pub sides: u32,
     pub slot_width: f64,
+    /// A new hole's diameter, depth and type (an index into
+    /// [`HOLE_TYPES`]).
+    pub hole_diameter: f64,
+    pub hole_depth: f64,
+    pub hole_type: usize,
     /// The sketch a Line is being drawn on, and its points so far.
     path: Option<(InstanceId, Vec<PathPoint>)>,
     /// Where a shape drag started.
@@ -153,6 +174,9 @@ impl Default for SketchInput {
             placing: false,
             sides: 6,
             slot_width: 2.0,
+            hole_diameter: 1.0,
+            hole_depth: 2.0,
+            hole_type: 0,
             path: None,
             from: None,
             drag: None,
@@ -213,7 +237,10 @@ pub fn editing(world: &World, selected: Option<InstanceId>) -> Option<InstanceId
         }
         if !matches!(
             instance.class(),
-            ClassName::SketchProfile | ClassName::SketchPoint | ClassName::Extrude
+            ClassName::SketchProfile
+                | ClassName::SketchPoint
+                | ClassName::Extrude
+                | ClassName::SketchHole
         ) {
             return None;
         }
@@ -501,6 +528,15 @@ impl SketchInput {
                 };
                 (Some(SketchAction::AddProfile { sketch, shape }), true)
             }
+            SketchTool::Hole => {
+                if pressed && over.is_some() {
+                    return (
+                        self.hover.map(|at| SketchAction::AddHole { sketch, at }),
+                        true,
+                    );
+                }
+                (None, over.is_some())
+            }
         }
     }
 
@@ -576,6 +612,7 @@ impl SketchInput {
                         profile,
                         center: at,
                     },
+                    Drag::Hole(hole) => SketchAction::MoveHole { hole, position: at },
                     Drag::Handle(point, out) => {
                         let Some(p) = point_of(world, point) else {
                             return (None, true);
@@ -610,7 +647,9 @@ impl SketchInput {
             Some(Under::Drag(drag)) => {
                 self.drag = Some(drag);
                 let id = match drag {
-                    Drag::Point(id) | Drag::Handle(id, _) | Drag::Profile(id) => id,
+                    Drag::Point(id) | Drag::Handle(id, _) | Drag::Profile(id) | Drag::Hole(id) => {
+                        id
+                    }
                 };
                 (Some(SketchAction::Pick(id)), true)
             }
@@ -675,8 +714,34 @@ impl SketchInput {
                 }
             }
         }
+        for hole in holes(world, sketch) {
+            if let Some(d) = near(hole.position) {
+                take(d - 1.0, Under::Drag(Drag::Hole(hole.id)));
+            }
+        }
         if let Some((_, under)) = best {
             return Some(under);
+        }
+        // A hole's rim picks it too.
+        let rim = holes(world, sketch).into_iter().find_map(|hole| {
+            let n = 24;
+            let ring: Vec<DVec2> = (0..n)
+                .map(|i| {
+                    let t = i as f64 / n as f64 * std::f64::consts::TAU;
+                    hole.position + DVec2::new(t.cos(), t.sin()) * hole.radius
+                })
+                .collect();
+            (0..n)
+                .filter_map(|i| {
+                    let a = screen.point(plane.to_world(ring[i]))?;
+                    let b = screen.point(plane.to_world(ring[(i + 1) % n]))?;
+                    Some(distance_to_segment(pointer, a, b))
+                })
+                .any(|d| d <= LINE_POINTS)
+                .then_some(Under::Drag(Drag::Hole(hole.id)))
+        });
+        if rim.is_some() {
+            return rim;
         }
         outlines(world, sketch)
             .into_iter()
@@ -822,6 +887,54 @@ pub fn paint(
                 ),
             );
         }
+    }
+    // Holes: their rim, a counterbore's or countersink's wider ring, and
+    // a cross at the middle.
+    let ring = |center: DVec2, radius: f64, stroke: egui::Stroke| {
+        let n = 32;
+        for i in 0..n {
+            let t0 = i as f64 / n as f64 * std::f64::consts::TAU;
+            let t1 = (i + 1) as f64 / n as f64 * std::f64::consts::TAU;
+            let a = center + DVec2::new(t0.cos(), t0.sin()) * radius;
+            let b = center + DVec2::new(t1.cos(), t1.sin()) * radius;
+            if let Some(segment) = line(a, b) {
+                painter.line_segment(segment, stroke);
+            }
+        }
+    };
+    for hole in holes(world, sketch) {
+        let chosen = selection.contains(&hole.id);
+        let stroke = if chosen {
+            egui::Stroke::new(3.0, SELECTED_COLOR)
+        } else {
+            egui::Stroke::new(2.0, CUT_COLOR)
+        };
+        ring(hole.position, hole.radius, stroke);
+        if hole.head_radius > hole.radius + 1e-6 {
+            ring(
+                hole.position,
+                hole.head_radius,
+                egui::Stroke::new(1.0, stroke.color),
+            );
+        }
+        if let Some(at) = screen.point(plane.to_world(hole.position)) {
+            let arm = egui::vec2(5.0, 0.0);
+            painter.line_segment([at - arm, at + arm], stroke);
+            let up = egui::vec2(0.0, 5.0);
+            painter.line_segment([at - up, at + up], stroke);
+            if chosen {
+                label(painter, at, format!("⌀ {}", units(hole.radius * 2.0)));
+            }
+        }
+    }
+    if input.tool == SketchTool::Hole
+        && let Some(hover) = input.hover
+    {
+        ring(
+            hover,
+            input.hole_diameter / 2.0,
+            egui::Stroke::new(2.0, GHOST_COLOR),
+        );
     }
     // What's being drawn.
     let ghost = egui::Stroke::new(2.0, GHOST_COLOR);

@@ -8,7 +8,7 @@ description: "Inside a Sketch: a solid made by pushing every closed shape of the
 Instance.new("Extrude")
 ```
 
-Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open.
+Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open. With Operation Cut it makes no solid: its shapes are cut out of every sketch solid they reach instead.
 
 It also has every member of [Instance](Instance.md).
 
@@ -93,4 +93,12 @@ Extrude.CastShadow: boolean
 ```
 
 Whether the solid casts a shadow.
+
+#### Operation
+
+```luau
+Extrude.Operation: EnumExtrudeOperation | "NewBody" | "Cut"
+```
+
+NewBody makes a solid of the shapes; Cut cuts them out of every sketch solid they reach (and of parts, with the editor's Cut Parts) (`ExtrudeOperation`).
 

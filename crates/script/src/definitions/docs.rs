@@ -4461,6 +4461,42 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Whether the solid casts a shadow.",
     ),
     (
+        ClassName::Extrude,
+        "Operation",
+        "NewBody makes a solid of the shapes; Cut cuts them out of every sketch solid they reach (and of parts, with the editor's Cut Parts) (`ExtrudeOperation`).",
+    ),
+    (
+        ClassName::SketchHole,
+        "Position",
+        "Where the hole is on its sketch's plane.",
+    ),
+    (ClassName::SketchHole, "Diameter", "How wide the hole is."),
+    (
+        ClassName::SketchHole,
+        "Depth",
+        "How far down it goes from the sketch, into the solids under its plane.",
+    ),
+    (
+        ClassName::SketchHole,
+        "HoleType",
+        "Simple, Counterbore (a wider, flat-bottomed head) or Countersink (a cone-shaped head) (`SketchHoleType`).",
+    ),
+    (
+        ClassName::SketchHole,
+        "HeadDiameter",
+        "How wide a Counterbore's or Countersink's head is at the face.",
+    ),
+    (
+        ClassName::SketchHole,
+        "HeadDepth",
+        "How deep a Counterbore's head goes.",
+    ),
+    (
+        ClassName::SketchHole,
+        "CountersinkAngle",
+        "A Countersink's cone, in degrees across (90 is common for screws).",
+    ),
+    (
         ClassName::PlanOpening,
         "Model",
         "A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.",
@@ -7921,7 +7957,10 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a Path SketchProfile: one corner of the path, in order. Linear points are sharp; Auto and Free points curve (Free through its own Bezier handles)."
         }
         ClassName::Extrude => {
-            "Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open."
+            "Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open. With Operation Cut it makes no solid: its shapes are cut out of every sketch solid they reach instead."
+        }
+        ClassName::SketchHole => {
+            "Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. Add one with Sketch:AddHole or the editor's Hole tool."
         }
         ClassName::DataLayer => {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."

@@ -1,6 +1,6 @@
 //! Sketches (sketch modeling) for scripts: a Sketch's `AddRectangle`,
 //! `AddCircle`, `AddPolygon`, `AddSlot` and `AddPath` draw shapes on it,
-//! `Extrude(distance)` pushes them into a solid, and `ToWorld` / `ToPlane`
+//! `Extrude(distance)` pushes them into a solid, `AddHole` drills a hole, and `ToWorld` / `ToPlane`
 //! turn sketch points into world positions and back. What they add is made
 //! by `procedural` on every device, as for shapes drawn in the editor.
 
@@ -21,6 +21,24 @@ fn vector2(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<Vector2>
                 type_name(lua, &value)
             ))
         })
+}
+
+/// `base`, numbered past the names `sketch`'s children already have.
+fn unique(world: &World, sketch: InstanceId, base: &str) -> String {
+    let taken = |name: &str| {
+        world.get(sketch).is_some_and(|s| {
+            s.children()
+                .iter()
+                .any(|&c| world.get(c).is_some_and(|c| c.name() == name))
+        })
+    };
+    if !taken(base) {
+        return base.to_owned();
+    }
+    (2..)
+        .map(|n| format!("{base}{n}"))
+        .find(|name| !taken(name))
+        .expect("some number is free")
 }
 
 /// Errors unless `id` is a Sketch.
@@ -209,6 +227,28 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
         )?;
         Ok(LuaInstance(id))
     })?;
+    let add_hole = lua.create_function(
+        |lua, (this, at, diameter, depth): (LuaInstance, mlua::Value, f64, f64)| {
+            let at = vector2(lua, at, "AddHole")?;
+            let diameter = positive(diameter, "diameter", "AddHole")?;
+            let depth = positive(depth, "depth", "AddHole")?;
+            let mut world = world_mut(lua)?;
+            check(&world, this.0)?;
+            let name = unique(&world, this.0, "Hole");
+            let id = add(
+                &mut world,
+                this.0,
+                ClassName::SketchHole,
+                &name,
+                vec![
+                    ("Position", Value::Vector2(at)),
+                    ("Diameter", diameter),
+                    ("Depth", depth),
+                ],
+            )?;
+            Ok(LuaInstance(id))
+        },
+    )?;
     let to_world = lua.create_function(
         |lua, (this, at, up): (LuaInstance, mlua::Value, Option<f64>)| {
             let at = vector2(lua, at, "ToWorld")?;
@@ -242,6 +282,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
         (ClassName::Sketch, "AddSlot", add_slot),
         (ClassName::Sketch, "AddPath", add_path),
         (ClassName::Sketch, "Extrude", extrude),
+        (ClassName::Sketch, "AddHole", add_hole),
         (ClassName::Sketch, "ToWorld", to_world),
         (ClassName::Sketch, "ToPlane", to_plane),
     ])

@@ -330,6 +330,18 @@ The choices of `Enum.ExtrudeDirection`.
 
 Items: `OneSide`, `Symmetric`
 
+## Enum.ExtrudeOperation
+
+The choices of `Enum.ExtrudeOperation`.
+
+Items: `NewBody`, `Cut`
+
+## Enum.SketchHoleType
+
+The choices of `Enum.SketchHoleType`.
+
+Items: `Simple`, `Counterbore`, `Countersink`
+
 ## Enum.BuildingRoofStyle
 
 The choices of `Enum.BuildingRoofStyle`.
