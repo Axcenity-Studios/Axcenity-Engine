@@ -23,6 +23,7 @@ mod blend;
 #[cfg(test)]
 mod blend_tests;
 mod camera;
+mod cloths;
 mod clouds;
 mod color_grading;
 mod constraints;

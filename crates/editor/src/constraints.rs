@@ -52,11 +52,14 @@ const RAGDOLL_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 120, 255);
 /// How much longer than the gap between the two clicked surfaces a new
 /// Rope is.
 const ROPE_SLACK: f64 = 1.15;
+/// How far a new Cloth hangs below its top edge, for each unit of the
+/// edge's width: a banner's shape.
+const CLOTH_HEIGHT: f64 = 0.75;
 /// How far a joint's axis and limit arcs reach, in points on screen.
 const JOINT_POINTS: f32 = 26.0;
 
 /// The joints the Constraint tool makes, in the order the ribbon lists them.
-pub const JOINTS: [ClassName; 8] = [
+pub const JOINTS: [ClassName; 9] = [
     ClassName::HingeConstraint,
     ClassName::BallSocketConstraint,
     ClassName::PrismaticConstraint,
@@ -64,8 +67,10 @@ pub const JOINTS: [ClassName; 8] = [
     ClassName::SpringConstraint,
     ClassName::RopeConstraint,
     ClassName::RodConstraint,
-    // A simulated rope (AP6), made the same way though it isn't a joint.
+    // A simulated rope and cloth (AP6), made the same way though they
+    // aren't joints.
     ClassName::Rope,
+    ClassName::Cloth,
 ];
 
 /// The movers the Constraint tool makes, in the order the ribbon lists them.
@@ -232,7 +237,12 @@ pub fn new_joint(
     if class == ClassName::Rope {
         apart = (apart * ROPE_SLACK).max(0.5);
     }
+    // A cloth hangs from its edge about as far as a banner does.
+    if class == ClassName::Cloth {
+        apart = (apart * CLOTH_HEIGHT).max(1.0);
+    }
     let lengths: &[&str] = match class {
+        ClassName::Cloth => &["Height"],
         ClassName::SpringConstraint => &["FreeLength"],
         ClassName::RopeConstraint => &["Length", "WinchTarget"],
         ClassName::RodConstraint | ClassName::Rope => &["Length"],

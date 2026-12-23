@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "physics"
+title = "Cloth: flags, banners, curtains and capes"
+details = "The new Cloth hangs by its top edge between two attachments and is simulated: it drapes against what it touches, flaps and billows in the wind, and follows the parts it hangs from, so two attachments on a character's back make a cape. Hold it all along its top edge or only at its corners so it sags, and set how far it hangs, its colour, material, transparency, stiffness and weight. The constraint tool makes one between two clicks, and the editor shows how it will hang before Play. Cloth is simulated on each player's computer."
+features = ["physics.constraints"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

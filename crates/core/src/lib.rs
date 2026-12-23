@@ -20,6 +20,7 @@ pub mod formula;
 pub use axcenity_bench as bench;
 mod class;
 pub mod climate;
+pub mod cloth;
 mod collision_groups;
 pub mod csg;
 pub mod data_layers;
