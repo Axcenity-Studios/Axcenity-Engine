@@ -98,6 +98,7 @@ mod status_bar;
 mod studios;
 mod update_scripts;
 
+mod bake_breakable;
 mod bake_meshes;
 mod breakable;
 mod buildings;
