@@ -68,7 +68,7 @@ How far above the floor its hole starts, in units. A door's is 0.
 PlanOpening.Leaves: number
 ```
 
-A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.
+A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides. A casement window has a pair of sashes when it's 2.
 
 #### Glazed
 
@@ -100,7 +100,7 @@ How many panes of glass a window (or a glazed door leaf) is split into up, with 
 PlanOpening.Hinge: any
 ```
 
-Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
+Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.
 
 #### Open
 
@@ -108,7 +108,7 @@ Which side a single door leaf hangs on, seen from outside (the side it opens awa
 PlanOpening.Open: number
 ```
 
-Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.
+Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).
 
 #### Operation
 
@@ -173,6 +173,30 @@ PlanOpening.LeafColor: Color
 ```
 
 The colour of a door's leaves.
+
+#### WindowType
+
+```luau
+PlanOpening.WindowType: any
+```
+
+How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
+
+#### Glass
+
+```luau
+PlanOpening.Glass: any
+```
+
+The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
+
+#### Stool
+
+```luau
+PlanOpening.Stool: boolean
+```
+
+If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
 
 #### Model
 

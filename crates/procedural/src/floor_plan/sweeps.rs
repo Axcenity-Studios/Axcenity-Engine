@@ -1,0 +1,148 @@
+//! Floor plan pieces swept along a path with the sketch modelling's
+//! profile kernel (`mesh_edit::profile::sweep`): handrails, and later the
+//! mouldings and roof edge trims. One profile carried along a whole run
+//! makes one solid, mitred where the run turns, so its joints don't show.
+
+use std::sync::Arc;
+
+use axcenity_mesh_edit::profile::{self, Joins, Moulding, Sweep};
+use glam::{DVec2, DVec3};
+
+use super::*;
+use crate::building::Swept;
+
+/// Two path points closer than this are one.
+const SAME: f32 = 0.01;
+
+/// The profile of `moulding`, as [`swept`] takes it.
+pub(super) fn profile_of(moulding: Moulding) -> Vec<DVec2> {
+    profile::outline(&moulding.shape())
+}
+
+/// An open path's sweep, mitred at its turns, the profile's Y up as near
+/// as it can be.
+pub(super) fn open() -> Sweep {
+    Sweep {
+        joins: Joins::Mitre,
+        ..Sweep::default()
+    }
+}
+
+/// `outline` (a profile, see `profile::sweep`) swept along `path` (on the
+/// plan, its heights in Y) as `how` says, drawn as `look` says, as a
+/// block named `name`. None when `look` isn't a plain part or the path
+/// can't be swept.
+pub(super) fn swept(
+    name: &'static str,
+    outline: &[DVec2],
+    path: &[Vec3],
+    how: &Sweep,
+    look: &Look,
+) -> Option<Block> {
+    let Look::Part {
+        material,
+        color,
+        variant,
+        ..
+    } = look
+    else {
+        return None;
+    };
+    let points: Vec<DVec3> = path.iter().map(|p| p.as_dvec3()).collect();
+    let mut body = profile::sweep(outline, &points, how).ok()?;
+    // Round its box's centre, as a MeshPart's model is.
+    let (low, high) = body.positions.iter().fold(
+        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+        |(low, high), &p| (low.min(p.into()), high.max(p.into())),
+    );
+    if low.x > high.x {
+        return None;
+    }
+    let center = (low + high) / 2.0;
+    let around = |p: &mut [f32; 3]| *p = (Vec3::from(*p) - center).into();
+    body.positions.iter_mut().for_each(around);
+    body.pieces.iter_mut().flatten().for_each(around);
+    Some(Block {
+        name,
+        center,
+        rotation: Quat::IDENTITY,
+        size: (high - low).max(Vec3::splat(0.01)),
+        look: Look::Swept(Arc::new(Swept {
+            body,
+            path: path.iter().map(|&p| p - center).collect(),
+            closed: how.closed,
+            material: *material,
+            color: *color,
+            variant: variant.clone(),
+        })),
+    })
+}
+
+/// `lines` (each from a point to a point) joined into runs where they
+/// meet end to end: each run its points in order, and whether it closes
+/// round to its start. Where three or more lines meet, runs end.
+pub(super) fn runs(lines: &[(Vec3, Vec3)]) -> Vec<(Vec<Vec3>, bool)> {
+    // The distinct points, and the lines at each.
+    let mut points: Vec<Vec3> = Vec::new();
+    let index =
+        |p: Vec3, points: &mut Vec<Vec3>| match points.iter().position(|q| q.distance(p) < SAME) {
+            Some(i) => i,
+            None => {
+                points.push(p);
+                points.len() - 1
+            }
+        };
+    let ends: Vec<(usize, usize)> = lines
+        .iter()
+        .map(|&(a, b)| (index(a, &mut points), index(b, &mut points)))
+        .filter(|(a, b)| a != b)
+        .collect();
+    let degree = |i: usize| {
+        ends.iter()
+            .map(|&(a, b)| (a == i) as usize + (b == i) as usize)
+            .sum::<usize>()
+    };
+    let mut used = vec![false; ends.len()];
+    let mut out = Vec::new();
+    // From `start` along unused lines, on through each point that has
+    // just two.
+    let walk = |start: usize, used: &mut Vec<bool>| {
+        let mut run = vec![start];
+        let mut at = start;
+        loop {
+            let next = (0..ends.len()).find(|&k| !used[k] && (ends[k].0 == at || ends[k].1 == at));
+            let Some(k) = next else { break };
+            used[k] = true;
+            at = if ends[k].0 == at {
+                ends[k].1
+            } else {
+                ends[k].0
+            };
+            run.push(at);
+            if at == start || degree(at) != 2 {
+                break;
+            }
+        }
+        run
+    };
+    // Open runs start where a run ends (a point without two lines).
+    for start in 0..points.len() {
+        while degree(start) != 2
+            && (0..ends.len()).any(|k| !used[k] && (ends[k].0 == start || ends[k].1 == start))
+        {
+            let run = walk(start, &mut used);
+            out.push((run.iter().map(|&i| points[i]).collect(), false));
+        }
+    }
+    // What's left goes round in loops.
+    while let Some(k) = used.iter().position(|u| !u) {
+        let run = walk(ends[k].0, &mut used);
+        let closed = run.len() > 3 && run.first() == run.last();
+        let mut run: Vec<Vec3> = run.iter().map(|&i| points[i]).collect();
+        if closed {
+            run.pop();
+        }
+        out.push((run, closed));
+    }
+    out
+}

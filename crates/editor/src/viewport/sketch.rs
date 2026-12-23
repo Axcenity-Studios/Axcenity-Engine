@@ -1,6 +1,6 @@
 //! The Sketch tools in the Scene view (sketch modeling).
 //!
-//! **New Sketch** (the Shape tab's Sketch group) waits for a click: on a
+//! **New Sketch** (the Build tab's Sketch group) waits for a click: on a
 //! part's face, the sketch lies on that face, lined up with the part; on
 //! anything else, on the ground under the mouse. While a Sketch (or a
 //! shape, point or Extrude in one, or the solid an Extrude made) is

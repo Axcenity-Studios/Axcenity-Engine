@@ -1,4 +1,4 @@
-//! Sketches in the editor (sketch modeling): New Sketch (the Shape tab's
+//! Sketches in the editor (sketch modeling): New Sketch (the Build tab's
 //! Sketch group, Insert > Sketch, the command palette), what the Sketch
 //! tools do in the viewport (`viewport::sketch`), the Sketch panel over
 //! the Scene view, and Bake. Each change is one undo step: a sketch

@@ -773,12 +773,12 @@ struct RibbonClicks {
     /// Interface ▸ Game Menu: the templates' game menu kit.
     insert_game_menu: bool,
     new_sketch: bool,
-    /// Shape ▸ Sketch ▸ Pull.
+    /// Build ▸ Sketch ▸ Pull.
     pull: bool,
-    /// Shape ▸ Sketch ▸ Line, Rectangle, Circle or Arc: draw on any
+    /// Build ▸ Sketch ▸ Line, Rectangle, Circle or Arc: draw on any
     /// surface.
     draw: Option<crate::viewport::sketch::SketchTool>,
-    /// Shape ▸ Sketch ▸ Offset.
+    /// Build ▸ Sketch ▸ Offset.
     offset: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
