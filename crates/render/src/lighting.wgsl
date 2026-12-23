@@ -1343,13 +1343,15 @@ fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
     environment: f32) -> Surroundings {
     let toward = dominant(n, r, roughness);
     let parts = surrounding_parts(position, n, toward);
-    let ambient = open_ambient(parts.left);
-    let light = parts.facing + parts.left * environment * sky_diffuse(n) + ambient;
+    // The sky's share, less what a roof over it hides (`sky_open`).
+    let open = parts.left * sky_open(position, n);
+    let ambient = open_ambient(open);
+    let light = parts.facing + open * environment * sky_diffuse(n) + ambient;
     if parts.left >= 0.999 {
-        return Surroundings(light, ambient, 1.0, toward, vec3<f32>(0.0), 0.0);
+        return Surroundings(light, ambient, open, toward, vec3<f32>(0.0), 0.0);
     }
     let sky = environment * sky_diffuse(toward);
-    let toward_light = parts.toward + parts.left * sky;
+    let toward_light = parts.toward + open * sky;
     let counts = smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
     let seen = mix(1.0, seen_share(toward_light, sky), counts);
     return Surroundings(light, ambient, seen, toward, toward_light, counts);
@@ -1439,7 +1441,9 @@ fn reflected_open(position: vec3<f32>, dir: vec3<f32>, roughness: f32, environme
     if sky_open >= 1.0 {
         return color + left * sky;
     }
-    var lit_by = environment * sky_diffuse(vec3<f32>(0.0, 1.0, 0.0));
+    // What's over it, lit by the sky (where a roof hides the sky, by what
+    // of it gets in: `sky_seen`).
+    var lit_by = environment * sky_diffuse(vec3<f32>(0.0, 1.0, 0.0)) * around.sky_seen;
     if around.probed > 0.0 {
         lit_by = around.toward_light;
     }
@@ -2381,10 +2385,16 @@ struct WeatherFarCorners {
     fade: f32,
 }
 fn weather_far_corners(world_position: vec3<f32>) -> WeatherFarCorners {
+    return weather_far_corners_known(world_position, frame.weather.w > 0.5);
+}
+
+// `weather_far_corners`, read only if `wanted` (the weather's on, or sky
+// occlusion reads the field in clear weather: `sky_open`).
+fn weather_far_corners_known(world_position: vec3<f32>, wanted: bool) -> WeatherFarCorners {
     var out: WeatherFarCorners;
     out.fade = 0.0;
     let far = frame.weather_far;
-    if frame.weather.w <= 0.5 || far.z <= 0.0 || far.w <= 0.0 {
+    if !wanted || far.z <= 0.0 || far.w <= 0.0 {
         return out;
     }
     let size = i32(far.w);
@@ -2522,6 +2532,77 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let far = weather_far_sample(world_position, ground);
     return vec4<f32>(mix(far.x, near.x, fade), near.y, mix(far.z, near.z, fade),
         mix(far.w, near.w, fade));
+}
+
+// Sky occlusion (2026-12-23, Paul: "the engine seems to brighten rooms
+// quite a bit instead of how they would be lit realistically"): how much of
+// the sky's light reaches a surface at `position` facing `n`, by the
+// weather field's roofs (the highest solid thing over each cell, found by
+// rays straight down; kept in clear weather too while Lighting's
+// `SkyOcclusion` is on, whose strength is `frame.ambient.w`). 1 in the
+// open, `SKY_UNDER_ROOF` under a roof, and 1 where the field doesn't reach
+// or there's none. Without it, and with no light probes over a room (ray
+// traced GI is off at every preset), a room took the whole sky's light, as
+// if it had no ceiling. The point read is `SKY_OPEN_OUT` off the surface,
+// so a ceiling or a room's walls read the room under the roof, and a
+// house's outside walls the open ground beside it (an eave wider than
+// that shades them too). Rooms still take light through their windows
+// from lamps, light probes and ray traced GI; this is only the sky's own.
+// A cell painted Interior or Exterior (the Weather's `SurfaceMask`) is
+// that, whatever is over it.
+const SKY_UNDER_ROOF: f32 = 0.15;
+const SKY_OPEN_OUT: f32 = 1.0;
+fn sky_open(position: vec3<f32>, n: vec3<f32>) -> f32 {
+    let strength = frame.ambient.w;
+    if strength <= 0.0 || frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
+        return 1.0;
+    }
+    let open = weather_exposure_at(position + n * SKY_OPEN_OUT);
+    return mix(1.0, mix(SKY_UNDER_ROOF, 1.0, open), strength);
+}
+
+// How open to the sky `p` is by the near weather field's roofs, blended
+// into the far field's toward its edge (as `weather_field_sample`'s
+// exposure, in any weather), and 1 past both.
+fn weather_exposure_at(p: vec3<f32>) -> f32 {
+    let size = i32(frame.weather_bounds.w);
+    let grid = (p.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
+    let edge = min(min(grid.x, grid.y), min(f32(size) - 1.0 - grid.x, f32(size) - 1.0 - grid.y));
+    var near = 1.0;
+    let fade = clamp(edge / 6.0, 0.0, 1.0);
+    if edge > -0.5 {
+        let x0 = i32(floor(grid.x));
+        let z0 = i32(floor(grid.y));
+        let f = fract(grid);
+        let c00 = weather_cell(x0, z0, size);
+        let c10 = weather_cell(x0 + 1, z0, size);
+        let c01 = weather_cell(x0, z0 + 1, size);
+        let c11 = weather_cell(x0 + 1, z0 + 1, size);
+        // A solid cell (a wall) is left out, as for the snow: what's on
+        // either side of it says.
+        let solid = vec4<f32>(select(1.0, 0.0, weather_cell_solid(c00)),
+            select(1.0, 0.0, weather_cell_solid(c10)), select(1.0, 0.0, weather_cell_solid(c01)),
+            select(1.0, 0.0, weather_cell_solid(c11)));
+        let corners = vec4<f32>((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y,
+            f.x * f.y);
+        let kept = corners * solid;
+        let weights = select(corners, kept / max(dot(kept, vec4<f32>(1.0)), 1e-6),
+            dot(kept, vec4<f32>(1.0)) > 1e-4);
+        near = dot(weights, vec4<f32>(weather_cell_exposure(c00, p.y, false),
+            weather_cell_exposure(c10, p.y, false), weather_cell_exposure(c01, p.y, false),
+            weather_cell_exposure(c11, p.y, false)));
+        if fade >= 1.0 {
+            return near;
+        }
+    }
+    var far = 1.0;
+    let c = weather_far_corners_known(p, true);
+    if c.fade > 0.0 {
+        far = mix(1.0, weather_far_mix(c, vec4<f32>(weather_cell_exposure(c.c00, p.y, false),
+            weather_cell_exposure(c.c10, p.y, false), weather_cell_exposure(c.c01, p.y, false),
+            weather_cell_exposure(c.c11, p.y, false))), c.fade);
+    }
+    return mix(far, near, fade);
 }
 
 // The shares (x wetness, y snow) that an exposure of `open` under a canopy

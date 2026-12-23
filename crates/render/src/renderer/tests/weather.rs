@@ -2810,52 +2810,10 @@ fn wind_drives_snow_onto_the_wall_that_faces_it() {
 #[test]
 #[ignore = "a measurement, not a check"]
 fn weather_looks_cost() {
-    let instance = crate::adapters::instance();
-    let Ok(adapter) = pollster::block_on(crate::adapters::adapter(&instance, None)) else {
-        eprintln!("skipped: no graphics adapter on this machine");
+    let Some((adapter, device, queue)) = timed_device() else {
         return;
     };
-    if !adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
-        eprintln!("skipped: the adapter has no timestamps");
-        return;
-    }
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: wgpu::Features::TIMESTAMP_QUERY,
-        ..Default::default()
-    }))
-    .unwrap();
-    let mut items = vec![DrawItem {
-        transform: Mat4::from_scale_rotation_translation(
-            Vec3::new(400.0, 1.0, 400.0),
-            glam::Quat::IDENTITY,
-            Vec3::new(0.0, -0.5, 0.0),
-        ),
-        ..item(Shape::Block, Vec3::ZERO, 1.0)
-    }];
-    for x in -16..16_i32 {
-        for z in 0..32 {
-            let height = 1.0 + (x * 7 + z * 3).rem_euclid(5) as f32;
-            items.push(DrawItem {
-                transform: Mat4::from_scale_rotation_translation(
-                    Vec3::new(2.0, height, 2.0),
-                    glam::Quat::IDENTITY,
-                    Vec3::new(x as f32 * 3.0, height * 0.5, -z as f32 * 3.0),
-                ),
-                ..item(Shape::Block, Vec3::ZERO, 1.0)
-            });
-        }
-    }
-    let mut list = list_of(items);
-    list.camera = Camera {
-        position: Vec3::new(0.0, 7.0, 14.0),
-        look_at: Vec3::new(0.0, 2.0, -30.0),
-        fov_y_degrees: 60.0,
-    };
-    list.sky = crate::Sky::default();
-    list.shadows.enabled = true;
-    list.post.enabled = true;
-    list.sun.direction = Vec3::new(-5.0, 9.0, 4.0).normalize();
-    list.ambient.intensity = 0.3;
+    let mut list = blocks_for_cost();
 
     let overcast = crate::Clouds {
         cover: 0.9,
@@ -2898,27 +2856,139 @@ fn weather_looks_cost() {
     println!("{}", adapter.get_info().name);
     println!("look                    median ms   mean ms   slowest ms");
     for (name, clouds, weather, wind) in looks {
-        let mut renderer = TextureRenderer::new(&device, &queue, 1920, 1080);
         list.clouds = clouds;
         list.weather = weather;
         list.wind = wind;
-        let mut frames = Vec::new();
-        for frame in 0..330 {
-            list.time = frame as f32 / 30.0;
-            renderer.render(&list).unwrap();
-            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-            if let (true, Some(gpu)) = (frame >= 30, renderer.stats().gpu_time) {
-                frames.push(gpu.as_secs_f64() * 1000.0);
-            }
+        let (median, mean, slowest) = gpu_frame_times(&device, &queue, &mut list);
+        println!("{name:<22}  {median:>9.3}  {mean:>8.3}  {slowest:>11.3}");
+    }
+}
+
+/// A device that times its passes, or `None` (and why) on a machine without.
+fn timed_device() -> Option<(wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
+    let instance = crate::adapters::instance();
+    let Ok(adapter) = pollster::block_on(crate::adapters::adapter(&instance, None)) else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return None;
+    };
+    if !adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+        eprintln!("skipped: the adapter has no timestamps");
+        return None;
+    }
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_features: wgpu::Features::TIMESTAMP_QUERY,
+        ..Default::default()
+    }))
+    .unwrap();
+    Some((adapter, device, queue))
+}
+
+/// The cost tests' frame: a thousand blocks on a 400-unit floor under a
+/// sun, with shadows and post-processing.
+fn blocks_for_cost() -> DrawList {
+    let mut items = vec![DrawItem {
+        transform: Mat4::from_scale_rotation_translation(
+            Vec3::new(400.0, 1.0, 400.0),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    }];
+    for x in -16..16_i32 {
+        for z in 0..32 {
+            let height = 1.0 + (x * 7 + z * 3).rem_euclid(5) as f32;
+            items.push(DrawItem {
+                transform: Mat4::from_scale_rotation_translation(
+                    Vec3::new(2.0, height, 2.0),
+                    glam::Quat::IDENTITY,
+                    Vec3::new(x as f32 * 3.0, height * 0.5, -z as f32 * 3.0),
+                ),
+                ..item(Shape::Block, Vec3::ZERO, 1.0)
+            });
         }
-        frames.sort_by(f64::total_cmp);
-        let mean = frames.iter().sum::<f64>() / frames.len().max(1) as f64;
-        println!(
-            "{name:<22}  {:>9.3}  {:>8.3}  {:>11.3}",
-            frames[frames.len() / 2],
-            mean,
-            frames[frames.len() * 99 / 100],
-        );
+    }
+    let mut list = list_of(items);
+    list.camera = Camera {
+        position: Vec3::new(0.0, 7.0, 14.0),
+        look_at: Vec3::new(0.0, 2.0, -30.0),
+        fov_y_degrees: 60.0,
+    };
+    list.sky = crate::Sky::default();
+    list.shadows.enabled = true;
+    list.post.enabled = true;
+    list.sun.direction = Vec3::new(-5.0, 9.0, 4.0).normalize();
+    list.ambient.intensity = 0.3;
+    list
+}
+
+/// The median, mean and slowest in a hundred of `list`'s GPU frame times
+/// at 1920 × 1080, in ms, past 30 frames to settle.
+fn gpu_frame_times(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    list: &mut DrawList,
+) -> (f64, f64, f64) {
+    let mut renderer = TextureRenderer::new(device, queue, 1920, 1080);
+    let mut frames = Vec::new();
+    for frame in 0..330 {
+        list.time = frame as f32 / 30.0;
+        renderer.render(list).unwrap();
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        if let (true, Some(gpu)) = (frame >= 30, renderer.stats().gpu_time) {
+            frames.push(gpu.as_secs_f64() * 1000.0);
+        }
+    }
+    frames.sort_by(f64::total_cmp);
+    let mean = frames.iter().sum::<f64>() / frames.len().max(1) as f64;
+    (
+        frames[frames.len() / 2],
+        mean,
+        frames[frames.len() * 99 / 100],
+    )
+}
+
+/// Run with `cargo test -p axcenity-render --release sky_occlusion_cost --
+/// --ignored --nocapture`: the GPU's time for [`weather_looks_cost`]'s clear
+/// frame without a weather field (as before sky occlusion, or with
+/// Lighting's `SkyOcclusion` off) against the same with the field that
+/// clear weather now keeps and sky occlusion reading it, a roof over every
+/// third block.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn sky_occlusion_cost() {
+    let Some((adapter, device, queue)) = timed_device() else {
+        return;
+    };
+    let mut list = blocks_for_cost();
+    let size = 64u32;
+    let origin = [-32.0, -48.0];
+    let cells = (0..size * size)
+        .map(|index| {
+            let (x, z) = ((index % size) as i32, (index / size) as i32);
+            let roofed = (x / 3 + z / 3) % 3 == 0;
+            [if roofed { 6.0 } else { 0.0 }, 0.0, 0.0, 0.0]
+        })
+        .collect();
+    let field = std::sync::Arc::new(crate::WeatherField {
+        origin,
+        cell_size: 1.0,
+        size,
+        cells,
+        prints: None,
+        far: None,
+        shelter: None,
+    });
+    println!("{}", adapter.get_info().name);
+    println!("frame                   median ms   mean ms   slowest ms");
+    for (name, occlusion, field) in [
+        ("no field", 0.0, None),
+        ("field, occlusion off", 0.0, Some(field.clone())),
+        ("field, occlusion on", 1.0, Some(field)),
+    ] {
+        list.ambient.sky_occlusion = occlusion;
+        list.weather_field = field;
+        let (median, mean, slowest) = gpu_frame_times(&device, &queue, &mut list);
+        println!("{name:<22}  {median:>9.3}  {mean:>8.3}  {slowest:>11.3}");
     }
 }
 
@@ -4038,4 +4108,65 @@ fn ground_under_a_roofs_edge_in_rain_is_wet_evenly() {
         high * 100 < low * 105,
         "evenly wet: from {low} to {high} (dry {dry}, open {open})"
     );
+}
+
+/// Sky occlusion (Lighting's `SkyOcclusion`, lighting.wgsl's `sky_open`):
+/// under a roof the weather field knows of, the sky's light and the flat
+/// ambient light are mostly kept off a surface, so a room isn't lit as if
+/// it stood in the open; in the open, or with it off, nothing changes, and
+/// a cell painted Exterior is open whatever is over it.
+#[test]
+fn a_roof_in_the_weather_field_keeps_the_skys_light_off_what_is_under_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let field = |roof: f32, painted: f32| {
+        let size = 32u32;
+        Some(std::sync::Arc::new(crate::WeatherField {
+            origin: [-16.0, -16.0],
+            cell_size: 1.0,
+            size,
+            cells: vec![[roof, painted, 0.0, 0.0]; (size * size) as usize],
+            prints: None,
+            far: None,
+            shelter: None,
+        }))
+    };
+    // Lit by the sky and the ambient light alone.
+    let mut lit = |occlusion: f32, field: Option<std::sync::Arc<crate::WeatherField>>| {
+        let mut list = block_on_floor();
+        list.sun.intensity = 0.0;
+        list.ambient.sky_occlusion = occlusion;
+        list.weather_field = field;
+        (
+            brightness(pixel_at(&mut renderer, &list, TOP)),
+            brightness(pixel_at(&mut renderer, &list, WALL)),
+        )
+    };
+    let (top, wall) = lit(0.0, None);
+    let (roofed_top, roofed_wall) = lit(1.0, field(12.0, 0.0));
+    let (off_top, off_wall) = lit(0.0, field(12.0, 0.0));
+    let (open_top, open_wall) = lit(1.0, field(-1.0e9, 0.0));
+    let (exterior_top, exterior_wall) = lit(1.0, field(12.0, 1.0));
+    eprintln!(
+        "top and wall: {top} {wall}; roofed {roofed_top} {roofed_wall}; off {off_top} {off_wall}; \
+         open {open_top} {open_wall}; painted Exterior {exterior_top} {exterior_wall}"
+    );
+    assert!(
+        roofed_top * 2 < top && roofed_wall * 2 < wall,
+        "darker under the roof: {roofed_top} {roofed_wall} against {top} {wall}"
+    );
+    for (name, (t, w)) in [
+        ("off", (off_top, off_wall)),
+        ("open", (open_top, open_wall)),
+        ("painted Exterior", (exterior_top, exterior_wall)),
+    ] {
+        assert!(
+            t.abs_diff(top) <= 6 && w.abs_diff(wall) <= 6,
+            "{name}: {t} {w} against {top} {wall}"
+        );
+    }
 }
