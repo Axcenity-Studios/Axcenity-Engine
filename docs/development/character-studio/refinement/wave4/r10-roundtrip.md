@@ -78,7 +78,7 @@ Branch `r10-roundtrip` from `main` (waves 1 to 3, PR #427). RA1 with the lead's 
 
 ## Visual evidence and what I saw
 
-Sheet: [r10-roundtrip/edit-mode-before-now-play.jpg](r10-roundtrip/edit-mode-before-now-play.jpg) (each frame also on its own beside it). The test `edit_mode_draws_the_described_character` makes a project, inserts the character, sets `fat` 0.8 and `muscle` 0.3 in the studio, presses Done, saves, then reopens the project in a new run. It renders the character offscreen from the front three-quarter (480 × 640):
+Sheet: `r10-roundtrip/edit-mode-before-now-play.jpg` (each frame also on its own beside it). The test `edit_mode_draws_the_described_character` makes a project, inserts the character, sets `fat` 0.8 and `muscle` 0.3 in the studio, presses Done, saves, then reopens the project in a new run. It renders the character offscreen from the front three-quarter (480 × 640):
 
 - **Before** (the editor as it drew before this change, no edit-mode step): the base realistic body, lean, at its bind pose. Its parts are heaped at its feet as a torn, inside-out tangle of black, white and red surfaces, because nothing placed them. The underwear isn't on the body. This is OPEN-21 as reported, and worse: the parts aren't only unshaped, they're misplaced.
 - **Now** (edit mode): the heavy body with a belly, fuller face, arms and thighs, wearing the black boxer briefs at the waist. It stands in the A-pose and casts a shadow on the baseplate. 17.9% of the frame's pixels differ from Before (a channel moving by more than 15).

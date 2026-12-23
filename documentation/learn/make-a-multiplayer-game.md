@@ -1,16 +1,16 @@
 ---
 description: The whole way from a new multiplayer project to friends playing it on your own server, testing with several players before you build, building the game and its dedicated server, and hosting the server.
 icon: users
-samples: [part]
+samples: [arena]
 ---
 
 # Make a multiplayer game, start to finish
 
-This page goes from a new project to players joining your game on a server you run. Each step uses only the editor and the files Build Game makes. Read [Multiplayer: host on a player's computer](multiplayer.md) for games where one player hosts instead.
+This page goes from the Arena sample to players joining your game on a server you run. Each step uses only the editor and the files Build Game makes. Read [Multiplayer: host on a player's computer](multiplayer.md) for games where one player hosts instead.
 
-## 1. Start from the Multiplayer Arena
+## 1. Start from the Arena sample
 
-Choose **New project ▸ Multiplayer Arena**. It's red against blue for up to 8 players, with swords, a training dummy, a leaderboard, chat and respawns. Its pause menu already has the **Multiplayer** card, because `MenuSettings.module.lua` sets `Multiplayer = true`. Its `tests/` folder holds game tests for the rules and the menu.
+On the start screen, open **Learn ▸ Make a multiplayer game** and, under **Try it in a sample**, press **Open sample** beside **Arena**. It's red against blue for up to 8 players, with swords, a training dummy, a leaderboard, chat and respawns. Its pause menu already has the **Multiplayer** card, because `MenuSettings.module.lua` sets `Multiplayer = true`. Its `tests/` folder holds game tests for the rules and the menu.
 
 Change the arena, the teams and the rules as you like. Code that decides what happens (damage, scores, who wins) goes in Scripts, which run on the server. Code that only shows things to one player goes in LocalScripts. See [Scripting and the API](scripting.md).
 

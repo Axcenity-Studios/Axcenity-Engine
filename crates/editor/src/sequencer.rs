@@ -920,6 +920,11 @@ pub struct Preview {
 }
 
 impl Preview {
+    /// The sequence time it shows, if it has been put at one.
+    pub fn shown_at(&self) -> Option<f64> {
+        self.shown_at
+    }
+
     pub fn poses(&self) -> &Poses {
         self.animators.poses()
     }
@@ -1163,17 +1168,6 @@ impl Sequencer {
         }
         self.drawn_frame = Some(frame);
         false
-    }
-
-    /// What the Animation tab's Sequencer view says while the Sequencer has
-    /// its own tab open, where it's edited.
-    pub fn in_its_own_tab(ui: &mut egui::Ui) {
-        ui.add_space(8.0);
-        ui.weak(theme::with_icon(
-            icons::FILM_SLATE,
-            tr("The Sequencer is open in its own tab, so it's edited there. Close that tab to edit \
-             it here instead."),
-        ));
     }
 
     /// Shows the tab. Returns what it asks the editor for, and whether the
@@ -1599,8 +1593,12 @@ pub fn show_at(
     assets: &Assets,
     time: f64,
 ) -> axcenity_anim::sequence::Applied {
-    let applied = preview.run.apply(&mut preview.world, time);
+    let mut applied = preview.run.apply(&mut preview.world, time);
     preview.animators.update(&mut preview.world, assets, 0.0);
+    // Camera rigs put their Cameras straight where their targets are: a
+    // frame scrubbed to has no frame before it to catch up from.
+    axcenity_core::camera_rig::step(&mut preview.world, None);
+    applied.camera = applied.camera.map(|shot| shot.refreshed(&preview.world));
     preview.camera = applied.camera;
     applied
 }

@@ -3,9 +3,11 @@
 //! and prints its folder (production readiness P0.3: scripted checks of
 //! the whole workflow start from a fresh project, as a person's does).
 //!
-//! `<name>` is a built-in template's command-line name (`ground`, `empty`,
-//! `first-person`, `third-person`, `vehicle`, `top-down`, `arena`,
-//! `vr-starter`) or a `.axtemplate` file someone made.
+//! `<name>` is a built-in template's command-line name (`ground`, `empty`),
+//! the name of one of the engine's sample projects (`arena`: the genre
+//! templates were removed on 2026-12-23, and the Arena is a sample now, so
+//! `--template arena` makes the same game as before), or a `.axtemplate`
+//! file someone made.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -29,6 +31,8 @@ struct Asked {
 #[derive(Debug, PartialEq)]
 enum Source {
     BuiltIn(Template),
+    /// A sample project's folder.
+    Sample(PathBuf),
     File(PathBuf),
 }
 
@@ -36,7 +40,7 @@ fn usage() -> String {
     let names: Vec<&str> = Template::ALL.iter().map(|t| t.command_name()).collect();
     format!(
         "usage: axcenity-editor {FLAG} <where> [--template <name>|<file.axtemplate>] [--name <project name>]\n\
-         templates: {} (ground if none is given)",
+         templates: {} (ground if none is given), a sample's name (arena) or a template file",
         names.join(", ")
     )
 }
@@ -57,14 +61,16 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Asked, String> {
         let value = value.to_string_lossy().into_owned();
         match flag.to_str() {
             Some("--template") => {
-                asked.template = match Template::from_command_name(&value) {
-                    Some(template) => Source::BuiltIn(template),
-                    None if Path::new(&value).extension().and_then(|e| e.to_str())
-                        == Some(axcenity_project::TEMPLATE_EXTENSION) =>
-                    {
-                        Source::File(PathBuf::from(value))
-                    }
-                    None => return Err(format!("there's no template called {value}\n{}", usage())),
+                let is_file = Path::new(&value).extension().and_then(|e| e.to_str())
+                    == Some(axcenity_project::TEMPLATE_EXTENSION);
+                asked.template = if let Some(template) = Template::from_command_name(&value) {
+                    Source::BuiltIn(template)
+                } else if let Some(sample) = crate::start::find_sample(&value) {
+                    Source::Sample(sample)
+                } else if is_file {
+                    Source::File(PathBuf::from(value))
+                } else {
+                    return Err(format!("there's no template called {value}\n{}", usage()));
                 }
             }
             Some("--name") if !value.trim().is_empty() => asked.name = value,
@@ -81,6 +87,10 @@ fn make(asked: &Asked) -> Result<PathBuf, String> {
     match &asked.template {
         Source::BuiltIn(template) => {
             axcenity_project::create_project_from(&asked.parent, &asked.name, *template)
+                .map_err(|err| format!("{err}: {}", err.source))
+        }
+        Source::Sample(sample) => {
+            axcenity_project::create_project_from_sample(&asked.parent, &asked.name, sample)
                 .map_err(|err| format!("{err}: {}", err.source))
         }
         Source::File(file) => {
@@ -120,7 +130,10 @@ mod tests {
     fn it_takes_a_template_and_a_name_in_any_order() {
         let asked = parse(args(&["games", "--name", "Duel", "--template", "arena"])).unwrap();
         assert_eq!(asked.parent, PathBuf::from("games"));
-        assert_eq!(asked.template, Source::BuiltIn(Template::Arena));
+        assert_eq!(
+            asked.template,
+            Source::Sample(crate::start::find_sample("arena").unwrap())
+        );
         assert_eq!(asked.name, "Duel");
         let plain = parse(args(&["games"])).unwrap();
         assert_eq!(plain.template, Source::BuiltIn(Template::Ground));
@@ -134,7 +147,7 @@ mod tests {
         assert!(parse(args(&["games", "--template"])).is_err());
         let err = parse(args(&["games", "--template", "racing"])).unwrap_err();
         assert!(err.contains("no template called racing"), "{err}");
-        assert!(err.contains("top-down"), "{err}");
+        assert!(err.contains("ground, empty"), "{err}");
     }
 
     #[test]
@@ -158,6 +171,12 @@ mod tests {
         assert!(project.problems.is_empty(), "{:?}", project.problems);
         assert_eq!(project.manifest.name, "Duel");
         assert!(folder.join("scripts/Arena.server.lua").is_file());
+        // With the players' character the sample leaves out.
+        assert!(
+            folder
+                .join(axcenity_project::DEFAULT_CHARACTER_PREFAB_PATH)
+                .is_file()
+        );
         // A second one of the same name is refused, as New Project does.
         assert!(make(&asked).is_err());
         let _ = std::fs::remove_dir_all(&parent);

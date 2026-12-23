@@ -110,7 +110,9 @@ fn a_solids_colour_is_turned_into_linear_light() {
     profile(&mut world, s, "Rectangle", &[]);
     let e = extrude(&mut world, s, 1.0);
     let colour = axcenity_core::Color3::new(0.5, 0.25, 1.0);
-    world.set_property(e, "Color", Value::Color3(colour)).unwrap();
+    world
+        .set_property(e, "Color", Value::Color3(colour))
+        .unwrap();
     let mut generators = Generators::default();
     assert!(generators.update(&mut world, &assets).is_empty());
     let b = body(&world, e);

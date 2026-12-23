@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # The whole way a game goes, from a terminal, as a person would take it
-# (production readiness P0.4): a new project from a template, its game
+# (production readiness P0.4): a new project from the Arena sample, its game
 # tests, Build Game for this computer, the built game on a dedicated
 # server, and bots playing it at a fast screen's frame rate, clicking.
 # It fails if any step fails, or if the server flags or kicks anyone.
 #
 #   scripts/check-game-workflow.sh [template] [seconds]
 #
-# template: a --new-project template (arena unless given); seconds: how
+# template: what --new-project --template takes: a template (ground,
+# empty) or a sample's name (arena unless given); seconds: how
 # long the bots play (60 unless given). BOTS (3), FPS (240), PORT (47911)
 # and PROFILE (dev, or release) change the rest. Everything goes to $OUT
 # (default local/game-workflow/<time>, which git ignores). Run from the
@@ -39,7 +40,7 @@ cargo build --profile "$PROFILE" -p axcenity-editor -p axcenity-server -p axceni
     -p axcenity-player >"$OUT/build.log" 2>&1 || fail "the build (see $OUT/build.log)"
 say "built in $(( $(date +%s) - start )) s"
 
-say "1/5 new project from the $TEMPLATE template"
+say "1/5 new project from $TEMPLATE"
 "$BIN/axcenity-editor" --new-project "$OUT" --template "$TEMPLATE" --name "Workflow Check" \
     >"$OUT/new-project.log" 2>&1 || fail "--new-project (see $OUT/new-project.log)"
 # It prints the project's folder last.
