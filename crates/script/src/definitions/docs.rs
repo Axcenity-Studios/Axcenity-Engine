@@ -2020,6 +2020,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "SunMode",
+        "How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.",
+    ),
+    (
+        ClassName::Lighting,
+        "GeographicLongitude",
+        "How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "Date",
+        "The day the sun is worked out for, as \"YYYY-MM-DD\" (such as \"2026-06-21\"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.",
+    ),
+    (
+        ClassName::Lighting,
+        "TimeZone",
+        "How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "NorthOffset",
+        "Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
         "PostProcessingEnabled",
         "If false, the scene is drawn with no tone mapping or bloom.",
     ),
@@ -3573,6 +3598,126 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "0 to 1: how sharply layers meet where they have height maps.",
     ),
     (
+        ClassName::SurfacePaint,
+        "Enabled",
+        "Whether its paint is drawn. False shows the part's own look again without losing the paint.",
+    ),
+    (
+        ClassName::SurfacePaint,
+        "Detail",
+        "How fine the paint is: texels per unit (16 by default, 2 to 64). Changing it keeps what's painted, coarser or finer.",
+    ),
+    (
+        ClassName::SurfacePaint,
+        "Data",
+        "The paint itself, saved as text: how much of each PaintLayer covers each spot of the part. Paint it with the Paint Surfaces brush or PaintAt rather than by hand.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Material",
+        "The built-in material it paints with (Brick, Plaster, Slate...), unless MaterialVariant or ColorMap is set.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "MaterialVariant",
+        "A material file in the project, such as \"assets/materials/moss.material.json\", painted in place of Material. Empty for none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Color",
+        "Tints the layer's textures, or is its color without them.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "ColorMap",
+        "The layer's own color texture, relative to the project folder, used in place of Material. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "NormalMap",
+        "The layer's normal map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "RoughnessMap",
+        "The layer's roughness map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "MetalnessMap",
+        "The layer's metalness map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "AmbientOcclusionMap",
+        "The layer's ambient occlusion map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "HeightMap",
+        "The layer's height map: light is high. Where layers meet, the higher one shows through first.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Metalness",
+        "0 to 1: how metallic the layer is, without a metalness map.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Roughness",
+        "0 to 1: how rough the layer is, without a roughness map.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "NormalStrength",
+        "Scales the normal map's bumps.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "NormalMapDirectX",
+        "True for a DirectX-style normal map, whose green points down.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "RoughnessChannel",
+        "Which channel of RoughnessMap holds the roughness.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "InvertRoughness",
+        "Reads RoughnessMap as smoothness (1 minus the value).",
+    ),
+    (
+        ClassName::PaintLayer,
+        "MetalnessChannel",
+        "Which channel of MetalnessMap holds the metalness.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "AmbientOcclusionChannel",
+        "Which channel of AmbientOcclusionMap holds the occlusion.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "TileSize",
+        "Units one copy of the textures covers (8 by default, as a part's brick).",
+    ),
+    (
+        ClassName::PaintLayer,
+        "TextureRotation",
+        "Turns the textures on the part, in degrees.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "AntiTiling",
+        "0 to 1: mixes in a larger, turned copy of the textures so repeats show less.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "HeightBlend",
+        "0 to 1: how sharply it meets the layers under it where they have height maps.",
+    ),
+    (
         ClassName::TerrainLayer,
         "ParallaxDepth",
         "Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.",
@@ -4378,6 +4523,88 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Solid",
         "Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.",
     ),
+    (
+        ClassName::PlanStair,
+        "Nosing",
+        "How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.",
+    ),
+    (
+        ClassName::PlanStair,
+        "OpenRisers",
+        "Open stairs (Solid off) have nothing between their treads (the default); off, a riser board closes each step.",
+    ),
+    (
+        ClassName::PlanStair,
+        "LandingDepth",
+        "How deep the landing at its top is along the way up, in units, where another flight carries on from it. 0 (the default) is as deep as the wider flight is wide.",
+    ),
+    (
+        ClassName::PlanStair,
+        "WellRailing",
+        "If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.",
+    ),
+    (
+        ClassName::PlanStair,
+        "SmoothCollision",
+        "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Start",
+        "The middle of its foot, on the plan (X across, Y deep, in units).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "End",
+        "The middle of its top, on the plan.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Width",
+        "How wide it is, in units (4).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Base",
+        "How high on the plan its foot stands, in units: 0 is the floor.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Rise",
+        "How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Slope",
+        "The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "MostRise",
+        "The most it climbs before a flat rest landing, in units (2.2).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "LandingLength",
+        "How long each rest landing is, in units (4.4).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "Railing",
+        "Which sides have a railing, seen going up: None, Left, Right or Both (the default).",
+    ),
+    (
+        ClassName::PlanRamp,
+        "RailingHeight",
+        "How high its handrail is above the ramp, in units (2.6).",
+    ),
+    (ClassName::PlanRamp, "Material", "What it's made of."),
+    (
+        ClassName::PlanRamp,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (ClassName::PlanRamp, "Color", "Its colour."),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -8575,6 +8802,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::PlanRailing => {
             "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
         }
+        ClassName::PlanRamp => {
+            "Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
         }
@@ -8912,6 +9142,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::TerrainLayer => {
             "Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope."
+        }
+        ClassName::SurfacePaint => {
+            "Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it."
+        }
+        ClassName::PaintLayer => {
+            "Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on."
         }
         ClassName::ThirdPersonController => {
             "Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. Movement is \"Walk\", \"Run\", \"Crouch\" or a custom mode that scripts move. It is not a physics body: tuning its speeds and limits does not change how other parts fall."

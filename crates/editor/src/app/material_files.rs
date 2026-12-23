@@ -62,9 +62,10 @@ pub(super) fn plan_material(
             Some((plan, "WallMaterialVariant", "WallColor"))
         }
         ClassName::FloorPlan => Some((item, "WallMaterialVariant", "WallColor")),
-        ClassName::PlanStair | ClassName::PlanRoof | ClassName::PlanRailing => {
-            Some((item, "MaterialVariant", "Color"))
-        }
+        ClassName::PlanStair
+        | ClassName::PlanRoof
+        | ClassName::PlanRailing
+        | ClassName::PlanRamp => Some((item, "MaterialVariant", "Color")),
         _ => None,
     }
 }

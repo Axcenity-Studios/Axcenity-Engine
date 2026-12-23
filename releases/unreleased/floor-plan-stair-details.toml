@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Stair details in floor plans"
+details = "Floor plan stairs get a nosing over each riser, riser boards for open stairs if you want them closed, a landing depth you can set, and a railing round the stairwell on the level above, left open where the stairs come up."
+features = ["editor.floor-plans"]
+prs = [1124]
