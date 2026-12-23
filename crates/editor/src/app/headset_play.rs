@@ -456,6 +456,7 @@ impl EditorApp {
                         orientation,
                     }),
                     holds: true,
+                    through: session.looks_through(),
                 },
                 // A LocalScript's change lasts until Stop; else the game's
                 // own settings, if Play uses them.

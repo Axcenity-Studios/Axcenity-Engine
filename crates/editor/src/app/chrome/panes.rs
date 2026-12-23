@@ -1592,6 +1592,7 @@ impl EditorApp {
                                         field_of_view: shot.field_of_view,
                                     },
                                     holds: true,
+                                    through: shot.camera,
                                 }),
                                 None => self.play.as_ref().map(|session| {
                                     let (position, orientation) = self.viewport.camera_view();
@@ -1601,6 +1602,7 @@ impl EditorApp {
                                             orientation,
                                         }),
                                         holds: session.holds_camera(),
+                                        through: session.looks_through(),
                                     }
                                 }),
                             },

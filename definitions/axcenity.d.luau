@@ -2018,6 +2018,43 @@ declare extern type EnumSunModeItems with
 	function GetEnumItems(self): { EnumSunMode }
 end
 
+--- One choice of `Enum.CameraLensMode`.
+declare extern type EnumCameraLensMode extends EnumItem with
+end
+
+--- The choices of `Enum.CameraLensMode`.
+declare extern type EnumCameraLensModeItems with
+	Simple: EnumCameraLensMode
+	Physical: EnumCameraLensMode
+	function GetEnumItems(self): { EnumCameraLensMode }
+end
+
+--- One choice of `Enum.CameraSensorSize`.
+declare extern type EnumCameraSensorSize extends EnumItem with
+end
+
+--- The choices of `Enum.CameraSensorSize`.
+declare extern type EnumCameraSensorSizeItems with
+	FullFrame: EnumCameraSensorSize
+	Super35: EnumCameraSensorSize
+	ApsC: EnumCameraSensorSize
+	MicroFourThirds: EnumCameraSensorSize
+	Imax: EnumCameraSensorSize
+	Custom: EnumCameraSensorSize
+	function GetEnumItems(self): { EnumCameraSensorSize }
+end
+
+--- One choice of `Enum.CameraExposureMode`.
+declare extern type EnumCameraExposureMode extends EnumItem with
+end
+
+--- The choices of `Enum.CameraExposureMode`.
+declare extern type EnumCameraExposureModeItems with
+	Auto: EnumCameraExposureMode
+	Manual: EnumCameraExposureMode
+	function GetEnumItems(self): { EnumCameraExposureMode }
+end
+
 --- One choice of `Enum.ExtrudeEdges`.
 declare extern type EnumExtrudeEdges extends EnumItem with
 end
@@ -2367,6 +2404,9 @@ declare extern type EnumLibrary with
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
+	CameraLensMode: EnumCameraLensModeItems
+	CameraSensorSize: EnumCameraSensorSizeItems
+	CameraExposureMode: EnumCameraExposureModeItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
@@ -6829,8 +6869,30 @@ declare extern type Camera extends Instance with
 	Position: Vector3
 	--- Which way it looks, in degrees like a Part's: X looks up (positive) and down, Y turns left (positive) and right. Z is ignored.
 	Orientation: Vector3
-	--- How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.
+	--- How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in. With LensMode Physical it's worked out from FocalLength and the sensor instead.
 	FieldOfView: number
+	--- Simple uses FieldOfView as it is. Physical is a real camera's lens: the field of view comes from FocalLength and SensorSize (vertical field of view = 2·atan(sensor height / 2·focal length)), and a DepthOfFieldEffect in Lighting blurs by FStop and FocusDistance as a lens would.
+	LensMode: EnumCameraLensMode | "Simple" | "Physical"
+	--- The lens's focal length in millimetres, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).
+	FocalLength: number
+	--- The sensor or film gate the lens covers: FullFrame 36 × 24 mm, Super35 24.89 × 18.66, ApsC 23.6 × 15.7, MicroFourThirds 17.3 × 13, Imax 70.41 × 52.63, or Custom (SensorWidth × SensorHeight).
+	SensorSize: EnumCameraSensorSize | "FullFrame" | "Super35" | "ApsC" | "MicroFourThirds" | "Imax" | "Custom"
+	--- The sensor's width in millimetres, for SensorSize Custom.
+	SensorWidth: number
+	--- The sensor's height in millimetres, for SensorSize Custom: with FocalLength it sets the field of view.
+	SensorHeight: number
+	--- The aperture as an f-number (2.8 to start with): smaller lets in more light and blurs what's out of focus more. Used by LensMode Physical's depth of field and ExposureMode Manual.
+	FStop: number
+	--- How far away, in units, what's sharp is, for LensMode Physical.
+	FocusDistance: number
+	--- Auto keeps the scene's own exposure. Manual sets it from ShutterSpeed, ISO and FStop as a camera would (f/16, 1/100 s and ISO 100 look like Auto's starting exposure on a sunny day).
+	ExposureMode: EnumCameraExposureMode | "Auto" | "Manual"
+	--- Seconds the shutter is open, for ExposureMode Manual (1/50 to start with): twice as long is twice as bright.
+	ShutterSpeed: number
+	--- The sensor's sensitivity, for ExposureMode Manual (100 to start with): twice the ISO is twice as bright.
+	ISO: number
+	--- How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.
+	ShutterAngle: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	--- Its Position and Orientation as one Transform. `world.CurrentCamera.Transform = viewpoint.Transform` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
@@ -7931,6 +7993,39 @@ declare extern type RodConstraint extends Instance with
 	CurrentLength: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
+	[string]: any
+end
+
+--- A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. Every device simulates its own, so it looks smooth everywhere; what it pulls is the part owner's. In the editor it's drawn hanging still, as it starts when Play begins. Unlike a RopeConstraint, which only stops its parts getting further apart, it has weight and shape.
+declare extern type Rope extends Instance with
+	--- The Attachment it hangs from. It must be on a part; with none it isn't simulated or drawn.
+	Attachment0: Instance?
+	--- The Attachment its other end is tied to, or nil to let that end hang free, Length below Attachment0.
+	Attachment1: Instance?
+	--- When false it's left out of the simulation and not drawn (true by default).
+	Enabled: boolean
+	--- How long it is, in units (10 by default). Shorter than the gap between its attachments, it's pulled taut and stretches as its Stiffness lets it.
+	Length: number
+	--- How thick it's drawn and collides, in units (0.2 by default).
+	Thickness: number
+	--- Its color (a rope's tan by default), tinting its Material's look.
+	Color: Color
+	--- What it looks like it's made of (`Enum.Material`, Fabric by default), as for a part.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- How much the whole rope weighs, in the same mass as parts (1 by default). Heavier ropes sag the same but pull harder on what they hold and swing slower when struck.
+	Mass: number
+	--- How little it stretches, from 0 (a bungee cord) to 1 (the default: it hardly stretches, even holding up a part much heavier than itself).
+	Stiffness: number
+	--- How much it keeps its curve, from 0 (a floppy rope that folds anywhere) to 1 (a stiff cable or hose); 0.05 by default.
+	BendStiffness: number
+	--- How quickly its swinging dies down, from 0 (swings on) to 1 (stops at once); 0.1 by default.
+	Damping: number
+	--- How many pieces it's simulated in, 1 to 199, or 0 (the default) for about two a unit of Length. More is smoother and costs more.
+	Segments: number
+	--- When true (the default) the Workspace's GlobalWind blows it about.
+	WindAffected: boolean
+	--- When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.
+	CanCollide: boolean
 	[string]: any
 end
 
@@ -9160,6 +9255,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SpringConstraint") -> SpringConstraint)
 		& ((className: "RopeConstraint") -> RopeConstraint)
 		& ((className: "RodConstraint") -> RodConstraint)
+		& ((className: "Rope") -> Rope)
 		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)

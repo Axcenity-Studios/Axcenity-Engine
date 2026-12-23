@@ -503,6 +503,11 @@ pub enum ClassName {
     RopeConstraint,
     /// Keeps the attachments exactly `Length` apart; they turn freely.
     RodConstraint,
+    /// A rope or cord that physics simulates along its length: it sags,
+    /// swings, wraps over what it touches and blows in the wind, hanging
+    /// between `Attachment0` and `Attachment1` (or from `Attachment0` alone)
+    /// and pulling on unanchored parts at its ends.
+    Rope,
     /// Couples two joints so one moves `Ratio` times as far as the other:
     /// two meshed gears, a belt, or a rack and pinion.
     GearConstraint,
@@ -796,6 +801,7 @@ impl ClassName {
         ClassName::SpringConstraint,
         ClassName::RopeConstraint,
         ClassName::RodConstraint,
+        ClassName::Rope,
         ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
@@ -975,6 +981,7 @@ impl ClassName {
             ClassName::SpringConstraint => "SpringConstraint",
             ClassName::RopeConstraint => "RopeConstraint",
             ClassName::RodConstraint => "RodConstraint",
+            ClassName::Rope => "Rope",
             ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
@@ -4608,6 +4615,37 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::Rope => vec![
+                // Its ends. With only Attachment0 it hangs from there; with
+                // neither it isn't simulated or drawn.
+                ("Attachment0", Value::Instance(None)),
+                ("Attachment1", Value::Instance(None)),
+                // Off, it's left out of the simulation and not drawn.
+                ("Enabled", Value::Bool(true)),
+                // How long it is, in units. Shorter than the gap between its
+                // ends, it's pulled taut and stretches.
+                ("Length", Value::Number(10.0)),
+                // How thick it's drawn and collides, in units.
+                ("Thickness", Value::Number(0.2)),
+                ("Color", Value::Color3(Color3::new(0.6, 0.48, 0.32))),
+                ("Material", Value::Material(Material::Fabric)),
+                // How much it weighs in all, in the same mass as parts.
+                ("Mass", Value::Number(1.0)),
+                // From 0 (stretches like a bungee) to 1 (hardly stretches).
+                ("Stiffness", Value::Number(1.0)),
+                // From 0 (a floppy rope) to 1 (a stiff cable that keeps its
+                // curve).
+                ("BendStiffness", Value::Number(0.05)),
+                // From 0 to 1: how quickly its swinging dies down.
+                ("Damping", Value::Number(0.1)),
+                // How many points it's simulated with, 2 to 200, or 0 to
+                // choose from its Length (about two a unit).
+                ("Segments", Value::Number(0.0)),
+                // On, the Workspace's GlobalWind blows it about.
+                ("WindAffected", Value::Bool(true)),
+                // On, it rests on, wraps over and pushes parts and terrain.
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::GearConstraint => vec![
                 // The joints it couples: hinges, cylindrical or prismatic
                 // constraints (a turning joint and a sliding one make a
@@ -4709,6 +4747,25 @@ impl ClassName {
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 // The vertical field of view, in degrees, from 1 to 120.
                 ("FieldOfView", Value::Number(50.0)),
+                // A real camera's lens (engineering toolkit M5, `optics.rs`):
+                // Physical works the field of view out from the focal
+                // length and sensor and blurs by f-stop and focus.
+                ("LensMode", enum_item("CameraLensMode", "Simple")),
+                // Millimetres.
+                ("FocalLength", Value::Number(35.0)),
+                ("SensorSize", enum_item("CameraSensorSize", "FullFrame")),
+                // Millimetres, for SensorSize Custom.
+                ("SensorWidth", Value::Number(36.0)),
+                ("SensorHeight", Value::Number(24.0)),
+                ("FStop", Value::Number(2.8)),
+                // Units to what's sharp.
+                ("FocusDistance", Value::Number(20.0)),
+                ("ExposureMode", enum_item("CameraExposureMode", "Auto")),
+                // Seconds the shutter is open, for ExposureMode Manual.
+                ("ShutterSpeed", Value::Number(1.0 / 50.0)),
+                ("ISO", Value::Number(100.0)),
+                // Degrees of a frame the shutter is open: motion blur's length.
+                ("ShutterAngle", Value::Number(180.0)),
             ],
             ClassName::SurfaceAppearance => {
                 let map = |name| (name, Value::String(String::new()));
@@ -4797,6 +4854,7 @@ impl ClassName {
             | ClassName::HighPassSoundEffect
             | ClassName::ForceField
             | ClassName::GearConstraint
+            | ClassName::Rope
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript
