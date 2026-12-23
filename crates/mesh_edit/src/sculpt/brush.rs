@@ -9,6 +9,7 @@ use glam::Vec3;
 
 use super::Sculpt;
 use crate::paint::BrushFalloff;
+use crate::stamp::StampSettings;
 
 /// How far Draw, Inflate and Crease push a vertex at the middle of a dab
 /// at full strength, as a share of the radius.
@@ -154,6 +155,20 @@ impl SculptTool {
             SculptTool::Grab | SculptTool::ElasticGrab | SculptTool::SnakeHook
         )
     }
+
+    /// True for the brushes a stamp's grey below its zero turns the other
+    /// way (in for out); the rest only do less there.
+    pub fn signed_stamp(self) -> bool {
+        matches!(
+            self,
+            SculptTool::Draw | SculptTool::DrawSharp | SculptTool::Inflate | SculptTool::Blob
+        )
+    }
+
+    /// True for the brushes a stamp shapes (not the ones that drag).
+    pub fn takes_stamp(self) -> bool {
+        !self.drags() && self != SculptTool::Smooth
+    }
 }
 
 /// A sculpting brush and its settings.
@@ -172,6 +187,8 @@ pub struct SculptBrush {
     /// Pen pressure changes the radius, and the strength.
     pub pressure_radius: bool,
     pub pressure_strength: bool,
+    /// The grey shape each dab takes, and how it turns.
+    pub stamp: StampSettings,
 }
 
 impl Default for SculptBrush {
@@ -185,12 +202,13 @@ impl Default for SculptBrush {
             symmetry: [true, false, false],
             pressure_radius: false,
             pressure_strength: true,
+            stamp: StampSettings::default(),
         }
     }
 }
 
 /// One dab of a stroke, in the object's space.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SculptDab {
     /// Where the brush is on the surface.
     pub center: Vec3,
@@ -205,6 +223,8 @@ pub struct SculptDab {
     pub motion: Vec3,
     /// The brush's other way (Ctrl).
     pub invert: bool,
+    /// The way the stamp's top points, along the surface (zero: any way).
+    pub up: Vec3,
 }
 
 impl SculptDab {
@@ -229,6 +249,7 @@ impl SculptDab {
                         center: flip(dab.center),
                         normal: flip(dab.normal),
                         motion: flip(dab.motion),
+                        up: flip(dab.up),
                         ..*dab
                     };
                     (dab, mirror)
@@ -397,6 +418,22 @@ impl Sculpt {
         for (v, out) in near {
             let p = self.positions[v as usize];
             let t = out * reach / radius;
+            // The stamp's grey here: below its zero, Draw-like brushes go
+            // the other way; the rest just do less.
+            let shape = if tool.takes_stamp() {
+                self.stamp
+                    .on_surface(p - dab.center, dab.normal, dab.up, radius)
+            } else {
+                1.0
+            };
+            let shape = if tool.signed_stamp() {
+                shape
+            } else {
+                shape.max(0.0)
+            };
+            if shape == 0.0 {
+                continue;
+            }
             let step = match tool {
                 SculptTool::ClayStrips => {
                     let t = match strip {
@@ -449,7 +486,7 @@ impl Sculpt {
                 SculptTool::Layer => {
                     // Each vertex rises toward its own height for this
                     // stroke, and no further however often it's gone over.
-                    let goal = sign * radius * LAYER * strength * falloff.weight(t);
+                    let goal = sign * radius * LAYER * strength * falloff.weight(t) * shape;
                     let risen = self.layer.get(&v).copied().unwrap_or(0.0);
                     let left = goal - risen;
                     if left * sign <= 0.0 {
@@ -481,6 +518,11 @@ impl Sculpt {
                 }
                 SculptTool::Grab | SculptTool::ElasticGrab | SculptTool::Mask => continue,
             };
+            let step = if tool == SculptTool::Layer {
+                step
+            } else {
+                step * shape
+            };
             moves.push((v, step));
         }
     }
@@ -493,8 +535,18 @@ impl Sculpt {
             let center = dab.center;
             let sign = if dab.invert { -1.0 } else { 1.0 };
             for (v, t) in self.gather(center, radius, |p| p.distance(center) / radius) {
+                let shape = self
+                    .stamp
+                    .on_surface(
+                        self.positions[v as usize] - center,
+                        dab.normal,
+                        dab.up,
+                        radius,
+                    )
+                    .max(0.0);
                 let mask = &mut self.mask[v as usize];
-                let next = (*mask + sign * falloff.weight(t) * dab.strength).clamp(0.0, 1.0);
+                let next =
+                    (*mask + sign * falloff.weight(t) * dab.strength * shape).clamp(0.0, 1.0);
                 if next != *mask {
                     *mask = next;
                     changed.push(v);
