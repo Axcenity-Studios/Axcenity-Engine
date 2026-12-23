@@ -428,6 +428,25 @@ impl HostIo for App {
                 .extend(view.timeline_items(size.width as f32, size.height as f32));
         }
         let loading_assets = self.frame_loading_assets;
+        let splash = self.show_splash && self.splash.covers();
+        let plain_loading = !self.show_splash
+            && loading_assets
+            && self.loading_gui.is_none()
+            && self.preload.is_some();
+        if let Some(vr) = &mut self.vr {
+            // In a headset the loading screen fills the view, and the
+            // game's own UI (its Menu button, its HUD) waits until it's
+            // gone: the splash and the plain screen show alone, not over
+            // the game's Screens on the panel.
+            let own_loading = self
+                .loading_gui
+                .as_ref()
+                .is_some_and(|loading| loading.on_top().is_some());
+            vr.set_covered(splash || plain_loading || own_loading);
+            if splash || plain_loading {
+                draw_list.ui.clear();
+            }
+        }
         if self.show_splash {
             // The first drawn frame starts the splash clock.
             self.splash.tick();
