@@ -35,7 +35,7 @@ pub use draw_list::{
     FlipbookMode, Fog, GrassField, GrassGround, GrassLook, GridPlane, GridTint, HairShading,
     ItemChunk, LensEffects, LensFlare, Light, LightProbeGrid, LightProbeVolume, MAX_DUST_BOXES,
     MAX_PALETTE_COLORS, MAX_WATER_RIPPLES, MAX_WEATHER_BOXES, Makeup, Material, MeshSource,
-    MorphView, NormalMap, Outline, ParticleCollision, ParticleCurves, ParticleEmitter,
+    MorphView, NormalMap, Outline, ParticleCollision, ParticleCurves, ParticleEmitter, Variety,
     ParticleLook, PointShadows, PostProcessing, ProbeImage, ProbeSky, RectArea, ReflectionProbe,
     SKIN_MAKEUP_LAYERS, STAND_IN_LEVEL, SURFACE_PARAMETERS, Season, Shading, Shadows, Shape,
     ShapeInOut, Skin, SkinLayers, SkinShading, Sky, SkyImage, SpawnKind, SpawnShape, SpotShadows,

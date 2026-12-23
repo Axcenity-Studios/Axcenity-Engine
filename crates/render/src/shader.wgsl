@@ -659,10 +659,106 @@ fn map_value(texel: vec4<f32>, mask: vec4<f32>, invert: f32) -> f32 {
     return mix(value, 1.0 - value, invert);
 }
 
+// Hiding repeats (`Variety`, docs/rendering/materials.md): a standard
+// material with a shuffle (`maps.uv_offset.w`) reads each map at two
+// places, blended by a smooth value across the surface, so no copy of the
+// maps lines up with the next; one with patches (`maps.toon.z`) is
+// lighter and darker by where it is in the world. Set once a pixel by
+// `vary_at`, before any map is read.
+struct Varied {
+    // Added to the texture coordinates for the first and second read.
+    first: vec2<f32>,
+    second: vec2<f32>,
+    // How much of the second read shows.
+    blend: f32,
+    // How the texture coordinates change across the screen: the reads use
+    // them, so the jumps between places leave no seam of blurred mips.
+    ddx: vec2<f32>,
+    ddy: vec2<f32>,
+}
+var<private> varied: Varied;
+
+// Whether this item's maps are shuffled. Read from the uniform, so every
+// pixel of a draw takes the same branch.
+fn shuffles() -> bool {
+    return maps.shading.x == SHADING_STANDARD && maps.uv_offset.w > 0.0;
+}
+
+fn variety_hash(p: vec2<f32>) -> f32 {
+    return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453);
+}
+
+// Smooth value noise from 0 to 1, one bump per unit.
+fn variety_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(variety_hash(i), variety_hash(i + vec2<f32>(1.0, 0.0)), u.x),
+        mix(variety_hash(i + vec2<f32>(0.0, 1.0)), variety_hash(i + vec2<f32>(1.0, 1.0)), u.x),
+        u.y);
+}
+
+// The same in three dimensions, for patches by world position.
+fn variety_noise3(p: vec3<f32>) -> f32 {
+    let i = floor(p.z);
+    let f = p.z - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    // Two slices of the flat noise, one for each whole Z either side.
+    let lift = vec2<f32>(37.0, 17.0);
+    return mix(variety_noise(p.xy + lift * i), variety_noise(p.xy + lift * (i + 1.0)), u);
+}
+
+// Sets `varied` for a pixel at texture coordinates `uv` (Inigo Quilez's
+// "texture repetition", technique 3): a smooth value across the surface,
+// changing about once every three copies of the maps, picks which of
+// eight places each stretch reads from, and blends between neighbouring
+// ones. Only moved, never turned, so grain keeps its direction.
+fn vary_at(uv: vec2<f32>) {
+    if !shuffles() {
+        return;
+    }
+    let scale = exp2(mip_bias());
+    varied.ddx = dpdx(uv) * scale;
+    varied.ddy = dpdy(uv) * scale;
+    let k = (variety_noise(uv / 3.0) * 0.7 + variety_noise(uv / 1.3 + 7.3) * 0.3) * 8.0;
+    let index = floor(k);
+    let amount = maps.uv_offset.w;
+    varied.first = vec2<f32>(variety_hash(vec2<f32>(index, 3.1)), variety_hash(vec2<f32>(index, 9.7)))
+        * 7.0 * amount;
+    varied.second = vec2<f32>(variety_hash(vec2<f32>(index + 1.0, 3.1)),
+        variety_hash(vec2<f32>(index + 1.0, 9.7))) * 7.0 * amount;
+    varied.blend = smoothstep(0.3, 0.7, k - index);
+}
+
+// `texture` at `uv` as every map of the item is read: shuffled if its
+// material shuffles (two reads), as it is otherwise.
+fn varied_sample(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
+    if !shuffles() {
+        return textureSampleBias(texture, material_sampler, uv, mip_bias());
+    }
+    let first = textureSampleGrad(texture, material_sampler, uv + varied.first, varied.ddx, varied.ddy);
+    let second = textureSampleGrad(texture, material_sampler, uv + varied.second, varied.ddx,
+        varied.ddy);
+    return mix(first, second, varied.blend);
+}
+
+// How much lighter or darker a standard material with patches
+// (`maps.toon.z`) is at `world`: patches about 30 and 9 units across, at
+// 1 about ±14%. 1 without.
+fn patch_tone(world: vec3<f32>) -> f32 {
+    let amount = maps.toon.z;
+    if maps.shading.x != SHADING_STANDARD || amount <= 0.0 {
+        return 1.0;
+    }
+    let broad = variety_noise3(world / 30.0) * 0.7 + variety_noise3(world / 9.0 + 5.1) * 0.3;
+    return 1.0 + (broad - 0.5) * 0.55 * amount;
+}
+
 // The surface normal at `uv`, tipped by the normal map if there is one,
 // from the mesh's normal `n` (unit length) and `tangent`.
 fn surface_normal(n: vec3<f32>, tangent: vec4<f32>, uv: vec2<f32>) -> vec3<f32> {
-    let texel = textureSampleBias(normal_texture, material_sampler, uv, mip_bias()).xyz;
+    let texel = varied_sample(normal_texture, uv).xyz;
     // A normal map's smaller mipmaps average bumpy normals into shorter
     // ones: how much shorter says how much they spread (Toksvig), for
     // `filtered_roughness`. Only a map with all three channels keeps it.
@@ -776,17 +872,19 @@ struct Surface {
 // `input.uv`. A custom surface can call it and change what it gives back.
 fn standard_surface(input: SurfaceInput) -> Surface {
     let uv = input.uv;
-    let texel = textureSampleBias(base_color_texture, material_sampler, uv, mip_bias());
-    let metalness_texel = textureSampleBias(metalness_texture, material_sampler, uv, mip_bias());
-    let roughness_texel = textureSampleBias(roughness_texture, material_sampler, uv, mip_bias());
-    let emissive_texel = textureSampleBias(emissive_texture, material_sampler, uv, mip_bias());
+    let texel = varied_sample(base_color_texture, uv);
+    let metalness_texel = varied_sample(metalness_texture, uv);
+    let roughness_texel = varied_sample(roughness_texture, uv);
+    let emissive_texel = varied_sample(emissive_texture, uv);
     // Opacity is read with no anisotropic filtering, as every cut-out test
     // reads it (`isotropic_sample`).
-    let alpha = isotropic_sample(base_color_texture, uv).a;
-    let opacity_texel = isotropic_sample(opacity_texture, uv);
+    // (A shuffled one reads them with the rest: it's never cut out.)
+    let alpha = select(isotropic_sample(base_color_texture, uv).a, texel.a, shuffles());
+    let opacity_texel = select(isotropic_sample(opacity_texture, uv),
+        varied_sample(opacity_texture, uv), shuffles());
     let opacity_map = map_value(opacity_texel, maps.opacity, maps.invert.w);
     var out: Surface;
-    out.base_color = input.color * texel.rgb;
+    out.base_color = input.color * texel.rgb * patch_tone(input.world_position);
     // A skin between two colour maps (two photographed ages): the second
     // is in the occlusion map's place, read as colour, and `uv_offset.z`
     // of it shows. `maps` is uniform, so every pixel takes the same branch.
@@ -861,6 +959,7 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // (`weather_sample_as`).
     item_weather_code = item_weather(in.role);
     item_is_character = item_role(in.role) == ROLE_CHARACTER;
+    vary_at(in.uv);
     var input: SurfaceInput;
     input.uv = in.uv;
     input.world_position = in.world_position;
@@ -1016,8 +1115,8 @@ fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
     let facing = select(-1.0, 1.0, front);
     let in = with_parallax(drawn, facing);
     let shaded = pixel_surface(in, facing);
-    let occlusion_texel = textureSampleBias(occlusion_texture, material_sampler, in.uv, mip_bias());
-    let specular_texel = textureSampleBias(specular_texture, material_sampler, in.uv, mip_bias());
+    let occlusion_texel = varied_sample(occlusion_texture, in.uv);
+    let specular_texel = varied_sample(specular_texture, in.uv);
     let data_texel = textureSample(metalness_texture, material_sampler, in.uv);
     let footprint = skin_footprint(in, shaded.normal, facing);
 
@@ -1048,8 +1147,8 @@ fn fs_prefilled(drawn: VertexOut, @builtin(front_facing) front: bool) -> @locati
     let facing = select(-1.0, 1.0, front);
     let in = with_parallax(drawn, facing);
     let shaded = pixel_surface(in, facing);
-    let occlusion_texel = textureSampleBias(occlusion_texture, material_sampler, in.uv, mip_bias());
-    let specular_texel = textureSampleBias(specular_texture, material_sampler, in.uv, mip_bias());
+    let occlusion_texel = varied_sample(occlusion_texture, in.uv);
+    let specular_texel = varied_sample(specular_texture, in.uv);
     let data_texel = textureSample(metalness_texture, material_sampler, in.uv);
     let footprint = skin_footprint(in, shaded.normal, facing);
     return lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel, footprint,
@@ -1085,8 +1184,8 @@ fn fs_probe_carried(in: VertexOut) -> @location(0) vec4<f32> {
 fn fs_probe_surface(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let facing = select(-1.0, 1.0, front);
     let shaded = pixel_surface(in, facing);
-    let occlusion_texel = textureSampleBias(occlusion_texture, material_sampler, in.uv, mip_bias());
-    let specular_texel = textureSampleBias(specular_texture, material_sampler, in.uv, mip_bias());
+    let occlusion_texel = varied_sample(occlusion_texture, in.uv);
+    let specular_texel = varied_sample(specular_texture, in.uv);
     let data_texel = textureSample(metalness_texture, material_sampler, in.uv);
     let rest = occlusion_texel.rgb + specular_texel.rgb + data_texel.rgb + shaded.normal
         + shaded.emissive + vec3<f32>(shaded.metalness, shaded.roughness, shaded.opacity);

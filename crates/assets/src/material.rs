@@ -79,6 +79,15 @@ pub struct MaterialFile {
     pub rotation: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub double_sided: Option<bool>,
+    /// 0 (the default) to 1: how much a big surface hides that its maps
+    /// repeat (`docs/rendering/materials.md`, "Hiding repeats").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hide_repeats: Option<f32>,
+    /// With `hide_repeats`, keeps the maps where they are, so the joints of
+    /// bricks, tiles and planks stay lined up: only lighter and darker
+    /// patches hide the repeats.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_joints_lined_up: Option<bool>,
     /// How much what's drawn with it sways in the wind, by height: 0 (the
     /// default) keeps it still, 1 gives like grass (`docs/rendering/wind.md`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -495,6 +504,8 @@ impl MaterialFile {
             offset: self.offset.or(base.offset),
             rotation: self.rotation.or(base.rotation),
             double_sided: self.double_sided.or(base.double_sided),
+            hide_repeats: self.hide_repeats.or(base.hide_repeats),
+            keep_joints_lined_up: self.keep_joints_lined_up.or(base.keep_joints_lined_up),
             sway: self.sway.or(base.sway),
             water: match (&self.water, &base.water) {
                 (Some(own), Some(below)) => Some(own.over(below)),
@@ -563,6 +574,13 @@ impl MaterialFile {
             offset: self.offset.unwrap_or(default.offset),
             rotation: self.rotation.unwrap_or(default.rotation),
             double_sided: self.double_sided.unwrap_or(default.double_sided),
+            hide_repeats: self
+                .hide_repeats
+                .unwrap_or(default.hide_repeats)
+                .clamp(0.0, 1.0),
+            keep_joints_lined_up: self
+                .keep_joints_lined_up
+                .unwrap_or(default.keep_joints_lined_up),
             sway: self.sway.unwrap_or(default.sway),
             water: self.water.as_ref().map(WaterFile::resolve),
             shading: self.shading.unwrap_or_default(),
@@ -606,6 +624,10 @@ pub struct StandardMaterial {
     /// Degrees the maps are turned about a copy's middle, after `offset`.
     pub rotation: f32,
     pub double_sided: bool,
+    /// 0 to 1: how much it hides that its maps repeat.
+    pub hide_repeats: f32,
+    /// Hides repeats with patches only, so joints stay lined up.
+    pub keep_joints_lined_up: bool,
     /// How much it sways in the wind (0: not at all).
     pub sway: f32,
     /// Its water, if it's a water material.
@@ -652,6 +674,8 @@ impl Default for StandardMaterial {
             offset: [0.0, 0.0],
             rotation: 0.0,
             double_sided: false,
+            hide_repeats: 0.0,
+            keep_joints_lined_up: false,
             sway: 0.0,
             water: None,
             shading: Shading::Standard,
@@ -953,6 +977,8 @@ mod tests {
             offset: Some([0.5, 0.25]),
             rotation: Some(90.0),
             double_sided: Some(true),
+            hide_repeats: Some(0.7),
+            keep_joints_lined_up: Some(true),
             sway: Some(0.6),
             water: Some(WaterFile {
                 deep_color: Some([0.0, 0.2, 0.3]),

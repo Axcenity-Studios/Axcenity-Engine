@@ -419,11 +419,19 @@ mod tests {
             let text = fs::read_to_string(&manifest).unwrap();
             let current = format!("\"format_version\": {}", crate::FORMAT_VERSION);
             assert!(text.contains(&current), "{name:?}: {text}");
+            // Format 7 gives patterned parts the colour they showed, so
+            // what format 5 opens as is what format 6 opens as.
+            let at_6 = root.join(format!("{}-at-6", name.to_string_lossy()));
+            copy_small_files(&examples.join(&name), &at_6);
+            let at_6_manifest = at_6.join(crate::MANIFEST_FILE);
+            fs::write(&at_6_manifest, text.replace(&current, "\"format_version\": 6")).unwrap();
+            let (_, world_from_6, _) = loaded(&at_6);
+            fs::remove_dir_all(&at_6).unwrap();
             fs::write(&manifest, text.replace(&current, "\"format_version\": 5")).unwrap();
 
             let upgraded = loaded(&folder);
             assert_eq!(upgraded.0, Some(5), "{name:?}");
-            assert_eq!(upgraded.1, world, "{name:?}'s world");
+            assert_eq!(upgraded.1, world_from_6, "{name:?}'s world");
             assert_eq!(upgraded.2, scripts, "{name:?}'s scripts");
             assert!(folder.join(crate::PREVIOUS_FORMAT_DIR).join("5").is_dir());
             assert_eq!(loaded(&folder).0, None, "{name:?} upgrades once");

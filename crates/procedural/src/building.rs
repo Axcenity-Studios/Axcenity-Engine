@@ -103,9 +103,9 @@ impl BuildingSettings {
                 Some(Value::Material(material)) => *material,
                 _ => Material::Brick,
             },
-            wall_color: color("WallColor", Color3::new(0.86, 0.78, 0.66)),
-            trim_color: color("TrimColor", Color3::new(0.55, 0.52, 0.48)),
-            roof_color: color("RoofColor", Color3::new(0.45, 0.24, 0.2)),
+            wall_color: color("WallColor", Color3::new(0.65, 0.36, 0.25)),
+            trim_color: color("TrimColor", Color3::new(0.43, 0.41, 0.36)),
+            roof_color: color("RoofColor", Color3::new(0.17, 0.09, 0.08)),
         }
     }
 

@@ -2700,6 +2700,22 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if height.is_some() {
         toon[1] = item.material.maps.parallax_depth;
     }
+    // How its maps hide their repeats (shader.wgsl's `varied`): patches in
+    // the toon values' place too, the shuffle after the UV offset.
+    // Not under a cut-out's: the depth prepass and shadows test its cut
+    // where its maps are, unshuffled.
+    let standard = shading[0] == SHADING_STANDARD
+        && item.material.water.is_none()
+        && item.material.surface_shader.is_none();
+    let mut variety = if standard {
+        item.material.variety
+    } else {
+        crate::Variety::default()
+    };
+    if item.material.alpha_cutoff > 0.0 {
+        variety.shuffle = 0.0;
+    }
+    toon[2] = if standard { variety.patches.clamp(0.0, 1.0) } else { toon[2] };
     let detail = detail_map(&item.material).map_or(skin_specular, |detail| {
         [detail.tiling, detail.strength.min(2.0)]
     });
@@ -2757,7 +2773,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
             // How much of a skin's second colour map shows (skin.wgsl's
             // place for it: the occlusion map's).
             skin_second_colour(&item.material).map_or(0.0, |(_, amount)| amount),
-            0.0,
+            variety.shuffle.clamp(0.0, 1.0),
         ],
         shading,
         toon,

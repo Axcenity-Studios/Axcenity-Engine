@@ -1,29 +1,49 @@
-//! The looks of the built-in materials: Wood's grain, Marble's veins, Brick's
-//! weathered courses, Brushed Metal, Crystalline Ice, and so on. Each is four
-//! small tiling PBR maps (color, normal, roughness, ambient occlusion) made
-//! procedurally the first time a part of that material is drawn, so neither the
-//! engine nor a project carries image files for them. The part's `Color` tints
-//! the color map, and its `Roughness` scales the roughness map, as with any
-//! other map.
+//! The looks of the built-in materials: Wood's grain, Wood Planks' boards,
+//! Marble's veins, Brick's courses, and so on. Each is a grey pattern, a
+//! normal map and a map of roughness (red) and ambient occlusion (green),
+//! tiling, made the first time a part of that material is drawn.
+//!
+//! The pattern is grey, so a material never changes a part's colour: the
+//! part's `Color` is the colour it shows, and the pattern only lightens
+//! and darkens it about an average of `Material::pattern_average` (0.62 in
+//! linear light, about 0.81 in sRGB; Metal, Ice and Rubber lighter). Its `Roughness` likewise scales the roughness map,
+//! which only varies it. (Before project format 7 the maps were coloured
+//! and multiplied the part's colour: `axcenity_project`'s upgrade gives
+//! older parts the colour they showed.)
+//!
+//! Wood, Wood Planks, Marble, Concrete, Brick, Fabric and Sand are
+//! photographed (Poly Haven's CC0 sets, `assets/surfaces/README.md`),
+//! embedded in the engine as JPEGs; Granite, Slate, Metal, Ice and Rubber
+//! are worked out here, so neither the engine nor a project carries
+//! image files for them.
+//!
+//! Each also says how its repeats are hidden ([`Variety`]): a pattern
+//! without joints reads each stretch of the surface from another place of
+//! its maps; one whose joints must stay lined up (planks, bricks, slabs,
+//! weave) gets only lighter and darker patches.
 
 use std::sync::{Arc, OnceLock};
 
 use axcenity_core::Material as Kind;
-use axcenity_render::{Channel, ChannelMap, Material, NormalMap, TextureSource};
+use axcenity_render::{Channel, ChannelMap, Material, NormalMap, TextureSource, Variety};
 
-/// How many pixels wide and tall each map is.
+/// How many pixels wide and tall each worked-out map is.
 const SIZE: usize = 512;
+/// Granite's crystals are a few millimetres, so it's worked out finer.
+const FINE_SIZE: usize = 1024;
 /// Texture keys of the built-in surfaces. Project images count up from 1,
 /// so they never reach these. Each material reserves 4 consecutive keys
-/// (color, normal, roughness, occlusion).
+/// (color, normal, roughness and occlusion, one spare).
 const KEY_BASE: u64 = 0xB017_0000_0000_0000;
 
 /// One built-in material's PBR maps.
 pub(crate) struct Surface {
     color: Arc<dyn TextureSource>,
     normal: Arc<dyn TextureSource>,
-    roughness: Arc<dyn TextureSource>,
-    occlusion: Arc<dyn TextureSource>,
+    /// Roughness in red, ambient occlusion in green.
+    rough_ao: Arc<dyn TextureSource>,
+    normal_strength: f32,
+    variety: Variety,
 }
 
 impl Surface {
@@ -32,24 +52,25 @@ impl Surface {
         material.base_color_texture = Some(self.color.clone());
         material.maps.normal = Some(NormalMap {
             texture: self.normal.clone(),
-            scale: 1.0,
+            scale: self.normal_strength,
             flip_green: false,
         });
         material.maps.roughness = Some(ChannelMap {
-            texture: self.roughness.clone(),
+            texture: self.rough_ao.clone(),
             channel: Channel::Red,
             invert: false,
         });
         material.maps.occlusion = Some(ChannelMap {
-            texture: self.occlusion.clone(),
-            channel: Channel::Red,
+            texture: self.rough_ao.clone(),
+            channel: Channel::Green,
             invert: false,
         });
         material.maps.occlusion_strength = 0.75;
+        material.variety = self.variety;
     }
 }
 
-/// The RGBA pixel buffers of a built-in procedural material (`Wood`, `Brick`,
+/// The RGBA pixel buffers of a built-in material (`Wood`, `Brick`,
 /// `Concrete`, …), used when baking a Part's built-in material into a grouped
 /// `.glb` mesh.
 pub struct BuiltInMaps {
@@ -63,17 +84,19 @@ pub struct BuiltInMaps {
     pub occlusion: Vec<u8>,
 }
 
-/// Returns the procedural RGBA textures for a built-in material (`Wood`,
-/// `Brick`, `Concrete`, `Metal`, …), or `None` for flat materials (`Plastic`,
+/// Returns the RGBA textures for a built-in material (`Wood`, `Brick`,
+/// `Concrete`, `Metal`, …), or `None` for flat materials (`Plastic`,
 /// `SmoothPlastic`, `Glass`, `Neon`).
 pub fn built_in_maps(kind: Kind) -> Option<BuiltInMaps> {
     let surface = of(kind)?;
     let (width, height) = surface.color.size();
-    let rough_src = surface.roughness.rgba();
-    let mut metal_rough = Vec::with_capacity(rough_src.len());
-    for px in rough_src.chunks_exact(4) {
+    let packed = surface.rough_ao.rgba();
+    let mut metal_rough = Vec::with_capacity(packed.len());
+    let mut occlusion = Vec::with_capacity(packed.len());
+    for px in packed.chunks_exact(4) {
         // Red unused (255), Green = roughness, Blue = 255 so metallicFactor applies cleanly.
         metal_rough.extend_from_slice(&[255, px[0], 255, 255]);
+        occlusion.extend_from_slice(&[px[1], px[1], px[1], 255]);
     }
     Some(BuiltInMaps {
         width,
@@ -81,7 +104,7 @@ pub fn built_in_maps(kind: Kind) -> Option<BuiltInMaps> {
         color: surface.color.rgba().to_vec(),
         normal: surface.normal.rgba().to_vec(),
         metal_rough,
-        occlusion: surface.occlusion.rgba().to_vec(),
+        occlusion,
     })
 }
 
@@ -97,6 +120,7 @@ pub(crate) fn of(kind: Kind) -> Option<&'static Surface> {
 /// A map held in memory.
 struct Map {
     key: u64,
+    size: usize,
     rgba: Vec<u8>,
 }
 
@@ -105,11 +129,67 @@ impl TextureSource for Map {
         self.key
     }
     fn size(&self) -> (u32, u32) {
-        (SIZE as u32, SIZE as u32)
+        (self.size as u32, self.size as u32)
     }
     fn rgba(&self) -> &[u8] {
         &self.rgba
     }
+}
+
+/// A photographed material's three maps, as `assets/surfaces/bake.py`
+/// writes them.
+struct Photo {
+    color: &'static [u8],
+    normal: &'static [u8],
+    rough_ao: &'static [u8],
+}
+
+macro_rules! photo {
+    ($name:literal) => {
+        Photo {
+            color: include_bytes!(concat!("../../../assets/surfaces/", $name, "_color.jpg")),
+            normal: include_bytes!(concat!("../../../assets/surfaces/", $name, "_normal.jpg")),
+            rough_ao: include_bytes!(concat!("../../../assets/surfaces/", $name, "_rough_ao.jpg")),
+        }
+    };
+}
+
+/// How each built-in material is made.
+enum Look {
+    Photo(Photo),
+    /// Worked out at this size.
+    Worked(Box<dyn Fn(f32, f32) -> Texel>, usize),
+}
+
+/// How `kind` looks, its normal map's strength and how its repeats are
+/// hidden, or `None` for a flat one.
+fn look_of(kind: Kind) -> Option<(Look, f32, Variety)> {
+    // A pattern with nothing to keep lined up reads each stretch from
+    // another place of its maps; one with joints only gets patches.
+    let shuffled = Variety {
+        shuffle: 1.0,
+        patches: 0.5,
+    };
+    let lined_up = Variety {
+        shuffle: 0.0,
+        patches: 0.5,
+    };
+    let worked = |shade: Box<dyn Fn(f32, f32) -> Texel>| Look::Worked(shade, SIZE);
+    Some(match kind {
+        Kind::Wood => (Look::Photo(photo!("wood")), 1.0, shuffled),
+        Kind::WoodPlanks => (Look::Photo(photo!("wood_planks")), 1.0, lined_up),
+        Kind::Marble => (Look::Photo(photo!("marble")), 0.8, shuffled),
+        Kind::Concrete => (Look::Photo(photo!("concrete")), 1.0, shuffled),
+        Kind::Brick => (Look::Photo(photo!("brick")), 1.0, lined_up),
+        Kind::Fabric => (Look::Photo(photo!("fabric")), 1.0, lined_up),
+        Kind::Sand => (Look::Photo(photo!("sand")), 1.0, shuffled),
+        Kind::Granite => (Look::Worked(Box::new(granite()), FINE_SIZE), 1.0, shuffled),
+        Kind::Slate => (worked(Box::new(slate())), 1.0, lined_up),
+        Kind::Metal => (worked(Box::new(metal())), 1.0, shuffled),
+        Kind::Ice => (worked(Box::new(ice())), 1.0, shuffled),
+        Kind::Rubber => (worked(Box::new(rubber())), 1.0, shuffled),
+        Kind::Plastic | Kind::SmoothPlastic | Kind::Glass | Kind::Neon => return None,
+    })
 }
 
 /// What a material is at one point of its tile.
@@ -117,7 +197,8 @@ impl TextureSource for Map {
 struct Texel {
     /// How far the surface stands out, in pixels of the map (drives normal map).
     height: f32,
-    /// sRGB albedo, 0 to 1 (multiplied by the part's `Color`).
+    /// sRGB albedo, 0 to 1. Only its brightness is kept, as a grey about
+    /// the pattern's average.
     color: [f32; 3],
     /// Multiplies the part's `Roughness`, 0 to 1.
     roughness: f32,
@@ -126,28 +207,109 @@ struct Texel {
 }
 
 fn make(kind: Kind, index: usize) -> Option<Surface> {
-    let shade = shader_of(kind)?;
-    let texels: Vec<Texel> = (0..SIZE * SIZE)
+    let (look, normal_strength, variety) = look_of(kind)?;
+    let (size, color, normal, rough_ao) = match look {
+        Look::Photo(photo) => photographed(&photo),
+        Look::Worked(shade, size) => worked_out(&*shade, size, kind.pattern_average()?),
+    };
+    let map = |slot: u64, rgba: Vec<u8>| -> Arc<dyn TextureSource> {
+        Arc::new(Map {
+            key: KEY_BASE + index as u64 * 4 + slot,
+            size,
+            rgba,
+        })
+    };
+    Some(Surface {
+        color: map(0, color),
+        normal: map(1, normal),
+        rough_ao: map(2, rough_ao),
+        normal_strength,
+        variety,
+    })
+}
+
+/// A photographed material's maps as RGBA: its size, grey, normal map and
+/// roughness and occlusion.
+fn photographed(photo: &Photo) -> (usize, Vec<u8>, Vec<u8>, Vec<u8>) {
+    let decode = |bytes: &[u8]| {
+        image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
+            .expect("the built-in surface maps are JPEGs")
+            .to_rgba8()
+    };
+    let color = decode(photo.color);
+    let size = color.width() as usize;
+    (
+        size,
+        color.into_raw(),
+        decode(photo.normal).into_raw(),
+        decode(photo.rough_ao).into_raw(),
+    )
+}
+
+fn srgb_to_linear(value: f32) -> f32 {
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(value: f32) -> f32 {
+    let value = value.clamp(0.0, 1.0);
+    if value <= 0.003_130_8 {
+        value * 12.92
+    } else {
+        1.055 * value.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// A worked-out material's maps as RGBA, `size` wide: its grey is the
+/// texels' brightness, scaled to average `average_wanted` (linear).
+fn worked_out(
+    shade: &dyn Fn(f32, f32) -> Texel,
+    size: usize,
+    average_wanted: f32,
+) -> (usize, Vec<u8>, Vec<u8>, Vec<u8>) {
+    let texels: Vec<Texel> = (0..size * size)
         .map(|i| {
-            let (x, y) = (i % SIZE, i / SIZE);
-            shade(x as f32 / SIZE as f32, y as f32 / SIZE as f32)
+            let (x, y) = (i % size, i / size);
+            shade(x as f32 / size as f32, y as f32 / size as f32)
         })
         .collect();
+    let luminance: Vec<f32> = texels
+        .iter()
+        .map(|texel| {
+            let [r, g, b] = texel.color.map(srgb_to_linear);
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        })
+        .collect();
+    // Scaled to the average wanted; the brightest texels stop at white, so
+    // the scale is refined a few times to make up for what they lose.
+    let mut scale = 1.0;
+    for _ in 0..6 {
+        let average = luminance
+            .iter()
+            .map(|&value| (value * scale).min(1.0))
+            .sum::<f32>()
+            / luminance.len() as f32;
+        scale *= average_wanted / average.max(1e-4);
+    }
     let mut color = Vec::with_capacity(texels.len() * 4);
     let mut normal = Vec::with_capacity(texels.len() * 4);
-    let mut roughness = Vec::with_capacity(texels.len() * 4);
-    let mut occlusion = Vec::with_capacity(texels.len() * 4);
-    let height = |x: usize, y: usize| texels[(y % SIZE) * SIZE + (x % SIZE)].height;
+    let mut rough_ao = Vec::with_capacity(texels.len() * 4);
+    let height = |x: usize, y: usize| texels[(y % size) * size + (x % size)].height;
     let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    // Heights are in pixels of a 512 map: a finer map's steps are smaller.
+    let slope_scale = 0.25 * size as f32 / SIZE as f32;
     for (i, texel) in texels.iter().enumerate() {
-        let (x, y) = (i % SIZE, i / SIZE);
-        let xm = x + SIZE - 1;
+        let (x, y) = (i % size, i / size);
+        let xm = x + size - 1;
         let xp = x + 1;
-        let ym = y + SIZE - 1;
+        let ym = y + size - 1;
         let yp = y + 1;
 
-        color.extend(texel.color.map(byte));
-        color.push(255);
+        let grey = byte(linear_to_srgb(luminance[i] * scale));
+        color.extend([grey, grey, grey, 255]);
 
         // Tileable 3×3 Sobel gradient produces smoother, cleaner normals than a
         // 2-tap difference. Sloping up to the right tips left; V runs down the
@@ -156,51 +318,15 @@ fn make(kind: Kind, index: usize) -> Option<Surface> {
             - (height(xm, ym) + 2.0 * height(xm, y) + height(xm, yp));
         let dy = (height(xm, yp) + 2.0 * height(x, yp) + height(xp, yp))
             - (height(xm, ym) + 2.0 * height(x, ym) + height(xp, ym));
-        let (nx, ny, nz) = (-dx * 0.25, dy * 0.25, 1.0);
+        let (nx, ny, nz) = (-dx * slope_scale, dy * slope_scale, 1.0);
         let length = (nx * nx + ny * ny + nz * nz).sqrt();
         normal.extend([nx / length, ny / length, nz / length].map(|n: f32| byte(n * 0.5 + 0.5)));
         normal.push(255);
 
-        let rough = byte(texel.roughness);
-        roughness.extend([rough, rough, rough, 255]);
-
-        let ao = byte(texel.occlusion);
-        occlusion.extend([ao, ao, ao, 255]);
+        rough_ao.extend([byte(texel.roughness), byte(texel.occlusion), 0, 255]);
     }
-    let map = |slot: u64, rgba: Vec<u8>| -> Arc<dyn TextureSource> {
-        Arc::new(Map {
-            key: KEY_BASE + index as u64 * 4 + slot,
-            rgba,
-        })
-    };
-    Some(Surface {
-        color: map(0, color),
-        normal: map(1, normal),
-        roughness: map(2, roughness),
-        occlusion: map(3, occlusion),
-    })
+    (size, color, normal, rough_ao)
 }
-
-/// How to work out each point of `kind`'s tile.
-fn shader_of(kind: Kind) -> Option<Box<dyn Fn(f32, f32) -> Texel>> {
-    Some(match kind {
-        Kind::Wood => Box::new(wood()),
-        Kind::WoodPlanks => Box::new(planks()),
-        Kind::Marble => Box::new(marble()),
-        Kind::Granite => Box::new(granite()),
-        Kind::Concrete => Box::new(concrete()),
-        Kind::Slate => Box::new(slate()),
-        Kind::Brick => Box::new(brick()),
-        Kind::Fabric => Box::new(fabric()),
-        Kind::Sand => Box::new(sand()),
-        Kind::Metal => Box::new(metal()),
-        Kind::Ice => Box::new(ice()),
-        Kind::Rubber => Box::new(rubber()),
-        Kind::Plastic | Kind::SmoothPlastic | Kind::Glass | Kind::Neon => return None,
-    })
-}
-
-const TAU: f32 = std::f32::consts::TAU;
 
 fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     let t = t.clamp(0.0, 1.0);
@@ -376,244 +502,49 @@ impl Cellular {
     }
 }
 
-/// Noise maps shared by Wood and WoodPlanks.
-struct WoodMaps {
-    warp_a: Layers,
-    warp_b: Layers,
-    fibers: Noise,
-    pores: Noise,
-}
-
-impl WoodMaps {
-    fn new(seed: u32) -> Self {
-        Self {
-            warp_a: Layers::new(seed, 3, 2, 4),
-            warp_b: Layers::new(seed + 6, 6, 3, 3),
-            fibers: Noise::new(seed + 12, 220, 10),
-            pores: Noise::new(seed + 18, 256, 32),
-        }
-    }
-
-    /// Organic wood growth rings + fine vessel pores along V.
-    fn sample(&self, u: f32, v: f32, rings: f32, offset: f32) -> (f32, f32, f32) {
-        let wu = self.warp_a.at(u + offset, v * 0.5 + offset) * 2.0 - 1.0;
-        let wv = self.warp_b.at(u * 1.5 + offset, v + offset) * 2.0 - 1.0;
-        // Slight cathedral arch curvature + natural growth irregularity.
-        let phase = rings * u + 1.45 * wu + 0.35 * wv + offset * 3.7;
-        let wave = (TAU * phase).sin() * 0.5 + 0.5;
-        // Asymmetric earlywood / latewood profile: sharper dark rings, broader light bands.
-        let ring = wave.powf(0.65);
-        let fiber = self.fibers.at(u + offset + wu * 0.015, v);
-        let pore = smooth(0.76, 0.9, self.pores.at(u + offset + wu * 0.01, v));
-        (ring, fiber, pore)
-    }
-}
-
-fn wood() -> impl Fn(f32, f32) -> Texel {
-    let maps = WoodMaps::new(11);
-    let rays = Layers::new(31, 4, 16, 2);
-    move |u, v| {
-        let (ring, fiber, pore) = maps.sample(u, v, 10.0, 0.0);
-        let ray = rays.at(u, v) * 0.12;
-        let shade = (ring * 0.52 + fiber * 0.36 + ray).clamp(0.0, 1.0);
-        let mut color = mix([0.48, 0.31, 0.18], [0.82, 0.62, 0.41], shade);
-        // Fine dark open wood vessels add crisp tactile realism up close.
-        color = mix(color, [0.28, 0.16, 0.09], pore * 0.55);
-        Texel {
-            height: ring * 0.65 + fiber * 0.55 - pore * 1.4,
-            color,
-            roughness: (0.76 + (1.0 - ring) * 0.14 + pore * 0.16).clamp(0.0, 1.0),
-            occlusion: (1.0 - pore * 0.42 - (1.0 - ring) * 0.08).clamp(0.45, 1.0),
-        }
-    }
-}
-
-fn planks() -> impl Fn(f32, f32) -> Texel {
-    const BOARDS: f32 = 4.0;
-    let maps = WoodMaps::new(37);
-    let tone = Noise::new(53, 16, 4);
-    let wear = Layers::new(59, 6, 6, 3);
-    move |u, v| {
-        let across = u * BOARDS;
-        let board = across.floor();
-        let inside = across - board;
-        // Staggered butt joints along each plank (two plank lengths per tile).
-        let shift = tone.at((board + 0.5) / 16.0 + 0.07, 0.25);
-        let along_all = (v * 2.0 + shift).rem_euclid(2.0);
-        let seg = along_all.floor();
-        let along = along_all - seg;
-
-        let plank_seed = tone.at((board + 0.5) / 16.0, (seg + 0.5) / 4.0);
-        let offset = (board + 1.0) * 0.37 + seg * 0.53;
-        let (ring, fiber, pore) = maps.sample(inside / BOARDS, v, 3.0, offset);
-
-        // Crisp recessed seams with gentle bevels along both plank edges & end joints.
-        let side_dist = inside.min(1.0 - inside);
-        let end_dist = along.min(1.0 - along) * 2.6;
-        let seam_dist = side_dist.min(end_dist);
-        let groove = smooth(0.008, 0.022, seam_dist);
-        let bevel = smooth(0.015, 0.055, seam_dist);
-
-        // Subtle recessed fasteners near plank ends.
-        let nail_y = (along - 0.07).abs().min((along - 0.93).abs()) * 2.0;
-        let nail_x = (inside - 0.22).abs().min((inside - 0.78).abs());
-        let nail_d = (nail_x * nail_x + nail_y * nail_y).sqrt();
-        let nail = 1.0 - smooth(0.012, 0.022, nail_d);
-
-        let board_tint = lerp(0.84, 1.08, plank_seed);
-        let w = wear.at(u, v);
-        let shade = (ring * 0.48 + fiber * 0.34 + w * 0.18).clamp(0.0, 1.0);
-        let mut wood_col = mix([0.44, 0.28, 0.16], [0.80, 0.60, 0.39], shade);
-        wood_col = wood_col.map(|c| (c * board_tint).clamp(0.0, 1.0));
-        wood_col = mix(wood_col, [0.24, 0.14, 0.08], pore * 0.45);
-        // Dark nail heads & deep dark seam shadow.
-        wood_col = mix(wood_col, [0.16, 0.15, 0.14], nail * 0.75);
-        let color = mix([0.14, 0.09, 0.05], wood_col, groove);
-
-        Texel {
-            height: groove * 2.2 + bevel * 1.4 + ring * 0.45 + fiber * 0.4
-                - pore * 0.9
-                - nail * 1.6,
-            color,
-            roughness: (0.74 + (1.0 - w) * 0.14 + (1.0 - groove) * 0.22 + pore * 0.12)
-                .clamp(0.0, 1.0),
-            occlusion: (0.28 + groove * 0.57 + bevel * 0.15 - pore * 0.25 - nail * 0.35)
-                .clamp(0.2, 1.0),
-        }
-    }
-}
-
-fn marble() -> impl Fn(f32, f32) -> Texel {
-    let warp_a = Layers::new(61, 3, 3, 5);
-    let warp_b = Layers::new(67, 5, 5, 4);
-    let clouds = Layers::new(71, 3, 3, 4);
-    let micro = Noise::new(73, 128, 128);
-    move |u, v| {
-        let wu = warp_a.at(u, v) * 2.0 - 1.0;
-        let wv = warp_b.at(u + 0.31, v + 0.17) * 2.0 - 1.0;
-        let du = u + wu * 0.22;
-        let dv = v + wv * 0.22;
-
-        // Primary Calacatta veins with organic domain warping.
-        let primary_wave = (TAU * (du * 1.0 + dv * 2.0 + warp_a.at(du, dv) * 1.1))
-            .sin()
-            .abs();
-        let primary = (1.0 - smooth(0.0, 0.14, primary_wave)).powf(1.6);
-
-        // Secondary delicate branching mineral filaments.
-        let branch_wave = (TAU * (du * 3.0 - dv * 2.0 + warp_b.at(dv, du) * 1.5))
-            .sin()
-            .abs();
-        let branch = (1.0 - smooth(0.0, 0.055, branch_wave)) * 0.55;
-
-        // Soft smoky mineral halo around primary veins.
-        let halo = (1.0 - smooth(0.0, 0.36, primary_wave)) * 0.22;
-        let cloud = clouds.at(du, dv);
-        let stone = mix([0.88, 0.87, 0.85], [0.98, 0.975, 0.96], cloud);
-        let stone = mix(stone, [0.72, 0.72, 0.74], halo);
-        let vein = (primary + branch).clamp(0.0, 1.0);
-        let color = mix(stone, [0.34, 0.35, 0.39], vein * 0.85);
-        // Subtle warm gold/taupe mineral trace along the sharpest vein core.
-        let core = (1.0 - smooth(0.0, 0.035, primary_wave)) * 0.3;
-        let color = mix(color, [0.56, 0.50, 0.42], core);
-
-        let grain = micro.at(u, v);
-        Texel {
-            // Very subtle micro-recess along mineral veins so specular highlights catch them.
-            height: -vein * 0.35 + grain * 0.06,
-            color,
-            roughness: (0.52 + vein * 0.36 + grain * 0.08).clamp(0.0, 1.0),
-            occlusion: (1.0 - vein * 0.14).clamp(0.7, 1.0),
-        }
-    }
-}
-
 fn granite() -> impl Fn(f32, f32) -> Texel {
-    let coarse = Cellular::new(79, 44, 44);
-    let fine = Cellular::new(83, 110, 110);
-    let macro_var = Layers::new(89, 5, 5, 3);
-    let sparkle = Noise::new(97, 220, 220);
+    // Crystals a few millimetres across (a map is a part's 8-unit tile,
+    // about 2.2 m): until 2026-12-23 they were 5 cm and the stone read as
+    // camouflage blotches.
+    let coarse = Cellular::new(79, 150, 150);
+    let fine = Cellular::new(83, 360, 360);
+    let macro_var = Layers::new(89, 6, 6, 3);
+    let sparkle = Noise::new(97, 512, 512);
     move |u, v| {
         let c1 = coarse.at(u, v);
         let c2 = fine.at(u, v);
         let blotch = macro_var.at(u, v);
 
-        // Interlocking mineral crystals: feldspar (warm grey), quartz (pale), biotite (dark).
-        let crystal = if c1.id < 0.24 {
-            // Dark biotite mica.
-            mix([0.14, 0.14, 0.15], [0.24, 0.24, 0.26], c2.id)
-        } else if c1.id < 0.62 {
-            // Feldspar (subtle warm-neutral stone tone).
-            mix([0.48, 0.46, 0.45], [0.72, 0.69, 0.66], c2.id)
+        // Interlocking mineral crystals: biotite (dark), feldspar (mid),
+        // quartz (pale), each grain its own shade.
+        let crystal = if c1.id < 0.2 {
+            lerp(0.12, 0.22, c2.id)
+        } else if c1.id < 0.64 {
+            lerp(0.5, 0.66, c2.id)
         } else {
-            // Pale crystalline quartz.
-            mix([0.74, 0.74, 0.73], [0.92, 0.91, 0.89], c2.id)
+            lerp(0.72, 0.86, c2.id)
         };
-
-        // Secondary fine crystal flecks break up larger grains.
-        let fine_fleck = if c2.id < 0.18 {
-            [0.12, 0.12, 0.13]
-        } else if c2.id > 0.84 {
-            [0.94, 0.93, 0.92]
+        // Fine flecks break up the larger grains.
+        let fleck = if c2.id < 0.14 {
+            0.16
+        } else if c2.id > 0.9 {
+            0.9
         } else {
             crystal
         };
-        let mut color = mix(crystal, fine_fleck, 0.45);
-        color = color.map(|ch| (ch * lerp(0.88, 1.08, blotch)).clamp(0.0, 1.0));
+        let mut tone = lerp(crystal, fleck, 0.4) * lerp(0.94, 1.05, blotch);
+        // Glinting mica catches the light.
+        let glint = smooth(0.86, 0.96, sparkle.at(u, v));
+        tone = lerp(tone, 0.95, glint * 0.35);
 
-        // Glinting mica micro-facets catch specular light.
-        let glint = smooth(0.82, 0.94, sparkle.at(u, v));
-        color = mix(color, [0.97, 0.96, 0.95], glint * 0.45);
-
-        let edge_ao = smooth(0.0, 0.16, c1.edge);
-        let facet_h = (1.0 - c1.f1).clamp(0.0, 1.0) * 0.9 + (1.0 - c2.f1).clamp(0.0, 1.0) * 0.45;
+        let edge_ao = smooth(0.0, 0.12, c1.edge);
+        // Cut and polished: the grains barely stand out.
+        let facet_h = (1.0 - c1.f1).clamp(0.0, 1.0) * 0.25 + (1.0 - c2.f1).clamp(0.0, 1.0) * 0.12;
         Texel {
             height: facet_h * edge_ao,
-            color,
-            roughness: (0.86 - glint * 0.52 + (1.0 - edge_ao) * 0.12).clamp(0.2, 1.0),
-            occlusion: (0.76 + edge_ao * 0.24).clamp(0.65, 1.0),
-        }
-    }
-}
-
-fn concrete() -> impl Fn(f32, f32) -> Texel {
-    let clouds = Layers::new(101, 4, 4, 5);
-    let trowel = Layers::new(103, 12, 4, 3);
-    let aggregate = Cellular::new(107, 68, 68);
-    let pits = Cellular::new(109, 36, 36);
-    let cracks = Layers::new(113, 6, 6, 4);
-    let grit = Noise::new(127, 240, 240);
-    move |u, v| {
-        let cloud = clouds.at(u, v);
-        let sweep = trowel.at(u, v);
-        let fine = grit.at(u, v);
-        let agg = aggregate.at(u, v);
-
-        // Air-bubble bug holes scattered selectively across cells.
-        let pit_cell = pits.at(u, v);
-        let pit = if pit_cell.id > 0.72 {
-            1.0 - smooth(0.08, 0.24, pit_cell.f1)
-        } else {
-            0.0
-        };
-
-        // Very faint weathered hairline cracks.
-        let ridge = cracks.ridged(u + cloud * 0.08, v + sweep * 0.08);
-        let crack = smooth(0.89, 0.965, ridge) * 0.65;
-
-        let shade = cloud * 0.48 + sweep * 0.22 + fine * 0.2 + agg.id * 0.1;
-        let mut color = mix([0.52, 0.52, 0.50], [0.78, 0.775, 0.755], shade);
-        color = mix(
-            color,
-            [0.26, 0.26, 0.25],
-            (pit * 0.75 + crack * 0.55).min(0.85),
-        );
-
-        Texel {
-            height: fine * 0.65 + sweep * 0.5 + (1.0 - agg.f1) * 0.35 - pit * 3.0 - crack * 2.0,
-            color,
-            roughness: (0.86 + fine * 0.1 + pit * 0.12).clamp(0.0, 1.0),
-            occlusion: (1.0 - pit * 0.58 - crack * 0.42).clamp(0.3, 1.0),
+            color: [tone; 3],
+            roughness: (0.8 - glint * 0.45 + (1.0 - edge_ao) * 0.1).clamp(0.2, 1.0),
+            occlusion: (0.9 + edge_ao * 0.1).clamp(0.85, 1.0),
         }
     }
 }
@@ -649,144 +580,6 @@ fn slate() -> impl Fn(f32, f32) -> Texel {
             roughness: (0.72 + (1.0 - plate.id) * 0.16 + (1.0 - crevice) * 0.2 + grain * 0.08)
                 .clamp(0.0, 1.0),
             occlusion: (0.35 + crevice * 0.65).clamp(0.3, 1.0),
-        }
-    }
-}
-
-fn brick() -> impl Fn(f32, f32) -> Texel {
-    const COURSES: f32 = 8.0;
-    const PER_COURSE: f32 = 4.0;
-    let tone = Noise::new(151, 8, 8);
-    let edge_warp = Layers::new(157, 16, 16, 3);
-    let grit = Layers::new(163, 72, 72, 3);
-    let pits = Cellular::new(167, 84, 84);
-    move |u, v| {
-        // Gentle edge irregularity so bricks feel hand-laid rather than synthetic.
-        let wu = (edge_warp.at(u, v) - 0.5) * 0.008;
-        let wv = (edge_warp.at(u + 0.37, v + 0.61) - 0.5) * 0.008;
-        let uu = (u + wu).rem_euclid(1.0);
-        let vv = (v + wv).rem_euclid(1.0);
-
-        let row = (vv * COURSES).floor();
-        let shift = if (row as i32).rem_euclid(2) == 0 {
-            0.0
-        } else {
-            0.5
-        };
-        let across = (uu * PER_COURSE + shift).rem_euclid(PER_COURSE);
-        let column = across.floor();
-        let (x, y) = (across - column, vv * COURSES - row);
-
-        // Distance to nearest mortar joint in normalized brick-height units.
-        let edge_x = x.min(1.0 - x) * (COURSES / PER_COURSE) * 2.0;
-        let edge_y = y.min(1.0 - y);
-        let edge = edge_x.min(edge_y);
-
-        let brick_mask = smooth(0.055, 0.105, edge);
-        let bevel = smooth(0.075, 0.19, edge);
-
-        // Per-brick kiln-fired color variation across warm clay tones.
-        let b1 = tone.at((column + 0.5) / 8.0, (row + 0.5) / 8.0);
-        let b2 = tone.at((column + 3.5) / 8.0, (row + 2.5) / 8.0);
-        let rough = grit.at(u, v);
-        let pit_cell = pits.at(u, v);
-        let pit = if pit_cell.id > 0.78 {
-            1.0 - smooth(0.1, 0.28, pit_cell.f1)
-        } else {
-            0.0
-        };
-
-        let warm = mix(
-            [0.46, 0.19, 0.13],
-            [0.76, 0.36, 0.24],
-            b1 * 0.72 + rough * 0.28,
-        );
-        let fired = mix(warm, [0.34, 0.16, 0.12], smooth(0.72, 0.95, b2) * 0.45);
-        let fired = mix(fired, [0.24, 0.12, 0.09], pit * 0.35);
-
-        let mortar = mix([0.56, 0.54, 0.50], [0.74, 0.72, 0.67], rough);
-        let color = mix(mortar, fired, brick_mask);
-
-        Texel {
-            height: brick_mask * 3.4 + bevel * 1.8 + rough * 1.0 - pit * 1.1,
-            color,
-            roughness: (0.86 + rough * 0.1 + (1.0 - brick_mask) * 0.12).clamp(0.0, 1.0),
-            occlusion: (0.34 + brick_mask * 0.46 + bevel * 0.2 - pit * 0.22).clamp(0.28, 1.0),
-        }
-    }
-}
-
-fn fabric() -> impl Fn(f32, f32) -> Texel {
-    const THREADS: f32 = 56.0;
-    let tone = Layers::new(173, 5, 5, 3);
-    let slub = Noise::new(179, 48, 48);
-    let fuzz = Noise::new(181, 240, 240);
-    move |u, v| {
-        let su = u * THREADS;
-        let sv = v * THREADS;
-        let cu = su.floor() as i32;
-        let cv = sv.floor() as i32;
-        let fu = su.fract();
-        let fv = sv.fract();
-
-        // 2×2 basket/twill weave feels richer and less moire-prone than a 1×1 grid.
-        let over = ((cu + cv) & 1) == 0;
-        let (across, along) = if over { (fu, fv) } else { (fv, fu) };
-
-        // Rounded yarn profile across the thread + arched crest along the crossover.
-        let width_profile = (across * std::f32::consts::PI).sin().clamp(0.0, 1.0);
-        let arch = (along * std::f32::consts::PI).sin().clamp(0.0, 1.0);
-        // Subtle 2-ply yarn twist running diagonally across the thread.
-        let twist = ((across * 3.0 + along * 2.0) * TAU).sin() * 0.12 + 0.88;
-        let thread = width_profile.powf(0.55) * (0.45 + 0.55 * arch) * twist;
-
-        let warp_weft_tint = if over { 1.0 } else { 0.93 };
-        let macro_shade = tone.at(u, v);
-        let yarn_var = slub.at(
-            if over { cu as f32 / THREADS } else { u },
-            if over { v } else { cv as f32 / THREADS },
-        );
-        let micro = fuzz.at(u, v);
-
-        let shade = (thread * 0.68 + macro_shade * 0.18 + yarn_var * 0.14) * warp_weft_tint;
-        let color = mix([0.52, 0.52, 0.53], [0.95, 0.95, 0.94], shade);
-
-        Texel {
-            height: thread * 1.45 + micro * 0.18,
-            color,
-            roughness: (0.9 + (1.0 - thread) * 0.1).clamp(0.0, 1.0),
-            occlusion: (0.42 + thread * 0.58).clamp(0.38, 1.0),
-        }
-    }
-}
-
-fn sand() -> impl Fn(f32, f32) -> Texel {
-    let warp = Layers::new(191, 3, 3, 4);
-    let drift = Layers::new(193, 4, 4, 3);
-    let grains = Noise::new(197, 256, 256);
-    let sparkles = Noise::new(199, 256, 256);
-    move |u, v| {
-        let w = warp.at(u, v);
-        // Wind-blown asymmetric ripples: steeper windward face, gentler leeward slope.
-        let phase = (6.0 * v + u + 1.2 * w).rem_euclid(1.0);
-        let ripple = if phase < 0.32 {
-            smooth(0.0, 0.32, phase)
-        } else {
-            1.0 - smooth(0.32, 1.0, phase)
-        };
-        let grain = grains.at(u, v);
-        let glint = smooth(0.88, 0.97, sparkles.at(u, v));
-        let macro_tone = drift.at(u, v);
-
-        let shade = macro_tone * 0.35 + ripple * 0.3 + grain * 0.35;
-        let mut color = mix([0.70, 0.59, 0.41], [0.94, 0.85, 0.66], shade);
-        color = mix(color, [1.0, 0.98, 0.92], glint * 0.45);
-
-        Texel {
-            height: ripple * 2.4 + grain * 0.85,
-            color,
-            roughness: (0.96 - glint * 0.58).clamp(0.3, 1.0),
-            occlusion: (0.78 + ripple * 0.22).clamp(0.7, 1.0),
         }
     }
 }
@@ -890,24 +683,22 @@ mod tests {
         let looks: Vec<&[u8]> = surfaces().map(|(_, s)| s.color.rgba()).collect();
         for (i, a) in looks.iter().enumerate() {
             for b in &looks[i + 1..] {
+                // Maps differ in size; compare the part both have.
                 let differing = a.iter().zip(b.iter()).filter(|(x, y)| x != y).count();
-                assert!(differing > a.len() / 2, "two surfaces look the same");
+                assert!(differing > a.len().min(b.len()) / 2, "two surfaces look the same");
             }
         }
     }
 
     #[test]
-    fn maps_have_the_right_size_and_their_own_keys() {
+    fn maps_are_square_their_own_size_and_have_their_own_keys() {
         let mut keys = Vec::new();
         for (_, surface) in surfaces() {
-            for map in [
-                &surface.color,
-                &surface.normal,
-                &surface.roughness,
-                &surface.occlusion,
-            ] {
-                assert_eq!(map.size(), (SIZE as u32, SIZE as u32));
-                assert_eq!(map.rgba().len(), SIZE * SIZE * 4);
+            let (width, height) = surface.color.size();
+            assert_eq!(width, height);
+            for map in [&surface.color, &surface.normal, &surface.rough_ao] {
+                assert_eq!(map.size(), (width, height));
+                assert_eq!(map.rgba().len(), (width * height * 4) as usize);
                 keys.push(map.key());
             }
         }
@@ -915,6 +706,77 @@ mod tests {
         keys.sort_unstable();
         keys.dedup();
         assert_eq!(keys.len(), count);
+    }
+
+    /// The linear average of a map's red, green and blue.
+    fn average(rgba: &[u8]) -> [f32; 3] {
+        let mut sum = [0.0f64; 3];
+        for px in rgba.chunks_exact(4) {
+            for (total, &byte) in sum.iter_mut().zip(px) {
+                *total += f64::from(srgb_to_linear(f32::from(byte) / 255.0));
+            }
+        }
+        let count = (rgba.len() / 4) as f64;
+        sum.map(|total| (total / count) as f32)
+    }
+
+    #[test]
+    fn a_material_never_changes_a_parts_colour_its_pattern_is_grey() {
+        for (kind, surface) in surfaces() {
+            for px in surface.color.rgba().chunks_exact(4) {
+                assert!(
+                    px[0] == px[1] && px[1] == px[2],
+                    "{kind:?}'s pattern has a colour of its own: {px:?}"
+                );
+            }
+            // The project upgrade counts on it (`colour_kept_from_format_6`).
+            let [grey, ..] = average(surface.color.rgba());
+            let wanted = kind.pattern_average().unwrap();
+            assert!(
+                (grey - wanted).abs() < 0.015,
+                "{kind:?}'s pattern averages {grey}, not {wanted}: a part of it shows another shade"
+            );
+        }
+    }
+
+    #[test]
+    fn patterns_with_joints_keep_them_lined_up_and_the_rest_are_shuffled() {
+        for (kind, surface) in surfaces() {
+            let jointed = matches!(
+                kind,
+                Kind::WoodPlanks | Kind::Brick | Kind::Fabric | Kind::Slate
+            );
+            assert_eq!(surface.variety.shuffle == 0.0, jointed, "{kind:?}");
+            assert!(surface.variety.patches > 0.0, "{kind:?} has no patches");
+        }
+    }
+
+    #[test]
+    fn the_photographed_maps_tile_without_a_seam() {
+        // Going from a map's last column to its first (and its last row to
+        // its first) is no bigger a step than between two columns (rows)
+        // inside it. A plank's joint may fall on the edge, so the seam is
+        // measured against the biggest step inside, not a typical one.
+        for kind in [Kind::Wood, Kind::WoodPlanks, Kind::Brick, Kind::Sand] {
+            let surface = of(kind).unwrap();
+            let (size, _) = surface.color.size();
+            let size = size as usize;
+            let grey = |x: usize, y: usize| f32::from(surface.color.rgba()[(y * size + x) * 4]);
+            for across in [true, false] {
+                let at = |line: usize, i: usize| if across { grey(line, i) } else { grey(i, line) };
+                let step = |a: usize, b: usize| {
+                    (0..size).map(|i| (at(a, i) - at(b, i)).abs()).sum::<f32>() / size as f32
+                };
+                let seam = step(size - 1, 0);
+                let biggest_inside = (0..size - 1)
+                    .map(|line| step(line, line + 1))
+                    .fold(0.0, f32::max);
+                assert!(
+                    seam <= biggest_inside * 1.1 + 2.0,
+                    "{kind:?}: a seam of {seam} where the biggest step inside is {biggest_inside}"
+                );
+            }
+        }
     }
 
     #[test]

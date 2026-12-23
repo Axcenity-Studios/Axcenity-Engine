@@ -17,6 +17,47 @@ macro_rules! ground_textures {
 const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 21] =
     ground_textures!("grass", "dirt", "rock", "sand", "snow", "mud", "gravel");
 
+/// The built-in colour maps an older engine wrote into projects, by name,
+/// byte length and FNV-1a hash: before 2026-12-23 their broad light and
+/// dark patches lined up in stripes across a field. A project's copy that
+/// is still byte for byte one of these was never repainted, so
+/// [`refresh_old_ground_textures`] puts today's in its place.
+const OLD_GROUND_COLORS: [(&str, usize, u64); 7] = [
+    ("grass", 491_745, 0x6071_49e6_a12b_a75f),
+    ("dirt", 485_191, 0x4518_9ed1_9fc0_7292),
+    ("rock", 345_588, 0xcd1b_2b58_ad4e_bf37),
+    ("sand", 402_799, 0x89fe_6999_ef53_9eb9),
+    ("snow", 241_088, 0x269b_7472_ba0e_9be0),
+    ("mud", 356_594, 0x2ba7_c004_9c60_59df),
+    ("gravel", 542_404, 0xb67a_19b8_422f_fc46),
+];
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Replaces each built-in ground colour map in the project in `folder`
+/// that is an older engine's, unchanged, with today's. Returns the project
+/// paths it replaced (their pictures need reading again).
+pub(in crate::app) fn refresh_old_ground_textures(folder: &Path) -> Vec<String> {
+    let mut replaced = Vec::new();
+    for (name, length, hash) in OLD_GROUND_COLORS {
+        let file = format!("assets/terrain/textures/{name}_color.jpg");
+        let path = folder.join(&file);
+        let old = std::fs::metadata(&path).is_ok_and(|meta| meta.len() == length as u64)
+            && std::fs::read(&path).is_ok_and(|bytes| fnv1a(&bytes) == hash);
+        let Some((_, bytes)) = GROUND_TEXTURE_BYTES.iter().find(|(known, _)| *known == file) else {
+            continue;
+        };
+        if old && std::fs::write(&path, bytes).is_ok() {
+            replaced.push(file);
+        }
+    }
+    replaced
+}
+
 /// Writes the built-in ground textures `name` into the project in
 /// `folder`, where they aren't there already (a project's own edit of one
 /// is kept).
