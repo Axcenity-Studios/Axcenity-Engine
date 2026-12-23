@@ -97,6 +97,9 @@ impl EditorApp {
         if let Some(tool) = clicks.draw {
             self.toggle_draw_tool(tool);
         }
+        if clicks.offset {
+            self.toggle_offset_tool();
+        }
         if clicks.measure {
             self.toggle_measure_tool();
         }
@@ -1161,6 +1164,20 @@ impl EditorApp {
                             clicks.draw = Some(tool);
                         }
                     }
+                    let offsetting = self.face_tool.as_ref().is_some_and(|tool| {
+                        tool.kind == crate::viewport::face_tool::FaceToolKind::Offset
+                    });
+                    let button =
+                        RibbonButton::new(icons::FRAME_CORNERS, tr("Offset")).selected(offsetting);
+                    clicks.offset = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Draw a face's outline moved in or out by the same distance all \
+                             round: a frame round a window, a border on a floor. Drag on the \
+                             face, or type a distance and press Enter.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
                 })
             }
             RibbonGroup::Measure => {
