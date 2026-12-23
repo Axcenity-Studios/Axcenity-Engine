@@ -3645,6 +3645,9 @@ impl ClassName {
                 // A railing round its stairwell on the level above, but
                 // where it comes up.
                 ("WellRailing", Value::Bool(true)),
+                // Walked on as one smooth slope (an unseen ramp over each
+                // flight), not a bump at each step.
+                ("SmoothCollision", Value::Bool(true)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),

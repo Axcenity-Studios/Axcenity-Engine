@@ -134,6 +134,14 @@ PlanStair.WellRailing: boolean
 
 If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
 
+#### SmoothCollision
+
+```luau
+PlanStair.SmoothCollision: boolean
+```
+
+If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
+
 #### Material
 
 ```luau

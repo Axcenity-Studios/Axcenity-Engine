@@ -466,7 +466,17 @@ fn make_plan_item(
             Err(why) => problem = Some(format!("The floor plan's {why}.")),
         }
     }
+    // Stairs walked on by their unseen ramps: their steps don't collide.
+    let ramped = blocks.iter().any(|block| block.name == "Ramp");
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
+    if ramped {
+        for &id in &results {
+            let name = world.get(id).map(|part| part.name().to_owned());
+            if name.is_some_and(|name| floor_plan::under_ramp(&name)) {
+                let _ = world.set_property(id, "CanCollide", Value::Bool(false));
+            }
+        }
+    }
     match door {
         Some((plan, layout)) => {
             let prompt = plan

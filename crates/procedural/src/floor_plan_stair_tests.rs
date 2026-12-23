@@ -869,3 +869,56 @@ fn the_level_above_rails_round_the_stairwell_but_where_the_stairs_come_up() {
     make(&mut world);
     assert!(named(&parts(&world, &[above]), "Handrail").is_empty());
 }
+
+#[test]
+fn smooth_stairs_are_walked_on_by_an_unseen_ramp_and_their_steps_dont_collide() {
+    let collides = |world: &World, id: InstanceId, name: &str| -> Vec<bool> {
+        world
+            .get(id)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&c| world.get(c).unwrap())
+            .filter(|part| part.name() == name)
+            .map(|part| part.property("CanCollide") == Some(&Value::Bool(true)))
+            .collect()
+    };
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let id = stair(
+        &mut world,
+        plan,
+        &[("Start", point(0.0, 0.0)), ("End", point(0.0, 12.0))],
+    );
+    make(&mut world);
+    let ramps = named(&parts(&world, &[id]), "Ramp");
+    assert_eq!(ramps.len(), 1);
+    assert_eq!(collides(&world, id, "Ramp"), vec![true]);
+    assert!(collides(&world, id, "Step").iter().all(|c| !c));
+    let ramp = world
+        .get(id)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&c| world.get(c).unwrap().name() == "Ramp")
+        .unwrap();
+    assert_eq!(
+        world.get(ramp).unwrap().property("Transparency"),
+        Some(&Value::Number(1.0))
+    );
+    // Off: no ramp, and the steps collide.
+    world
+        .set_property(id, "SmoothCollision", Value::Bool(false))
+        .unwrap();
+    make(&mut world);
+    assert!(named(&parts(&world, &[id]), "Ramp").is_empty());
+    assert!(collides(&world, id, "Step").iter().all(|c| *c));
+    // Steeper than 44°: steps, one by one.
+    world
+        .set_property(id, "SmoothCollision", Value::Bool(true))
+        .unwrap();
+    world.set_property(id, "End", point(0.0, 8.0)).unwrap();
+    make(&mut world);
+    assert!(named(&parts(&world, &[id]), "Ramp").is_empty());
+}

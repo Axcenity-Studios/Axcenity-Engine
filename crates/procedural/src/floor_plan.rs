@@ -40,7 +40,9 @@ pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, Swing, aperture, inside_side, opening_blocks, swings};
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
-pub use stairs::{Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, well};
+pub use stairs::{
+    Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
+};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
@@ -492,6 +494,7 @@ impl Plan {
                     open_risers: !matches!(item.property("OpenRisers"), Some(Value::Bool(false))),
                     landing_depth: number(item, "LandingDepth", 0.0).clamp(0.0, 100.0),
                     well_railing: !matches!(item.property("WellRailing"), Some(Value::Bool(false))),
+                    smooth: !matches!(item.property("SmoothCollision"), Some(Value::Bool(false))),
                     step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),

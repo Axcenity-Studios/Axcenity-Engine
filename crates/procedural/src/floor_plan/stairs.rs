@@ -125,6 +125,9 @@ pub struct Stair {
     pub landing_depth: f32,
     /// A railing round its stairwell on the level above (see [`guards`]).
     pub well_railing: bool,
+    /// Walked on as a smooth slope (an unseen `Ramp` over each flight),
+    /// not step by step.
+    pub smooth: bool,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
@@ -169,6 +172,7 @@ struct Details {
     solid: bool,
     nosing: f32,
     open_risers: bool,
+    smooth: bool,
 }
 
 impl Stair {
@@ -177,6 +181,7 @@ impl Stair {
             solid: self.solid,
             nosing: self.nosing,
             open_risers: self.open_risers,
+            smooth: self.smooth,
         }
     }
 
@@ -469,6 +474,9 @@ fn flight(
         return;
     }
     let solid = details.solid;
+    if details.smooth {
+        out.extend(ramp(from, d, length, width, (treads, lift, riser)));
+    }
     let frame = Frame {
         origin: from,
         x: d,
@@ -531,6 +539,50 @@ fn flight(
             look,
         ));
     }
+}
+
+/// Units thick: a flight's unseen ramp; the steepest one, in degrees.
+const RAMP: f32 = 0.2;
+const STEEPEST_RAMP: f32 = 44.0;
+
+/// The names of the parts a flight with a smooth ramp is walked on by
+/// instead: these don't collide (see `ramp`).
+pub fn under_ramp(name: &str) -> bool {
+    matches!(name, "Step" | "Nosing" | "Riser" | "Stringer")
+}
+
+/// An unseen slab along a flight's steps' front edges, from a going in
+/// front of its foot (on what it stands on) to its top, that it's walked
+/// on by: up and down in one smooth slope, not a bump at each step.
+fn ramp(
+    from: Vec2,
+    d: Vec2,
+    length: f32,
+    width: f32,
+    (treads, lift, riser): (u32, f32, f32),
+) -> Option<Block> {
+    let going = length / treads as f32;
+    // Steeper than a character walks up (a controller's MaxSlopeAngle is
+    // 45° unless set): its steps are climbed one by one instead.
+    if riser > going * STEEPEST_RAMP.to_radians().tan() {
+        return None;
+    }
+    let top = lift + (treads + 1) as f32 * riser;
+    // Its top face through the front edges: down a half thickness,
+    // measured square to the slope.
+    let down = RAMP / 2.0 * (1.0 + (riser / going).powi(2)).sqrt();
+    let at = |x: f32, y: f32| {
+        let p = from + d * x;
+        Vec3::new(p.x, y - down, p.y)
+    };
+    let unseen = part(Material::SmoothPlastic, Color3::new(1.0, 1.0, 1.0), 1.0);
+    railings::beam(
+        "Ramp",
+        at(-going, lift),
+        at(length, top),
+        (width, RAMP),
+        &unseen,
+    )
 }
 
 /// A landing over `outline` with its top at `top`: solid down to the

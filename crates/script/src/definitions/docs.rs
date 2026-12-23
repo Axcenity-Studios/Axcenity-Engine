@@ -4388,6 +4388,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "WellRailing",
         "If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.",
     ),
+    (
+        ClassName::PlanStair,
+        "SmoothCollision",
+        "If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.",
+    ),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (

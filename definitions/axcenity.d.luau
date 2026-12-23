@@ -8405,6 +8405,8 @@ declare extern type PlanStair extends Instance with
 	LandingDepth: number
 	--- If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
 	WellRailing: boolean
+	--- If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
+	SmoothCollision: boolean
 	--- What its steps are made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
