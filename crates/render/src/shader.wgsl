@@ -1045,20 +1045,59 @@ fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
 // little darker than what's lit beside them.
 const SECTION_FILL: f32 = 0.35;
 
+// Where the line from `eye` to `point` (a point the section keeps) comes
+// into what the section keeps: the last of its planes it crosses on the
+// way. `point` itself when `eye` is already inside.
+fn section_entry(eye: vec3<f32>, point: vec3<f32>) -> vec3<f32> {
+    let towards = point - eye;
+    var along = 0.0;
+    let count = u32(frame.section.x);
+    for (var i = 0u; i < count; i = i + 1u) {
+        let plane = frame.section_planes[i];
+        let outside = dot(plane.xyz, eye) - plane.w;
+        let closing = -dot(plane.xyz, towards);
+        if outside > 0.0 && closing > 1e-6 {
+            along = max(along, outside / closing);
+        }
+    }
+    if along <= 0.0 {
+        return point;
+    }
+    return eye + towards * min(along, 1.0);
+}
+
+// What `fs_capped` draws: a colour, and the depth it's drawn at.
+struct CappedOut {
+    @location(0) color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+}
+
 // `fs_main` for solid one-sided items while a section cuts the scene open
 // (`ItemPipelines::capped`, drawn from both sides). Where the cut opens an
 // item, its back faces show through the opening: they're filled flat in
-// the item's colour, so a cut wall reads as solid rather than hollow.
+// the item's colour, so a cut wall reads as solid rather than hollow. The
+// fill is put at the cut itself, where the line of sight comes into what's
+// kept, not on the back face: a wall's back face at its foot lies in the
+// floor it stands on and would lose to it, and the fill hides what's
+// inside the item behind the cut, as a solid would.
 @fragment
-fn fs_capped(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fs_capped(in: VertexOut, @builtin(front_facing) front: bool) -> CappedOut {
     // Lit first, as its textures must be sampled before anything branches.
     let lit = main_pixel(in, front, false);
+    var out: CappedOut;
     if front {
-        return lit;
+        out.color = lit;
+        out.depth = in.clip_position.z;
+        return out;
     }
+    let eye = frame.camera_position.xyz;
+    let cap = section_entry(eye, in.world_position);
+    let clip = frame.view_proj * vec4<f32>(cap, 1.0);
     let light = frame.ambient.rgb + frame.sun_radiance.rgb * max(frame.sun_direction.y, 0.0);
     let fill = in.base_color.rgb * light * SECTION_FILL;
-    return vec4<f32>(fogged(frame.fog, frame.camera_position.xyz, in.world_position, fill), 1.0);
+    out.color = vec4<f32>(fogged(frame.fog, eye, cap, fill), 1.0);
+    out.depth = clamp(clip.z / clip.w, 0.0, 1.0);
+    return out;
 }
 
 // A surface every pixel of which is drawn, in the scene pass
