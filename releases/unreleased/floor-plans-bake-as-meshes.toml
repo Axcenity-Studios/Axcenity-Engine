@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plans: Bake as Meshes"
+details = "Bake as Meshes, beside Bake in Properties, turns a floor plan's building into one mesh per level instead of hundreds of parts: the sample house goes from 517 parts to 2 meshes with about half the triangles, keeping every look and collision, so characters and agents still walk its floors and stairs. Parts that move or hold scripts stay as they are. Navigation now walks through any mesh that collides as several pieces, such as a merged building, instead of treating it as one block."
+features = ["editor.floor-plans"]
+prs = []

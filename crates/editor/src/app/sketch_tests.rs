@@ -318,3 +318,113 @@ fn cut_parts_cuts_a_sketchs_holes_out_of_parts_it_reaches_as_one_step() {
     assert!(app.world.get(union).is_none());
     let _ = std::fs::remove_dir_all(&parent);
 }
+
+#[test]
+fn a_moulding_comes_with_a_sweep_that_follows_the_spline_picked_and_bakes() {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-sketch-sweep-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Sweep Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    let workspace = app.world.workspace();
+    let spline = app.world.create(ClassName::Spline).unwrap();
+    app.world.set_parent(spline, Some(workspace)).unwrap();
+    for at in [Vector3::new(0.0, 3.0, 0.0), Vector3::new(10.0, 3.0, 0.0)] {
+        let point = app.world.create(ClassName::SplinePoint).unwrap();
+        app.world
+            .set_property(point, "Position", Value::Vector3(at))
+            .unwrap();
+        app.world.set_parent(point, Some(spline)).unwrap();
+    }
+    let sketch = placed(&mut app);
+    app.add_sketch_moulding(sketch, axcenity_mesh_edit::profile::Moulding::HandrailRound);
+    let profiles = children_of(&app, sketch, ClassName::SketchProfile);
+    let sweeps = children_of(&app, sketch, ClassName::Sweep);
+    assert_eq!((profiles.len(), sweeps.len()), (1, 1));
+    assert!(children_of(&app, sketch, ClassName::Extrude).is_empty());
+    assert_eq!(app.selected, Some(profiles[0]));
+    assert_eq!(app.world.get(profiles[0]).unwrap().name(), "HandrailRound");
+    assert_eq!(app.history.undo_label(), Some("Draw Round handrail"));
+    app.generate_frame();
+    assert!(
+        app.world.get(sweeps[0]).unwrap().children().is_empty(),
+        "no solid before a Spline is picked"
+    );
+    app.history.seal();
+    app.set_sketch_property(sweeps[0], "Path", Value::Instance(Some(spline)));
+    app.generate_frame();
+    let body = app.world.get(sweeps[0]).unwrap().children()[0];
+    let Some(Value::Vector3(size)) = app.world.get(body).unwrap().property("Size").cloned() else {
+        panic!("the Body has a size");
+    };
+    assert!(
+        (size.x - 10.0).abs() < 1e-3 && (size.y - 0.3).abs() < 1e-3,
+        "{size:?}"
+    );
+    app.history.seal();
+    app.bake_sketch(sketch);
+    assert!(app.world.get(sketch).is_none());
+    let model = app.selected.unwrap();
+    let baked = app.world.get(model).unwrap().children()[0];
+    let Some(Value::String(file)) = app.world.get(baked).unwrap().property("MeshId").cloned()
+    else {
+        panic!("the baked rail has a model file");
+    };
+    assert!(folder.join(&file).is_file(), "{file} is saved");
+    let _ = std::fs::remove_dir_all(&parent);
+}
+
+#[test]
+fn add_revolve_and_add_loft_make_solids_in_one_step_each() {
+    let mut app = EditorApp::new(None);
+    let sketch = placed(&mut app);
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: Shape::Rectangle {
+            center: DVec2::new(1.0, 0.0),
+            size: DVec2::new(1.0, 2.0),
+            corner_radius: 0.0,
+            rotation: 0.0,
+        },
+    });
+    app.history.seal();
+    app.add_sketch_feature(sketch, ClassName::Revolve);
+    let revolve = children_of(&app, sketch, ClassName::Revolve)[0];
+    assert_eq!(app.selected, Some(revolve));
+    assert_eq!(app.sketch_editing(), Some(sketch));
+    assert_eq!(app.history.undo_label(), Some("Add Revolve"));
+    app.generate_frame();
+    assert_eq!(
+        app.world.get(revolve).unwrap().children().len(),
+        1,
+        "a Body"
+    );
+    app.history.seal();
+    // A second sketch above, and a Loft up to it.
+    app.sketch_action(SketchAction::Place {
+        origin: Vec3::new(4.0, 5.0, 2.0),
+        turn: Quat::IDENTITY,
+    });
+    let top = app.selected.unwrap();
+    app.sketch_action(SketchAction::AddProfile {
+        sketch: top,
+        shape: Shape::Circle {
+            center: DVec2::ZERO,
+            radius: 1.0,
+        },
+    });
+    app.history.seal();
+    app.add_sketch_feature(sketch, ClassName::Loft);
+    let loft = children_of(&app, sketch, ClassName::Loft)[0];
+    app.set_sketch_property(loft, "To", Value::Instance(Some(top)));
+    app.generate_frame();
+    assert_eq!(app.world.get(loft).unwrap().children().len(), 1, "a Body");
+    app.history.seal();
+    app.undo();
+    app.undo();
+    app.generate_frame();
+    assert!(children_of(&app, sketch, ClassName::Loft).is_empty());
+}

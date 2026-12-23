@@ -11,6 +11,7 @@ mod cards;
 mod cluster_cache;
 pub mod clusters;
 mod collision;
+pub(crate) mod cooked_images;
 pub(crate) mod cooked_model;
 mod fbx;
 mod gltf_takes;
@@ -30,6 +31,7 @@ mod test_rig;
 mod vertex_order;
 
 pub use collision::is_piece as is_collision_piece;
+pub use cooked_images::{COOKED_IMAGE_SCHEME, without_cooked_images};
 pub(crate) use identity::last_tag;
 pub use identity::{
     BoneChange, BoneDelta, Identity, IdentityLayer, LiveIdentity, derived_mesh_id, split_derived,
@@ -1615,6 +1617,15 @@ fn embedded_image_names(document: &gltf::Document) -> HashMap<usize, String> {
             },
             gltf::image::Source::Uri { uri, .. } if uri.starts_with("data:image/jpeg") => "jpg",
             gltf::image::Source::Uri { uri, .. } if uri.starts_with("data:") => "png",
+            // Left out for its cooked copy: still embedded, as it was.
+            gltf::image::Source::Uri { uri, mime_type }
+                if cooked_images::cooked_image_hash(uri).is_some() =>
+            {
+                match mime_type {
+                    Some("image/jpeg") => "jpg",
+                    _ => "png",
+                }
+            }
             gltf::image::Source::Uri { .. } => continue,
         };
         let stem = image
@@ -1931,6 +1942,7 @@ fn external_files(document: &gltf::Document) -> Vec<String> {
     buffers
         .chain(images)
         .filter(|uri| !uri.starts_with("data:"))
+        .filter(|uri| cooked_images::cooked_image_hash(uri).is_none())
         .map(str::to_owned)
         .collect()
 }
@@ -2481,6 +2493,24 @@ impl Reader<'_> {
     /// names, or the file importing copied an embedded image out to.
     fn cooked_image(&self, image: &gltf::Image) -> Option<Arc<Image>> {
         match image.source() {
+            // Left out of a built game's model for its cooked copy (P2.3).
+            gltf::image::Source::Uri { uri, .. }
+                if cooked_images::cooked_image_hash(uri).is_some() =>
+            {
+                let in_project = self.in_project?;
+                let hash = cooked_images::cooked_image_hash(uri)?;
+                let file = format!(
+                    "{}/{}",
+                    crate::import::TEXTURES_FOLDER,
+                    self.embedded.get(&image.index())?
+                );
+                cooked::cooked_in_model_by_hash(
+                    in_project.project,
+                    in_project.relative,
+                    hash,
+                    Some(file),
+                )
+            }
             gltf::image::Source::Uri { uri, .. } if !uri.starts_with("data:") => {
                 cooked_texture(self.in_project, self.folder, &percent_decode(uri)?, None)
             }
@@ -2521,6 +2551,11 @@ impl Reader<'_> {
                 .get(view.buffer().index())
                 .and_then(|buffer| buffer.get(view.offset()..view.offset() + view.length()))
                 .map(|bytes| embedded_key(self.project(), bytes)),
+            gltf::image::Source::Uri { uri, .. }
+                if cooked_images::cooked_image_hash(uri).is_some() =>
+            {
+                None
+            }
             gltf::image::Source::Uri { uri, .. } if !uri.starts_with("data:") => {
                 percent_decode(uri).map(|file| referenced_key(self.project(), self.folder, &file))
             }

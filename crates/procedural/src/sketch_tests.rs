@@ -316,3 +316,256 @@ fn a_hole_drills_down_into_its_sketchs_solid_and_a_counterbore_takes_more() {
     generators.update(&mut world, &assets);
     assert!((volume(&world, &assets, body(&world, e)) - 96.0).abs() < 1e-3);
 }
+
+/// A Path profile in `sketch` through `points`, as the editor draws one.
+fn path_profile(
+    world: &mut World,
+    sketch: InstanceId,
+    points: &[axcenity_mesh_edit::profile::PathPoint],
+) -> InstanceId {
+    let id = profile(world, sketch, "Path", &[]);
+    for point in points {
+        let p = world.create(ClassName::SketchPoint).unwrap();
+        let v = |d: glam::DVec2| Value::Vector2(Vector2::new(d.x as f32, d.y as f32));
+        world
+            .set_property(p, "Position", v(point.position))
+            .unwrap();
+        let mode = match point.mode {
+            axcenity_core::spline::TangentMode::Free => "Free",
+            axcenity_core::spline::TangentMode::Auto => "Auto",
+            axcenity_core::spline::TangentMode::Linear => "Linear",
+        };
+        set_item(world, p, "TangentMode", "SplineTangentMode", mode);
+        world
+            .set_property(p, "InTangent", v(point.in_tangent))
+            .unwrap();
+        world
+            .set_property(p, "OutTangent", v(point.out_tangent))
+            .unwrap();
+        world.set_parent(p, Some(id)).unwrap();
+    }
+    id
+}
+
+fn spline(world: &mut World, points: &[Vector3]) -> (InstanceId, Vec<InstanceId>) {
+    let spline = world.create(ClassName::Spline).unwrap();
+    world.set_parent(spline, Some(world.workspace())).unwrap();
+    let points = points
+        .iter()
+        .map(|&at| {
+            let p = world.create(ClassName::SplinePoint).unwrap();
+            world
+                .set_property(p, "Position", Value::Vector3(at))
+                .unwrap();
+            set_item(world, p, "TangentMode", "SplineTangentMode", "Linear");
+            world.set_parent(p, Some(spline)).unwrap();
+            p
+        })
+        .collect();
+    (spline, points)
+}
+
+#[test]
+fn a_sweep_carries_its_sketchs_moulding_along_a_spline_and_follows_both() {
+    use axcenity_mesh_edit::profile::Moulding;
+    let (mut world, assets) = (World::new(), assets());
+    // The profile's sketch stands off to one side; only its shapes count.
+    let s = sketch(&mut world);
+    world
+        .set_property(s, "Position", Value::Vector3(Vector3::new(50.0, 0.0, 50.0)))
+        .unwrap();
+    let rail = path_profile(&mut world, s, &Moulding::HandrailRound.points());
+    let (path, points) = spline(
+        &mut world,
+        &[
+            Vector3::new(0.0, 3.0, 0.0),
+            Vector3::new(8.0, 3.0, 0.0),
+            Vector3::new(8.0, 3.0, 6.0),
+        ],
+    );
+    let sweep = world.create(ClassName::Sweep).unwrap();
+    world.set_parent(sweep, Some(s)).unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(
+        world.get(sweep).unwrap().children().is_empty(),
+        "nothing, quietly, until it has a Spline"
+    );
+    world
+        .set_property(sweep, "Path", Value::Instance(Some(path)))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let b = body(&world, sweep);
+    assert!(axcenity_core::spline::is_generated(&world, b));
+    // Along the spline: 8 + 0.15 out past the corner each way, 0.3 high.
+    let size = vector(&world, b, "Size");
+    assert!(
+        (size - Vec3::new(8.15, 0.3, 6.15)).length() < 0.02,
+        "{size}"
+    );
+    let at = vector(&world, b, "Position");
+    assert!((at.y - 3.0).abs() < 1e-3, "{at}");
+    let mesh_id = world.get(b).unwrap().property("MeshId").unwrap().clone();
+    let model = assets.model_blocking(mesh_id.as_str().unwrap()).unwrap();
+    assert!(!model.collision.is_empty(), "it collides as pieces");
+
+    // Moving a spline point remakes it along the new path.
+    world
+        .set_property(
+            points[2],
+            "Position",
+            Value::Vector3(Vector3::new(8.0, 3.0, 10.0)),
+        )
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, sweep), "Size");
+    assert!((size.z - 10.15).abs() < 0.02, "{size}");
+
+    // Changing the profile in its sketch remakes it too.
+    // (The rail's left side, the outside of the path's corner, pulled out.)
+    let left = world.get(rail).unwrap().children()[2];
+    world
+        .set_property(left, "Position", Value::Vector2(Vector2::new(-0.5, 0.0)))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, sweep), "Size");
+    assert!(size.x > 8.45 && size.z > 10.45, "the wider rail: {size}");
+}
+
+#[test]
+fn a_closed_spline_makes_a_ring_and_round_joins_bend_its_corners() {
+    use axcenity_mesh_edit::profile::Moulding;
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    path_profile(&mut world, s, &Moulding::Baseboard.points());
+    let (path, _) = spline(
+        &mut world,
+        &[
+            Vector3::new(0.0, 0.0, 0.0),
+            Vector3::new(10.0, 0.0, 0.0),
+            Vector3::new(10.0, 0.0, 6.0),
+            Vector3::new(0.0, 0.0, 6.0),
+        ],
+    );
+    world
+        .set_property(path, "Closed", Value::Bool(true))
+        .unwrap();
+    let sweep = world.create(ClassName::Sweep).unwrap();
+    world
+        .set_property(sweep, "Path", Value::Instance(Some(path)))
+        .unwrap();
+    world.set_parent(sweep, Some(s)).unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    // Round the inside of the room: no wider than the room itself.
+    let size = vector(&world, body(&world, sweep), "Size");
+    assert!((size - Vec3::new(10.0, 0.6, 6.0)).length() < 1e-3, "{size}");
+    let corners = |world: &World| {
+        let mesh_id = world
+            .get(body(world, sweep))
+            .unwrap()
+            .property("MeshId")
+            .unwrap()
+            .clone();
+        let model = assets.model_blocking(mesh_id.as_str().unwrap()).unwrap();
+        model
+            .primitives
+            .iter()
+            .map(|p| p.positions.len())
+            .sum::<usize>()
+    };
+    let mitred = corners(&world);
+    set_item(&mut world, sweep, "Joins", "SweepJoins", "Round");
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let round = corners(&world);
+    assert!(
+        round > mitred * 3,
+        "the corners bend in steps: {round} against {mitred}"
+    );
+}
+
+#[test]
+fn a_revolve_turns_its_sketchs_shape_into_a_column_where_the_sketch_is() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    world
+        .set_property(s, "Position", Value::Vector3(Vector3::new(5.0, 0.0, 0.0)))
+        .unwrap();
+    // A 1 × 6 strip beside the sketch's Y axis (world Z), so the column
+    // lies along Z through the sketch's origin.
+    profile(
+        &mut world,
+        s,
+        "Rectangle",
+        &[
+            ("Center", Value::Vector2(Vector2::new(0.5, 3.0))),
+            ("Size", Value::Vector2(Vector2::new(1.0, 6.0))),
+        ],
+    );
+    let revolve = world.create(ClassName::Revolve).unwrap();
+    world.set_parent(revolve, Some(s)).unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let b = body(&world, revolve);
+    let size = vector(&world, b, "Size");
+    assert!((size - Vec3::new(2.0, 2.0, 6.0)).length() < 0.05, "{size}");
+    let at = vector(&world, b, "Position");
+    assert!((at - Vec3::new(5.0, 0.0, 3.0)).length() < 0.05, "{at}");
+    // A half turn stands up off the plane only.
+    world
+        .set_property(revolve, "Angle", Value::Number(180.0))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, revolve), "Size");
+    assert!((size.y - 1.0).abs() < 0.05, "{size}");
+    // A shape across the axis can't be turned, and says so.
+    profile(
+        &mut world,
+        s,
+        "Circle",
+        &[("Center", Value::Vector2(Vector2::new(-3.0, 3.0)))],
+    );
+    let problems = generators.update(&mut world, &assets);
+    assert!(
+        problems.is_empty(),
+        "two shapes, one each side: {problems:?}"
+    );
+}
+
+#[test]
+fn a_loft_joins_its_sketchs_shape_to_another_sketchs_and_follows_both() {
+    let (mut world, assets) = (World::new(), assets());
+    let base = sketch(&mut world);
+    profile(
+        &mut world,
+        base,
+        "Rectangle",
+        &[("Size", Value::Vector2(Vector2::new(4.0, 4.0)))],
+    );
+    let top = sketch(&mut world);
+    world
+        .set_property(top, "Position", Value::Vector3(Vector3::new(0.0, 6.0, 0.0)))
+        .unwrap();
+    let circle = profile(&mut world, top, "Circle", &[("Radius", Value::Number(1.0))]);
+    let loft = world.create(ClassName::Loft).unwrap();
+    world.set_parent(loft, Some(base)).unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    assert!(
+        world.get(loft).unwrap().children().is_empty(),
+        "nothing until To is set"
+    );
+    world
+        .set_property(loft, "To", Value::Instance(Some(top)))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, loft), "Size");
+    assert!((size - Vec3::new(4.0, 6.0, 4.0)).length() < 1e-3, "{size}");
+    // Growing the top circle past the base remakes it.
+    world
+        .set_property(circle, "Radius", Value::Number(3.0))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, loft), "Size");
+    assert!(size.x > 5.9, "{size}");
+}

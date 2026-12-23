@@ -83,6 +83,9 @@ pub enum Edit {
     /// Turns what the selected SplineMesh or SplineScatter made into
     /// ordinary Instances (Phase 74).
     BakeSpline,
+    /// Bakes the selected floor plan's whole building, then merges each
+    /// level's parts into one MeshPart (Bake as Meshes).
+    BakeAsMeshes,
     /// Flattens the Terrain under the selected Spline (or the one the
     /// selection is in), road-wide (Phase 74).
     FlattenTerrainAlong,

@@ -162,6 +162,7 @@ mod tests {
                 compression_level: 0,
                 developer_console: Some(true),
                 used_character_parts_only: true,
+                max_texture_size: 0,
             };
             unpack_game(&pack_game_with(&folder, options).unwrap(), &built).unwrap();
             assert_eq!(content_hash(&built).unwrap(), hash, "{name}: built");

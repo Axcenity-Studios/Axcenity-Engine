@@ -280,7 +280,13 @@ fn a_hole_cut_into_a_plate_takes_its_drill_out() {
     let origin = Vec3::new(10.0, 0.0, 0.0);
     // Placed away from the tool: nothing to cut.
     assert_eq!(
-        cut(&plate, origin, Quat::IDENTITY, std::slice::from_ref(&tool), 8.0),
+        cut(
+            &plate,
+            origin,
+            Quat::IDENTITY,
+            std::slice::from_ref(&tool),
+            8.0
+        ),
         Ok(None)
     );
     let cut_plate = cut(&plate, Vec3::ZERO, Quat::IDENTITY, &[tool], 8.0)
@@ -294,4 +300,269 @@ fn a_hole_cut_into_a_plate_takes_its_drill_out() {
         cut_plate.volume()
     );
     assert!(cut_plate.pieces.is_empty());
+}
+
+fn square_profile(side: f64) -> Vec<DVec2> {
+    let h = side / 2.0;
+    [(-h, -h), (h, -h), (h, h), (-h, h)]
+        .map(|(x, y)| DVec2::new(x, y))
+        .to_vec()
+}
+
+#[test]
+fn a_square_swept_along_a_straight_line_is_a_closed_bar_of_its_volume() {
+    use crate::profile::{Sweep, sweep};
+    use glam::DVec3;
+    let path = [DVec3::ZERO, DVec3::new(10.0, 0.0, 0.0)];
+    let body = sweep(&square_profile(0.5), &path, &Sweep::default()).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    assert!(
+        (body.volume() - 0.25 * 10.0).abs() < 1e-4,
+        "{}",
+        body.volume()
+    );
+    // The profile's Y is up and its X to the path's right (+Z walking +X).
+    let high = body.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+    assert!((high - 0.25).abs() < 1e-5);
+    assert_eq!(
+        body.pieces.len(),
+        1,
+        "a convex profile is one piece a stretch"
+    );
+}
+
+#[test]
+fn a_handrail_round_an_l_landing_is_one_closed_mesh_with_no_gaps() {
+    use crate::profile::{Joins, Moulding, Sweep, body_mesh, outline, sweep};
+    use glam::DVec3;
+    // Up a flight, along a landing, round its corner and up the next.
+    let path = [
+        DVec3::new(0.0, 3.0, 0.0),
+        DVec3::new(8.0, 8.0, 0.0),
+        DVec3::new(11.0, 8.0, 0.0),
+        DVec3::new(11.0, 8.0, 3.0),
+        DVec3::new(11.0, 13.0, 11.0),
+    ];
+    let profile = outline(&Moulding::HandrailRound.shape());
+    for joins in [Joins::Mitre, Joins::Round { radius: 0.6 }] {
+        let how = Sweep {
+            joins,
+            ..Sweep::default()
+        };
+        let body = sweep(&profile, &path, &how).unwrap();
+        assert!(closed(&body.indices, &body.positions), "{joins:?}");
+        let mesh = body_mesh(&body, glam::Vec3::ZERO, glam::Quat::IDENTITY);
+        assert_eq!(mesh.open_edges(), 0, "{joins:?}");
+        assert!(body.volume() > 0.0, "it faces out");
+        // About the rail's cross-section times its length (a little less
+        // with round joins, which cut the corners).
+        let length: f64 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let area = crate::profile::signed_area(&profile);
+        let expected = area * length;
+        let slack = if joins == Joins::Mitre { 0.01 } else { 0.08 };
+        assert!(
+            (body.volume() - expected).abs() < expected * slack,
+            "{joins:?}: {} against {expected}",
+            body.volume()
+        );
+    }
+}
+
+#[test]
+fn a_baseboard_round_a_room_is_a_ring_and_flips_to_the_other_side() {
+    use crate::profile::{Moulding, Sweep, outline, signed_area, sweep};
+    use glam::DVec3;
+    // Round a 10 × 6 room with the walls on the path's left and the room
+    // on its right (walking +X, the right is +Z).
+    let room = [
+        DVec3::new(0.0, 0.0, 0.0),
+        DVec3::new(10.0, 0.0, 0.0),
+        DVec3::new(10.0, 0.0, 6.0),
+        DVec3::new(0.0, 0.0, 6.0),
+    ];
+    let profile = outline(&Moulding::Baseboard.shape());
+    let area = signed_area(&profile);
+    let how = Sweep {
+        closed: true,
+        ..Sweep::default()
+    };
+    let inside = sweep(&profile, &room, &how).unwrap();
+    assert!(closed(&inside.indices, &inside.positions));
+    let within = |body: &crate::profile::Body| {
+        body.positions
+            .iter()
+            .all(|p| (-1e-4..=10.0001).contains(&p[0]) && (-1e-4..=6.0001).contains(&p[2]))
+    };
+    assert!(within(&inside), "it stands into the room");
+    // Its volume: the cross-section along the room's inner outline.
+    let inner = 2.0 * ((10.0 - 0.15) + (6.0 - 0.15));
+    assert!(inside.volume() > area * inner * 0.97 && inside.volume() < area * 32.0);
+    let outside = sweep(&profile, &room, &Sweep { flip: true, ..how }).unwrap();
+    assert!(!within(&outside), "flipped, it stands out of the walls");
+    assert!(outside.volume() > 0.0);
+}
+
+#[test]
+fn every_built_in_moulding_is_a_closed_profile_that_sweeps() {
+    use crate::profile::{Moulding, Sweep, outline, signed_area, sweep};
+    use glam::DVec3;
+    let path = [
+        DVec3::ZERO,
+        DVec3::new(5.0, 0.0, 0.0),
+        DVec3::new(5.0, 0.0, -5.0),
+    ];
+    for moulding in Moulding::ALL {
+        assert_eq!(Moulding::from_name(moulding.name()), Some(moulding));
+        let profile = outline(&moulding.shape());
+        assert!(signed_area(&profile) > 0.0, "{moulding:?} has an area");
+        let body = sweep(&profile, &path, &Sweep::default()).unwrap();
+        assert!(closed(&body.indices, &body.positions), "{moulding:?}");
+        assert!(body.volume() > 0.0, "{moulding:?} faces out");
+        assert!(!body.pieces.is_empty(), "{moulding:?} collides");
+    }
+}
+
+#[test]
+fn a_path_that_doubles_back_is_refused() {
+    use crate::profile::{Sweep, sweep};
+    use glam::DVec3;
+    let path = [
+        DVec3::ZERO,
+        DVec3::new(5.0, 0.0, 0.0),
+        DVec3::new(0.0, 0.0, 0.1),
+    ];
+    let why = sweep(&square_profile(0.5), &path, &Sweep::default()).unwrap_err();
+    assert!(why.contains("turns back"), "{why}");
+    assert!(sweep(&square_profile(0.5), &[DVec3::ZERO], &Sweep::default()).is_err());
+}
+
+#[test]
+fn a_spline_s_stretches_flatten_keeping_straight_ones_exact() {
+    use crate::profile::flatten;
+    use glam::DVec3;
+    let a = DVec3::ZERO;
+    let b = DVec3::new(6.0, 0.0, 0.0);
+    let straight = [a, a + (b - a) / 3.0, b - (b - a) / 3.0, b];
+    let c = DVec3::new(6.0, 0.0, 6.0);
+    let bent = [
+        b,
+        b + DVec3::new(3.0, 0.0, 0.0),
+        c + DVec3::new(0.0, 0.0, -3.0),
+        c,
+    ];
+    let points = flatten(&[straight, bent]);
+    assert_eq!(points[0], a);
+    assert_eq!(
+        points[1], b,
+        "a straight stretch has no points between its ends"
+    );
+    assert_eq!(*points.last().unwrap(), c);
+    assert!(points.len() > 4, "a curve has steps");
+}
+
+#[test]
+fn a_rectangle_revolved_round_an_axis_is_a_closed_ring_of_its_volume() {
+    use crate::profile::revolve_outline;
+    // A 1 × 2 rectangle 2 to 3 out from the plane's Y axis: a ring.
+    let shape = outline(&rectangle((2.5, 0.0), (1.0, 2.0)));
+    let body = revolve_outline(&shape, DVec2::ZERO, DVec2::Y, 360.0, 8.0).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    let expected = std::f64::consts::PI * (9.0 - 4.0) * 2.0;
+    assert!(
+        (body.volume() - expected).abs() < expected * 0.02,
+        "{} against {expected}",
+        body.volume()
+    );
+    // Round the plane's Y axis (world Z): it reaches 3 up and down.
+    let high = body.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+    let low = body.positions.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+    assert!(high > 2.9 && low < -2.9, "{low} to {high}");
+    let deep = body
+        .positions
+        .iter()
+        .map(|p| p[2].abs())
+        .fold(0.0, f32::max);
+    assert!(
+        (deep - 1.0).abs() < 1e-4,
+        "it stays its own height along the axis"
+    );
+}
+
+#[test]
+fn a_part_way_revolve_is_capped_on_its_axis_and_rises_off_the_plane() {
+    use crate::profile::revolve_outline;
+    let shape = outline(&rectangle((2.5, 0.0), (1.0, 2.0)));
+    let body = revolve_outline(&shape, DVec2::ZERO, DVec2::Y, 90.0, 8.0).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    let expected = std::f64::consts::PI * (9.0 - 4.0) * 2.0 / 4.0;
+    assert!(
+        (body.volume() - expected).abs() < expected * 0.03,
+        "{} against {expected}",
+        body.volume()
+    );
+    // It starts on the plane (Y 0) and turns up off it, never below.
+    let low = body.positions.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+    let high = body.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+    assert!(low > -1e-4 && high > 2.9, "{low} to {high}");
+    // Its end is on the plane through the axis straight up.
+    let ended = body.positions.iter().filter(|p| p[0].abs() < 1e-4).count();
+    assert!(ended >= 4, "the end cap stands on the axis plane");
+    assert!(
+        revolve_outline(&shape, DVec2::new(2.5, 0.0), DVec2::Y, 360.0, 8.0)
+            .unwrap_err()
+            .contains("crosses")
+    );
+}
+
+#[test]
+fn a_sweeps_ends_can_be_cut_at_an_angle() {
+    use crate::profile::{Sweep, sweep};
+    use glam::DVec3;
+    let path = [DVec3::ZERO, DVec3::new(10.0, 0.0, 0.0)];
+    let slant = DVec3::new(1.0, 0.0, 1.0);
+    let how = Sweep {
+        ends: Some([slant, slant]),
+        ..Sweep::default()
+    };
+    let body = sweep(&square_profile(1.0), &path, &how).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    // Both ends cut on the same slant: a parallelogram bar, same volume.
+    assert!((body.volume() - 10.0).abs() < 1e-3, "{}", body.volume());
+    let far = body.positions.iter().map(|p| p[0]).fold(f32::MIN, f32::max);
+    assert!((far - 10.5).abs() < 1e-4, "{far}");
+}
+
+#[test]
+fn a_loft_from_a_square_up_to_a_circle_is_closed_between_them() {
+    use crate::profile::loft;
+    use glam::DVec3;
+    let lift = |shape: &Shape, y: f64| -> Vec<DVec3> {
+        outline(shape)
+            .into_iter()
+            .map(|p| DVec3::new(p.x, y, p.y))
+            .collect()
+    };
+    let square = lift(&rectangle((0.0, 0.0), (4.0, 4.0)), 0.0);
+    let circle = lift(
+        &Shape::Circle {
+            center: DVec2::ZERO,
+            radius: 1.0,
+        },
+        6.0,
+    );
+    let body = loft(&[square.clone(), circle], 8.0).unwrap();
+    assert!(closed(&body.indices, &body.positions));
+    // Between the square's 16 × 6 and the circle's π × 6.
+    assert!(
+        body.volume() > std::f64::consts::PI * 6.0 && body.volume() < 96.0,
+        "{}",
+        body.volume()
+    );
+    // A loft between two equal squares is a box, however each is wound.
+    let mut top = lift(&rectangle((0.0, 0.0), (4.0, 4.0)), 2.0);
+    top.reverse();
+    let block = loft(&[square, top], 8.0).unwrap();
+    assert!(closed(&block.indices, &block.positions));
+    assert!((block.volume() - 32.0).abs() < 1e-6, "{}", block.volume());
+    assert!(loft(&[lift(&rectangle((0.0, 0.0), (1.0, 1.0)), 0.0)], 8.0).is_err());
 }

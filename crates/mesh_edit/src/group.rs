@@ -272,7 +272,7 @@ pub(crate) fn part_source(
     let collides = instance.property("CanCollide").and_then(Value::as_bool) != Some(false);
     let mut notes = Vec::new();
 
-    let (mesh, mut looks, collision) = if axcenity_core::csg::uses_model(instance) {
+    let (mut mesh, mut looks, collision) = if axcenity_core::csg::uses_model(instance) {
         let mesh_id = instance
             .property("MeshId")
             .and_then(Value::as_str)
@@ -486,6 +486,14 @@ pub(crate) fn part_source(
             look.material.uv_offset[1] += offset.y / scale;
         }
     }
+    // A part with one look shows its texture's placement in its own uvs, so
+    // parts that differ only in where their texture sits (a floor's pieces
+    // lined up into one unbroken texture) share one material slot.
+    if purpose == Purpose::Group
+        && let [look] = looks.as_mut_slice()
+    {
+        place_in_uvs(&mut mesh, &mut look.material);
+    }
     if instance
         .children()
         .iter()
@@ -528,6 +536,28 @@ fn turn_placement(material: &mut ModelMaterial, degrees: f32) {
     let [u, v] = [material.uv_offset[0] - 0.5, material.uv_offset[1] - 0.5];
     material.uv_offset = [u * cos + v * sin + 0.5, v * cos - u * sin + 0.5];
     material.uv_rotation += radians;
+}
+
+/// Moves `material`'s texture placement (scale, turn, then shift, as the
+/// renderer's `uv_matrix` and `uv_offset` place them) into `mesh`'s uvs,
+/// leaving the material placed plainly, so the texture shows where it did.
+/// Tangents are worked out from the uvs when the model loads, so normal
+/// maps turn with them.
+pub(crate) fn place_in_uvs(mesh: &mut Mesh, material: &mut ModelMaterial) {
+    let [su, sv] = material.uv_scale;
+    let [ou, ov] = material.uv_offset;
+    let plain = su == 1.0 && sv == 1.0 && ou == 0.0 && ov == 0.0 && material.uv_rotation == 0.0;
+    if plain || mesh.uvs.is_empty() {
+        return;
+    }
+    let (sin, cos) = material.uv_rotation.sin_cos();
+    for uv in &mut mesh.uvs {
+        let (u, v) = (uv.x * su, uv.y * sv);
+        *uv = Vec2::new(u * cos + v * sin + ou, v * cos - u * sin + ov);
+    }
+    material.uv_scale = [1.0, 1.0];
+    material.uv_offset = [0.0, 0.0];
+    material.uv_rotation = 0.0;
 }
 
 /// Scales a Part's `[0..1]` per-face UVs so textures repeat every `tile` units,

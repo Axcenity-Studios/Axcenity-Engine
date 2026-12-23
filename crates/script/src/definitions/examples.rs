@@ -1046,6 +1046,38 @@ local cut = pocket:Extrude(-0.25)
 cut.Operation = Enum.ExtrudeOperation.Cut"#,
     ),
     (
+        "Sketch.Sweep",
+        r#"-- A handrail along a Spline whose points run up a stair and round a landing.
+local rail = Instance.new("Sketch")
+rail.Parent = world
+rail:AddMoulding("HandrailOgee")
+local sweep = rail:Sweep(world.StairRail)
+sweep.Joins = Enum.SweepJoins.Round
+sweep.JoinRadius = 0.5
+sweep.Material = Enum.Material.Wood"#,
+    ),
+    (
+        "Sketch.Revolve",
+        r#"-- A column: a strip beside the sketch's Y axis, turned all the way round.
+local column = Instance.new("Sketch")
+column.Orientation = Vector3.new(-90, 0, 0) -- stand the plane up, its Y axis vertical
+column.Parent = world
+column:AddRectangle(Vector2.new(0.4, 5), Vector2.new(0.8, 10))
+local turned = column:Revolve("Y")
+turned.Material = Enum.Material.Marble"#,
+    ),
+    (
+        "Sketch.Loft",
+        r#"local base = Instance.new("Sketch")
+base.Parent = world
+base:AddRectangle(Vector2.new(0, 0), Vector2.new(4, 4))
+local top = Instance.new("Sketch")
+top.Position = Vector3.new(0, 6, 0)
+top.Parent = world
+top:AddCircle(Vector2.new(0, 0), 1)
+base:Loft(top)"#,
+    ),
+    (
         "Spline.GetPositionAt",
         r#"local track = world.Track
 local cart = world.Cart
