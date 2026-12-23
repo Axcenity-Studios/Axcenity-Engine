@@ -43,6 +43,7 @@ use axcenity_render::glam::{Quat, Vec3};
 use axcenity_render::{Camera, EyeView};
 
 mod bare;
+mod bare_moves;
 mod controllers;
 mod frame_times;
 mod hands;
@@ -190,9 +191,10 @@ mod headset {
     use axcenity_xr::{HandSide, Pose};
 
     use super::bare::{self, BareHand, BareHands};
+    use super::bare_moves::{self, BareMoves, Gesturing};
     use super::controllers::{self, Held, Pad};
     use super::frame_times::FrameTimes;
-    use super::moving::{Hand, Kept, Mover, Settings, Tracked};
+    use super::moving::{Hand, Kept, MoveMode, Mover, Settings, Tracked, TurnMode};
     use super::palm_menu::{self, Palm, PalmMenu};
     use super::panel::{self, Panel, Pointing};
     use super::rig::Rig;
@@ -233,6 +235,13 @@ mod headset {
         /// where a bare hand's ray comes from.
         bare_stepped: Instant,
         bare_logged: bool,
+        /// Which bare hands are open flat this frame, and their teleport
+        /// and snap turn gestures (`bare_moves.rs`).
+        bare_flat: [bool; 2],
+        bare_moves: BareMoves,
+        /// The game menu was open at the last `ui_input`: a bare hand's
+        /// pinch then neither teleports nor turns.
+        menu_open: bool,
         /// The game menu's button on the turning hand's palm
         /// (`palm_menu.rs`): where it shows this frame, and a press not
         /// yet handed to the game as the menu button.
@@ -363,6 +372,9 @@ mod headset {
                 bare: [None; 2],
                 bare_stepped: Instant::now(),
                 bare_logged: false,
+                bare_flat: [false; 2],
+                bare_moves: BareMoves::default(),
+                menu_open: false,
                 palm_menu: PalmMenu::default(),
                 palm_shown: None,
                 palm_pressed: false,
@@ -475,8 +487,14 @@ mod headset {
             self.bare_stepped = Instant::now();
             let Some(frame) = &self.frame else {
                 self.bare = [None; 2];
+                self.bare_flat = [false; 2];
                 return;
             };
+            self.bare_flat = frame.hands.map(|hand| {
+                hand.is_some_and(|hand| {
+                    bare_moves::flat(&hand.joints.map(|joint| joint.position), hand.tracked)
+                })
+            });
             let joints = frame.hands.map(|hand| {
                 hand.map(|hand| bare::Joints {
                     positions: hand.joints.map(|joint| joint.position),
@@ -641,6 +659,7 @@ mod headset {
         pub fn ui_input(&mut self, menu_open: bool, on_control: bool) -> UiInput {
             let seconds = self.panel_stepped.elapsed().as_secs_f32();
             self.panel_stepped = Instant::now();
+            self.menu_open = menu_open;
             let mut clicks = Vec::new();
             let Some((head, controllers)) = self
                 .frame
@@ -788,8 +807,23 @@ mod headset {
                 self.head = Some(head);
             }
             let move_hand = self.mover.settings.move_hand.index();
-            let pointer = self.frame.as_ref().and_then(|frame| {
-                let aim = frame.controllers[move_hand]?.aim?;
+            let sticks = self.bare_sticks(move_hand, seconds);
+            if let Some(stick) = sticks.moving
+                && stick != [0.0, 0.0]
+            {
+                motion.stick = stick;
+            }
+            if sticks.cancel {
+                self.mover.drop_teleport();
+            }
+            let turn = turn + sticks.turning.unwrap_or(0.0);
+            // A bare move hand's arc leaves its ray (held still while a
+            // teleport waits to see if the hand opens flat).
+            let pointer = sticks.pointer.or_else(|| {
+                if let Some(bare) = self.bare[move_hand] {
+                    return Some((bare.from, bare.turn));
+                }
+                let aim = self.frame.as_ref()?.controllers[move_hand]?.aim?;
                 Some((aim.position, aim.orientation))
             });
             let tracked = self.head.map(|head| Tracked {
@@ -810,6 +844,29 @@ mod headset {
             if let Some((seconds, strength)) = self.mover.take_buzz() {
                 self.pulse(move_hand, seconds, strength);
             }
+        }
+
+        /// What the bare hands' teleport and snap turn gestures give the
+        /// sticks this frame (`bare_moves.rs`).
+        fn bare_sticks(&mut self, move_hand: usize, seconds: f32) -> bare_moves::Sticks {
+            let gesturing = |side: usize| {
+                self.bare[side].map(|hand| Gesturing {
+                    hand,
+                    on_panel: self.panel.pointed(hand.from, hand.turn).is_some(),
+                    flat: self.bare_flat[side],
+                })
+            };
+            let (moving, turning) = (gesturing(move_hand), gesturing(1 - move_hand));
+            let settings = self.mover.settings;
+            let head = self.head.map_or(Quat::IDENTITY, |head| head.orientation);
+            self.bare_moves.step(
+                moving,
+                turning,
+                settings.mode == MoveMode::Teleport && !self.menu_open,
+                settings.turn == TurnMode::Snap && !self.menu_open,
+                head,
+                seconds,
+            )
         }
 
         /// After the character controllers stepped, `seconds` after the
