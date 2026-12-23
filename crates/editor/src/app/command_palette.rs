@@ -897,7 +897,7 @@ impl EditorApp {
             None,
             Ok(()),
         );
-        for pane in Pane::CLOSABLE {
+        for &pane in Pane::CLOSABLE {
             let shown = if self.layout.is_open(pane) {
                 "Hide"
             } else {
