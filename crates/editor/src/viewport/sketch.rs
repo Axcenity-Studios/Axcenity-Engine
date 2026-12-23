@@ -714,7 +714,7 @@ fn center_of(world: &World, profile: InstanceId) -> Option<DVec2> {
 }
 
 fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
-    let font = egui::FontId::proportional(13.0);
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text, font, egui::Color32::WHITE);
     let rect = egui::Rect::from_center_size(
         at - egui::vec2(0.0, 14.0),
