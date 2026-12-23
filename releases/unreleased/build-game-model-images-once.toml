@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "build"
+title = "Built games carry a model's embedded textures once, and build profiles can cap texture size"
+details = "Build Game's Release profile now ships a model's embedded images only as their cooked copies, where it used to ship both: the Multiplayer Arena's game file went from 83.6 MB to 63.0 MB. A build profile's new max_texture_size setting ships larger textures at that size (2048 makes a 4096 map a quarter of the bytes); it is off unless a profile sets it. The build report lists both."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
