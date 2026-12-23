@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Sliders in Properties and the Material tab drag like Character Studio's"
+details = "Ranged numbers in Properties (shadow softness, exposure, the atmosphere's and weather's shares and more) and the Material tab's sliders now follow Character Studio's drag rule: the whole range in the same drag however wide the panel, Shift for fine and Ctrl for coarse steps, no jump when you press the track, and a click on the value to type one. Units such as stops and degrees stay beside the value."
+features = ["editor"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

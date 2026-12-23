@@ -1194,3 +1194,89 @@ fn a_sequence_shows_its_settings_in_its_own_section() {
         ["SequenceId", "AutoPlay", "Skippable", "LockPlayerInput"]
     );
 }
+
+mod number_rule_tests {
+    use axcenity_editor_kit::numeric;
+
+    use super::*;
+
+    /// Lighting's sliders follow the editor's one number rule (`numeric`,
+    /// ease-of-use M9): each is a track and a value, and a drag of 110
+    /// points crosses ShadowSoftness's whole 0 to 1. With
+    /// `AXCENITY_SNAPSHOTS` set it's saved as `properties-lighting-sliders.png`.
+    #[test]
+    fn lighting_sliders_take_their_whole_range_in_110_points() {
+        let world = World::new();
+        let lighting = world.lighting();
+        let size = egui::vec2(300.0, 1400.0);
+        let mut edits = Vec::new();
+        let ctx = theme::test_context();
+        let mut frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            let _ = crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    if let Some(edit) = show(
+                        ui,
+                        &world,
+                        &Assets::default(),
+                        Some(lighting),
+                        false,
+                        &[],
+                        |_| {},
+                    ) {
+                        edits.push(edit);
+                    }
+                });
+            });
+        };
+        for _ in 0..3 {
+            frame(Vec::new());
+        }
+        let softness =
+            numeric::slider_track(&ctx, "ShadowSoftness").expect("ShadowSoftness is a slider");
+        let start = softness.left_center() + egui::vec2(1.0, 0.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: start,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(start), button(true)]);
+        for step in [10.0, 40.0, 120.0] {
+            frame(vec![egui::Event::PointerMoved(
+                start + egui::vec2(step, 0.0),
+            )]);
+        }
+        frame(vec![button(false)]);
+        let last = edits.iter().rev().find_map(|edit| match edit {
+            Edit::Property("ShadowSoftness", Value::Number(number)) => Some(*number),
+            _ => None,
+        });
+        // 0.5 to start, and it stops at 1 while the pointer goes on.
+        assert_eq!(last, Some(1.0), "{edits:?}");
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            crate::snapshot::snapshot(
+                &std::path::PathBuf::from(folder).join("properties-lighting-sliders.png"),
+                size,
+                vec![Vec::new(); 3],
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let _ = show(
+                            ui,
+                            &world,
+                            &Assets::default(),
+                            Some(lighting),
+                            false,
+                            &[],
+                            |_| {},
+                        );
+                    });
+                },
+            );
+        }
+    }
+}
