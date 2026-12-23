@@ -5037,6 +5037,7 @@
   "The cube in the viewport's corner that turns the camera to a face, edge or corner.": "ビューポートの隅にあり、カメラを面、辺、角に向けるキューブ。",
   "The cube in the viewport's corner that turns the camera to a face.": "ビューポートの隅にある、カメラを各面に向けるキューブ。",
   "The cube in the viewport's corner: click a face, edge or corner to look from there.": "ビューポートの隅にあるキューブ：面、辺、角をクリックすると、そこから見ます。",
+  "The day the sun is worked out for when Sun Mode is Geographic. Drag through the year, or type a date such as 2026-06-21.": "Sun Mode が Geographic のときに太陽の位置を求める日付。ドラッグで一年を動かすか、2026-06-21 のように日付を入力します。",
   "The decal brush follows Terrain: make one first.": "デカールブラシは Terrain に沿います：先に作成してください。",
   "The default state: the animator starts here.": "既定の状態：Animator はここから始まります。",
   "The dial under the view cube that shows and sets the world's wind.": "ビューキューブの下にある、ワールドの風を表示・設定するダイヤル。",

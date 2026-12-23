@@ -143,6 +143,38 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             )
             .changed()
             .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "GeographicLongitude" => ui
+            .add(
+                egui::Slider::new(&mut number, -180.0..=180.0)
+                    .clamping(egui::SliderClamping::Edits)
+                    .suffix("°")
+                    .max_decimals(2),
+            )
+            .changed()
+            .then_some(Value::Number(number)),
+        // Hours ahead of UTC: whole, half and quarter hours are all in use.
+        Value::Number(mut number) if name == "TimeZone" => ui
+            .add(
+                egui::Slider::new(&mut number, -12.0..=14.0)
+                    .clamping(egui::SliderClamping::Edits)
+                    .step_by(0.25)
+                    .prefix("UTC ")
+                    .suffix(" h"),
+            )
+            .changed()
+            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "NorthOffset" => ui
+            .add(
+                egui::Slider::new(&mut number, 0.0..=360.0)
+                    .clamping(egui::SliderClamping::Never)
+                    .suffix("°")
+                    .max_decimals(1),
+            )
+            .changed()
+            .then_some(Value::Number(number)),
+        // Lighting's date, scrubbed through the year by its day (typed as
+        // YYYY-MM-DD or a day number), keeping its year.
+        Value::String(text) if name == "Date" => date_row(ui, &text).map(Value::String),
         // Which way Clouds drift (a SpotLight's or emitter's Direction is a
         // Vector3).
         Value::Number(mut number) if name == "Direction" => ui
@@ -622,6 +654,50 @@ pub(crate) fn color_control(ui: &mut egui::Ui, color: Color3) -> Option<Color3> 
 /// A dropdown to pick one item of an enum such as `Material`.
 /// A UI container's `Theme`: a box to type a project's own theme in, and a
 /// menu of the UI kit's presets (each with what it's like).
+/// Lighting's `Date`: a slider through the days of its year (shown as the
+/// date), which also takes a typed `YYYY-MM-DD` or day number. A date that
+/// doesn't read starts from the default one.
+fn date_row(ui: &mut egui::Ui, text: &str) -> Option<String> {
+    use axcenity_core::sun::{CalendarDate, DEFAULT_DATE};
+    let date = CalendarDate::parse(text)
+        .or_else(|| CalendarDate::parse(DEFAULT_DATE))
+        .expect("the default date reads");
+    let year = date.year;
+    let last = CalendarDate {
+        month: 12,
+        day: 31,
+        year,
+    }
+    .day_of_year();
+    let mut day = f64::from(date.day_of_year());
+    // A whole date typed may be in another year, which the slider can't hold.
+    let typed_date = std::cell::Cell::new(None);
+    let changed = ui
+        .add(
+            egui::Slider::new(&mut day, 1.0..=f64::from(last))
+                .step_by(1.0)
+                .custom_formatter(move |day, _| {
+                    CalendarDate::from_day_of_year(year, day as u32).to_string()
+                })
+                .custom_parser(|typed| match CalendarDate::parse(typed) {
+                    Some(whole) => {
+                        typed_date.set(Some(whole));
+                        Some(f64::from(whole.day_of_year()))
+                    }
+                    None => typed.trim().parse::<f64>().ok(),
+                }),
+        )
+        .on_hover_text(tr(
+            "The day the sun is worked out for when Sun Mode is Geographic. Drag through the \
+             year, or type a date such as 2026-06-21.",
+        ))
+        .changed();
+    let picked = typed_date.get().unwrap_or_else(|| {
+        CalendarDate::from_day_of_year(year, day.round().clamp(1.0, 366.0) as u32)
+    });
+    (changed && picked != date).then(|| picked.to_string())
+}
+
 fn theme_control(ui: &mut egui::Ui, mut text: String) -> Option<String> {
     let mut changed = None;
     ui.horizontal(|ui| {

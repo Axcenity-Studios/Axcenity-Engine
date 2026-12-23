@@ -1985,6 +1985,17 @@ declare extern type EnumRevolveAxisItems with
 	function GetEnumItems(self): { EnumRevolveAxis }
 end
 
+--- One choice of `Enum.SunMode`.
+declare extern type EnumSunMode extends EnumItem with
+end
+
+--- The choices of `Enum.SunMode`.
+declare extern type EnumSunModeItems with
+	Simple: EnumSunMode
+	Geographic: EnumSunMode
+	function GetEnumItems(self): { EnumSunMode }
+end
+
 --- One choice of `Enum.ExtrudeEdges`.
 declare extern type EnumExtrudeEdges extends EnumItem with
 end
@@ -2331,6 +2342,7 @@ declare extern type EnumLibrary with
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
 	RevolveAxis: EnumRevolveAxisItems
+	SunMode: EnumSunModeItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
@@ -2687,6 +2699,16 @@ declare extern type Lighting extends Instance with
 	ClockTime: number
 	--- How far north of the equator the world is, in degrees (negative is south). The noon sun stands this far from straight up, toward +Z north of the equator.
 	GeographicLatitude: number
+	--- How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
+	SunMode: EnumSunMode | "Simple" | "Geographic"
+	--- How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.
+	GeographicLongitude: number
+	--- The day the sun is worked out for, as "YYYY-MM-DD" (such as "2026-06-21"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.
+	Date: string
+	--- How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.
+	TimeZone: number
+	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
+	NorthOffset: number
 	[string]: any
 	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
 	function TransitionToPreset(self, name: string, seconds: number?, clock: string?): ()

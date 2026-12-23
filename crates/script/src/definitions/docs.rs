@@ -2020,6 +2020,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "SunMode",
+        "How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.",
+    ),
+    (
+        ClassName::Lighting,
+        "GeographicLongitude",
+        "How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "Date",
+        "The day the sun is worked out for, as \"YYYY-MM-DD\" (such as \"2026-06-21\"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.",
+    ),
+    (
+        ClassName::Lighting,
+        "TimeZone",
+        "How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
+        "NorthOffset",
+        "Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.",
+    ),
+    (
+        ClassName::Lighting,
         "PostProcessingEnabled",
         "If false, the scene is drawn with no tone mapping or bloom.",
     ),

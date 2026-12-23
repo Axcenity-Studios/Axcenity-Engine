@@ -560,6 +560,7 @@ pub enum EnumType {
     SketchHoleType,
     SweepJoins,
     RevolveAxis,
+    SunMode,
     ExtrudeEdges,
     ExtrudeEdgeEnds,
     ShellOpen,
@@ -659,6 +660,7 @@ impl EnumType {
         EnumType::SketchHoleType,
         EnumType::SweepJoins,
         EnumType::RevolveAxis,
+        EnumType::SunMode,
         EnumType::ExtrudeEdges,
         EnumType::ExtrudeEdgeEnds,
         EnumType::ShellOpen,
@@ -755,6 +757,7 @@ impl EnumType {
             EnumType::SketchHoleType => "SketchHoleType",
             EnumType::SweepJoins => "SweepJoins",
             EnumType::RevolveAxis => "RevolveAxis",
+            EnumType::SunMode => "SunMode",
             EnumType::ExtrudeEdges => "ExtrudeEdges",
             EnumType::ExtrudeEdgeEnds => "ExtrudeEdgeEnds",
             EnumType::ShellOpen => "ShellOpen",
@@ -845,6 +848,7 @@ impl EnumType {
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
             | EnumType::RevolveAxis
+            | EnumType::SunMode
             | EnumType::ExtrudeEdges
             | EnumType::ExtrudeEdgeEnds
             | EnumType::ShellOpen
@@ -1025,6 +1029,7 @@ impl LuaEnumItem {
             | EnumType::SketchHoleType
             | EnumType::SweepJoins
             | EnumType::RevolveAxis
+            | EnumType::SunMode
             | EnumType::ExtrudeEdges
             | EnumType::ExtrudeEdgeEnds
             | EnumType::ShellOpen

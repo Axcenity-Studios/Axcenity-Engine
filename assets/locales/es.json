@@ -5037,6 +5037,7 @@
   "The cube in the viewport's corner that turns the camera to a face, edge or corner.": "El cubo en la esquina de la ventana gráfica que gira la cámara hacia una cara, arista o esquina.",
   "The cube in the viewport's corner that turns the camera to a face.": "El cubo en la esquina de la ventana gráfica que gira la cámara hacia una cara.",
   "The cube in the viewport's corner: click a face, edge or corner to look from there.": "El cubo en la esquina de la ventana gráfica: haz clic en una cara, arista o esquina para mirar desde allí.",
+  "The day the sun is worked out for when Sun Mode is Geographic. Drag through the year, or type a date such as 2026-06-21.": "El día para el que se calcula el sol cuando Sun Mode es Geographic. Arrastra a lo largo del año o escribe una fecha como 2026-06-21.",
   "The decal brush follows Terrain: make one first.": "El pincel de calcomanías sigue al Terrain: crea uno primero.",
   "The default state: the animator starts here.": "El estado predeterminado: el Animator empieza aquí.",
   "The dial under the view cube that shows and sets the world's wind.": "El indicador bajo el cubo de vista que muestra y ajusta el viento del mundo.",

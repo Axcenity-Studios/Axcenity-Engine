@@ -82,6 +82,7 @@ pub mod section;
 mod skeleton_overlay;
 pub mod sketch;
 mod streaming_overlay;
+pub mod sun_path;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
@@ -2125,6 +2126,13 @@ impl Viewport {
         }
         if !game_playing && let Some(cut) = section_cut {
             section::paint(&ui.painter_at(rect), &screen, cut);
+        }
+        // The sun's day, while Lighting is selected (its Time of Day rows).
+        if !game_playing
+            && selected == Some(world.lighting())
+            && let Some(lighting) = world.get(world.lighting())
+        {
+            sun_path::paint(&ui.painter_at(rect), &screen, lighting, self.camera.focus());
         }
         if overlays.skeletons {
             let drawn = skeleton_overlay::skeletons(world, assets, poses, eye);

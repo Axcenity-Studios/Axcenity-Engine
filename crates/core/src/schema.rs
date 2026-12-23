@@ -270,6 +270,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "ParticleFlipbookMode",
         items: &["Loop", "OneShot", "PingPong", "Random"],
     },
+    // How Lighting places the sun (the engineering toolkit's solar study).
+    PropertyEnum {
+        name: "SunMode",
+        items: &["Simple", "Geographic"],
+    },
 ];
 
 /// `PositionAlignmentMode`'s and `OrientationAlignmentMode`'s items.
