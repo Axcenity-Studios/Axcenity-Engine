@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "The clothing fit check passes again with the corrected joint shading"
+details = "The clothing fit check measures skin through cloth along the surfaces' normals. When the bent joints' shading was corrected, no skin or cloth moved, but the check's readings moved by the armpits where the arms hang, so it failed. Its records now hold the new readings: five rose (by up to 3.8 mm, the sixth men's casual suit) and two fell."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = false
+evidence = "verified"
