@@ -1476,8 +1476,12 @@ pub(super) struct ScenePipeline {
     pub(super) ui_buffer: wgpu::Buffer,
     pub(super) ui_capacity: usize,
     pub(super) font_system: FontSystem,
-    /// The paths of the project fonts loaded into `font_system`.
+    /// The paths of the project fonts loaded into `font_system`, and the
+    /// built-in ones (`fonts::built_in_key`).
     pub(super) loaded_fonts: HashSet<String>,
+    /// [`axcenity_platform::streamed::generation`] when the built-in fonts
+    /// were last looked over: in a web page they arrive after the start.
+    pub(super) streamed_generation: u64,
     /// The size each `TextScaled` text was fitted at, by everything that
     /// changes it, so it isn't worked out again every frame.
     pub(super) fitted_sizes: HashMap<String, f32>,

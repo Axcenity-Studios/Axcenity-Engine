@@ -56,7 +56,7 @@ mod streaming;
 mod surface_paint;
 mod surface_pick;
 mod surfaces;
-pub use surfaces::{BuiltInMaps, built_in_maps};
+pub use surfaces::{BuiltInMaps, built_in_maps, streamed_files as streamed_surface_files};
 mod season;
 mod terrain;
 mod terrain_water;
@@ -71,8 +71,8 @@ pub use blend::Blends;
 pub use camera::{FlyCamera, MoveKeys};
 pub use draw_list::{
     LightMarker, MarkerKind, Mount, Poses, UiFrame, attach_ui_textures, build_draw_list,
-    build_draw_list_posed, build_draw_list_with_ui, build_draw_list_with_ui_interaction, item_id,
-    item_ids, light_markers, mount_of,
+    build_draw_list_posed, build_draw_list_with_ui, build_draw_list_with_ui_interaction,
+    instance_box, item_id, item_ids, light_markers, mount_of,
 };
 pub use foliage::brush_color as foliage_brush_color;
 pub use grass::paint_slot as grass_paint_slot;

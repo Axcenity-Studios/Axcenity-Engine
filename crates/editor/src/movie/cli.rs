@@ -6,7 +6,12 @@
 //!     --out <file or folder> [--size WxH] [--fps N] [--quality Low|Medium|High|Ultra]
 //!     [--format h264|av1|ffv1|png] [--range FROM:TO] [--warm-up N]
 //!     [--motion-blur 0..1] [--no-ray-tracing] [--no-letterbox] [--no-ui]
+//!     [--passes depth,normals,ids[,exr]]
 //! ```
+//!
+//! `--passes` also writes each frame's ground truth: depth, world normals
+//! and item labels, with a JSON of the camera and what it sees (see
+//! [`ground_truth`](super::ground_truth)).
 //!
 //! It loads the project as the editor does, opens a GPU device of its own
 //! (with ray queries where the card has them, unless `--no-ray-tracing`),
@@ -31,7 +36,7 @@ pub const FLAG: &str = "--render-movie";
 pub const USAGE: &str = "usage: axcenity-editor --render-movie <project folder> --sequence <path \
      or name> --out <file or folder> [--size WxH] [--fps N] [--quality Low|Medium|High|Ultra] \
      [--format h264|av1|ffv1|png] [--range FROM:TO] [--warm-up N] [--motion-blur 0..1] \
-     [--no-ray-tracing] [--no-letterbox] [--no-ui]";
+     [--no-ray-tracing] [--no-letterbox] [--no-ui] [--passes depth,normals,ids[,exr]]";
 
 /// What the command line asked for.
 #[derive(Clone, Debug, PartialEq)]
@@ -113,6 +118,7 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Options, String
                 }
                 settings.motion_blur = Some(strength);
             }
+            "--passes" => settings.passes = super::ground_truth::Passes::parse(&text)?,
             _ => return Err(format!("unknown option {flag}")),
         }
     }

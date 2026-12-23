@@ -176,7 +176,7 @@ pub fn player_sources(editor: &std::path::Path) -> Vec<(ExportTarget, PlayerSour
 
 /// Where each system's dedicated server would come from (P2.1).
 pub fn server_sources(editor: &std::path::Path) -> Vec<(ExportTarget, PlayerSource)> {
-    ExportTarget::ALL
+    ExportTarget::DESKTOP
         .into_iter()
         .map(|target| {
             (

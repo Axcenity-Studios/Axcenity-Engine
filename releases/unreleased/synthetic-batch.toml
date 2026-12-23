@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Synthetic data batches: seeded sets of pictures with depth, normals and object IDs"
+details = "axcenity-editor --synthetic <project> --config <file>.json renders a batch of samples for training and checking computer vision. Each sample picks a seeded weather preset, time of day, date and camera, from the world's Cameras or a box to place free cameras in, and is written with its depth, normals, object IDs and a JSON of what the camera sees. The same seed gives the same set."
+features = ["editor.building-tools"]
+prs = [1220]

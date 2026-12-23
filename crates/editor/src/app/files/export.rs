@@ -19,13 +19,13 @@ const BUILD_SERVERS_FILE: &str = ".axcenity/build-servers.txt";
 pub(in crate::app) struct BuildWindow {
     pub open: bool,
     /// Ticked systems, in [`ExportTarget::ALL`]'s order.
-    systems: [bool; 3],
+    systems: [bool; 4],
     /// The folder the game's folder goes in.
     folder: String,
     /// What each system's build would use, worked out when the window
     /// opens.
     sources: Vec<(ExportTarget, PlayerSource)>,
-    /// Ticked dedicated servers, in [`ExportTarget::ALL`]'s order.
+    /// Ticked dedicated servers, in [`ExportTarget::DESKTOP`]'s order.
     servers: [bool; 3],
     /// Where each system's server would come from.
     server_sources: Vec<(ExportTarget, PlayerSource)>,
@@ -129,7 +129,7 @@ impl EditorApp {
             .map(|editor| job::server_sources(&editor))
             .unwrap_or_default();
         let saved_servers = fs::read_to_string(folder.join(BUILD_SERVERS_FILE)).unwrap_or_default();
-        for (index, target) in ExportTarget::ALL.into_iter().enumerate() {
+        for (index, target) in ExportTarget::DESKTOP.into_iter().enumerate() {
             window.servers[index] = only.is_none()
                 && saved_servers
                     .split_whitespace()
@@ -167,7 +167,7 @@ impl EditorApp {
             .zip(window.systems)
             .filter_map(|(target, ticked)| ticked.then_some(target))
             .collect();
-        let servers: Vec<ExportTarget> = ExportTarget::ALL
+        let servers: Vec<ExportTarget> = ExportTarget::DESKTOP
             .into_iter()
             .zip(window.servers)
             .filter_map(|(target, ticked)| ticked.then_some(target))
@@ -349,7 +349,14 @@ impl EditorApp {
                         egui::Checkbox::new(&mut window.systems[slot], target.label()),
                     );
                     let note = match source {
+                        PlayerSource::Shipped(_) if *target == ExportTarget::Web => {
+                            "A web page for any web host: the folder, and a zip for itch.io."
+                        }
                         PlayerSource::Shipped(_) => "Uses the player that came with the editor.",
+                        PlayerSource::Compiled { .. } if *target == ExportTarget::Web => {
+                            "A web page for any web host: compiles the web player from the \
+                             engine's source first (the C++ compiler for it is downloaded once)."
+                        }
                         PlayerSource::Compiled { .. } if *target == ExportTarget::current() => {
                             "Compiles the player from the engine's source first (quick when \
                              it's up to date)."
@@ -375,7 +382,7 @@ impl EditorApp {
                 );
                 for (index, (target, source)) in window.server_sources.iter().enumerate() {
                     let can = !matches!(source, PlayerSource::Unavailable(_));
-                    let slot = ExportTarget::ALL
+                    let slot = ExportTarget::DESKTOP
                         .iter()
                         .position(|t| t == target)
                         .unwrap_or(index);

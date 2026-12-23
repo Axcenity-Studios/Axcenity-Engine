@@ -6,7 +6,7 @@
 //! shows at once), a point's, handle's or shape's drag, a size typed.
 
 use super::*;
-use crate::viewport::sketch::{HOLE_TYPES, SketchAction, SketchTool};
+use crate::viewport::sketch::{HOLE_TYPES, SketchAction, SketchTool, shown_extrude};
 use crate::widgets::Tip;
 use axcenity_core::{EnumItem, Vector2};
 use axcenity_mesh_edit::profile::{PathPoint, Shape};
@@ -118,30 +118,6 @@ fn point_properties(point: &PathPoint) -> Properties {
     ]
 }
 
-/// The Extrude in `sketch` the panel shows: the selected one, else its
-/// first.
-fn shown_extrude(
-    world: &World,
-    sketch: InstanceId,
-    selected: Option<InstanceId>,
-) -> Option<InstanceId> {
-    let extrudes: Vec<InstanceId> = world
-        .get(sketch)?
-        .children()
-        .iter()
-        .copied()
-        .filter(|&id| {
-            world
-                .get(id)
-                .is_some_and(|i| i.class() == ClassName::Extrude)
-        })
-        .collect();
-    let picked = selected.map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id));
-    picked
-        .filter(|id| extrudes.contains(id))
-        .or_else(|| extrudes.first().copied())
-}
-
 /// The Sweep (or Revolve, or Loft: `class`) the panel shows for
 /// `sketch`: the selected one (or the one whose Body is selected), else
 /// its first.
@@ -240,7 +216,11 @@ impl EditorApp {
             return;
         }
         match action {
-            SketchAction::Place { origin, turn } => self.place_sketch(origin, turn),
+            SketchAction::Place {
+                origin,
+                turn,
+                reach,
+            } => self.place_sketch(origin, turn, reach),
             SketchAction::Pick(id) => self.select_from_viewport(Some(id)),
             SketchAction::AddProfile { sketch, shape } => self.add_sketch_profile(sketch, &shape),
             SketchAction::DrawOn {
@@ -260,6 +240,7 @@ impl EditorApp {
             SketchAction::MoveHole { hole, position } => {
                 self.set_sketch_property(hole, "Position", vector2(position));
             }
+            SketchAction::PullCap { face, distance } => self.pull(face, distance, false),
             SketchAction::MoveHandles {
                 point,
                 in_tangent,
@@ -310,8 +291,10 @@ impl EditorApp {
     }
 
     /// A new Sketch at `origin`, turned by `turn`, selected, with the
-    /// Rectangle tool picked so the first drag draws.
-    pub(super) fn place_sketch(&mut self, origin: Vec3, turn: Quat) {
+    /// Rectangle tool picked so the first drag draws, and the camera turned
+    /// to look straight at it, framing a face reaching `reach` (Finish
+    /// turns it back).
+    pub(super) fn place_sketch(&mut self, origin: Vec3, turn: Quat, reach: f32) {
         let orientation = axcenity_procedural::orientation_from_rotation(turn);
         let at = Vector3::new(
             tidy(origin.x.into()),
@@ -330,6 +313,9 @@ impl EditorApp {
         self.viewport.sketch.stop();
         self.viewport.sketch.placing = false;
         self.viewport.sketch.tool = SketchTool::Rectangle;
+        self.viewport.sketch.camera_before = Some(self.viewport.fly_camera());
+        self.viewport
+            .swing_to(crate::viewport::sketch::facing(origin, turn, reach));
     }
 
     /// `shape` drawn on `sketch`, as a SketchProfile (with its points),
@@ -736,10 +722,11 @@ impl EditorApp {
         };
         let center = sketches::to_world(&self.world, sketch, middle, 0.0);
         let (_, turn) = sketches::frame(&self.world, sketch);
-        let up = turn * Vec3::Y;
-        // A hair off straight on, so the camera knows which way is up.
-        let eye = center + up * (size as f32 * 1.3) + turn * Vec3::Z * 0.01;
-        self.viewport.look_at(eye, center);
+        self.viewport.swing_to(crate::viewport::sketch::facing(
+            center,
+            turn,
+            size as f32 / 2.0,
+        ));
     }
 
     /// The Sketch panel: the tools, the grid, the Extrude's settings and
@@ -749,6 +736,8 @@ impl EditorApp {
         let placing = self.viewport.sketch.placing && !self.playing();
         let sketch = self.sketch_editing();
         if sketch.is_none() && !placing {
+            // Left some other way than Finish: the camera stays.
+            self.viewport.sketch.camera_before = None;
             return;
         }
         let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
@@ -1317,11 +1306,20 @@ impl EditorApp {
             self.add_sketch_moulding(sketch, moulding);
         }
         if ask.finish {
-            self.viewport.sketch.stop();
-            self.viewport.sketch.tool = SketchTool::Select;
-            let extrude = shown_extrude(&self.world, sketch, None);
-            self.select_from_viewport(extrude.or(Some(sketch)));
+            self.finish_sketch(sketch);
         }
+    }
+
+    /// Finish: stop sketching and select the sketch's solid (its Extrude),
+    /// with the camera back where it was before it turned to the sketch.
+    pub(super) fn finish_sketch(&mut self, sketch: InstanceId) {
+        self.viewport.sketch.stop();
+        self.viewport.sketch.tool = SketchTool::Select;
+        if let Some(camera) = self.viewport.sketch.camera_before.take() {
+            self.viewport.swing_to(camera);
+        }
+        let extrude = shown_extrude(&self.world, sketch, None);
+        self.select_from_viewport(extrude.or(Some(sketch)));
     }
 
     /// Bake: each of `sketch`'s solids saved as
