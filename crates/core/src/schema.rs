@@ -157,6 +157,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanStairTurn",
         items: &["Left", "Right"],
     },
+    // Which sides of a PlanStair have a railing, going up (world building).
+    PropertyEnum {
+        name: "PlanStairRailing",
+        items: &["None", "Left", "Right", "Both"],
+    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",

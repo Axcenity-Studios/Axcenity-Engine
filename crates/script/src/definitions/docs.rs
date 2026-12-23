@@ -4265,6 +4265,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "Railing",
+        "Which sides have a railing, seen walking up: None (the default), Left, Right or Both (`PlanStairRailing`). A handrail RailingHeight above the steps' front edges, two balusters a step, posts at the ends and round a landing's open edges; a spiral's is round its outside.",
+    ),
+    (
+        ClassName::PlanStair,
+        "RailingHeight",
+        "Units its handrail is above the steps' front edges and over a landing (3).",
+    ),
+    (
+        ClassName::PlanStair,
         "Material",
         "What its steps are made of.",
     ),

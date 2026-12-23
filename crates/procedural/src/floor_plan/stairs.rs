@@ -26,6 +26,7 @@
 //! plan's ceilings. Floors and ceilings with a hole in them are cut into
 //! convex pieces ([`holed_slab`]).
 
+use super::railings::{self, Sides};
 use super::*;
 
 /// Units thick: a spiral's treads.
@@ -95,6 +96,10 @@ pub struct Stair {
     pub step_height: f32,
     /// `rise` is its own `Rise`, not the floor above.
     pub own_rise: bool,
+    /// Which sides have a railing (see [`super::railings`]), and how high
+    /// it is above the steps' front edges.
+    pub railing: Sides,
+    pub railing_height: f32,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
@@ -118,6 +123,9 @@ pub struct Flight {
     /// The landing at its top where the next flight leaves, on the plan
     /// (anticlockwise).
     pub landing: Option<Vec<Vec2>>,
+    /// The edges of that landing no flight leaves from, each with whether
+    /// it's on the left going up.
+    pub landing_edges: Vec<(Vec2, Vec2, bool)>,
     /// The top of its whole run.
     pub goal: f32,
 }
@@ -325,6 +333,8 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
         return Vec::new();
     };
     let look = part(stair.material, stair.color, 0.0).with_variant(stair.variant.as_deref());
+    let mut railing = Vec::new();
+    let mut rails = railings::Rails::new(&mut railing, &look, stair.railing_height);
     let risers = stair.risers();
     let riser = stair.rise / risers as f32;
     let w = stair.width;
@@ -361,6 +371,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                     &look,
                 ));
             }
+            railings::straight(&mut rails, stair, f, (from, d, run));
             if let Some(landing) = &f.landing {
                 out.extend(slab_blocks(
                     "Landing",
@@ -401,6 +412,37 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 ((-w / 2.0, w * 1.5), stair.end + t * w, -d)
             };
             out.extend(landing.block("Landing", (0.0, w), (0.0, top), across, &look));
+            railings::turning_flight(
+                &mut rails,
+                stair,
+                (stair.start, d, length),
+                (first, 0.0, riser),
+                (true, false),
+            );
+            railings::turning_flight(
+                &mut rails,
+                stair,
+                (from, way, length),
+                (second, top, riser),
+                (false, true),
+            );
+            // The landing's open edges, on the side away from the turn.
+            let at = |x: f32, z: f32| landing.origin + landing.x * x + landing.z * z;
+            let outline = [
+                at(0.0, across.0),
+                at(w, across.0),
+                at(w, across.1),
+                at(0.0, across.1),
+            ];
+            let outside = !stair.turn_left;
+            let mut open = vec![
+                (at(w, across.0), at(w, across.1), outside),
+                (at(0.0, across.0), at(w, across.0), outside),
+            ];
+            if stair.shape == StairShape::U {
+                open.push((at(0.0, across.1), at(w, across.1), outside));
+            }
+            rails.round_landing(&outline, &open, top, stair.railing);
             flight(
                 &mut out,
                 from,
@@ -421,6 +463,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
             let sign = if stair.turn_left { -1.0 } else { 1.0 };
             let first = d.y.atan2(d.x);
             let half = (reach * (step / 2.0).tan() * 1.05).min(reach);
+            let mut ends = Vec::new();
             for k in 0..treads {
                 let angle = first + sign * step * (k as f32 + 0.5);
                 let out_from_post = Vec2::new(angle.cos(), angle.sin());
@@ -430,6 +473,10 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                     z: out_from_post.perp(),
                 };
                 let top = (k + 1) as f32 * riser;
+                ends.push((
+                    stair.start + out_from_post * (reach - railings::SPIRAL_INSET),
+                    top,
+                ));
                 out.extend(frame.block(
                     "Step",
                     (POST / 2.0, reach),
@@ -450,8 +497,10 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 (-POST / 2.0, POST / 2.0),
                 &look,
             ));
+            railings::spiral(&mut rails, stair, &ends);
         }
     }
+    out.append(&mut railing);
     out.truncate(MAX_BLOCKS);
     out
 }
@@ -523,7 +572,10 @@ fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
         let depth = a.width.max(b.width) / 2.0;
         flights[k].trim.1 = depth;
         flights[k + 1].trim.0 = depth;
-        flights[k].landing = landing(a, b, depth);
+        if let Some((outline, open)) = landing(a, b, depth) {
+            flights[k].landing = Some(outline);
+            flights[k].landing_edges = open;
+        }
     }
     let lengths: Vec<f32> = run
         .iter()
@@ -588,8 +640,12 @@ fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
 
 /// The landing where `b` leaves from `a`'s top, `depth` each way from
 /// the point they share: the ends of the two flights' steps and, at a
-/// turn, the corner between their sides (if it's near).
-fn landing(a: &Stair, b: &Stair, depth: f32) -> Option<Vec<Vec2>> {
+/// turn, the corner between their sides (if it's near). With it, its
+/// edges neither flight leaves from, each with whether it's on the left
+/// going up.
+type Landing = (Vec<Vec2>, Vec<(Vec2, Vec2, bool)>);
+
+fn landing(a: &Stair, b: &Stair, depth: f32) -> Option<Landing> {
     let ((da, _), (db, _)) = (a.first_flight()?, b.first_flight()?);
     let at = a.end;
     let mut points = Vec::new();
@@ -612,7 +668,33 @@ fn landing(a: &Stair, b: &Stair, depth: f32) -> Option<Vec<Vec2>> {
         }
     }
     let hull = convex_hull(points);
-    (hull.len() >= 3 && area(&hull).abs() > 1e-3).then_some(hull)
+    if hull.len() < 3 || area(&hull).abs() <= 1e-3 {
+        return None;
+    }
+    // The edges the flights' ends lie along.
+    let edge = |d: Vec2, n: Vec2, middle: Vec2| (d, n, middle);
+    let ends = [
+        edge(da, da.perp() * a.width / 2.0, at - da * depth),
+        edge(db, db.perp() * b.width / 2.0, at + db * depth),
+    ];
+    let on_end = |p: Vec2, q: Vec2| {
+        ends.iter().any(|&(d, n, middle)| {
+            [p, q].iter().all(|&x| {
+                (x - middle).dot(d).abs() < 1e-3
+                    && (x - middle).dot(n.normalize_or_zero()).abs() <= n.length() + 1e-3
+            })
+        })
+    };
+    let (left_a, left_b) = (-da.perp(), -db.perp());
+    let open = (0..hull.len())
+        .map(|i| (hull[i], hull[(i + 1) % hull.len()]))
+        .filter(|&(p, q)| !on_end(p, q))
+        .map(|(p, q)| {
+            let middle = (p + q) / 2.0 - at;
+            (p, q, middle.dot(left_a) + middle.dot(left_b) > 0.0)
+        })
+        .collect();
+    Some((hull, open))
 }
 
 /// The convex hull of `points`, anticlockwise (as [`area`] counts it).

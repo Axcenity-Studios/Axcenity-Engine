@@ -392,3 +392,152 @@ fn a_loop_of_flights_is_still_stairs() {
     assert!(!steps.is_empty());
     assert!(*steps.last().unwrap() < 11.0);
 }
+
+fn railing(name: &str) -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: "PlanStairRailing".to_owned(),
+        item: name.to_owned(),
+    })
+}
+
+#[test]
+fn straight_stairs_railings_follow_the_steps_on_the_sides_asked() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let id = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 12.0)),
+            ("Railing", railing("Both")),
+        ],
+    );
+    make(&mut world);
+    let made = parts(&world, &[id]);
+    // The steps are as they were.
+    assert_eq!(named(&made, "Step").len(), 14);
+    // A handrail up each side, 3 above the steps' front edges: from a
+    // riser up at the foot to the floor above at the top.
+    let rails = named(&made, "Handrail");
+    assert_eq!(rails.len(), 2);
+    let riser = 11.0 / 15.0;
+    for (_, center, size, _) in &rails {
+        assert!(
+            (center.y - ((riser + 3.0) + (11.0 + 3.0)) / 2.0).abs() < 1e-3,
+            "{center}"
+        );
+        assert!(
+            (size.x - (12.0f32.powi(2) + (11.0 - riser).powi(2)).sqrt()).abs() < 1e-3,
+            "{size}"
+        );
+        assert!((center.x.abs() - 1.8).abs() < 1e-3, "{center}");
+    }
+    // Two balusters on each of the 14 steps, each side; a post at each
+    // end of each side.
+    assert_eq!(named(&made, "Baluster").len(), 2 * 14 * 2);
+    assert_eq!(named(&made, "Post").len(), 4);
+    // Just the left: going up +Z with Y down on the plan, that's +X.
+    set(&mut world, id, &[("Railing", railing("Left"))]);
+    make(&mut world);
+    let rails = named(&parts(&world, &[id]), "Handrail");
+    assert_eq!(rails.len(), 1);
+    assert!(rails[0].1.x > 0.0, "{}", rails[0].1);
+    // None by default.
+    set(&mut world, id, &[("Railing", railing("None"))]);
+    make(&mut world);
+    assert!(named(&parts(&world, &[id]), "Handrail").is_empty());
+}
+
+#[test]
+fn a_turning_landing_is_railed_round_its_outside() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let both = [("Railing", railing("Both"))];
+    let first = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 0.0)),
+            ("End", point(0.0, 8.0)),
+            both[0].clone(),
+        ],
+    );
+    let second = stair(
+        &mut world,
+        plan,
+        &[
+            ("Start", point(0.0, 8.0)),
+            ("End", point(8.0, 8.0)),
+            both[0].clone(),
+        ],
+    );
+    make(&mut world);
+    // Turning towards +X is a left turn: the landing's two open edges are
+    // on the right, its outside.
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let edges = &read.stairs[0].flight.landing_edges;
+    assert_eq!(edges.len(), 2, "{edges:?}");
+    assert!(edges.iter().all(|(_, _, left)| !left), "{edges:?}");
+    // A rail up each side of each flight, and one along each open edge at
+    // the landing's top.
+    let made = parts(&world, &[first]);
+    let top = named(&made, "Landing")
+        .iter()
+        .map(|(_, c, s, _)| c.y + s.y / 2.0)
+        .fold(0.0, f32::max);
+    let rails = named(&made, "Handrail");
+    assert_eq!(rails.len(), 4, "{rails:?}");
+    let level: Vec<_> = rails
+        .iter()
+        .filter(|(_, c, ..)| (c.y - (top + 3.0)).abs() < 1e-3)
+        .collect();
+    assert_eq!(level.len(), 2);
+    assert_eq!(named(&parts(&world, &[second]), "Handrail").len(), 2);
+}
+
+#[test]
+fn l_u_and_spiral_stairs_get_railings_too() {
+    for (name, rails) in [("L", 6), ("U", 7)] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let id = stair(
+            &mut world,
+            plan,
+            &[
+                ("Start", point(0.0, 0.0)),
+                ("End", point(0.0, 6.0)),
+                ("Shape", shape(name)),
+                ("Railing", railing("Both")),
+            ],
+        );
+        make(&mut world);
+        assert_eq!(
+            named(&parts(&world, &[id]), "Handrail").len(),
+            rails,
+            "{name}"
+        );
+    }
+    // A spiral winding left has its post on the left going up: its
+    // railing is round the outside, on the right.
+    for (side, has) in [("Right", true), ("Left", false)] {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let id = stair(
+            &mut world,
+            plan,
+            &[
+                ("Start", point(0.0, 0.0)),
+                ("End", point(3.0, 0.0)),
+                ("Shape", shape("Spiral")),
+                ("Railing", railing(side)),
+            ],
+        );
+        make(&mut world);
+        let made = parts(&world, &[id]);
+        assert_eq!(!named(&made, "Handrail").is_empty(), has, "{side}");
+        if has {
+            assert_eq!(named(&made, "Baluster").len(), named(&made, "Step").len());
+        }
+    }
+}

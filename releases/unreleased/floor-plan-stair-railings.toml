@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Floor plans: railings on stairs"
+details = "Stairs can have railings: a handrail that follows the steps, two balusters on every step, and posts at the ends. Landings get a level rail round their open edges, and a spiral gets one round its outside. Pick Left, Right or Both in a stair's Railing setting and set its height with RailingHeight. New stairs drawn with the Stairs tool get railings on both sides unless you untick Railings."
+features = ["editor.floor-plans"]
+prs = []

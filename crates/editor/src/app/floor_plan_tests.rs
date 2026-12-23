@@ -280,6 +280,8 @@ fn stairs_are_drawn_as_the_stairs_tool_says_in_one_step() {
     };
     assert_eq!(item(instance.property("Shape").unwrap()), "U");
     assert_eq!(item(instance.property("Turn").unwrap()), "Right");
+    // With railings, as the panel has it by default.
+    assert_eq!(item(instance.property("Railing").unwrap()), "Both");
     // Its steps, a landing, and a floor plan still edited.
     assert!(instance.children().len() > 10);
     assert_eq!(app.floor_plan_editing(), Some(plan));

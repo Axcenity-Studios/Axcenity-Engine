@@ -32,11 +32,13 @@ use crate::v3;
 
 mod finish;
 mod openings;
+mod railings;
 mod roofs;
 mod stairs;
 mod trims;
 pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
+pub use railings::Sides as RailingSides;
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
 pub use stairs::{Flight, HEADROOM, Stair, StairShape, stair_blocks, well};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
@@ -400,6 +402,8 @@ impl Plan {
                         _ => wall_height + settings.floor_thickness,
                     },
                     own_rise: number(item, "Rise", 0.0) > 0.0,
+                    railing: railings::Sides::of(item.property("Railing")),
+                    railing_height: number(item, "RailingHeight", 3.0).clamp(0.5, 20.0),
                     step_height: number(item, "StepHeight", 0.75).clamp(0.1, 10.0),
                     material: material(item, "Material", Material::Wood),
                     variant: path(item, "MaterialVariant"),
