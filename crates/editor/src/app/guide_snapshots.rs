@@ -436,9 +436,7 @@ fn guide_snapshots() {
         select(app, id);
     });
     run("weathering-broken", Some("abandoned-house"), &|app| {
-        // Close in on the ground floor's front: the door and windows.
-        app.viewport
-            .look_at(Vec3::new(-6.0, 6.0, -27.0), Vec3::new(-1.0, 3.0, -10.0));
+        // In Play the sample's camera script frames the front.
         app.play();
         // The sample's blast goes off 4 seconds in; the pieces settle by 7.
         for _ in 0..7 * 60 {

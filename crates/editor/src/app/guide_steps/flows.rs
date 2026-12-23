@@ -1157,7 +1157,8 @@ fn weathering(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) 
         &|f| {
             f.shot("weathering", &[In("Weathering", explorer())]);
             f.shot("age", &[Row("Age", properties(), 330.0)]);
-            f.scroll_until("Rust", pos2(1420.0, 700.0), 6);
+            // Just far enough that Damp to Rust all show.
+            f.scroll_at(pos2(1420.0, 700.0), 150.0);
             f.rest();
             f.shot(
                 "wear",
