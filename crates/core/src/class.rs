@@ -3651,6 +3651,9 @@ impl ClassName {
                 // A railing round its stairwell on the level above, but
                 // where it comes up.
                 ("WellRailing", Value::Bool(true)),
+                // A handrail on the wall beside each side with no railing,
+                // its ends returning into the wall.
+                ("WallHandrail", Value::Bool(true)),
                 // Walked on as one smooth slope (an unseen ramp over each
                 // flight), not a bump at each step.
                 ("SmoothCollision", Value::Bool(true)),
