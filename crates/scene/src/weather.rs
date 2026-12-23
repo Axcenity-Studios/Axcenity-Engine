@@ -1197,6 +1197,50 @@ impl WeatherState {
         }
     }
 
+    /// Fills the sky grid and the far one round `camera` at once, where
+    /// they'd otherwise take a share an update (the far one, with only the
+    /// roofs kept, a few blocks one update in [`ROOFS_ONLY_EVERY`]), and
+    /// packs the field from them: for a movie, whose first frame from a
+    /// camera must show the sky's light under the roofs as the later ones
+    /// do. Nothing moves on: the weather is held where it is.
+    pub(crate) fn settle(
+        &mut self,
+        world: &World,
+        camera: Camera,
+        random: &mut Random,
+        surfaces: &mut Surfaces,
+    ) {
+        self.note_camera(camera);
+        let Some(position) = self.last_camera.get() else {
+            return;
+        };
+        // Moves the grids to the camera, keeping the cells they still cover.
+        self.update(world, 0.0, random, surfaces);
+        let passers = self.prints.passers();
+        let mut cast = false;
+        if let Some(grid) = self.sky_grid.as_mut() {
+            while grid.unknown() > 0 {
+                grid.cast(surfaces, &passers, 0);
+                cast = true;
+            }
+            if cast {
+                grid.look_under(surfaces, self.wind);
+            }
+        }
+        if let Some(far) = self.far_grid.as_mut() {
+            let unknown = far.unknown_blocks();
+            if unknown > 0 {
+                far.update_blocks(surfaces, position, &passers, unknown);
+                cast = true;
+            }
+        }
+        if cast {
+            // The next update is the turn the field is packed again on.
+            self.roofs_only_turn = ROOFS_ONLY_EVERY - 1;
+            self.update(world, 0.0, random, surfaces);
+        }
+    }
+
     /// Eases on by `seconds` toward the world's weather, moves the rain and
     /// snow, updates sky-visibility occlusion via `surfaces`, and presses
     /// what touches the snow into it.
@@ -3472,6 +3516,46 @@ mod tests {
             .unwrap();
         state.update(&world, 0.016, &mut random, &mut ground);
         assert!(state.field().is_none(), "turned off, nothing is kept");
+    }
+
+    /// A movie's cut, or each of a dissolve's two cameras, gets the roofs
+    /// round it at once, where an update fills only a share of them.
+    #[test]
+    fn settling_fills_the_roofs_round_a_camera_at_once_wherever_it_cuts_to() {
+        let mut roof = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+            paths
+                .iter()
+                .map(|(from, _)| {
+                    Some(SurfaceHit {
+                        position: Vector3::new(from.x, 12.0, from.z),
+                        normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
+                        part: None,
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        // Clear, still weather: only the sky's light under roofs keeps it.
+        let world = World::new();
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(0.0, 5.0, 0.0)));
+        state.update(&world, 0.016, &mut random, &mut roof);
+        let grid = state.sky_grid.as_ref().expect("the sky grid is kept");
+        assert!(grid.unknown() > 0, "an update fills only a share of it");
+
+        for camera in [Vec3::new(0.0, 5.0, 0.0), Vec3::new(400.0, 5.0, -300.0)] {
+            state.settle(&world, view(camera), &mut random, &mut roof);
+            let grid = state.sky_grid.as_ref().unwrap();
+            assert_eq!(grid.unknown(), 0, "every near cell is known at {camera}");
+            let far = state.far_grid.as_ref().unwrap();
+            assert_eq!(far.unknown_blocks(), 0, "and every far block");
+            let field = state.field().expect("the field is packed");
+            assert!(
+                field.cells.iter().all(|cell| (cell[0] - 12.0).abs() < 1e-3),
+                "the field holds the roof everywhere round {camera}"
+            );
+        }
     }
 
     #[test]

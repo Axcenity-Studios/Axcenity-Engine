@@ -564,6 +564,7 @@ pub enum EnumType {
     RevolveAxis,
     SunMode,
     LightUnits,
+    AnnotationStatus,
     CameraLensMode,
     CameraSensorSize,
     CameraExposureMode,
@@ -671,6 +672,7 @@ impl EnumType {
         EnumType::RevolveAxis,
         EnumType::SunMode,
         EnumType::LightUnits,
+        EnumType::AnnotationStatus,
         EnumType::CameraLensMode,
         EnumType::CameraSensorSize,
         EnumType::CameraExposureMode,
@@ -775,6 +777,7 @@ impl EnumType {
             EnumType::RevolveAxis => "RevolveAxis",
             EnumType::SunMode => "SunMode",
             EnumType::LightUnits => "LightUnits",
+            EnumType::AnnotationStatus => "AnnotationStatus",
             EnumType::CameraLensMode => "CameraLensMode",
             EnumType::CameraSensorSize => "CameraSensorSize",
             EnumType::CameraExposureMode => "CameraExposureMode",
@@ -873,6 +876,7 @@ impl EnumType {
             | EnumType::RevolveAxis
             | EnumType::SunMode
             | EnumType::LightUnits
+            | EnumType::AnnotationStatus
             | EnumType::CameraLensMode
             | EnumType::CameraSensorSize
             | EnumType::CameraExposureMode
@@ -1061,6 +1065,7 @@ impl LuaEnumItem {
             | EnumType::RevolveAxis
             | EnumType::SunMode
             | EnumType::LightUnits
+            | EnumType::AnnotationStatus
             | EnumType::CameraLensMode
             | EnumType::CameraSensorSize
             | EnumType::CameraExposureMode

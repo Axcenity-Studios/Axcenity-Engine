@@ -13,7 +13,9 @@ fingers, drawing, edit mode), `project::touch_controls`
 
 ## When they show
 
-- On Android and iOS builds, always (`player::touch::TOUCH_DEVICE`).
+- On Android and iOS builds, always (`player::touch::TOUCH_DEVICE`), and in a
+  web page on a phone or tablet (no mouse: `(pointer: coarse)`; the web host
+  calls `axcenity_player::set_touch_screen`, read by `touch::touch_screen`).
 - On a computer once its touch screen is touched, or with
   `axcenity-player --touch` (or `AXCENITY_MOUSE_AS_TOUCH=1`), which also
   makes the left mouse button finger 0, to try a phone game on desktop.

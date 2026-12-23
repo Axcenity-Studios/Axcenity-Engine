@@ -662,6 +662,12 @@ fn command_description(command: &Command) -> String {
         Command::Measure => tr_key(
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
         ),
+        Command::AddPin => tr_key(
+            "Leave a review note: a pin above the selected object, about it, or where the view is centred. Pins are saved with the world and shown only while editing.",
+        ),
+        Command::KeepDimensions => tr_key(
+            "Keep the Measure tool's path as dimension lines that stay in the scene, each labelled with its length.",
+        ),
         Command::Section => tr_key(
             "Cut the Scene View open to see inside: everything above a height is cut away, like a plan drawing, or only what's inside a box is kept. Walls and floors the cut goes through are filled solid, and clicks go through what's cut away.",
         ),

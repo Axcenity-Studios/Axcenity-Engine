@@ -6,7 +6,7 @@
 //! shows at once), a point's, handle's or shape's drag, a size typed.
 
 use super::*;
-use crate::viewport::sketch::{HOLE_TYPES, SketchAction, SketchTool};
+use crate::viewport::sketch::{HOLE_TYPES, SketchAction, SketchTool, shown_extrude};
 use crate::widgets::Tip;
 use axcenity_core::{EnumItem, Vector2};
 use axcenity_mesh_edit::profile::{PathPoint, Shape};
@@ -116,30 +116,6 @@ fn point_properties(point: &PathPoint) -> Properties {
         ("InTangent", vector2(point.in_tangent)),
         ("OutTangent", vector2(point.out_tangent)),
     ]
-}
-
-/// The Extrude in `sketch` the panel shows: the selected one, else its
-/// first.
-fn shown_extrude(
-    world: &World,
-    sketch: InstanceId,
-    selected: Option<InstanceId>,
-) -> Option<InstanceId> {
-    let extrudes: Vec<InstanceId> = world
-        .get(sketch)?
-        .children()
-        .iter()
-        .copied()
-        .filter(|&id| {
-            world
-                .get(id)
-                .is_some_and(|i| i.class() == ClassName::Extrude)
-        })
-        .collect();
-    let picked = selected.map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id));
-    picked
-        .filter(|id| extrudes.contains(id))
-        .or_else(|| extrudes.first().copied())
 }
 
 /// The Sweep (or Revolve, or Loft: `class`) the panel shows for
@@ -260,6 +236,7 @@ impl EditorApp {
             SketchAction::MoveHole { hole, position } => {
                 self.set_sketch_property(hole, "Position", vector2(position));
             }
+            SketchAction::PullCap { face, distance } => self.pull(face, distance, false),
             SketchAction::MoveHandles {
                 point,
                 in_tangent,

@@ -1,0 +1,68 @@
+{
+  "de": {
+    "Nothing to undo in {history} yet.": "In {history} gibt es noch nichts rückgängig zu machen.",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "Rückgängig folgt dem zuletzt angeklickten Tab. Die Tabs Material, Tree Studio, Model Studio und die anderen Studios, Blockskripte und Event Graphs haben einen eigenen Verlauf; jeder andere Tab macht in der Szene rückgängig.",
+    "{history} history": "Verlauf: {history}",
+    "{keys} undoes \"{step}\" in {history}.": "{keys} macht „{step}“ in {history} rückgängig."
+  },
+  "es": {
+    "Nothing to undo in {history} yet.": "Aún no hay nada que deshacer en {history}.",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "Deshacer sigue a la última pestaña en la que hiciste clic. Las pestañas Material, Tree Studio, Model Studio y los demás estudios, los scripts de bloques y los Event Graphs tienen su propio historial; cualquier otra pestaña deshace en la escena.",
+    "{history} history": "Historial de {history}",
+    "{keys} undoes \"{step}\" in {history}.": "{keys} deshace «{step}» en {history}."
+  },
+  "fr": {
+    "Nothing to undo in {history} yet.": "Rien à annuler dans {history} pour l’instant.",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "Annuler suit le dernier onglet cliqué. Les onglets Matériau, Tree Studio, Model Studio et les autres studios, les scripts en blocs et les Event Graphs ont leur propre historique ; tout autre onglet annule dans la scène.",
+    "{history} history": "Historique : {history}",
+    "{keys} undoes \"{step}\" in {history}.": "{keys} annule « {step} » dans {history}."
+  },
+  "it": {
+    "Nothing to undo in {history} yet.": "Ancora niente da annullare in {history}.",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "Annulla segue l’ultima scheda cliccata. Le schede Materiale, Tree Studio, Model Studio e gli altri studi, gli script a blocchi e gli Event Graph hanno una cronologia propria; ogni altra scheda annulla nella scena.",
+    "{history} history": "Cronologia di {history}",
+    "{keys} undoes \"{step}\" in {history}.": "{keys} annulla «{step}» in {history}."
+  },
+  "ja": {
+    "Nothing to undo in {history} yet.": "{history} にはまだ元に戻す操作がありません。",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "元に戻すは最後にクリックしたタブに従います。マテリアル、Tree Studio、Model Studio などのスタジオタブ、ブロックスクリプト、Event Graph はそれぞれ独自の履歴を持ち、その他のタブはシーンを元に戻します。",
+    "{history} history": "{history} の履歴",
+    "{keys} undoes \"{step}\" in {history}.": "{keys} で {history} の「{step}」を元に戻します。"
+  },
+  "ko": {
+    "Nothing to undo in {history} yet.": "{history}에는 아직 실행 취소할 것이 없습니다.",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "실행 취소는 마지막으로 클릭한 탭을 따릅니다. 머티리얼, Tree Studio, Model Studio 등 스튜디오 탭, 블록 스크립트와 Event Graph는 각자 기록을 가지며, 다른 탭은 모두 장면을 실행 취소합니다.",
+    "{history} history": "{history} 기록",
+    "{keys} undoes \"{step}\" in {history}.": "{keys}(으)로 {history}의 \"{step}\"을(를) 실행 취소합니다."
+  },
+  "pl": {
+    "Nothing to undo in {history} yet.": "W {history} nie ma jeszcze nic do cofnięcia.",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "Cofanie działa w ostatnio klikniętej karcie. Karty Materiał, Tree Studio, Model Studio i inne studia, skrypty blokowe oraz Event Graphy mają własną historię; każda inna karta cofa zmiany w scenie.",
+    "{history} history": "Historia: {history}",
+    "{keys} undoes \"{step}\" in {history}.": "{keys} cofa „{step}” w {history}."
+  },
+  "pt-BR": {
+    "Nothing to undo in {history} yet.": "Ainda não há nada para desfazer em {history}.",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "Desfazer segue a última aba em que você clicou. As abas Material, Tree Studio, Model Studio e os outros estúdios, os scripts de blocos e os Event Graphs têm histórico próprio; qualquer outra aba desfaz na cena.",
+    "{history} history": "Histórico de {history}",
+    "{keys} undoes \"{step}\" in {history}.": "{keys} desfaz \"{step}\" em {history}."
+  },
+  "ru": {
+    "Nothing to undo in {history} yet.": "В {history} пока нечего отменять.",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "Отмена действует во вкладке, по которой вы щёлкнули последней. Вкладки «Материал», Tree Studio, Model Studio и другие студии, блочные скрипты и Event Graph хранят свою историю; любая другая вкладка отменяет действия в сцене.",
+    "{history} history": "История: {history}",
+    "{keys} undoes \"{step}\" in {history}.": "{keys} отменяет «{step}» в {history}."
+  },
+  "tr": {
+    "Nothing to undo in {history} yet.": "{history} içinde henüz geri alınacak bir şey yok.",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "Geri alma, en son tıkladığınız sekmeyi izler. Malzeme, Tree Studio, Model Studio ve diğer stüdyo sekmeleri, blok betikleri ve Event Graph'lar kendi geçmişlerini tutar; diğer her sekme sahnede geri alır.",
+    "{history} history": "{history} geçmişi",
+    "{keys} undoes \"{step}\" in {history}.": "{keys}, {history} içinde \"{step}\" adımını geri alır."
+  },
+  "zh-Hans": {
+    "Nothing to undo in {history} yet.": "{history} 中还没有可撤销的操作。",
+    "Undo follows the tab you last clicked. The Material, Tree Studio, Model Studio and other studio tabs, block scripts and Event Graphs keep their own history; every other tab undoes the scene.": "撤销跟随你最后点击的标签页。材质、Tree Studio、Model Studio 等工作室标签页、积木脚本和 Event Graph 各有自己的历史；其他标签页都撤销场景中的操作。",
+    "{history} history": "{history} 历史",
+    "{keys} undoes \"{step}\" in {history}.": "{keys} 撤销 {history} 中的“{step}”。"
+  }
+}

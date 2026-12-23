@@ -1681,6 +1681,7 @@ impl ScenePipeline {
             posed,
             lod_items,
             in_view,
+            instance_draws,
             terrain_blends,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
@@ -1694,6 +1695,9 @@ impl ScenePipeline {
             )
         };
         self.culling_bounds = seen;
+        // Only the capture reads which draw each instance is of.
+        #[cfg(not(feature = "debug-views"))]
+        let _ = instance_draws;
         // What blends into the terrain it stands in, over each chunk under it.
         self.terrain.blend.plan(
             &self.queue,
@@ -3188,8 +3192,12 @@ impl ScenePipeline {
                 self,
                 &mut encoder,
                 view,
-                (&batches, &draws),
-                (view_proj, lighting),
+                (&batches, &draws, &instance_draws),
+                (
+                    view_proj,
+                    lighting,
+                    list.camera.look_at - list.camera.position,
+                ),
             );
             self.debug_views = Some(debug);
         }

@@ -3,42 +3,146 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Build Game writes the game's name here. -->
 <title>Axcenity game</title>
+<!-- No icon file to ask the server for. -->
+<link rel="icon" href="data:,">
 <script type="importmap">{ "imports": { "wasi_snapshot_preview1": "./wasi.js" } }</script>
 <style>
   html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8eaf0; font: 15px system-ui, sans-serif; overflow: hidden; }
   canvas { position: fixed; inset: 0; width: 100% !important; height: 100% !important; display: block; outline: none; }
-  #o { position: fixed; left: 16px; bottom: 12px; opacity: .8; pointer-events: none; white-space: pre-wrap; }
+  #cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #0b0d12; text-align: center; padding: 24px; box-sizing: border-box; }
+  #cover.gone { display: none; }
+  #name { font-size: 28px; font-weight: 600; }
+  #bar { width: min(360px, 80vw); height: 6px; border-radius: 3px; background: #262a35; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: #e8eaf0; transition: width .15s; }
+  #bar.unknown #fill { width: 30%; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+  #status { min-height: 1.4em; opacity: .8; max-width: 560px; line-height: 1.45; }
+  #play { font: inherit; font-size: 18px; padding: 10px 34px; border: 0; border-radius: 6px; background: #e8eaf0; color: #0b0d12; cursor: pointer; }
+  #play[hidden] { display: none; }
+  #made { position: fixed; bottom: 14px; left: 0; right: 0; text-align: center; opacity: .5; font-size: 13px; }
 </style>
 </head>
 <body>
-<div id="o">Loading…</div>
+<div id="cover">
+  <div id="name">Axcenity game</div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="status">Loading…</div>
+  <button id="play" hidden>Play</button>
+  <div id="made">Made with Axcenity</div>
+</div>
 <script type="module">
 import init, { start } from './pkg/axcenity_player_web.js';
 import { setMemory } from './wasi.js';
-const status = document.getElementById('o');
-const say = (text) => { status.textContent = text; console.log('[page]', text); };
+import { keptFiles } from './browser.js';
+
+const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-(async () => {
-  if (!navigator.gpu || !(await navigator.gpu.requestAdapter())) {
-    say('This browser has no WebGPU. Try a current Chrome, Edge or Safari, or Firefox on Windows.');
+$('name').textContent = document.title;
+
+function say(text) {
+  $('status').textContent = text;
+  if (text) console.log('[page]', text);
+}
+
+// The engine and the game download together; the bar shows their bytes
+// as one. A server that compresses files may not send their lengths, so
+// the bar shows megabytes instead.
+const parts = [];
+
+function progress() {
+  const bar = $('bar');
+  const done = parts.reduce((sum, part) => sum + part.done, 0);
+  const total = parts.reduce((sum, part) => sum + part.total, 0);
+  if (parts.some((part) => !part.total || part.done > part.total)) {
+    bar.classList.add('unknown');
+    $('status').textContent = `Loading… ${(done / 1e6).toFixed(1)} MB`;
     return;
   }
-  say('Loading the engine…');
-  const exports = await init();
-  setMemory(exports.memory);
-  // Luau's C++ static constructors, once (the module is linked as a library).
-  exports.__wasm_call_ctors();
-  say('Loading the game…');
-  const game = new Uint8Array(await (await fetch(params.get('game') || 'game.axgame')).arrayBuffer());
-  say('Starting…');
-  try {
-    start(game, params.has('verbose'));
-  } catch (e) {
-    // winit hands the page's frames to the browser by throwing past start().
-    if (!String(e).includes('Using exceptions for control flow')) { say('Error: ' + e); throw e; }
+  bar.classList.remove('unknown');
+  const percent = Math.round((done / total) * 100);
+  $('fill').style.width = `${percent}%`;
+  $('status').textContent = `Loading… ${percent}%`;
+}
+
+// The file at `url`, reporting as it arrives.
+async function download(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status} ${response.statusText}`);
+  const part = { done: 0, total: Number(response.headers.get('content-length')) || 0 };
+  parts.push(part);
+  if (!response.body) return new Uint8Array(await response.arrayBuffer());
+  const reader = response.body.getReader();
+  const pieces = [];
+  for (;;) {
+    const { done: end, value } = await reader.read();
+    if (end) break;
+    pieces.push(value);
+    part.done += value.length;
+    progress();
   }
-  setTimeout(() => say(''), 3000);
+  const bytes = new Uint8Array(part.done);
+  let at = 0;
+  for (const piece of pieces) { bytes.set(piece, at); at += piece.length; }
+  return bytes;
+}
+
+function fail(text) {
+  $('bar').hidden = true;
+  $('play').hidden = true;
+  say(text);
+}
+
+(async () => {
+  if (!navigator.gpu || !(await navigator.gpu.requestAdapter().catch(() => null))) {
+    fail('This browser can\u2019t show the game: it needs WebGPU. Use a current Chrome or Edge '
+      + '(Windows, macOS, ChromeOS, Android), Safari 26 (macOS, iPhone, iPad) or Firefox on '
+      + 'Windows. On Linux, Chrome needs WebGPU turned on in chrome://flags.');
+    return;
+  }
+  let game, kept = [];
+  try {
+    const [engine, bytes] = await Promise.all([
+      download('pkg/axcenity_player_web_bg.wasm'),
+      download(params.get('game') || 'game.axgame'),
+    ]);
+    const exports = await init({ module_or_path: engine });
+    setMemory(exports.memory);
+    // The C and C++ libraries' static constructors, once: the module is
+    // linked as a library, so nothing else runs them.
+    exports.__wasm_call_ctors();
+    game = bytes;
+    // The saves and settings kept from last time.
+    kept = await keptFiles().catch(() => []);
+  } catch (e) {
+    console.error(e);
+    fail(`The game didn\u2019t load: ${e.message || e}. Opened as a file? It has to come from `
+      + 'a web server (see README.txt).');
+    return;
+  }
+  $('fill').style.width = '100%';
+  // Sound, the mouse and full screen need a click first, so the game starts
+  // on one (or at once with ?autoplay, for testing).
+  const go = () => {
+    $('cover').classList.add('gone');
+    try {
+      start(game, params.has('verbose'), kept);
+    } catch (e) {
+      // winit hands the page's frames to the browser by throwing past start().
+      if (!String(e).includes('Using exceptions for control flow')) {
+        $('cover').classList.remove('gone');
+        fail(`The game stopped: ${e}`);
+        throw e;
+      }
+    }
+  };
+  if (params.has('autoplay')) { go(); return; }
+  $('bar').hidden = true;
+  say('');
+  $('play').hidden = false;
+  $('play').focus();
+  $('play').addEventListener('click', go, { once: true });
 })();
 </script>
 </body>
