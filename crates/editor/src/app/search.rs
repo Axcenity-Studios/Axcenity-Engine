@@ -611,6 +611,9 @@ fn command_description(command: &Command) -> String {
         Command::NewSketch => tr_key(
             "Sketch on a part's face or the ground: click where, then draw lines, Bezier curves, rectangles, circles, polygons and slots. Closed shapes rise into a solid you can push and taper; a shape inside another is a hole. Everything stays editable until you Bake it.",
         ),
+        Command::Measure => tr_key(
+            "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
+        ),
         Command::MakeDrivable => tr_key(
             "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",
         ),
