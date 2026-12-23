@@ -1,4 +1,4 @@
-//! Character Studio's Lip sync section: a `*.lipsync.json` on a timeline
+//! Face Studio's Lip sync section: a `*.lipsync.json` on a timeline
 //! over its sound's waveform. Visemes are picked, dragged to a new time,
 //! changed, added and deleted; the play head plays them on the face
 //! (without the sound); Make from makes one from a sound or phoneme

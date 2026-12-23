@@ -1061,7 +1061,7 @@ fn clip(piece: &[Vec2], a: Vec2, b: Vec2) -> Vec<Vec2> {
 
 /// The convex `piece` with the convex `hole` (both anticlockwise) taken
 /// out, as convex pieces.
-fn subtract(piece: Vec<Vec2>, hole: &[Vec2]) -> Vec<Vec<Vec2>> {
+pub(super) fn subtract(piece: Vec<Vec2>, hole: &[Vec2]) -> Vec<Vec<Vec2>> {
     let mut inside = piece;
     let mut out = Vec::new();
     for i in 0..hole.len() {
