@@ -114,17 +114,18 @@ impl super::Viewport {
                 });
             }
             let ray = screen.ray(pointer);
-            let (mut point, part) = match axcenity_scene::pick_hit(world, ray, None) {
-                Some(hit) => (ray.at(hit.distance), Some(hit.part)),
-                // Nothing under the mouse: the ground plane, if it's ahead.
-                None => {
-                    let along = -ray.origin.y / ray.direction.y;
-                    if !(along.is_finite() && along > 0.0) {
-                        return None;
+            let (mut point, part) =
+                match super::section::pick_kept(world, ray, self.section, |_| false) {
+                    Some(hit) => (ray.at(hit.distance), Some(hit.part)),
+                    // Nothing under the mouse: the ground plane, if it's ahead.
+                    None => {
+                        let along = -ray.origin.y / ray.direction.y;
+                        if !(along.is_finite() && along > 0.0) {
+                            return None;
+                        }
+                        (ray.at(along), None)
                     }
-                    (ray.at(along), None)
-                }
-            };
+                };
             let obb = part
                 .filter(|_| points_on)
                 .and_then(|part| world.get(part))

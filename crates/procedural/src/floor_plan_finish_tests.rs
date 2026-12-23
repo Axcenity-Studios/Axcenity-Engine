@@ -30,11 +30,6 @@ fn finish(world: &mut World, room: InstanceId, paint: Option<Color3>) {
     }
 }
 
-/// How long `pieces` are along their walls, added up.
-fn length(pieces: &Made) -> f32 {
-    pieces.iter().map(|(_, _, size, _)| size.x).sum()
-}
-
 #[test]
 fn paint_and_trims_line_a_square_room_round_its_door_and_window() {
     let mut world = World::new();
@@ -68,16 +63,66 @@ fn paint_and_trims_line_a_square_room_round_its_door_and_window() {
             "{fills:?}"
         );
     }
-    // Baseboards run round all but the door; crowns round all but the
-    // top of the door (the window's head is 7, under the crown).
-    let baseboards = named(&made, "Baseboard");
-    assert!((length(&baseboards) - (4.0 * 19.0 - 4.0)).abs() < 0.01);
-    for (_, center, size, _) in &baseboards {
-        assert!((center.y - 0.3).abs() < 1e-4 && (size.y - 0.6).abs() < 1e-4);
+    // The baseboard is one moulding from one side of the door round the
+    // room to the other, stopping at the door's casing (0.26 past its
+    // sides); the crown goes all the way round (the window's head and
+    // the door's are 7, under it).
+    let blocks = swept(&world, id);
+    let baseboards: Vec<_> = blocks.iter().filter(|(n, ..)| *n == "Baseboard").collect();
+    assert_eq!(baseboards.len(), 1);
+    let (_, path, closed) = baseboards[0];
+    assert!(!closed);
+    assert!(
+        (run_length(path, false) - (4.0 * 19.0 - 4.0 - 2.0 * 0.26)).abs() < 0.01,
+        "{}",
+        run_length(path, false)
+    );
+    assert!(path.iter().all(|p| p.y.abs() < 1e-4), "{path:?}");
+    let crowns: Vec<_> = blocks.iter().filter(|(n, ..)| *n == "Crown").collect();
+    assert_eq!(crowns.len(), 1);
+    let (_, path, closed) = crowns[0];
+    assert!(*closed);
+    assert!((run_length(path, true) - 4.0 * 19.0).abs() < 0.01);
+    assert!(path.iter().all(|p| (p.y - 10.0).abs() < 1e-4), "{path:?}");
+}
+
+/// Each swept trim `room` makes: its name, its path on the plan, whether
+/// it goes round to its start; each checked to stand inside the walls'
+/// faces of a square room (0.5 to 19.5 each way).
+fn swept(world: &World, room: InstanceId) -> Vec<(&'static str, Vec<glam::Vec3>, bool)> {
+    let plan_id = world.get(room).unwrap().parent().unwrap();
+    let plan = crate::floor_plan::Plan::of(world, plan_id).unwrap();
+    let layout = crate::floor_plan::Layout::of(&plan);
+    let room = plan.rooms.iter().find(|r| r.id == room).unwrap();
+    crate::floor_plan::room_blocks(&plan, &layout, room)
+        .into_iter()
+        .filter_map(|block| {
+            let crate::building::Look::Swept(swept) = &block.look else {
+                return None;
+            };
+            // Out of the walls into the room, never into them.
+            for &p in &swept.body.positions {
+                let p = block.center + glam::Vec3::from(p);
+                assert!(
+                    p.x > 0.5 - 1e-3 && p.x < 19.5 + 1e-3 && p.z > 0.5 - 1e-3 && p.z < 19.5 + 1e-3,
+                    "{} {p}",
+                    block.name
+                );
+            }
+            let path = swept.path.iter().map(|&p| block.center + p).collect();
+            Some((block.name, path, swept.closed))
+        })
+        .collect()
+}
+
+/// How long a path is, round to its start too if `closed`.
+fn run_length(path: &[glam::Vec3], closed: bool) -> f32 {
+    let open: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
+    open + if closed {
+        path.last().unwrap().distance(path[0])
+    } else {
+        0.0
     }
-    let crowns = named(&made, "Crown");
-    assert!((length(&crowns) - 4.0 * 19.0).abs() < 0.01);
-    assert!(crowns.iter().all(|(_, c, ..)| (c.y - 9.8).abs() < 1e-4));
 }
 
 #[test]
@@ -137,13 +182,34 @@ fn trims_run_on_round_an_l_shaped_rooms_inside_corner() {
     make(&mut world);
     let made = parts(&world, &[id]);
     assert!(named(&made, "Paint").is_empty());
-    // Faces 19 + 9 + 10 + 10 + 9 + 19 = 76 round, and each piece meeting
-    // the inside corner runs on past it by its depth (0.15).
+    // One moulding round the room's faces, 19 + 9 + 10 + 10 + 9 + 19 =
+    // 76, mitred at every corner, the inside one too.
     let baseboards = named(&made, "Baseboard");
-    assert_eq!(baseboards.len(), 6);
-    assert!(
-        (length(&baseboards) - (76.0 + 0.3)).abs() < 0.01,
-        "{}",
-        length(&baseboards)
-    );
+    assert_eq!(baseboards.len(), 1);
+    let plan =
+        crate::floor_plan::Plan::of(&world, world.get(id).unwrap().parent().unwrap()).unwrap();
+    let layout = crate::floor_plan::Layout::of(&plan);
+    let blocks = crate::floor_plan::room_blocks(&plan, &layout, &plan.rooms[0]);
+    let board = blocks.iter().find(|b| b.name == "Baseboard").unwrap();
+    let crate::building::Look::Swept(swept) = &board.look else {
+        panic!("{board:?}");
+    };
+    assert!(swept.closed);
+    assert_eq!(swept.path.len(), 6);
+    assert!((run_length(&swept.path, true) - 76.0).abs() < 0.01);
+    // In the room: the L's two arms, inside the walls' faces.
+    let in_room = |p: glam::Vec3| {
+        let arm = |(x0, x1): (f32, f32), (z0, z1): (f32, f32)| {
+            p.x > x0 - 1e-3 && p.x < x1 + 1e-3 && p.z > z0 - 1e-3 && p.z < z1 + 1e-3
+        };
+        arm((0.5, 19.5), (0.5, 9.5)) || arm((0.5, 9.5), (0.5, 19.5))
+    };
+    let bad: Vec<glam::Vec3> = swept
+        .body
+        .positions
+        .iter()
+        .map(|&p| board.center + glam::Vec3::from(p))
+        .filter(|&p| !in_room(p))
+        .collect();
+    assert!(bad.is_empty(), "{bad:?}");
 }

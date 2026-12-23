@@ -102,3 +102,15 @@ Rebuild times after an edit: about 9 s to rebuild every test after a change to `
 If the machine starts swapping during a build, use fewer parallel jobs: `cargo build -j 4`, or `CARGO_BUILD_JOBS=4` in your shell. The biggest single compiler or linker process in a cold build peaks around 2.4 GB.
 
 The target folder only grows (each `Cargo.lock` change keeps old builds). `cargo clean` empties it, and the next build is a cold one: about 6 minutes for every test on the laptop above.
+
+## Changelog entries and translation changes
+
+Pull requests must not edit the same lines, or every merge after the first conflicts. The shared history pages and the translation catalogs were where they all met, so each change now adds a file of its own instead:
+
+| A change that… | Adds | Never edits (in a feature pull request) |
+|---|---|---|
+| belongs in the Engineering changelog, or edits wiki pages | `wiki/Changelog/Entries/<YYYY-MM-DD>-<slug>.md` ([format](../wiki/Changelog/Entries/README.md)) | `wiki/Changelog/Engineering-Changelog.md`, `Documentation-History.md`, Home's "Recently updated" |
+| users will notice | `releases/unreleased/<slug>.toml` (as before) | |
+| adds or changes interface text | `assets/locales/changes/<slug>.json`, `{code: {english: text}}` for every language, made by `python scripts/i18n/strings.py add <slug>.json` ([translations](editor/translations.md#adding-or-changing-text)) | `assets/locales/<code>.json` |
+
+`python scripts/check-wiki.py` checks the entries and `python scripts/i18n/strings.py check` the translation changes (both read them as part of their pages and catalogs). From time to time one pull request of its own runs `python scripts/changelog.py fold` and `python scripts/i18n/strings.py fold`, which move them into the pages and catalogs and delete them (the organize skill does this). Day pages and catalogs written before 2026-12-23 stay as they are; pull requests opened before then that edit them merge as before.

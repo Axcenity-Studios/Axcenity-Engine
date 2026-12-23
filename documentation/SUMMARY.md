@@ -23,6 +23,7 @@
 * [Lighting and rendering](learn/lighting-and-rendering.md)
 * [Ray tracing: the best look, simply](learn/ray-tracing.md)
 * [Terrain tools](learn/terrain.md)
+* [Old and breakable buildings](learn/weathering-and-breakage.md)
 
 ## Learn: Bringing it to life
 
@@ -247,6 +248,7 @@
     * [PlanStair](api/classes/PlanStair.md)
     * [PlanRoof](api/classes/PlanRoof.md)
     * [PlanRailing](api/classes/PlanRailing.md)
+    * [PlanRamp](api/classes/PlanRamp.md)
     * [Sketch](api/classes/Sketch.md)
     * [SketchProfile](api/classes/SketchProfile.md)
     * [SketchPoint](api/classes/SketchPoint.md)

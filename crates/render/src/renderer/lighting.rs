@@ -171,6 +171,7 @@ pub(super) fn frame_uniform(
     let [rain, snowfall, ..] = precipitation_uniform(&list.weather);
     let (weather_boxes, weather_box_count) = weather_boxes_uniform(list, camera.position);
     let (water_ripples, water_ripple_count) = water_ripples_uniform(list, camera.position);
+    let (section, section_planes) = section_uniform(list);
 
     FrameUniform {
         view_proj: view_proj.to_cols_array_2d(),
@@ -256,7 +257,27 @@ pub(super) fn frame_uniform(
         wind_shelter: [0.0; 4],
         water_ripple_count: [water_ripple_count as f32, 0.0, 0.0, 0.0],
         water_ripples,
+        section,
+        section_planes,
     }
+}
+
+/// `DrawList::section` as `Frame::section` and `Frame::section_planes`
+/// hold it ([`crate::Section::cuts`]): a plane that isn't one is left out,
+/// so a broken one doesn't hide everything.
+pub(super) fn section_uniform(
+    list: &DrawList,
+) -> ([f32; 4], [[f32; 4]; crate::MAX_SECTION_PLANES]) {
+    let mut planes = [[0.0; 4]; crate::MAX_SECTION_PLANES];
+    let mut count = 0;
+    for (slot, plane) in planes
+        .iter_mut()
+        .zip(list.section.iter().flat_map(|section| section.cuts()))
+    {
+        *slot = plane.normal.extend(plane.offset).to_array();
+        count += 1;
+    }
+    ([count as f32, 0.0, 0.0, 0.0], planes)
 }
 
 /// The rings on water as `Frame::water_ripples` holds them, and how many:
@@ -2756,6 +2777,26 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if height.is_some() {
         toon[1] = item.material.maps.parallax_depth;
     }
+    // How its maps hide their repeats (shader.wgsl's `varied`): patches in
+    // the toon values' place too, the shuffle after the UV offset.
+    // Not under a cut-out's: the depth prepass and shadows test its cut
+    // where its maps are, unshuffled.
+    let standard = shading[0] == SHADING_STANDARD
+        && item.material.water.is_none()
+        && item.material.surface_shader.is_none();
+    let mut variety = if standard {
+        item.material.variety
+    } else {
+        crate::Variety::default()
+    };
+    if item.material.alpha_cutoff > 0.0 {
+        variety.shuffle = 0.0;
+    }
+    toon[2] = if standard {
+        variety.patches.clamp(0.0, 1.0)
+    } else {
+        toon[2]
+    };
     let detail = detail_map(&item.material).map_or(skin_specular, |detail| {
         [detail.tiling, detail.strength.min(2.0)]
     });
@@ -2813,7 +2854,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
             // How much of a skin's second colour map shows (skin.wgsl's
             // place for it: the occlusion map's).
             skin_second_colour(&item.material).map_or(0.0, |(_, amount)| amount),
-            0.0,
+            variety.shuffle.clamp(0.0, 1.0),
         ],
         shading,
         toon,

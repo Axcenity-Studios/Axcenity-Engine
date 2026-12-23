@@ -56,10 +56,11 @@ pub use draw_list::{
     ShapeInOut, Skin, SkinLayers, SkinShading, Sky, SkyImage, SpawnKind, SpawnShape, SpotShadows,
     Spots, Sprite, StandIn, Sun, SunRays, Sway, TerrainLayer, TerrainLayers, TerrainSurface,
     TerrainView, TextAlign, TextShadow, TextSpan, TextStroke, TextureMaps, TextureSource, Toon,
-    UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle, UiShadow, UiSlice, UiText,
+    UiBorderSide, UiClip, UiDrawItem, UiImage, UiRectangle, UiShadow, UiSlice, UiText, Variety,
     VerticalAlign, Vignette, WATER_RIPPLE_LIFE, WEATHER_FIELD_SIZE, WaterRipple, Weather,
     WeatherBox, WeatherField, curve_at, is_turned, turn_point, turned_bounds,
 };
+pub use draw_list::{MAX_SECTION_PLANES, Section, SectionPlane};
 pub use draw_list::{
     WEATHER_PRINT_CELLS_PER_STUD, WEATHER_PRINT_LEVELS, WEATHER_PRINT_MOST, WEATHER_PRINT_SIZE,
     WeatherFar, WeatherPrintCells, WeatherPrints, WeatherSurface, WindShelter,

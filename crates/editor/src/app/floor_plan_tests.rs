@@ -133,7 +133,8 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
         instance.property("Wall"),
         Some(&Value::Instance(Some(walls[0])))
     );
-    // Its frame (two sides and a head) and the first preset's leaf.
+    // Its frame (two sides and a head) and the first preset's panelled
+    // leaf: two stiles, three rails and a stile between its panels.
     let named = |name: &str| {
         instance
             .children()
@@ -141,7 +142,7 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
             .filter(|&&id| app.world.get(id).unwrap().name() == name)
             .count()
     };
-    assert_eq!((named("Frame"), named("Leaf")), (3, 1));
+    assert_eq!((named("Frame"), named("Leaf")), (3, 7));
     assert_eq!(app.floor_plan_editing(), Some(plan));
     // A part a wall made edits the plan too.
     let part = app.world.get(walls[1]).unwrap().children()[0];
@@ -291,7 +292,15 @@ fn stairs_are_drawn_as_the_stairs_tool_says_in_one_step() {
 
 #[test]
 fn a_level_above_copies_the_walls_rooms_and_windows_and_bakes_with_the_house() {
-    let mut app = EditorApp::new(None);
+    // In a project: its swept pieces' models are saved as it bakes.
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-floor-plan-level-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Level Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
     square(&mut app, plan);
     let walls = children_of(&app, plan, ClassName::PlanWall);
@@ -353,6 +362,7 @@ fn a_level_above_copies_the_walls_rooms_and_windows_and_bakes_with_the_house() {
     assert!(app.world.get(plan).is_none());
     app.undo();
     assert!(app.world.get(plan).is_some());
+    let _ = std::fs::remove_dir_all(&parent);
 }
 
 #[test]
@@ -414,7 +424,8 @@ fn a_rooms_paint_and_trims_are_switched_on_in_one_step() {
             .filter(|&&id| app.world.get(id).unwrap().name() == name)
             .count()
     };
-    assert_eq!(count(&app, "Baseboard"), 4);
+    // One baseboard moulding round the room.
+    assert_eq!(count(&app, "Baseboard"), 1);
     // The paint is drawn on the walls themselves, as their lowest layer.
     let wall = children_of(&app, plan, ClassName::PlanWall)[0];
     let fills = |app: &EditorApp| axcenity_procedural::paint_frame::room_fills(&app.world, wall);
@@ -478,7 +489,9 @@ fn baking_saves_the_models_trim_sheet_trims_are_drawn_with() {
             _ => None,
         })
         .collect();
-    assert_eq!(meshes.len(), 3, "the door's frame: {meshes:?}");
+    // The door's frame, drawn with the sheet, and its casing swept on
+    // each face.
+    assert_eq!(meshes.len(), 5, "{meshes:?}");
     for (i, mesh) in meshes.iter().enumerate() {
         assert!(mesh.ends_with(&format!("#Piece{}", i + 1)), "{mesh}");
         let file = mesh.split('#').next().unwrap();
@@ -715,4 +728,23 @@ fn the_floor_plan_panel_docks_as_a_tab_and_leaves_the_view() {
     });
     out.textures_delta.clear();
     assert_eq!(app.floor_plan_editing(), Some(plan));
+}
+
+#[test]
+fn number_keys_type_a_length_while_walls_are_drawn_instead_of_picking_a_tool() {
+    let mut app = EditorApp::new(None);
+    let ctx = crate::theme::test_context();
+    app.run_command(
+        &ctx,
+        super::command_palette::Command::PlanTool(PlanTool::Wall),
+    );
+    let plan = app.floor_plan_editing().expect("a plan was inserted");
+    let before = app.tool;
+    app.viewport.plan.start_run(plan, Vec2::ZERO);
+    super::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Num2);
+    assert_eq!(app.tool, before, "2 is the length's, not the Move tool's");
+    // Once the run ends, 2 is Move again.
+    app.viewport.plan.stop();
+    super::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Num2);
+    assert_eq!(app.tool, crate::gizmo::Tool::Move);
 }

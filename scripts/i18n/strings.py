@@ -3,13 +3,21 @@
 
     python scripts/i18n/strings.py check            # every tr() string translated?
     python scripts/i18n/strings.py missing [CODE]   # what each catalog lacks, as JSON
-    python scripts/i18n/strings.py add FILE.json    # merge {code: {english: text}} in
+    python scripts/i18n/strings.py add FILE.json    # keep {code: {english: text}} as a change file
+    python scripts/i18n/strings.py fold             # fold the change files into the catalogs
     python scripts/i18n/strings.py prune            # drop entries no code uses
     python scripts/i18n/strings.py wrap [--also=f,g] FILE...  # wrap UI literals in tr()
 
 `check` scans the engine's Rust code for literal arguments of `tr`,
 `tr_args` and `tr_key` (from the `locale` crate) and fails if a catalog in
 assets/locales/ lacks one, has an empty one, or keeps entries nothing uses.
+
+A pull request never edits the catalogs: `add` keeps its translations as
+one file in assets/locales/changes/ (named after FILE), which the editor
+reads as part of every catalog (crates/locale/build.rs), so two pull
+requests never change the same lines. `fold` moves the change files into
+the catalogs and deletes them; it runs in a pull request of its own, never
+in a feature pull request.
 """
 
 from __future__ import annotations
@@ -24,6 +32,7 @@ from rust_strings import calls, tokens  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCALES = ROOT / "assets" / "locales"
+CHANGES = LOCALES / "changes"
 CRATES = ROOT / "crates"
 TR_CALLS = {"tr", "tr_args", "tr_key", "tr_ctx"}
 
@@ -72,22 +81,72 @@ def used_strings() -> dict[str, str]:
     return found
 
 
-def catalogs() -> dict[str, dict[str, str]]:
+def base_catalogs() -> dict[str, dict[str, str]]:
+    """The catalogs as their files hold them, without the change files."""
     return {
         path.stem: json.loads(path.read_text(encoding="utf-8"))
         for path in sorted(LOCALES.glob("*.json"))
     }
 
 
+def change_files() -> list[Path]:
+    return sorted(CHANGES.glob("*.json")) if CHANGES.is_dir() else []
+
+
+def read_change(path: Path) -> dict[str, dict[str, str]]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def catalogs() -> dict[str, dict[str, str]]:
+    """Each catalog as the editor reads it: its file with every change file
+    laid over it, in name order (`crates/locale/src/lib.rs` `entries`)."""
+    merged = base_catalogs()
+    for path in change_files():
+        for code, entries in read_change(path).items():
+            if code in merged:
+                merged[code].update(entries)
+    return merged
+
+
+def write_json(path: Path, value: dict) -> None:
+    text = json.dumps(value, ensure_ascii=False, indent=2)
+    path.write_text(text + "\n", encoding="utf-8")
+
+
 def write_catalog(code: str, entries: dict[str, str]) -> None:
-    text = json.dumps(dict(sorted(entries.items())), ensure_ascii=False, indent=2)
-    (LOCALES / f"{code}.json").write_text(text + "\n", encoding="utf-8")
+    write_json(LOCALES / f"{code}.json", dict(sorted(entries.items())))
+
+
+def change_problems() -> list[str]:
+    """A change file that doesn't read, names a language with no catalog,
+    or leaves a language out of what it translates."""
+    codes = set(base_catalogs())
+    problems = []
+    for path in change_files():
+        name = path.relative_to(ROOT).as_posix()
+        try:
+            change = read_change(path)
+        except json.JSONDecodeError as error:
+            problems.append(f"{name}: doesn't read: {error}")
+            continue
+        for code in sorted(set(change) - codes):
+            problems.append(f"{name}: no catalog {code}.json")
+        keys = set().union(*(entries.keys() for entries in change.values())) if change else set()
+        for code in sorted(codes):
+            lacking = sorted(keys - set(change.get(code, {})))
+            if lacking:
+                problems.append(f"{name}: {code} lacks {lacking}")
+    return problems
 
 
 def check() -> int:
     used = used_strings()
     problems = 0
-    for code, entries in catalogs().items():
+    for line in change_problems():
+        print(line)
+        problems += 1
+    merged = catalogs()
+    for code, entries in merged.items():
         missing = [s for s in used if not entries.get(s, "").strip()]
         unused = [s for s in entries if s not in used]
         for s in missing:
@@ -95,7 +154,7 @@ def check() -> int:
         for s in unused:
             print(f"{code}: {s!r} is no longer used (run `prune`)")
         problems += len(missing) + len(unused)
-    print(f"{len(used)} strings, {len(catalogs())} catalogs, {problems} problems")
+    print(f"{len(used)} strings, {len(merged)} catalogs, {len(change_files())} change files, {problems} problems")
     return 1 if problems else 0
 
 
@@ -111,22 +170,59 @@ def missing(code: str | None) -> int:
 
 
 def add(path: str) -> int:
+    """Keeps `path` ({code: {english: text}}) as assets/locales/changes/<its
+    name>, sorted and with empty texts left out."""
     new = json.loads(Path(path).read_text(encoding="utf-8"))
-    current = catalogs()
-    for code, entries in new.items():
-        if code not in current:
+    codes = set(base_catalogs())
+    for code in new:
+        if code not in codes:
             print(f"no catalog {code}.json", file=sys.stderr)
             return 1
-        merged = dict(current[code])
-        merged.update({k: v for k, v in entries.items() if v.strip()})
-        write_catalog(code, merged)
+    CHANGES.mkdir(exist_ok=True)
+    target = CHANGES / (re.sub(r"[^a-z0-9]+", "-", Path(path).stem.lower()).strip("-") + ".json")
+    if target.exists() and target.resolve() != Path(path).resolve():
+        # Another add under the same name: the two lay over each other.
+        old = read_change(target)
+        for code, entries in new.items():
+            old.setdefault(code, {}).update(entries)
+        new = old
+    kept = {
+        code: dict(sorted((k, v) for k, v in entries.items() if v.strip()))
+        for code, entries in sorted(new.items())
+    }
+    write_json(target, kept)
+    print(f"kept as {target.relative_to(ROOT).as_posix()}")
+    return 0
+
+
+def fold() -> int:
+    """Moves every change file into the catalogs and deletes it."""
+    problems = change_problems()
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    files = change_files()
+    for code, entries in catalogs().items():
+        write_catalog(code, entries)
+    for path in files:
+        path.unlink()
+    print(f"folded {len(files)} change files into the catalogs")
     return 0
 
 
 def prune() -> int:
     used = used_strings()
-    for code, entries in catalogs().items():
+    for code, entries in base_catalogs().items():
         write_catalog(code, {k: v for k, v in entries.items() if k in used})
+    for path in change_files():
+        change = {
+            code: {k: v for k, v in entries.items() if k in used}
+            for code, entries in read_change(path).items()
+        }
+        if any(change.values()):
+            write_json(path, change)
+        else:
+            path.unlink()
     return 0
 
 
@@ -221,6 +317,8 @@ def main(argv: list[str]) -> int:
         return missing(rest[0] if rest else None)
     if command == "add":
         return add(rest[0])
+    if command == "fold":
+        return fold()
     if command == "prune":
         return prune()
     if command == "wrap":
