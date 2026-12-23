@@ -84,7 +84,7 @@ How strongly the sky lights and is reflected by parts. 0 turns it off.
 Lighting.SkyOcclusion: boolean
 ```
 
-If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.
+If true (the default), the sky's light is dimmed under roofs and floors within about 30 units of the camera, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.
 
 #### SkyImage
 
