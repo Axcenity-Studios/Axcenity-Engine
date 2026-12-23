@@ -12,6 +12,15 @@ set -euo pipefail
 project=${1:?usage: build.sh <project folder> <out folder>}
 out=${2:?usage: build.sh <project folder> <out folder>}
 root=$(cd "$(dirname "$0")/../.." && pwd)
+project=$(cd "$project" && pwd)
+mkdir -p "$out" && out=$(cd "$out" && pwd)
+# The compiler flags below carry paths and are split at spaces, so a
+# checkout whose path has one is built through a link without spaces.
+if [[ "$root" == *" "* ]]; then
+    link="${TMPDIR:-/tmp}/axcenity-web-$(id -u)"
+    ln -sfn "$root" "$link"
+    root=$link
+fi
 sdk_version=34
 
 if [[ -z "${WASI_SDK_PATH:-}" ]]; then

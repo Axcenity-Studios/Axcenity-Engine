@@ -43,7 +43,13 @@ pub fn save(folder: Option<&Path>, mode: DisplayMode) {
 /// monitor that lists no modes) a borderless window over the whole screen.
 pub fn apply(window: &Window, mode: DisplayMode) {
     match mode {
-        DisplayMode::Windowed => window.set_fullscreen(None),
+        // Only leave fullscreen when in it: a browser throws if a page that
+        // isn't fullscreen asks to leave it.
+        DisplayMode::Windowed => {
+            if window.fullscreen().is_some() {
+                window.set_fullscreen(None);
+            }
+        }
         DisplayMode::Borderless => window.set_fullscreen(Some(Fullscreen::Borderless(None))),
         DisplayMode::Fullscreen => {
             let video_mode = window.current_monitor().and_then(|monitor| {
