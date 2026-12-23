@@ -1026,6 +1026,26 @@ local plate = sketch:Extrude(0.5)
 plate.Material = Enum.Material.Metal"#,
     ),
     (
+        "Sketch.AddHole",
+        r#"local sketch = Instance.new("Sketch")
+sketch.Position = Vector3.new(0, 1, 0)
+sketch.Parent = world
+sketch:AddRectangle(Vector2.new(0, 0), Vector2.new(8, 6))
+local plate = sketch:Extrude(-0.5) -- down from the sketch
+for _, x in { -3, 3 } do
+	local hole = sketch:AddHole(Vector2.new(x, 0), 0.4, 1)
+	hole.HoleType = Enum.SketchHoleType.Countersink
+	hole.HeadDiameter = 0.8
+end
+-- A Cut pushes all of its sketch's shapes, so a pocket gets a sketch of its own.
+local pocket = Instance.new("Sketch")
+pocket.Position = Vector3.new(0, 1, 0)
+pocket.Parent = world
+pocket:AddSlot(Vector2.new(0, 2), 3, 0.6)
+local cut = pocket:Extrude(-0.25)
+cut.Operation = Enum.ExtrudeOperation.Cut"#,
+    ),
+    (
         "Spline.GetPositionAt",
         r#"local track = world.Track
 local cart = world.Cart

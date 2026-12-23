@@ -171,3 +171,4 @@ Instance classes: everything that can be in the tree.
 | [SketchProfile](classes/SketchProfile.md) | Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. |
 | [SketchPoint](classes/SketchPoint.md) | Inside a Path SketchProfile: one corner of the path, in order. |
 | [Extrude](classes/Extrude.md) | Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. |
+| [SketchHole](classes/SketchHole.md) | Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. |

@@ -5019,6 +5019,19 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
         ClassName::Sketch,
         Function {
+            name: "AddHole",
+            doc: "Adds a SketchHole at `position` on the sketch, `diameter` wide, drilled `depth` units down into the sketch solids under its plane, and returns it. Set its HoleType to Counterbore or Countersink for a wider head.",
+            params: &[
+                ("position", "Vector2"),
+                ("diameter", "number"),
+                ("depth", "number"),
+            ],
+            returns: "SketchHole",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
             name: "ToWorld",
             doc: "Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).",
             params: &[("point", "Vector2"), ("up", "number?")],

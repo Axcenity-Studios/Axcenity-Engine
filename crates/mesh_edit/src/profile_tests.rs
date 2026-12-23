@@ -233,3 +233,65 @@ fn an_l_shape_collides_as_two_convex_pieces() {
     assert_eq!(body.pieces.len(), 2);
     assert!((body.volume() - 7.0).abs() < 1e-5);
 }
+
+#[test]
+fn a_drill_is_a_closed_solid_as_big_as_its_hole() {
+    use crate::profile::{DRILL_LIFT, HoleKind, body_mesh, hole_section, revolve};
+    let simple = revolve(&hole_section(2.0, 3.0, HoleKind::Simple), 8.0).unwrap();
+    assert!(closed(&simple.indices, &simple.positions));
+    // Within the polygon's shortfall at the flattening tolerance.
+    let want = std::f64::consts::PI * (3.0 + DRILL_LIFT);
+    assert!(
+        (simple.volume() - want).abs() / want < 0.02,
+        "{}",
+        simple.volume()
+    );
+    assert!(body_mesh(&simple, glam::Vec3::ZERO, glam::Quat::IDENTITY).is_clean_solid());
+    // A counterbore adds its wider step; a countersink its cone.
+    let bored = HoleKind::Counterbore {
+        diameter: 4.0,
+        depth: 1.0,
+    };
+    let bored = revolve(&hole_section(2.0, 3.0, bored), 8.0).unwrap();
+    assert!(closed(&bored.indices, &bored.positions));
+    let step = std::f64::consts::PI * (4.0 - 1.0) * (1.0 + DRILL_LIFT);
+    assert!((bored.volume() - (want + step)).abs() / (want + step) < 0.02);
+    let sunk = HoleKind::Countersink {
+        diameter: 4.0,
+        angle: 90.0,
+    };
+    let sunk = revolve(&hole_section(2.0, 3.0, sunk), 8.0).unwrap();
+    assert!(closed(&sunk.indices, &sunk.positions));
+    assert!(sunk.volume() > want && sunk.volume() < want + step);
+}
+
+#[test]
+fn a_hole_cut_into_a_plate_takes_its_drill_out() {
+    use crate::profile::{HoleKind, body_mesh, cut, hole_section, revolve};
+    use glam::{Quat, Vec3};
+    let plate = extrude(
+        &arrange(vec![outline(&rectangle((0.0, 0.0), (4.0, 4.0)))]),
+        &up(2.0),
+    )
+    .unwrap();
+    // Drilled 1 deep from the top, at (1, 0) on the plate.
+    let drill = revolve(&hole_section(1.0, 1.0, HoleKind::Simple), 8.0).unwrap();
+    let tool = body_mesh(&drill, Vec3::new(1.0, 2.0, 0.0), Quat::IDENTITY);
+    let origin = Vec3::new(10.0, 0.0, 0.0);
+    // Placed away from the tool: nothing to cut.
+    assert_eq!(
+        cut(&plate, origin, Quat::IDENTITY, std::slice::from_ref(&tool), 8.0),
+        Ok(None)
+    );
+    let cut_plate = cut(&plate, Vec3::ZERO, Quat::IDENTITY, &[tool], 8.0)
+        .unwrap()
+        .expect("the drill reaches it");
+    assert!(closed(&cut_plate.indices, &cut_plate.positions));
+    let want = 32.0 - std::f64::consts::PI * 0.25;
+    assert!(
+        (cut_plate.volume() - want).abs() < 0.05,
+        "{}",
+        cut_plate.volume()
+    );
+    assert!(cut_plate.pieces.is_empty());
+}

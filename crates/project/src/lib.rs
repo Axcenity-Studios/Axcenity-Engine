@@ -39,6 +39,7 @@ pub mod branding;
 mod build_profiles;
 mod built_in_menu;
 mod character_library;
+mod character_trim;
 mod collaborate_file;
 mod compat;
 mod content_hash;

@@ -6,7 +6,7 @@
 //! shows at once), a point's, handle's or shape's drag, a size typed.
 
 use super::*;
-use crate::viewport::sketch::{SketchAction, SketchTool};
+use crate::viewport::sketch::{HOLE_TYPES, SketchAction, SketchTool};
 use crate::widgets::Tip;
 use axcenity_core::{EnumItem, Vector2};
 use axcenity_mesh_edit::profile::{PathPoint, Shape};
@@ -142,11 +142,41 @@ fn shown_extrude(
         .or_else(|| extrudes.first().copied())
 }
 
+/// Whether Cut Parts may cut `id`: a Part, MeshPart or union of the
+/// scene's own (not a sketch's solid or another generator's piece, not a
+/// part already inside a union).
+fn cuttable(world: &World, id: InstanceId) -> bool {
+    let Some(instance) = world.get(id) else {
+        return false;
+    };
+    matches!(
+        instance.class(),
+        ClassName::Part | ClassName::MeshPart | ClassName::UnionOperation
+    ) && !axcenity_core::spline::is_generated(world, id)
+        && !axcenity_core::csg::in_union(world, id)
+}
+
+/// A box sure to hold `id`: round its Position, as far as half its Size's
+/// diagonal.
+fn rough_box(world: &World, id: InstanceId) -> Option<(Vec3, Vec3)> {
+    let instance = world.get(id)?;
+    let Some(Value::Vector3(p)) = instance.property("Position") else {
+        return None;
+    };
+    let reach = match instance.property("Size") {
+        Some(Value::Vector3(s)) => Vec3::new(s.x, s.y, s.z).length() / 2.0,
+        _ => 1.0,
+    };
+    let middle = Vec3::new(p.x, p.y, p.z);
+    Some((middle - Vec3::splat(reach), middle + Vec3::splat(reach)))
+}
+
 /// What the Sketch panel asked for this frame.
 #[derive(Default)]
 struct PanelAsk {
     look_at: bool,
     add_extrude: bool,
+    cut_parts: bool,
     finish: bool,
     edits: Vec<(InstanceId, &'static str, Value)>,
 }
@@ -186,6 +216,10 @@ impl EditorApp {
             }
             SketchAction::MovePoint { point, position } => {
                 self.set_sketch_property(point, "Position", vector2(position));
+            }
+            SketchAction::AddHole { sketch, at } => self.add_sketch_hole(sketch, at),
+            SketchAction::MoveHole { hole, position } => {
+                self.set_sketch_property(hole, "Position", vector2(position));
             }
             SketchAction::MoveHandles {
                 point,
@@ -328,6 +362,152 @@ impl EditorApp {
         self.select_from_viewport(Some(extrude));
     }
 
+    /// A SketchHole at `at` on `sketch`, as wide, deep and shaped as the
+    /// Hole tool's settings, selected, as one step.
+    pub(super) fn add_sketch_hole(&mut self, sketch: InstanceId, at: DVec2) {
+        let input = &self.viewport.sketch;
+        let (diameter, depth) = (input.hole_diameter, input.hole_depth);
+        let kind = crate::viewport::sketch::HOLE_TYPES[input.hole_type.min(2)];
+        let name = tree::unique_name(&self.world, sketch, "Hole");
+        let hole = self
+            .world
+            .create(ClassName::SketchHole)
+            .expect("holes can be made");
+        self.world.set_name(hole, &name).expect("just made");
+        for (property, value) in [
+            ("Position", vector2(at)),
+            ("Diameter", number(diameter)),
+            ("Depth", number(depth)),
+            ("HoleType", item("SketchHoleType", kind)),
+            ("HeadDiameter", number(diameter * 2.0)),
+        ] {
+            let _ = self.world.set_property(hole, property, value);
+        }
+        self.place_in_sketch(sketch, vec![hole], format!("Drill {name}"));
+        self.select_from_viewport(Some(hole));
+    }
+
+    /// Cut Parts: `sketch`'s Cut Extrudes and holes cut out of every
+    /// ordinary part they reach (Parts, MeshParts and unions in the
+    /// Workspace; not sketch solids, which cut themselves), each made a
+    /// UnionOperation holding the part as it was, as one undo step.
+    pub(super) fn cut_parts(&mut self, sketch: InstanceId) {
+        let tools = sketches::tools_of(&self.world, sketch);
+        if tools.is_empty() {
+            self.output.warning(
+                "This sketch has nothing that cuts: add a hole, or set an Extrude to Cut.",
+            );
+            return;
+        }
+        let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            self.output
+                .warning("Open or save a project first: the cut parts are saved in it.");
+            return;
+        };
+        let reach: Vec<(Vec3, Vec3)> = tools.iter().map(|tool| tool.bounds()).collect();
+        let targets: Vec<InstanceId> = self
+            .world
+            .descendants_iter(self.world.workspace())
+            .filter(|&id| cuttable(&self.world, id))
+            .filter(|&id| {
+                rough_box(&self.world, id).is_some_and(|b| {
+                    reach
+                        .iter()
+                        .any(|&r| axcenity_mesh_edit::profile::boxes_meet(b, r))
+                })
+            })
+            .collect();
+        let before = self.world.clone();
+        let mut made = Vec::new();
+        let mut problems = Vec::new();
+        for part in targets {
+            let solid = match axcenity_mesh_edit::solid_of_with(
+                &self.world,
+                &self.assets,
+                part,
+                super::group_mesh::built_in_embedded,
+            ) {
+                Ok(solid) => solid,
+                Err(problem) => {
+                    problems.push(problem);
+                    continue;
+                }
+            };
+            let (low, high) = solid.mesh.bounds();
+            let corners = (0..8).map(|i| {
+                let pick = |bit: usize, a: f32, b: f32| if i & bit == 0 { a } else { b };
+                let local = Vec3::new(
+                    pick(1, low.x, high.x),
+                    pick(2, low.y, high.y),
+                    pick(4, low.z, high.z),
+                );
+                solid.position + solid.rotation * local
+            });
+            let exact = corners.fold(
+                (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+                |(a, b), p| (a.min(p), b.max(p)),
+            );
+            let cuts: Vec<axcenity_mesh_edit::Solid> = tools
+                .iter()
+                .zip(&reach)
+                .filter(|(_, r)| axcenity_mesh_edit::profile::boxes_meet(exact, **r))
+                .map(|(tool, _)| axcenity_mesh_edit::Solid {
+                    name: "cut".to_owned(),
+                    mesh: tool.clone(),
+                    looks: solid.looks.first().cloned().into_iter().collect(),
+                    position: Vec3::ZERO,
+                    rotation: Quat::IDENTITY,
+                    notes: Vec::new(),
+                })
+                .collect();
+            if cuts.is_empty() {
+                continue;
+            }
+            let volume = solid.mesh.volume();
+            let combined = match axcenity_mesh_edit::combine(
+                std::slice::from_ref(&solid),
+                &cuts,
+                axcenity_mesh_edit::Operation::Union,
+            ) {
+                Ok(combined) => combined,
+                Err(problem) => {
+                    problems.push(format!("{}: {problem}", solid.name));
+                    continue;
+                }
+            };
+            // A tool that only grazed the part's box leaves it whole.
+            if (combined.mesh.volume() - volume).abs() <= volume.abs() * 1e-5 {
+                continue;
+            }
+            let Some(place) = history::place_of(&self.world, part) else {
+                continue;
+            };
+            let base = format!("{} Cut", solid.name);
+            match self.make_union(&folder, place, &base, &combined, &[part]) {
+                Ok((union, path)) => made.push((union, path)),
+                Err(problem) => problems.push(problem),
+            }
+        }
+        for problem in problems {
+            self.output
+                .warning(format!("Could not cut a part: {problem}."));
+        }
+        if made.is_empty() {
+            self.output
+                .info("Cut Parts: the sketch's cuts don't reach any part, so nothing was changed.");
+            return;
+        }
+        let label = format!(
+            "Cut {} part{}",
+            made.len(),
+            if made.len() == 1 { "" } else { "s" }
+        );
+        self.history.record_world(&mut self.world, label, before);
+        for (_, path) in &made {
+            self.output.info(format!("Saved the cut part in {path}."));
+        }
+    }
+
     /// Turns the camera to look straight at `sketch`'s plane, from above
     /// it (its up side).
     fn look_at_sketch(&mut self, sketch: InstanceId) {
@@ -369,6 +549,21 @@ impl EditorApp {
                 .get(id)
                 .is_some_and(|i| i.class() == ClassName::SketchProfile)
         });
+        let hole = self.selected.filter(|&id| {
+            self.world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::SketchHole)
+        });
+        let cuts = sketch.is_some_and(|s| {
+            self.world.get(s).is_some_and(|s| {
+                s.children().iter().any(|&c| {
+                    self.world.get(c).is_some_and(|c| {
+                        c.class() == ClassName::SketchHole
+                            || (c.class() == ClassName::Extrude && sketches::is_cut(c))
+                    })
+                })
+            })
+        });
         let world = &self.world;
         let input = &mut self.viewport.sketch;
         let mut ask = PanelAsk::default();
@@ -405,6 +600,7 @@ impl EditorApp {
                                     SketchTool::Circle => icons::CIRCLE,
                                     SketchTool::Polygon => icons::HEXAGON,
                                     SketchTool::Slot => icons::PILL,
+                                    SketchTool::Hole => icons::CIRCLE_DASHED,
                                 };
                                 if ui
                                     .selectable_label(
@@ -440,6 +636,27 @@ impl EditorApp {
                                         .max_decimals(2),
                                 );
                             }
+                            if input.tool == SketchTool::Hole {
+                                ui.label("Diameter");
+                                ui.add(
+                                    egui::DragValue::new(&mut input.hole_diameter)
+                                        .range(0.01..=1000.0)
+                                        .speed(0.05)
+                                        .max_decimals(3),
+                                );
+                                ui.label("Depth");
+                                ui.add(
+                                    egui::DragValue::new(&mut input.hole_depth)
+                                        .range(0.01..=1000.0)
+                                        .speed(0.05)
+                                        .max_decimals(3),
+                                );
+                                for (i, kind) in HOLE_TYPES.iter().enumerate() {
+                                    if ui.selectable_label(input.hole_type == i, *kind).clicked() {
+                                        input.hole_type = i;
+                                    }
+                                }
+                            }
                             if ui
                                 .button(theme::with_icon(icons::ARROW_LINE_DOWN, "Look at"))
                                 .tip("Look straight at the sketch's plane.")
@@ -471,6 +688,16 @@ impl EditorApp {
                                         .changed()
                                     {
                                         ask.edits.push((id, "Distance", number(distance)));
+                                    }
+                                    let cut = axcenity_procedural::sketch::is_cut(instance);
+                                    for (on, label, tip) in [
+                                        (false, "New body", "Make a solid of the shapes."),
+                                        (true, "Cut", "Cut the shapes out of the sketch solids they reach, and of parts with Cut Parts."),
+                                    ] {
+                                        if ui.selectable_label(cut == on, label).tip(tip).clicked() {
+                                            let name = if on { "Cut" } else { "NewBody" };
+                                            ask.edits.push((id, "Operation", item("ExtrudeOperation", name)));
+                                        }
                                     }
                                     let symmetric = matches!(
                                         instance.property("Direction"),
@@ -527,6 +754,24 @@ impl EditorApp {
                                 shape_sizes(ui, id, instance, &mut ask.edits);
                             });
                         }
+                        if let Some(id) = hole
+                            && let Some(instance) = world.get(id)
+                        {
+                            ui.horizontal_wrapped(|ui| {
+                                hole_sizes(ui, id, instance, &mut ask.edits);
+                            });
+                        }
+                        if cuts {
+                            ui.horizontal_wrapped(|ui| {
+                                if ui
+                                    .button(theme::with_icon(icons::SCISSORS, "Cut Parts"))
+                                    .tip("Cut this sketch's holes and Cut extrudes out of the ordinary parts they reach, as unions you can Separate again.")
+                                    .clicked()
+                                {
+                                    ask.cut_parts = true;
+                                }
+                            });
+                        }
                     });
             });
         if cancel_placing {
@@ -543,6 +788,9 @@ impl EditorApp {
         }
         if ask.add_extrude {
             self.add_sketch_extrude(sketch);
+        }
+        if ask.cut_parts {
+            self.cut_parts(sketch);
         }
         if ask.finish {
             self.viewport.sketch.stop();
@@ -657,6 +905,64 @@ impl EditorApp {
             },
             files.join(", ")
         ));
+    }
+}
+
+/// A picked hole's settings, to type exactly: its diameter and depth, its
+/// type, and a counterbore's or countersink's head.
+fn hole_sizes(
+    ui: &mut egui::Ui,
+    id: InstanceId,
+    instance: &axcenity_core::Instance,
+    edits: &mut Vec<(InstanceId, &'static str, Value)>,
+) {
+    let read = |name| {
+        instance
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap_or(0.0)
+    };
+    let mut size = |ui: &mut egui::Ui, label: &str, name: &'static str, suffix: &str| {
+        let mut value = read(name);
+        ui.label(label);
+        if ui
+            .add(
+                egui::DragValue::new(&mut value)
+                    .range(0.01..=1000.0)
+                    .speed(0.05)
+                    .suffix(suffix)
+                    .max_decimals(3),
+            )
+            .changed()
+        {
+            edits.push((id, name, number(value)));
+        }
+    };
+    size(ui, "Diameter", "Diameter", "");
+    size(ui, "Depth", "Depth", "");
+    let kind = match instance.property("HoleType") {
+        Some(Value::EnumItem(e)) => e.item.clone(),
+        _ => "Simple".to_owned(),
+    };
+    let mut picked = None;
+    for name in HOLE_TYPES {
+        if ui.selectable_label(kind == name, name).clicked() {
+            picked = Some(name);
+        }
+    }
+    match kind.as_str() {
+        "Counterbore" => {
+            size(ui, "Head", "HeadDiameter", "");
+            size(ui, "Head depth", "HeadDepth", "");
+        }
+        "Countersink" => {
+            size(ui, "Head", "HeadDiameter", "");
+            size(ui, "Angle", "CountersinkAngle", "°");
+        }
+        _ => {}
+    }
+    if let Some(name) = picked {
+        edits.push((id, "HoleType", item("SketchHoleType", name)));
     }
 }
 

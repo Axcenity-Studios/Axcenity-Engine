@@ -556,6 +556,8 @@ pub enum EnumType {
     SplineFollowMode,
     SketchShape,
     ExtrudeDirection,
+    ExtrudeOperation,
+    SketchHoleType,
     BuildingRoofStyle,
     WeatherSurface,
     EffectOperation,
@@ -646,6 +648,8 @@ impl EnumType {
         EnumType::SplineFollowMode,
         EnumType::SketchShape,
         EnumType::ExtrudeDirection,
+        EnumType::ExtrudeOperation,
+        EnumType::SketchHoleType,
         EnumType::BuildingRoofStyle,
         EnumType::WeatherSurface,
         EnumType::EffectOperation,
@@ -733,6 +737,8 @@ impl EnumType {
             EnumType::SplineFollowMode => "SplineFollowMode",
             EnumType::SketchShape => "SketchShape",
             EnumType::ExtrudeDirection => "ExtrudeDirection",
+            EnumType::ExtrudeOperation => "ExtrudeOperation",
+            EnumType::SketchHoleType => "SketchHoleType",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
             EnumType::WeatherSurface => "WeatherSurface",
             EnumType::EffectOperation => "EffectOperation",
@@ -814,6 +820,8 @@ impl EnumType {
             | EnumType::SplineFollowMode
             | EnumType::SketchShape
             | EnumType::ExtrudeDirection
+            | EnumType::ExtrudeOperation
+            | EnumType::SketchHoleType
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation
@@ -985,6 +993,8 @@ impl LuaEnumItem {
             | EnumType::SplineFollowMode
             | EnumType::SketchShape
             | EnumType::ExtrudeDirection
+            | EnumType::ExtrudeOperation
+            | EnumType::SketchHoleType
             | EnumType::BuildingRoofStyle
             | EnumType::WeatherSurface
             | EnumType::EffectOperation
