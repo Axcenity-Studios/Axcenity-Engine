@@ -100,6 +100,30 @@ fn an_extrude_makes_a_plate_with_a_hole_where_its_sketch_is() {
     );
 }
 
+/// A part's Color is sRGB and a model's colours are linear light, so the
+/// solid's colour is turned into linear light: drawn, it matches a Part of
+/// the same Color instead of looking lighter.
+#[test]
+fn a_solids_colour_is_turned_into_linear_light() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    profile(&mut world, s, "Rectangle", &[]);
+    let e = extrude(&mut world, s, 1.0);
+    let colour = axcenity_core::Color3::new(0.5, 0.25, 1.0);
+    world
+        .set_property(e, "Color", Value::Color3(colour))
+        .unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let b = body(&world, e);
+    let mesh_id = world.get(b).unwrap().property("MeshId").unwrap().clone();
+    let model = assets.model_blocking(mesh_id.as_str().unwrap()).unwrap();
+    let [r, g, b, _] = model.primitives[0].material.base_color;
+    for (got, want) in [(r, 0.2140), (g, 0.0508), (b, 1.0)] {
+        assert!((got - want).abs() < 1e-3, "{got} for {want}");
+    }
+}
+
 #[test]
 fn changing_the_sketch_or_the_extrude_makes_the_solid_again() {
     let (mut world, assets) = (World::new(), assets());

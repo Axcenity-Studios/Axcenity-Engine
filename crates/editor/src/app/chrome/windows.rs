@@ -491,7 +491,9 @@ impl EditorApp {
         // A text box being typed in has its own undo, and uses Delete and
         // Backspace itself, so leave those keys to it then. The Explorer
         // tabbed into takes only its own keys.
-        let typing = ctx.egui_wants_keyboard_input() && !self.explorer.has_focus(ctx);
+        // So does a run of floor plan walls being drawn: a length is typed.
+        let typing = (ctx.egui_wants_keyboard_input() && !self.explorer.has_focus(ctx))
+            || (self.viewport.plan.takes_keys() && !self.playing());
         // The arrow keys, Home and End are the Explorer's while it has them,
         // taken before the viewport or the UI Designer can see them.
         let explorer_keys =
