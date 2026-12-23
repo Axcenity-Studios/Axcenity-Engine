@@ -425,6 +425,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "Direction",
             "Shadows",
             "ShadowStart",
+            "SourceRadius",
         ],
     ),
     // Where a light or emitter stands when it isn't in a part.

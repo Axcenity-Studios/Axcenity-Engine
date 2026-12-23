@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Area lights: rect lights light from their whole face, point and spot lights can have a bulb size"
+details = "A RectLight now lights from its whole rectangle: up close its light spreads like a window's instead of a hot spot, from afar it matches a PointLight of the same Brightness, and shiny floors reflect its full shape. PointLight and SpotLight have SourceRadius (0 by default): a bigger bulb gives softer, rounder highlights and, with ray traced shadows, softer shadow edges. Existing RectLights look gentler right next to the light."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

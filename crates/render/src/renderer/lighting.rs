@@ -604,6 +604,11 @@ pub(super) fn light_tiles(
 pub(super) fn light_raw(light: &Light) -> LightRaw {
     let radiance = linear_color(light.color) * light.brightness * LIGHT_SCALE;
     let mut rect = [0.0; 4];
+    // A point or spot light's bulb, in the fourth number (`lamp_is_sized`
+    // in lighting.wgsl).
+    if light.radius.is_finite() {
+        rect[3] = light.radius.max(0.0);
+    }
     let (cone_edge, direction, cone_inner) = match (light.cone, light.rect) {
         (None, None) => (-2.0, Vec3::NEG_Y, 0.0),
         (None, Some(area)) => {

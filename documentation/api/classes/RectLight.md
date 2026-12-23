@@ -36,7 +36,7 @@ The light's color.
 RectLight.Brightness: number
 ```
 
-How bright the light is.
+How bright the light is. From afar it lights as a PointLight of the same Brightness does; up close its light is spread over its whole rectangle, so a bigger one is gentler near it, as a window is, and shiny surfaces reflect its whole shape.
 
 #### Range
 

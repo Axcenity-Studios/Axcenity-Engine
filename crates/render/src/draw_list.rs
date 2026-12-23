@@ -2161,6 +2161,11 @@ pub struct Light {
     /// `Some` for a rect light: it shines from a rectangle centered on
     /// `position`, out of its front only. Ignored with a `cone`.
     pub rect: Option<RectArea>,
+    /// A point or spot light's bulb, in units (its `SourceRadius`): 0 shines
+    /// from one point, as lights always did; bigger spreads its highlights
+    /// over the bulb's reflection and wraps its light a little round what
+    /// it lights. Unused by a rect light, whose size is its rectangle.
+    pub radius: f32,
     /// `Some` if a point light (or a rect light) casts shadows (a
     /// PointLight's `Shadows`), from `position`. Only the nearest few to
     /// the camera do, as the graphics settings allow. A spot light's

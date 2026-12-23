@@ -5061,6 +5061,8 @@ declare extern type PointLight extends Instance with
 	Shadows: boolean
 	--- Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 	ShadowStart: number
+	--- How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.
+	SourceRadius: number
 	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
@@ -5088,6 +5090,8 @@ declare extern type SpotLight extends Instance with
 	Shadows: boolean
 	--- Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 	ShadowStart: number
+	--- How big the light's bulb is: its radius in units. 0 (the default) shines from a single point. Bigger spreads shiny surfaces' highlights into the bulb's round reflection, softens ray traced shadows' edges (where the graphics settings have soft shadows) and wraps its light a little round what it shines on.
+	SourceRadius: number
 	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
@@ -5103,7 +5107,7 @@ declare extern type RectLight extends Instance with
 	Enabled: boolean
 	--- The light's color.
 	Color: Color
-	--- How bright the light is.
+	--- How bright the light is. From afar it lights as a PointLight of the same Brightness does; up close its light is spread over its whole rectangle, so a bigger one is gentler near it, as a window is, and shiny surfaces reflect its whole shape.
 	Brightness: number
 	--- How far the light reaches, in units.
 	Range: number
