@@ -38,82 +38,111 @@ pub type FinishPose = fn(&Rig, &mut Vec<BoneTransform>);
 /// A corrective shape's rule, as `anim::correctives` drives it at run
 /// time: (shape, bone, axis in the space of the bone's parent at rest,
 /// degrees at which it starts, degrees at which it is full). The same
-/// numbers as `anim`'s `CORRECTIVES` (made for the realistic base, which
-/// ADR-0050 retired: no shipped body has these shapes now).
+/// numbers as `anim`'s `CORRECTIVES` (the human base's, made by
+/// `assets/characters/human/correctives.py`).
 pub type CorrectiveRule = (&'static str, &'static str, [f32; 3], f32, f32);
 
-/// The corrective rules the realistic body was built for (its shoulders: raised, level,
-/// lowered, and the hanging arm swung forward and back).
-pub const CORRECTIVE_RULES: [CorrectiveRule; 10] = [
+/// The human base's corrective rules: its shoulders raised to level,
+/// raised above it and lowered to hang, and its elbows and knees bent and
+/// folded.
+pub const CORRECTIVE_RULES: [CorrectiveRule; 14] = [
     (
         "Corrective_Shoulder_Level_Left",
         "LeftUpperArm",
-        [0.0, -0.37768, 0.92594],
+        [0.0, -0.03013, 0.99955],
         0.0,
         45.0,
     ),
     (
         "Corrective_Shoulder_Level_Right",
         "RightUpperArm",
-        [0.0, 0.37698, -0.92622],
+        [0.0, 0.03013, -0.99955],
         0.0,
         45.0,
     ),
     (
         "Corrective_Shoulder_Raised_Left",
         "LeftUpperArm",
-        [0.0, -0.37768, 0.92594],
+        [0.0, -0.03013, 0.99955],
         45.0,
         105.0,
     ),
     (
         "Corrective_Shoulder_Raised_Right",
         "RightUpperArm",
-        [0.0, 0.37698, -0.92622],
+        [0.0, 0.03013, -0.99955],
         45.0,
         105.0,
     ),
     (
         "Corrective_Shoulder_Lowered_Left",
         "LeftUpperArm",
-        [0.0, 0.37768, -0.92594],
+        [0.0, 0.03013, -0.99955],
         0.0,
         35.0,
     ),
     (
         "Corrective_Shoulder_Lowered_Right",
         "RightUpperArm",
-        [0.0, -0.37698, 0.92622],
+        [0.0, -0.03013, 0.99955],
         0.0,
         35.0,
     ),
     (
-        "Corrective_Shoulder_Forward_Left",
-        "LeftUpperArm",
-        [0.32884, -0.87444, -0.35668],
-        0.0,
-        40.0,
+        "Corrective_Elbow_Bent_Left",
+        "LeftLowerArm",
+        [1.0, 0.0, 0.0],
+        30.0,
+        90.0,
     ),
     (
-        "Corrective_Shoulder_Forward_Right",
-        "RightUpperArm",
-        [0.32888, 0.8747, 0.35601],
-        0.0,
-        40.0,
+        "Corrective_Elbow_Bent_Right",
+        "RightLowerArm",
+        [1.0, 0.0, 0.0],
+        30.0,
+        90.0,
     ),
     (
-        "Corrective_Shoulder_Back_Left",
-        "LeftUpperArm",
-        [-0.32884, 0.87444, 0.35668],
-        0.0,
-        50.0,
+        "Corrective_Elbow_Folded_Left",
+        "LeftLowerArm",
+        [1.0, 0.0, 0.0],
+        90.0,
+        135.0,
     ),
     (
-        "Corrective_Shoulder_Back_Right",
-        "RightUpperArm",
-        [-0.32888, -0.8747, -0.35601],
-        0.0,
-        50.0,
+        "Corrective_Elbow_Folded_Right",
+        "RightLowerArm",
+        [1.0, 0.0, 0.0],
+        90.0,
+        135.0,
+    ),
+    (
+        "Corrective_Knee_Bent_Left",
+        "LeftLowerLeg",
+        [-0.99999, -0.00403, 0.00033],
+        30.0,
+        90.0,
+    ),
+    (
+        "Corrective_Knee_Bent_Right",
+        "RightLowerLeg",
+        [-0.99999, 0.00403, -0.00033],
+        30.0,
+        90.0,
+    ),
+    (
+        "Corrective_Knee_Folded_Left",
+        "LeftLowerLeg",
+        [-0.99999, -0.00403, 0.00033],
+        90.0,
+        135.0,
+    ),
+    (
+        "Corrective_Knee_Folded_Right",
+        "RightLowerLeg",
+        [-0.99999, 0.00403, -0.00033],
+        90.0,
+        135.0,
     ),
 ];
 
