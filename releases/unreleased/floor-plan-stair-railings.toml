@@ -1,6 +1,6 @@
 category = "feature"
 subsystem = "editor"
-title = "Floor plans: railings on stairs"
-details = "Stairs can have railings: a handrail that follows the steps, two balusters on every step, and posts at the ends. Landings get a level rail round their open edges, and a spiral gets one round its outside. Pick Left, Right or Both in a stair's Railing setting and set its height with RailingHeight. New stairs drawn with the Stairs tool get railings on both sides unless you untick Railings."
+title = "Floor plans: railings on stairs, balconies and porches, and open stairs"
+details = "Stairs can have railings: a handrail that follows the steps, two balusters on every step, and posts at the ends. Landings get a level rail round their open edges, and a spiral gets one round its outside. Pick Left, Right or Both in a stair's Railing setting and set its height with RailingHeight. New stairs drawn with the Stairs tool get railings on both sides unless you untick Railings. The new Railing tool clicks a railing's posts in place anywhere on a plan, for a balcony, a porch or round a stairwell on the floor above; railings that meet share a post, and rails meet at a post wherever they join. Untick a stair's Solid for open stairs: treads on stringers with nothing filled in underneath, and landings on posts."
 features = ["editor.floor-plans"]
 prs = [1074]

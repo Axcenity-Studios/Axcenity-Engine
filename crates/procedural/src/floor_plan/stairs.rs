@@ -33,6 +33,13 @@ use super::*;
 const TREAD: f32 = 0.3;
 /// Units across: a spiral's post.
 const POST: f32 = 0.6;
+/// Units thick and deep: open stairs' stringers, the beams their treads
+/// rest on.
+const STRINGER: (f32, f32) = (0.3, 1.0);
+/// Units thick: open stairs' landings.
+const OPEN_LANDING: f32 = 0.5;
+/// Units across: the posts open stairs' landings stand on.
+const SUPPORT: f32 = 0.4;
 /// The narrowest a spiral may be, in units from its post's middle.
 const SMALLEST_SPIRAL: f32 = 1.5;
 /// Units under the floor above that a run of flights needs a stairwell
@@ -100,6 +107,8 @@ pub struct Stair {
     /// it is above the steps' front edges.
     pub railing: Sides,
     pub railing_height: f32,
+    /// Solid down to the floor; if not, open treads on stringers.
+    pub solid: bool,
     pub material: Material,
     /// A material file it's drawn with instead, if any.
     pub variant: Option<String>,
@@ -293,8 +302,9 @@ pub fn well(
     Some(corners)
 }
 
-/// Solid steps for a flight from `from` going `d` for `length`, `width`
-/// wide: `treads` of them, the first one's top a riser above `lift`.
+/// Steps for a flight from `from` going `d` for `length`, `width` wide:
+/// `treads` of them, the first one's top a riser above `lift`. Solid down
+/// to the floor, or open: treads on a stringer each side.
 #[allow(clippy::too_many_arguments)]
 fn flight(
     out: &mut Vec<Block>,
@@ -304,7 +314,7 @@ fn flight(
     width: f32,
     (treads, lift): (u32, f32),
     riser: f32,
-    look: &Look,
+    (look, solid): (&Look, bool),
 ) {
     if treads == 0 {
         return;
@@ -317,13 +327,73 @@ fn flight(
     let going = length / treads as f32;
     for k in 0..treads {
         let top = lift + (k + 1) as f32 * riser;
+        let bottom = if solid { 0.0 } else { top - TREAD };
         out.extend(frame.block(
             "Step",
             (going * k as f32, going * (k + 1) as f32),
-            (0.0, top),
+            (bottom, top),
             (-width / 2.0, width / 2.0),
             look,
         ));
+    }
+    if solid {
+        return;
+    }
+    // Under the treads' front edges, the line they climb along.
+    let (across, deep) = STRINGER;
+    let under = |x: f32| lift + riser + x * riser / going - TREAD - deep / 2.0;
+    for side in [-1.0, 1.0] {
+        let at = |x: f32| {
+            let p = from + d * x + d.perp() * side * (width / 2.0 - across / 2.0);
+            Vec3::new(p.x, under(x), p.y)
+        };
+        out.extend(railings::beam(
+            "Stringer",
+            at(0.0),
+            at(length),
+            (across, deep),
+            look,
+        ));
+    }
+}
+
+/// A landing over `outline` with its top at `top`: solid down to the
+/// floor, or a slab on a post at each corner.
+fn landing_slab(out: &mut Vec<Block>, outline: &[Vec2], top: f32, (look, solid): (&Look, bool)) {
+    if solid {
+        out.extend(slab_blocks(
+            "Landing",
+            outline,
+            0.0,
+            top,
+            is_rectangle(outline),
+            look,
+        ));
+        return;
+    }
+    let thick = OPEN_LANDING.min(top);
+    out.extend(slab_blocks(
+        "Landing",
+        outline,
+        top - thick,
+        thick,
+        is_rectangle(outline),
+        look,
+    ));
+    let middle = outline.iter().copied().sum::<Vec2>() / outline.len().max(1) as f32;
+    for &corner in outline {
+        let toward = (middle - corner).normalize_or_zero();
+        let at = corner + toward * SUPPORT * 0.75;
+        let size = Vec3::new(SUPPORT, top - thick, SUPPORT);
+        if size.y > 0.01 {
+            out.push(Block {
+                name: "Support",
+                center: Vec3::new(at.x, size.y / 2.0, at.y),
+                rotation: Quat::IDENTITY,
+                size,
+                look: look.clone(),
+            });
+        }
     }
 }
 
@@ -342,6 +412,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
     match stair.shape {
         StairShape::Straight => {
             let f = &stair.flight;
+            rails.climb = f.riser;
             let from = stair.start + d * f.trim.0;
             let run = length - f.trim.0 - f.trim.1;
             if f.risers >= 2 {
@@ -353,39 +424,28 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                     w,
                     (f.risers - 1, f.base),
                     f.riser,
-                    &look,
+                    (&look, stair.solid),
                 );
-            } else if f.base > 0.0 {
+            } else if f.base > 0.0 && run > 0.01 {
                 // Nothing to climb but its last riser, if that: a level
                 // walkway at its foot's height.
-                let frame = Frame {
-                    origin: from,
-                    x: d,
-                    z: d.perp(),
-                };
-                out.extend(frame.block(
-                    "Landing",
-                    (0.0, run),
-                    (0.0, f.base),
-                    (-w / 2.0, w / 2.0),
-                    &look,
-                ));
+                let side = d.perp() * w / 2.0;
+                let to = from + d * run;
+                let mut walk = vec![from - side, to - side, to + side, from + side];
+                if area(&walk) < 0.0 {
+                    walk.reverse();
+                }
+                landing_slab(&mut out, &walk, f.base, (&look, stair.solid));
             }
             railings::straight(&mut rails, stair, f, (from, d, run));
             if let Some(landing) = &f.landing {
-                out.extend(slab_blocks(
-                    "Landing",
-                    landing,
-                    0.0,
-                    f.top(),
-                    is_rectangle(landing),
-                    &look,
-                ));
+                landing_slab(&mut out, landing, f.top(), (&look, stair.solid));
             }
         }
         StairShape::L | StairShape::U => {
             let (first, second) = stair.split();
             let t = stair.turn(d);
+            rails.climb = riser;
             flight(
                 &mut out,
                 stair.start,
@@ -394,7 +454,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 w,
                 (first, 0.0),
                 riser,
-                &look,
+                (&look, stair.solid),
             );
             let landing = Frame {
                 origin: stair.end,
@@ -411,29 +471,33 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
             } else {
                 ((-w / 2.0, w * 1.5), stair.end + t * w, -d)
             };
-            out.extend(landing.block("Landing", (0.0, w), (0.0, top), across, &look));
+            // The landing's outline, and its open edges, on the side away
+            // from the turn.
+            let at = |x: f32, z: f32| landing.origin + landing.x * x + landing.z * z;
+            let mut outline = vec![
+                at(0.0, across.0),
+                at(w, across.0),
+                at(w, across.1),
+                at(0.0, across.1),
+            ];
+            if area(&outline) < 0.0 {
+                outline.reverse();
+            }
+            landing_slab(&mut out, &outline, top, (&look, stair.solid));
             railings::turning_flight(
                 &mut rails,
                 stair,
                 (stair.start, d, length),
                 (first, 0.0, riser),
-                (true, false),
+                (true, true),
             );
             railings::turning_flight(
                 &mut rails,
                 stair,
                 (from, way, length),
                 (second, top, riser),
-                (false, true),
+                (true, true),
             );
-            // The landing's open edges, on the side away from the turn.
-            let at = |x: f32, z: f32| landing.origin + landing.x * x + landing.z * z;
-            let outline = [
-                at(0.0, across.0),
-                at(w, across.0),
-                at(w, across.1),
-                at(0.0, across.1),
-            ];
             let outside = !stair.turn_left;
             let mut open = vec![
                 (at(w, across.0), at(w, across.1), outside),
@@ -451,7 +515,7 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
                 w,
                 (second, (first + 1) as f32 * riser),
                 riser,
-                &look,
+                (&look, stair.solid),
             );
         }
         StairShape::Spiral => {

@@ -4275,6 +4275,39 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "Solid",
+        "Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.",
+    ),
+    (ClassName::PlanRailing, "Start", "One end, on the plan."),
+    (ClassName::PlanRailing, "End", "The other end, on the plan."),
+    (
+        ClassName::PlanRailing,
+        "Base",
+        "How high on the plan it stands, in units: 0 is the floor.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Height",
+        "Units its handrail is above what it stands on (3).",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Spacing",
+        "The most units between balusters (0.5).",
+    ),
+    (ClassName::PlanRailing, "Material", "What it's made of."),
+    (
+        ClassName::PlanRailing,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Color",
+        "The colour of its posts, balusters and handrail.",
+    ),
+    (
+        ClassName::PlanStair,
         "Material",
         "What its steps are made of.",
     ),
@@ -8008,6 +8041,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanStair => {
             "Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. Straight stairs run from Start to End; L and U stairs climb half way along Start to End to a landing and turn (a quarter or half turn, Turn Left or Right seen walking up) for their second flight; a Spiral winds once round a post at Start, its treads reaching out to End. A FloorPlan inside this one is the level above: its floors (and this plan's ceilings) leave a stairwell over the stairs. Its steps are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanRailing => {
+            "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."

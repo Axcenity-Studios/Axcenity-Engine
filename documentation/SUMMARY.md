@@ -240,6 +240,7 @@
     * [PlanRoom](api/classes/PlanRoom.md)
     * [PlanStair](api/classes/PlanStair.md)
     * [PlanRoof](api/classes/PlanRoof.md)
+    * [PlanRailing](api/classes/PlanRailing.md)
     * [Sketch](api/classes/Sketch.md)
     * [SketchProfile](api/classes/SketchProfile.md)
     * [SketchPoint](api/classes/SketchPoint.md)

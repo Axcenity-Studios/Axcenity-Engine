@@ -1261,6 +1261,7 @@ impl EditorApp {
                     }
                 })
             }
+            RibbonGroup::Architecture => self.architecture_ribbon(ui, group.hue()),
             RibbonGroup::Terrain => {
                 ribbon::group_tinted(ui, tr("Terrain"), Some(group.hue()), |ui| {
                     use crate::terrain_studio::TerrainTool;
