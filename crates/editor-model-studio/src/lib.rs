@@ -49,6 +49,7 @@ pub mod materials;
 mod modal;
 mod modifiers;
 pub mod paint;
+mod projector;
 mod proportional;
 mod regions;
 pub mod rig;
@@ -68,6 +69,7 @@ pub use live_detail::LiveDetail;
 pub use materials::{MaterialDropTarget, MaterialState};
 pub use modal::{Modal, ModalKind};
 pub use paint::PaintState;
+pub use projector::ProjectorState;
 pub use proportional::{Falloff, Pivot, Proportional};
 pub use regions::{AreaAction, AreaShape, AreaTool};
 pub use rig::RigState;
@@ -149,6 +151,9 @@ pub enum StudioAction {
     /// in Sculpt mode, else the paint brush's
     /// ([`ModelStudio::use_stamp_image`]).
     StampImage(String),
+    /// Read this project image as the Sculpt Projector's
+    /// ([`ModelStudio::use_projector_image`]).
+    ProjectorImage(String),
     /// Bake the reference onto the active object and write the maps.
     Bake,
     /// Save the open model if it needs it, then open its file in Blender
@@ -2599,6 +2604,8 @@ pub mod modifiers_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub mod paint_tests;
+#[cfg(test)]
+mod projector_tests;
 #[cfg(test)]
 mod regions_tests;
 #[cfg(any(test, feature = "test-support"))]

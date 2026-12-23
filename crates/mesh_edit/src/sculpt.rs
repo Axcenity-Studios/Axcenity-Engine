@@ -24,6 +24,8 @@
 //! - Regions and areas (`regions.rs`): a region per triangle to hide,
 //!   show alone or mask; masks and hiding by a part of the view; the mask
 //!   grown, shrunk or made from the creases ([`Sculpt::mask_cavities`]).
+//! - The Projector (`projector.rs`): an image over the view that shaping
+//!   brushes, Mask and Vertex Paint go through ([`Sculpt::set_projector`]).
 //! - Detail (`../remesh.rs`): [`voxel_remesh`] rebuilds the surface as even
 //!   quads a voxel apart, and [`subdivide`] splits every face into four.
 //!
@@ -33,12 +35,14 @@
 mod brush;
 mod filter;
 mod paint;
+mod projector;
 mod regions;
 
 pub use crate::remesh::{MAX_VOXELS, subdivide, voxel_remesh};
 pub use brush::{SculptBrush, SculptDab, SculptTool};
 pub use filter::MeshFilter;
 pub use paint::PaintedChunk;
+pub use projector::{SculptProjector, ToView};
 pub use regions::{
     face_regions, region_color, regions_at_level, regions_by_material, triangle_regions,
 };
@@ -133,6 +137,8 @@ pub struct Sculpt {
     regions: Vec<u32>,
     /// Chunks are drawn in their regions' colors.
     show_regions: bool,
+    /// The image strokes go through ([`Sculpt::set_projector`]).
+    projector: Option<SculptProjector>,
 }
 
 /// What one copy of a Grab dab holds: vertices and their weights, and the

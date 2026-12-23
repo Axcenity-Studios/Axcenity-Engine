@@ -733,14 +733,7 @@ impl ModelStudio {
         if let Some(image) = &mut self.paint.brush.image
             && image.mode == ImageMode::Stencil
         {
-            if !image.center.is_finite() {
-                let middle = response.rect.center();
-                image.center = Vec2::new(middle.x, middle.y);
-            }
-            if modifiers.alt && response.dragged_by(egui::PointerButton::Primary) {
-                let delta = response.drag_delta();
-                image.center += Vec2::new(delta.x, delta.y);
-            }
+            super::projector::place_stencil(ui, response, image);
         }
         let over =
             pointer.is_some_and(|at| response.rect.contains(at)) && response.contains_pointer();
@@ -790,47 +783,10 @@ impl ModelStudio {
 
     /// The brush's circle at the mouse, and a stencil over the view.
     fn draw_brush(&mut self, ui: &egui::Ui, rect: egui::Rect, pointer: Option<egui::Pos2>) {
-        let painter = ui.painter_at(rect);
-        let accent = theme::palette(ui.ctx()).accent;
         if let Some(image) = &self.paint.brush.image
             && image.mode == ImageMode::Stencil
         {
-            let key = image.image.key();
-            if self
-                .paint
-                .stencil
-                .as_ref()
-                .is_none_or(|(_, shown)| *shown != key)
-            {
-                let pixels = egui::ColorImage::from_rgba_unmultiplied(
-                    [image.image.width as usize, image.image.height as usize],
-                    image.image.rgba(),
-                );
-                let handle =
-                    ui.ctx()
-                        .load_texture("studio stencil", pixels, egui::TextureOptions::LINEAR);
-                self.paint.stencil = Some((handle, key));
-            }
-            if let Some((handle, _)) = &self.paint.stencil {
-                let across = image.width.max(1.0);
-                let down = across * image.image.height as f32 / (image.image.width.max(1) as f32);
-                let area = egui::Rect::from_center_size(
-                    egui::pos2(image.center.x, image.center.y),
-                    egui::vec2(across, down),
-                );
-                painter.image(
-                    handle.id(),
-                    area,
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    egui::Color32::from_white_alpha(70),
-                );
-                painter.rect_stroke(
-                    area,
-                    0.0,
-                    egui::Stroke::new(1.0_f32, accent.gamma_multiply(0.6)),
-                    egui::StrokeKind::Middle,
-                );
-            }
+            super::projector::draw_stencil(ui, rect, image, 0.27, &mut self.paint.stencil);
         }
         if let Some(at) = pointer {
             let (radius, _) = self.paint.radius_and_strength();
@@ -1436,14 +1392,12 @@ fn brush_ui(
                     (ImageMode::Texture, None, tr("Texture")),
                 ],
             );
-            if image.mode == ImageMode::Stencil {
-                ui.add(
-                    egui::DragValue::new(&mut image.width)
-                        .range(16.0..=4000.0)
-                        .suffix(tr(" pt wide")),
-                );
-            }
         });
+        if image.mode == ImageMode::Stencil {
+            responsive::form(ui, "studio paint stencil", |ui| {
+                super::projector::stencil_size_ui(ui, image);
+            });
+        }
         if image.mode == ImageMode::Stencil {
             ui.weak(tr("Alt-drag in the view moves the stencil."));
         }
@@ -1526,6 +1480,7 @@ pub fn brush_image(path: &str, bytes: &[u8]) -> Result<BrushImage, String> {
         mode: ImageMode::Stencil,
         center: Vec2::NAN,
         width: 256.0,
+        turn: 0.0,
     })
 }
 

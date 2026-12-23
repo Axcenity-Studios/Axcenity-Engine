@@ -38,6 +38,7 @@ use axcenity_render::{
 use eframe::egui;
 
 use super::live_detail::{LiveDetail, LiveStroke};
+use super::projector::ProjectorState;
 use super::regions::AreaTool;
 use super::stamps::{StampThumbs, stroke_ui};
 use super::vertex_paint::{PaintChannels, chunk_textures, new_paint};
@@ -77,6 +78,8 @@ pub struct SculptState {
     pub show_regions: bool,
     /// Draw areas: dragging draws a box or lasso to mask or hide.
     pub area: AreaTool,
+    /// The Projector: an image over the view that strokes go through.
+    pub projector: ProjectorState,
     pub(super) cache: Option<SculptCache>,
     pub(super) stroke: Option<Stroke>,
     /// The pen's pressure while it's down, if the platform reports it.
@@ -98,6 +101,7 @@ impl Default for SculptState {
             live: LiveDetail::default(),
             show_regions: false,
             area: AreaTool::default(),
+            projector: ProjectorState::default(),
             cache: None,
             stroke: None,
             pressure: None,
@@ -422,10 +426,12 @@ impl ModelStudio {
             self.sculpt.brush.tool
         };
         let before = (tool != SculptTool::Mask).then(|| doc.snapshot());
+        let projector = self.sculpt.projector.for_sculpt(screen);
         let Some(cache) = sculpt_of(&mut self.sculpt.cache, doc) else {
             return false;
         };
         cache.sculpt.begin_stroke();
+        cache.sculpt.set_projector(projector);
         cache.sculpt.set_stamp(&self.sculpt.brush.stamp);
         let paint = self.sculpt.paint.brush();
         cache.sculpt.set_vertex_brush(&paint);
@@ -669,7 +675,9 @@ impl ModelStudio {
         response: &egui::Response,
         screen: &Screen,
     ) {
-        if self.sculpt.stroke.is_none() && self.area_in_view(ui, response, screen) {
+        // Alt-drag moves the Projector; it's drawn under the brush.
+        let placing = self.projector_in_view(ui, response);
+        if self.sculpt.stroke.is_none() && (placing || self.area_in_view(ui, response, screen)) {
             return;
         }
         self.sculpt.read_pressure(ui);
@@ -844,6 +852,8 @@ impl ModelStudio {
                 &self.images,
                 actions,
             );
+            ui.add_space(8.0);
+            self.projector_ui(ui, actions);
             ui.add_space(8.0);
             self.vertex_paint_ui(ui);
             ui.add_space(8.0);

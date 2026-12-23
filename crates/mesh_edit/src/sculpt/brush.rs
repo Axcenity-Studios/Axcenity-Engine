@@ -426,9 +426,11 @@ impl Sculpt {
             let t = out * reach / radius;
             // The stamp's grey here: below its zero, Draw-like brushes go
             // the other way; the rest just do less.
+            // The stamp's, and the projector's grey where it shows.
             let shape = if tool.takes_stamp() {
                 self.stamp
                     .on_surface(p - dab.center, dab.normal, dab.up, radius)
+                    * self.projected_shape(p)
             } else {
                 1.0
             };
@@ -541,15 +543,12 @@ impl Sculpt {
             let center = dab.center;
             let sign = if dab.invert { -1.0 } else { 1.0 };
             for (v, t) in self.gather(center, radius, |p| p.distance(center) / radius) {
+                let p = self.positions[v as usize];
                 let shape = self
                     .stamp
-                    .on_surface(
-                        self.positions[v as usize] - center,
-                        dab.normal,
-                        dab.up,
-                        radius,
-                    )
-                    .max(0.0);
+                    .on_surface(p - center, dab.normal, dab.up, radius)
+                    .max(0.0)
+                    * self.projected_shape(p);
                 let mask = &mut self.mask[v as usize];
                 let next =
                     (*mask + sign * falloff.weight(t) * dab.strength * shape).clamp(0.0, 1.0);
