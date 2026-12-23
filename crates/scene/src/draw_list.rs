@@ -190,6 +190,7 @@ pub fn build_draw_list_posed(
         light_probe_volumes,
         time: 0.0,
         grid: None,
+        section: None,
     }
 }
 

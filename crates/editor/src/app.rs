@@ -92,6 +92,7 @@ mod project_upgrade;
 mod save_template;
 mod scatter_pane;
 mod search;
+mod sections;
 mod sequencer;
 mod session;
 pub(crate) mod settings;
@@ -514,6 +515,9 @@ pub struct EditorApp {
     measure_tool: Option<measure::MeasureTool>,
     /// The Clearances overlay's marks, while it's on (`app/clearances.rs`).
     clearances: Option<clearances::ClearanceCache>,
+    /// How the Scene view is cut open (Model > Measure > Section), if it
+    /// is. Not saved: a project always opens whole.
+    section: Option<crate::viewport::section::SectionCut>,
     /// A model file waiting for its objects to be chosen.
     importing: Option<ImportDialog>,
     /// Model files imported together, waiting for the dialog to be free.
@@ -745,6 +749,8 @@ struct RibbonClicks {
     new_sketch: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
+    /// Shape ▸ Measure ▸ Section.
+    section: bool,
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
@@ -1309,6 +1315,7 @@ impl EditorApp {
             constraint_tool: None,
             measure_tool: None,
             clearances: None,
+            section: None,
             importing: None,
             import_queue: VecDeque::new(),
             converted: HashMap::new(),
@@ -2603,6 +2610,7 @@ impl EditorApp {
             self.floor_plan_panel(ctx, rect);
             self.sketch_panel(ctx, rect);
             self.physics_drop_panel(ctx, rect);
+            self.section_panel(ctx, rect);
         }
 
         // A drag or a typed value is one undo step: it ends when the mouse

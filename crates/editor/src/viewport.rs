@@ -77,6 +77,7 @@ mod plugin_drawings;
 mod plugin_handles;
 mod probe_overlay;
 pub(crate) mod ray_badge;
+pub mod section;
 mod skeleton_overlay;
 pub mod sketch;
 mod streaming_overlay;
@@ -457,6 +458,9 @@ pub struct ViewportScene<'a> {
     pub measure: Option<measure::MeasureView<'a>>,
     /// What the Clearances overlay draws, while it's on.
     pub clearances: Option<&'a clearance::Clearances>,
+    /// How the view is cut open (Model > Measure > Section), if it is:
+    /// only while editing, as a game is never cut.
+    pub section: Option<section::SectionCut>,
     /// The Spline whose points are being edited: the one selected, or the
     /// one a selected SplinePoint is in.
     pub spline_editing: Option<InstanceId>,
@@ -899,6 +903,11 @@ pub struct Viewport {
     /// ones (R16.2; hidden ones aren't drawn either, through
     /// `Streaming::set_also_hidden`).
     layer_unpickable: std::collections::HashSet<InstanceId>,
+    /// How the view is cut open, as the app last gave it
+    /// ([`ViewportScene::section`]): clicks pick only what's kept.
+    section: Option<section::SectionCut>,
+    /// Each model's own box, for leaving out what a section cuts away.
+    section_boxes: section::MeshBoxes,
     /// The Overdraw view's numbers, once its legend's Measure was clicked;
     /// cleared when the view changes.
     overdraw: Option<axcenity_render::OverdrawStats>,
@@ -1105,6 +1114,8 @@ impl Viewport {
             frozen_culling: None,
             streaming_overlay: Default::default(),
             layer_unpickable: Default::default(),
+            section: None,
+            section_boxes: Default::default(),
             overdraw: None,
             measure_overdraw: false,
             restart_requested: false,
@@ -1423,6 +1434,7 @@ impl Viewport {
             constraint_pick,
             measure: measuring,
             clearances,
+            section: section_cut,
             spline_editing,
             floor_plan,
             sketch: sketch_editing,
@@ -1433,6 +1445,9 @@ impl Viewport {
             graphics,
             others,
         } = scene;
+        // A game is never cut open, and clicks in it go where they would.
+        let section_cut = section_cut.filter(|_| !game_playing);
+        self.section = section_cut;
         // A brush takes the left button: no handles, dragging or picking.
         let brush = terrain_brush.filter(|_| tool.is_some());
         // So does the Constraint tool, which picks surfaces.
@@ -1902,6 +1917,9 @@ impl Viewport {
         draw_list.view.up = play_camera.and_then(|play| play.shown.up());
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);
+        if !game_playing && let Some(cut) = self.section {
+            section::cut_open(&mut draw_list, cut, &mut self.section_boxes);
+        }
         let grid_spec = (show_grid && !game_playing).then(|| grid::spec(world, snap.grid_step()));
         draw_list.grid = grid_spec.as_ref().map(|spec| {
             let now = ui.input(|input| input.time);
@@ -2100,6 +2118,9 @@ impl Viewport {
             && let Some(clearances) = clearances
         {
             clearance::paint(&ui.painter_at(rect), &screen, rect, clearances);
+        }
+        if !game_playing && let Some(cut) = section_cut {
+            section::paint(&ui.painter_at(rect), &screen, cut);
         }
         if overlays.skeletons {
             let drawn = skeleton_overlay::skeletons(world, assets, poses, eye);

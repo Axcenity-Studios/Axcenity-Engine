@@ -171,6 +171,7 @@ pub(super) fn frame_uniform(
     let [rain, snowfall, ..] = precipitation_uniform(&list.weather);
     let (weather_boxes, weather_box_count) = weather_boxes_uniform(list, camera.position);
     let (water_ripples, water_ripple_count) = water_ripples_uniform(list, camera.position);
+    let (section, section_planes) = section_uniform(list);
 
     FrameUniform {
         view_proj: view_proj.to_cols_array_2d(),
@@ -256,7 +257,27 @@ pub(super) fn frame_uniform(
         wind_shelter: [0.0; 4],
         water_ripple_count: [water_ripple_count as f32, 0.0, 0.0, 0.0],
         water_ripples,
+        section,
+        section_planes,
     }
+}
+
+/// `DrawList::section` as `Frame::section` and `Frame::section_planes`
+/// hold it ([`crate::Section::cuts`]): a plane that isn't one is left out,
+/// so a broken one doesn't hide everything.
+pub(super) fn section_uniform(
+    list: &DrawList,
+) -> ([f32; 4], [[f32; 4]; crate::MAX_SECTION_PLANES]) {
+    let mut planes = [[0.0; 4]; crate::MAX_SECTION_PLANES];
+    let mut count = 0;
+    for (slot, plane) in planes
+        .iter_mut()
+        .zip(list.section.iter().flat_map(|section| section.cuts()))
+    {
+        *slot = plane.normal.extend(plane.offset).to_array();
+        count += 1;
+    }
+    ([count as f32, 0.0, 0.0, 0.0], planes)
 }
 
 /// The rings on water as `Frame::water_ripples` holds them, and how many:
