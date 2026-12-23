@@ -484,6 +484,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.",
     ),
     (
+        ClassName::ClothSimulation,
+        "Enabled",
+        "When false the garment is drawn moving with the body only, as it is without a ClothSimulation.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Looseness",
+        "From 0 to 1: how far the cloth may swing from where it's worn, for each unit it hangs off the body. At 0 nothing swings. The default is 0.5. Parts of the garment that sit on the skin, such as a waistband or cuffs, stay on it whatever this is.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Stiffness",
+        "From 0 (stretches like jersey) to 1 (hardly stretches). The default is 0.8.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Damping",
+        "From 0 to 1: how quickly its swinging dies down. The default is 0.15.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows the loose cloth.",
+    ),
+    (
         ClassName::Rope,
         "LinkMesh",
         "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
@@ -9380,6 +9405,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Cloth => {
             "A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins."
+        }
+        ClassName::ClothSimulation => {
+            "Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."

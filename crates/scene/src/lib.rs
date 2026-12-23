@@ -31,6 +31,7 @@ mod decals;
 mod draw_list;
 mod fog;
 mod foliage;
+mod garment_cloth;
 mod graphics_volumes;
 mod grass;
 mod lens;

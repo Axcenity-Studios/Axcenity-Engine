@@ -815,6 +815,41 @@ fn mesh_part_draw_items(
             weather: weather_surface(instance),
         });
     }
+    // A garment simulated as cloth (`ClothSimulation`) is drawn where the
+    // simulation left its corners, in the world, instead of skinned.
+    if let Some(shape) = world.soft_shape(id)
+        && shape.columns == 0
+        && shape.points.len()
+            == model
+                .primitives
+                .iter()
+                .map(|p| p.positions.len())
+                .sum::<usize>()
+        && items.len() - first == model.primitives.len()
+    {
+        let mut start = 0;
+        for (index, (primitive, item)) in
+            model.primitives.iter().zip(&mut items[first..]).enumerate()
+        {
+            let end = start + primitive.positions.len();
+            let tangents = crate::garment_cloth::posed_tangents(posed.map(|p| &**p), model, index);
+            let mesh = crate::garment_cloth::mesh(
+                primitive,
+                &shape.points[start..end],
+                tangents,
+                transform,
+            );
+            item.shape = Shape::Mesh(Arc::new(crate::ropes::RopeMesh {
+                key: draw_id(("garment-cloth", id.to_bits(), index)),
+                version: shape.version.max(1),
+                mesh,
+            }));
+            item.transform = Mat4::IDENTITY;
+            item.skin = None;
+            item.sway = None;
+            start = end;
+        }
+    }
     // A negated MeshPart or union shows pink and see-through, as a
     // negated Part does (Phase 50).
     let negated = instance.class() == ClassName::NegateOperation;
