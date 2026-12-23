@@ -25,7 +25,7 @@ pub(super) fn section(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<
         return intents;
     };
     let title = tr("Measurements");
-    widgets::section(icons::RULER, &title)
+    widgets::section(icons::RULER, title)
         .id_salt("character measurements")
         .default_open(true)
         .show(ui, |ui| {
@@ -53,7 +53,7 @@ pub(super) fn section(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<
                 ),
             ];
             for (label, about, sides) in limbs {
-                length_row(ui, &label, &about, sides);
+                length_row(ui, label, about, sides);
             }
         });
     intents
@@ -72,9 +72,9 @@ fn height_row(
         let width = row::label_width(ui.available_width());
         row::label(
             ui,
-            &tr("Height"),
+            tr("Height"),
             None,
-            &tr("From the soles to the top of the head, standing at rest."),
+            tr("From the soles to the top of the head, standing at rest."),
             width,
         );
         let kept = workspace.kept_height().is_some();
@@ -89,7 +89,7 @@ fn height_row(
             } else {
                 icons::PUSH_PIN_SLASH
             };
-            if row::pin(ui, icon, &tip, kept).clicked() {
+            if row::pin(ui, icon, tip, kept).clicked() {
                 out = Some(Intent::KeepHeight(!kept));
             }
             let typing: Option<String> = ui.data(|data| data.get_temp(typing_id));
