@@ -730,7 +730,10 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Color", tr_key("Pin colour")),
                 ],
             ),
-            (PLACEMENT, &[POSITION, ORIENTATION]),
+            (
+                PLACEMENT,
+                &[POSITION, ORIENTATION, ("Locked", tr_key("Locked"))],
+            ),
         ],
         advanced: &[
             ("Author", tr_key("Author")),
