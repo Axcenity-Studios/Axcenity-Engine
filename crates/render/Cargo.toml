@@ -27,6 +27,11 @@ openxr = { workspace = true, optional = true }
 ash = { workspace = true, optional = true }
 axcenity-workspace-hack.workspace = true
 
+# The computer's memory, to choose how many pipelines build at once
+# (`gpu::builds_at_once`). Phones build one at a time and need none.
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32")))'.dependencies]
+sysinfo.workspace = true
+
 [features]
 # The editor's debug views (`TextureRenderer::set_debug_view`: wireframe,
 # normals, overdraw and the rest). The player leaves them out.

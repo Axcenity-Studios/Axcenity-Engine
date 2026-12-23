@@ -75,7 +75,31 @@ pub(crate) fn convert(path: &Path) -> Result<Converted, ConvertError> {
     Ok(Converted {
         glb: glb::write(&reader.scene),
         warnings: reader.warnings,
+        metres_per_file_unit: Some(reader.meters),
+        origin_shift: None,
+        elements: Vec::new(),
     })
+}
+
+/// The USD reader as a [`Converter`](crate::Converter): the first one.
+pub(crate) struct Usd;
+
+impl crate::Converter for Usd {
+    fn name(&self) -> &'static str {
+        "USD"
+    }
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &crate::CONVERTED_EXTENSIONS
+    }
+
+    fn convert(
+        &self,
+        path: &Path,
+        _options: &crate::ConvertOptions,
+    ) -> Result<Converted, ConvertError> {
+        convert(path)
+    }
 }
 
 struct Reader<'a> {
@@ -96,6 +120,8 @@ struct Reader<'a> {
     skipped: HashSet<String>,
     /// From the stage's space to glTF's: its units and up axis.
     root: DMat4,
+    /// The stage's `metersPerUnit` (or USD's fallback, 0.01).
+    meters: f64,
 }
 
 /// Prim types that hold no geometry for us, or nothing under them that's
@@ -146,6 +172,7 @@ impl<'a> Reader<'a> {
             warned: HashSet::new(),
             skipped: HashSet::new(),
             root,
+            meters,
         }
     }
 

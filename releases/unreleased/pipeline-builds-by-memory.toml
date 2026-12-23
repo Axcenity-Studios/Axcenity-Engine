@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "renderer"
+title = "The first start after an update no longer needs as much memory on smaller computers"
+details = "The first start after an engine update compiles the graphics card's shaders again, and building all of them at once could take over 5 GB more memory for a few seconds. A computer with less than 12 GB now builds fewer at a time (four on an 8 GB computer), so the start takes a little longer there but doesn't run out of memory. Set AXCENITY_PIPELINE_BUILDS to choose how many build at once."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
