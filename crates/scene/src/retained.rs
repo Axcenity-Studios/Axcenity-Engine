@@ -151,6 +151,9 @@ fn dependencies(
             child.class() == ClassName::SurfaceAppearance || child.class().is_light()
         })
     }));
+    if instance.class().is_base_part() {
+        crate::surface_paint::paint_dependencies(world, instance, found);
+    }
     found.extend(inventory);
 }
 

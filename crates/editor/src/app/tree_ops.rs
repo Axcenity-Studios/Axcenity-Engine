@@ -466,6 +466,10 @@ impl EditorApp {
                 );
             }
         }
+        if what == Insertable::SurfacePaint {
+            self.insert_surface_paint(near.or(self.selected));
+            return;
+        }
         if what == Insertable::Fracture {
             let parent = tree::insert_parent(&self.world, near.or(self.selected), what);
             let in_part = self.world.get(parent).is_some_and(|instance| {
@@ -567,6 +571,37 @@ impl EditorApp {
             what.class().as_str(),
             vec![("Destination", Value::Vector3(feet))],
         );
+    }
+
+    /// Inserts a SurfacePaint into the part `near` is, with one PaintLayer
+    /// in it to paint with, as one step. A SurfacePaint only paints the
+    /// part it's in, so with no part selected it says so.
+    fn insert_surface_paint(&mut self, near: Option<InstanceId>) {
+        let what = Insertable::SurfacePaint;
+        let parent = tree::insert_parent(&self.world, near, what);
+        let in_part = self.world.get(parent).is_some_and(|instance| {
+            instance.class().is_base_part() && instance.class() != ClassName::Terrain
+        });
+        if !in_part {
+            self.output.warning(
+                "Surface Paint paints the Part or MeshPart it's inside: select one first.",
+            );
+            return;
+        }
+        let paint = tree::create(&mut self.world, what, Vector3::default());
+        let layer = self
+            .world
+            .create(ClassName::PaintLayer)
+            .expect("a PaintLayer isn't a service");
+        let _ = self.world.set_name(layer, "PaintLayer");
+        let _ = self.world.set_parent(layer, Some(paint));
+        let name = tree::unique_name(&self.world, parent, "SurfacePaint");
+        self.world.set_name(paint, &name).expect("just created");
+        let end = self.world.get(parent).map_or(0, |p| p.children().len());
+        let place = Place { parent, index: end };
+        if self.place(paint, Some(place), format!("Insert {name}")) {
+            self.select_from_viewport(Some(paint));
+        }
     }
 
     /// Like [`insert`](Self::insert), but named `wanted` (with a number on

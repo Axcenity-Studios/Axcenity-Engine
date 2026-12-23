@@ -299,6 +299,10 @@ pub(crate) fn add_instance(
             }
         }
     }
+    // A part with a SurfacePaint is drawn with its layers over its look.
+    if items.len() > first_item && instance.class().is_base_part() {
+        crate::surface_paint::paint_part(world, assets, id, instance, &mut items[first_item..]);
+    }
     // A character's parts are marked, so projected decals that ignore
     // characters leave them bare.
     if items.len() > first_item && instance.class().is_base_part() && characters.contains(world, id)

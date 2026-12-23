@@ -26,6 +26,21 @@ pub mod video_memory;
 mod water;
 
 pub use atmosphere::Atmosphere;
+pub use mesh::{MeshData, Vertex};
+
+/// The triangles of a built-in shape, in the 1×1×1 cube round the origin
+/// (as drawn before its item's transform), or `None` for a caller's mesh.
+/// For a caller that needs a shape's corners, such as a painted part.
+pub fn built_in_mesh(shape: &Shape) -> Option<MeshData> {
+    Some(match shape {
+        Shape::Block => mesh::block(),
+        Shape::Sphere => mesh::sphere(),
+        Shape::Cylinder => mesh::cylinder(),
+        Shape::Wedge => mesh::wedge(),
+        Shape::CornerWedge => mesh::corner_wedge(),
+        Shape::Mesh(_) => return None,
+    })
+}
 pub use axcenity_render_types::{Camera, Projection, View, clusters};
 pub use decal::{Decal, DecalRole, decal_quad};
 pub use draw_list::{

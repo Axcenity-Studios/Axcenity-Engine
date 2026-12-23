@@ -3518,6 +3518,126 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "0 to 1: how sharply layers meet where they have height maps.",
     ),
     (
+        ClassName::SurfacePaint,
+        "Enabled",
+        "Whether its paint is drawn. False shows the part's own look again without losing the paint.",
+    ),
+    (
+        ClassName::SurfacePaint,
+        "Detail",
+        "How fine the paint is: texels per unit (16 by default, 2 to 64). Changing it keeps what's painted, coarser or finer.",
+    ),
+    (
+        ClassName::SurfacePaint,
+        "Data",
+        "The paint itself, saved as text: how much of each PaintLayer covers each spot of the part. Paint it with the Paint Surfaces brush or PaintAt rather than by hand.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Material",
+        "The built-in material it paints with (Brick, Plaster, Slate...), unless MaterialVariant or ColorMap is set.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "MaterialVariant",
+        "A material file in the project, such as \"assets/materials/moss.material.json\", painted in place of Material. Empty for none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Color",
+        "Tints the layer's textures, or is its color without them.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "ColorMap",
+        "The layer's own color texture, relative to the project folder, used in place of Material. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "NormalMap",
+        "The layer's normal map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "RoughnessMap",
+        "The layer's roughness map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "MetalnessMap",
+        "The layer's metalness map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "AmbientOcclusionMap",
+        "The layer's ambient occlusion map. Empty means none.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "HeightMap",
+        "The layer's height map: light is high. Where layers meet, the higher one shows through first.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Metalness",
+        "0 to 1: how metallic the layer is, without a metalness map.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "Roughness",
+        "0 to 1: how rough the layer is, without a roughness map.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "NormalStrength",
+        "Scales the normal map's bumps.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "NormalMapDirectX",
+        "True for a DirectX-style normal map, whose green points down.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "RoughnessChannel",
+        "Which channel of RoughnessMap holds the roughness.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "InvertRoughness",
+        "Reads RoughnessMap as smoothness (1 minus the value).",
+    ),
+    (
+        ClassName::PaintLayer,
+        "MetalnessChannel",
+        "Which channel of MetalnessMap holds the metalness.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "AmbientOcclusionChannel",
+        "Which channel of AmbientOcclusionMap holds the occlusion.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "TileSize",
+        "Units one copy of the textures covers (8 by default, as a part's brick).",
+    ),
+    (
+        ClassName::PaintLayer,
+        "TextureRotation",
+        "Turns the textures on the part, in degrees.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "AntiTiling",
+        "0 to 1: mixes in a larger, turned copy of the textures so repeats show less.",
+    ),
+    (
+        ClassName::PaintLayer,
+        "HeightBlend",
+        "0 to 1: how sharply it meets the layers under it where they have height maps.",
+    ),
+    (
         ClassName::TerrainLayer,
         "ParallaxDepth",
         "Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.",
@@ -8581,6 +8701,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::TerrainLayer => {
             "Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope."
+        }
+        ClassName::SurfacePaint => {
+            "Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it."
+        }
+        ClassName::PaintLayer => {
+            "Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on."
         }
         ClassName::ThirdPersonController => {
             "Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. Movement is \"Walk\", \"Run\", \"Crouch\" or a custom mode that scripts move. It is not a physics body: tuning its speeds and limits does not change how other parts fall."

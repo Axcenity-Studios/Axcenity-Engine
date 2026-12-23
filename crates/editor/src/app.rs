@@ -2810,6 +2810,8 @@ mod spline_content_tests;
 #[cfg(test)]
 mod spline_tests;
 #[cfg(test)]
+mod surface_paint_tests;
+#[cfg(test)]
 mod template_tests;
 #[cfg(test)]
 mod terrain_object_tests;

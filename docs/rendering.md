@@ -28,6 +28,7 @@ Map only. `render` draws a draw list. It does not know about Instances. Open the
 - Graphics volumes (a `GraphicsVolume`: a place's own exposure, fog, Atmosphere, bloom and color correction, blended in around the camera by `BlendDistance` and `Priority`): [rendering/volumes.md](rendering/volumes.md)
 - Sprites and particles: [rendering/particles.md](rendering/particles.md)
 - Decals (a Part's `Decal` on a face, `ProjectedDecal` boxes, `workspace:SpawnDecal`, decal quality): [rendering/decals.md](rendering/decals.md)
+- Surface paint (a part's `SurfacePaint` and `PaintLayer`s: materials painted over its own look, the unit mask, painted items on the terrain pipeline, `PaintAt`): [rendering/surface-paint.md](rendering/surface-paint.md)
 - Hardware ray tracing (ray queries, the ray traced scene, the ray tracing distance, the Ray Hits and Path Traced views, each ray traced effect): [rendering/ray-tracing.md](rendering/ray-tracing.md)
 - The machine's graphics settings (presets, overrides, capabilities, `UserGameSettings`, `graphics.json`, the per-preset references): [rendering/settings.md](rendering/settings.md)
 - Measuring drawing (`RenderStats`, per-pass GPU time, the benchmarks and their baseline) and the editor's debug views (Viewport > View Mode: wireframe, normals, overdraw and the rest): [rendering/performance.md](rendering/performance.md)

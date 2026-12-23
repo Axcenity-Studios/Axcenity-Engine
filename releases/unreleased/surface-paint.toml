@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "materials"
+title = "Paint other materials onto parts: Surface Paint layers blend over a part's own look"
+details = "Insert > Effects > Surface Paint puts a SurfacePaint with a PaintLayer into the selected part. Each PaintLayer is a material (a built-in one, a material file or your own maps) painted over the part's own look wherever it's painted, with soft edges, up to 7 layers. The paint is kept in units on the part's sides, so even a plain four-corner wall gets fine detail and resizing doesn't stretch it. Scripts paint with SurfacePaint:PaintAt, Fill and Clear and read it with GetPaintAt. The Scene view brush comes next."
+features = ["materials.surface-paint"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -179,6 +179,8 @@
     * [ProjectedDecal](api/classes/ProjectedDecal.md)
     * [Terrain](api/classes/Terrain.md)
     * [TerrainLayer](api/classes/TerrainLayer.md)
+    * [SurfacePaint](api/classes/SurfacePaint.md)
+    * [PaintLayer](api/classes/PaintLayer.md)
     * [ThirdPersonController](api/classes/ThirdPersonController.md)
     * [FirstPersonController](api/classes/FirstPersonController.md)
     * [NavigationAgent](api/classes/NavigationAgent.md)
