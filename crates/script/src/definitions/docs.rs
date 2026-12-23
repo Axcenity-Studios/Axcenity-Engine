@@ -7475,6 +7475,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "While TwistLimitsEnabled is on, the farthest it twists the other way, in degrees.",
     ),
     (
+        ClassName::BallSocketConstraint,
+        "SwingLimitsEnabled",
+        "On, Attachment1's axis leans within four angles of its own instead of the UpperAngle cone: SwingUpAngle toward Attachment0's Y axis, SwingDownAngle away from it, SwingRightAngle toward its Z axis and SwingLeftAngle away. For joints that bend further one way than the other, like a hip or a neck.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingUpAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Y axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingDownAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Y axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingLeftAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Z axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "SwingRightAngle",
+        "While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Z axis, in degrees.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "AngularDamping",
+        "Slows how fast the two parts turn against each other: torque per radian a second. 0 lets them swing freely; a ragdoll's joints use some so its limbs don't flop. It slows leaning only with SwingLimitsEnabled or no limit; with the UpperAngle cone it slows only the twist.",
+    ),
+    (
+        ClassName::BallSocketConstraint,
+        "AngularStiffness",
+        "Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.",
+    ),
+    (
         ClassName::PrismaticConstraint,
         "Attachment0",
         "The Attachment on the first part. The joint's axis is this attachment's X axis (its `Axis`).",
@@ -9721,7 +9756,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it, Spring pulls it back toward TargetAngle (a self-closing door); with no actuator, AngularFriction keeps it where it's left. `CurrentAngle` (read-only) is how far it's turned, in degrees."
         }
         ClassName::BallSocketConstraint => {
-            "Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's; TwistLimitsEnabled limits twisting around it."
+            "Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's, or SwingLimitsEnabled within an angle each way; TwistLimitsEnabled limits twisting around it, and AngularDamping slows its turning."
         }
         ClassName::PrismaticConstraint => {
             "Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition, Spring pulls it back toward TargetPosition; with no actuator, Friction keeps it where it's left. `CurrentPosition` (read-only) is how far along it is, in units. Visible draws a piston: a rod in a barrel as long as its travel."
