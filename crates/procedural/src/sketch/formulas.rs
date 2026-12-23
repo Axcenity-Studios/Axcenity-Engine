@@ -210,11 +210,12 @@ impl Formulas {
 /// Works `formula` out for `id` and sets what it sets, if that changed.
 fn apply(world: &mut World, id: InstanceId, formula: &Formula) -> Result<(), String> {
     let target = formula.target();
-    let value = formula::evaluate_with(&formula.math, &|name| parameter(world, id, name))
-        .map_err(|problem| match problem {
+    let value = formula::evaluate_with(&formula.math, &|name| parameter(world, id, name)).map_err(
+        |problem| match problem {
             Problem::Unknown(name) => format!("{target}: there's no parameter named {name}"),
             Problem::NotMath => format!("{target}: `{}` isn't math", formula.math),
-        })?;
+        },
+    )?;
     let instance = world.get(id).ok_or("it's gone")?;
     let Some(current) = instance.property(&formula.property) else {
         return Err(format!("{target}: it has no setting {}", formula.property));

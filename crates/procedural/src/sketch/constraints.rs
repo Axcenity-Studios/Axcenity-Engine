@@ -198,5 +198,7 @@ impl Constraints {
 }
 
 fn instance_name(world: &World, id: InstanceId) -> String {
-    world.get(id).map_or_else(String::new, |i| i.name().to_owned())
+    world
+        .get(id)
+        .map_or_else(String::new, |i| i.name().to_owned())
 }

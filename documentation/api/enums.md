@@ -378,6 +378,12 @@ The choices of `Enum.SketchPattern`.
 
 Items: `None`, `Row`, `Grid`, `Circle`
 
+## Enum.SketchLock
+
+The choices of `Enum.SketchLock`.
+
+Items: `None`, `Horizontal`, `Vertical`
+
 ## Enum.BuildingRoofStyle
 
 The choices of `Enum.BuildingRoofStyle`.

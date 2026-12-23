@@ -159,10 +159,7 @@ fn tokens(text: &str, lookup: &dyn Fn(&str) -> Option<f64>) -> Result<Vec<Token>
             }
             _ if c.is_alphabetic() || c == '_' => {
                 let mut name = String::new();
-                while let Some(&c) = chars
-                    .peek()
-                    .filter(|c| c.is_alphanumeric() || **c == '_')
-                {
+                while let Some(&c) = chars.peek().filter(|c| c.is_alphanumeric() || **c == '_') {
                     name.push(c);
                     chars.next();
                 }
@@ -268,7 +265,6 @@ impl Parser<'_> {
         }
     }
 }
-
 
 #[cfg(test)]
 mod tests {

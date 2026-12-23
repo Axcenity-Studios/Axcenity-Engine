@@ -1356,15 +1356,34 @@ fn point_settings(
     ui.label("To the next point");
     let lock = item_of(instance, "Lock", "None");
     for (name, label, tip) in [
-        ("None", "Free", "The stretch to the next point can go any way."),
-        ("Horizontal", "Horizontal", "Keep the stretch to the next point along the sketch's X."),
-        ("Vertical", "Vertical", "Keep the stretch to the next point along the sketch's Y."),
+        (
+            "None",
+            "Free",
+            "The stretch to the next point can go any way.",
+        ),
+        (
+            "Horizontal",
+            "Horizontal",
+            "Keep the stretch to the next point along the sketch's X.",
+        ),
+        (
+            "Vertical",
+            "Vertical",
+            "Keep the stretch to the next point along the sketch's Y.",
+        ),
     ] {
         if ui.selectable_label(lock == name, label).tip(tip).clicked() {
             edits.push((id, "Lock", item("SketchLock", name)));
         }
     }
-    if let Some(length) = size_box(ui, "Length", read("Length"), 0.0..=100_000.0, "", "Keep the stretch to the next point this long, in units (0 for any). The other points move to fit; drag one and the rest follow.") {
+    if let Some(length) = size_box(
+        ui,
+        "Length",
+        read("Length"),
+        0.0..=100_000.0,
+        "",
+        "Keep the stretch to the next point this long, in units (0 for any). The other points move to fit; drag one and the rest follow.",
+    ) {
         edits.push((id, "Length", number(length)));
     }
     let mut fixed = instance.property("Fixed") == Some(&Value::Bool(true));
@@ -1375,7 +1394,14 @@ fn point_settings(
     {
         edits.push((id, "Fixed", Value::Bool(fixed)));
     }
-    if let Some(radius) = size_box(ui, "Corner", read("CornerRadius"), 0.0..=100_000.0, "", "Round the corner at this point by an arc of this radius (0 for sharp).") {
+    if let Some(radius) = size_box(
+        ui,
+        "Corner",
+        read("CornerRadius"),
+        0.0..=100_000.0,
+        "",
+        "Round the corner at this point by an arc of this radius (0 for sharp).",
+    ) {
         edits.push((id, "CornerRadius", number(radius)));
     }
 }
@@ -1413,7 +1439,10 @@ fn parameter_settings(
     );
     let name = new_name.trim().to_owned();
     let usable = !name.is_empty()
-        && name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
+        && name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphabetic() || c == '_')
         && name.chars().all(|c| c.is_alphanumeric() || c == '_')
         && !parameters.iter().any(|(n, ..)| *n == name);
     let entered = typed.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));

@@ -579,20 +579,45 @@ fn the_sketches_sample_opens_with_every_solid_made_and_its_bench_held_square() {
         );
     }
     // The planter is as wide as its Width parameter.
-    let planter = app.world.find_first_child(app.world.workspace(), "Planter").unwrap();
-    let extrude = app.world.all_of(ClassName::Extrude).find(|&id| {
-        app.world.get(id).unwrap().name() == "Planter"
-    }).unwrap();
+    let planter = app
+        .world
+        .find_first_child(app.world.workspace(), "Planter")
+        .unwrap();
+    let extrude = app
+        .world
+        .all_of(ClassName::Extrude)
+        .find(|&id| app.world.get(id).unwrap().name() == "Planter")
+        .unwrap();
     let body = app.world.get(extrude).unwrap().children()[0];
-    let size = |app: &EditorApp| app.world.get(body).unwrap().property("Size").and_then(Value::as_vector3).unwrap();
+    let size = |app: &EditorApp| {
+        app.world
+            .get(body)
+            .unwrap()
+            .property("Size")
+            .and_then(Value::as_vector3)
+            .unwrap()
+    };
     assert!((size(&app).x - 6.0).abs() < 1e-3, "{:?}", size(&app));
-    app.apply(planter, Edit::Attribute("Width".into(), Some(Value::Number(9.0))));
+    app.apply(
+        planter,
+        Edit::Attribute("Width".into(), Some(Value::Number(9.0))),
+    );
     app.generate_frame();
     let body = app.world.get(extrude).unwrap().children()[0];
-    let wide = app.world.get(body).unwrap().property("Size").and_then(Value::as_vector3).unwrap();
+    let wide = app
+        .world
+        .get(body)
+        .unwrap()
+        .property("Size")
+        .and_then(Value::as_vector3)
+        .unwrap();
     assert!((wide.x - 9.0).abs() < 1e-3, "{wide:?}");
     // The bench's L keeps its arm 1 across.
-    let seat = app.world.all_of(ClassName::SketchProfile).find(|&id| app.world.get(id).unwrap().name() == "L Seat").unwrap();
+    let seat = app
+        .world
+        .all_of(ClassName::SketchProfile)
+        .find(|&id| app.world.get(id).unwrap().name() == "L Seat")
+        .unwrap();
     let points = children_of(&app, seat, ClassName::SketchPoint);
     let at = |k: usize| match app.world.get(points[k]).unwrap().property("Position") {
         Some(Value::Vector2(v)) => *v,

@@ -2033,6 +2033,18 @@ declare extern type EnumSketchPatternItems with
 	function GetEnumItems(self): { EnumSketchPattern }
 end
 
+--- One choice of `Enum.SketchLock`.
+declare extern type EnumSketchLock extends EnumItem with
+end
+
+--- The choices of `Enum.SketchLock`.
+declare extern type EnumSketchLockItems with
+	None: EnumSketchLock
+	Horizontal: EnumSketchLock
+	Vertical: EnumSketchLock
+	function GetEnumItems(self): { EnumSketchLock }
+end
+
 --- One choice of `Enum.BuildingRoofStyle`.
 declare extern type EnumBuildingRoofStyle extends EnumItem with
 end
@@ -2322,6 +2334,7 @@ declare extern type EnumLibrary with
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
 	SketchPattern: EnumSketchPatternItems
+	SketchLock: EnumSketchLockItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
@@ -8310,6 +8323,8 @@ declare extern type Sketch extends Instance with
 	Position: Vector3
 	--- How its plane is turned, in degrees round X, Y and Z: at (0, 0, 0) it lies flat, its X along the world's X and its Y along the world's Z (as a FloorPlan's), and Extrudes rise up the world's Y.
 	Orientation: Vector3
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 	--- Draws a rectangle `size` across (width, depth) round `center` on the sketch, its corners rounded by `cornerRadius` (0 if left out), and returns its SketchProfile. A shape inside another is a hole.
 	function AddRectangle(self, center: Vector2, size: Vector2, cornerRadius: number?): SketchProfile
@@ -8355,6 +8370,8 @@ declare extern type SketchProfile extends Instance with
 	CornerRadius: number
 	--- How far a Rectangle, Polygon or Slot is turned on the sketch, in degrees.
 	Rotation: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8370,6 +8387,14 @@ declare extern type SketchPoint extends Instance with
 	OutTangent: Vector2
 	--- Rounds the corner at the point by an arc of this radius, in units (a sketch fillet); 0 keeps it sharp.
 	CornerRadius: number
+	--- None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.
+	Lock: EnumSketchLock | "None" | "Horizontal" | "Vertical"
+	--- Keeps the stretch from this point to the next this many units long; 0 for any length.
+	Length: number
+	--- Never moves this point to keep the path's constraints: the others move instead.
+	Fixed: boolean
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8419,6 +8444,8 @@ declare extern type Extrude extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8450,6 +8477,8 @@ declare extern type SketchHole extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8487,6 +8516,8 @@ declare extern type Sweep extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8520,6 +8551,8 @@ declare extern type Revolve extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 
@@ -8551,6 +8584,8 @@ declare extern type Loft extends Instance with
 	PatternCenter: Vector2
 	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
 	PatternAngle: number
+	--- Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+	Formulas: string
 	[string]: any
 end
 

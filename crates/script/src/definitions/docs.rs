@@ -4769,6 +4769,61 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::SketchPoint,
+        "Lock",
+        "None, Horizontal or Vertical: keeps the stretch from this point to the next along the sketch's X or Y (`SketchLock`). The other points move to fit.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Length",
+        "Keeps the stretch from this point to the next this many units long; 0 for any length.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Fixed",
+        "Never moves this point to keep the path's constraints: the others move instead.",
+    ),
+    (
+        ClassName::Sketch,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Extrude,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchHole,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Sweep,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Revolve,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::Loft,
+        "Formulas",
+        "Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.",
+    ),
+    (
+        ClassName::SketchPoint,
         "CornerRadius",
         "Rounds the corner at the point by an arc of this radius, in units (a sketch fillet); 0 keeps it sharp.",
     ),
