@@ -27,8 +27,9 @@ use axcenity_procedural::floor_plan::{
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
 
-#[cfg(test)]
-use super::typed_line::length_of as typed_length_of;
+/// The old name of [`typed_line::length_of`], kept for tools that read it.
+#[allow(unused_imports)]
+pub use super::typed_line::length_of as typed_length_of;
 use super::typed_line::{self, TypedLine};
 use crate::screen::Screen;
 
