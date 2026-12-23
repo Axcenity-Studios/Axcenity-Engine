@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Undo you can see: the menu bar names the history Ctrl+Z uses"
+details = "A small chip in the menu bar names the history Ctrl+Z acts on now: Scene, or the tab with its own undo you last clicked (Material, Tree Studio, Model Studio and the other studios, a block script, an Event Graph). Hover it to see what Ctrl+Z will undo; click it for that history's steps. The Edit menu names it too, above Undo."
+features = ["editor"]
+fixes = []
+introduces_issues = []
+prs = [1242]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
