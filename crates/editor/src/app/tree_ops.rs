@@ -215,7 +215,7 @@ impl EditorApp {
             return;
         }
         if what == Insertable::Gear {
-            self.insert_gear();
+            self.insert_gear(near);
             return;
         }
         if what == Insertable::NavigationAgent {
@@ -573,12 +573,11 @@ impl EditorApp {
         );
     }
 
-    /// Like [`insert`](Self::insert), but named `wanted` (with a number on
-    /// the end if a sibling has that name) and with `properties` set.
-    /// Inserts a Gear in the Workspace between the first two turning or
-    /// sliding joints selected (in the order they were selected), and
-    /// selects it. With fewer, it's left for Properties to fill in.
-    fn insert_gear(&mut self) {
+    /// Inserts a Gear between the first two turning or sliding joints
+    /// selected (in the order they were selected), inside `near` (the row
+    /// the Insert menu was opened on) or else the Workspace, and selects
+    /// it. With fewer, it's left for Properties to fill in.
+    fn insert_gear(&mut self, near: Option<InstanceId>) {
         let joints: Vec<InstanceId> = self
             .selection
             .iter()
@@ -608,9 +607,11 @@ impl EditorApp {
                  sliders first and insert it again.",
             );
         }
-        self.insert_named(Insertable::Gear, None, "Gear", properties);
+        self.insert_named(Insertable::Gear, near, "Gear", properties);
     }
 
+    /// Like [`insert`](Self::insert), but named `wanted` (with a number on
+    /// the end if a sibling has that name) and with `properties` set.
     pub(super) fn insert_named(
         &mut self,
         what: Insertable,
