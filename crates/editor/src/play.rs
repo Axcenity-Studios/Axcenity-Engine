@@ -1081,12 +1081,24 @@ impl Session {
             .step(&self.sim.world, &self.sim.assets, camera.position);
         self.audio.set_walls(walls);
         self.audio.set_heard_from(self.sim.occlusion.heard_from());
+        // Floor plan rooms ring as they're built, doors as they stand.
+        self.sim.acoustics.refresh_rooms(
+            &self.sim.world,
+            &self.sim.assets,
+            self.sim.occlusion.portals(),
+        );
         let around = self
             .sim
             .acoustics
             .step(&self.sim.world, &self.sim.assets, camera.position);
         self.audio
             .set_auto_reverb(around.room.map(|room| (room.reverb, room.blend)));
+        self.audio.set_sound_reverbs(
+            &self
+                .sim
+                .acoustics
+                .sound_rooms(&self.sim.world, camera.position),
+        );
         self.audio
             .set_outside(around.outside.share, around.outside.way);
         // Rain, snow, wind and thunder (`sim::weather_sounds`).
@@ -1110,7 +1122,12 @@ impl Session {
                     way: thunder.way,
                 }),
         );
-        // Steps and shots behind walls and floors are muffled too.
+        // Steps and shots in another room ring like it, and behind walls
+        // and floors are muffled too.
+        self.sim
+            .acoustics
+            .rooms()
+            .ring_one_shots(camera.position, &mut actions);
         axcenity_sim::hear_one_shots(
             &self.sim.world,
             &self.sim.assets,

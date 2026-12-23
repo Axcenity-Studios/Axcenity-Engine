@@ -650,6 +650,7 @@ fn play_shot(
                 group: sound.group,
                 walls: 0.0,
                 struck: None,
+                reverb: None,
             },
         );
     };

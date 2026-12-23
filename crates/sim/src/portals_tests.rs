@@ -215,6 +215,7 @@ fn a_footstep_inside_is_heard_through_the_open_doorway() {
         group: None,
         walls: 0.0,
         struck: None,
+        reverb: None,
     };
     let mut occlusion = Occlusion::default();
     occlusion.refresh_portals(&world, &assets(), |_| None);

@@ -362,6 +362,67 @@ fn the_room_round_the_listener_rings_and_a_zone_still_wins() {
     assert!(gone < room / 20.0, "it fades out: {gone} vs {room}");
 }
 
+/// Paul's building acoustics ask (2026-12-23): footsteps in the tiled
+/// bathroom ring like the bathroom, heard from the dry hall. A Sound the
+/// host found in another room (`sim::Acoustics::sound_rooms`) takes that
+/// room's reverb in place of the listener's, and the listener's back once
+/// it's left out; a ReverbZone the listener is in still wins.
+#[test]
+fn a_sound_in_another_room_rings_like_that_room() {
+    let mut rig = Rig::new();
+    let steps = rig.sound(STEPS, None);
+    rig.set(steps, "Spatial", Value::Bool(true));
+    rig.set(
+        steps,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 0.0, -2.0)),
+    );
+    let mut played = 0;
+    let mut tail = |rig: &mut Rig, seconds: f64| -> f32 {
+        let samples = rig.play(seconds);
+        let between: Vec<f32> = samples
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| (played + i) % STEP_PERIOD > RATE as usize / 10)
+            .map(|(_, sample)| *sample)
+            .collect();
+        played += samples.len();
+        rms(&between)
+    };
+    let dry = tail(&mut rig, 1.0);
+    assert!(dry < 1e-4, "the hall is dry: {dry}");
+
+    let tiles = Reverb {
+        decay_time: 1.6,
+        density: 0.9,
+        dry_level: 0.0,
+        wet_level: -2.0,
+    };
+    rig.engine.sound_reverbs = HashMap::from([(steps, tiles)]);
+    tail(&mut rig, 0.5);
+    let bathroom = tail(&mut rig, 1.5);
+    assert!(
+        bathroom > 0.002,
+        "the steps ring like the bathroom: {bathroom}"
+    );
+    // The listener's own room stays as it was.
+    assert_eq!(rig.engine.zone.blend, 0.0);
+
+    // A ReverbZone the listener is in wins.
+    let zone = rig.add(ClassName::ReverbZone, "Hall", rig.world.workspace());
+    rig.sync();
+    assert_eq!(rig.engine.sounds[&steps].room, None);
+    rig.world.destroy(zone).unwrap();
+    rig.sync();
+    assert_eq!(rig.engine.sounds[&steps].room, Some(tiles));
+
+    // In the same room again, it fades back to the hall's.
+    rig.engine.sound_reverbs.clear();
+    tail(&mut rig, 1.5);
+    let gone = tail(&mut rig, 3.0);
+    assert!(gone < bathroom / 20.0, "back to dry: {gone} vs {bathroom}");
+}
+
 /// Paul's Overgrown Street audit (2026-12-06): the forest's ambience was
 /// the same indoors as out. An `Outdoors` bed is whole out of doors, and
 /// in a shut room quieter and duller; through a doorway between the two.
@@ -609,6 +670,7 @@ fn play_at(rig: &mut Rig, x: f32, volume: f64, group: Option<InstanceId>) {
         group,
         walls: 0.0,
         struck: None,
+        reverb: None,
     };
     let (world, assets) = (&rig.world, &rig.assets);
     rig.engine.apply(action, world, assets).unwrap();
@@ -678,6 +740,7 @@ fn a_sound_played_behind_walls_is_quieter_and_duller() {
             group: None,
             walls,
             struck: None,
+            reverb: None,
         };
         let (world, assets) = (&rig.world, &rig.assets);
         rig.engine.apply(action, world, assets).unwrap();
@@ -722,6 +785,7 @@ fn a_far_sound_arrives_late_and_dulled_by_the_air() {
             group: None,
             walls: 0.0,
             struck: None,
+            reverb: None,
         };
         let (world, assets) = (&rig.world, &rig.assets);
         rig.engine.apply(action, world, assets).unwrap();
