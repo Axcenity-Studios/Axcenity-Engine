@@ -4313,6 +4313,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Solid",
         "Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.",
     ),
+    (
+        ClassName::PlanStair,
+        "Nosing",
+        "How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.",
+    ),
+    (
+        ClassName::PlanStair,
+        "OpenRisers",
+        "Open stairs (Solid off) have nothing between their treads (the default); off, a riser board closes each step.",
+    ),
+    (
+        ClassName::PlanStair,
+        "LandingDepth",
+        "How deep the landing at its top is along the way up, in units, where another flight carries on from it. 0 (the default) is as deep as the wider flight is wide.",
+    ),
+    (
+        ClassName::PlanStair,
+        "WellRailing",
+        "If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.",
+    ),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (

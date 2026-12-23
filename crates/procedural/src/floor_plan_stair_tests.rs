@@ -748,3 +748,124 @@ fn stairs_on_a_base_start_up_there_and_climb_the_rest_to_the_floor_above() {
     let post = &named(&made, "Post")[0];
     assert!((post.1.y - post.2.y / 2.0 - 3.0).abs() < 1e-3, "{:?}", post);
 }
+
+#[test]
+fn each_step_has_a_nosing_over_the_riser_below_and_open_stairs_can_close_their_risers() {
+    let made = |properties: &[(&'static str, Value)]| {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let mut all = vec![("Start", point(0.0, 0.0)), ("End", point(0.0, 12.0))];
+        all.extend_from_slice(properties);
+        let id = stair(&mut world, plan, &all);
+        make(&mut world);
+        parts(&world, &[id])
+    };
+    // Solid: a lip 0.1 out from each of the 14 steps' fronts, flush with
+    // its top.
+    let solid = made(&[]);
+    let (steps, nosings) = (named(&solid, "Step"), named(&solid, "Nosing"));
+    assert_eq!(nosings.len(), 14);
+    for (a, b) in tops(&nosings).into_iter().zip(tops(&steps)) {
+        assert!((a - b).abs() < 1e-4, "{a} {b}");
+    }
+    for (_, center, size, _) in &nosings {
+        assert!(
+            (size.x - 0.1).abs() < 1e-3 && (size.y - 0.15).abs() < 1e-3,
+            "{size}"
+        );
+        // In front of a riser: 12 / 14 apart from just behind the foot.
+        let front = center.z + 0.05;
+        let k = front / (12.0 / 14.0);
+        assert!((k - k.round()).abs() < 1e-3, "{front}");
+    }
+    assert!(named(&made(&[("Nosing", Value::Number(0.0))]), "Nosing").is_empty());
+    // Open: the treads themselves reach out, and nothing is between them
+    // unless OpenRisers is off.
+    let open = made(&[("Solid", Value::Bool(false))]);
+    assert!(named(&open, "Nosing").is_empty() && named(&open, "Riser").is_empty());
+    let run: f32 = named(&open, "Step").iter().map(|(_, _, s, _)| s.x).sum();
+    assert!((run - (12.0 + 14.0 * 0.1)).abs() < 1e-3, "{run}");
+    let closed = made(&[
+        ("Solid", Value::Bool(false)),
+        ("OpenRisers", Value::Bool(false)),
+    ]);
+    let risers = named(&closed, "Riser");
+    assert_eq!(risers.len(), 14);
+    // Each from the tread below (or the floor) up under the next.
+    let riser = 11.0 / 15.0;
+    let mut bottoms: Vec<f32> = risers.iter().map(|(_, c, s, _)| c.y - s.y / 2.0).collect();
+    bottoms.sort_by(f32::total_cmp);
+    for (k, bottom) in bottoms.into_iter().enumerate() {
+        assert!((bottom - k as f32 * riser).abs() < 1e-3, "{k}: {bottom}");
+    }
+}
+
+#[test]
+fn a_flights_landing_depth_sets_how_deep_the_landing_at_its_top_is() {
+    let landing = |depth: f64| {
+        let mut world = World::new();
+        let plan = floor_plan(&mut world);
+        let first = stair(
+            &mut world,
+            plan,
+            &[
+                ("Start", point(0.0, 0.0)),
+                ("End", point(0.0, 12.0)),
+                ("LandingDepth", Value::Number(depth)),
+            ],
+        );
+        let second = stair(
+            &mut world,
+            plan,
+            &[("Start", point(0.0, 12.0)), ("End", point(0.0, 24.0))],
+        );
+        make(&mut world);
+        let landings = named(&parts(&world, &[first, second]), "Landing");
+        let top = landings
+            .iter()
+            .map(|(_, c, s, _)| c.y + s.y / 2.0)
+            .fold(0.0, f32::max);
+        // Solid down to the floor, 4 wide: its depth.
+        volume(&landings) / top / 4.0
+    };
+    assert!((landing(0.0) - 4.0).abs() < 0.01, "{}", landing(0.0));
+    assert!((landing(6.0) - 6.0).abs() < 0.01, "{}", landing(6.0));
+}
+
+#[test]
+fn the_level_above_rails_round_the_stairwell_but_where_the_stairs_come_up() {
+    let (mut world, _, above, id, _) = two_levels();
+    let made = parts(&world, &[above]);
+    // The well is 2 to 6 across and 4 to 16 up the stairs, which come up
+    // at 16: rails along its sides and its foot end, on the floor above.
+    let rails = named(&made, "Handrail");
+    assert_eq!(rails.len(), 3, "{rails:?}");
+    for (_, center, size, _) in &rails {
+        let long = size.x.max(size.z);
+        let along_x = (center.z - 4.0).abs() < 0.5;
+        if along_x {
+            assert!(
+                (center.x - 4.0).abs() < 0.3 && (long - 4.0).abs() < 0.5,
+                "{center} {size}"
+            );
+        } else {
+            assert!(
+                (center.x - 2.0).abs() < 0.5 || (center.x - 6.0).abs() < 0.5,
+                "{center}"
+            );
+            assert!(
+                (center.z - 10.0).abs() < 0.3 && (long - 12.0).abs() < 0.5,
+                "{center} {size}"
+            );
+        }
+        // On the upper floor, at 11: its rail 3 above.
+        assert!((center.y - 14.0).abs() < 0.5, "{center}");
+    }
+    assert_eq!(named(&made, "Post").len(), 4);
+    // Off: none.
+    world
+        .set_property(id, "WellRailing", Value::Bool(false))
+        .unwrap();
+    make(&mut world);
+    assert!(named(&parts(&world, &[above]), "Handrail").is_empty());
+}

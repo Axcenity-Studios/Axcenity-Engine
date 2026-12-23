@@ -102,6 +102,38 @@ PlanStair.Solid: boolean
 
 Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
 
+#### Nosing
+
+```luau
+PlanStair.Nosing: number
+```
+
+How far each tread reaches out over the riser below it, in units (0.1; 0 to 0.5). Solid steps get a lip there; open treads are that much deeper.
+
+#### OpenRisers
+
+```luau
+PlanStair.OpenRisers: boolean
+```
+
+Open stairs (Solid off) have nothing between their treads (the default); off, a riser board closes each step.
+
+#### LandingDepth
+
+```luau
+PlanStair.LandingDepth: number
+```
+
+How deep the landing at its top is along the way up, in units, where another flight carries on from it. 0 (the default) is as deep as the wider flight is wide.
+
+#### WellRailing
+
+```luau
+PlanStair.WellRailing: boolean
+```
+
+If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
+
 #### Material
 
 ```luau
