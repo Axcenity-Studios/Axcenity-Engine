@@ -118,6 +118,33 @@ local cut = pocket:Extrude(-0.25)
 cut.Operation = Enum.ExtrudeOperation.Cut
 ```
 
+#### AddMoulding
+
+```luau
+Sketch:AddMoulding(name: string, offset: Vector2?): SketchProfile
+```
+
+Draws one of the built-in moulding profiles as a Path SketchProfile, its points editable, `offset` from the sketch's origin (none if left out), and returns it: HandrailRound, HandrailOgee, Baseboard, Crown, Cornice, Fascia, Gutter, StringCourse or Plinth. Each is drawn as a Sweep carries it: X out from the wall or post it runs along, Y up from the path.
+
+#### Sweep
+
+```luau
+Sketch:Sweep(path: Spline): Sweep
+```
+
+Adds a Sweep that carries every outermost shape of the sketch along `path` (a Spline), and returns it. The sketch's X is the path's right and its Y is up. Set its Joins, Flip, Material and Color as for any Sweep.
+
+```lua
+-- A handrail along a Spline whose points run up a stair and round a landing.
+local rail = Instance.new("Sketch")
+rail.Parent = world
+rail:AddMoulding("HandrailOgee")
+local sweep = rail:Sweep(world.StairRail)
+sweep.Joins = Enum.SweepJoins.Round
+sweep.JoinRadius = 0.5
+sweep.Material = Enum.Material.Wood
+```
+
 #### ToWorld
 
 ```luau

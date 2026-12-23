@@ -7,7 +7,8 @@
 //! (`mesh_edit::profile`), and that solid is its child: a MeshPart named
 //! Body drawing a made-up model, `:runtime/sketch<N>.glb`, made again
 //! whenever the sketch or the Extrude changes and never saved, like every
-//! generator's results (`core::spline::is_generator`).
+//! generator's results (`core::spline::is_generator`). A Sweep carries
+//! the same shapes along a Spline instead (`sweep`).
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;
@@ -20,6 +21,11 @@ use axcenity_mesh_edit::profile::{self, Extrusion, HoleKind, PathPoint, Shape};
 use glam::{DVec2, Vec3};
 
 use super::*;
+
+mod sweep;
+pub use axcenity_mesh_edit::profile::Moulding;
+pub(crate) use sweep::{make_sweep, sweep_inputs};
+pub use sweep::{sweep_model, sweep_path};
 
 /// The Sketch `extrude` is in, if it's in one.
 pub fn sketch_of(world: &World, extrude: InstanceId) -> Option<InstanceId> {
@@ -316,6 +322,15 @@ pub fn extrude_model(world: &World, extrude: InstanceId) -> Result<Model, String
             body = cut;
         }
     }
+    let look = look_of(instance);
+    let primitive = Primitive::new(body.positions, body.normals, body.uvs, body.indices, look);
+    Model::from_primitives_with_collision(vec![primitive], body.pieces)
+        .map_err(|err| format!("its solid can't be made: {err:?}"))
+}
+
+/// The material a sketch solid (an Extrude's or a Sweep's) is drawn
+/// with, from its Material and Color: the built-in look by its name.
+pub(crate) fn look_of(instance: &axcenity_core::Instance) -> ModelMaterial {
     let material = instance
         .property("Material")
         .and_then(Value::as_material)
@@ -325,7 +340,7 @@ pub fn extrude_model(world: &World, extrude: InstanceId) -> Result<Model, String
         .and_then(Value::as_color3)
         .unwrap_or(Color3::new(0.64, 0.66, 0.7));
     let preset = material.preset();
-    let look = ModelMaterial {
+    ModelMaterial {
         name: material.model_material_name(),
         base_color: [color.r, color.g, color.b, preset.opacity],
         metalness: preset.metalness as f32,
@@ -341,10 +356,7 @@ pub fn extrude_model(world: &World, extrude: InstanceId) -> Result<Model, String
             AlphaMode::Opaque
         },
         ..ModelMaterial::default()
-    };
-    let primitive = Primitive::new(body.positions, body.normals, body.uvs, body.indices, look);
-    Model::from_primitives_with_collision(vec![primitive], body.pieces)
-        .map_err(|err| format!("its solid can't be made: {err:?}"))
+    }
 }
 
 /// An Extrude's solid: a MeshPart named Body where the sketch is.
