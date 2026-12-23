@@ -9,7 +9,7 @@ use super::tests::inserted;
 use super::*;
 use crate::properties::Edit;
 use crate::viewport::floor_plan::{PlanAction, PlanTool};
-use axcenity_procedural::floor_plan::{OpeningKind, PRESETS, Plan};
+use axcenity_procedural::floor_plan::{OpeningKind, PRESETS, Plan, STYLES};
 
 use super::floor_plans::OpeningChange;
 
@@ -292,7 +292,15 @@ fn stairs_are_drawn_as_the_stairs_tool_says_in_one_step() {
 
 #[test]
 fn a_level_above_copies_the_walls_rooms_and_windows_and_bakes_with_the_house() {
-    let mut app = EditorApp::new(None);
+    // In a project: its swept pieces' models are saved as it bakes.
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-floor-plan-level-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Level Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
     let plan = inserted(&mut app, Insertable::FloorPlan, None);
     square(&mut app, plan);
     let walls = children_of(&app, plan, ClassName::PlanWall);
@@ -354,6 +362,7 @@ fn a_level_above_copies_the_walls_rooms_and_windows_and_bakes_with_the_house() {
     assert!(app.world.get(plan).is_none());
     app.undo();
     assert!(app.world.get(plan).is_some());
+    let _ = std::fs::remove_dir_all(&parent);
 }
 
 #[test]
@@ -415,12 +424,16 @@ fn a_rooms_paint_and_trims_are_switched_on_in_one_step() {
             .filter(|&&id| app.world.get(id).unwrap().name() == name)
             .count()
     };
-    assert_eq!(count(&app, "Baseboard"), 4);
-    assert_eq!(count(&app, "Paint"), 4);
+    // One baseboard moulding round the room.
+    assert_eq!(count(&app, "Baseboard"), 1);
+    // The paint is drawn on the walls themselves, as their lowest layer.
+    let wall = children_of(&app, plan, ClassName::PlanWall)[0];
+    let fills = |app: &EditorApp| axcenity_procedural::paint_frame::room_fills(&app.world, wall);
+    assert_eq!(fills(&app).len(), 1);
     assert!(rooms(&app)[0].paint.is_some());
     app.undo();
     app.generate_frame();
-    assert_eq!(count(&app, "Paint"), 0);
+    assert!(fills(&app).is_empty());
     assert!(rooms(&app)[0].baseboard);
 }
 
@@ -476,7 +489,9 @@ fn baking_saves_the_models_trim_sheet_trims_are_drawn_with() {
             _ => None,
         })
         .collect();
-    assert_eq!(meshes.len(), 3, "the door's frame: {meshes:?}");
+    // The door's frame, drawn with the sheet, and its casing swept on
+    // each face.
+    assert_eq!(meshes.len(), 5, "{meshes:?}");
     for (i, mesh) in meshes.iter().enumerate() {
         assert!(mesh.ends_with(&format!("#Piece{}", i + 1)), "{mesh}");
         let file = mesh.split('#').next().unwrap();
@@ -732,4 +747,163 @@ fn number_keys_type_a_length_while_walls_are_drawn_instead_of_picking_a_tool() {
     app.viewport.plan.stop();
     super::tests::press(&mut app, egui::Modifiers::NONE, egui::Key::Num2);
     assert_eq!(app.tool, crate::gizmo::Tool::Move);
+}
+
+#[test]
+fn a_style_dresses_every_level_roof_window_and_room_in_one_undo_step() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    let walls = children_of(&app, plan, ClassName::PlanWall);
+    for kind in [OpeningKind::Door, OpeningKind::Window] {
+        app.plan_action(PlanAction::AddOpening {
+            plan,
+            wall: walls[0],
+            kind,
+            offset: if kind == OpeningKind::Door { 5.0 } else { 15.0 },
+        });
+    }
+    app.history.seal();
+    app.add_level_above(plan);
+    app.history.seal();
+    let level = children_of(&app, plan, ClassName::FloorPlan)[0];
+    app.add_plan_roof(level);
+    app.history.seal();
+    let roof = children_of(&app, level, ClassName::PlanRoof)[0];
+    let door = children_of(&app, plan, ClassName::PlanOpening)
+        .into_iter()
+        .find(|&id| {
+            matches!(app.world.get(id).unwrap().property("Kind"),
+                Some(Value::EnumItem(item)) if item.item == "Door")
+        })
+        .unwrap();
+    let upper_window = children_of(&app, level, ClassName::PlanOpening)[0];
+    let props = |app: &EditorApp, id: InstanceId| -> Vec<(&'static str, Value)> {
+        app.world
+            .get(id)
+            .unwrap()
+            .properties()
+            .map(|(name, value)| (name, value.clone()))
+            .collect()
+    };
+    let door_before = props(&app, door);
+    let item = |app: &EditorApp, id: InstanceId, name: &str| match app
+        .world
+        .get(id)
+        .unwrap()
+        .property(name)
+    {
+        Some(Value::EnumItem(item)) => item.item.clone(),
+        other => panic!("{other:?}"),
+    };
+    let on = |app: &EditorApp, id: InstanceId, name: &str| {
+        app.world.get(id).unwrap().property(name).cloned()
+    };
+
+    // Applied from the level above, it dresses the whole house.
+    let style = STYLES.iter().find(|s| s.name == "Stone Lodge").unwrap();
+    app.apply_plan_style(level, style);
+    app.history.seal();
+    assert_eq!(
+        app.history.undo_label(),
+        Some("Style Floor Plan Stone Lodge")
+    );
+    for id in [plan, level] {
+        assert_eq!(on(&app, id, "Cladding"), Some(Value::Bool(true)));
+        assert_eq!(
+            on(&app, id, "CladdingMaterial"),
+            Some(Value::Material(axcenity_core::Material::Slate))
+        );
+    }
+    assert_eq!(item(&app, roof, "Shape"), "Hip");
+    assert_eq!(item(&app, roof, "Eaves"), "Open");
+    assert_eq!(item(&app, upper_window, "WindowType"), "Casement");
+    for room in [plan, level].map(|p| children_of(&app, p, ClassName::PlanRoom)[0]) {
+        assert_eq!(on(&app, room, "Baseboard"), Some(Value::Bool(true)));
+    }
+    // Doors keep their own; a door's frame isn't a window's.
+    assert_eq!(props(&app, door), door_before);
+
+    // One undo puts it all back.
+    app.undo();
+    for id in [plan, level] {
+        assert_eq!(on(&app, id, "Cladding"), Some(Value::Bool(false)));
+    }
+    assert_eq!(item(&app, upper_window, "WindowType"), "Fixed");
+    assert_ne!(item(&app, roof, "Shape"), "Hip");
+}
+
+#[test]
+fn columns_and_beams_are_added_and_moved_on_the_plan_one_step_each() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    app.plan_action(PlanAction::AddColumn {
+        plan,
+        at: Vec2::new(2.0, 3.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Column"));
+    let column = children_of(&app, plan, ClassName::PlanColumn)[0];
+    assert_eq!(app.selected, Some(column));
+    // Its parts are made: a round column, one turned piece.
+    assert_eq!(app.world.get(column).unwrap().children().len(), 1);
+    app.plan_action(PlanAction::AddBeam {
+        plan,
+        start: Vec2::new(2.0, 3.0),
+        end: Vec2::new(12.0, 3.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Beam"));
+    let beam = children_of(&app, plan, ClassName::PlanBeam)[0];
+    assert_eq!(app.world.get(beam).unwrap().children().len(), 1);
+    // Dragging the column's point and the beam's end with it.
+    app.plan_action(PlanAction::SetStairPoints(vec![
+        ((column, true), Vec2::new(3.0, 3.0)),
+        ((beam, true), Vec2::new(3.0, 3.0)),
+    ]));
+    app.history.seal();
+    let point = |id: InstanceId, name: &str| app.world.get(id).unwrap().property(name).cloned();
+    assert_eq!(
+        point(column, "Point"),
+        Some(Value::Vector2(axcenity_core::Vector2::new(3.0, 3.0)))
+    );
+    assert_eq!(
+        point(beam, "Start"),
+        Some(Value::Vector2(axcenity_core::Vector2::new(3.0, 3.0)))
+    );
+    assert_eq!(point(column, "Start"), None);
+}
+
+#[test]
+fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    // Hip, so every side slopes.
+    let roof = children_of(&app, plan, ClassName::PlanRoof)[0];
+    app.change_roof_shape(roof, axcenity_procedural::floor_plan::RoofShape::Hip);
+    app.history.seal();
+    app.plan_action(PlanAction::AddSkylight {
+        plan,
+        at: Vec2::new(10.0, 4.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Skylight"));
+    let light = children_of(&app, plan, ClassName::PlanSkylight)[0];
+    assert_eq!(app.selected, Some(light));
+    // A curb of four sides and its glass.
+    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
+    app.plan_action(PlanAction::SetStairPoints(vec![(
+        (light, true),
+        Vec2::new(10.0, 16.0),
+    )]));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Skylight"));
+    assert_eq!(
+        app.world.get(light).unwrap().property("Point"),
+        Some(&Value::Vector2(axcenity_core::Vector2::new(10.0, 16.0)))
+    );
+    assert_eq!(app.world.get(light).unwrap().children().len(), 5);
 }

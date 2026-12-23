@@ -554,9 +554,11 @@ impl Canvas {
             return;
         }
         let r = r.min(w / 2.0).min(h / 2.0);
+        // Not `clamp`: a rectangle exactly 2r across can have its lower
+        // bound a rounding error above its upper one, and `clamp` panics.
         self.fill([x, y, x + w, y + h], colour, |px, py| {
-            let cx = px.clamp(x + r, x + w - r);
-            let cy = py.clamp(y + r, y + h - r);
+            let cx = px.max(x + r).min(x + w - r);
+            let cy = py.max(y + r).min(y + h - r);
             (px - cx).powi(2) + (py - cy).powi(2) <= r * r
         });
     }
@@ -586,8 +588,8 @@ impl Canvas {
         let (w, h) = (image.width as f32, image.height as f32);
         let r = r.min(w / 2.0).min(h / 2.0);
         let inside = |px: f32, py: f32| {
-            let cx = px.clamp(r, w - r);
-            let cy = py.clamp(r, h - r);
+            let cx = px.max(r).min(w - r);
+            let cy = py.max(r).min(h - r);
             (px - cx).powi(2) + (py - cy).powi(2) <= r * r
         };
         let (x0, y0) = (x.round() as i64, y.round() as i64);
@@ -756,6 +758,18 @@ impl Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A palm menu button's dwell bar starts as a rectangle exactly as
+    /// wide as its rounding: at an awkward place that once panicked
+    /// (`f32::clamp` with its bounds a rounding error apart).
+    #[test]
+    fn a_rectangle_as_wide_as_its_rounding_draws_without_panicking() {
+        let mut canvas = Canvas::new(400, 64);
+        for x in [262.30194_f32, 0.1, 17.7, 333.333] {
+            canvas.rounded_rect(x, 20.0, 12.0, 12.0, 6.0, [0, 200, 0, 255]);
+            canvas.rounded_rect(x, 20.0, 0.3, 12.0, 6.0, [0, 200, 0, 255]);
+        }
+    }
 
     fn panel() -> PanelView {
         PanelView {

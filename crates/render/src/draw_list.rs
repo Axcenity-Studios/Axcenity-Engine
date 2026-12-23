@@ -8,7 +8,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use glam::{Mat3, Mat4, Quat, Vec3};
+use glam::{Mat3, Mat4, Quat, Vec2, Vec3};
 
 pub use axcenity_render_types::{Camera, View};
 
@@ -41,6 +41,11 @@ pub struct DrawList {
     /// ripple and foam with them. At most [`MAX_WATER_RIPPLES`] are drawn:
     /// the nearest to the camera.
     pub water_ripples: Vec<WaterRipple>,
+    /// What stands or moves among plants (a character, a crate, a car's
+    /// wheels) and the trails they leave: grass and swaying plants bend
+    /// aside round them and spring back after. At most
+    /// [`MAX_PLANT_TOUCHES`] are drawn: the nearest to the camera.
+    pub plant_touches: Vec<PlantTouch>,
     /// The time of year (Lighting's `Season`): leaves turn and fall, and
     /// low plants and grass dry. The default is high summer, which changes
     /// nothing.
@@ -1596,6 +1601,11 @@ pub struct DepthOfField {
     pub blades: u32,
     /// The blades' turn, in degrees.
     pub blade_rotation: f32,
+    /// A physical camera's lens (`core::optics`), in place of the in-focus
+    /// range and intensities: a point `d` units away blurs to `k·|d − s| /
+    /// d` of the picture's height across, `s` being `focus_distance`.
+    /// `None` uses the range.
+    pub lens: Option<f32>,
 }
 
 /// The picture darkened (or tinted) toward its corners.
@@ -2018,6 +2028,53 @@ pub struct WaterRipple {
 /// How long a [`WaterRipple`] lasts, in seconds.
 pub const WATER_RIPPLE_LIFE: f32 = 3.0;
 
+/// The most [`PlantTouch`]es drawn at once. Must match `MAX_PLANT_TOUCHES`
+/// in lighting.wgsl.
+pub const MAX_PLANT_TOUCHES: usize = 32;
+
+/// Something among plants that pushes them aside (lighting.wgsl's
+/// `plant_touch_at`): an upright capsule along the ground from `from` to
+/// `to` (world X and Z; the same for something standing still), between
+/// world heights `bottom` and `top`, `radius` units round its line. Grass
+/// blades and swaying plants' corners inside it, or near enough that their
+/// tips reach it, bend away from its line; along a trail (`trodden`) they
+/// lie over the way it went too.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlantTouch {
+    pub from: Vec2,
+    pub to: Vec2,
+    pub bottom: f32,
+    pub top: f32,
+    pub radius: f32,
+    /// How hard it presses, 0 to 1: 1 while it's there, less as plants
+    /// spring back after it's gone.
+    pub strength: f32,
+    /// A stretch of the trail something left as it went from `from` to
+    /// `to`, rather than the thing itself.
+    pub trodden: bool,
+}
+
+impl PlantTouch {
+    /// Whether every value is a number and it presses at all.
+    pub fn is_valid(&self) -> bool {
+        self.from.is_finite()
+            && self.to.is_finite()
+            && self.bottom.is_finite()
+            && self.top.is_finite()
+            && self.top >= self.bottom
+            && self.radius.is_finite()
+            && self.radius > 0.0
+            && self.strength.is_finite()
+            && self.strength > 0.0
+    }
+
+    /// The level box round it, as (min X, min Z) and (max X, max Z).
+    pub fn level_bounds(&self) -> (Vec2, Vec2) {
+        let grow = Vec2::splat(self.radius);
+        (self.from.min(self.to) - grow, self.from.max(self.to) + grow)
+    }
+}
+
 /// The most [`WeatherBox`]es drawn at once. Must match `MAX_WEATHER_BOXES`
 /// in lighting.wgsl.
 pub const MAX_WEATHER_BOXES: usize = 8;
@@ -2070,6 +2127,11 @@ pub struct AmbientLight {
     /// (not at all) to 2. 1 is normal. Only drawn while the graphics
     /// settings' ambient occlusion is on.
     pub occlusion: f32,
+    /// How much a roof over a surface (the weather field's, `weather_field`)
+    /// hides the sky's light and this light from it, from 0 (not at all) to
+    /// 1 (Lighting's `SkyOcclusion`): rooms aren't lit as if they stood in
+    /// the open where nothing else (light probes) says what lights them.
+    pub sky_occlusion: f32,
 }
 
 /// A procedural sky: a gradient from the ground up through the horizon to
@@ -2467,8 +2529,16 @@ impl Sway {
     }
 
     /// The farthest a corner can move from where it rests, in units, in a
-    /// wind of any speed (see `swayed` in shader.wgsl).
+    /// wind of any speed with something pushing through the plant (see
+    /// `swayed` in shader.wgsl): [`wind_reach`](Self::wind_reach) and
+    /// [`touch_reach`](Self::touch_reach).
     pub fn reach(&self) -> f32 {
+        self.wind_reach() + self.touch_reach()
+    }
+
+    /// The farthest the wind alone moves a corner from where it rests, in
+    /// units, at any speed.
+    pub fn wind_reach(&self) -> f32 {
         if self.is_still() {
             0.0
         } else {
@@ -2476,11 +2546,23 @@ impl Sway {
         }
     }
 
+    /// The farthest something pushing through the plant moves a corner
+    /// aside, in units ([`PlantTouch`], shader.wgsl's `touched_plant`):
+    /// [`TOUCH_REACH`] of its height. Nothing for what hangs or doesn't
+    /// lean.
+    pub fn touch_reach(&self) -> f32 {
+        if self.is_still() || self.strength <= 0.0 || self.height <= 0.0 {
+            0.0
+        } else {
+            self.height * TOUCH_REACH
+        }
+    }
+
     /// The farthest a corner moves from where it rests, in units, in a
     /// level wind of `speed` units a second: its lean and its flutter both
     /// grow with the wind as `swayed` in shader.wgsl has them.
     pub fn reach_in(&self, speed: f32) -> f32 {
-        self.reach() * (1.0 - (-speed.max(0.0) / SWAY_WIND).exp())
+        self.wind_reach() * (1.0 - (-speed.max(0.0) / SWAY_WIND).exp())
     }
 
     /// Whether the item doesn't move at all: neither leans nor flutters.
@@ -2499,6 +2581,9 @@ const SWAY_REACH: f32 = 0.25 * 1.35;
 /// The wind speed, in units a second, at which a plant leans about two
 /// thirds of the most it can. Matches `SWAY_WIND` in sway.wgsl.
 const SWAY_WIND: f32 = 20.0;
+/// The farthest something pushing through a plant moves a corner aside,
+/// as a share of the plant's height. Matches `TOUCH_REACH` in shader.wgsl.
+pub const TOUCH_REACH: f32 = 0.35;
 /// The farthest a corner shivers per unit of [`Sway::flutter`]. Matches
 /// `swayed` in shader.wgsl: two waves of at most 1 on each level axis and
 /// 0.6 of one upward, about 1.2 together.
@@ -3524,6 +3609,11 @@ pub struct TerrainLayers {
     /// tile along each of its sides. Its mesh must be at the part's size
     /// (the transform only turns and moves it). Snow doesn't lift it.
     pub on_mesh: bool,
+    /// A painted part's Weathering ([`Aging`], aging.wgsl's `aged_by`),
+    /// one per layer in order: each layer's shares, blended as its paint
+    /// is, and the place (ground, damp height, seed, what's under the
+    /// paint) from the first. Empty for none, as on a terrain.
+    pub aging: Vec<Aging>,
 }
 
 /// How a terrain is shown: shaded, or one of the editor's views of it.

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "physics"
+title = "Ropes and cords that hang, swing, carry loads and blow in the wind"
+details = "The new Rope joins two attachments, or hangs from one, and is simulated: it sags, goes slack, swings, holds up what's tied to it and is pulled by it, things can rest on it, and wind blows it. Set its length, thickness, colour, material, mass, stiffness, bend and damping. The constraint tool makes one between two clicks, and the editor shows how it will hang before Play. Ropes are simulated on each player's computer, so they can differ slightly between players."
+features = ["physics.constraints"]
+fixes = []
+introduces_issues = []
+prs = [1159]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

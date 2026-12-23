@@ -125,6 +125,10 @@ pub struct Stair {
     pub landing_depth: f32,
     /// A railing round its stairwell on the level above (see [`guards`]).
     pub well_railing: bool,
+    /// A handrail on the wall beside each side with no railing.
+    pub wall_handrail: bool,
+    /// Its plan's walls (each end and thickness), for wall handrails.
+    pub walls: Vec<(Vec2, Vec2, f32)>,
     /// Walked on as a smooth slope (an unseen `Ramp` over each flight),
     /// not step by step.
     pub smooth: bool,
@@ -792,6 +796,8 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
             railings::spiral(&mut rails, stair, &ends);
         }
     }
+    // Its handrails go in as it's dropped.
+    drop(rails);
     out.append(&mut railing);
     // Turning and spiral stairs are made from the floor, then stood on
     // their base; straight flights climb from theirs (`Flight::base`).
@@ -1055,7 +1061,7 @@ fn clip(piece: &[Vec2], a: Vec2, b: Vec2) -> Vec<Vec2> {
 
 /// The convex `piece` with the convex `hole` (both anticlockwise) taken
 /// out, as convex pieces.
-fn subtract(piece: Vec<Vec2>, hole: &[Vec2]) -> Vec<Vec<Vec2>> {
+pub(super) fn subtract(piece: Vec<Vec2>, hole: &[Vec2]) -> Vec<Vec<Vec2>> {
     let mut inside = piece;
     let mut out = Vec::new();
     for i in 0..hole.len() {

@@ -102,6 +102,102 @@ FloorPlan.CanCollide: boolean
 
 If true (the default), its walls, frames and floors are solid.
 
+#### Cladding
+
+```luau
+FloorPlan.Cladding: boolean
+```
+
+If true, its outside walls get a layer of CladdingMaterial on their outside faces: CladdingThickness of the wall's thickness (the wall stays WallThickness thick), cut round doors and windows and closed round the outside corners. Off by default.
+
+#### CladdingMaterial
+
+```luau
+FloorPlan.CladdingMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+```
+
+The cladding's material (Brick by default).
+
+#### CladdingMaterialVariant
+
+```luau
+FloorPlan.CladdingMaterialVariant: string
+```
+
+A material file the cladding is drawn with instead of CladdingMaterial, tinted by CladdingColor. Empty for none.
+
+#### CladdingColor
+
+```luau
+FloorPlan.CladdingColor: Color
+```
+
+The cladding's colour.
+
+#### CladdingThickness
+
+```luau
+FloorPlan.CladdingThickness: number
+```
+
+Units of the outside walls' thickness the cladding takes (0.3 by default; at most half the wall).
+
+#### PlinthHeight
+
+```luau
+FloorPlan.PlinthHeight: number
+```
+
+How high up the outside walls a plinth (a base course of PlinthMaterial, standing a little proud) runs under the cladding, in units from the floor. 0 (the default) for none.
+
+#### PlinthMaterial
+
+```luau
+FloorPlan.PlinthMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+```
+
+The plinth's material (Granite by default).
+
+#### PlinthColor
+
+```luau
+FloorPlan.PlinthColor: Color
+```
+
+The plinth's colour.
+
+#### Foundation
+
+```luau
+FloorPlan.Foundation: boolean
+```
+
+If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
+
+#### FoundationDepth
+
+```luau
+FloorPlan.FoundationDepth: number
+```
+
+How far below the floors' undersides the foundation reaches, in units (4 by default).
+
+#### FoundationMaterial
+
+```luau
+FloorPlan.FoundationMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+```
+
+What the foundation is made of (Concrete by default).
+
+#### FoundationColor
+
+```luau
+FloorPlan.FoundationColor: Color
+```
+
+The foundation's colour.
+
 #### Breakable
 
 ```luau
@@ -170,4 +266,22 @@ FloorPlan:ToPlan(position: Vector3): Vector2
 ```
 
 Where `position` in the world is on the plan (X across, Y deep), whatever its height.
+
+#### GetQuantities
+
+```luau
+FloorPlan:GetQuantities(unit: string?): {[string]: any}
+```
+
+How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give metres, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
+
+```lua
+local takeoff = world.House:GetQuantities("m")
+for _, room in takeoff.rooms do
+    print(room.name, room.floorArea, "m²")
+end
+for _, line in takeoff.schedule do
+    print(line.count, "×", line.type, line.width, "by", line.height)
+end
+```
 
