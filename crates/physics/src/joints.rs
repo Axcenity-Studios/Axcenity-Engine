@@ -9,6 +9,11 @@
 //! linear axes, so its limits and motor act on the distance between the
 //! attachments.
 //!
+//! A Spring actuator pulls a hinge back toward its `TargetAngle` (or a
+//! slide toward its `TargetPosition`) with rapier's force-based spring, and
+//! friction on a free axis is a still-standing motor with that much torque
+//! or force at most (a door closer, a stiff drawer runner).
+//!
 //! A joint is made again when its bodies change (an assembly was rebuilt)
 //! and updated in place when only its properties change. Servos and winches
 //! are driven before every step: a servo holds a setpoint that moves toward
@@ -45,6 +50,11 @@ const MOTOR_DAMPING: f32 = 1.0e8;
 /// load sags by only a tenth of a degree or so.
 const SERVO_STIFFNESS: f32 = 1.0e9;
 const SERVO_DAMPING: f32 = 0.0;
+
+/// How far a joint held by friction can be pushed from where it stopped
+/// (radians, units) before it slips and the hold moves to where it is.
+const SLIP_ANGLE: f32 = 0.01;
+const SLIP_DISTANCE: f32 = 0.01;
 
 /// How much shorter than its rope a winch's load can be and still count as
 /// hanging on it, in units.
@@ -113,6 +123,10 @@ struct Drive {
     turn: Option<Servo>,
     /// Sliding to a position (units) at up to a speed (units a second).
     slide: Option<Servo>,
+    /// Holding still against turning, or sliding, with friction: the
+    /// setpoint is where the joint stopped, and follows it while it slips.
+    turn_held: bool,
+    slide_held: bool,
     winch: Option<Winch>,
 }
 
@@ -215,10 +229,10 @@ pub(crate) fn sync(
                 // A servo or winch that starts (again) starts from here.
                 let (old, new) = (joint.drive, described.drive);
                 let points = &mut joint.setpoints;
-                if old.turn.is_some() != new.turn.is_some() {
+                if old.turn.is_some() != new.turn.is_some() || old.turn_held != new.turn_held {
                     points.turn = None;
                 }
-                if old.slide.is_some() != new.slide.is_some() {
+                if old.slide.is_some() != new.slide.is_some() || old.slide_held != new.slide_held {
                     points.slide = None;
                 }
                 if old.winch.map(|w| w.length) != new.winch.map(|w| w.length) {
@@ -330,6 +344,26 @@ pub(crate) fn drive(rapier: &mut PhysicsWorld, joints: &mut BTreeMap<InstanceId,
             points.slide = Some(at);
             let motor = &mut data.motors[JointAxis::LinX as usize];
             (motor.target_pos, motor.target_vel) = (at, step / dt);
+        }
+        if drive.turn_held {
+            let at = angle(frame1, frame2);
+            let held = points
+                .turn
+                .filter(|held| wrap(at - held).abs() < SLIP_ANGLE);
+            let held = held.unwrap_or(at);
+            points.turn = Some(held);
+            let motor = &mut data.motors[JointAxis::AngX as usize];
+            (motor.target_pos, motor.target_vel) = (held, 0.0);
+        }
+        if drive.slide_held {
+            let at = offset(frame1, frame2);
+            let held = points
+                .slide
+                .filter(|held| (at - held).abs() < SLIP_DISTANCE);
+            let held = held.unwrap_or(at);
+            points.slide = Some(held);
+            let motor = &mut data.motors[JointAxis::LinX as usize];
+            (motor.target_pos, motor.target_vel) = (held, 0.0);
         }
         if let (Some(winch), Some(reeled)) = (drive.winch, points.reeled.as_mut()) {
             let length = (frame2.translation - frame1.translation).length();
@@ -499,7 +533,13 @@ fn describe(constraint: &Instance, (frame0, frame1): (Pose, Pose)) -> Option<Des
                     speed: number("AngularSpeed").max(0.0),
                 });
             }
-            _ => {}
+            "Spring" => spring(
+                &mut joint,
+                JointAxis::AngX,
+                wrap(degrees("TargetAngle")),
+                [number("AngularStiffness"), number("AngularDamping")],
+            ),
+            _ => drive.turn_held = friction(&mut joint, JointAxis::AngX, number("AngularFriction")),
         }
     }
 
@@ -531,7 +571,13 @@ fn describe(constraint: &Instance, (frame0, frame1): (Pose, Pose)) -> Option<Des
                     speed: number("Speed").max(0.0),
                 });
             }
-            _ => {}
+            "Spring" => spring(
+                &mut joint,
+                JointAxis::LinX,
+                number("TargetPosition"),
+                [number("Stiffness"), number("Damping")],
+            ),
+            _ => drive.slide_held = friction(&mut joint, JointAxis::LinX, number("Friction")),
         }
     }
 
@@ -596,6 +642,35 @@ fn describe(constraint: &Instance, (frame0, frame1): (Pose, Pose)) -> Option<Des
     // don't collide with each other. Ropes, rods and springs still do.
     joint.set_contacts_enabled(locked.is_empty());
     Some(Described { data: joint, drive })
+}
+
+/// A spring on `axis` toward `rest` with `[stiffness, damping]`: rapier's
+/// force-based spring. Nothing when both are 0, since rapier would make
+/// that a rigid lock rather than no spring at all.
+fn spring(joint: &mut GenericJoint, axis: JointAxis, rest: f32, [stiffness, damping]: [f32; 2]) {
+    let (stiffness, damping) = (stiffness.max(0.0), damping.max(0.0));
+    if stiffness > 0.0 || damping > 0.0 {
+        joint
+            .set_motor_position(axis, rest, stiffness, damping)
+            .set_motor_model(axis, MotorModel::ForceBased);
+    }
+}
+
+/// Friction on a free axis: a stiff position motor with at most `amount`
+/// torque (or force), held where the joint stopped ([`drive`] moves the
+/// setpoint along while it slips). So it stays put until pushed harder
+/// than that, then drags with that much while it moves. A velocity motor
+/// wouldn't do: under a steady load (an arm's weight) it creeps. Returns
+/// whether there is any (more than 0).
+fn friction(joint: &mut GenericJoint, axis: JointAxis, amount: f32) -> bool {
+    let held = amount > 0.0;
+    if held {
+        joint
+            .set_motor(axis, 0.0, 0.0, SERVO_STIFFNESS, SERVO_DAMPING)
+            .set_motor_model(axis, MotorModel::ForceBased)
+            .set_motor_max_force(axis, max_force(amount));
+    }
+    held
 }
 
 /// `[a, b]` smallest first.

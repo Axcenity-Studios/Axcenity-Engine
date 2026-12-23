@@ -32,9 +32,10 @@ flowchart LR
     S["Story: DialogueService,<br/>QuestService"]
     C["Character descriptions<br/>(DescriptionSystem)"]
     G["GameplayService (conditions),<br/>FactionService"]
+    M["Mechanisms<br/>(doors, drawers, valves)"]
   end
-  D & A & T & H & S & C & G -- implement --> GS
-  D & A & T & H & S & C & G -- use only --> SYS
+  D & A & T & H & S & C & G & M -- implement --> GS
+  D & A & T & H & S & C & G & M -- use only --> SYS
   INST["gameplay::install(runtime)"] --> RT
   SIMRT["sim::script_runtime()<br/>= ScriptRuntime::new() + install"] --> INST
   HOSTS[player, editor Play, server, test runner] --> SIMRT
@@ -45,6 +46,7 @@ flowchart LR
 - Event order is preserved: Abilities then Health fire **first** (before the engine's Players and levels events), Tools fire after.
 - **`DescriptionSystem`** (`crates/gameplay/src/description_system.rs`, CO3) adds a `HumanoidDescription`'s methods, `Humanoid:ApplyDescription` and `GetAppliedDescription`, and `Players:CreateHumanoidModelFromDescription`. Its `step` runs the applier's `DescriptionSync`, so a description kept in a character is applied where the world is loaded or replicated and again when a script changes it; no host calls it. The applier itself (`crates/gameplay/src/description.rs`) is plain World functions with no Lua, described in [Characters](Characters.md#applying-a-description-character-runtime).
 - **Conditions and table kinds** (AE-01.1): the condition *format* (parsing, describing) is `assets::condition`, evaluation is `gameplay::condition` (trait `Check`), so the editor's Asset Check can read conditions without `gameplay`. Data table kinds (`factions`, `abilities`, `effects`) are `project::table_kinds`, checked against `core::schema` (`docs/project/data-tables.md`).
+- **`MechanismSystem`** (`crates/gameplay/src/mechanism.rs`, interactive props 2026-12-23): Mechanisms turn or slide their part or Model around a Pivot Attachment. The server moves the parts in `step` (a following device leaves them to replication, `system::is_following`); a prompt's `prompt_triggered` sends `ToggleMechanism`, served in `fire_events` with reach, lock, key and power checks. `Opened`/`Closed`/`StateChanged` fire on each side from the values it sees change, so floor-plan doors (generated per device) share the same events. `docs/scripting/api-gameplay.md` (Mechanisms).
 - **Definitions**: the luau-lsp file still describes every service; `system::DESCRIBED_SYSTEM_*` lists what systems add, and `gameplay`'s `system_tests` check them against the installed systems.
 
 ## Development guidance

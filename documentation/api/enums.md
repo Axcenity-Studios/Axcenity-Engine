@@ -214,7 +214,7 @@ Items: `First`, `Input`, `Camera`, `Character`, `Last`
 
 The choices of `Enum.ActuatorType`.
 
-Items: `None`, `Motor`, `Servo`
+Items: `None`, `Motor`, `Servo`, `Spring`
 
 ## Enum.ActuatorRelativeTo
 

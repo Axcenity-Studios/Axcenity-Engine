@@ -14,6 +14,7 @@ axcenity-core.workspace = true
 axcenity-gameplay.workspace = true
 axcenity-nav.workspace = true
 axcenity-physics.workspace = true
+axcenity-procedural.workspace = true
 axcenity-script.workspace = true
 axcenity-terrain.workspace = true
 glam.workspace = true

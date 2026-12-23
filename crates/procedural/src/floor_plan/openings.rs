@@ -264,6 +264,31 @@ impl Preset {
     }
 }
 
+/// How open `opening` lets sound through, from 0 (shut) to 1 (wide open),
+/// for the sound portals (`sim::portals`; the building acoustics thread
+/// wrote it 2026-12-23, this crate owns it): a plain opening or a doorway
+/// without leaves is open, a window is shut (no window opens yet), a hinged
+/// door by how far its leaves stand from the frame (the sine of their
+/// angle: a quarter turn is wide open), and a sliding or roll-up door by
+/// how far through opening it is.
+pub fn aperture(opening: &Opening) -> f32 {
+    match opening.kind {
+        OpeningKind::Opening => 1.0,
+        OpeningKind::Window => 0.0,
+        OpeningKind::Door if opening.leaves == 0 => 1.0,
+        OpeningKind::Door => {
+            let opened = opening.opened.clamp(0.0, 1.0);
+            match opening.operation {
+                DoorOperation::Hinged => {
+                    let angle = opening.open + (opening.swing - opening.open) * opened;
+                    angle.min(std::f32::consts::FRAC_PI_2).sin().clamp(0.0, 1.0)
+                }
+                DoorOperation::Sliding | DoorOperation::RollUp => opened,
+            }
+        }
+    }
+}
+
 /// Which side of its wall `opening` opens into: 1 for the wall's left
 /// (the way its direction's `perp` points), -1 for its right.
 pub fn inside_side(plan: &Plan, layout: &Layout, opening: &Opening) -> f32 {
