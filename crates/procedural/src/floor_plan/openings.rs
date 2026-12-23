@@ -1,8 +1,11 @@
 //! What a PlanOpening makes (world building stage 2): a frame round the
-//! hole, and for a door its leaves (one, a pair or none, solid with
-//! panels or glazed, standing open into the room by `Open` degrees), for
-//! a window its glass split into panes and a ledge outside. A `Model`
-//! stretches a model file over the hole instead.
+//! hole, and for a door its threshold and leaves (one, a pair or none,
+//! solid with panels or glazed; hinged and swung into the room by `Open`
+//! degrees, or `SwingAngle` when `IsOpen`; sliding along the inside face;
+//! or one curtain rolling up), for a window its glass split into panes and
+//! a ledge outside. A `Model` stretches a model file over the hole instead.
+//! Doors move between shut and `IsOpen` in Play: `Generators` makes their
+//! blocks again partway (`Opening::opened`) and moves the parts.
 //!
 //! An opening's inside is worked out from the walls: the side of its wall
 //! the walls close a space on. Where both sides are closed (a wall between
@@ -33,6 +36,14 @@ const PANEL: f32 = 0.04;
 const HANDLE_HEIGHT: f32 = 3.4;
 /// Smallest pane of glass, in units across or up.
 const SMALLEST_PANE: f32 = 0.4;
+/// Units tall: a door's threshold plate.
+const THRESHOLD: f32 = 0.08;
+/// Units square: the box a roll-up door's curtain rolls into.
+const DRUM: f32 = 0.9;
+/// Units of a roll-up door's curtain left showing when it's open.
+const CURTAIN_LEFT: f32 = 0.15;
+/// How much of its width a sliding leaf moves when open.
+const SLIDE: f32 = 0.95;
 
 /// A ready-made door, window or opening: the editor's presets.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -363,30 +374,102 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
             }
         }
         OpeningKind::Door => {
+            let look = part(Material::Wood, opening.leaf_color, 0.0);
+            let bottom = hole.sill + GAP.min((head - hole.sill) / 4.0);
             let leaves = opening.leaves.min(2);
-            if leaves > 0 {
-                let leaf = Leaf {
-                    width: (inner.1 - inner.0) / f32::from(leaves),
-                    bottom: hole.sill + GAP.min((head - hole.sill) / 4.0),
-                    top: head,
-                    open: opening.open,
-                    look: part(Material::Wood, opening.leaf_color, 0.0),
-                    glazed: opening.glazed,
-                    panes: opening.panes,
-                };
-                // Seen from outside (looking in), its left is this way.
-                let left = d * side;
-                let left_end = if side > 0.0 { inner.1 } else { inner.0 };
-                let right_end = if side > 0.0 { inner.0 } else { inner.1 };
-                let mut hang = |along: f32, towards: Vec2| {
-                    let hinge = wall.start + d * along + n * (thickness / 2.0);
-                    leaf.make(hinge, towards, n, (&glass, &trim), &mut out);
-                };
-                if leaves == 2 || !opening.hinge_right {
-                    hang(left_end, -left);
+            if leaves > 0 || opening.operation == DoorOperation::RollUp {
+                // A sill plate across the doorway, under the leaves.
+                out.extend(on_wall.block(
+                    "Threshold",
+                    (from, to),
+                    (hole.sill, hole.sill + THRESHOLD),
+                    (-thickness / 2.0, thickness / 2.0),
+                    &trim,
+                ));
+            }
+            let t = opening.opened.clamp(0.0, 1.0);
+            match opening.operation {
+                DoorOperation::RollUp => {
+                    // One curtain in the doorway's inside half, rising,
+                    // and the box it rolls into over the head inside.
+                    let metal = part(Material::Metal, opening.leaf_color, 0.0);
+                    let lowest = bottom + (head - bottom - CURTAIN_LEFT) * t;
+                    out.extend(on_wall.block(
+                        "Leaf",
+                        inner,
+                        (lowest, head),
+                        (thickness / 2.0 - LEAF, thickness / 2.0),
+                        &metal,
+                    ));
+                    let face = thickness / 2.0 + FRAME_PROUD;
+                    out.extend(on_wall.block(
+                        "Drum",
+                        (from, to),
+                        (head, head + DRUM),
+                        (face, face + DRUM),
+                        &metal,
+                    ));
                 }
-                if leaves == 2 || opening.hinge_right {
-                    hang(right_end, left);
+                _ if leaves == 0 => {}
+                operation => {
+                    let sliding = operation == DoorOperation::Sliding;
+                    let leaf = Leaf {
+                        width: (inner.1 - inner.0) / f32::from(leaves),
+                        bottom,
+                        top: head,
+                        open: if sliding {
+                            0.0
+                        } else {
+                            opening.open + (opening.swing - opening.open) * t
+                        },
+                        look,
+                        glazed: opening.glazed,
+                        panes: opening.panes,
+                    };
+                    // Seen from outside (looking in), its left is this way.
+                    let left = d * side;
+                    let left_end = if side > 0.0 { inner.1 } else { inner.0 };
+                    let right_end = if side > 0.0 { inner.0 } else { inner.1 };
+                    // A sliding leaf hangs in front of the inside face, on
+                    // a track a pair's second leaf is in front of.
+                    let track = |i: f32| {
+                        thickness / 2.0
+                            + if sliding {
+                                FRAME_PROUD + GAP + LEAF + (LEAF + GAP) * i
+                            } else {
+                                0.0
+                            }
+                    };
+                    let mut hang = |along: f32, towards: Vec2, track: f32, slide: f32| {
+                        let hinge = wall.start + d * along + n * track - towards * slide;
+                        leaf.make(hinge, towards, n, (&glass, &trim), &mut out);
+                    };
+                    let width = leaf.width;
+                    match (sliding, leaves) {
+                        // A pair: the left leaf stays, the right one slides
+                        // over it.
+                        (true, 2) => {
+                            hang(left_end, -left, track(0.0), 0.0);
+                            hang(right_end, left, track(1.0), -width * SLIDE * t);
+                        }
+                        // One leaf slides away past its hinge side.
+                        (true, _) => {
+                            let (end, towards) = if opening.hinge_right {
+                                (right_end, left)
+                            } else {
+                                (left_end, -left)
+                            };
+                            hang(end, towards, track(0.0), width * SLIDE * t);
+                        }
+                        (false, _) => {
+                            if leaves == 2 || !opening.hinge_right {
+                                hang(left_end, -left, track(0.0), 0.0);
+                            }
+                            if leaves == 2 || opening.hinge_right {
+                                hang(right_end, left, track(0.0), 0.0);
+                            }
+                        }
+                    }
                 }
             }
         }

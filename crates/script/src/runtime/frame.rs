@@ -193,6 +193,8 @@ impl ScriptRuntime {
                 side: None,
             });
         }
+        // Floor plan doors move on towards their IsOpen, on every device.
+        self.generators.swing_doors(world, seconds);
         self.fire_changes(world);
         let destroyed = world.take_destroyed();
         for side in [Side::Server, Side::Client] {
