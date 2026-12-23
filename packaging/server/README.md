@@ -1,6 +1,6 @@
 # Dedicated server samples
 
-Samples for running `axcenity-server` as a service (engineering audit EA07-12). They are starting points to copy, not something Axcenity publishes. How the server behaves is in `docs/architecture/networking.md`.
+Samples for running `axcenity-server` as a service (engineering audit EA07-12). They are starting points to copy, not something Axcenity publishes. How the server behaves is in `docs/architecture/networking.md`. Build Game's Dedicated server (P2.1, `docs/project/export.md`) copies these three into a Linux server build's `hosting/` folder as they are, beside the server, `game/game.axgame` and the license files the Dockerfile copies, so they work on a built game unchanged.
 
 | File | What it is |
 |---|---|
