@@ -17,6 +17,8 @@ pub enum Template {
 /// Phase 69, were removed on 2026-12-23: the Arena is the sample project
 /// `arena` now, [`crate::create_project_from_sample`].)
 const SHARED_FOLDER: &str = "shared";
+/// The review kit's folder in `templates/`.
+const REVIEW_FOLDER: &str = "review";
 
 // The `templates/` files, embedded by `build.rs`.
 include!(concat!(env!("OUT_DIR"), "/template_files.rs"));
@@ -145,6 +147,43 @@ pub fn add_game_menu(folder: &Path) -> Result<Vec<&'static str>, SaveError> {
     for (path, bytes) in game_menu_files() {
         let target = folder.join(path);
         if path.starts_with("tests/") || target.fs_exists() {
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(SaveError::new(parent))?;
+        }
+        fs::write(&target, bytes).map_err(SaveError::new(&target))?;
+        written.push(path);
+    }
+    Ok(written)
+}
+
+/// The review kit's prefab (engineering toolkit M9), placed in the
+/// Workspace like the game menu's.
+pub const REVIEW_PREFAB: &str = "assets/prefabs/Review.prefab.json";
+
+/// The review kit (`templates/review/`): its prefab, `review.css` and its
+/// two scripts, by path in a project, and the game menu kit's LocalGui
+/// module it claims its Screen with.
+pub fn review_kit_files() -> Vec<(&'static str, &'static [u8])> {
+    TEMPLATE_FILES
+        .iter()
+        .filter(|(template, path, _)| {
+            *template == REVIEW_FOLDER
+                || (*template == SHARED_FOLDER && *path == "scripts/LocalGui.module.lua")
+        })
+        .map(|(_, path, bytes)| (*path, *bytes))
+        .collect()
+}
+
+/// Adds the review kit's files to the project in `folder`, keeping every
+/// file the project has already. Returns the paths written. The caller
+/// places the prefab ([`REVIEW_PREFAB`]).
+pub fn add_review_kit(folder: &Path) -> Result<Vec<&'static str>, SaveError> {
+    let mut written = Vec::new();
+    for (path, bytes) in review_kit_files() {
+        let target = folder.join(path);
+        if target.fs_exists() {
             continue;
         }
         if let Some(parent) = target.parent() {

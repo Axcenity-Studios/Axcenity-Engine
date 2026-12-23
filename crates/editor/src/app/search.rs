@@ -668,6 +668,9 @@ fn command_description(command: &Command) -> String {
         Command::KeepDimensions => tr_key(
             "Keep the Measure tool's path as dimension lines that stay in the scene, each labelled with its length.",
         ),
+        Command::InsertReviewKit => tr_key(
+            "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.",
+        ),
         Command::Section => tr_key(
             "Cut the Scene View open to see inside: everything above a height is cut away, like a plan drawing, or only what's inside a box is kept. Walls and floors the cut goes through are filled solid, and clicks go through what's cut away.",
         ),

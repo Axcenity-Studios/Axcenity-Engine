@@ -1,0 +1,88 @@
+/* The review kit's panel (the Review Screen,
+   assets/prefabs/Review.prefab.json) and the labels over review pins.
+   Only classes starting rv- are used, so these rules never touch the
+   game's own UI. */
+
+#review {
+    --rv-accent: #4562e6;
+    --rv-card: #18181b;
+    --rv-row: #202024;
+    --rv-row-hover: #2a2a30;
+    --rv-text: #ececef;
+    --rv-text-weak: #9a9aa3;
+    --rv-pin: #ffbf33;
+}
+
+.rv-button {
+    background-color: rgba(15, 15, 17, 0.94);
+    color: var(--rv-text);
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+}
+
+.rv-button:hover {
+    background-color: var(--rv-row-hover);
+}
+
+.rv-panel {
+    background-color: var(--rv-card);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 12px;
+}
+
+.rv-title {
+    color: var(--rv-text);
+    font-size: 18px;
+    font-weight: 600;
+    padding: 0;
+}
+
+.rv-heading,
+.rv-set {
+    color: var(--rv-text-weak);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0;
+}
+
+.rv-hint {
+    color: var(--rv-text-weak);
+    font-size: 13px;
+    padding: 0;
+}
+
+.rv-list {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.rv-row {
+    background-color: var(--rv-row);
+    color: var(--rv-text);
+    font-size: 14px;
+    text-align: left;
+    padding: 0 12px;
+    border-radius: 8px;
+}
+
+.rv-row:hover {
+    background-color: var(--rv-row-hover);
+}
+
+.rv-active {
+    background-color: var(--rv-accent);
+    color: #ffffff;
+}
+
+.rv-pin {
+    background-color: rgba(15, 15, 17, 0.85);
+    color: var(--rv-pin);
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 8px;
+}
+
+.rv-resolved {
+    color: var(--rv-text-weak);
+}

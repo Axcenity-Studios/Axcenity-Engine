@@ -292,6 +292,8 @@ pub(super) enum Command {
     AddPin,
     /// The Measure tool's path kept as Dimensions.
     KeepDimensions,
+    /// The review kit's panel (the Measure group's Review Panel).
+    InsertReviewKit,
     MakeDrivable,
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
@@ -1550,6 +1552,26 @@ impl EditorApp {
             }),
         );
         add(
+            Command::InsertReviewKit,
+            tr_key("Review Panel"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "review",
+                "walkthrough",
+                "presentation",
+                "client",
+                "options",
+                "variants",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")).and_then(|()| {
+                when(
+                    self.project.is_some(),
+                    tr_key("Save the world as a project first: the review panel is files in it."),
+                )
+            }),
+        );
+        add(
             Command::Section,
             tr_key("Section"),
             &ribbon(tr_key("Measure")),
@@ -2101,6 +2123,7 @@ impl EditorApp {
             Command::KeepDimensions if !playing => {
                 self.keep_dimensions();
             }
+            Command::InsertReviewKit if !playing => self.insert_review_kit(),
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
                     self.make_drivable(id);
@@ -2162,6 +2185,7 @@ impl EditorApp {
             | Command::Section
             | Command::AddPin
             | Command::KeepDimensions
+            | Command::InsertReviewKit
             | Command::MakeDrivable
             | Command::InsertScript(_)
             | Command::InsertControls
