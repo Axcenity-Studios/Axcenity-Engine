@@ -8,6 +8,7 @@ use axcenity_locale::{tr, tr_args};
 use std::sync::Arc;
 
 use axcenity_mesh_edit::detail_levels::{DetailLevels, Level, MAX_DETAIL_LEVELS};
+use axcenity_mesh_edit::sculpt::regions_at_level;
 use axcenity_mesh_edit::{EditMesh, vertex_paint::VertexPaint};
 use eframe::egui;
 
@@ -96,6 +97,7 @@ impl ModelStudio {
             .as_ref()
             .ok_or_else(|| tr("Pick an object with a mesh to sculpt.").to_owned())?;
         let mut levels = object.detail().map(|levels| (**levels).clone());
+        let from = levels.as_ref().map_or(0, DetailLevels::current);
         let paint = object.vertex_paint().map(|paint| (**paint).clone());
         let (started, level) = change(levels.as_mut(), mesh, paint.as_ref())?;
         let levels = started.or(levels).expect("there are levels now");
@@ -103,6 +105,13 @@ impl ModelStudio {
             "Detail Level {level}",
             &[("level", &(levels.current() + 1))],
         );
+        // Each face's region goes to the faces it splits into, or back to
+        // the face they came from.
+        let regions = object
+            .regions()
+            .and_then(|regions| regions_at_level(levels.base(), regions, from, levels.current()))
+            .unwrap_or_default();
+        object.regions = regions;
         object.mesh = Some(level.mesh);
         object.vertex_paint = level.paint.map(Arc::new);
         object.detail = Some(Arc::new(levels));

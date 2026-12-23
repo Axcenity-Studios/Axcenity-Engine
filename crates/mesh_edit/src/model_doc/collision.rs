@@ -121,6 +121,7 @@ impl ModelDoc {
                     mask: Vec::new(),
                     vertex_paint: None,
                     detail: None,
+                    regions: Vec::new(),
                     surface: Default::default(),
                 },
             );

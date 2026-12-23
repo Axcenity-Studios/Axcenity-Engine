@@ -137,6 +137,15 @@ The Sculpt panel's Detail section steps an object between levels of subdivision 
 - Building the half-edge mesh pairs edges through each vertex's own list (`EditMesh::new`), several times quicker than the map it used, since every refine builds one.
 - Tests: `mesh_edit/src/live_detail_tests.rs`, `model_studio` `live_detail_tests.rs`.
 
+### Regions and areas (sculpt)
+
+Two sections of the Sculpt panel pick out parts to work on alone (`model_studio/regions.rs`, `mesh_edit/src/sculpt/regions.rs`; ZBrush-style stage 5).
+
+- **Regions**: each face has a region number (0 unless it was given another; `DocObject::regions`, one per face, saved in the sidecar). **From Mask** makes the shown masked triangles a new region, one past the highest ("New Region 1"); **By Material** makes one per material slot; **Clear** puts everything back in one. Each is an undo step. **Show regions** draws each region in a color of its own (hues a golden turn apart, `region_color`), in place of Vertex Paint while it's on. Subdivide and detail levels give each face's quads its region (`regions_at_level`: Catmull-Clark puts each face's quads one after another); Live detail keeps each split triangle's; Voxel Remesh and an Edit mode operation that changes the faces leave them behind.
+- **Areas**: with **Draw areas** on, dragging in the view draws a **Box** or a **Lasso** instead of sculpting, and letting go uses it: **Mask** or **Unmask** the shown vertices inside, **Hide** the triangles whose middle is inside, or **Show Only** them (hide the rest). An area goes through the model, back as well as front. A click (a drag under 4 points) does the same to the whole region under the mouse. Masks and hiding aren't undo steps; a changed mask is kept on the object, as the Mask brush's is.
+- The Mask section also has **Grow** and **Shrink** (each vertex takes its most, or least, masked neighbour's mask) and **Mask Cavities**: a vertex whose neighbours' middle stands above it along its normal is masked by how far, relative to its edges' length (the deepest tenth fully), added to the mask there is, so brushes then work the raised parts.
+- Tests: `mesh_edit/src/regions_tests.rs`, `model_studio` `regions_tests.rs`.
+
 ### Stamps and strokes (sculpt and paint)
 
 Both brush panels have a **Stroke** and a **Stamp** section (`stamps.rs`; Paul 2026-12-23, ZBrush-style stage 1). They shape every sculpt brush but Smooth, Grab, Elastic Grab and Snake Hook (those say so and keep the plain stroke), and every paint brush but Fill.
@@ -206,7 +215,7 @@ Each object has a stack of `Modifier`s (`ModifierKind` and `show`), in the side 
 
 ### The sidecar
 
-`<model>.meshedit.json` beside the `.glb` (`mesh_edit::sidecar_path`, suffix `assets::MESH_EDIT_SUFFIX`) keeps, for each object with a stack, seams, pins, second uvs, paint, Vertex Paint, detail levels or a sculpt mask, its place and name, its mesh (positions, faces' corners, uvs, second uvs, normals, material slot and smoothness, auto smooth, seams, pins), its slots' material names, the stack, its paint sets and its mask (each masked vertex and its value). It holds a 64-bit FNV-1a hash of the `.glb` it was saved with. Opening a `.glb` reads it (`ModelDoc::read_sidecar`): each object is found by place and name, or name; its faces' slots are matched by material name. A sidecar whose hash doesn't match (the `.glb` was written by another program since) isn't used, with a warning in the Output, and the object opens as its saved result. Save writes it with the `.glb` as one history step, or deletes an old one once no object needs it. Built games leave sidecars out (`project::packed`). Paint layers (Phase 59) and Vertex Paint are in the sidecar folder beside it (see Texture painting and Vertex Paint).
+`<model>.meshedit.json` beside the `.glb` (`mesh_edit::sidecar_path`, suffix `assets::MESH_EDIT_SUFFIX`) keeps, for each object with a stack, seams, pins, second uvs, paint, Vertex Paint, detail levels, sculpt regions or a sculpt mask, its place and name, its mesh (positions, faces' corners, uvs, second uvs, normals, material slot and smoothness, auto smooth, seams, pins), its slots' material names, the stack, its paint sets, its mask (each masked vertex and its value) and its regions (runs of faces in order, each `[faces, region]`). It holds a 64-bit FNV-1a hash of the `.glb` it was saved with. Opening a `.glb` reads it (`ModelDoc::read_sidecar`): each object is found by place and name, or name; its faces' slots are matched by material name. A sidecar whose hash doesn't match (the `.glb` was written by another program since) isn't used, with a warning in the Output, and the object opens as its saved result. Save writes it with the `.glb` as one history step, or deletes an old one once no object needs it. Built games leave sidecars out (`project::packed`). Paint layers (Phase 59) and Vertex Paint are in the sidecar folder beside it (see Texture painting and Vertex Paint).
 
 ## Undo and saving
 

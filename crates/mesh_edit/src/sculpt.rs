@@ -21,6 +21,9 @@
 //!   [`VertexBrush`] that paints, the same dabs (stamps too) paint color,
 //!   roughness and metalness onto the vertices, with or without moving
 //!   them; [`Sculpt::painted_chunk`] is a chunk to draw with its paint.
+//! - Regions and areas (`regions.rs`): a region per triangle to hide,
+//!   show alone or mask; masks and hiding by a part of the view; the mask
+//!   grown, shrunk or made from the creases ([`Sculpt::mask_cavities`]).
 //! - Detail (`../remesh.rs`): [`voxel_remesh`] rebuilds the surface as even
 //!   quads a voxel apart, and [`subdivide`] splits every face into four.
 //!
@@ -30,11 +33,15 @@
 mod brush;
 mod filter;
 mod paint;
+mod regions;
 
 pub use crate::remesh::{MAX_VOXELS, subdivide, voxel_remesh};
 pub use brush::{SculptBrush, SculptDab, SculptTool};
 pub use filter::MeshFilter;
 pub use paint::PaintedChunk;
+pub use regions::{
+    face_regions, region_color, regions_at_level, regions_by_material, triangle_regions,
+};
 
 use std::collections::HashMap;
 
@@ -76,6 +83,8 @@ pub struct Chunk {
     /// those not masked and those masked.
     pub clay: Vec<u32>,
     pub masked: Vec<u32>,
+    /// The triangles of `clay` then `masked`, one each.
+    shown: Vec<u32>,
 }
 
 /// An object's mesh being sculpted.
@@ -120,6 +129,10 @@ pub struct Sculpt {
     vertex_brush: VertexBrush,
     /// Painted since the last [`Sculpt::take_painted`].
     painted: bool,
+    /// Each triangle's region ([`Sculpt::set_regions`]).
+    regions: Vec<u32>,
+    /// Chunks are drawn in their regions' colors.
+    show_regions: bool,
 }
 
 /// What one copy of a Grab dab holds: vertices and their weights, and the
@@ -179,6 +192,7 @@ impl Sculpt {
             normals: vec![Vec3::ZERO; count],
             mask: vec![0.0; count],
             hidden: vec![false; triangles.len()],
+            regions: vec![0; triangles.len()],
             chunk_of: vec![0; triangles.len()],
             moved: vec![false; count],
             seen: vec![0; count],
@@ -387,6 +401,7 @@ impl Sculpt {
                     &self.positions,
                     &self.triangles,
                     slots,
+                    self.regions.clone(),
                     self.hidden.clone(),
                     &self.mask,
                     self.paint.as_ref().map(|paint| paint.values.as_slice()),
@@ -421,22 +436,26 @@ impl Sculpt {
             self.local[v as usize] = local as u32;
         }
         let (mut clay, mut masked) = (Vec::new(), Vec::new());
+        let (mut shown_clay, mut shown_masked) = (Vec::new(), Vec::new());
         for &t in triangles {
             if self.hidden[t as usize] {
                 continue;
             }
             let corners = self.triangles[t as usize];
             let mask: f32 = corners.iter().map(|&v| self.mask[v as usize]).sum::<f32>() / 3.0;
-            let list = if mask >= MASKED {
-                &mut masked
+            let (list, shown) = if mask >= MASKED {
+                (&mut masked, &mut shown_masked)
             } else {
-                &mut clay
+                (&mut clay, &mut shown_clay)
             };
             list.extend(corners.map(|v| self.local[v as usize]));
+            shown.push(t);
         }
+        shown_clay.extend(shown_masked);
         let chunk = &mut self.chunks[chunk];
         chunk.clay = clay;
         chunk.masked = masked;
+        chunk.shown = shown_clay;
     }
 
     /// A new generation for the `seen` set.

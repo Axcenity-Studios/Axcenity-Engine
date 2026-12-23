@@ -205,6 +205,9 @@ impl Sculpt {
 
     /// Chunk `chunk` to draw with its paint, or None without paint.
     pub fn painted_chunk(&self, chunk: usize) -> Option<PaintedChunk> {
+        if self.show_regions {
+            return Some(self.region_chunk(chunk));
+        }
         let paint = self.paint.as_ref()?;
         let Chunk {
             vertices,

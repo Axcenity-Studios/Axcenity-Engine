@@ -65,6 +65,10 @@ struct SidecarObject {
     /// Its sculpt mask: each masked vertex of `mesh` and how much (R15.1b).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     mask: Vec<(u32, f32)>,
+    /// Its sculpt regions: runs of faces of `mesh` in order, each `[faces,
+    /// region]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    regions: Vec<[u32; 2]>,
     /// True if it has Vertex Paint, in [`vertex_paint_file`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     vertex_paint: bool,
@@ -134,6 +138,7 @@ impl ModelDoc {
                     || marked
                     || object.mask().is_some()
                     || object.vertex_paint().is_some()
+                    || object.regions().is_some()
                     || object.detail().is_some()
                     || !object.surface.is_default()
             })
@@ -147,6 +152,7 @@ impl ModelDoc {
                     paint: object.paint.iter().map(|set| set.data(index)).collect(),
                     skin: object.skin.clone(),
                     mask: object.mask().map_or(Vec::new(), masked),
+                    regions: object.regions().map_or(Vec::new(), runs),
                     vertex_paint: object.vertex_paint().is_some(),
                     detail_base: object.detail().map(|levels| mesh_data(levels.base())),
                     surface: object.surface.clone(),
@@ -237,6 +243,7 @@ impl ModelDoc {
                 .collect();
             let mesh = edit_mesh(saved.mesh, &slot_now);
             object.mask = mask_of(&saved.mask, mesh.vertex_count());
+            object.regions = regions_of(&saved.regions, mesh.face_count());
             object.vertex_paint = saved
                 .vertex_paint
                 .then(|| read(&vertex_paint_file(saved.index)))
@@ -340,6 +347,33 @@ fn edit_mesh(data: MeshData, slot_now: &[u32]) -> EditMesh {
     mesh.set_seams(data.seams, true);
     mesh.set_pins(data.pins, true);
     mesh
+}
+
+/// `regions` (one per face) as runs of faces, each `[faces, region]`.
+fn runs(regions: &[u32]) -> Vec<[u32; 2]> {
+    let mut out: Vec<[u32; 2]> = Vec::new();
+    for &region in regions {
+        match out.last_mut() {
+            Some([count, last]) if *last == region => *count += 1,
+            _ => out.push([1, region]),
+        }
+    }
+    out
+}
+
+/// The regions of `count` faces from their runs; empty if they don't add
+/// up to `count`.
+fn regions_of(runs: &[[u32; 2]], count: usize) -> Vec<u32> {
+    let regions: Vec<u32> = runs
+        .iter()
+        .flat_map(|&[faces, region]| std::iter::repeat_n(region, faces as usize))
+        .take(count + 1)
+        .collect();
+    if regions.len() == count {
+        regions
+    } else {
+        Vec::new()
+    }
 }
 
 /// The masked vertices of `mask` (one value per vertex), each with its

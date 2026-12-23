@@ -87,6 +87,10 @@ pub struct DocObject {
     /// Its detail levels (sculpted at several subdivisions), if it has
     /// some that still fit its mesh; see [`DocObject::detail`].
     pub detail: Option<Arc<DetailLevels>>,
+    /// Its sculpt regions: per face of `mesh`, a region number (0 unless
+    /// given another). Empty when it has none. Kept in the sidecar; see
+    /// [`DocObject::regions`].
+    pub regions: Vec<u32>,
     /// Physical surface properties preset, mass/friction/bounciness overrides,
     /// and impact decal/sound set links (kept in the sidecar).
     pub surface: SurfaceProperties,
@@ -123,6 +127,14 @@ impl DocObject {
         self.vertex_paint.as_ref().filter(|paint| paint.fits(mesh))
     }
 
+    /// Its regions, one per face, if it has some (not all 0) that still
+    /// fit its mesh.
+    pub fn regions(&self) -> Option<&[u32]> {
+        let count = self.mesh.as_ref()?.face_count();
+        (self.regions.len() == count && self.regions.iter().any(|&region| region > 0))
+            .then_some(self.regions.as_slice())
+    }
+
     /// Its detail levels, if its mesh is still one of them.
     pub fn detail(&self) -> Option<&Arc<DetailLevels>> {
         let mesh = self.mesh.as_ref()?;
@@ -157,6 +169,7 @@ impl ModelDoc {
             .map(|object| {
                 object.mesh.as_ref().map_or(0, EditMesh::memory_bytes)
                     + std::mem::size_of_val(object.mask.as_slice())
+                    + std::mem::size_of_val(object.regions.as_slice())
                     + object
                         .vertex_paint
                         .as_ref()
@@ -196,6 +209,7 @@ impl ModelDoc {
                 mask: Vec::new(),
                 vertex_paint: None,
                 detail: None,
+                regions: Vec::new(),
                 surface: SurfaceProperties::default(),
             }],
             armature: None,
@@ -255,6 +269,7 @@ impl ModelDoc {
                 mask: Vec::new(),
                 vertex_paint: None,
                 detail: None,
+                regions: Vec::new(),
                 surface: SurfaceProperties::default(),
             });
         }
@@ -581,6 +596,7 @@ impl ModelDoc {
                     mask: Vec::new(),
                     vertex_paint: None,
                     detail: None,
+                    regions: Vec::new(),
                     ..object.clone()
                 },
             );

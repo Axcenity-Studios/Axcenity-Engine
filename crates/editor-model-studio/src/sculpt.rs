@@ -27,7 +27,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use axcenity_mesh_edit::paint::BrushFalloff;
-use axcenity_mesh_edit::sculpt::{MeshFilter, Sculpt, SculptBrush, SculptDab, SculptTool};
+use axcenity_mesh_edit::sculpt::{
+    MeshFilter, Sculpt, SculptBrush, SculptDab, SculptTool, regions_at_level, triangle_regions,
+};
 use axcenity_mesh_edit::{subdivide, voxel_remesh};
 use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_render::{
@@ -36,6 +38,7 @@ use axcenity_render::{
 use eframe::egui;
 
 use super::live_detail::{LiveDetail, LiveStroke};
+use super::regions::AreaTool;
 use super::stamps::{StampThumbs, stroke_ui};
 use super::vertex_paint::{PaintChannels, chunk_textures, new_paint};
 use super::{Mode, ModelStudio, Snapshot, StudioAction, StudioDoc};
@@ -70,6 +73,10 @@ pub struct SculptState {
     pub filter_amount: f32,
     /// Live detail: strokes split and merge the triangles under the brush.
     pub live: LiveDetail,
+    /// Each region drawn in a color of its own.
+    pub show_regions: bool,
+    /// Draw areas: dragging draws a box or lasso to mask or hide.
+    pub area: AreaTool,
     pub(super) cache: Option<SculptCache>,
     pub(super) stroke: Option<Stroke>,
     /// The pen's pressure while it's down, if the platform reports it.
@@ -89,6 +96,8 @@ impl Default for SculptState {
             filter: MeshFilter::Smooth,
             filter_amount: 0.5,
             live: LiveDetail::default(),
+            show_regions: false,
+            area: AreaTool::default(),
             cache: None,
             stroke: None,
             pressure: None,
@@ -271,6 +280,7 @@ fn sculpt_of<'a>(
                 sculpt.set_mask(mask);
             }
             sculpt.set_vertex_paint(object.vertex_paint().map(|paint| (**paint).clone()));
+            sculpt.set_regions(&triangle_regions(mesh, object.regions()));
         }
         *cache = Some(SculptCache {
             object: doc.active,
@@ -285,7 +295,9 @@ fn sculpt_of<'a>(
 
 impl StudioDoc {
     /// Puts `mesh` in place of the active object's, as one undo step.
-    fn replace_mesh(&mut self, label: &str, mesh: axcenity_mesh_edit::EditMesh) {
+    /// `subdivided`: `mesh` is the old one subdivided once, so each face's
+    /// region goes to its quads (otherwise the regions go).
+    fn replace_mesh(&mut self, label: &str, mesh: axcenity_mesh_edit::EditMesh, subdivided: bool) {
         let before = self.snapshot();
         let Some(object) = self.model.objects.get_mut(self.active) else {
             return;
@@ -297,6 +309,13 @@ impl StudioDoc {
             .zip(object.mesh.as_ref())
             .and_then(|(paint, old)| paint.carried(old, &mesh))
             .map(Arc::new);
+        object.regions = object
+            .regions()
+            .zip(object.mesh.as_ref())
+            .filter(|_| subdivided)
+            .and_then(|(regions, old)| regions_at_level(old, regions, 0, 1))
+            .filter(|regions| regions.len() == mesh.face_count())
+            .unwrap_or_default();
         object.mesh = Some(mesh);
         object.mask.clear();
         // Not a level of the old ones: they go (and come back with undo).
@@ -314,7 +333,9 @@ impl ModelStudio {
         if doc.mode != Mode::Sculpt {
             return None;
         }
+        let show_regions = self.sculpt.show_regions;
         let cache = sculpt_of(&mut self.sculpt.cache, doc)?;
+        cache.sculpt.set_show_regions(show_regions);
         SculptState::refresh_meshes(cache);
         let plain = |color| Material {
             base_color: color,
@@ -648,6 +669,9 @@ impl ModelStudio {
         response: &egui::Response,
         screen: &Screen,
     ) {
+        if self.sculpt.stroke.is_none() && self.area_in_view(ui, response, screen) {
+            return;
+        }
         self.sculpt.read_pressure(ui);
         let (pointer, modifiers, pressed, down) = ui.input(|input| {
             (
@@ -721,7 +745,7 @@ impl ModelStudio {
         self.sculpt.status = Some(match result {
             Ok(mesh) => {
                 let faces = mesh.face_count();
-                doc.replace_mesh(label, mesh);
+                doc.replace_mesh(label, mesh, !remesh);
                 tr_args(
                     "{label}: {faces} faces",
                     &[("label", &label), ("faces", &faces)],
@@ -864,6 +888,9 @@ impl ModelStudio {
             if let Some(action) = mask_action {
                 self.change_mask(action);
             }
+            self.mask_more_ui(ui);
+            ui.add_space(8.0);
+            self.regions_ui(ui);
             ui.add_space(8.0);
             widgets::section_label(ui, tr("Mesh Filter"));
             responsive::form(ui, "studio sculpt filter", |ui| {
