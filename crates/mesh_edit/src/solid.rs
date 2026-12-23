@@ -338,3 +338,49 @@ pub fn save_pieces(
     assets.forget(&path);
     Ok(path)
 }
+
+/// Writes `model` (fitted as a loaded model is) as one object, `Body`,
+/// with its collision pieces as `Body_COL1`, `Body_COL2`, …, in
+/// `assets/models/<name>.<kind>.glb` (numbered if that's taken), and
+/// returns that path: Bake's file for a Sketch's solid, so a MeshPart of
+/// it collides as the solid did and the Model Studio can open it.
+pub fn save_model(
+    project: &Path,
+    assets: &Assets,
+    name: &str,
+    kind: &str,
+    model: &Model,
+) -> Result<String, String> {
+    let folder = project.join(MODELS_FOLDER);
+    std::fs::create_dir_all(&folder)
+        .map_err(|err| format!("Could not make the folder `{MODELS_FOLDER}`: {err}"))?;
+    let mesh = Mesh::from_model(model);
+    let looks: Vec<GroupLook> = model
+        .primitives
+        .iter()
+        .map(|primitive| GroupLook::new(&primitive.material, crate::MaterialMaps::default()))
+        .collect();
+    let size = Vec3::from(model.size);
+    let scale = Vec3::select(size.cmpgt(Vec3::ZERO), size, Vec3::ONE);
+    let center = Vec3::from(model.center);
+    let collision: Vec<Vec<Vec3>> = model
+        .collision
+        .iter()
+        .map(|piece| {
+            piece
+                .iter()
+                .map(|&p| Vec3::from(p) * scale + center)
+                .collect()
+        })
+        .collect();
+    let stem = safe_file_name(name).unwrap_or_else(|| "Body".to_owned());
+    let file = unique_file_name(&format!("{stem}.{kind}.glb"), |file| {
+        folder.join(file).exists()
+    });
+    let path = format!("{MODELS_FOLDER}/{file}");
+    let bytes = model_glb("Body", &mesh, &looks, &collision, MODELS_FOLDER);
+    std::fs::write(project.join(&path), bytes)
+        .map_err(|err| format!("Could not write `{path}`: {err}"))?;
+    assets.forget(&path);
+    Ok(path)
+}

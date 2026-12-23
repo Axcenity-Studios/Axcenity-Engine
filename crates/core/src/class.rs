@@ -563,6 +563,22 @@ pub enum ClassName {
     /// their shape: flat, shed, gable or hip, standing on the walls'
     /// tops. Made again whenever the plan changes and never saved.
     PlanRoof,
+    /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
+    /// plane at `Position`, turned by `Orientation` (its plane is its
+    /// local X and Z; up is its local Y). It holds SketchProfiles, and
+    /// Extrudes that make solids from them.
+    Sketch,
+    /// Inside a Sketch: one closed shape, a rectangle, circle, polygon,
+    /// slot or a path through its SketchPoints. A shape inside another
+    /// is a hole in it.
+    SketchProfile,
+    /// Inside a SketchProfile whose Shape is Path: one corner or point the
+    /// path passes, in order, with Bezier handles.
+    SketchPoint,
+    /// Inside a Sketch: a solid made by pushing the sketch's shapes up
+    /// off its plane, `Distance` units, holes and all. Made again whenever
+    /// the sketch changes and never saved.
+    Extrude,
 }
 
 impl ClassName {
@@ -738,6 +754,10 @@ impl ClassName {
         ClassName::PlanRoom,
         ClassName::PlanStair,
         ClassName::PlanRoof,
+        ClassName::Sketch,
+        ClassName::SketchProfile,
+        ClassName::SketchPoint,
+        ClassName::Extrude,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -899,6 +919,10 @@ impl ClassName {
             ClassName::PlanRoom => "PlanRoom",
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
+            ClassName::Sketch => "Sketch",
+            ClassName::SketchProfile => "SketchProfile",
+            ClassName::SketchPoint => "SketchPoint",
+            ClassName::Extrude => "Extrude",
         }
     }
 
@@ -3506,6 +3530,59 @@ impl ClassName {
                 ("Material", Value::Material(Material::Slate)),
                 ("Color", Value::Color3(Color3::new(0.32, 0.3, 0.32))),
             ],
+            ClassName::Sketch => vec![
+                // Where its plane is, and its turn (degrees, as a part's).
+                // Its shapes are on its local X and Z, in units from here;
+                // an Extrude rises along its local Y.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+            ],
+            ClassName::SketchProfile => vec![
+                ("Shape", enum_item("SketchShape", "Rectangle")),
+                // On the sketch, in units: X across, Y deep (its local Z).
+                ("Center", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // A Rectangle's width and depth; a Slot's length and width.
+                ("Size", Value::Vector2(Vector2::new(8.0, 4.0))),
+                // A Circle's or Polygon's radius (to its corners).
+                ("Radius", Value::Number(2.0)),
+                // A Polygon's corners.
+                ("Sides", Value::Number(6.0)),
+                // Rounds a Rectangle's corners.
+                ("CornerRadius", Value::Number(0.0)),
+                // Degrees it's turned round its Center.
+                ("Rotation", Value::Number(0.0)),
+            ],
+            ClassName::SketchPoint => vec![
+                // On the sketch, in units, as a SketchProfile's Center.
+                ("Position", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Linear is a sharp corner (the default: straight lines),
+                // Auto bends smoothly through it, Free uses InTangent and
+                // OutTangent (Bezier handles).
+                ("TangentMode", enum_item("SplineTangentMode", "Linear")),
+                // From the point to its handles, in units (Free only).
+                ("InTangent", Value::Vector2(Vector2::new(-2.0, 0.0))),
+                ("OutTangent", Value::Vector2(Vector2::new(2.0, 0.0))),
+            ],
+            ClassName::Extrude => vec![
+                // How far it rises off the sketch, in units (below it when
+                // negative).
+                ("Distance", Value::Number(4.0)),
+                // OneSide rises from the sketch; Symmetric goes Distance/2
+                // to each side of it.
+                ("Direction", enum_item("ExtrudeDirection", "OneSide")),
+                // Units off the sketch it starts (OneSide only).
+                ("StartOffset", Value::Number(0.0)),
+                // Degrees its sides lean in as it rises (out when negative).
+                ("Taper", Value::Number(0.0)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ],
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
                 properties.extend([
@@ -4236,6 +4313,10 @@ impl ClassName {
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
+            | ClassName::Sketch
+            | ClassName::SketchProfile
+            | ClassName::SketchPoint
+            | ClassName::Extrude
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

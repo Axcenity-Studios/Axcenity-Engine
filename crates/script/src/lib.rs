@@ -113,6 +113,7 @@ mod seat;
 mod sequence;
 mod shield;
 mod sides;
+mod sketch;
 mod spec;
 mod spline;
 pub mod system;
@@ -1454,6 +1455,8 @@ mod query_tests;
 mod remote_backlog_tests;
 #[cfg(test)]
 mod seat_tests;
+#[cfg(test)]
+mod sketch_tests;
 #[cfg(test)]
 mod spline_tests;
 #[cfg(test)]

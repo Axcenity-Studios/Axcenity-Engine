@@ -14,7 +14,8 @@
 //! ([`building`], procedural worlds PW6): parts, made and never saved the
 //! same way. A FloorPlan's PlanWalls, PlanOpenings and PlanRooms make its
 //! walls, door and window frames and floors ([`floor_plan`], world
-//! building), each from the whole plan, the same way.
+//! building), each from the whole plan, the same way. A Sketch's Extrude
+//! makes a solid from the sketch's shapes ([`sketch`], sketch modeling).
 //!
 //! Every host keeps one [`Generators`] per world and calls
 //! [`Generators::update`] each frame: the editor while editing, and the
@@ -49,6 +50,9 @@ mod paths_tests;
 mod rng;
 pub mod route;
 mod scatter;
+pub mod sketch;
+#[cfg(test)]
+mod sketch_tests;
 mod surface;
 pub mod terrain_scatter;
 #[cfg(test)]
@@ -143,6 +147,7 @@ impl Generators {
             let plan = floor_plan::plan_of(world, id).filter(|_| is_plan_item(class));
             match plan {
                 Some(plan) => plan_entry(&mut plans, world, plan).0.hash(&mut hasher),
+                None if class == ClassName::Extrude => sketch::inputs(world, id, &mut hasher),
                 None => inputs(world, assets, id, &mut hasher),
             }
             if class == ClassName::SplineScatter {
@@ -169,6 +174,7 @@ impl Generators {
                     make_pieces(world, assets, id)
                 }
                 ClassName::BuildingGenerator => make_building(world, assets, id),
+                ClassName::Extrude => sketch::make_extrude(world, assets, id),
                 _ if plan.is_some() => {
                     let layout = plan.map(|plan| plan_entry(&mut plans, world, plan).1);
                     make_plan_item(world, assets, id, layout.as_deref())

@@ -1,0 +1,52 @@
+//! A Sketch's script methods: draw shapes, extrude them, and turn sketch
+//! points into world positions and back.
+
+use axcenity_core::{ClassName, Value, Vector3, World};
+
+use super::*;
+
+#[test]
+fn a_script_draws_a_plate_with_a_hole_and_extrudes_it() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let sketch = world.create(ClassName::Sketch).unwrap();
+    world.set_name(sketch, "Plate").unwrap();
+    world
+        .set_property(
+            sketch,
+            "Position",
+            Value::Vector3(Vector3::new(10.0, 2.0, 0.0)),
+        )
+        .unwrap();
+    world.set_parent(sketch, Some(world.workspace())).unwrap();
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    let source = r#"
+        local plate = world.Plate
+        local outline = plate:AddRectangle(Vector2.new(0, 0), Vector2.new(8, 6), 1)
+        assert(outline.Shape == Enum.SketchShape.Rectangle and outline.CornerRadius == 1, "rect")
+        local hole = plate:AddCircle(Vector2.new(0, 0), 1.5)
+        assert(hole.Radius == 1.5, "circle")
+        plate:AddPolygon(Vector2.new(20, 0), 2, 6)
+        plate:AddSlot(Vector2.new(0, 10), 6, 2)
+        local path = plate:AddPath({ Vector2.new(30, 0), Vector2.new(34, 0), Vector2.new(32, 3) })
+        assert(#path:GetChildren() == 3 and path.Point2.Position == Vector2.new(34, 0), "path")
+        local ok, why = pcall(plate.AddPolygon, plate, Vector2.new(0, 0), 2, 2)
+        assert(not ok and string.find(tostring(why), "3 to 64"), tostring(why))
+        local solid = plate:Extrude(3)
+        assert(solid.ClassName == "Extrude" and solid.Distance == 3 and solid.Parent == plate, "extrude")
+        local at = plate:ToWorld(Vector2.new(1, 2), 3)
+        assert((at - Vector3.new(11, 5, 2)).Magnitude < 1e-4, tostring(at))
+        assert((plate:ToPlane(at) - Vector2.new(1, 2)).Magnitude < 1e-4, "back")
+        print("ok")
+    "#;
+    runtime.start_script(&mut world, script, "scripts/test.server.lua", source);
+    let output: Vec<String> = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(output, ["ok"]);
+}

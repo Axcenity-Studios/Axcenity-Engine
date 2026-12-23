@@ -76,6 +76,7 @@ mod plugin_handles;
 mod probe_overlay;
 pub(crate) mod ray_badge;
 mod skeleton_overlay;
+pub mod sketch;
 mod streaming_overlay;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
@@ -231,6 +232,8 @@ pub struct ViewportOutput {
     pub spline: Option<SplineAction>,
     /// What the Floor Plan tools did to the plan being edited.
     pub plan: Option<floor_plan::PlanAction>,
+    /// What the Sketch tools did (sketch modeling).
+    pub sketch: Option<sketch::SketchAction>,
     /// The mouse over the Scene View for the editor's plugins
     /// (`plugin:GetMouse()`), while any run and the game doesn't.
     pub plugin_mouse: Option<axcenity_plugins::MouseInput>,
@@ -449,6 +452,8 @@ pub struct ViewportScene<'a> {
     pub spline_editing: Option<InstanceId>,
     /// The FloorPlan the Floor Plan tools edit (`floor_plan::editing`).
     pub floor_plan: Option<InstanceId>,
+    /// The Sketch the Sketch tools edit (`sketch::editing`).
+    pub sketch: Option<InstanceId>,
     /// While plugins run (outside Play): whether one has the left button
     /// (`plugin:Activate(true)`), which then neither selects nor drags.
     pub plugin_mouse: Option<bool>,
@@ -908,6 +913,8 @@ pub struct Viewport {
     handle_drag: Option<plugin_handles::HandleDrag>,
     /// The Floor Plan tools: the tool picked, its grid, what's being drawn.
     pub plan: floor_plan::PlanInput,
+    /// The Sketch tools: the tool picked, its grid, what's being drawn.
+    pub sketch: sketch::SketchInput,
     /// A selection box being dragged (Ctrl+Alt+left-drag).
     box_drag: Option<box_select::BoxDrag>,
 }
@@ -1059,6 +1066,7 @@ impl Viewport {
             spline_press: false,
             handle_drag: None,
             plan: floor_plan::PlanInput::default(),
+            sketch: sketch::SketchInput::default(),
             box_drag: None,
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
@@ -1401,6 +1409,7 @@ impl Viewport {
             constraint_pick,
             spline_editing,
             floor_plan,
+            sketch: sketch_editing,
             plugin_mouse,
             plugin_drawings,
             plugin_handles,
@@ -1671,6 +1680,22 @@ impl Viewport {
         };
         let plan_released = self.plan.take_released();
         let handle_taken = handle_taken || plan_taken;
+        // So do the Sketch tools while a sketch is edited or placed.
+        let (sketch, sketch_taken) = if editing
+            && brush.is_none()
+            && picking.is_none()
+            && !plugin_button
+            && !handle_taken
+            && !box_taken
+        {
+            self.sketch
+                .input(ui, &response, &screen, world, sketch_editing)
+        } else {
+            self.sketch.stop();
+            (None, false)
+        };
+        let sketch_released = self.sketch.take_released();
+        let handle_taken = handle_taken || sketch_taken;
         // Splines take a press on their curve or points while editing.
         let (spline, spline_taken, spline_released) = if editing
             && brush.is_none()
@@ -2023,6 +2048,14 @@ impl Viewport {
                 selection,
                 &self.plan,
             );
+            sketch::paint(
+                &ui.painter_at(rect),
+                &screen,
+                world,
+                sketch_editing,
+                selection,
+                &self.sketch,
+            );
         }
         if overlays.any() {
             paint_debug_overlays(
@@ -2255,13 +2288,14 @@ impl Viewport {
             widget_values,
             drag: drag.edit,
             ui_drag: drag.ui_edit,
-            drag_released: drag.released || spline_released || plan_released,
+            drag_released: drag.released || spline_released || plan_released || sketch_released,
             drag_cancelled: drag.cancelled,
             drop,
             terrain,
             surface,
             spline,
             plan,
+            sketch,
             plugin_mouse,
             plugin_handle,
             render: Some(render),

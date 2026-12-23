@@ -4286,6 +4286,113 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (ClassName::PlanRoof, "Color", "Its colour."),
     (
+        ClassName::Sketch,
+        "Position",
+        "Where its plane's origin is, in world units.",
+    ),
+    (
+        ClassName::Sketch,
+        "Orientation",
+        "How its plane is turned, in degrees round X, Y and Z: at (0, 0, 0) it lies flat, its X along the world's X and its Y along the world's Z (as a FloorPlan's), and Extrudes rise up the world's Y.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Shape",
+        "Rectangle, Circle, Polygon, Slot or Path (`SketchShape`). A Path's corners are the SketchPoints inside it, in order, closed back to the first.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Center",
+        "The middle of a Rectangle, Circle, Polygon or Slot, in the sketch's units.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Size",
+        "A Rectangle's width and depth, or a Slot's length (end to end) and width.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Radius",
+        "A Circle's radius, or how far a Polygon's corners are from its middle.",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Sides",
+        "How many sides a Polygon has (3 to 64).",
+    ),
+    (
+        ClassName::SketchProfile,
+        "CornerRadius",
+        "How round a Rectangle's corners are, in units (0 for sharp).",
+    ),
+    (
+        ClassName::SketchProfile,
+        "Rotation",
+        "How far a Rectangle, Polygon or Slot is turned on the sketch, in degrees.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "Position",
+        "Where the corner is, in the sketch's units.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "TangentMode",
+        "Linear (a sharp corner, straight lines to its neighbours), Auto (a smooth curve through it) or Free (a Bezier curve shaped by InTangent and OutTangent) (`SplineTangentMode`).",
+    ),
+    (
+        ClassName::SketchPoint,
+        "InTangent",
+        "With TangentMode Free: the handle the curve arrives along, from Position.",
+    ),
+    (
+        ClassName::SketchPoint,
+        "OutTangent",
+        "With TangentMode Free: the handle the curve leaves along, from Position.",
+    ),
+    (
+        ClassName::Extrude,
+        "Distance",
+        "How far the solid rises off the sketch, in units; below it when negative.",
+    ),
+    (
+        ClassName::Extrude,
+        "Direction",
+        "OneSide (from StartOffset up Distance) or Symmetric (half Distance to each side of the sketch) (`ExtrudeDirection`).",
+    ),
+    (
+        ClassName::Extrude,
+        "StartOffset",
+        "How far off the sketch a OneSide solid starts.",
+    ),
+    (
+        ClassName::Extrude,
+        "Taper",
+        "Degrees its sides lean in as it rises (out when negative), like a draft angle.",
+    ),
+    (ClassName::Extrude, "Material", "What the solid is made of."),
+    (ClassName::Extrude, "Color", "The solid's colour."),
+    (
+        ClassName::Extrude,
+        "MaterialVariant",
+        "A custom material for the solid, by name, in place of Material's own look.",
+    ),
+    (
+        ClassName::Extrude,
+        "TileSize",
+        "How many units one repeat of its material's texture covers.",
+    ),
+    (
+        ClassName::Extrude,
+        "CanCollide",
+        "Whether things bump into the solid (through its holes too).",
+    ),
+    (
+        ClassName::Extrude,
+        "CastShadow",
+        "Whether the solid casts a shadow.",
+    ),
+    (
         ClassName::PlanOpening,
         "Model",
         "A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.",
@@ -7722,6 +7829,18 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::Sketch => {
+            "A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files."
+        }
+        ClassName::SketchProfile => {
+            "Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. Shapes inside others are holes."
+        }
+        ClassName::SketchPoint => {
+            "Inside a Path SketchProfile: one corner of the path, in order. Linear points are sharp; Auto and Free points curve (Free through its own Bezier handles)."
+        }
+        ClassName::Extrude => {
+            "Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open."
         }
         ClassName::DataLayer => {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."

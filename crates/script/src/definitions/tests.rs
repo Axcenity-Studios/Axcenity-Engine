@@ -478,6 +478,7 @@ fn described_fields_and_methods_exist() {
             "game:GetService('DataLayerService')",
         ),
         (ClassName::FloorPlan, "Instance.new('FloorPlan')"),
+        (ClassName::Sketch, "Instance.new('Sketch')"),
         (ClassName::Camera, "world.CurrentCamera"),
         (ClassName::Player, "game.Players.LocalPlayer"),
     ];

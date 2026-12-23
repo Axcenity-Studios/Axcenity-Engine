@@ -157,6 +157,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanStairTurn",
         items: &["Left", "Right"],
     },
+    // A Sketch's SketchProfile (sketch modeling).
+    PropertyEnum {
+        name: "SketchShape",
+        items: &["Rectangle", "Circle", "Polygon", "Slot", "Path"],
+    },
+    // Which way an Extrude goes from its sketch (sketch modeling).
+    PropertyEnum {
+        name: "ExtrudeDirection",
+        items: &["OneSide", "Symmetric"],
+    },
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",

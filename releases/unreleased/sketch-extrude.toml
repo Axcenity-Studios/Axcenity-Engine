@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Sketches: draw shapes on a face or the ground and extrude them into solids"
+details = "New Sketch on the Shape tab places a sketch on a part's face or the ground. Draw lines and Bezier curves, rectangles (with round corners), circles, polygons and slots; a shape inside another is a hole. The first shape rises into a solid at once: set its distance, one side or both, and a taper, drag points, handles and shapes, or type exact sizes, each one undo step. Solids use the built-in materials and collide with their holes open. Bake saves them as model files the Model Studio opens. Scripts draw with Sketch:AddRectangle, AddCircle, AddPolygon, AddSlot, AddPath and Extrude."
+features = ["editor.sketches"]
+prs = []

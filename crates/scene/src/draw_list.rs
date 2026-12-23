@@ -754,7 +754,18 @@ fn mesh_part_draw_items(
         let mut material = match (appearance, &variant) {
             (Some(appearance), _) => surface_material(&primitive.material, appearance, assets),
             (None, Some(standard)) => material::variant_material(standard, assets),
-            (None, None) => piece.material.clone(),
+            (None, None) => {
+                let mut material = piece.material.clone();
+                // A made-up model's material may name a built-in look (a
+                // Sketch's Extrude): its maps, as a Part of it has.
+                if let Some(surface) =
+                    axcenity_core::Material::of_model_material(&primitive.material.name)
+                        .and_then(crate::surfaces::of)
+                {
+                    surface.apply(&mut material);
+                }
+                material
+            }
         };
         if let Some(color) = whole_color {
             material.base_color = color;

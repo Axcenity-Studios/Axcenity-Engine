@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-23
+
+- **Sketches and Extrude: 2D shapes on a face or the ground pushed into solids** (new `mesh_edit` `profile.rs`; `procedural` `sketch.rs`; new classes Sketch, SketchProfile, SketchPoint, Extrude; `script` `sketch.rs`; editor `viewport/sketch.rs`, `app/sketches.rs`, the Shape tab's Sketch group; Paul 2026-12-23: Bezier curves, holes and Fusion 360 style modeling, stage 1 of 5). Profiles are rectangles, circles, polygons, slots and Bezier paths (`core::spline::bezier_controls`, shared with Splines); holes come from nesting depth, caps are ear clipped with their holes, a taper offsets the top loop, and convex collision pieces keep holes open for physics. An Extrude is a generator like a SplineMesh, so the solid is remade on every device and never saved; Bake writes a `.sketch.glb` the Model Studio opens. **Decision:** sketches live in the Scene view as generator Instances, not in the Model Studio, so they sit on parts and stay editable in place; a made-up model gets a built-in material's look through its material name (`Material::model_material_name`), since MeshParts have no Material. `docs/editor/sketches.md`.
+
 ## 2026-12-22
 
 - **Pier piles no longer stand in pale boxes of foam** (2026-12-22, `water.wgsl` `steep`): seen from just above the water, the shore's depth (along the view, leaned by the view's slope) took a pile in deep water for a beach a few units across, so Lumen Pier's piles stood in flat-topped pale boxes with white feet and no refraction (Paul's PC close-up). Against something steep the feather and foam now read the distance along the view, and the view bends through the water in front of it. Test `a_pile_in_deep_water_isnt_foamed_like_a_beach` (94 foamed pixels to 0).

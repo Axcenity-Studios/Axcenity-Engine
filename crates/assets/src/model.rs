@@ -171,6 +171,16 @@ impl Model {
         fit_with(primitives, Vec::new(), None)
     }
 
+    /// [`Model::from_primitives`] with convex collision `pieces` (each its
+    /// corners, in the primitives' units), fitted as the triangles are:
+    /// a MeshPart with Default `CollisionFidelity` collides as them.
+    pub fn from_primitives_with_collision(
+        primitives: Vec<Primitive>,
+        pieces: Vec<Vec<[f32; 3]>>,
+    ) -> Result<Model, ModelError> {
+        fit_with(primitives, pieces, None)
+    }
+
     /// A new model of the same triangles with each primitive drawn by
     /// `material(index)` (or its own material, for `None`): the Model
     /// Studio's paint shown as it's painted. The primitives keep their

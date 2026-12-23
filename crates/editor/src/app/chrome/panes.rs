@@ -1509,6 +1509,7 @@ impl EditorApp {
         };
         let spline_editing = self.spline_editing();
         let floor_plan = self.floor_plan_editing();
+        let sketch = self.sketch_editing();
         let others = self.team_selections();
         let has_sequence = sequence.is_some();
         let mut output = egui::CentralPanel::default()
@@ -1614,6 +1615,7 @@ impl EditorApp {
                                 .map(|tool| tool.first.map(|first| first.point)),
                             spline_editing,
                             floor_plan,
+                            sketch,
                             plugin_mouse,
                             plugin_drawings,
                             plugin_handles,

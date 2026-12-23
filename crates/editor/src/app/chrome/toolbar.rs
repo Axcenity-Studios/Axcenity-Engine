@@ -88,6 +88,9 @@ impl EditorApp {
         if clicks.weld {
             self.weld_selected();
         }
+        if clicks.new_sketch {
+            self.start_sketch();
+        }
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
         }
@@ -1006,6 +1009,23 @@ impl EditorApp {
                             clicks.solid = Some(action);
                         }
                     }
+                })
+            }
+            RibbonGroup::Sketch => {
+                ribbon::group_tinted(ui, tr("Sketch"), Some(group.hue()), |ui| {
+                    let placing = self.viewport.sketch.placing;
+                    let button = RibbonButton::new(icons::PENCIL_RULER, tr("New Sketch"))
+                        .selected(placing || self.sketch_editing().is_some());
+                    clicks.new_sketch = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Sketch on a part's face or the ground: click where, then draw lines, \
+                         Bezier curves, rectangles, circles, polygons and slots. Closed shapes \
+                         rise into a solid you can push and taper; a shape inside another is a \
+                         hole. Everything stays editable until you Bake it.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
                 })
             }
             RibbonGroup::Constraints => {
