@@ -247,6 +247,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "GeographicLongitude",
             "TimeZone",
             "NorthOffset",
+            "LightUnits",
+            "SunIlluminance",
         ],
     ),
     (
@@ -418,6 +420,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         &[
             "Enabled",
             "Brightness",
+            "Lumens",
             "Range",
             "Angle",
             "Width",

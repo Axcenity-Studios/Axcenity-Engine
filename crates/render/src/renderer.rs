@@ -39,7 +39,7 @@ use bytemuck::{Pod, Zeroable};
 pub use cpu_timer::CpuSection;
 pub use culling::CullingBounds;
 #[cfg(feature = "debug-views")]
-pub use debug_views::DebugView;
+pub use debug_views::{DebugView, Illuminance};
 use glyphon::{
     Buffer, Cache as GlyphCache, FontSystem, Resolution, SwashCache, TextArea, TextAtlas,
     TextBounds, TextRenderer as GlyphTextRenderer, Viewport as TextViewport,
@@ -1586,6 +1586,14 @@ impl TextureRenderer {
     #[cfg(feature = "debug-views")]
     pub fn set_debug_view(&mut self, view: Option<DebugView>) {
         self.scene.set_debug_view(view);
+    }
+
+    /// How the Illuminance view turns the renderer's light into lux and
+    /// colors it, while a debug view is shown: call it each frame the view
+    /// is.
+    #[cfg(feature = "debug-views")]
+    pub fn set_illuminance(&mut self, illuminance: Illuminance) {
+        self.scene.set_illuminance(illuminance);
     }
 
     /// Whether anything is kept for a debug view: only while one is shown.

@@ -434,10 +434,11 @@ fn fixture_glow(world: &World, instance: &Instance) -> Option<[f32; 3]> {
         let Some(color) = light.property("Color").and_then(Value::as_color3) else {
             continue;
         };
-        let brightness = light
-            .property("Brightness")
-            .and_then(Value::as_number)
-            .unwrap_or(1.0) as f32;
+        let brightness = axcenity_core::photometry::lamp_brightness(
+            axcenity_core::photometry::LightUnits::of(world),
+            light,
+        )
+        .unwrap_or(1.0) as f32;
         let scale = (brightness * 0.35).clamp(0.2, 1.5);
         glow[0] += color.r * scale;
         glow[1] += color.g * scale;

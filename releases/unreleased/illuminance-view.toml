@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Illuminance view: see how much light reaches each surface, in lux"
+details = "Viewport > View Mode > Illuminance colours every surface by the light reaching it, from dark blue at 1 lux to dark red at 100,000 lux (full sun), with a legend in lux, or foot-candles when lengths are in feet. Lighting has a new Light Units setting: Physical sets each lamp by its Lumens and the sun by its lux, so the readings are true to life indoors too. Existing worlds keep their look (Artistic)."
+features = ["editor.building-tools"]
+prs = []

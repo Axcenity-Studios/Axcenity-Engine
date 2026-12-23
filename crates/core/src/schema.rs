@@ -291,6 +291,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "ParticleFlipbookMode",
         items: &["Loop", "OneShot", "PingPong", "Random"],
     },
+    // How Lighting's lights are set (engineering toolkit M7, `photometry.rs`).
+    PropertyEnum {
+        name: "LightUnits",
+        items: &crate::photometry::LightUnits::NAMES,
+    },
     // How Lighting places the sun (the engineering toolkit's solar study).
     PropertyEnum {
         name: "SunMode",

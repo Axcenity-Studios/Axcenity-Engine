@@ -84,8 +84,6 @@ pub use hardware::gpu_report;
 pub use overdraw::{MAX_LAYERS, OVERDRAW_BANDS, OVERDRAW_STEP, OverdrawStats, layers_of};
 pub use pacing::{FramePacer, PacedFrame};
 #[cfg(feature = "debug-views")]
-pub use renderer::DebugView;
-#[cfg(feature = "debug-views")]
 pub use renderer::PATH_TRACED_MOST_PATHS;
 pub use renderer::{
     BakedProbe, CpuSection, CullingBounds, DrawnPart, EyePanel, EyePicture, EyeShade, EyeView,
@@ -94,6 +92,8 @@ pub use renderer::{
     RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT, ShaderError, SurfaceShader,
     TargetBytes, TextureRenderer, WindowSurface, part_label,
 };
+#[cfg(feature = "debug-views")]
+pub use renderer::{DebugView, Illuminance};
 pub use tone_mapping::ToneMapping;
 pub use water::{
     DEFAULT_WAVE_VARIATION, WATER_GRID, Water, WaterGround, water_surface, water_tile,
