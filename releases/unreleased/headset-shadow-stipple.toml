@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Smooth shadows on skin without TAA, as in a VR headset"
+details = "With MSAA, FXAA or no anti-aliasing, which a VR headset uses, soft shadows and contact shadows no longer leave a fixed pattern of bright and dark single pixels on skin and under hands. The pattern was meant for TAA to average, and nothing averaged it otherwise. Pictures with TAA are unchanged."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1212]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
