@@ -354,6 +354,30 @@ The choices of `Enum.RevolveAxis`.
 
 Items: `X`, `Y`
 
+## Enum.ExtrudeEdges
+
+The choices of `Enum.ExtrudeEdges`.
+
+Items: `Sharp`, `Fillet`, `Chamfer`
+
+## Enum.ExtrudeEdgeEnds
+
+The choices of `Enum.ExtrudeEdgeEnds`.
+
+Items: `Both`, `Top`, `Bottom`
+
+## Enum.ShellOpen
+
+The choices of `Enum.ShellOpen`.
+
+Items: `Top`, `Bottom`, `Both`
+
+## Enum.SketchPattern
+
+The choices of `Enum.SketchPattern`.
+
+Items: `None`, `Row`, `Grid`, `Circle`
+
 ## Enum.BuildingRoofStyle
 
 The choices of `Enum.BuildingRoofStyle`.
