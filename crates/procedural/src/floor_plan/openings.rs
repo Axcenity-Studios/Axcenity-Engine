@@ -799,8 +799,11 @@ impl Leaf {
             -(LEAF + PANEL_THICKNESS) / 2.0,
             -(LEAF - PANEL_THICKNESS) / 2.0,
         );
-        for zone in [(low, lock.0), (lock.1, high)] {
-            if w > TWO_COLUMNS {
+        let zones = [(low, lock.0), (lock.1, high)];
+        // Every Leaf piece before the panels: breakable doors take a Leaf
+        // after a leaf's other parts as the next leaf's.
+        if w > TWO_COLUMNS {
+            for zone in zones {
                 // The stile between the two columns.
                 out.extend(frame.block(
                     "Leaf",
@@ -810,6 +813,8 @@ impl Leaf {
                     &self.look,
                 ));
             }
+        }
+        for zone in zones {
             for &column in columns {
                 out.extend(frame.block("Panel", column, zone, panel, &self.look));
             }

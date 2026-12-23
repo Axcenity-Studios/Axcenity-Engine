@@ -275,3 +275,28 @@ fn a_hinged_leaf_swings_about_its_hinge_on_the_inside_face_as_its_parts_are_hung
     let opening = read.openings.iter().find(|o| o.id == door).unwrap();
     assert_eq!(crate::floor_plan::swings(&read, &layout, opening).len(), 2);
 }
+
+#[test]
+fn each_leafs_leaf_pieces_come_before_its_other_parts() {
+    // Breakable doors group a leaf's parts by this order.
+    let (world, door) = house_with_door(&[("Leaves", number(2.0)), ("Width", number(6.0))]);
+    let names: Vec<String> = parts(&world, &[door])
+        .into_iter()
+        .map(|(n, ..)| n)
+        .collect();
+    let leaf_parts = ["Leaf", "Panel", "Handle", "Hinge", "Astragal"];
+    // A run of Leaf pieces starts each leaf; a leaf's other parts follow.
+    let leaves = names
+        .iter()
+        .zip(std::iter::once(None).chain(names.iter().map(Some)))
+        .filter(|(name, before)| *name == "Leaf" && before.is_none_or(|b| b != "Leaf"))
+        .count();
+    assert_eq!(leaves, 2, "{names:?}");
+    let first = names.iter().position(|n| n == "Leaf").unwrap();
+    assert!(
+        names[first..]
+            .iter()
+            .all(|n| leaf_parts.contains(&n.as_str())),
+        "only leaf parts after the first leaf: {names:?}"
+    );
+}
