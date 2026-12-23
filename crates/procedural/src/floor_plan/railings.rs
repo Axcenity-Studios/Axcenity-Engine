@@ -98,7 +98,7 @@ impl Sides {
 
     /// Whether the side towards `left` (the left, or else the right) has
     /// one.
-    fn has(self, left: bool) -> bool {
+    pub(super) fn has(self, left: bool) -> bool {
         if left { self.left } else { self.right }
     }
 }

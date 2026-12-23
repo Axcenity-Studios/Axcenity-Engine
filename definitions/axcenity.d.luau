@@ -8591,6 +8591,37 @@ declare extern type PlanRailing extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRamp extends Instance with
+	--- The middle of its foot, on the plan (X across, Y deep, in units).
+	Start: Vector2
+	--- The middle of its top, on the plan.
+	End: Vector2
+	--- How wide it is, in units (4).
+	Width: number
+	--- How high on the plan its foot stands, in units: 0 is the floor.
+	Base: number
+	--- How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.
+	Rise: number
+	--- The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).
+	Slope: number
+	--- The most it climbs before a flat rest landing, in units (2.2).
+	MostRise: number
+	--- How long each rest landing is, in units (4.4).
+	LandingLength: number
+	--- Which sides have a railing, seen going up: None, Left, Right or Both (the default).
+	Railing: any
+	--- How high its handrail is above the ramp, in units (2.6).
+	RailingHeight: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
 --- A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files.
 declare extern type Sketch extends Instance with
 	--- Where its plane's origin is, in world units.
@@ -9038,6 +9069,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
 		& ((className: "PlanRailing") -> PlanRailing)
+		& ((className: "PlanRamp") -> PlanRamp)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)
