@@ -4,7 +4,8 @@
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use crate::identity::PlayerKey;
 use crate::rejoin_tests::game;
@@ -47,8 +48,10 @@ fn refused(result: Result<renet_netcode::ConnectToken, FetchError>) -> String {
 }
 
 fn temp_file(name: &str) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-secure-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-secure-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     folder.join("known-servers.json")
 }

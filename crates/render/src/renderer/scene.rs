@@ -664,7 +664,7 @@ impl ScenePipeline {
         self.bind_frame();
         let samples = self.graphics.anti_aliasing.samples();
         if samples != old_samples {
-            let building = std::time::Instant::now();
+            let building = web_time::Instant::now();
             (
                 self.sky_pipeline,
                 self.item_pipelines,
@@ -3775,7 +3775,7 @@ impl ScenePipeline {
     }
 
     /// The next frame drawn started at `at`, for the latency watch.
-    pub(super) fn frame_started(&mut self, at: std::time::Instant) {
+    pub(super) fn frame_started(&mut self, at: web_time::Instant) {
         if let Some(latency) = &mut self.latency {
             latency.frame_started(at);
         }
@@ -3804,7 +3804,7 @@ impl ScenePipeline {
         let Some(before) = before else {
             return;
         };
-        let waiting = std::time::Instant::now();
+        let waiting = web_time::Instant::now();
         // A timeout or a lost device shows up on the next submit.
         let _ = self.device.poll(wgpu::PollType::Wait {
             submission_index: Some(before),
@@ -5225,7 +5225,7 @@ pub const SCENE_SHADER_VARIABLE: &str = "AXCENITY_SCENE_SHADER";
 /// or can't be read (said in the log).
 fn scene_shader_override() -> Option<String> {
     let path = std::env::var_os(SCENE_SHADER_VARIABLE)?;
-    match std::fs::read_to_string(&path) {
+    match axcenity_platform::fs::read_to_string(&path) {
         Ok(source) => {
             log::warn!(
                 "the scene's items use the shader in {} ({SCENE_SHADER_VARIABLE})",

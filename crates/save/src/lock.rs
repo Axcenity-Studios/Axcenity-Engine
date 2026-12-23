@@ -8,7 +8,7 @@
 //! with the process, even when it crashes: there are no stale locks to
 //! clear by hand.
 
-use std::fs::{File, OpenOptions};
+use axcenity_platform::fs::{File, OpenOptions};
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
@@ -43,7 +43,7 @@ pub enum LockError {
 /// Locks `folder` (a game's save folder, made if missing) for this
 /// process, writing `note` into the lock file for whoever finds it held.
 pub fn lock_game_folder(folder: &Path, note: &str) -> Result<FolderLock, LockError> {
-    std::fs::create_dir_all(folder).map_err(LockError::Unavailable)?;
+    axcenity_platform::fs::create_dir_all(folder).map_err(LockError::Unavailable)?;
     let path = folder.join(LOCK_FILE);
     let mut file = OpenOptions::new()
         .read(true)
@@ -63,7 +63,7 @@ pub fn lock_game_folder(folder: &Path, note: &str) -> Result<FolderLock, LockErr
                 .and_then(|()| file.flush());
             Ok(FolderLock { _file: file, path })
         }
-        Err(std::fs::TryLockError::WouldBlock) => {
+        Err(axcenity_platform::fs::TryLockError::WouldBlock) => {
             // Windows refuses to read a locked file; then there's no note.
             let mut text = String::new();
             let note = File::open(&path)
@@ -73,7 +73,7 @@ pub fn lock_game_folder(folder: &Path, note: &str) -> Result<FolderLock, LockErr
                 .filter(|text| !text.is_empty());
             Err(LockError::Held { note })
         }
-        Err(std::fs::TryLockError::Error(err)) => Err(LockError::Unavailable(err)),
+        Err(axcenity_platform::fs::TryLockError::Error(err)) => Err(LockError::Unavailable(err)),
     }
 }
 
@@ -83,9 +83,11 @@ mod tests {
 
     #[test]
     fn a_second_lock_on_the_folder_is_refused_until_the_first_goes() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-save-lock-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-save-lock-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
         let first = lock_game_folder(&folder, "pid 1, port 47800").unwrap();
         assert_eq!(first.path(), folder.join(LOCK_FILE));
         match lock_game_folder(&folder, "pid 2, port 47801") {
@@ -99,6 +101,6 @@ mod tests {
         drop(first);
         let again = lock_game_folder(&folder, "pid 3, port 47802").unwrap();
         drop(again);
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 }

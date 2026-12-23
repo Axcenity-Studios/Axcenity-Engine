@@ -231,9 +231,9 @@ pub(crate) fn safe_file_stem(name: &str, fallback: &str) -> String {
 /// Saves `preset` in `folder` (made if missing), named after it, replacing
 /// a preset file of the same name. Returns the file.
 pub fn save_world_preset(folder: &Path, preset: &WorldPreset) -> Result<PathBuf, WorldPresetError> {
-    std::fs::create_dir_all(folder)?;
+    axcenity_platform::fs::create_dir_all(folder)?;
     let file = folder.join(world_preset_file_name(&preset.name));
-    std::fs::write(&file, preset.to_json())?;
+    axcenity_platform::fs::write(&file, preset.to_json())?;
     Ok(file)
 }
 
@@ -242,7 +242,7 @@ pub fn save_world_preset(folder: &Path, preset: &WorldPreset) -> Result<PathBuf,
 pub fn list_world_presets(folder: &Path) -> (Vec<FoundPreset>, Vec<PresetProblem>) {
     let mut found = Vec::new();
     let mut problems = Vec::new();
-    let Ok(entries) = std::fs::read_dir(folder) else {
+    let Ok(entries) = axcenity_platform::fs::read_dir(folder) else {
         return (found, problems);
     };
     for entry in entries.flatten() {
@@ -250,7 +250,7 @@ pub fn list_world_presets(folder: &Path) -> (Vec<FoundPreset>, Vec<PresetProblem
         if path.extension().and_then(|e| e.to_str()) != Some(WORLD_PRESET_EXTENSION) {
             continue;
         }
-        match std::fs::read_to_string(&path)
+        match axcenity_platform::fs::read_to_string(&path)
             .map_err(WorldPresetError::from)
             .and_then(|text| WorldPreset::from_json(&text))
         {

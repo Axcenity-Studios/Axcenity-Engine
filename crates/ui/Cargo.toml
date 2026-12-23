@@ -7,6 +7,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+web-time.workspace = true
 axcenity-anim.workspace = true
 axcenity-core.workspace = true
 axcenity-render.workspace = true

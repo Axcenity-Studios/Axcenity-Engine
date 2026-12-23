@@ -55,8 +55,10 @@ fn pieces(world: &World) -> Pieces {
 fn a_progressive_break_reaches_every_device_and_players_who_join_later() {
     let (mut server, mut players) = three_players();
     // A wall on a floor of its own, far from the castle.
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-net-progressive-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-net-progressive-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let world = &mut server.world;

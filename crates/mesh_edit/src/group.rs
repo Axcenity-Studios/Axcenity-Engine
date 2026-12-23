@@ -10,6 +10,7 @@
 //! part collided as is kept as the model's own collision pieces (`_COL`
 //! objects), so the grouped part collides as its parts did.
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::Path;
 
 use axcenity_assets::{
@@ -617,8 +618,9 @@ fn model_primitive_look(
     // an import) names where importing would put it, but there's no file
     // there to link: its pixels are embedded instead.
     let on_disk = |img: Option<&std::sync::Arc<Image>>| {
-        img.and_then(|img| img.file.as_deref())
-            .is_some_and(|file| project.is_none_or(|project| project.join(within(file)).is_file()))
+        img.and_then(|img| img.file.as_deref()).is_some_and(|file| {
+            project.is_none_or(|project| project.join(within(file)).fs_is_file())
+        })
     };
     let metal_rough_img = [&material.metalness_texture, &material.roughness_texture]
         .into_iter()
@@ -1457,18 +1459,18 @@ pub fn save_group(
     } else {
         project.join(&folder)
     };
-    std::fs::create_dir_all(&full)
+    axcenity_platform::fs::create_dir_all(&full)
         .map_err(|err| format!("Could not make the folder `{folder}`: {err}"))?;
     let stem = safe_file_name(name).unwrap_or_else(|| "Group".to_owned());
     let file = unique_file_name(&format!("{stem}.group.glb"), |file| {
-        full.join(file).exists()
+        full.join(file).fs_exists()
     });
     let path = if folder.is_empty() {
         file
     } else {
         format!("{folder}/{file}")
     };
-    std::fs::write(project.join(&path), grouped.glb(&folder))
+    axcenity_platform::fs::write(project.join(&path), grouped.glb(&folder))
         .map_err(|err| format!("Could not write `{path}`: {err}"))?;
     assets.forget(&path);
     Ok(path)

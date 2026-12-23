@@ -12,7 +12,7 @@ use crate::{History, Version};
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir()
         .join("axcenity-release-tests")
-        .join(format!("{name}-{}", std::process::id()));
+        .join(format!("{name}-{}", axcenity_platform::process_id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir

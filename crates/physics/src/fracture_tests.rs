@@ -38,7 +38,7 @@ fn part(world: &mut World, name: &str, position: Vector3, size: Vector3) -> Inst
 fn project(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-physics-fracture-{name}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();

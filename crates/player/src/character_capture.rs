@@ -101,6 +101,7 @@
 //!   picture is read (48 unset, which is what TAA needs to settle; fewer
 //!   is faster and enough to judge a pose).
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::{Path, PathBuf};
 
 use axcenity_assets::{BoneTransform, Rig};
@@ -818,10 +819,10 @@ impl Stage {
     pub fn new(name: &str, library: &Path) -> Result<Self, String> {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-character-capture-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(&folder).map_err(|err| err.to_string())?;
         axcenity_project::add_default_humanoid(&folder).map_err(|err| err.to_string())?;
         copy_library(library, &folder.join(axcenity_avatar::LIBRARY_FOLDER))?;
         Ok(Self {
@@ -833,7 +834,7 @@ impl Stage {
 
 impl Drop for Stage {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&self.folder);
     }
 }
 
@@ -873,13 +874,13 @@ fn copy_library(from: &Path, to: &Path) -> Result<(), String> {
     files.dedup();
     for file in files {
         let (source, target) = (from.join(&file), to.join(&file));
-        if !source.is_file() {
+        if !source.fs_is_file() {
             continue;
         }
         if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+            axcenity_platform::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         }
-        std::fs::copy(&source, &target)
+        axcenity_platform::fs::copy(&source, &target)
             .map_err(|err| format!("could not copy {}: {err}", source.display()))?;
     }
     // A model's loose textures sit beside it: take each model folder's
@@ -889,7 +890,7 @@ fn copy_library(from: &Path, to: &Path) -> Result<(), String> {
             continue;
         };
         let folder = manifest.rsplit_once('/').map_or("", |(folder, _)| folder);
-        let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
+        let Ok(entries) = axcenity_platform::fs::read_dir(from.join(folder)) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -899,7 +900,7 @@ fn copy_library(from: &Path, to: &Path) -> Result<(), String> {
                 .and_then(|extension| extension.to_str())
                 .is_some_and(|e| matches!(e, "png" | "jpg" | "jpeg" | "ktx2"));
             if image && let Some(name) = path.file_name() {
-                let _ = std::fs::copy(&path, to.join(folder).join(name));
+                let _ = axcenity_platform::fs::copy(&path, to.join(folder).join(name));
             }
         }
     }
@@ -1071,9 +1072,9 @@ fn held_pose_clip(
     let folder = assets.folder().ok_or("the stage has no folder")?;
     let file = folder.join(&path);
     if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        axcenity_platform::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    std::fs::write(&file, text).map_err(|err| err.to_string())?;
+    axcenity_platform::fs::write(&file, text).map_err(|err| err.to_string())?;
     Ok(path)
 }
 
@@ -1537,9 +1538,9 @@ fn sheet_of(shots: &[Shot], size: (u32, u32), columns: usize, rows: usize) -> (u
 
 pub(crate) fn save_png(path: &Path, width: u32, height: u32, pixels: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        axcenity_platform::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    let file = std::fs::File::create(path).map_err(|err| err.to_string())?;
+    let file = axcenity_platform::fs::File::create(path).map_err(|err| err.to_string())?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
@@ -1564,12 +1565,12 @@ fn description_files(paths: &str) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for path in paths.split(';').map(str::trim).filter(|p| !p.is_empty()) {
         let mut path = PathBuf::from(path);
-        if path.is_relative() && !path.exists() {
+        if path.is_relative() && !path.fs_exists() {
             path = repository.join(path);
         }
-        if path.is_dir() {
+        if path.fs_is_dir() {
             files.extend(
-                std::fs::read_dir(&path)
+                axcenity_platform::fs::read_dir(&path)
                     .into_iter()
                     .flatten()
                     .flatten()
@@ -1687,7 +1688,7 @@ fn capture_characters() {
         if only.as_deref().is_some_and(|only| !name.contains(only)) {
             continue;
         }
-        let read = std::fs::read_to_string(&file)
+        let read = axcenity_platform::fs::read_to_string(&file)
             .map_err(|err| err.to_string())
             .and_then(|text| Description::from_json(&text).map_err(|err| err.to_string()));
         let description = match read {
@@ -1697,7 +1698,7 @@ fn capture_characters() {
                 continue;
             }
         };
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         if let Some(machine) = &machine {
             // The state machine through its states, and nothing else.
             let filmed = capture_machine(
@@ -1916,8 +1917,8 @@ fn capture_characters() {
     }
     let mut text = serde_json::to_string_pretty(&record).unwrap();
     text.push('\n');
-    std::fs::create_dir_all(&out).unwrap();
-    std::fs::write(out.join("captures.json"), text).unwrap();
+    axcenity_platform::fs::create_dir_all(&out).unwrap();
+    axcenity_platform::fs::write(out.join("captures.json"), text).unwrap();
 }
 
 /// CO2's "done when": the same description, cameras and settings give

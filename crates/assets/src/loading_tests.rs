@@ -13,8 +13,10 @@ use super::*;
 const LIMIT: Duration = Duration::from_secs(30);
 
 fn project(name: &str) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-loading-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-loading-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(folder.join("assets/models")).unwrap();
     fs::create_dir_all(folder.join("assets/textures")).unwrap();

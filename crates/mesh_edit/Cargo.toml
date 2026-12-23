@@ -10,6 +10,8 @@ authors.workspace = true
 name = "axcenity_mesh_edit"
 
 [dependencies]
+axcenity-platform.workspace = true
+web-time.workspace = true
 axcenity-assets.workspace = true
 axcenity-core.workspace = true
 glam.workspace = true

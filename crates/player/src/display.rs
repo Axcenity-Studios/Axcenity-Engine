@@ -3,7 +3,7 @@
 //! player's choice for this computer, kept in `display.json` in the game's
 //! player data folder beside `graphics.json`.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::Path;
 
 use axcenity_script::DisplayMode;
@@ -71,7 +71,10 @@ mod tests {
 
     #[test]
     fn the_display_mode_is_kept_for_the_next_start() {
-        let folder = std::env::temp_dir().join(format!("axcenity-display-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-display-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         assert_eq!(load(Some(&folder)), DisplayMode::Windowed, "none saved");
         save(Some(&folder), DisplayMode::Borderless);

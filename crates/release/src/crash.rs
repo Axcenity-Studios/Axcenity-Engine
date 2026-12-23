@@ -14,12 +14,13 @@
 //! builds keep line tables (`docs/development.md`), so the backtrace names
 //! files and lines; a `dist` build has function names only.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::backtrace::Backtrace;
-use std::fs;
 use std::io;
 use std::panic::PanicHookInfo;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 use crate::BuildInfo;
 
@@ -117,17 +118,20 @@ pub fn scrub(text: &str, limit: usize) -> String {
 /// all but the newest [`KEPT`]. Returns the report's path.
 pub fn write_report(folder: &Path, text: &str) -> io::Result<PathBuf> {
     fs::create_dir_all(folder)?;
-    let seconds = SystemTime::now()
+    let seconds = axcenity_platform::system_now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
     // Zero-padded, so names sort oldest first.
-    let mut path = folder.join(format!("crash-{seconds:012}-{}.log", std::process::id()));
+    let mut path = folder.join(format!(
+        "crash-{seconds:012}-{}.log",
+        axcenity_platform::process_id()
+    ));
     let mut n = 1;
-    while path.exists() {
+    while path.fs_exists() {
         n += 1;
         path = folder.join(format!(
             "crash-{seconds:012}-{}-{n}.log",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
     }
     fs::write(&path, text)?;
@@ -226,7 +230,7 @@ mod tests {
     fn a_folder_keeps_the_newest_reports() {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-crash-reports-{}-{:?}",
-            std::process::id(),
+            axcenity_platform::process_id(),
             std::thread::current().id()
         ));
         let _ = fs::remove_dir_all(&folder);
@@ -259,7 +263,7 @@ mod tests {
     fn the_hook_writes_a_report_for_a_panic() {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-crash-hook-{}-{:?}",
-            std::process::id(),
+            axcenity_platform::process_id(),
             std::thread::current().id()
         ));
         let _ = fs::remove_dir_all(&folder);

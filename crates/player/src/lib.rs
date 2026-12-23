@@ -32,14 +32,16 @@ mod vr_start;
 mod watch;
 mod window;
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::fs;
 use std::ops;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
+use web_time::Instant;
 
 use anyhow::{Context, Result, bail};
 use axcenity_anim::Animators;
@@ -602,7 +604,7 @@ pub fn run(launch: Launch) -> Result<()> {
     app.title = format!("{} - Axcenity Player", project.manifest.name);
     // The game's icon when it has a good one; Axcenity's otherwise.
     app.icon = axcenity_project::branding::usable_icon(&project.folder, branding)
-        .and_then(|path| std::fs::read(path).ok());
+        .and_then(|path| axcenity_platform::fs::read(path).ok());
     app.show_splash = show_splash && replay.is_none();
     app.splash = splash;
     app.loading_gui = if replay.is_none() { loading_gui } else { None };
@@ -650,20 +652,34 @@ pub fn run(launch: Launch) -> Result<()> {
     app.bench_report = arguments.bench_report.clone();
     app.launched = launched;
     app.preload = Some(preload);
-    let ran = event_loop.run_app(&mut app);
-    // The headset's session ends before the renderer its pictures are on.
-    if let Some(vr) = app.vr.take() {
-        vr.close(app.renderer.as_mut());
+    // A web page's event loop runs from the browser's own: the game is
+    // handed over to it and this returns at once. (`run_app` would leave
+    // `app` on a stack the page then reuses.)
+    #[cfg(target_arch = "wasm32")]
+    {
+        use winit::platform::web::EventLoopExtWebSys;
+        event_loop.spawn_app(app);
+        // The unpacked game stays for as long as the page plays it.
+        std::mem::forget(folder);
+        Ok(())
     }
-    ran?;
-    // Tell the other players this one is gone.
-    app.network
-        .disconnect(&mut app.sim.world, &mut app.sim.scripts);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let ran = event_loop.run_app(&mut app);
+        // The headset's session ends before the renderer its pictures are on.
+        if let Some(vr) = app.vr.take() {
+            vr.close(app.renderer.as_mut());
+        }
+        ran?;
+        // Tell the other players this one is gone.
+        app.network
+            .disconnect(&mut app.sim.world, &mut app.sim.scripts);
 
-    // Errors inside the event loop can't use `?`, so they're stored and reported here.
-    match app.error {
-        Some(err) => Err(err),
-        None => Ok(()),
+        // Errors inside the event loop can't use `?`, so they're stored and reported here.
+        match app.error {
+            Some(err) => Err(err),
+            None => Ok(()),
+        }
     }
 }
 
@@ -679,7 +695,7 @@ fn open_game(bytes: Option<Vec<u8>>, game: Option<PathBuf>) -> Result<PackedProj
                 .context("could not unpack the game")?;
             temporary
         }
-        (None, Some(path)) if path.is_file() => {
+        (None, Some(path)) if path.fs_is_file() => {
             let temporary = PackedProjectFolder::new()?;
             let bytes = fs::read(&path)
                 .with_context(|| format!("could not read game file `{}`", path.display()))?;
@@ -703,9 +719,9 @@ fn open_game(bytes: Option<Vec<u8>>, game: Option<PathBuf>) -> Result<PackedProj
                 beside.join("../Resources").join(GAME_FILE),
             ]
             .into_iter()
-            .find(|path| path.is_file())
+            .find(|path| path.fs_is_file())
             .unwrap_or_else(|| beside.join(GAME_FILE));
-            if !bundled.is_file() {
+            if !bundled.fs_is_file() {
                 bail!("no project folder or `{GAME_FILE}` found next to the player\n\n{USAGE}");
             }
             let temporary = PackedProjectFolder::new()?;
@@ -725,11 +741,21 @@ struct PackedProjectFolder {
 
 impl PackedProjectFolder {
     fn new() -> Result<Self> {
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .context("system clock is before the Unix epoch")?
-            .as_nanos();
-        let unique = format!("axcenity-game-{}-{}", std::process::id(), timestamp);
+        // A web page plays one game: no clock or process id to tell runs apart.
+        #[cfg(target_arch = "wasm32")]
+        let unique = "axcenity-game".to_owned();
+        #[cfg(not(target_arch = "wasm32"))]
+        let unique = {
+            let timestamp = axcenity_platform::system_now()
+                .duration_since(UNIX_EPOCH)
+                .context("system clock is before the Unix epoch")?
+                .as_nanos();
+            format!(
+                "axcenity-game-{}-{}",
+                axcenity_platform::process_id(),
+                timestamp
+            )
+        };
         Ok(Self {
             path: axcenity_platform::temp_folder().join(unique),
             remove_on_drop: true,
@@ -747,7 +773,7 @@ impl PackedProjectFolder {
 impl Drop for PackedProjectFolder {
     fn drop(&mut self) {
         if self.remove_on_drop
-            && self.path.exists()
+            && self.path.fs_exists()
             && let Err(err) = fs::remove_dir_all(&self.path)
         {
             log::warn!(
@@ -2477,10 +2503,11 @@ impl App {
             // Every frame's steps (and the GPU's passes) for a spreadsheet.
             if let Some(path) = std::env::var_os("AXCENITY_BENCH_TIMELINE") {
                 let path = std::path::PathBuf::from(path);
-                let _ = std::fs::write(&path, bench.samples.csv());
-                let _ = std::fs::write(path.with_extension("gpu.csv"), bench.gpu.csv());
+                let _ = axcenity_platform::fs::write(&path, bench.samples.csv());
+                let _ =
+                    axcenity_platform::fs::write(path.with_extension("gpu.csv"), bench.gpu.csv());
                 if let Some(counts) = &self.bench_counts {
-                    let _ = std::fs::write(path.with_extension("counts.csv"), counts);
+                    let _ = axcenity_platform::fs::write(path.with_extension("counts.csv"), counts);
                 }
             }
             event_loop.exit();

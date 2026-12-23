@@ -123,7 +123,7 @@ pub fn from_bench(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use web_time::Instant;
 
     use axcenity_bench::Laps;
 

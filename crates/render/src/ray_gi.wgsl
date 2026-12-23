@@ -200,7 +200,7 @@ fn gi_direction(i: u32, count: u32, turn: f32) -> vec3<f32> {
 // directions than one probe's rays.
 fn gi_turn(origin: vec3<f32>) -> f32 {
     let bits = bitcast<vec3<u32>>(origin);
-    var h = bits.x * 73856093u ^ bits.y * 19349663u ^ bits.z * 83492791u;
+    var h = (bits.x * 73856093u) ^ (bits.y * 19349663u) ^ (bits.z * 83492791u);
     h = h * 747796405u + 2891336453u;
     h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
     h = (h >> 22u) ^ h;

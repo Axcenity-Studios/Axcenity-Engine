@@ -392,7 +392,7 @@ impl Game {
             &example("character"),
             &format!(
                 "axcenity-player-ragdoll-{}-{:?}",
-                std::process::id(),
+                axcenity_platform::process_id(),
                 std::thread::current().id()
             ),
         );

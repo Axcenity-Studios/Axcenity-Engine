@@ -10,9 +10,10 @@
 //! ID, and a path that's gone whose ID is now somewhere else was moved
 //! there ([`moved_assets`]), which Asset Check offers as the fix.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::fs;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io;
 use std::path::Path;
@@ -51,7 +52,7 @@ impl AssetId {
         // and a count keep two made at once apart even so.
         static MADE: AtomicU64 = AtomicU64::new(0);
         let made = MADE.fetch_add(1, Ordering::Relaxed);
-        let now = std::time::SystemTime::now()
+        let now = axcenity_platform::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_nanos());
         let half = |salt: u64| {
@@ -59,7 +60,7 @@ impl AssetId {
             hasher.write_u128(now);
             hasher.write_u64(made);
             hasher.write_u64(salt);
-            hasher.write_u32(std::process::id());
+            hasher.write_u32(axcenity_platform::process_id());
             hasher.finish()
         };
         AssetId(u128::from(half(1)) << 64 | u128::from(half(2)))
@@ -262,7 +263,7 @@ pub fn give_asset_id(project: &Path, relative: &str) -> io::Result<Option<AssetI
     }
     if !relative.starts_with("assets/")
         || !takes_asset_id(relative)
-        || !project.join(relative).is_file()
+        || !project.join(relative).fs_is_file()
     {
         return Ok(None);
     }
@@ -471,7 +472,7 @@ fn adoptions(
         let Some(stamp) = entry.stamp() else {
             continue;
         };
-        if project.join(path).exists() || live.contains(&entry.id()) {
+        if project.join(path).fs_exists() || live.contains(&entry.id()) {
             continue;
         }
         // The sidecar left behind, still naming the ID it had.
@@ -550,8 +551,8 @@ fn remember(
     let live: BTreeSet<AssetId> = current.values().map(Known::id).collect();
     for (path, entry) in known {
         if !current.contains_key(path)
-            && !project.join(path).exists()
-            && (live.contains(&entry.id()) || project.join(import_path(path)).is_file())
+            && !project.join(path).fs_exists()
+            && (live.contains(&entry.id()) || project.join(import_path(path)).fs_is_file())
         {
             current.insert(path.clone(), *entry);
         }
@@ -578,7 +579,7 @@ pub fn moved_assets(project: &Path) -> BTreeMap<String, String> {
     let known = read_known(project);
     let gone: Vec<(&String, AssetId)> = known
         .iter()
-        .filter(|(path, _)| !project.join(path).exists())
+        .filter(|(path, _)| !project.join(path).fs_exists())
         .map(|(path, entry)| (path, entry.id()))
         .collect();
     if gone.is_empty() {
@@ -599,8 +600,10 @@ mod tests {
     use std::path::PathBuf;
 
     fn project(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-asset-ids-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-asset-ids-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join("assets/models")).unwrap();
         fs::create_dir_all(folder.join("assets/textures")).unwrap();

@@ -11,10 +11,11 @@
 
 mod changes;
 
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 use crate::{COLLISION_GROUPS_FILE, STRINGS_FILE, WORLD_FILE, find_scripts, find_stylesheets};
 
@@ -63,7 +64,7 @@ pub fn list_versions(folder: &Path) -> Vec<Version> {
     let mut versions = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !valid_id(&name) || !entry.path().is_dir() {
+        if !valid_id(&name) || !entry.path().fs_is_dir() {
             continue;
         }
         let (label, pinned) = read_meta(&entry.path());
@@ -146,7 +147,7 @@ pub fn restore_file(folder: &Path, id: &str, path: &str) -> io::Result<()> {
             "that isn't a file a version keeps",
         ));
     }
-    let in_version = dir.join(path).is_file();
+    let in_version = dir.join(path).fs_is_file();
     let in_project = tracked_files(folder).iter().any(|tracked| tracked == path);
     if !in_version && !in_project {
         return Err(io::Error::new(
@@ -201,7 +202,7 @@ fn tracked_files(folder: &Path) -> Vec<String> {
     let mut problems = Vec::new();
     let mut files = Vec::new();
     for file in [WORLD_FILE, STRINGS_FILE, COLLISION_GROUPS_FILE] {
-        if folder.join(file).is_file() {
+        if folder.join(file).fs_is_file() {
             files.push(file.to_owned());
         }
     }
@@ -328,9 +329,9 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<String>) -> io::Result<()> {
             format!("{prefix}/{name}")
         };
         let path = entry.path();
-        if path.is_dir() {
+        if path.fs_is_dir() {
             walk(&path, &shown, files)?;
-        } else if path.is_file() {
+        } else if path.fs_is_file() {
             files.push(shown);
         }
     }
@@ -370,7 +371,7 @@ fn same_files(project: &Path, snapshot: &Path, files: &[String]) -> io::Result<b
 /// A name after every existing one, so the newest always sorts first even
 /// with many saves in one second (or a clock that went back).
 fn fresh_id(folder: &Path) -> io::Result<String> {
-    let now = SystemTime::now()
+    let now = axcenity_platform::system_now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
@@ -387,7 +388,7 @@ fn fresh_id(folder: &Path) -> io::Result<String> {
             (secs, n) = (secs + 1, 0);
         }
         let id = format!("{secs:016}-{n:02}");
-        if !folder.join(HISTORY_DIR).join(&id).exists() {
+        if !folder.join(HISTORY_DIR).join(&id).fs_exists() {
             return Ok(id);
         }
         n += 1;
@@ -425,7 +426,7 @@ fn existing_version(folder: &Path, id: &str) -> io::Result<PathBuf> {
             "that version name isn't valid",
         ));
     };
-    if !dir.is_dir() {
+    if !dir.fs_is_dir() {
         return Err(io::Error::new(
             ErrorKind::NotFound,
             "that version is not there",

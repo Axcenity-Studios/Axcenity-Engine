@@ -3,7 +3,8 @@
 //! [`RenderStats::cpu_times`](crate::RenderStats). The GPU's side is
 //! `gpu_timer.rs`.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The sections of drawing a frame on the calling thread, in the order
 /// they run. Together they are the whole of `ScenePipeline::draw` but the

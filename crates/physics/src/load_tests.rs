@@ -37,7 +37,7 @@ pub(crate) fn anchored_part(
 pub(crate) fn project(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-physics-load-{name}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();

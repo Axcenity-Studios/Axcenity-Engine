@@ -8,7 +8,10 @@ use super::*;
 
 /// An empty folder of its own for one test's slots.
 fn folder(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("axcenity-save-{test}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-save-{test}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&folder);
     folder
 }

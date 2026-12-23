@@ -60,11 +60,11 @@ impl LanAnswerer {
     pub fn bind(port: u16) -> io::Result<LanAnswerer> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?;
         socket.set_nonblocking(true)?;
-        let host = std::time::SystemTime::now()
+        let host = axcenity_platform::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos() as u64
-            ^ u64::from(std::process::id());
+            ^ u64::from(axcenity_platform::process_id());
         let own = crate::port_map::this_computers_address().map(IpAddr::V4);
         Ok(LanAnswerer { socket, host, own })
     }

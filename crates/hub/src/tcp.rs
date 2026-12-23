@@ -96,7 +96,7 @@ impl Hub {
         std::thread::Builder::new()
             .name("hub-listen".to_owned())
             .spawn(move || {
-                let mut expired_at = std::time::Instant::now();
+                let mut expired_at = web_time::Instant::now();
                 while !stopping.load(Ordering::Relaxed) {
                     match listener.accept() {
                         Ok((stream, from)) => {
@@ -116,7 +116,7 @@ impl Hub {
                     }
                     if expired_at.elapsed() > Duration::from_millis(250) {
                         hub.expire();
-                        expired_at = std::time::Instant::now();
+                        expired_at = web_time::Instant::now();
                     }
                 }
             })?;

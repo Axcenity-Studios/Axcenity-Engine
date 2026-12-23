@@ -1,5 +1,6 @@
 //! Finding the developer's copy of Valve's Steam library.
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::{Path, PathBuf};
 
 /// A system a game runs on, for the library it needs.
@@ -86,6 +87,6 @@ pub fn find_library_for(places: &[PathBuf], platform: Platform) -> Option<PathBu
                 .join(name),
         ]
         .into_iter()
-        .find(|path| path.is_file())
+        .find(|path| path.fs_is_file())
     })
 }

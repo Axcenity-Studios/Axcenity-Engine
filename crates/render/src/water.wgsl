@@ -103,7 +103,7 @@ struct Waves {
 
 // A number from -1 to 1 for each corner of the noise lattice.
 fn water_hash(corner: vec2<i32>) -> f32 {
-    var h = bitcast<u32>(corner.x) * 0x8da6b343u ^ bitcast<u32>(corner.y) * 0xd8163841u;
+    var h = (bitcast<u32>(corner.x) * 0x8da6b343u) ^ (bitcast<u32>(corner.y) * 0xd8163841u);
     h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
     h = (h ^ (h >> 12u)) * 0x297a2d39u;
     h ^= h >> 15u;

@@ -438,7 +438,7 @@ mod tests {
     fn shipped(object: &str) -> Model {
         let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/characters/human/HumanParts.glb");
-        let bytes = std::fs::read(file).unwrap();
+        let bytes = axcenity_platform::fs::read(file).unwrap();
         let picks = [Pick::Objects(vec![format!("AxcenityHuman/{object}")])];
         load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks)
             .unwrap()
@@ -493,7 +493,7 @@ mod tests {
         let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/characters/human/Human.build.json");
         let data: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+            serde_json::from_str(&axcenity_platform::fs::read_to_string(file).unwrap()).unwrap();
         let built = data["correctives"]
             .as_object()
             .expect("the build's correctives");

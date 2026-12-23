@@ -7,7 +7,8 @@
 //! ([`RoomManager::leave`]), so a room counts players still joining too
 //! and never takes more than its cap.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use serde::{Deserialize, Serialize};
 
@@ -393,7 +394,7 @@ pub fn fresh_room_id() -> RoomId {
         // a name inside one process.
         static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let nanos = std::time::SystemTime::now()
+        let nanos = axcenity_platform::system_now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_nanos() as u64);
         bytes[..8].copy_from_slice(&nanos.to_le_bytes());

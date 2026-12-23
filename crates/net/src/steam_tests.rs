@@ -313,7 +313,7 @@ fn hosting_on_steam_and_udp_together_takes_both() {
             None,
         )
         .unwrap();
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     while !(alice.players().len() == 3 && bob.players().len() == 3 && carol.players().len() == 3) {
         assert!(
             start.elapsed() < Duration::from_secs(5),

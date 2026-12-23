@@ -3,7 +3,8 @@
 //! turned away for a while (Enhanced and Strict), and a proved player who
 //! leaves and rejoins keeps their flags.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use axcenity_core::ClassName;
 use axcenity_shield::{ADDRESS_COOL_OFF, EvidenceValue, JOIN_NOT_A_REQUEST};
@@ -167,7 +168,10 @@ fn run_for(
 
 #[test]
 fn a_proved_player_who_leaves_and_rejoins_keeps_their_flags() {
-    let folder = std::env::temp_dir().join(format!("axcenity-carry-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-carry-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     let mut host = Game::new("1.0");
     let shout = host.world.create(ClassName::RemoteEvent).unwrap();

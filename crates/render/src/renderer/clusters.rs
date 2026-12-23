@@ -354,8 +354,8 @@ mod tests {
         let (grey, waits) = surface_of(&textured.material, &mut colors);
         assert!(waits);
         assert_eq!(grey[0][..3], [0.5; 3]);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while colors.take_done() == 0 && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
+        while colors.take_done() == 0 && web_time::Instant::now() < deadline {
             std::thread::yield_now();
         }
         let surfaces = cluster

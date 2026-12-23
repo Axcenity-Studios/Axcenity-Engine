@@ -3,7 +3,8 @@
 //! way, the hierarchy's picking, chunks, and the 500k-triangle benchmark.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use glam::{IVec3, Vec3};
 

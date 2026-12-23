@@ -609,17 +609,20 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "glam 0.34.3",
  "rayon",
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
 name = "axcenity-assets"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "axcenity-platform",
  "axcenity-render-types",
  "axcenity-workspace-hack",
  "glam 0.34.3",
@@ -639,6 +642,7 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "kira",
  "mint",
@@ -651,6 +655,7 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-anim",
  "axcenity-assets",
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "faer",
  "glam 0.34.3",
@@ -658,6 +663,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]
@@ -665,6 +671,7 @@ name = "axcenity-bench"
 version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
+ "web-time",
 ]
 
 [[package]]
@@ -699,6 +706,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-core",
  "axcenity-physics",
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "glam 0.34.3",
 ]
@@ -783,9 +791,11 @@ name = "axcenity-core"
 version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-bench",
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "rustc-hash 2.1.3",
  "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]
@@ -1036,6 +1046,7 @@ dependencies = [
  "axcenity-core",
  "axcenity-nav",
  "axcenity-physics",
+ "axcenity-platform",
  "axcenity-procedural",
  "axcenity-save",
  "axcenity-script",
@@ -1043,16 +1054,19 @@ dependencies = [
  "glam 0.34.3",
  "mlua",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
 name = "axcenity-hub"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "log",
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -1080,12 +1094,14 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "glam 0.34.3",
  "image",
  "meshopt",
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -1096,6 +1112,7 @@ dependencies = [
  "axcenity-character",
  "axcenity-core",
  "axcenity-physics",
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "serde",
  "serde_json",
@@ -1111,6 +1128,7 @@ dependencies = [
  "axcenity-gameplay",
  "axcenity-mesh-edit",
  "axcenity-physics",
+ "axcenity-platform",
  "axcenity-relay",
  "axcenity-script",
  "axcenity-shield",
@@ -1128,6 +1146,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -1135,12 +1154,14 @@ name = "axcenity-perf-report"
 version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-bench",
+ "axcenity-platform",
  "axcenity-release",
  "axcenity-workspace-hack",
  "chrono",
  "memory-stats",
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -1150,12 +1171,14 @@ dependencies = [
  "axcenity-assets",
  "axcenity-core",
  "axcenity-mesh-edit",
+ "axcenity-platform",
  "axcenity-terrain",
  "axcenity-workspace-hack",
  "glam 0.34.3",
  "profiling",
  "rapier3d",
  "rayon",
+ "web-time",
 ]
 
 [[package]]
@@ -1203,6 +1226,9 @@ dependencies = [
  "rfd",
  "serde_json",
  "ureq",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
  "wgpu",
  "winit",
 ]
@@ -1220,6 +1246,27 @@ dependencies = [
  "libc",
  "log",
  "winit",
+]
+
+[[package]]
+name = "axcenity-player-web"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-platform",
+ "axcenity-player",
+ "axcenity-workspace-hack",
+ "getrandom 0.2.17",
+ "getrandom 0.3.4",
+ "getrandom 0.4.3",
+ "js-sys",
+ "log",
+ "ring",
+ "rustls-pki-types",
+ "sqlite-wasm-rs",
+ "uuid",
+ "wasm-bindgen",
+ "web-sys",
+ "wgpu",
 ]
 
 [[package]]
@@ -1243,11 +1290,13 @@ dependencies = [
  "axcenity-assets",
  "axcenity-core",
  "axcenity-mesh-edit",
+ "axcenity-platform",
  "axcenity-terrain",
  "axcenity-workspace-hack",
  "glam 0.34.3",
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -1259,6 +1308,7 @@ dependencies = [
  "axcenity-avatar",
  "axcenity-blocks-runtime",
  "axcenity-core",
+ "axcenity-platform",
  "axcenity-release",
  "axcenity-terrain",
  "axcenity-workspace-hack",
@@ -1267,6 +1317,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "thiserror 2.0.21",
+ "web-time",
  "zip 2.6.1",
  "zstd",
 ]
@@ -1280,12 +1331,14 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
 name = "axcenity-release"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "minisign-verify",
  "regex",
@@ -1316,6 +1369,7 @@ dependencies = [
  "pollster 0.4.0",
  "rayon",
  "rustc-hash 2.1.3",
+ "web-time",
  "wgpu",
 ]
 
@@ -1366,6 +1420,7 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-assets",
  "axcenity-core",
+ "axcenity-platform",
  "axcenity-procedural",
  "axcenity-render",
  "axcenity-terrain",
@@ -1374,6 +1429,7 @@ dependencies = [
  "image",
  "profiling",
  "rustc-hash 2.1.3",
+ "web-time",
 ]
 
 [[package]]
@@ -1387,6 +1443,7 @@ dependencies = [
  "axcenity-hub",
  "axcenity-mesh-edit",
  "axcenity-physics",
+ "axcenity-platform",
  "axcenity-procedural",
  "axcenity-render-types",
  "axcenity-save",
@@ -1400,6 +1457,7 @@ dependencies = [
  "rusqlite",
  "rustc-hash 2.1.3",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -1437,6 +1495,7 @@ dependencies = [
 name = "axcenity-shield"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "minisign",
  "minisign-verify",
@@ -1444,6 +1503,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]
@@ -1457,6 +1517,7 @@ dependencies = [
  "axcenity-gameplay",
  "axcenity-nav",
  "axcenity-physics",
+ "axcenity-platform",
  "axcenity-procedural",
  "axcenity-script",
  "axcenity-terrain",
@@ -1469,6 +1530,7 @@ dependencies = [
 name = "axcenity-steam"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "libloading 0.8.9",
  "log",
@@ -1478,6 +1540,7 @@ dependencies = [
 name = "axcenity-store"
 version = "0.3.0-alpha.1"
 dependencies = [
+ "axcenity-platform",
  "axcenity-workspace-hack",
  "log",
  "rusqlite",
@@ -1506,6 +1569,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]
@@ -1552,6 +1616,7 @@ dependencies = [
  "log",
  "rustc-hash 2.1.3",
  "taffy",
+ "web-time",
 ]
 
 [[package]]
@@ -1589,6 +1654,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-character",
  "axcenity-core",
+ "axcenity-platform",
  "axcenity-project",
  "axcenity-render",
  "axcenity-scene",
@@ -1599,6 +1665,7 @@ dependencies = [
  "png",
  "pollster 0.4.0",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -1615,6 +1682,7 @@ dependencies = [
  "cc",
  "chrono",
  "cipher",
+ "codespan-reporting",
  "crc32fast",
  "crossbeam-utils",
  "crypto-common 0.1.7",
@@ -1631,6 +1699,7 @@ dependencies = [
  "futures-io",
  "futures-sink",
  "futures-util",
+ "getrandom 0.2.17",
  "getrandom 0.3.4",
  "getrandom 0.4.3",
  "glam 0.34.3",
@@ -1638,12 +1707,14 @@ dependencies = [
  "hashbrown 0.17.1",
  "image",
  "indexmap",
+ "js-sys",
  "libc",
  "libm",
  "lock_api",
  "log",
  "memchr",
  "mio",
+ "naga",
  "ndk",
  "ndk-sys",
  "nix",
@@ -1667,7 +1738,9 @@ dependencies = [
  "read-fonts 0.41.0",
  "regex-automata",
  "regex-syntax",
+ "ring",
  "rustls",
+ "rustls-pki-types",
  "serde",
  "serde_core",
  "serde_json",
@@ -1676,6 +1749,7 @@ dependencies = [
  "slab",
  "slotmap",
  "smallvec",
+ "sqlite-wasm-rs",
  "syn 2.0.119",
  "syn 3.0.9",
  "thiserror 2.0.21",
@@ -1686,6 +1760,9 @@ dependencies = [
  "ttf-parser",
  "typenum",
  "uuid",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "windows",
  "windows-core 0.62.2",
  "windows-sys 0.52.0",
@@ -3445,8 +3522,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "wasi",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -3456,9 +3535,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "r-efi 5.3.0",
  "wasip2",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -4583,8 +4664,6 @@ dependencies = [
 [[package]]
 name = "mlua"
 version = "0.12.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a7ae6b65bf54b7fdd4cf5b6f44f60862350ebf3fe3779b3a9cc005e7fa14f81"
 dependencies = [
  "bstr",
  "either",
@@ -6486,6 +6565,7 @@ version = "1.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2f4925028c7eb5d1fcdaf196971378ed9d2c1c4efc7dc5d011256f76c99c0a96"
 dependencies = [
+ "web-time",
  "zeroize",
 ]
 
@@ -6966,7 +7046,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cd504cecbfe7eef649988840f9a6cb768d11085efec138f8e99f160632d867"
 dependencies = [
  "cc",
+ "js-sys",
  "rsqlite-vfs",
+ "wasm-bindgen",
 ]
 
 [[package]]

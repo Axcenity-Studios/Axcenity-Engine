@@ -12,7 +12,7 @@
 //! The format 3 step (`migrate_animation.rs`) reads format 1 files through
 //! [`read_clip`] and [`read_state_machine`] too.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::Path;
 
 use axcenity_anim::{ClipEvent, ClipFile, PropertyTrack, StateMachineFile, TakeLink};

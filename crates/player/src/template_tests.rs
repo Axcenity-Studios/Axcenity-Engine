@@ -21,7 +21,7 @@ const VIEW: (u32, u32) = (1280, 720);
 fn temp(test: &str, what: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-player-template-{test}-{what}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
@@ -97,7 +97,7 @@ impl App {
             name: project.manifest.name.clone(),
             version: project.manifest.version.clone(),
         })
-        .with_discovery_port(47_000 + (std::process::id() % 400) as u16 + device);
+        .with_discovery_port(47_000 + (axcenity_platform::process_id() % 400) as u16 + device);
         network.set_client_scripts(client_scripts(&world, &project.scripts));
         let port = match start {
             Start::Alone => None,
@@ -533,7 +533,7 @@ fn two_arenas_started_alone_host_and_join_from_the_menus_multiplayer_card() {
     };
 
     // The host opens Multiplayer and hosts on a port of its own.
-    let port = 40_000 + (std::process::id() % 20_000) as u16;
+    let port = 40_000 + (axcenity_platform::process_id() % 20_000) as u16;
     let menu = menu_of(&devices[0]);
     press(&mut devices[0], menu, "Pause.Buttons.Multiplayer");
     frame_all(&mut devices, &[]);

@@ -176,6 +176,21 @@ fn key<'a>(primitives: impl Iterator<Item = &'a Primitive>) -> u64 {
 /// with `normals` and `uvs` (one per position, or empty) weighed against
 /// moving corners. `None` for a mesh with nothing to cut (no triangles,
 /// an index past the corners).
+///
+/// In a web page (wasm32) always `None`: the `meshopt` crate builds
+/// meshoptimizer's cluster code only where it has a C++ standard library,
+/// so the web player draws every mesh whole.
+#[cfg(target_arch = "wasm32")]
+pub fn build(
+    _positions: &[[f32; 3]],
+    _normals: &[[f32; 3]],
+    _uvs: &[[f32; 2]],
+    _indices: &[u32],
+) -> Option<ClusterMesh> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn build(
     positions: &[[f32; 3]],
     normals: &[[f32; 3]],
@@ -270,6 +285,7 @@ pub fn build(
     out.is_whole().then_some(out)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn sphere(bounds: &meshopt::ClodBounds) -> ErrorSphere {
     ErrorSphere {
         center: bounds.center,
@@ -628,12 +644,14 @@ mod tests {
 
     #[test]
     fn a_project_model_keeps_its_clusters_in_the_mesh_cache() {
-        let project =
-            std::env::temp_dir().join(format!("axcenity-cluster-cache-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&project);
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cluster-cache-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&project);
         let model = project.join("assets/models/ball.glb");
-        std::fs::create_dir_all(model.parent().unwrap()).unwrap();
-        std::fs::write(&model, b"model").unwrap();
+        axcenity_platform::fs::create_dir_all(model.parent().unwrap()).unwrap();
+        axcenity_platform::fs::write(&model, b"model").unwrap();
         let at = InProject {
             project: &project,
             relative: "assets/models/ball.glb",
@@ -661,12 +679,12 @@ mod tests {
         );
 
         // Damaged, it's built again and rewritten.
-        std::fs::write(project.join(&cached()[0]), b"AXCLUST").unwrap();
+        axcenity_platform::fs::write(project.join(&cached()[0]), b"AXCLUST").unwrap();
         let mut again = ball();
         attach(&mut again, Some(at));
         assert_eq!(again[0].clusters.as_deref(), Some(&*built));
         assert!(ClusterMesh::from_bytes(&[]).is_none());
-        let _ = std::fs::remove_dir_all(project);
+        let _ = axcenity_platform::fs::remove_dir_all(project);
     }
 
     /// What the samples' DamagedHelmet gets, and what loading it costs the
@@ -677,12 +695,15 @@ mod tests {
     fn helmet_clusters() {
         let samples =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/pbr");
-        let project = std::env::temp_dir().join(format!("axcenity-helmet-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&project);
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-helmet-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&project);
         let folder = project.join("assets/models/DamagedHelmet");
-        std::fs::create_dir_all(&folder).unwrap();
+        axcenity_platform::fs::create_dir_all(&folder).unwrap();
         let file = "DamagedHelmet.glb";
-        std::fs::copy(
+        axcenity_platform::fs::copy(
             samples.join("assets/models/DamagedHelmet").join(file),
             folder.join(file),
         )
@@ -714,7 +735,7 @@ mod tests {
                 );
             }
         }
-        let _ = std::fs::remove_dir_all(project);
+        let _ = axcenity_platform::fs::remove_dir_all(project);
     }
 
     /// How long building takes for a mesh of a million triangles, and how

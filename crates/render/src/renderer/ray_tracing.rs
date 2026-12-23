@@ -248,17 +248,17 @@ fn times_cpu_steps() -> bool {
 }
 
 /// Laps of [`RayCpuStep`]s, or nothing while they aren't timed.
-struct CpuLaps(Option<(std::time::Instant, [std::time::Duration; RayCpuStep::COUNT])>);
+struct CpuLaps(Option<(web_time::Instant, [std::time::Duration; RayCpuStep::COUNT])>);
 
 impl CpuLaps {
     fn start(on: bool) -> Self {
-        Self(on.then(|| (std::time::Instant::now(), Default::default())))
+        Self(on.then(|| (web_time::Instant::now(), Default::default())))
     }
 
     /// Ends `step`: the time since the last lap is its.
     fn lap(&mut self, step: RayCpuStep) {
         if let Some((last, times)) = &mut self.0 {
-            let now = std::time::Instant::now();
+            let now = web_time::Instant::now();
             times[step as usize] += now - *last;
             *last = now;
         }

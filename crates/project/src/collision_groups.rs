@@ -14,6 +14,7 @@
 //! `groups` leaves out Default, which every project has.
 
 use axcenity_core::{CollisionGroups, DEFAULT_GROUP};
+use axcenity_platform::fs::PathExt as _;
 
 use super::*;
 
@@ -92,7 +93,7 @@ pub(super) fn load_collision_groups(
 /// already (it's emptied).
 pub fn save_collision_groups(folder: &Path, groups: &CollisionGroups) -> Result<(), SaveError> {
     let path = folder.join(COLLISION_GROUPS_FILE);
-    if *groups == CollisionGroups::default() && !path.exists() {
+    if *groups == CollisionGroups::default() && !path.fs_exists() {
         return Ok(());
     }
     write_through_temporary(&path, &write_collision_groups(groups))
@@ -106,7 +107,7 @@ mod tests {
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-collision-groups-{name}-test-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

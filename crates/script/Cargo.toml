@@ -7,6 +7,8 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+axcenity-platform.workspace = true
+web-time.workspace = true
 axcenity-anim.workspace = true
 axcenity-assets.workspace = true
 axcenity-character.workspace = true
@@ -37,8 +39,9 @@ csg = ["dep:axcenity-mesh-edit"]
 # raised inside native code ends the app, because Android's C++ library
 # doesn't give Luau `__register_frame` to describe that code to the unwinder
 # (`CodeBlockUnwind.cpp`). Features of a target-specific dependency apply
-# only when building for that target.
-[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+# only when building for that target. A web page can't run generated
+# machine code either (WebAssembly), so the web player stays interpreted.
+[target.'cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))'.dependencies]
 mlua = { workspace = true, features = ["luau-jit"] }
 
 # Only pins the Luau version `mlua` builds (see the workspace Cargo.toml).

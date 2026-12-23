@@ -2,10 +2,11 @@
 //! without the `.axcenity/` cache, written to a folder the creator picks,
 //! such as a cloud-synced one. Unzipped anywhere it is the project again.
 
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 
@@ -52,7 +53,7 @@ pub fn back_up_project(folder: &Path, destination: &Path) -> io::Result<PathBuf>
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "Project".to_owned());
-    let secs = SystemTime::now()
+    let secs = axcenity_platform::system_now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
@@ -63,7 +64,7 @@ pub fn back_up_project(folder: &Path, destination: &Path) -> io::Result<PathBuf>
         .replace(':', "");
     let mut path = destination.join(format!("{name}-{stamp}.zip"));
     let mut n = 2;
-    while path.exists() {
+    while path.fs_exists() {
         path = destination.join(format!("{name}-{stamp}-{n}.zip"));
         n += 1;
     }
@@ -134,7 +135,7 @@ mod tests {
     fn temp(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-backup-{name}-test-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

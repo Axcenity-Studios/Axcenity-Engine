@@ -9,6 +9,7 @@ authors.workspace = true
 # Plain algorithms over `core::TerrainData`, with no UI or GPU types, so the
 # editor, the scene builder and tests share them.
 [dependencies]
+web-time.workspace = true
 axcenity-core.workspace = true
 glam.workspace = true
 png.workspace = true

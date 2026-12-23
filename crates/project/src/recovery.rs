@@ -14,10 +14,11 @@
 //! snapshot's world in place of the saved one; nothing here writes the
 //! project's own files.
 
-use std::fs::{self, File};
+use axcenity_platform::fs::PathExt as _;
+use axcenity_platform::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use axcenity_core::World;
 use serde::{Deserialize, Serialize};
@@ -102,7 +103,7 @@ pub fn write_recovery(folder: &Path, snapshot: &RecoverySnapshot) -> Result<(), 
         write_synced(&writing.join(WORLD_FILE), write_world(world).as_bytes())?;
     }
     let info = RecoveryInfo {
-        saved_at: SystemTime::now()
+        saved_at: axcenity_platform::system_now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs()),
         level: snapshot.level.clone(),
@@ -118,7 +119,7 @@ pub fn write_recovery(folder: &Path, snapshot: &RecoverySnapshot) -> Result<(), 
     let current = folder.join(RECOVERY_FOLDER);
     let previous = folder.join(PREVIOUS_FOLDER);
     let _ = fs::remove_dir_all(&previous);
-    if current.exists() {
+    if current.fs_exists() {
         fs::rename(&current, &previous).map_err(SaveError::new(&current))?;
     }
     fs::rename(&writing, &current).map_err(SaveError::new(&current))?;
@@ -132,7 +133,7 @@ fn snapshot_folder(folder: &Path) -> Option<PathBuf> {
     [RECOVERY_FOLDER, PREVIOUS_FOLDER]
         .into_iter()
         .map(|name| folder.join(name))
-        .find(|snapshot| snapshot.join(INFO_FILE).is_file())
+        .find(|snapshot| snapshot.join(INFO_FILE).fs_is_file())
 }
 
 /// What the project's snapshot holds, if it has one.
@@ -150,7 +151,7 @@ pub fn left_behind_recovery(folder: &Path) -> Option<RecoveryInfo> {
     let touched = fs::metadata(snapshot.join(INFO_FILE))
         .and_then(|meta| meta.modified())
         .ok()?;
-    let age = SystemTime::now()
+    let age = axcenity_platform::system_now()
         .duration_since(touched)
         .unwrap_or(Duration::ZERO);
     (age >= RECOVERY_STALE_AFTER).then_some(info)
@@ -162,7 +163,7 @@ pub fn touch_recovery(folder: &Path) {
     if let Some(snapshot) = snapshot_folder(folder)
         && let Ok(file) = File::options().append(true).open(snapshot.join(INFO_FILE))
     {
-        let _ = file.set_modified(SystemTime::now());
+        let _ = file.set_modified(axcenity_platform::system_now());
     }
 }
 
@@ -171,7 +172,7 @@ pub fn touch_recovery(folder: &Path) {
 pub fn discard_recovery(folder: &Path) -> Result<(), SaveError> {
     for name in [RECOVERY_FOLDER, PREVIOUS_FOLDER, WRITING_FOLDER] {
         let path = folder.join(name);
-        if path.exists() {
+        if path.fs_exists() {
             fs::remove_dir_all(&path).map_err(SaveError::new(&path))?;
         }
     }
@@ -249,8 +250,10 @@ mod tests {
     use axcenity_core::{ClassName, Value};
 
     fn temp_folder(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-{name}-recovery-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-{name}-recovery-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder
@@ -259,7 +262,8 @@ mod tests {
     fn age(folder: &Path, by: Duration) {
         let info = folder.join(RECOVERY_FOLDER).join(INFO_FILE);
         let file = File::options().append(true).open(info).unwrap();
-        file.set_modified(SystemTime::now() - by).unwrap();
+        file.set_modified(axcenity_platform::system_now() - by)
+            .unwrap();
     }
 
     /// A snapshot of an unsaved part and script text comes back with the

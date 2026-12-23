@@ -2,6 +2,7 @@
 //! ADR-0054). Loaded at run time from the developer's own copy of Valve's
 //! library: without it, or without Steam running, the game plays as usual.
 
+use axcenity_platform::fs::PathExt as _;
 use std::rc::Rc;
 
 use axcenity_project::SteamApp;
@@ -78,5 +79,5 @@ fn app_id_file_beside_player() -> bool {
         folder.join("../Resources/steam_appid.txt"),
     ]
     .iter()
-    .any(|path| path.is_file())
+    .any(|path| path.fs_is_file())
 }

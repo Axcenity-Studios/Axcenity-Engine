@@ -6,7 +6,8 @@
 //! write that copy. A later phase that changes the on-disk shape adds a step
 //! in [`step`] and bumps [`crate::FORMAT_VERSION`].
 
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::path::{Path, PathBuf};
 
 use crate::{FORMAT_VERSION, LoadError, MANIFEST_FILE};
@@ -76,7 +77,7 @@ pub(crate) fn upgrade(folder: &Path, from: u32) -> Result<Upgrade, LoadError> {
         version += 1;
     }
 
-    let fresh = !previous_dir(folder, from).exists();
+    let fresh = !previous_dir(folder, from).fs_exists();
     let backup = keep_previous(folder, from)?;
     let mut version = from;
     while version < FORMAT_VERSION {
@@ -221,7 +222,7 @@ pub const FAILED_UPGRADE_DIR: &str = ".axcenity/failed-upgrade";
 pub(crate) fn put_back(folder: &Path, upgrade: &Upgrade, why: &LoadError) -> LoadError {
     let failed = folder.join(FAILED_UPGRADE_DIR);
     let moved = (|| -> Result<(), String> {
-        if failed.exists() {
+        if failed.fs_exists() {
             fs::remove_dir_all(&failed)
                 .map_err(|err| format!("could not clear `{}`: {err}", failed.display()))?;
         }
@@ -279,8 +280,8 @@ impl std::fmt::Display for ErrorChain<'_> {
 fn keep_previous(folder: &Path, version: u32) -> Result<PathBuf, LoadError> {
     let root = folder.join(".axcenity").join("previous");
     let dest = root.join(version.to_string());
-    if dest.exists() {
-        if dest.is_dir() {
+    if dest.fs_exists() {
+        if dest.fs_is_dir() {
             return Ok(dest);
         }
         return Err(upgrade_error(
@@ -300,7 +301,7 @@ fn keep_previous(folder: &Path, version: u32) -> Result<PathBuf, LoadError> {
         ));
     }
     let partial = root.join(format!("{version}.partial"));
-    if partial.exists()
+    if partial.fs_exists()
         && let Err(err) = fs::remove_dir_all(&partial)
     {
         return Err(upgrade_error(
@@ -391,8 +392,10 @@ mod tests {
     use axcenity_core::ClassName;
 
     fn temp_folder(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-migrate-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-migrate-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder

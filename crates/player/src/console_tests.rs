@@ -27,7 +27,7 @@ fn built_game(name: &str, on: bool) -> PathBuf {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/part");
     let root = std::env::temp_dir().join(format!(
         "axcenity-player-console-{name}-{}-{:?}",
-        std::process::id(),
+        axcenity_platform::process_id(),
         std::thread::current().id()
     ));
     let _ = std::fs::remove_dir_all(&root);

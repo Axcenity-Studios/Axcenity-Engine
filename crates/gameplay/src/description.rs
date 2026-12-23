@@ -80,7 +80,7 @@ pub fn library(assets: &Assets) -> Arc<Library> {
         return Arc::default();
     };
     let root = folder.join(LIBRARY_FOLDER);
-    let stamp = std::fs::metadata(root.join("catalogue.json"))
+    let stamp = axcenity_platform::fs::metadata(root.join("catalogue.json"))
         .and_then(|file| file.modified())
         .ok();
     let libraries = LIBRARIES.get_or_init(Mutex::default);
