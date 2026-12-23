@@ -20,8 +20,9 @@ mod lock;
 mod migrate;
 mod state;
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use axcenity_core::items::ItemRecord;
@@ -363,7 +364,7 @@ impl Saves {
 
     /// True if slot `slot` has been saved.
     pub fn has_slot(&self, slot: u32) -> bool {
-        self.slot_path(slot).is_ok_and(|path| path.is_file())
+        self.slot_path(slot).is_ok_and(|path| path.fs_is_file())
     }
 
     /// Removes save slot `slot` if it exists. Returns `true` if a file was
@@ -605,7 +606,7 @@ fn read_player_file(path: &Path) -> Result<Option<PlayerContents>, String> {
 /// `<UserId>.damaged-<seconds>.json` beside it, so it's kept as it was, and
 /// returns the warning that says so.
 fn set_aside(path: &Path, problem: &str) -> String {
-    let seconds = std::time::SystemTime::now()
+    let seconds = axcenity_platform::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |time| time.as_secs());
     let stem = path

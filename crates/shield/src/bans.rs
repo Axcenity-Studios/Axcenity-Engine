@@ -616,7 +616,7 @@ impl BanList {
 
     /// The bans in the file at `path`: none when there's no file.
     pub fn load(path: &Path) -> Result<BanList, BanError> {
-        match std::fs::read_to_string(path) {
+        match axcenity_platform::fs::read_to_string(path) {
             Ok(text) => BanList::from_json(&text).map_err(|error| match error {
                 BanError::Unreadable { message, .. } => BanError::Unreadable {
                     path: path.display().to_string(),
@@ -636,13 +636,13 @@ impl BanList {
     /// it, then renamed over it.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         if let Some(folder) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            std::fs::create_dir_all(folder)?;
+            axcenity_platform::fs::create_dir_all(folder)?;
         }
         let mut writing = path.as_os_str().to_owned();
         writing.push(".writing");
         let writing = std::path::PathBuf::from(writing);
-        std::fs::write(&writing, self.to_json())?;
-        std::fs::rename(&writing, path)
+        axcenity_platform::fs::write(&writing, self.to_json())?;
+        axcenity_platform::fs::rename(&writing, path)
     }
 }
 

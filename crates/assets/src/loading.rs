@@ -18,6 +18,7 @@
 //! again before anything is kept, and a value handed over while it's being
 //! read (`insert`, `put_*`) wins, so a slow load can't bring back old data.
 
+use axcenity_platform::fs::PathExt as _;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Condvar, LazyLock};
 
@@ -679,7 +680,7 @@ impl Assets {
             |folder| {
                 let relative = safe_path(path)
                     .ok_or("asset paths must name a file inside the project folder")?;
-                if folder.join(relative).is_file() {
+                if folder.join(relative).fs_is_file() {
                     Ok(())
                 } else {
                     Err("the file isn't there".to_owned())

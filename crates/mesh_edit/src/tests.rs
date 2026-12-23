@@ -499,8 +499,10 @@ fn written_objects_load_back_with_their_copies_and_wind() {
 
 /// An empty folder of its own for a test project.
 fn temp_project(name: &str) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-mesh-edit-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-mesh-edit-{name}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("a temp folder");
     folder

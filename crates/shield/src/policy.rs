@@ -724,7 +724,7 @@ impl Policy {
     /// none.
     pub fn load(folder: &Path) -> Result<Policy, PolicyError> {
         let path = folder.join(POLICY_FILE);
-        match std::fs::read_to_string(&path) {
+        match axcenity_platform::fs::read_to_string(&path) {
             Ok(text) => Policy::parse(&text),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Policy::standard()),
             Err(error) => Err(PolicyError::Read {

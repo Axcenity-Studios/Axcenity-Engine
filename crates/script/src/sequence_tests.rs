@@ -91,8 +91,10 @@ impl Drop for Game {
 }
 
 fn game(test: &str, file: SequenceFile) -> Game {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-sequence-{test}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-sequence-{test}-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("assets/sequences")).unwrap();
     std::fs::write(

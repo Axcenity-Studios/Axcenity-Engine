@@ -29,6 +29,10 @@ platforms = [
     "aarch64-apple-ios",
     "aarch64-apple-ios-sim",
     "aarch64-unknown-linux-gnu",
+    # The web player (`crates/player-web`): its own feature sets, so the
+    # desktop-only TLS, UUID and OS crates the hack turns on elsewhere don't
+    # reach a browser build.
+    "wasm32-unknown-unknown",
 ]
 
 # Crates name it as `axcenity-workspace-hack.workspace = true`, like every other dependency.

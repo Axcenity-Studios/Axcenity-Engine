@@ -5,7 +5,7 @@
 //! them again. Named and stamped as those are; Build Game ships the
 //! current ones with them (`lod_cache::cached_meshes`).
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::{Path, PathBuf};
 
 use axcenity_render_types::clusters::ClusterMesh;

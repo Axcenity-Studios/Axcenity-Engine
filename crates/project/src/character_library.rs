@@ -11,6 +11,7 @@
 //! name ([`add_character_packages_for`]). Character Studio's own folder
 //! takes all of it ([`add_character_packages`]).
 
+use axcenity_platform::fs::PathExt as _;
 use std::path::Path;
 
 use axcenity_avatar::{Catalogue, Description, Library};
@@ -152,14 +153,14 @@ pub fn remove_retired_packages(folder: &Path) -> Result<Vec<String>, SaveError> 
     folders.dedup();
     for name in folders {
         let path = root.join(&name);
-        if path.is_dir() {
+        if path.fs_is_dir() {
             fs::remove_dir_all(&path).map_err(SaveError::new(&path))?;
         }
     }
     // A retired manifest in a folder something else keeps: just its file.
     for path in &gone {
         let file = root.join(path);
-        if file.is_file() {
+        if file.fs_is_file() {
             fs::remove_file(&file).map_err(SaveError::new(&file))?;
         }
     }
@@ -184,7 +185,7 @@ fn copy_packages(
     let copy = |path: &str| -> Result<bool, SaveError> {
         let source = from.join(path);
         let target = root.join(path);
-        if !source.is_file() || same_contents(&source, &target) {
+        if !source.fs_is_file() || same_contents(&source, &target) {
             return Ok(false);
         }
         if let Some(folder) = target.parent() {
@@ -323,7 +324,7 @@ mod tests {
     fn temp(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-character-library-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

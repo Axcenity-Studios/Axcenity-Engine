@@ -2,7 +2,8 @@
 //! `releases/` agree, and preparing a release record from the unreleased
 //! change entries (`axcenity-release check` and `prepare`).
 
-use std::fs;
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -254,7 +255,7 @@ pub fn prepare(repo: &Path, version: &Version, date: &str) -> Result<PathBuf, Pr
     let cargo = read(&cargo_path)?;
     write(&cargo_path, &set_workspace_version(&cargo, version)?)?;
     let lock_path = repo.join("Cargo.lock");
-    if lock_path.exists() {
+    if lock_path.fs_exists() {
         let lock = read(&lock_path)?;
         write(&lock_path, &set_lock_versions(&lock, version))?;
     }
@@ -264,7 +265,7 @@ pub fn prepare(repo: &Path, version: &Version, date: &str) -> Result<PathBuf, Pr
         .flat_map(|(_, c)| c.fixes.iter().map(String::as_str))
         .collect();
     let issues_path = releases.join(ISSUES_FILE);
-    if !fixed.is_empty() && issues_path.exists() {
+    if !fixed.is_empty() && issues_path.fs_exists() {
         let issues = read(&issues_path)?;
         write(&issues_path, &mark_issues_fixed(&issues, &fixed))?;
     }
@@ -315,7 +316,7 @@ impl ReleasePlan {
 
 /// Today's date (UTC) as `YYYY-MM-DD`.
 pub fn today() -> String {
-    let seconds = std::time::SystemTime::now()
+    let seconds = axcenity_platform::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);

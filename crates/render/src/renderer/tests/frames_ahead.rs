@@ -60,13 +60,13 @@ fn a_watched_renderer_times_each_frame_from_its_start_to_its_finished_picture() 
     let list = one_block();
     for _ in 0..6 {
         // The host read input 3 ms before it had the frame drawn.
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         std::thread::sleep(Duration::from_millis(3));
         renderer.frame_started(started);
         renderer.render(&list).unwrap();
     }
     // The watch's own thread notes them: this test never polls.
-    let waited = std::time::Instant::now();
+    let waited = web_time::Instant::now();
     let mut times = Vec::new();
     while times.len() < 6 && waited.elapsed() < Duration::from_secs(5) {
         times.extend(renderer.take_latencies());
@@ -79,7 +79,7 @@ fn a_watched_renderer_times_each_frame_from_its_start_to_its_finished_picture() 
     }
     // Unwatched, nothing is timed and no thread is kept.
     renderer.watch_latency(false);
-    renderer.frame_started(std::time::Instant::now());
+    renderer.frame_started(web_time::Instant::now());
     renderer.render(&list).unwrap();
     assert!(renderer.take_latencies().is_empty());
 }

@@ -27,8 +27,8 @@
 //! keys (`collab::identity`) are the same idea for editors; game players
 //! keep their own key so a game never needs Collaborate.
 
+use axcenity_platform::fs;
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use ring::rand::{SecureRandom, SystemRandom};
@@ -297,8 +297,10 @@ mod tests {
 
     #[test]
     fn an_install_keeps_its_key() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-player-key-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-player-key-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         let first = PlayerKey::load_or_create(Some(&folder)).unwrap();
         let again = PlayerKey::load_or_create(Some(&folder)).unwrap();
@@ -308,8 +310,10 @@ mod tests {
 
     #[test]
     fn the_first_key_for_a_user_id_keeps_it() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-player-keys-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-player-keys-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         let mut store = KeyStore::in_folder(Some(&folder));
         let (a, b) = ([1u8; 32], [2u8; 32]);

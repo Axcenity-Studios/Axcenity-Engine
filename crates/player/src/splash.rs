@@ -12,7 +12,7 @@
 
 use std::f32::consts::TAU;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 use anyhow::Context;
 use axcenity_render::{

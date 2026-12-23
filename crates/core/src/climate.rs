@@ -476,7 +476,7 @@ impl ClimateSim {
 
 /// A seed for a Climate whose `Seed` is 0: different each Play.
 fn fresh_seed() -> u64 {
-    let nanos = std::time::SystemTime::now()
+    let nanos = axcenity_platform::system_now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_nanos() as u64);
     // 1 to 2^31, so it fits a script's number exactly and reads well.

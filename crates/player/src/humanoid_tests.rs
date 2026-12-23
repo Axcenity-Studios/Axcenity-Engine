@@ -524,8 +524,10 @@ fn a_model_with_only_the_pieces_works_the_same_as_one_with_a_humanoid() {
 
 #[test]
 fn a_humanoid_plays_its_animators_idle_walk_run_jump_and_fall_states() {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-humanoid-states-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-humanoid-states-{}",
+        axcenity_platform::process_id()
+    ));
     std::fs::create_dir_all(&folder).unwrap();
     // The states Insert ▸ Character's state machine has, with empty clips.
     let states: Vec<String> = ["Idle", "Walk", "Run", "Jump", "Fall", "Sit"]
@@ -600,8 +602,10 @@ fn a_humanoid_plays_its_animators_idle_walk_run_jump_and_fall_states() {
 /// running too, so walk mixes into run instead of switching state.
 #[test]
 fn a_humanoid_keeps_its_animators_speed_and_a_blended_walk_plays_while_it_runs() {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-humanoid-speed-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-humanoid-speed-{}",
+        axcenity_platform::process_id()
+    ));
     std::fs::create_dir_all(&folder).unwrap();
     let states: Vec<String> = ["Idle", "Run", "Jump", "Fall"]
         .iter()
@@ -691,8 +695,10 @@ fn a_humanoid_keeps_its_animators_speed_and_a_blended_walk_plays_while_it_runs()
 /// straight on walking.
 #[test]
 fn a_humanoid_that_lands_standing_still_plays_its_animators_land_state() {
-    let folder =
-        std::env::temp_dir().join(format!("axcenity-humanoid-lands-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-humanoid-lands-{}",
+        axcenity_platform::process_id()
+    ));
     std::fs::create_dir_all(&folder).unwrap();
     let states: Vec<String> = ["Idle", "Walk", "Run", "Jump", "Fall", "Land"]
         .iter()

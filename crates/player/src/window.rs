@@ -261,6 +261,26 @@ impl Starting {
         let surface = axcenity_render::WindowSurface::new(window.clone())?;
         let size = drawn_size(window);
         let (send, made) = mpsc::channel();
+        // A web page has one thread and can't wait: the browser's WebGPU
+        // answers later, on the page's own task queue, and the frame loop
+        // checks `made` meanwhile as on desktop.
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(async move {
+            let mut chosen = None;
+            let renderer = Renderer::on_surface(surface, size.width, size.height, |capabilities| {
+                let settings = settings(capabilities);
+                chosen = Some(settings.clone());
+                settings
+            })
+            .await;
+            let made = renderer.map(|renderer| Started {
+                renderer,
+                settings: chosen.unwrap_or_default(),
+                vr: None,
+            });
+            let _ = send.send(made);
+        });
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::Builder::new()
             .name("graphics start".to_owned())
             .spawn(move || {
@@ -372,6 +392,22 @@ impl Starting {
 /// surface cover the whole screen, as `Resized` reports, so it's the
 /// outside there; the safe area goes to the touch controls instead
 /// (`ios_safe_area`).
+/// In a web page, gives the window's canvas `size` pixels: winit sizes
+/// the canvas on the page, and the program says how many pixels it holds.
+/// Nothing elsewhere.
+pub(crate) fn fit_canvas(window: &Window, size: winit::dpi::PhysicalSize<u32>) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use winit::platform::web::WindowExtWebSys;
+        if let Some(canvas) = window.canvas() {
+            canvas.set_width(size.width.max(1));
+            canvas.set_height(size.height.max(1));
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (window, size);
+}
+
 pub(crate) fn drawn_size(window: &Window) -> winit::dpi::PhysicalSize<u32> {
     if cfg!(target_os = "ios") {
         window.outer_size()
@@ -482,10 +518,18 @@ impl ApplicationHandler for App {
         if let Some((width, height)) = size {
             attributes = attributes.with_inner_size(winit::dpi::PhysicalSize::new(width, height));
         }
+        // In a web page the window is a canvas, added to the page's
+        // `#axcenity` element (else its body) and filling it.
+        #[cfg(target_arch = "wasm32")]
+        {
+            use winit::platform::web::WindowAttributesExtWebSys;
+            attributes = attributes.with_append(true).with_prevent_default(true);
+        }
         let window = match event_loop.create_window(attributes) {
             Ok(window) => Arc::new(window),
             Err(err) => return self.fail(event_loop, err.into()),
         };
+        fit_canvas(&window, drawn_size(&window));
         self.update_safe_area();
         // The player's display mode, unless a benchmark holds the window
         // to one size.
@@ -577,6 +621,9 @@ impl ApplicationHandler for App {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => {
+                if let Some(window) = &self.window {
+                    fit_canvas(window, size);
+                }
                 if let Some(renderer) = &mut self.renderer {
                     renderer.resize(size.width, size.height);
                 }
@@ -1185,6 +1232,14 @@ impl App {
                 None => "this card doesn't say how much memory it has".to_owned(),
             },
         );
+        // A web page's canvas has its size only once the page has laid it
+        // out, which may be after the renderer was started at 1 × 1; the
+        // `Resized` that said so came while there was no renderer.
+        if cfg!(target_arch = "wasm32") {
+            let size = drawn_size(&window);
+            fit_canvas(&window, size);
+            renderer.resize(size.width, size.height);
+        }
         self.renderer = Some(renderer);
         window.request_redraw();
         true

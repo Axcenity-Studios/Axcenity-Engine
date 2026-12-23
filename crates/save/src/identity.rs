@@ -3,11 +3,11 @@
 //! returning player apart. There are no accounts: it's a random number
 //! kept in a file the first time it's needed.
 
+use axcenity_platform::fs;
 use std::collections::hash_map::RandomState;
-use std::fs;
 use std::hash::{BuildHasher, Hasher};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 /// The file in the [saves folder](crate::saves_folder) that keeps it.
 const FILE: &str = "user-id.txt";
@@ -45,11 +45,11 @@ pub fn user_id_in(folder: Option<&Path>) -> u64 {
 /// system's randomness; the time and process mix in more.
 fn random_id() -> u64 {
     let mut hasher = RandomState::new().build_hasher();
-    let now = SystemTime::now()
+    let now = axcenity_platform::system_now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     hasher.write_u128(now.as_nanos());
-    hasher.write_u32(std::process::id());
+    hasher.write_u32(axcenity_platform::process_id());
     (hasher.finish() % LARGEST) + 1
 }
 
@@ -59,7 +59,10 @@ mod tests {
 
     #[test]
     fn an_install_keeps_its_user_id() {
-        let folder = std::env::temp_dir().join(format!("axcenity-user-id-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-user-id-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         let first = user_id_in(Some(&folder));
         assert!((1..=LARGEST).contains(&first));

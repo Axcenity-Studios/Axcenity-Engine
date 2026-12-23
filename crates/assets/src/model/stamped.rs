@@ -3,7 +3,7 @@
 //! [`super::cooked_model`]), each starting with its magic and the
 //! [`SourceStamp`] of the model file it was made from.
 
-use std::fs;
+use axcenity_platform::fs;
 use std::path::{Path, PathBuf};
 
 use crate::cooked::{self, SourceStamp};
@@ -121,8 +121,10 @@ mod tests {
     #[test]
     fn a_touched_model_s_cached_files_are_restamped() {
         // EA04-08, for `.axmodel` and `.axlod` files alike.
-        let project =
-            std::env::temp_dir().join(format!("axcenity-stamped-restamp-{}", std::process::id()));
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-stamped-restamp-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&project);
         fs::create_dir_all(project.join("assets/models")).unwrap();
         let relative = "assets/models/rock.glb";

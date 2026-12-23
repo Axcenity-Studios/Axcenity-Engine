@@ -7,6 +7,7 @@
 //! through `GameAudio`. Without the flag, and for a built game (a
 //! `.axgame` file, or one bundled next to the player), nothing is watched.
 
+use axcenity_platform::fs::PathExt as _;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -242,7 +243,7 @@ impl Arguments {
     pub fn fixed_graphics(&self) -> Result<Option<GraphicsSettings>> {
         let mut settings = match &self.graphics {
             Some(file) => {
-                let text = std::fs::read_to_string(file).with_context(|| {
+                let text = axcenity_platform::fs::read_to_string(file).with_context(|| {
                     format!("could not read the graphics settings in {}", file.display())
                 })?;
                 serde_json::from_str::<GraphicsSettings>(&text).with_context(|| {
@@ -268,7 +269,7 @@ impl Arguments {
             return None;
         }
         match &self.game {
-            Some(folder) if folder.is_dir() => Some(folder),
+            Some(folder) if folder.fs_is_dir() => Some(folder),
             _ => {
                 eprintln!(
                     "warning: {WATCH_FLAG} only works on a project folder; a built game is \
@@ -319,8 +320,9 @@ pub fn reload(
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::time::{Duration, Instant};
+    use axcenity_platform::fs;
+    use std::time::Duration;
+    use web_time::Instant;
 
     use axcenity_anim::files::{Motion, StateDef, StateMachineFile};
     use axcenity_core::{ClassName, Value, World};
@@ -380,8 +382,10 @@ mod tests {
         let plain = parse(&[folder]).unwrap();
         assert_eq!(plain.watched_folder(), None);
         // Nor is a built game: a game file, or the one next to the player.
-        let game =
-            std::env::temp_dir().join(format!("axcenity-watch-{}.axgame", std::process::id()));
+        let game = std::env::temp_dir().join(format!(
+            "axcenity-watch-{}.axgame",
+            axcenity_platform::process_id()
+        ));
         fs::write(&game, b"packed").unwrap();
         assert_eq!(
             parse(&[WATCH_FLAG, game.to_str().unwrap()])
@@ -415,11 +419,13 @@ mod tests {
     #[test]
     fn a_graphics_file_holds_the_run_to_its_settings() {
         use axcenity_render::RayTracedShadows;
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-graphics-arg-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-graphics-arg-{}",
+            axcenity_platform::process_id()
+        ));
+        axcenity_platform::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("rt.json");
-        std::fs::write(
+        axcenity_platform::fs::write(
             &file,
             r#"{ "quality": "Ultra", "ray_tracing": true, "ray_traced_shadows": "High" }"#,
         )
@@ -471,14 +477,14 @@ mod tests {
                 .to_string()
                 .contains("no-such-settings.json")
         );
-        std::fs::write(&file, "not json").unwrap();
+        axcenity_platform::fs::write(&file, "not json").unwrap();
         assert!(
             parse(&["--graphics", &file_arg])
                 .unwrap()
                 .fixed_graphics()
                 .is_err()
         );
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -640,8 +646,10 @@ mod tests {
 
     #[test]
     fn with_watch_a_changed_model_and_clip_reload_while_the_game_runs() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-player-watch-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-player-watch-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/door");
         fs::create_dir_all(folder.join("assets/animations/Door")).unwrap();

@@ -2688,7 +2688,7 @@ fn print_map_upload_cost() {
                 let version = cells.version;
                 cells.row_versions[..rows].fill(version);
             }
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             renderer
                 .scene
                 .upload_weather_prints(cells, field.cells.len());

@@ -10,6 +10,7 @@
 //! with a first load, the file is read with the lock released, so the last
 //! good version stays in use until the new one is in.
 
+use axcenity_platform::fs::PathExt as _;
 use std::time::SystemTime;
 
 use super::*;
@@ -19,7 +20,7 @@ pub(crate) type Stamp = (Option<SystemTime>, u64);
 
 /// The stamp of the file at `path` in `folder`, if it's there.
 pub(crate) fn stamp(folder: &Path, path: &str) -> Option<Stamp> {
-    let metadata = std::fs::metadata(folder.join(safe_path(path)?)).ok()?;
+    let metadata = axcenity_platform::fs::metadata(folder.join(safe_path(path)?)).ok()?;
     Some((metadata.modified().ok(), metadata.len()))
 }
 
@@ -160,7 +161,7 @@ impl Assets {
         // A model the host made and inserted but hasn't written yet (a tree
         // being shaped in the Tree Studio) has no file to read again.
         if let Some(project) = project {
-            models.retain(|model| project.join(model).exists());
+            models.retain(|model| project.join(model).fs_exists());
         }
         models
     }
@@ -367,13 +368,15 @@ fn kept<T>(problems: &mut Vec<String>, read: Result<T, String>) -> Option<T> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use axcenity_platform::fs;
 
     use super::*;
 
     fn project(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-reload-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-reload-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join("assets/models")).unwrap();
         fs::create_dir_all(folder.join("assets/textures")).unwrap();

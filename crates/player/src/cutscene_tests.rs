@@ -27,7 +27,7 @@ fn built_game_with(test: &str, prepare: impl FnOnce(&Path)) -> (App, World, Path
     let temp = |what: &str| {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-player-cutscene-{test}-{what}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&folder);
         folder

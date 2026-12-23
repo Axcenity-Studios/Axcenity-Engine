@@ -176,9 +176,11 @@ pub fn read_light_probes(folder: &Path, path: &str) -> Result<LightProbes, Strin
         "a light probe volume's bake must be a file inside the project folder, \
          such as \"assets/probes/Hall.lightprobes.json\"",
     )?;
-    let text = std::fs::read_to_string(folder.join(&relative)).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
-        _ => err.to_string(),
+    let text = axcenity_platform::fs::read_to_string(folder.join(&relative)).map_err(|err| {
+        match err.kind() {
+            std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
+            _ => err.to_string(),
+        }
     })?;
     decode_light_probes(&text)
 }
@@ -233,9 +235,9 @@ pub fn write_light_probes(folder: &Path, path: &str, probes: &LightProbes) -> Re
     let relative = safe_path(path).ok_or("a bake must be saved inside the project folder")?;
     let file = folder.join(relative);
     if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        axcenity_platform::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
-    std::fs::write(file, encode_light_probes(probes)).map_err(|err| err.to_string())
+    axcenity_platform::fs::write(file, encode_light_probes(probes)).map_err(|err| err.to_string())
 }
 
 #[cfg(test)]
@@ -254,9 +256,11 @@ mod tests {
 
     #[test]
     fn a_bake_round_trips_through_its_file() {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-light-probes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-light-probes-{}",
+            axcenity_platform::process_id()
+        ));
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
         let path = light_probes_path("Hall");
         assert_eq!(path, "assets/probes/Hall.lightprobes.json");
         assert!(
@@ -273,7 +277,7 @@ mod tests {
         assert_eq!(read.probes, baked.probes);
         assert_eq!(*read.invalid, [1, 4], "in order, each once");
         assert_ne!(read.key(), baked.key());
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     #[test]

@@ -4,6 +4,7 @@
 //! prefab files hold the Instance; its code stays in that file, which every
 //! copy shares (`docs/project/world.md`).
 
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Component;
 
@@ -169,9 +170,9 @@ pub fn read_object_file(folder: &Path, path: &str) -> Result<String, LoadError> 
             message: "a SourceFile must be a path inside the project folder".to_owned(),
         });
     }
-    if is_block_script(path) && !folder.join(path).exists() {
+    if is_block_script(path) && !folder.join(path).fs_exists() {
         let translated = format!("{}.lua", path.trim_end_matches(".blocks.json"));
-        if folder.join(&translated).is_file() {
+        if folder.join(&translated).fs_is_file() {
             return read_script(folder, &translated);
         }
     }

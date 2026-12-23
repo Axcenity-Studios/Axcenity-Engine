@@ -1697,7 +1697,7 @@ pub(super) struct ScenePipeline {
     /// When the last few seconds' frames started, oldest first, so what
     /// was drawn lately is kept for [`KEEP_UNDRAWN_SECONDS`] however fast
     /// frames come.
-    pub(super) frame_clock: std::collections::VecDeque<(u64, std::time::Instant)>,
+    pub(super) frame_clock: std::collections::VecDeque<(u64, web_time::Instant)>,
 }
 
 /// What a frame drew, for [`RenderStats`].

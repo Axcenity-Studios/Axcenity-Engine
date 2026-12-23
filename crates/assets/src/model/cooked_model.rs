@@ -13,8 +13,8 @@
 //! texture that has no file in the project (embedded and not cooked yet),
 //! isn't kept: loading it again gives the full answer.
 
+use axcenity_platform::fs;
 use std::collections::HashMap;
-use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -1054,7 +1054,7 @@ mod tests {
         let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects");
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&project);
         for (example, folder) in [
@@ -1307,7 +1307,7 @@ mod tests {
         // every later load, each model read its own copy, 792 (3.9 GB).
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-shared-texture-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&project);
         let kit = project.join("assets/models/kit");
@@ -1367,7 +1367,7 @@ mod tests {
     fn a_cooked_model_keeps_its_hair_and_cloth_materials() {
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-hair-cloth-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&project);
         let folder = project.join("assets/models");
@@ -1418,7 +1418,7 @@ mod tests {
         // coordinates scaled by `axcenity_uv_scale`.
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-surface-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&project);
         let folder = project.join("assets/models");
@@ -1457,7 +1457,7 @@ mod tests {
     fn a_cooked_model_keeps_a_hanging_glossy_leaf() {
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-glossy-leaf-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&project);
         let folder = project.join("assets/models");
@@ -1528,7 +1528,7 @@ mod tests {
     fn a_cooked_model_keeps_its_collision_pieces() {
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-pieces-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&project);
         let folder = project.join("assets/models");
@@ -1548,7 +1548,7 @@ mod tests {
     fn a_cooked_model_keeps_its_proxy() {
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-proxy-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&project);
         let folder = project.join("assets/models");
@@ -1568,7 +1568,7 @@ mod tests {
     fn a_cooked_model_keeps_its_blend_shapes() {
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-morphs-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&project);
         let folder = project.join("assets/models");
@@ -1591,7 +1591,7 @@ mod tests {
     fn a_cooked_model_keeps_its_region_map() {
         let project = std::env::temp_dir().join(format!(
             "axcenity-cooked-model-regions-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
         let _ = fs::remove_dir_all(&project);
         let model = "assets/models/body.glb";

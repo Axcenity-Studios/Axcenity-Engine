@@ -70,10 +70,10 @@ mod tests {
     fn temp_folder(name: &str) -> std::path::PathBuf {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-starter-character-{name}-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/prefabs")).unwrap();
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/prefabs")).unwrap();
         folder
     }
 
@@ -87,7 +87,7 @@ mod tests {
     #[test]
     fn the_prefab_goes_in_starter_player_as_starter_character() {
         let folder = temp_folder("model");
-        std::fs::write(
+        axcenity_platform::fs::write(
             folder.join("assets/prefabs/Hero.prefab.json"),
             r#"{ "format_version": 1, "instances": [
                  { "class": "Model", "name": "Hero", "children": [
@@ -109,13 +109,13 @@ mod tests {
         set_starter(&mut world, "assets/prefabs/Missing.prefab.json");
         let err = load_starter_character(&folder, &mut world).unwrap_err();
         assert!(err.contains("Missing.prefab.json"), "{err}");
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 
     #[test]
     fn a_prefab_of_loose_parts_is_put_in_a_model() {
         let folder = temp_folder("parts");
-        std::fs::write(
+        axcenity_platform::fs::write(
             folder.join("assets/prefabs/Blob.prefab.json"),
             r#"{ "format_version": 1, "instances": [
                  { "class": "Part", "name": "A" }, { "class": "Part", "name": "B" } ] }"#,
@@ -128,6 +128,6 @@ mod tests {
             .unwrap();
         assert_eq!(world.get(model).unwrap().class(), ClassName::Model);
         assert_eq!(world.get(model).unwrap().children().len(), 2);
-        let _ = std::fs::remove_dir_all(folder);
+        let _ = axcenity_platform::fs::remove_dir_all(folder);
     }
 }

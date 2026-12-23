@@ -1,5 +1,5 @@
+use axcenity_platform::fs;
 use std::collections::{HashMap, HashSet};
-use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
@@ -320,6 +320,19 @@ pub fn unpack_game(bytes: &[u8], folder: &Path) -> Result<(), PackError> {
             })?;
         }
     }
+    // A web page has no threads to share the work with.
+    #[cfg(target_arch = "wasm32")]
+    {
+        entries
+            .iter()
+            .try_for_each(|entry| write_entry(entry, folder))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    unpack_on_threads(&entries, folder)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn unpack_on_threads(entries: &[Entry<'_>], folder: &Path) -> Result<(), PackError> {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
@@ -838,8 +851,10 @@ mod tests {
     }
 
     fn temp_folder(name: &str) -> PathBuf {
-        let path =
-            std::env::temp_dir().join(format!("axcenity-pack-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "axcenity-pack-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         path
@@ -1492,7 +1507,7 @@ mod tests {
     fn released_format(name: &str) -> u32 {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../releases/formats.toml");
-        let text = std::fs::read_to_string(&path).unwrap();
+        let text = axcenity_platform::fs::read_to_string(&path).unwrap();
         text.lines()
             .find_map(|line| {
                 let (key, value) = line.split_once('=')?;

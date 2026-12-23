@@ -89,7 +89,7 @@ fn tree(nodes: &[Node], wires: &[(u32, &str, u32)]) -> String {
 fn project(name: &str, files: &[(&str, &str)]) -> (PathBuf, Assets) {
     let folder = std::env::temp_dir().join(format!(
         "axcenity-nav-behavior-{name}-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = std::fs::remove_dir_all(&folder);
     for (path, text) in files {

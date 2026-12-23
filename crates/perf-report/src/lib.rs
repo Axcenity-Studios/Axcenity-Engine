@@ -15,8 +15,9 @@ mod bench;
 pub mod gpu;
 pub mod machine;
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::fmt::Write as _;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -705,7 +706,7 @@ impl Report {
     /// half a report.
     pub fn save(&mut self, folder: &Path) -> io::Result<PathBuf> {
         fs::create_dir_all(folder)?;
-        let taken = |name: &str| folder.join(format!("{name}.json")).exists();
+        let taken = |name: &str| folder.join(format!("{name}.json")).fs_exists();
         if taken(&self.name) {
             let base = self.name.clone();
             self.name = (2..)

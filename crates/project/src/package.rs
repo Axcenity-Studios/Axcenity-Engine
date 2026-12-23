@@ -15,8 +15,9 @@
 //! package's paths to match. Nothing here writes into a project: the editor
 //! writes the plan, as one undo step.
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::io::Write;
 use std::path::Path;
 
@@ -304,7 +305,7 @@ pub(crate) fn world_needs(folder: &Path, world: &World) -> Vec<String> {
                     let file = Pick::of_mesh_id(path).0;
                     // A Fracture's connections go with its pieces (AP3a).
                     if let Some(connections) = axcenity_assets::fracture_graph_path(file)
-                        && folder.join(&connections).is_file()
+                        && folder.join(&connections).fs_is_file()
                     {
                         needed.push(connections);
                     }
@@ -548,7 +549,7 @@ fn keep_both(folder: &Path, package: &Package, plan: &mut ImportPlan) {
         }
         for old in clashing {
             let taken = |candidate: &str| {
-                folder.join(candidate).exists()
+                folder.join(candidate).fs_exists()
                     || renamed.values().any(|new| new == candidate)
                     || files.keys().any(|path| group(path) == candidate)
             };

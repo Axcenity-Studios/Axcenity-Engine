@@ -14,7 +14,8 @@
 //! tenth of a millisecond, more than a few poses.
 
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use rayon::prelude::*;
 

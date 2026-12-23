@@ -3,8 +3,8 @@
 //! `history` and `manifest`, run by `.github/workflows/release.yml`).
 //! Shapes: `docs/research/release-system/schemas.md`.
 
+use axcenity_platform::fs;
 use std::collections::BTreeMap;
-use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 

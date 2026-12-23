@@ -11,6 +11,7 @@
 //! }
 //! ```
 
+use axcenity_platform::fs::PathExt as _;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -79,7 +80,7 @@ pub(super) fn load_strings(folder: &Path, world: &mut World, problems: &mut Vec<
 /// already (it's emptied).
 pub fn save_strings(folder: &Path, table: &StringTable) -> Result<(), SaveError> {
     let path = folder.join(STRINGS_FILE);
-    if table.is_empty() && !path.exists() {
+    if table.is_empty() && !path.fs_exists() {
         return Ok(());
     }
     write_through_temporary(&path, &write_strings(table))

@@ -4,7 +4,7 @@
 //! The images sit beside the file. Which map each image is comes from its
 //! name, the same way as a model's textures ([`texture_roles`](crate::texture_roles)).
 
-use std::fs;
+use axcenity_platform::fs;
 use std::io;
 use std::path::Path;
 
@@ -331,8 +331,10 @@ mod tests {
                 "assets/textures/Rock035/Rock035_2K-JPG_Color.jpg",
             )],
         );
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-texture-set-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-texture-set-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         let path = folder.join("Rock035.texture.json");
         write_texture_set(&path, &set).unwrap();

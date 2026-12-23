@@ -230,7 +230,10 @@ fn a_local_script_changes_shadows_anti_aliasing_exposure_and_tone_mapping() {
         return;
     };
     let (mut world, mut scripts, assets, camera, _copy) = hello_graphics();
-    let data = std::env::temp_dir().join(format!("axcenity-graphics-data-{}", std::process::id()));
+    let data = std::env::temp_dir().join(format!(
+        "axcenity-graphics-data-{}",
+        axcenity_platform::process_id()
+    ));
     let _ = fs::remove_dir_all(&data);
     let mut renderer = TextureRenderer::new(&device, &queue, 160, 90);
     let capabilities = *renderer.capabilities();
@@ -343,7 +346,7 @@ fn a_gpu_that_cant_do_ultra_draws_hello_graphics_with_fallbacks_and_notes() {
 fn a_scripts_graphics_change_is_drawn_under_quality_kept_out_of_a_bench_and_saved_otherwise() {
     let data = std::env::temp_dir().join(format!(
         "axcenity-player-script-graphics-{}",
-        std::process::id()
+        axcenity_platform::process_id()
     ));
     let _ = fs::remove_dir_all(&data);
     fs::create_dir_all(&data).unwrap();

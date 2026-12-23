@@ -149,7 +149,8 @@ pub fn screen_items(width: f32, height: f32, progress: Progress) -> Vec<UiDrawIt
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     use axcenity_core::{ClassName, Value};
 
@@ -188,12 +189,12 @@ mod tests {
     fn the_workspace_assets_load_ahead_and_textures_stay_in_the_background() {
         let folder = std::env::temp_dir().join(format!(
             "axcenity-player-preload-test-{}",
-            std::process::id()
+            axcenity_platform::process_id()
         ));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("assets/textures")).unwrap();
-        std::fs::write(folder.join("assets/textures/a.png"), png()).unwrap();
-        std::fs::write(folder.join("assets/textures/b.png"), png()).unwrap();
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
+        axcenity_platform::fs::create_dir_all(folder.join("assets/textures")).unwrap();
+        axcenity_platform::fs::write(folder.join("assets/textures/a.png"), png()).unwrap();
+        axcenity_platform::fs::write(folder.join("assets/textures/b.png"), png()).unwrap();
         let world = world_using(
             &["assets/textures/a.png", "assets/textures/b.png"],
             "assets/models/missing.glb",
@@ -223,14 +224,14 @@ mod tests {
             "{errors:?}"
         );
         // A texture first seen later loads in the background too.
-        std::fs::write(folder.join("assets/textures/c.png"), png()).unwrap();
+        axcenity_platform::fs::write(folder.join("assets/textures/c.png"), png()).unwrap();
         assert!(assets.texture("assets/textures/c.png").is_none());
         let started = Instant::now();
         while assets.texture("assets/textures/c.png").is_none() {
             assert!(started.elapsed() < Duration::from_secs(10), "never read");
             std::thread::sleep(Duration::from_millis(5));
         }
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = axcenity_platform::fs::remove_dir_all(&folder);
     }
 
     #[test]

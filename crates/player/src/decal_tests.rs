@@ -50,7 +50,7 @@ fn decals_save_reload_and_export_and_draw_the_same() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/decals");
     let folder = TempCopy::of(
         &example,
-        &format!("axcenity-decals-save-{}", std::process::id()),
+        &format!("axcenity-decals-save-{}", axcenity_platform::process_id()),
     );
 
     let camera = Camera {

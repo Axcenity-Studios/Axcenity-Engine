@@ -14,8 +14,9 @@
 //! counts as current and the CPU's pixels are decoded from the cooked top
 //! level instead ([`decode_top_level`]).
 
+use axcenity_platform::fs;
+use axcenity_platform::fs::PathExt as _;
 use std::collections::HashMap;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
@@ -524,7 +525,10 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // editor's thread and Build Game) don't write into one file.
     static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let partial = path.with_extension(format!("{}-{write}.partial", std::process::id()));
+    let partial = path.with_extension(format!(
+        "{}-{write}.partial",
+        axcenity_platform::process_id()
+    ));
     fs::write(&partial, bytes)?;
     fs::rename(&partial, path).inspect_err(|_| {
         let _ = fs::remove_file(&partial);
@@ -770,7 +774,7 @@ pub(crate) fn cooked_image(project: &Path, relative: &str) -> Option<Image> {
 /// that copy was made from the same bytes and the file is still there.
 pub(crate) fn cooked_embedded_image(project: &Path, relative: &str, bytes: &[u8]) -> Option<Image> {
     let source = project.join(safe_path(relative)?);
-    if !source.is_file() {
+    if !source.fs_is_file() {
         return None;
     }
     let (stamp, texture, left_out) = read_held(&cooked_path(project, relative))?;
@@ -788,7 +792,7 @@ pub(crate) fn cooked_embedded_image(project: &Path, relative: &str, bytes: &[u8]
 /// [`cooked_embedded_image`]) and that file is still there.
 pub(crate) fn cooked_embedded_by_hash(project: &Path, relative: &str, hash: u64) -> Option<Image> {
     let source = project.join(safe_path(relative)?);
-    if !source.is_file() {
+    if !source.fs_is_file() {
         return None;
     }
     let (stamp, texture, left_out) = read_held(&cooked_path(project, relative))?;
@@ -886,7 +890,7 @@ pub(crate) fn cooked_in_model_by_hash(
     file: Option<String>,
 ) -> Option<Arc<Image>> {
     let source = project.join(safe_path(model)?);
-    if !source.is_file() {
+    if !source.fs_is_file() {
         return None;
     }
     let path = embedded_cooked_path(project, hash);
@@ -943,7 +947,7 @@ pub fn embedded_cooked_files(project: &Path, model: &str) -> Vec<String> {
     let mut found: Vec<String> = note
         .hashes
         .iter()
-        .filter(|&&hash| embedded_cooked_path(project, hash).is_file())
+        .filter(|&&hash| embedded_cooked_path(project, hash).fs_is_file())
         .map(|&hash| embedded_cooked_relative_path(hash))
         .collect();
     found.sort();
@@ -1034,7 +1038,7 @@ pub fn embedded_cooked_done(project: &Path, model: &str) -> bool {
             && note
                 .hashes
                 .iter()
-                .all(|&hash| embedded_cooked_path(project, hash).is_file())
+                .all(|&hash| embedded_cooked_path(project, hash).fs_is_file())
     })
 }
 
@@ -1168,8 +1172,10 @@ pub(crate) mod tests {
     }
 
     fn folder(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("axcenity-cooked-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "axcenity-cooked-{name}-{}",
+            axcenity_platform::process_id()
+        ));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(folder.join("assets/textures")).unwrap();
         folder

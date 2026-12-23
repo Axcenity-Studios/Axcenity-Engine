@@ -43,7 +43,10 @@ impl Game {
             .join(name);
         let folder = TempCopy::of(
             &example,
-            &format!("axcenity-player-{name}-{test}-{}", std::process::id()),
+            &format!(
+                "axcenity-player-{name}-{test}-{}",
+                axcenity_platform::process_id()
+            ),
         );
         let project = axcenity_project::load(&folder).unwrap();
         let mut world = project.world;
