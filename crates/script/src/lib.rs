@@ -100,6 +100,7 @@ mod players;
 mod profile;
 mod progress;
 mod prompt;
+mod quantities;
 mod query;
 mod random;
 mod remote;

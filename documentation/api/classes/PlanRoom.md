@@ -76,7 +76,7 @@ Its ceiling's color.
 PlanRoom.PaintWalls: boolean
 ```
 
-Paints the walls' faces round it in WallPaint (cut round doors and windows), so each side of a wall can be its own colour; the outside stays the plan's WallColor.
+Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.
 
 #### WallPaint
 
