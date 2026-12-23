@@ -275,6 +275,10 @@ pub(super) enum Command {
     Measure,
     /// The section view, on or off (the Measure group's Section).
     Section,
+    /// A review pin (the Measure group's Pin).
+    AddPin,
+    /// The Measure tool's path kept as Dimensions.
+    KeepDimensions,
     MakeDrivable,
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
@@ -1394,6 +1398,31 @@ impl EditorApp {
             when(!playing, tr_key("Press Stop to edit.")),
         );
         add(
+            Command::AddPin,
+            tr_key("Pin"),
+            &ribbon(tr_key("Measure")),
+            &["annotation", "note", "comment", "review", "markup", "issue"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
+        let measured = self
+            .measure_tool
+            .as_ref()
+            .is_some_and(|tool| tool.points.len() > 1);
+        add(
+            Command::KeepDimensions,
+            tr_key("Keep as Dimensions"),
+            &ribbon(tr_key("Measure")),
+            &["dimension", "annotate", "label", "length", "callout"],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")).and_then(|()| {
+                when(
+                    measured,
+                    tr_key("Turn on Measure and click two or more points first."),
+                )
+            }),
+        );
+        add(
             Command::Section,
             tr_key("Section"),
             &ribbon(tr_key("Measure")),
@@ -1860,6 +1889,12 @@ impl EditorApp {
             Command::NewSketch if !playing => self.start_sketch(),
             Command::Measure if !playing => self.toggle_measure_tool(),
             Command::Section if !playing => self.toggle_section(),
+            Command::AddPin if !playing => {
+                self.add_pin();
+            }
+            Command::KeepDimensions if !playing => {
+                self.keep_dimensions();
+            }
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
                     self.make_drivable(id);
@@ -1909,6 +1944,8 @@ impl EditorApp {
             | Command::NewSketch
             | Command::Measure
             | Command::Section
+            | Command::AddPin
+            | Command::KeepDimensions
             | Command::MakeDrivable
             | Command::InsertScript(_)
             | Command::InsertControls

@@ -239,6 +239,8 @@
     * [VariantSet](api/classes/VariantSet.md)
     * [Variant](api/classes/Variant.md)
     * [VariantOverride](api/classes/VariantOverride.md)
+    * [Annotation](api/classes/Annotation.md)
+    * [Dimension](api/classes/Dimension.md)
     * [ScatterRule](api/classes/ScatterRule.md)
     * [Biome](api/classes/Biome.md)
     * [TerrainPath](api/classes/TerrainPath.md)

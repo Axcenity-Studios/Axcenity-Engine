@@ -2029,6 +2029,18 @@ declare extern type EnumLightUnitsItems with
 	function GetEnumItems(self): { EnumLightUnits }
 end
 
+--- One choice of `Enum.AnnotationStatus`.
+declare extern type EnumAnnotationStatus extends EnumItem with
+end
+
+--- The choices of `Enum.AnnotationStatus`.
+declare extern type EnumAnnotationStatusItems with
+	Open: EnumAnnotationStatus
+	InProgress: EnumAnnotationStatus
+	Resolved: EnumAnnotationStatus
+	function GetEnumItems(self): { EnumAnnotationStatus }
+end
+
 --- One choice of `Enum.CameraLensMode`.
 declare extern type EnumCameraLensMode extends EnumItem with
 end
@@ -2429,6 +2441,7 @@ declare extern type EnumLibrary with
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
 	LightUnits: EnumLightUnitsItems
+	AnnotationStatus: EnumAnnotationStatusItems
 	CameraLensMode: EnumCameraLensModeItems
 	CameraSensorSize: EnumCameraSensorSizeItems
 	CameraExposureMode: EnumCameraExposureModeItems
@@ -8268,6 +8281,48 @@ declare extern type VariantOverride extends Instance with
 	[string]: any
 end
 
+--- A review pin: a note at Position, about Adornee when it's set, with a Label drawn beside it, its Text, a Status (Open, InProgress, Resolved), a Color, free Metadata and who made it when. The editor's Pin tool makes them in an Annotations folder in the Workspace. Saved with the world and shared in Collaborate like any Instance; shown only while editing, never in a game.
+declare extern type Annotation extends Instance with
+	--- Where the pin is, in the world, wherever the Annotation sits in the tree.
+	Position: Vector3
+	--- The pin's turn, for the editor's Move handles; it doesn't change how the pin looks.
+	Orientation: Vector3
+	--- What the note is about, if anything: selecting the pin's object in the editor shows it.
+	Adornee: Instance?
+	--- A short title drawn beside the pin in the Scene View.
+	Label: string
+	--- The note itself.
+	Text: string
+	--- Where the review stands: Open, InProgress or Resolved. A resolved pin is drawn faded.
+	Status: EnumAnnotationStatus | "Open" | "InProgress" | "Resolved"
+	--- The pin's colour.
+	Color: Color
+	--- Free text for tools and scripts, usually JSON, kept with the pin.
+	Metadata: string
+	--- Who made the pin.
+	Author: string
+	--- When the pin was made, as YYYY-MM-DDTHH:MM:SSZ in UTC.
+	Created: string
+	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
+	Locked: boolean
+	[string]: any
+end
+
+--- A measured line from Start to End, drawn Offset away from them and labelled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game.
+declare extern type Dimension extends Instance with
+	--- Where the measured line starts, in the world.
+	Start: Vector3
+	--- Where the measured line ends, in the world.
+	End: Vector3
+	--- How far the drawn line stands off the points it measures, in the world, so it doesn't sit on the surface.
+	Offset: Vector3
+	--- Drawn in place of the length when set.
+	Text: string
+	--- The line's and label's colour.
+	Color: Color
+	[string]: any
+end
+
 --- Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage.
 declare extern type ScatterRule extends Instance with
 	--- If false, the rule places nothing. True by default.
@@ -9223,6 +9278,8 @@ declare extern type InstanceLibrary with
 		& ((className: "VariantSet") -> VariantSet)
 		& ((className: "Variant") -> Variant)
 		& ((className: "VariantOverride") -> VariantOverride)
+		& ((className: "Annotation") -> Annotation)
+		& ((className: "Dimension") -> Dimension)
 		& ((className: "ScatterRule") -> ScatterRule)
 		& ((className: "Biome") -> Biome)
 		& ((className: "TerrainPath") -> TerrainPath)

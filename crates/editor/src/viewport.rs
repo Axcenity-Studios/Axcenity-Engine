@@ -63,6 +63,7 @@ use crate::theme::{self, icons};
 use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
 mod acoustics_view;
+pub mod annotations;
 mod box_select;
 pub mod clearance;
 pub mod floor_plan;
@@ -2152,6 +2153,10 @@ impl Viewport {
             && let Some(clearances) = clearances
         {
             clearance::paint(&ui.painter_at(rect), &screen, rect, clearances);
+        }
+        // Review pins' labels and dimension lines, while editing.
+        if !game_playing && play_camera.is_none() {
+            annotations::paint(&ui.painter_at(rect), &screen, world, selection);
         }
         if !game_playing && let Some(cut) = section_cut {
             section::paint(&ui.painter_at(rect), &screen, cut);

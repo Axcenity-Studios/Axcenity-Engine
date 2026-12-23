@@ -219,7 +219,8 @@ impl RibbonGroup {
             }
             RibbonGroup::Constraints => "Weld parts together and insert Attachments",
             RibbonGroup::Measure => {
-                "Measure distances, path lengths, areas and the selected parts' volume"
+                "Measure distances, path lengths, areas and the selected parts' volume, \
+                 keep them as dimensions and leave review pins"
             }
             RibbonGroup::Import => {
                 "Import models, images, sounds and prefabs, make and edit models in the Model \

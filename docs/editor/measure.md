@@ -86,7 +86,7 @@ Not counted yet: roofs (their area and pitch), the frames and leaves inside open
 
 ## Not yet
 
-- Measurements aren't kept: annotations and dimensions that stay come with milestone M9.
+- A measured path is kept only by **Keep as Dimensions**, which turns it into Dimension lines ([annotations.md](annotations.md)).
 
 ## Tests
 

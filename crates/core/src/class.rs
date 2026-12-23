@@ -546,6 +546,14 @@ pub enum ClassName {
     /// attribute while the Variant is active (its `Base` attribute keeps
     /// what it was).
     VariantOverride,
+    /// A review pin at `Position` (about `Adornee`, when set), with a
+    /// `Label`, `Text`, `Status`, `Color`, `Metadata` and who made it when
+    /// (`annotations.rs`). Shown only while editing.
+    Annotation,
+    /// A measured line from `Start` to `End`, drawn `Offset` away, labelled
+    /// with its length or its own `Text` (`annotations.rs`). Shown only
+    /// while editing.
+    Dimension,
     /// Inside a Terrain (or a Biome): a rule that places plants, props or
     /// models over the ground by itself, by height, slope, material layer
     /// and noise (procedural worlds PW1). What it places is made on every
@@ -814,6 +822,8 @@ impl ClassName {
         ClassName::VariantSet,
         ClassName::Variant,
         ClassName::VariantOverride,
+        ClassName::Annotation,
+        ClassName::Dimension,
         ClassName::ScatterRule,
         ClassName::Biome,
         ClassName::TerrainPath,
@@ -993,6 +1003,8 @@ impl ClassName {
             ClassName::VariantSet => "VariantSet",
             ClassName::Variant => "Variant",
             ClassName::VariantOverride => "VariantOverride",
+            ClassName::Annotation => "Annotation",
+            ClassName::Dimension => "Dimension",
             ClassName::ScatterRule => "ScatterRule",
             ClassName::Biome => "Biome",
             ClassName::TerrainPath => "TerrainPath",
@@ -1100,7 +1112,11 @@ impl ClassName {
     /// from its own, even inside a part: it's placed, moved and turned the
     /// same way in the editor.
     pub fn can_stand_free(self) -> bool {
-        self.is_light() || matches!(self, ClassName::ParticleEmitter | ClassName::Camera)
+        self.is_light()
+            || matches!(
+                self,
+                ClassName::ParticleEmitter | ClassName::Camera | ClassName::Annotation
+            )
     }
 
     /// A MeshPart or UnionOperation: drawn and collided as the model its
@@ -1443,6 +1459,39 @@ impl ClassName {
             ClassName::VariantOverride => vec![
                 ("Target", Value::Instance(None)),
                 ("Property", Value::String(String::new())),
+            ],
+            ClassName::Annotation => vec![
+                // Where the pin is, in the world (as a Camera's, wherever
+                // it sits in the tree), and a turn the Move handles need.
+                ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // What it's about, if anything.
+                ("Adornee", Value::Instance(None)),
+                // A short title drawn by the pin, and the note itself.
+                ("Label", Value::String(String::new())),
+                ("Text", Value::String(String::new())),
+                (
+                    "Status",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "AnnotationStatus".into(),
+                        item: "Open".into(),
+                    }),
+                ),
+                ("Color", Value::Color3(Color3::new(1.0, 0.75, 0.2))),
+                // Free JSON text for tools and scripts.
+                ("Metadata", Value::String(String::new())),
+                // Who made it and when (`YYYY-MM-DDTHH:MM:SSZ`).
+                ("Author", Value::String(String::new())),
+                ("Created", Value::String(String::new())),
+            ],
+            ClassName::Dimension => vec![
+                ("Start", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("End", Value::Vector3(Vector3::new(1.0, 0.0, 0.0))),
+                // How far the line is drawn from the points it measures.
+                ("Offset", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // Drawn in place of the length when set.
+                ("Text", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
             ],
             ClassName::Team => vec![
                 ("TeamColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
@@ -4769,6 +4818,8 @@ impl ClassName {
             | ClassName::VariantSet
             | ClassName::Variant
             | ClassName::VariantOverride
+            | ClassName::Annotation
+            | ClassName::Dimension
             | ClassName::SoundService
             | ClassName::SoundGroup
             | ClassName::ReverbSoundEffect
