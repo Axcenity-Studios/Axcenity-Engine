@@ -2593,6 +2593,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Weather,
+        "Icicles",
+        "How long the icicles hanging from the eaves of roofs are, from 0 (none, the default) to 1 (up to about 1.4 units). They hang wherever a roof's edge stands well over the ground beside it near the camera. A Climate grows them while roof snow melts in sunny frost and melts them in a thaw, when they drip.",
+    ),
+    (
+        ClassName::Weather,
         "Lightning",
         "How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.",
     ),
@@ -4189,6 +4194,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), its walls, frames and floors are solid.",
     ),
     (
+        ClassName::FloorPlan,
+        "Breakable",
+        "If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.",
+    ),
+    (
         ClassName::PlanWall,
         "Start",
         "One end of the wall on its FloorPlan, in units: X across, Y deep. Walls whose ends are at the same place share a corner.",
@@ -4207,6 +4217,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanWall,
         "Thickness",
         "How thick it is, in units. 0 (the default) takes its FloorPlan's WallThickness.",
+    ),
+    (
+        ClassName::PlanWall,
+        "Rise",
+        "How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.",
     ),
     (
         ClassName::PlanOpening,
@@ -4335,6 +4350,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "Base",
+        "How high on the plan its foot stands, in units: 0 (the default) is the floor. Stairs climbing to the floor above climb that much less. Straight stairs carrying on from another start at its top.",
+    ),
+    (
+        ClassName::PlanStair,
         "Rise",
         "How high it climbs, in units; 0 (the default) climbs to the floor of the level above: its plan's WallHeight and FloorThickness. Straight stairs whose Start is another's End carry on from it with a landing between; the flights with Rise 0 share what's left of the climb by their length.",
     ),
@@ -4364,6 +4384,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRailing,
         "Base",
         "How high on the plan it stands, in units: 0 is the floor.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Rise",
+        "How much higher its End stands than its Start, in units: a sloping railing, its balusters upright. 0 (the default) is level.",
     ),
     (
         ClassName::PlanRailing,
@@ -7740,6 +7765,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), an item dropped on it asks the server to move it there: RequestMove from another grid, RequestSwap within one, RequestEquip onto equipment and RequestUnequip off it. Off, only ItemDropped fires, for the game to handle.",
     ),
     (
+        ClassName::GearConstraint,
+        "Joint0",
+        "The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Joint1",
+        "The joint that follows Joint0, moving Ratio times as far. Either can drive the other.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Ratio",
+        "How far Joint1 moves for each of Joint0's: turns for each turn between two turning joints (the first gear's teeth over the second's), units for each turn between a turning joint and a sliding one (a rack and pinion), or units for each unit between two slides.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Direction",
+        "`Enum.GearDirection.Opposite` (like two gears that mesh: one turns left, the other right) or `Same` (like a belt or chain). If it runs the wrong way, swap it.",
+    ),
+    (
+        ClassName::GearConstraint,
+        "Enabled",
+        "Off, the joints move on their own again.",
+    ),
+    (
         ClassName::LinearVelocity,
         "Attachment0",
         "The Attachment it pushes or turns, on the part it moves (with everything welded to it).",
@@ -8925,6 +8975,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."
+        }
+        ClassName::GearConstraint => {
+            "Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated."
         }
         ClassName::LinearVelocity => {
             "Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. It holds the part up against gravity too, so a zero VectorVelocity holds it still in the air."

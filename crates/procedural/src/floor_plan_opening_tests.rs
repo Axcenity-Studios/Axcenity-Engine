@@ -19,6 +19,22 @@ fn number(n: f64) -> Value {
     Value::Number(n)
 }
 
+/// The middle of the parts named Leaf (a leaf's stiles and rails) and,
+/// shut, how far they reach across and up.
+fn leaf(made: &Made) -> (Vec3, Vec3) {
+    let pieces = named(made, "Leaf");
+    let middle = pieces.iter().map(|(_, p, ..)| *p).sum::<Vec3>() / pieces.len() as f32;
+    let low = pieces
+        .iter()
+        .map(|(_, p, s, _)| *p - *s / 2.0)
+        .fold(Vec3::MAX, Vec3::min);
+    let high = pieces
+        .iter()
+        .map(|(_, p, s, _)| *p + *s / 2.0)
+        .fold(Vec3::MIN, Vec3::max);
+    (middle, high - low)
+}
+
 fn named<'a>(made: &'a Made, name: &str) -> Vec<&'a (String, Vec3, Vec3, bool)> {
     made.iter().filter(|(n, ..)| n == name).collect()
 }
@@ -47,53 +63,76 @@ fn house_with_door(properties: &[(&'static str, Value)]) -> (World, InstanceId) 
 #[test]
 fn a_door_opens_into_the_house_and_flip_turns_it_out() {
     let (world, door) = house_with_door(&[("Open", number(90.0))]);
-    let made = parts(&world, &[door]);
-    let leaf = named(&made, "Leaf")[0];
+    let (middle, _) = leaf(&parts(&world, &[door]));
     // Swung round to stand across the doorway's inside, 2 deep.
-    assert!(leaf.1.z > 1.5, "{leaf:?}");
+    assert!(middle.z > 1.5, "{middle:?}");
     // Hung on the left seen from outside, which looking in (+z) is +x.
-    assert!(leaf.1.x > 11.0, "{leaf:?}");
+    assert!(middle.x > 11.0, "{middle:?}");
 
     let (world, door) = house_with_door(&[("Open", number(90.0)), ("Flip", Value::Bool(true))]);
-    let leaf = named(&parts(&world, &[door]), "Leaf")[0].clone();
-    assert!(leaf.1.z < -1.5, "{leaf:?}");
+    let (middle, _) = leaf(&parts(&world, &[door]));
+    assert!(middle.z < -1.5, "{middle:?}");
 
     let right = Value::EnumItem(EnumItem {
         enum_name: "PlanOpeningHinge".to_owned(),
         item: "Right".to_owned(),
     });
     let (world, door) = house_with_door(&[("Open", number(90.0)), ("Hinge", right)]);
-    let leaf = named(&parts(&world, &[door]), "Leaf")[0].clone();
-    assert!(leaf.1.x < 9.0 && leaf.1.z > 1.5, "{leaf:?}");
+    let (middle, _) = leaf(&parts(&world, &[door]));
+    assert!(middle.x < 9.0 && middle.z > 1.5, "{middle:?}");
 }
 
 #[test]
 fn a_shut_door_fills_its_frame_flush_with_the_inside_face() {
     let (world, door) = house_with_door(&[]);
     let made = parts(&world, &[door]);
-    let leaf = named(&made, "Leaf")[0];
-    // 4 wide less two 0.3 jambs; from just over the floor to the head.
-    assert!((leaf.2.x - 3.4).abs() < 1e-3, "{leaf:?}");
-    assert!((leaf.2.y - (7.2 - 0.05)).abs() < 1e-3, "{leaf:?}");
-    assert!((leaf.1.x - 10.0).abs() < 1e-3, "{leaf:?}");
+    let (middle, size) = leaf(&made);
+    // 4 wide less two 0.12 jambs and a 0.03 gap at each; from just over
+    // the threshold to just under the head.
+    assert!((size.x - 3.7).abs() < 1e-3, "{size:?}");
+    assert!(
+        (size.y - (7.5 - 0.12 - 0.03 - 0.08 - 0.03)).abs() < 1e-3,
+        "{size:?}"
+    );
+    assert!((middle.x - 10.0).abs() < 1e-3, "{middle:?}");
     // The wall is 1 thick; the 0.2 leaf lies against its inside face.
-    assert!((leaf.1.z - 0.4).abs() < 1e-3, "{leaf:?}");
-    assert_eq!(named(&made, "Panel").len(), 4);
-    assert_eq!(named(&made, "Handle").len(), 1);
+    assert!((middle.z - 0.4).abs() < 1e-3, "{middle:?}");
+    // Stiles, three rails and a middle stile between each pair of
+    // panels, two columns of two; recessed, inside the leaf.
+    assert_eq!(named(&made, "Leaf").len(), 7);
+    let panels = named(&made, "Panel");
+    assert_eq!(panels.len(), 4);
+    for (_, at, size, _) in panels {
+        assert!(size.z < 0.2 && (at.z - 0.4).abs() < 1e-3, "{at:?} {size:?}");
+    }
+    // A lever each side on a plate and a spindle; three hinges.
+    assert_eq!(named(&made, "Handle").len(), 4);
+    assert_eq!(named(&made, "Hinge").len(), 3);
+    // Casing round it on both faces: two legs and a head each.
+    assert_eq!(named(&made, "Casing").len(), 6);
 }
 
 #[test]
 fn double_doors_hang_a_leaf_from_each_jamb() {
     let (world, door) = house_with_door(&[("Leaves", number(2.0)), ("Width", number(6.0))]);
     let made = parts(&world, &[door]);
-    let leaves = named(&made, "Leaf");
-    assert_eq!(leaves.len(), 2);
-    for leaf in &leaves {
-        assert!((leaf.2.x - 2.7).abs() < 1e-3, "{leaf:?}");
+    let (left, right): (Made, Made) = made
+        .iter()
+        .filter(|(name, ..)| name == "Leaf")
+        .cloned()
+        .partition(|(_, at, ..)| at.x < 10.0);
+    for half in [&left, &right] {
+        let (_, size) = leaf(half);
+        // 6 less two jambs and three gaps, halved.
+        assert!(
+            (size.x - (6.0 - 0.24 - 0.09) / 2.0).abs() < 1e-3,
+            "{size:?}"
+        );
     }
-    let middle = (leaves[0].1.x + leaves[1].1.x) / 2.0;
-    assert!((middle - 10.0).abs() < 1e-3, "{leaves:?}");
-    assert_eq!(named(&made, "Handle").len(), 2);
+    let middle = (leaf(&left).0.x + leaf(&right).0.x) / 2.0;
+    assert!((middle - 10.0).abs() < 1e-3, "{middle}");
+    assert_eq!(named(&made, "Handle").len(), 8);
+    assert_eq!(named(&made, "Hinge").len(), 6);
 
     let (world, door) = house_with_door(&[("Leaves", number(0.0))]);
     let made = parts(&world, &[door]);
@@ -181,4 +220,83 @@ fn every_preset_sets_real_properties_and_is_told_apart_from_the_others() {
             (width, height, sill)
         );
     }
+}
+
+#[test]
+fn a_door_pushed_into_a_corner_stops_at_the_other_walls_face_with_room_for_its_casing() {
+    // Wall 0 runs along x to 20, where wall 1 (1 thick) meets it: its
+    // inside face is at x 19.5.
+    let (world, door) = house_with_door(&[("Offset", number(19.0))]);
+    let made = parts(&world, &[door]);
+    let reach = |name: &str| {
+        named(&made, name)
+            .iter()
+            .map(|(_, at, size, _)| at.x + size.x / 2.0)
+            .fold(f32::MIN, f32::max)
+    };
+    assert!((reach("Casing") - 19.5).abs() < 1e-3, "{}", reach("Casing"));
+    assert!(reach("Frame") < 19.3, "{}", reach("Frame"));
+    // Still 4 wide.
+    let (_, size) = leaf(&made);
+    assert!((size.x - 3.7).abs() < 1e-3, "{size:?}");
+}
+
+#[test]
+fn a_hinged_leaf_swings_about_its_hinge_on_the_inside_face_as_its_parts_are_hung() {
+    let (world, door) = house_with_door(&[]);
+    let plan = world.get(door).unwrap().parent().unwrap();
+    let read = Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let opening = read.openings.iter().find(|o| o.id == door).unwrap();
+    let swings = crate::floor_plan::swings(&read, &layout, opening);
+    assert_eq!(swings.len(), 1);
+    let swing = swings[0];
+    // Hung on the left seen from outside (+x looking in), on the inside
+    // face (z 0.5), reaching back across the doorway.
+    assert!(
+        (swing.hinge - glam::Vec2::new(11.85, 0.5)).length() < 1e-3,
+        "{swing:?}"
+    );
+    assert!(
+        (swing.shut - glam::Vec2::NEG_X).length() < 1e-3,
+        "{swing:?}"
+    );
+    assert!((swing.n - glam::Vec2::Y).length() < 1e-3, "{swing:?}");
+    assert!((swing.inner.0 - 8.12).abs() < 1e-3 && (swing.inner.1 - 11.88).abs() < 1e-3);
+    // The leaf made spans exactly what the swing says.
+    let (middle, size) = leaf(&parts(&world, &[door]));
+    assert!((size.x - swing.width).abs() < 1e-3, "{size:?}");
+    assert!((middle.x - (swing.hinge.x - swing.width / 2.0)).abs() < 1e-3);
+    // A pair is two, a sliding door none.
+    let (world, door) = house_with_door(&[("Leaves", number(2.0))]);
+    let plan = world.get(door).unwrap().parent().unwrap();
+    let read = Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let opening = read.openings.iter().find(|o| o.id == door).unwrap();
+    assert_eq!(crate::floor_plan::swings(&read, &layout, opening).len(), 2);
+}
+
+#[test]
+fn each_leafs_leaf_pieces_come_before_its_other_parts() {
+    // Breakable doors group a leaf's parts by this order.
+    let (world, door) = house_with_door(&[("Leaves", number(2.0)), ("Width", number(6.0))]);
+    let names: Vec<String> = parts(&world, &[door])
+        .into_iter()
+        .map(|(n, ..)| n)
+        .collect();
+    let leaf_parts = ["Leaf", "Panel", "Handle", "Hinge", "Astragal"];
+    // A run of Leaf pieces starts each leaf; a leaf's other parts follow.
+    let leaves = names
+        .iter()
+        .zip(std::iter::once(None).chain(names.iter().map(Some)))
+        .filter(|(name, before)| *name == "Leaf" && before.is_none_or(|b| b != "Leaf"))
+        .count();
+    assert_eq!(leaves, 2, "{names:?}");
+    let first = names.iter().position(|n| n == "Leaf").unwrap();
+    assert!(
+        names[first..]
+            .iter()
+            .all(|n| leaf_parts.contains(&n.as_str())),
+        "only leaf parts after the first leaf: {names:?}"
+    );
 }

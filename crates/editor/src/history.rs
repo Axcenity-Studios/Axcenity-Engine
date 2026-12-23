@@ -58,7 +58,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use axcenity_core::{InstanceId, StringTable, TerrainData, TreeError, Value, World};
+use axcenity_core::{InstanceId, StringTable, TerrainData, TerrainRegion, TreeError, Value, World};
 use axcenity_terrain::brush::TerrainEdit;
 
 pub use axcenity_editor_tools::edit::Field;
@@ -227,6 +227,9 @@ struct Step {
     kind: StepKind,
     /// A number no other step has had, to tell whether the world is as saved.
     number: u64,
+    /// About how many bytes it keeps, as of when the next step began (the
+    /// newest step is counted afresh: a gesture may still be adding to it).
+    bytes: usize,
 }
 
 #[derive(Debug)]
@@ -304,7 +307,159 @@ enum StepKind {
     Edits(edits::Edits),
 }
 
+/// About how many bytes a whole-world copy keeps per Instance, for the undo
+/// budget (EA03-2): an estimate, not a measurement.
+const BYTES_PER_INSTANCE: usize = 1024;
+
+fn value_bytes(value: &Value) -> usize {
+    std::mem::size_of::<Value>()
+        + match value {
+            Value::String(text) => text.len(),
+            _ => 0,
+        }
+}
+
+fn changes_bytes(changes: &[Change]) -> usize {
+    changes
+        .iter()
+        .map(|change| value_bytes(&change.before) + value_bytes(&change.after))
+        .sum()
+}
+
+fn texts_bytes(texts: &[TextChange]) -> usize {
+    texts
+        .iter()
+        .map(|text| {
+            text.path.len()
+                + text.before.as_ref().map_or(0, String::len)
+                + text.after.as_ref().map_or(0, String::len)
+        })
+        .sum()
+}
+
+fn moves_bytes(moves: &[Move]) -> usize {
+    std::mem::size_of_val(moves)
+}
+
+fn properties_bytes(properties: &[PropertyEdit]) -> usize {
+    properties
+        .iter()
+        .map(|edit| value_bytes(&edit.before) + value_bytes(&edit.after))
+        .sum()
+}
+
+fn annotations_bytes(parts: &[(InstanceId, Annotations, Annotations)]) -> usize {
+    let one = |annotations: &Annotations| -> usize {
+        annotations
+            .attributes
+            .iter()
+            .map(|(name, value)| name.len() + value_bytes(value))
+            .sum::<usize>()
+            + annotations.tags.iter().map(String::len).sum::<usize>()
+    };
+    parts
+        .iter()
+        .map(|(_, before, after)| one(before) + one(after))
+        .sum()
+}
+
+fn strings_bytes(table: &StringTable) -> usize {
+    table
+        .entries
+        .iter()
+        .map(|(key, values)| {
+            key.len()
+                + values
+                    .iter()
+                    .map(|(language, text)| language.len() + text.len())
+                    .sum::<usize>()
+        })
+        .sum()
+}
+
 impl StepKind {
+    /// About how many bytes the step keeps (the editor's undo budget,
+    /// `app/undo_budget.rs`).
+    fn bytes(&self) -> usize {
+        match self {
+            StepKind::Fields { changes, texts, .. } => changes_bytes(changes) + texts_bytes(texts),
+            StepKind::Tree(moves) => moves_bytes(moves),
+            StepKind::Many { parts, texts, .. } => {
+                parts
+                    .iter()
+                    .map(|(_, changes)| changes_bytes(changes))
+                    .sum::<usize>()
+                    + texts_bytes(texts)
+            }
+            StepKind::Files {
+                texts,
+                properties,
+                moves,
+            } => texts_bytes(texts) + properties_bytes(properties) + moves_bytes(moves),
+            StepKind::Blobs {
+                blobs,
+                moves,
+                properties,
+            } => {
+                blobs
+                    .iter()
+                    .map(|blob| {
+                        blob.path.len()
+                            + blob.before.as_ref().map_or(0, |bytes| bytes.len())
+                            + blob.after.as_ref().map_or(0, |bytes| bytes.len())
+                    })
+                    .sum::<usize>()
+                    + moves_bytes(moves)
+                    + properties_bytes(properties)
+            }
+            StepKind::Terrain { change, fields, .. } => {
+                changes_bytes(fields)
+                    + match change {
+                        TerrainChange::Stroke(edit) => edit
+                            .before
+                            .iter()
+                            .chain(&edit.after)
+                            .map(TerrainRegion::memory_bytes)
+                            .sum(),
+                        TerrainChange::Replace { before, after } => {
+                            before.memory_bytes() + after.memory_bytes()
+                        }
+                    }
+            }
+            StepKind::Strings { before, after, .. } => strings_bytes(before) + strings_bytes(after),
+            StepKind::Annotations { parts, .. } => annotations_bytes(parts),
+            StepKind::World { other, texts } => {
+                other.0.len() * BYTES_PER_INSTANCE + texts_bytes(texts)
+            }
+            StepKind::Edits(edits) => {
+                moves_bytes(&edits.moves)
+                    + edits
+                        .fields
+                        .iter()
+                        .map(|(_, changes)| changes_bytes(changes))
+                        .sum::<usize>()
+                    + annotations_bytes(&edits.annotations)
+            }
+        }
+    }
+
+    /// The Instances a step deleted, which it keeps out of the tree so
+    /// that undo can put them back.
+    fn deleted(&self) -> Vec<InstanceId> {
+        let moves: &[Move] = match self {
+            StepKind::Tree(moves)
+            | StepKind::Files { moves, .. }
+            | StepKind::Blobs { moves, .. } => moves,
+            StepKind::Edits(edits) => &edits.moves,
+            _ => &[],
+        };
+        moves
+            .iter()
+            .filter(|step| step.before.is_some() && step.after.is_none())
+            .map(|step| step.id)
+            .collect()
+    }
+
     /// The project files the step changed as text.
     fn texts(&self) -> &[TextChange] {
         match self {
@@ -943,10 +1098,16 @@ impl History {
             forget(world, step);
         }
         let number = self.next_number();
+        // The step before is finished now: count it as it ended.
+        if let Some(top) = self.undo.last_mut() {
+            top.bytes = top.kind.bytes();
+        }
+        let bytes = kind.bytes();
         self.undo.push(Step {
             label,
             kind,
             number,
+            bytes,
         });
         number
     }
@@ -1052,6 +1213,51 @@ impl History {
             .rev()
             .map(|step| step.label.as_str())
             .collect()
+    }
+
+    /// Every undo step's number, newest first, then every redo step's, the
+    /// next first: no two steps ever share one, so the editor can note
+    /// which tab each was made from (`app/undo_target.rs`).
+    pub fn step_numbers(&self) -> (Vec<u64>, Vec<u64>) {
+        let numbers = |steps: &[Step]| steps.iter().rev().map(|step| step.number).collect();
+        (numbers(&self.undo), numbers(&self.redo))
+    }
+
+    /// About how many bytes the undo and redo steps keep (production
+    /// readiness P3.1, audit EA03-2; `app/undo_budget.rs`).
+    pub fn bytes(&self) -> usize {
+        let top = self.undo.last().map_or(0, |step| step.kind.bytes());
+        let below = self.undo.len().saturating_sub(1);
+        top + self.undo[..below]
+            .iter()
+            .chain(&self.redo)
+            .map(|step| step.bytes)
+            .sum::<usize>()
+    }
+
+    /// Lets go of the oldest undo step, to keep within the undo budget: it
+    /// can't be undone any more. An Instance it deleted, kept out of the
+    /// tree for undo, is destroyed. The newest step always stays; false
+    /// when there's no older one.
+    pub fn drop_oldest(&mut self, world: &mut World) -> bool {
+        if self.undo.len() < 2 {
+            return false;
+        }
+        let step = self.undo.remove(0);
+        for id in step.kind.deleted() {
+            if world
+                .get(id)
+                .is_some_and(|instance| instance.parent().is_none())
+            {
+                let _ = world.destroy(id);
+            }
+        }
+        true
+    }
+
+    /// The number the newest step made so far has (0 before any).
+    pub fn last_number(&self) -> u64 {
+        self.last_number
     }
 
     /// Puts the last step's "before" values back. Returns `None` if there

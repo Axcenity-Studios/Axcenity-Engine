@@ -21,13 +21,16 @@
 
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_procedural::floor_plan::{
-    JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, Stair, StairShape, inside_side,
-    plan_of, well,
+    JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, Stair, StairShape, plan_of, swings,
+    well,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
 
 use crate::screen::Screen;
+
+mod arrows;
+pub use arrows::Target;
 
 /// How near the mouse must be to a corner to snap to it, in points.
 pub const CORNER_POINTS: f32 = 10.0;
@@ -190,6 +193,12 @@ pub enum PlanAction {
     /// How high a flight of stairs climbs, its own `Rise` (a drag of its
     /// top: one step).
     SetStairRise { stair: InstanceId, rise: f32 },
+    /// Set these numbers (a drag of a Move arrow up or down: one step,
+    /// called `label`).
+    SetNumbers {
+        label: &'static str,
+        values: Vec<(InstanceId, &'static str, f32)>,
+    },
 }
 
 /// What a point snapped to.
@@ -287,6 +296,18 @@ pub struct PlanInput {
     /// plan, for corners to snap to (edge snapping), worked out each frame
     /// the mouse is over the view.
     part_lines: Vec<[Vec2; 2]>,
+    /// The corner or stairs or railing end clicked with Select, whose Move
+    /// arrows show.
+    pub point: Option<Target>,
+    /// The Move arrows showing (see [`arrows`]), the one under the mouse,
+    /// and the one being dragged.
+    arrows: Vec<crate::gizmo::Shape>,
+    arrow_hot: Option<crate::gizmo::Handle>,
+    arrow_drag: Option<arrows::ArrowDrag>,
+    /// The Move tool's step the up arrow rounds to, if snapping is on.
+    pub move_step: Option<f32>,
+    /// The mouse moved while the button was down on the plan.
+    drag_moved: bool,
 }
 
 impl Default for PlanInput {
@@ -307,6 +328,12 @@ impl Default for PlanInput {
             stair_turn_left: true,
             stair_railings: true,
             part_lines: Vec::new(),
+            point: None,
+            arrows: Vec::new(),
+            arrow_hot: None,
+            arrow_drag: None,
+            move_step: Some(1.0),
+            drag_moved: false,
         }
     }
 }
@@ -430,6 +457,9 @@ impl PlanInput {
         self.chain = None;
         self.room_from = None;
         self.drag = None;
+        self.arrow_drag = None;
+        self.arrows.clear();
+        self.arrow_hot = None;
     }
 
     /// Whether a drag was let go since the last call.
@@ -898,8 +928,71 @@ impl PlanInput {
         (pressed, down, moved): (bool, bool, bool),
         modifiers: egui::Modifiers,
     ) -> (Option<PlanAction>, bool) {
+        // The Move arrows: of the clicked point, else of what's selected.
+        let target = self
+            .point
+            .filter(|&t| arrows::arrows_at(plan, t).is_some())
+            .or_else(|| {
+                selection
+                    .first()
+                    .map(|&id| Target::Item(id))
+                    .filter(|&t| arrows::arrows_at(plan, t).is_some())
+            });
+        if self.point.is_some() && target != self.point {
+            self.point = None;
+        }
+        if let Some(drag) = &self.arrow_drag {
+            if !down {
+                self.arrow_drag = None;
+                self.released = true;
+                return (None, true);
+            }
+            let Some(pointer) = over else {
+                return (None, true);
+            };
+            let free = modifiers.shift;
+            let grid = if free { 0.0 } else { self.grid };
+            let step = if free {
+                0.0
+            } else {
+                self.move_step.unwrap_or(0.0)
+            };
+            let Some((action, now)) = drag.moved(screen.ray(pointer), (grid, step)) else {
+                return (None, true);
+            };
+            if matches!(now, Target::Corner(_) | Target::End(_)) {
+                self.point = Some(now);
+            }
+            if let Some(target) = target {
+                self.arrows = arrows::shapes(plan, target, screen);
+            }
+            return (Some(action), true);
+        }
+        self.arrows = match target {
+            Some(target) if self.drag.is_none() => arrows::shapes(plan, target, screen),
+            _ => Vec::new(),
+        };
+        self.arrow_hot = over.and_then(|pointer| arrows::hovered(&self.arrows, pointer));
         if pressed && let Some(pointer) = over {
-            self.drag = Some(self.grab(screen, plan, selection, pointer));
+            // A corner, an end or an opening's edge under the mouse comes
+            // before the arrows, so they still drag freely.
+            let grabbed = self.grab(screen, plan, selection, pointer);
+            let handle = matches!(
+                grabbed,
+                Drag::Corner { .. }
+                    | Drag::Edge { .. }
+                    | Drag::StairPoint { .. }
+                    | Drag::StairTop { .. }
+            );
+            if !handle && let (Some(target), Some(arrow)) = (target, self.arrow_hot) {
+                self.arrow_drag =
+                    arrows::ArrowDrag::start(plan, target, arrow, screen.ray(pointer));
+                if self.arrow_drag.is_some() {
+                    return (None, true);
+                }
+            }
+            self.drag_moved = false;
+            self.drag = Some(grabbed);
             return match &self.drag {
                 Some(Drag::Opening { opening }) => (Some(PlanAction::Pick(*opening)), true),
                 Some(Drag::Edge { .. }) | Some(Drag::StairTop { .. }) => (None, true),
@@ -920,11 +1013,20 @@ impl PlanInput {
         if !down {
             self.drag = None;
             self.released = drag != Drag::Elsewhere;
+            // A click on a corner or an end picks it, for its arrows; on
+            // anything else lets go of it.
+            self.point = match &drag {
+                _ if self.drag_moved => None,
+                Drag::Corner { ends } => corner_of(plan, ends).map(Target::Corner),
+                Drag::StairPoint { ends } => point_of(plan, ends).map(Target::End),
+                _ => None,
+            };
             return (None, self.released);
         }
         let Some(pointer) = over.filter(|_| moved) else {
             return (None, drag != Drag::Elsewhere);
         };
+        self.drag_moved = true;
         match drag {
             Drag::Elsewhere => (None, false),
             Drag::Corner { ends } => {
@@ -1120,6 +1222,21 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
     stairs.chain(railings)
 }
 
+/// Where the wall ends `ends` are.
+fn corner_of(plan: &Plan, ends: &[WallEnd]) -> Option<Vec2> {
+    let &(id, start) = ends.first()?;
+    let wall = plan.walls.iter().find(|w| w.id == id)?;
+    Some(if start { wall.start } else { wall.end })
+}
+
+/// Where the stairs and railing ends `ends` are.
+fn point_of(plan: &Plan, ends: &[(InstanceId, bool)]) -> Option<Vec2> {
+    let &(id, start) = ends.first()?;
+    points_of(plan)
+        .find(|&(end, _)| end == (id, start))
+        .map(|(_, at)| at)
+}
+
 /// The ends of stairs and railings at `at`: each one and whether it's
 /// its Start.
 fn stair_ends_at(plan: &Plan, at: Vec2) -> Vec<(InstanceId, bool)> {
@@ -1239,7 +1356,7 @@ pub fn editing(world: &World, selected: Option<InstanceId>) -> Option<InstanceId
 }
 
 fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
-    let font = egui::FontId::proportional(13.0);
+    let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
     let galley = painter.layout_no_wrap(text, font, egui::Color32::WHITE);
     let rect = egui::Rect::from_center_size(
         at - egui::vec2(0.0, 14.0),
@@ -1299,38 +1416,6 @@ fn slot(kind: OpeningKind) -> usize {
         OpeningKind::Window => 1,
         OpeningKind::Opening => 2,
     }
-}
-
-/// Each leaf of the door `opening` as drawn on the plan: its hinge (on the
-/// inside face of the wall), the way it reaches when shut, how far, and
-/// the way it opens.
-pub fn swings(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<(Vec2, Vec2, f32, Vec2)> {
-    let (Some(hole), Some(wall)) = (
-        plan.hole(opening),
-        plan.walls.iter().find(|w| Some(w.id) == opening.wall),
-    ) else {
-        return Vec::new();
-    };
-    let leaves = opening.leaves.min(2);
-    if leaves == 0 {
-        return Vec::new();
-    }
-    let d = wall.direction();
-    let side = inside_side(plan, layout, opening);
-    let n = d.perp() * side;
-    let width = hole.to - hole.from;
-    let reach = width / f32::from(leaves);
-    let face = wall.start + d * (hole.from + hole.to) / 2.0 + n * (wall.thickness / 2.0);
-    // Seen from outside, looking in, its left is this way.
-    let left = d * side;
-    let mut out = Vec::new();
-    if leaves == 2 || !opening.hinge_right {
-        out.push((face + left * width / 2.0, -left, reach, n));
-    }
-    if leaves == 2 || opening.hinge_right {
-        out.push((face - left * width / 2.0, left, reach, n));
-    }
-    out
 }
 
 /// A length in units, in the unit lengths are shown in (Settings > Units).
@@ -1536,7 +1621,8 @@ pub fn paint(
         if opening.kind != OpeningKind::Door || opening.model.is_some() {
             continue;
         }
-        for (hinge, towards, reach, n) in swings(&plan, &layout, opening) {
+        for swing in swings(&plan, &layout, opening) {
+            let (hinge, towards, reach, n) = (swing.hinge, swing.shut, swing.width, swing.n);
             let points: Vec<egui::Pos2> = (0..=12)
                 .filter_map(|step| {
                     let angle = std::f32::consts::FRAC_PI_2 * step as f32 / 12.0;
@@ -1575,6 +1661,14 @@ pub fn paint(
             painter.circle_stroke(at, radius, egui::Stroke::new(1.5, LINE_COLOR));
         }
     }
+    // The clicked point, ringed, and the Move arrows.
+    if let Some(Target::Corner(point) | Target::End(point)) = input.point
+        && let Some(at) = screen.point(plan.to_world(point, lift))
+    {
+        painter.circle_stroke(at, radius + 3.0, egui::Stroke::new(2.0, SELECTED_COLOR));
+    }
+    let held = input.arrow_drag.as_ref().map(|drag| drag.handle());
+    crate::gizmo::paint(painter, &input.arrows, held.or(input.arrow_hot));
     // What the tool would do.
     if let Some(hover) = input.hover {
         if let (Some((_, from)), PlanTool::Wall | PlanTool::Railing) = (input.chain, input.tool)
@@ -1761,7 +1855,7 @@ mod tests {
         (egui::Context::default(), world, plan)
     }
 
-    fn add_wall(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) {
+    fn add_wall(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) -> InstanceId {
         let wall = world.create(ClassName::PlanWall).unwrap();
         world
             .set_property(wall, "Start", Value::Vector2(Vector2::new(a.x, a.y)))
@@ -1770,6 +1864,7 @@ mod tests {
             .set_property(wall, "End", Value::Vector2(Vector2::new(b.x, b.y)))
             .unwrap();
         world.set_parent(wall, Some(plan)).unwrap();
+        wall
     }
 
     #[test]
@@ -2137,6 +2232,138 @@ mod tests {
         }
     }
 
+    /// Seen at a slant from the plan's -Z side, so every Move arrow
+    /// shows.
+    fn slanted() -> Screen {
+        Screen::new(
+            Camera {
+                position: Vec3::new(5.0, 25.0, -30.0),
+                look_at: Vec3::new(5.0, 4.0, 0.0),
+                fov_y_degrees: 60.0,
+            },
+            egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE),
+        )
+    }
+
+    /// The tip of the showing Move arrow along `axis`.
+    fn tip(input: &PlanInput, axis: crate::gizmo::Axis) -> Option<egui::Pos2> {
+        let shape = input
+            .arrows
+            .iter()
+            .find(|s| s.handle == crate::gizmo::Handle::Move(axis))?;
+        let line = shape.lines().first()?;
+        Some(line[0].lerp(line[1], 0.8))
+    }
+
+    #[test]
+    fn a_clicked_corners_up_arrow_slopes_the_walls_tops_up_to_it() {
+        let (ctx, mut world, plan) = setup();
+        let first = add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
+        let second = add_wall(
+            &mut world,
+            plan,
+            Vec2::new(10.0, 0.0),
+            Vec2::new(10.0, 10.0),
+        );
+        let screen = slanted();
+        let at = |p: Vec3| screen.point(p).unwrap();
+        let mut input = PlanInput::default();
+        assert!(input.arrows.is_empty());
+        // A click on the corner, not a drag: picked, with its arrows.
+        let corner = at(Vec3::new(10.0, 0.0, 0.0));
+        for events in [
+            vec![egui::Event::PointerMoved(corner)],
+            vec![button(corner, true)],
+            vec![button(corner, false)],
+            vec![],
+        ] {
+            frame_on(&ctx, (&screen, &[]), &mut input, &world, plan, events);
+        }
+        assert_eq!(input.point, Some(Target::Corner(Vec2::new(10.0, 0.0))));
+        assert_eq!(input.arrows.len(), 3);
+        // The up arrow, dragged 2 up (walls are 12 high): the first wall's
+        // End is 2 higher than its Start, the second's Start 2 higher.
+        let from = tip(&input, crate::gizmo::Axis::Y).unwrap();
+        let up = at(Vec3::new(10.0, 14.2, 0.0)) - at(Vec3::new(10.0, 12.0, 0.0));
+        let made = drag_on(
+            &ctx,
+            (&screen, &[]),
+            &mut input,
+            &world,
+            plan,
+            (from, from + up),
+        );
+        let Some(PlanAction::SetNumbers { values, .. }) = made else {
+            panic!("{made:?}");
+        };
+        let height = Plan::of(&world, plan).unwrap().walls[1].height;
+        assert_eq!(
+            values,
+            vec![
+                (first, "Rise", 2.0),
+                (second, "Height", height + 2.0),
+                (second, "Rise", -2.0),
+            ]
+        );
+        // Still picked after the drag.
+        assert_eq!(input.point, Some(Target::Corner(Vec2::new(10.0, 0.0))));
+    }
+
+    #[test]
+    fn a_selected_windows_arrows_slide_it_along_its_wall_and_raise_its_sill() {
+        let (ctx, mut world, plan) = setup();
+        let wall = add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
+        let window = world.create(ClassName::PlanOpening).unwrap();
+        world
+            .set_property(window, "Wall", Value::Instance(Some(wall)))
+            .unwrap();
+        for (name, value) in [("Offset", 5.0), ("Width", 3.0), ("Sill", 3.0)] {
+            world
+                .set_property(window, name, Value::Number(value))
+                .unwrap();
+        }
+        world.set_parent(window, Some(plan)).unwrap();
+        let screen = slanted();
+        let at = |p: Vec3| screen.point(p).unwrap();
+        let mut input = PlanInput::default();
+        frame_on(&ctx, (&screen, &[window]), &mut input, &world, plan, vec![]);
+        // Along the wall and up; none across it.
+        assert_eq!(input.arrows.len(), 2, "{:?}", input.arrows);
+        assert!(tip(&input, crate::gizmo::Axis::Z).is_none());
+        let from = tip(&input, crate::gizmo::Axis::Y).unwrap();
+        let up = at(Vec3::new(5.0, 7.0, 0.0)) - at(Vec3::new(5.0, 5.0, 0.0));
+        let made = drag_on(
+            &ctx,
+            (&screen, &[window]),
+            &mut input,
+            &world,
+            plan,
+            (from, from + up),
+        );
+        let Some(PlanAction::SetNumbers { values, .. }) = made else {
+            panic!("{made:?}");
+        };
+        // In whole Move steps.
+        assert_eq!(values, vec![(window, "Sill", 5.0)]);
+        let from = tip(&input, crate::gizmo::Axis::X).unwrap();
+        let along = at(Vec3::new(7.0, 5.0, 0.0)) - at(Vec3::new(5.0, 5.0, 0.0));
+        let made = drag_on(
+            &ctx,
+            (&screen, &[window]),
+            &mut input,
+            &world,
+            plan,
+            (from, from + along),
+        );
+        assert_eq!(
+            made,
+            Some(PlanAction::MoveOpening {
+                opening: window,
+                offset: 7.0
+            })
+        );
+    }
+
     #[test]
     fn dragging_a_corner_moves_both_wall_ends_there() {
         let (ctx, mut world, plan) = setup();
@@ -2214,12 +2441,16 @@ mod tests {
         let layout = Layout::of(&read);
         let swings = swings(&read, &layout, &read.openings[0]);
         assert_eq!(swings.len(), 1);
-        let (hinge, towards, reach, n) = swings[0];
+        let swing = swings[0];
         // Hung on the left seen from outside (+x looking in), opening
-        // into the house (+y on the plan).
-        assert!((hinge - Vec2::new(12.0, 0.5)).length() < 1e-3, "{hinge}");
-        assert!((towards - Vec2::NEG_X).length() < 1e-3, "{towards}");
-        assert!((n - Vec2::Y).length() < 1e-3, "{n}");
-        assert!((reach - 4.0).abs() < 1e-3);
+        // into the house (+y on the plan): the leaf as made, inside its
+        // jambs.
+        assert!(
+            (swing.hinge - Vec2::new(11.85, 0.5)).length() < 1e-3,
+            "{swing:?}"
+        );
+        assert!((swing.shut - Vec2::NEG_X).length() < 1e-3, "{swing:?}");
+        assert!((swing.n - Vec2::Y).length() < 1e-3, "{swing:?}");
+        assert!((swing.width - 3.7).abs() < 1e-3, "{swing:?}");
     }
 }

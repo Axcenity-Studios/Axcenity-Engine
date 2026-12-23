@@ -414,6 +414,37 @@ pub struct TerrainRegion {
     pub grass: Vec<GrassWeights>,
 }
 
+impl TerrainRegion {
+    /// About how many bytes the copy holds (the editor's undo budget).
+    pub fn memory_bytes(&self) -> usize {
+        sample_bytes(
+            &self.heights,
+            &self.paint,
+            &self.foliage,
+            &self.holes,
+            &self.water,
+            &self.grass,
+        )
+    }
+}
+
+/// The bytes of a terrain's (or a copy's) samples.
+fn sample_bytes(
+    heights: &[f32],
+    paint: &[PaintWeights],
+    foliage: &[FoliageInstance],
+    holes: &[bool],
+    water: &[f32],
+    grass: &[GrassWeights],
+) -> usize {
+    std::mem::size_of_val(heights)
+        + std::mem::size_of_val(paint)
+        + std::mem::size_of_val(foliage)
+        + std::mem::size_of_val(holes)
+        + std::mem::size_of_val(water)
+        + std::mem::size_of_val(grass)
+}
+
 /// What a terrain's scatter rules placed in one chunk, and the key of the
 /// inputs it was made from (0: never made). Shared, so copying a terrain
 /// doesn't copy every generated plant.
@@ -512,6 +543,19 @@ pub fn valid_terrain_size(size_x: usize, size_z: usize) -> bool {
 }
 
 impl TerrainData {
+    /// About how many bytes its samples and placed foliage hold (the
+    /// editor's undo budget; generated foliage is shared and not counted).
+    pub fn memory_bytes(&self) -> usize {
+        sample_bytes(
+            &self.heights,
+            &self.paint,
+            &self.foliage,
+            &self.holes,
+            &self.water,
+            &self.grass,
+        )
+    }
+
     /// A flat terrain at `height` (0 to 1) with nothing painted.
     pub fn flat(size_x: usize, size_z: usize, height: f32) -> Result<Self, TerrainError> {
         if !valid_terrain_size(size_x, size_z) {

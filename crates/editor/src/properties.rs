@@ -253,6 +253,11 @@ pub fn show(
             {
                 edit = Some(Edit::BuildRagdoll);
             }
+            if !playing && instance.class() == ClassName::Mechanism {
+                mechanism::rows(ui, instance, &mut edit);
+            } else if !playing {
+                mechanism::assembly(ui, world, id, &mut edit);
+            }
             if !playing
                 && instance.class() == ClassName::Fracture
                 && ui
@@ -654,7 +659,9 @@ mod curves;
 mod files;
 mod groups;
 mod labels;
+mod lengths;
 mod many;
+mod mechanism;
 mod plugin_rows;
 mod stairs;
 mod values;
@@ -1287,6 +1294,9 @@ fn value_control(
                 "Where this terrain's heights and paint are saved, in the project.",
             ));
             None
+        }
+        value if lengths::is_length(class, name) => {
+            length_edit(ui, name, value).map(|value| Edit::Property(name, value))
         }
         value => value_edit(ui, name, value).map(|value| Edit::Property(name, value)),
     }

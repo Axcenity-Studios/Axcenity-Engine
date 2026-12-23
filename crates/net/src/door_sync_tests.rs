@@ -118,9 +118,10 @@ fn door(device: &Device) -> InstanceId {
 /// Where the door's (first) leaf is on `device`.
 fn leaf(device: &Device) -> Vector3 {
     let world = &device.world;
+    // The handle, at the leaf's free edge: it moves furthest.
     let leaf = world
-        .find_first_child(door(device), "Leaf")
-        .expect("a leaf");
+        .find_first_child(door(device), "Handle")
+        .expect("a handle");
     world
         .get(leaf)
         .unwrap()

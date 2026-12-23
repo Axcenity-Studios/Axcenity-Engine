@@ -244,7 +244,9 @@ fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: 
     // and discrete 90-degree orientation at exact 1.0x scale (zero stretching,
     // zero contour-ring warping). Contrast-sharpened barycentric weights keep
     // hex cores crisp and skip negligible taps.
-    let p = uv * 0.55;
+    // About one hexagon per copy of the textures, so no two copies side by
+    // side are ever read from the same place (at 0.55 a hexagon held two).
+    let p = uv * 1.1;
     let sp = vec2<f32>(p.x - p.y * 0.57735027, p.y * 1.15470054);
     let pi = floor(sp);
     let pf = fract(sp);
@@ -371,7 +373,12 @@ fn sample_layer(
     let layer = terrain.layers[index];
     let tile = max(layer.tint_tile.w, 0.01);
     let angle = layer.options.x;
-    let anti = clamp(layer.options.z * mixing, 0.0, 1.0);
+    // The layer's whole anti-tiling everywhere, a little more where
+    // `mixing` is high (patches, and far off). Until 2026-12-23 it was
+    // scaled by `mixing` alone, so across most of a field each hexagon
+    // moved its copy by a few percent at most and a photographed ground's
+    // repeats lined up in stripes (Paul's default grass from above).
+    let anti = clamp(layer.options.z * (0.8 + 0.4 * mixing), 0.0, 1.0);
     var out: LayerSample;
     // From above: U along the turned X, the texture's up along the turned -Z.
     let along = vec3<f32>(cos(angle), 0.0, sin(angle));
@@ -562,6 +569,9 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         let line = 1.0 - clamp(min(to_line.x, to_line.y), 0.0, 1.0);
         color = mix(color, vec3<f32>(0.02, 0.02, 0.03), line * 0.6);
     }
+    if sectioned_out(in.world_position) {
+        discard;
+    }
     return vec4<f32>(fogged(frame.fog, frame.camera_position.xyz, in.world_position, color), 1.0);
 }
 
@@ -583,5 +593,8 @@ fn fs_terrain_prepass(in: TerrainOut) -> @location(0) vec4<f32> {
     var normal = prepass_normal(weather.normal);
     // A film of water leaves the ground too rough to trace; a puddle doesn't.
     normal.w = 1.0 + select(0.999, weather.roughness, weather.roughness < TERRAIN_MIRRORS);
+    if sectioned_out(in.world_position) {
+        discard;
+    }
     return normal;
 }

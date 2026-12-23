@@ -494,6 +494,9 @@ pub enum ClassName {
     RopeConstraint,
     /// Keeps the attachments exactly `Length` apart; they turn freely.
     RodConstraint,
+    /// Couples two joints so one moves `Ratio` times as far as the other:
+    /// two meshed gears, a belt, or a rack and pinion.
+    GearConstraint,
     /// Pushes `Attachment0`'s part to move at `VectorVelocity`, with at most
     /// `MaxForce`.
     LinearVelocity,
@@ -765,6 +768,7 @@ impl ClassName {
         ClassName::SpringConstraint,
         ClassName::RopeConstraint,
         ClassName::RodConstraint,
+        ClassName::GearConstraint,
         ClassName::LinearVelocity,
         ClassName::AngularVelocity,
         ClassName::VectorForce,
@@ -937,6 +941,7 @@ impl ClassName {
             ClassName::SpringConstraint => "SpringConstraint",
             ClassName::RopeConstraint => "RopeConstraint",
             ClassName::RodConstraint => "RodConstraint",
+            ClassName::GearConstraint => "GearConstraint",
             ClassName::LinearVelocity => "LinearVelocity",
             ClassName::AngularVelocity => "AngularVelocity",
             ClassName::VectorForce => "VectorForce",
@@ -1016,6 +1021,7 @@ impl ClassName {
             ClassName::ScreenGui | ClassName::BillboardGui => LAYER,
             ClassName::PointLight | ClassName::SpotLight | ClassName::RectLight => &["Light"],
             class if class.is_joint() || class.is_mover() => &["Constraint"],
+            ClassName::GearConstraint => &["Constraint"],
             class if class.is_sound_effect() => &["SoundEffect"],
             class if class.is_value_object() => &["ValueBase"],
             class if class.is_screen_element() => GUI,
@@ -1696,6 +1702,10 @@ impl ClassName {
                 // snow depths).
                 ("OpenSnowShare", Value::Number(1.0)),
                 ("CanopySnowShare", Value::Number(0.35)),
+                // How long the icicles hanging from the eaves of snowy roofs
+                // are, from 0 (none) to 1 (a Climate grows them in sunny
+                // frost and melts them in a thaw).
+                ("Icicles", Value::Number(0.0)),
                 // How often lightning flashes, from 0 (never) to 1.
                 ("Lightning", Value::Number(0.0)),
                 // Seconds a change takes to ease in: rain wetting surfaces,
@@ -3496,9 +3506,11 @@ impl ClassName {
                 ("DoorModel", Value::String(String::new())),
                 ("CornerModel", Value::String(String::new())),
                 ("WallMaterial", Value::Material(Material::Brick)),
-                ("WallColor", Value::Color3(Color3::new(0.86, 0.78, 0.66))),
-                ("TrimColor", Value::Color3(Color3::new(0.55, 0.52, 0.48))),
-                ("RoofColor", Value::Color3(Color3::new(0.45, 0.24, 0.2))),
+                // Red brick, grey concrete and a dark roof: the colours the
+                // patterns gave before they turned grey (format 7).
+                ("WallColor", Value::Color3(Color3::new(0.65, 0.36, 0.25))),
+                ("TrimColor", Value::Color3(Color3::new(0.43, 0.41, 0.36))),
+                ("RoofColor", Value::Color3(Color3::new(0.17, 0.09, 0.08))),
                 ("CanCollide", Value::Bool(true)),
             ],
             ClassName::FloorPlan => vec![
@@ -3524,6 +3536,10 @@ impl ClassName {
                 // ceilings (on top of the walls).
                 ("FloorThickness", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
+                // In Play, glass shatters, door leaves come off their
+                // hinges and railings break when hit hard enough (its
+                // pieces get Fractures; an aged Weathering weakens wood).
+                ("Breakable", Value::Bool(false)),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
@@ -3532,6 +3548,9 @@ impl ClassName {
                 // 0 takes the FloorPlan's WallHeight and WallThickness.
                 ("Height", Value::Number(0.0)),
                 ("Thickness", Value::Number(0.0)),
+                // How much higher its top is at End than at Start: a
+                // sloping top (negative slopes down).
+                ("Rise", Value::Number(0.0)),
             ],
             ClassName::PlanOpening => vec![
                 // The PlanWall it's cut into.
@@ -3614,6 +3633,8 @@ impl ClassName {
                 // Which way L and U stairs turn, and a spiral winds.
                 ("Turn", enum_item("PlanStairTurn", "Left")),
                 ("Width", Value::Number(4.0)),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
                 // How high they climb; 0 is up to the floor above (the
                 // plan's WallHeight and FloorThickness). Straight stairs
                 // starting where others end carry on from them, a landing
@@ -3639,6 +3660,9 @@ impl ClassName {
                 ("End", Value::Vector2(Vector2::new(10.0, 0.0))),
                 // How high on the plan it stands: 0 is the floor.
                 ("Base", Value::Number(0.0)),
+                // How much higher its End stands than its Start: a
+                // sloping railing.
+                ("Rise", Value::Number(0.0)),
                 // Its handrail's height above what it stands on.
                 ("Height", Value::Number(3.0)),
                 // The most units between balusters.
@@ -4371,6 +4395,19 @@ impl ClassName {
                 ]);
                 properties
             }
+            ClassName::GearConstraint => vec![
+                // The joints it couples: hinges, cylindrical or prismatic
+                // constraints (a turning joint and a sliding one make a
+                // rack and pinion).
+                ("Joint0", Value::Instance(None)),
+                ("Joint1", Value::Instance(None)),
+                // How far Joint1 moves for each of Joint0's: turns for each
+                // turn, or units for each turn (or unit) with a slide.
+                ("Ratio", Value::Number(1.0)),
+                // Opposite: like two gears that mesh. Same: like a belt.
+                ("Direction", enum_item("GearDirection", "Opposite")),
+                ("Enabled", Value::Bool(true)),
+            ],
             ClassName::LinearVelocity => {
                 let mut properties = mover_properties();
                 properties.extend([
@@ -4546,6 +4583,7 @@ impl ClassName {
             | ClassName::LowPassSoundEffect
             | ClassName::HighPassSoundEffect
             | ClassName::ForceField
+            | ClassName::GearConstraint
             | ClassName::Script
             | ClassName::LocalScript
             | ClassName::ModuleScript

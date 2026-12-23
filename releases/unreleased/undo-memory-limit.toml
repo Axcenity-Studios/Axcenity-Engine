@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Undo keeps at most 512 MB, set in Settings > Saving > Undo memory"
+details = "Undo used to keep every step for the whole session, including whole-world copies, imported files and a whole model for each Model Studio step, so a long session could run out of memory and lose unsaved work. The world's and the Model Studio's undo are now held to a limit (512 MB to start, 256 MB to 4 GB in Settings > Saving > Undo memory, which also shows what's used now). Past it the oldest steps can no longer be undone, the newest always stays, and the Console says so once."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1122]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

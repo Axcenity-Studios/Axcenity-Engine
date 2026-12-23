@@ -98,7 +98,9 @@ pub struct Stair {
     /// It turns left (seen walking up), or winds that way.
     pub turn_left: bool,
     pub width: f32,
-    /// Units it climbs.
+    /// Units up its foot stands (stairs up from a platform), and units it
+    /// climbs from there.
+    pub base: f32,
     pub rise: f32,
     pub step_height: f32,
     /// `rise` is its own `Rise`, not the floor above.
@@ -565,6 +567,13 @@ pub fn stair_blocks(stair: &Stair) -> Vec<Block> {
         }
     }
     out.append(&mut railing);
+    // Turning and spiral stairs are made from the floor, then stood on
+    // their base; straight flights climb from theirs (`Flight::base`).
+    if stair.shape != StairShape::Straight && stair.base != 0.0 {
+        for block in &mut out {
+            block.center.y += stair.base;
+        }
+    }
     out.truncate(MAX_BLOCKS);
     out
 }
@@ -621,9 +630,10 @@ fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
         let stair = &mut stairs[*only];
         let risers = stair.risers();
         stair.flight = Flight {
+            base: stair.base,
             risers,
             riser: stair.rise / risers as f32,
-            goal: stair.rise,
+            goal: stair.base + stair.rise,
             ..Flight::default()
         };
         return;
@@ -660,7 +670,9 @@ fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
     let shared: Vec<usize> = (0..run.len())
         .filter(|&k| !stairs[run[k]].own_rise)
         .collect();
-    let left = (floor_above - own).max(0.0);
+    // From the first flight's foot.
+    let foot = stairs[run[0]].base;
+    let left = (floor_above - foot - own).max(0.0);
     let shared_length: f32 = shared.iter().map(|&k| lengths[k]).sum();
     for (k, f) in flights.iter_mut().enumerate() {
         let stair = &stairs[run[k]];
@@ -691,7 +703,7 @@ fn place_run(stairs: &mut [Stair], run: &[usize], floor_above: f32) {
             flights[k].risers += 1;
         }
     }
-    let mut base = 0.0;
+    let mut base = foot;
     for f in &mut flights {
         f.base = base;
         base = f.top();

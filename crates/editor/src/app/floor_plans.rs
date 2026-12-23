@@ -200,6 +200,26 @@ impl EditorApp {
                 );
                 self.generate_frame();
             }
+            PlanAction::SetNumbers { label, values } => {
+                let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
+                for (id, name, value) in values {
+                    let edit = Edit::Property(name, Value::Number(f64::from(tidy(value))));
+                    match edits.iter_mut().find(|(each, _)| *each == id) {
+                        Some((_, list)) => list.push(edit),
+                        None => edits.push((id, vec![edit])),
+                    }
+                }
+                let first =
+                    edits
+                        .first()
+                        .and_then(|(_, list)| list.first())
+                        .map_or("Height", |edit| match edit {
+                            Edit::Property(name, _) => name,
+                            _ => "Height",
+                        });
+                self.change_many(Field::Property(first), label.to_owned(), edits);
+                self.generate_frame();
+            }
             PlanAction::MoveOpening { opening, offset } => {
                 let name = self.world.get(opening).map_or("", |i| i.name()).to_owned();
                 self.change(
@@ -687,7 +707,24 @@ impl EditorApp {
                 }
             }
         }
+        // So do the pieces of what can break (a breakable plan's glass,
+        // doors and railings), cut in memory.
+        let pieces = super::bake_breakable::pieces_in_memory(&self.world, plan);
         let before = self.world.clone();
+        if !pieces.is_empty() {
+            let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+                self.output
+                    .warning("Open or save a project first: the breakable pieces are saved in it.");
+                return;
+            };
+            if let Err(problem) =
+                super::bake_breakable::save_pieces(&mut self.world, &self.assets, &folder, &pieces)
+            {
+                self.output.warning(problem);
+                return;
+            }
+        }
+        super::bake_breakable::own_groups(&mut self.world, plan);
         if let Some(file) = &trims_file {
             for (i, (id, _)) in trims.iter().enumerate() {
                 let mesh = Value::String(format!("{file}#Piece{}", i + 1));

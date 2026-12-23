@@ -94,6 +94,9 @@ impl EditorApp {
         if clicks.measure {
             self.toggle_measure_tool();
         }
+        if clicks.section {
+            self.toggle_section();
+        }
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
         }
@@ -740,15 +743,15 @@ impl EditorApp {
                                 &mut snap.move_on,
                                 theme::menu_item(ui.ctx(), icons::GRID_FOUR, tr("Move")),
                             )
-                            .tip(tr("Move and scale in steps of this many units."));
+                            .tip(tr("Move and scale in steps of this length."));
                             // Typed math such as 0.25*2 (`number_math`).
                             let current = f64::from(snap.move_step);
                             let drag = egui::DragValue::new(&mut snap.move_step)
                                 .range(Snap::MIN_MOVE_STEP..=1000.0)
                                 .speed(0.05)
                                 .max_decimals(3)
-                                .suffix(" units");
-                            axcenity_editor_kit::number_math::add_enabled(
+                                .suffix(axcenity_editor_kit::lengths::box_suffix());
+                            axcenity_editor_kit::number_math::add_length_enabled(
                                 ui,
                                 snap.move_on,
                                 drag,
@@ -1075,6 +1078,18 @@ impl EditorApp {
                          them and the length of the path through them; click the first point \
                          again for the area inside. Also gives the selected parts' volume and \
                          surface area. Lengths show in the unit chosen in Settings.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let button = RibbonButton::new(icons::SCISSORS, tr("Section"))
+                        .selected(self.section_cut().is_some());
+                    clicks.section = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Cut the Scene View open to see inside: everything above a height \
+                         is cut away, like a plan drawing, or only what's inside a box is kept. \
+                         Walls and floors the cut goes through are filled solid, and clicks go \
+                         through what's cut away.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
@@ -1489,7 +1504,7 @@ impl EditorApp {
     /// bar's Viewport menu.
     pub(in crate::app) fn overlay_items(&mut self, ui: &mut egui::Ui) {
         let overlays = &mut self.overlays;
-        let items: [(&mut bool, &'static str, &'static str, &'static str); 14] = [
+        let items: [(&mut bool, &'static str, &'static str, &'static str); 15] = [
             (
                 &mut overlays.colliders,
                 icons::CUBE,
@@ -1573,6 +1588,12 @@ impl EditorApp {
                 icons::BONE,
                 "Skeletons",
                 "Draw each rigged MeshPart's bones: where the animation has them during Play and in the Sequencer's preview, at rest while editing. The selected one's are brighter.",
+            ),
+            (
+                &mut overlays.clearances,
+                icons::RULER,
+                "Clearances",
+                "Check floor plans against common building limits: where each door swings and how wide its opening is (32 in), and each straight stair's risers (7¾ in at most), treads (10 in at least) and headroom (6 ft 8 in). Green meets the limit, amber doesn't.",
             ),
         ];
         for (on, icon, label, hint) in items {
