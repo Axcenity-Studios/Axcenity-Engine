@@ -2855,6 +2855,8 @@ declare extern type Part extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -2968,6 +2970,8 @@ declare extern type MeshPart extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its model) to 1 (invisible).
 	Transparency: number
 	--- How much farther it keeps its model's finer levels of detail: 1 as measured, 2 keeps each level twice as far (a held weapon at full detail in third person), 0.5 drops to simpler ones at half the distance. Levels are picked by how big the part is on screen; this counts it that many times bigger. Only drawing changes.
@@ -3077,6 +3081,8 @@ declare extern type UnionPart extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its model) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched.
@@ -3188,6 +3194,8 @@ declare extern type CutterPart extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -3320,6 +3328,8 @@ declare extern type Seat extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -3449,6 +3459,8 @@ declare extern type VehicleSeat extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -3860,6 +3872,8 @@ declare extern type SpawnPoint extends Instance with
 	CastShadow: boolean
 	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
 	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior" | "SnowBank"
+	--- How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.
+	TerrainBlend: number
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -7758,7 +7772,7 @@ declare extern type HingeConstraint extends Instance with
 	[string]: any
 end
 
---- Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's; TwistLimitsEnabled limits twisting around it.
+--- Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's, or SwingLimitsEnabled within an angle each way; TwistLimitsEnabled limits twisting around it, and AngularDamping slows its turning.
 declare extern type BallSocketConstraint extends Instance with
 	--- The Attachment on the first part. The joint's axis is this attachment's X axis (its `Axis`).
 	Attachment0: Instance?
@@ -7784,6 +7798,20 @@ declare extern type BallSocketConstraint extends Instance with
 	TwistLowerAngle: number
 	--- While TwistLimitsEnabled is on, the farthest it twists the other way, in degrees.
 	TwistUpperAngle: number
+	--- On, Attachment1's axis leans within four angles of its own instead of the UpperAngle cone: SwingUpAngle toward Attachment0's Y axis, SwingDownAngle away from it, SwingRightAngle toward its Z axis and SwingLeftAngle away. For joints that bend further one way than the other, like a hip or a neck.
+	SwingLimitsEnabled: boolean
+	--- While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Y axis, in degrees.
+	SwingUpAngle: number
+	--- While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Y axis, in degrees.
+	SwingDownAngle: number
+	--- While SwingLimitsEnabled is on, how far Attachment1's axis may lean away from Attachment0's Z axis, in degrees.
+	SwingLeftAngle: number
+	--- While SwingLimitsEnabled is on, how far Attachment1's axis may lean toward Attachment0's Z axis, in degrees.
+	SwingRightAngle: number
+	--- Slows how fast the two parts turn against each other: torque per radian a second. 0 lets them swing freely; a ragdoll's joints use some so its limbs don't flop. It slows leaning only with SwingLimitsEnabled or no limit; with the UpperAngle cone it slows only the twist.
+	AngularDamping: number
+	--- Pulls Attachment1's frame back toward lining up with Attachment0's: torque per radian it's turned. 0 is no pull; a ragdoll's neck and spine use a little, like muscle tone, so a fallen head rests instead of lolling. Like AngularDamping, it acts on leaning only with SwingLimitsEnabled or no limit.
+	AngularStiffness: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
 	[string]: any
@@ -8085,6 +8113,21 @@ declare extern type Cloth extends Instance with
 	WindAffected: boolean
 	--- When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.
 	CanCollide: boolean
+	[string]: any
+end
+
+--- Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs.
+declare extern type ClothSimulation extends Instance with
+	--- When false the garment is drawn moving with the body only, as it is without a ClothSimulation.
+	Enabled: boolean
+	--- From 0 to 1: how far the cloth may swing from where it's worn, for each unit it hangs off the body. At 0 nothing swings. The default is 0.5. Parts of the garment that sit on the skin, such as a waistband or cuffs, stay on it whatever this is.
+	Looseness: number
+	--- From 0 (stretches like jersey) to 1 (hardly stretches). The default is 0.8.
+	Stiffness: number
+	--- From 0 to 1: how quickly its swinging dies down. The default is 0.15.
+	Damping: number
+	--- When true (the default) the Workspace's GlobalWind blows the loose cloth.
+	WindAffected: boolean
 	[string]: any
 end
 
@@ -9354,6 +9397,7 @@ declare extern type InstanceLibrary with
 		& ((className: "RodConstraint") -> RodConstraint)
 		& ((className: "Rope") -> Rope)
 		& ((className: "Cloth") -> Cloth)
+		& ((className: "ClothSimulation") -> ClothSimulation)
 		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)

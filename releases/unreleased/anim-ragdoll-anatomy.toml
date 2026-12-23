@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Ragdolls fall like a body: sixteen parts shaped from the skin, real weights and joint limits, and a head that stays on its neck"
+details = "Building a Ragdoll on a humanoid now makes sixteen bodies fitted to its skin (hips, waist, chest, head and neck, and each side's upper arm, forearm, hand, thigh, shin and foot), each weighing a person's share of the whole, joined with the same anatomical limits arm and leg IK uses: hips, spine and neck limited forward, back and to each side on their own, shoulders in a wide cone, and elbows, knees and ankles as hinges. Every joint is damped by the weight it moves and the spine and neck keep a little muscle tone, so limbs don't flop and a fallen head rests near straight instead of lolling back and twisting. BallSocketConstraint gains SwingLimitsEnabled with SwingUpAngle, SwingDownAngle, SwingLeftAngle and SwingRightAngle, and AngularStiffness and AngularDamping; ball sockets limited several ways at once now hold each limit instead of sliding past one. Other skeletons build the older ragdoll. Build a saved ragdoll again to get the new one."
+features = ["physics.ragdolls", "physics.constraints"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

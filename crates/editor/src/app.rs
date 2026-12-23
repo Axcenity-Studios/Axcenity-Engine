@@ -121,7 +121,7 @@ mod collab_project;
 mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
-mod debris;
+pub(crate) mod debris;
 mod floor_plans;
 mod group_mesh;
 mod inventory;
@@ -637,6 +637,8 @@ pub struct EditorApp {
     object_viewer: Box<axcenity_editor_tools::object_viewer::ObjectViewer>,
     /// The Tree Studio tab (`tree_studio.rs`).
     tree_studio: Box<crate::tree_studio::TreeStudio>,
+    /// The Debris Studio tab (`debris_studio.rs`).
+    debris_studio: Box<crate::debris_studio::DebrisStudio>,
     /// The environment Insert ▸ Nature ▸ Rocks and wood makes pieces for,
     /// once picked (`app/debris.rs`; else the scene's own).
     debris_environment: Option<axcenity_procedural::debris::Environment>,
@@ -904,6 +906,7 @@ impl DockViewer<'_> {
             Pane::Plugins => self.app.plugins_pane(ui),
             Pane::ModelStudio => self.app.model_studio_pane(ui, self.render_state),
             Pane::TreeStudio => self.app.tree_studio_pane(ui, self.render_state),
+            Pane::DebrisStudio => self.app.debris_studio_pane(ui, self.render_state),
             Pane::ObjectViewer => {
                 self.app
                     .object_viewer
@@ -1443,6 +1446,7 @@ impl EditorApp {
             model_studio: Default::default(),
             object_viewer: Default::default(),
             tree_studio: Default::default(),
+            debris_studio: Default::default(),
             debris_environment: None,
             debris_inserts: HashMap::new(),
             effect_editor: Default::default(),

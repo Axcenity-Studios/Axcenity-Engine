@@ -60,6 +60,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("WallMaterial", tr_key("Wall material")),
                     ("WallColor", tr_key("Wall color")),
                     ("TrimColor", tr_key("Frame color")),
+                    ("Breakable", tr_key("Breaks when hit")),
                 ],
             ),
             (
@@ -166,6 +167,21 @@ pub const LAYOUTS: &[Layout] = &[
             ("Resolution", tr_key("Points across")),
             ("Thickness", tr_key("Thickness")),
         ],
+    },
+    // A worn garment simulated as cloth (AP6).
+    Layout {
+        class: ClassName::ClothSimulation,
+        sections: &[(
+            tr_key("Cloth"),
+            &[
+                ("Enabled", tr_key("Enabled")),
+                ("Looseness", tr_key("Looseness")),
+                ("Stiffness", tr_key("Stretch stiffness")),
+                ("Damping", tr_key("Swing damping")),
+                ("WindAffected", tr_key("Blown by wind")),
+            ],
+        )],
+        advanced: &[],
     },
     Layout {
         class: ClassName::PlanWall,

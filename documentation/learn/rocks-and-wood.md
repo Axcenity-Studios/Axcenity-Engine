@@ -30,6 +30,20 @@ The piece appears in front of the camera, resting on the ground, as an anchored 
 
 The first time, Axcenity writes the piece's files into your project's `assets/debris/` folder: its recipe (`ForestBoulder.axdebris`), its model (`ForestBoulder.glb`) and three textures. The files are your project's own, so they're packed and shipped with your game like any model.
 
+## Shape a piece in the Debris Studio
+
+1. Select a rock or stick in the scene.
+2. Click **Nature** ▸ **Rocks and wood** ▸ **Debris Studio…**. The tab opens on that piece. With nothing selected, it shows a card for each kind: pick where it lies, then a kind.
+3. Drag a slider. When you let go, the piece is made again, and every copy of it in your scene changes with it, keeping its own scale.
+
+The settings are grouped:
+
+- **Where it lies**: click another environment to open the same piece made for it.
+- **Shape**: **Size**, and for a rock how **long**, **tall**, **sharp** and **rough** it is (under **More**: **Cracks**, **Layers** and how far it's **Sunk in**). For a stick, branch or log: **Thickness**, **Bend** and **Side limbs**.
+- **Look**: how much moss, sand, snow, lichen or ash covers it, a **Tint**, and the **Detail**.
+
+The dice button gives another piece with the same settings, and the reset button puts the kind's own size and shape back. **Undo** in the tab steps back one slider at a time. There's nothing to save: every change is written into the project as you make it. **Insert** puts a copy in front of the camera.
+
 ## Cover the ground
 
 For a natural floor of many small things, use a scatter palette:
@@ -50,4 +64,4 @@ Every rock and stick in your scene changes to the same piece made for snow: the 
 
 - One unit is 0.35 m. A boulder starts 5 units across, a rock 2, a stone 0.7 and a pebble 0.25.
 - A recipe is a plain text file. If you change its `size` or `seed` by hand, the model is made again the next time you insert that piece.
-- A Debris Studio, to shape a piece with sliders and a live preview like the Tree Studio, is coming next.
+- To find a piece's settings, hover any slider: a line says what it does, and the words under it say what each end looks like.
