@@ -8,6 +8,7 @@ mod camera;
 pub mod clusters;
 mod dynamic_resolution;
 mod graphics;
+pub mod heat_ramp;
 mod upscaling;
 
 pub use camera::{Camera, Projection, View};

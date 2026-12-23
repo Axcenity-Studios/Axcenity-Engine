@@ -10,6 +10,7 @@
 
 pub mod acoustics;
 pub mod footsteps;
+pub mod hearing;
 mod host;
 pub mod occlusion;
 pub mod one_shots;
@@ -33,6 +34,8 @@ mod footsteps_tests;
 mod golden;
 #[cfg(test)]
 mod hand_size_tests;
+#[cfg(test)]
+mod hearing_tests;
 #[cfg(test)]
 mod held_ik_tests;
 #[cfg(test)]
@@ -64,6 +67,7 @@ pub use acoustics::{Acoustics, Outside, RoomReverb, Surroundings};
 /// Debris.
 pub use axcenity_gameplay::script_runtime;
 pub use footsteps::Footsteps;
+pub use hearing::{Hearing, SILENT_DB};
 pub use host::{FrameCtx, HostIo};
 pub use occlusion::Occlusion;
 pub use one_shots::hear_one_shots;
