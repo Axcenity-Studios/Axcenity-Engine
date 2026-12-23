@@ -44,7 +44,6 @@ mod collaborate_file;
 mod compat;
 mod content_hash;
 mod default_humanoid;
-mod default_sky;
 mod duplicates;
 mod game_character;
 mod levels;
@@ -93,9 +92,6 @@ pub use default_humanoid::{
     DEFAULT_HUMANOID_MODEL_PATH, DEFAULT_HUMANOID_STATE_MACHINE_PATH, HUMANOID_SOCKETS,
     ROOT_PART_SIZE, STUDS_PER_METRE, add_default_humanoid, default_character,
     default_humanoid_animation_files, refresh_default_humanoid,
-};
-pub use default_sky::{
-    DEFAULT_SKY, DEFAULT_SKY_CLOCK_TIME, DEFAULT_SKY_LATITUDE, DEFAULT_SKY_PATH, add_default_sky,
 };
 pub use game_character::{
     DEFAULT_GAME_BASE, DEFAULT_GAME_OUTFIT, KEPT_DESCRIPTION, add_default_game_character,

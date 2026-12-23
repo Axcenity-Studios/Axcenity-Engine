@@ -342,6 +342,9 @@ fn path_profile(
         world
             .set_property(p, "OutTangent", v(point.out_tangent))
             .unwrap();
+        world
+            .set_property(p, "CornerRadius", Value::Number(point.radius))
+            .unwrap();
         world.set_parent(p, Some(id)).unwrap();
     }
     id
@@ -568,4 +571,285 @@ fn a_loft_joins_its_sketchs_shape_to_another_sketchs_and_follows_both() {
     assert!(generators.update(&mut world, &assets).is_empty());
     let size = vector(&world, body(&world, loft), "Size");
     assert!(size.x > 5.9, "{size}");
+}
+
+#[test]
+fn an_extrudes_edges_shell_and_pattern_settings_change_its_solid() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    profile(
+        &mut world,
+        s,
+        "Rectangle",
+        &[("Size", Value::Vector2(Vector2::new(4.0, 4.0)))],
+    );
+    let e = extrude(&mut world, s, 2.0);
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    assert!((volume(&world, &assets, body(&world, e)) - 32.0).abs() < 1e-3);
+
+    // A chamfer round the top only.
+    set_item(&mut world, e, "Edges", "ExtrudeEdges", "Chamfer");
+    world
+        .set_property(e, "EdgeSize", Value::Number(0.5))
+        .unwrap();
+    set_item(&mut world, e, "EdgesOn", "ExtrudeEdgeEnds", "Top");
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let chamfered = 32.0 - (16.0 * 0.125 - 4.0 * 0.125 / 3.0);
+    let got = volume(&world, &assets, body(&world, e));
+    assert!((got - chamfered).abs() < 1e-3, "{got}");
+
+    // Hollowed to a box open at the top (its open end stays sharp).
+    world
+        .set_property(e, "ShellThickness", Value::Number(0.25))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let got = volume(&world, &assets, body(&world, e));
+    assert!((got - (32.0 - 3.5 * 3.5 * 1.75)).abs() < 1e-3, "{got}");
+    // Too thick a wall says why.
+    world
+        .set_property(e, "ShellThickness", Value::Number(3.0))
+        .unwrap();
+    let problems = generators.update(&mut world, &assets);
+    assert!(
+        problems.iter().any(|p| p.contains("wall thickness")),
+        "{problems:?}"
+    );
+    world
+        .set_property(e, "ShellThickness", Value::Number(0.0))
+        .unwrap();
+    set_item(&mut world, e, "Edges", "ExtrudeEdges", "Sharp");
+
+    // Three in a row, 5 apart: one Body as wide as all three.
+    set_item(&mut world, e, "Pattern", "SketchPattern", "Row");
+    world
+        .set_property(e, "PatternSpacing", Value::Vector2(Vector2::new(5.0, 0.0)))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let b = body(&world, e);
+    assert!((volume(&world, &assets, b) - 96.0).abs() < 1e-3);
+    let size = vector(&world, b, "Size");
+    assert!((size - Vec3::new(14.0, 2.0, 4.0)).length() < 1e-4, "{size}");
+    let at = vector(&world, b, "Position");
+    assert!((at - Vec3::new(5.0, 1.0, 0.0)).length() < 1e-4, "{at}");
+    let mesh_id = world.get(b).unwrap().property("MeshId").unwrap().clone();
+    let model = assets.model_blocking(mesh_id.as_str().unwrap()).unwrap();
+    assert_eq!(model.collision.len(), 3);
+}
+
+#[test]
+fn a_patterned_hole_drills_every_copy_and_rounded_corners_round_the_plate() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    let corner =
+        |x, y| axcenity_mesh_edit::profile::PathPoint::rounded(glam::DVec2::new(x, y), 1.0);
+    path_profile(
+        &mut world,
+        s,
+        &[
+            corner(-4.0, -3.0),
+            corner(4.0, -3.0),
+            corner(4.0, 3.0),
+            corner(-4.0, 3.0),
+        ],
+    );
+    let e = extrude(&mut world, s, -2.0);
+    let mut generators = Generators::default();
+    generators.update(&mut world, &assets);
+    // Each corner loses what lies outside its quarter circle.
+    let rounded = (48.0 - 4.0 * (1.0 - std::f64::consts::FRAC_PI_4)) * 2.0;
+    let plate = volume(&world, &assets, body(&world, e));
+    assert!((plate - rounded).abs() < 0.1, "{plate} vs {rounded}");
+
+    // Four holes round the middle, a quarter turn apart.
+    let hole = world.create(ClassName::SketchHole).unwrap();
+    world
+        .set_property(hole, "Position", Value::Vector2(Vector2::new(2.0, 0.0)))
+        .unwrap();
+    world
+        .set_property(hole, "Depth", Value::Number(5.0))
+        .unwrap();
+    set_item(&mut world, hole, "Pattern", "SketchPattern", "Circle");
+    world
+        .set_property(hole, "PatternCount", Value::Number(4.0))
+        .unwrap();
+    world.set_parent(hole, Some(s)).unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let drilled = volume(&world, &assets, body(&world, e));
+    let through = std::f64::consts::PI * 0.25 * 2.0;
+    // (A drill is a polygon inside its circle: a little less comes out.)
+    let expected = plate - 4.0 * through;
+    assert!(
+        drilled > expected && drilled < expected + 0.2,
+        "{drilled} vs {expected}"
+    );
+    let copies = crate::sketch::hole_copies(&world, hole);
+    assert_eq!(copies.len(), 3);
+    assert!(
+        copies[0].distance(glam::DVec2::new(0.0, 2.0)) < 1e-6,
+        "{copies:?}"
+    );
+}
+
+#[test]
+fn formulas_work_settings_out_from_parameters_and_follow_them() {
+    let (mut world, assets) = (World::new(), assets());
+    // Height on the Model the sketch is in, Width on the sketch itself.
+    let house = world.create(ClassName::Model).unwrap();
+    world.set_parent(house, Some(world.workspace())).unwrap();
+    world
+        .set_attribute(house, "Height", Some(Value::Number(3.0)))
+        .unwrap();
+    let s = sketch(&mut world);
+    world.set_parent(s, Some(house)).unwrap();
+    world
+        .set_attribute(s, "Width", Some(Value::Number(8.0)))
+        .unwrap();
+    let p = profile(&mut world, s, "Rectangle", &[]);
+    let formulas = |text: &str| Value::String(text.to_owned());
+    world
+        .set_property(
+            p,
+            "Formulas",
+            formulas("Size.X = Width\n-- half as deep\nSize.Y = Width / 2"),
+        )
+        .unwrap();
+    let e = extrude(&mut world, s, 1.0);
+    world
+        .set_property(e, "Formulas", formulas("Distance = Height * 2"))
+        .unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, e), "Size");
+    assert!((size - Vec3::new(8.0, 6.0, 4.0)).length() < 1e-4, "{size}");
+
+    // A parameter changes: everything worked out from it follows.
+    world
+        .set_attribute(s, "Width", Some(Value::Number(10.0)))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let size = vector(&world, body(&world, e), "Size");
+    assert!((size - Vec3::new(10.0, 6.0, 5.0)).length() < 1e-4, "{size}");
+
+    // A misspelt parameter is reported once, until it's put right.
+    world
+        .set_property(e, "Formulas", formulas("Distance = Hieght * 2"))
+        .unwrap();
+    let problems = generators.update(&mut world, &assets);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("no parameter named Hieght"),
+        "{problems:?}"
+    );
+    assert!(generators.update(&mut world, &assets).is_empty(), "once");
+    // A setting that isn't a number, or a vector without its axis, says so.
+    world
+        .set_property(e, "Formulas", formulas("Edges = 2\nPatternSpacing = 3"))
+        .unwrap();
+    let problems = generators.update(&mut world, &assets);
+    assert!(
+        problems[0].contains("isn't a number") && problems[0].contains("name its axis"),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_formula_line_is_read_and_dropped_when_its_setting_is_set_by_hand() {
+    use crate::sketch::formulas::{read, without};
+    let lines = read("Size.X = Width\n\n-- a note\nDistance=2*Height\nbroken");
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0].as_ref().unwrap().target(), "Size.X");
+    assert_eq!(lines[1].as_ref().unwrap().math, "2*Height");
+    assert!(lines[2].is_err());
+    let text = "Size.X = Width\nSize.Y = Width / 2\nDistance = Height";
+    assert_eq!(
+        without(text, "Size", &[1]).as_deref(),
+        Some("Size.X = Width\nDistance = Height")
+    );
+    assert_eq!(
+        without(text, "Distance", &[]).as_deref(),
+        Some("Size.X = Width\nSize.Y = Width / 2")
+    );
+    assert_eq!(without(text, "Taper", &[]), None);
+}
+
+#[test]
+fn path_constraints_hold_and_the_point_dragged_stays_where_it_was_put() {
+    let (mut world, assets) = (World::new(), assets());
+    let s = sketch(&mut world);
+    let corner = |x, y| axcenity_mesh_edit::profile::PathPoint::corner(glam::DVec2::new(x, y));
+    // A wonky four-sided shape.
+    let p = path_profile(
+        &mut world,
+        s,
+        &[
+            corner(0.0, 0.0),
+            corner(4.1, 0.3),
+            corner(3.8, 3.0),
+            corner(0.2, 2.7),
+        ],
+    );
+    let points = world.get(p).unwrap().children().to_vec();
+    let lock = |world: &mut World, id, item| set_item(world, id, "Lock", "SketchLock", item);
+    // Made a rectangle 4 wide: across, up, across, up; the first corner fixed.
+    lock(&mut world, points[0], "Horizontal");
+    lock(&mut world, points[1], "Vertical");
+    lock(&mut world, points[2], "Horizontal");
+    lock(&mut world, points[3], "Vertical");
+    world
+        .set_property(points[0], "Length", Value::Number(4.0))
+        .unwrap();
+    world
+        .set_property(points[0], "Fixed", Value::Bool(true))
+        .unwrap();
+    let mut generators = Generators::default();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let at = |world: &World, id| {
+        let v = world
+            .get(id)
+            .unwrap()
+            .property("Position")
+            .and_then(Value::as_vector2)
+            .unwrap();
+        glam::DVec2::new(v.x.into(), v.y.into())
+    };
+    let [a, b, c, d] = [0, 1, 2, 3].map(|k| at(&world, points[k]));
+    assert!(a.distance(glam::DVec2::ZERO) < 1e-6, "fixed: {a}");
+    assert!(
+        (b - a).y.abs() < 1e-5 && ((b - a).x - 4.0).abs() < 1e-5,
+        "{a} {b}"
+    );
+    assert!(
+        (c - b).x.abs() < 1e-5 && (d - c).y.abs() < 1e-5 && (a - d).x.abs() < 1e-5,
+        "{b} {c} {d}"
+    );
+
+    // Dragging the far corner up: it stays, and the corners beside it follow.
+    world
+        .set_property(
+            points[2],
+            "Position",
+            Value::Vector2(Vector2::new(4.0, 5.0)),
+        )
+        .unwrap();
+    assert!(generators.update(&mut world, &assets).is_empty());
+    let [a, b, c, d] = [0, 1, 2, 3].map(|k| at(&world, points[k]));
+    assert!(
+        c.distance(glam::DVec2::new(4.0, 5.0)) < 1e-5,
+        "dragged: {c}"
+    );
+    assert!(a.distance(glam::DVec2::ZERO) < 1e-6);
+    assert!(b.distance(glam::DVec2::new(4.0, 0.0)) < 1e-4, "{b}");
+    assert!(d.distance(glam::DVec2::new(0.0, 5.0)) < 1e-4, "{d}");
+
+    // Asking for the impossible says so once.
+    world
+        .set_property(points[2], "Length", Value::Number(9.0))
+        .unwrap();
+    let problems = generators.update(&mut world, &assets);
+    assert!(
+        problems.iter().any(|p| p.contains("can't all hold")),
+        "{problems:?}"
+    );
+    assert!(generators.update(&mut world, &assets).is_empty(), "once");
 }

@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "New blank projects start under the engine's own sky"
+details = "New Project's Ground and Empty templates no longer copy a built-in sky picture (the Kloofendal partly cloudy HDRI from Poly Haven) into every new project. They start with an Atmosphere and fair-weather Clouds in Lighting instead, so the sky is drawn from the sun and turns orange at sunset and dark at night as ClockTime changes, with the sun about as high as before (ClockTime 13.4, GeographicLatitude 40). The default-sky button beside Lighting's SkyImage is gone; choosing your own HDRI works as before, and the Toolbox still downloads free ones. Projects made with the old default sky keep their copy of it and look the same; Follow time of day under SkyImage moves one to the drawn sky."
+features = ["renderer.sky"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

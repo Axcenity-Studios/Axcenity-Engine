@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Lengths in metres or feet, and typing 2m or 5' 6\""
+details = "Settings > Units shows lengths in millimetres, centimetres, metres, inches, feet, or feet and inches: the movement guide, the grid and floor plan and sketch sizes follow it. Any number box takes a unit after a length, such as 2m, 30 cm, 6' or 5' 6 1/2\", and works it out into units (1 unit is 0.35 m). The import dialog's Real size button brings a model in so a metre in the file is a metre in the world."
+features = ["editor.building-tools"]
+prs = []

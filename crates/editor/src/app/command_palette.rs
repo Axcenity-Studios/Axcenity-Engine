@@ -259,6 +259,8 @@ pub(super) enum Command {
     Weld,
     /// New Sketch (the Shape tab's Sketch group).
     NewSketch,
+    /// The Measure tool, on or off (the Shape tab's Measure group).
+    Measure,
     MakeDrivable,
     /// `None` stops the Constraint tool.
     Constraint(Option<ClassName>),
@@ -1307,6 +1309,23 @@ impl EditorApp {
             None,
             when(!playing, tr_key("Press Stop to edit.")),
         );
+        add(
+            Command::Measure,
+            tr_key("Measure"),
+            &ribbon(tr_key("Measure")),
+            &[
+                "distance",
+                "length",
+                "area",
+                "volume",
+                "ruler",
+                "tape",
+                "dimension",
+                "slope",
+            ],
+            None,
+            when(!playing, tr_key("Press Stop to edit.")),
+        );
         let can_weld = !crate::constraints::weld_pairs(&self.world, &self.tool_parts()).is_empty();
         add(
             Command::Weld,
@@ -1727,6 +1746,7 @@ impl EditorApp {
             Command::Solid(action) if !playing => self.solid_action(action),
             Command::Weld if !playing => self.weld_selected(),
             Command::NewSketch if !playing => self.start_sketch(),
+            Command::Measure if !playing => self.toggle_measure_tool(),
             Command::MakeDrivable if !playing => {
                 if let Some(id) = self.selected {
                     self.make_drivable(id);
@@ -1768,6 +1788,7 @@ impl EditorApp {
             | Command::Solid(_)
             | Command::Weld
             | Command::NewSketch
+            | Command::Measure
             | Command::MakeDrivable
             | Command::InsertScript(_)
             | Command::InsertControls
