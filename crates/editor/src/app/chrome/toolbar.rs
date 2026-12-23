@@ -124,6 +124,9 @@ impl EditorApp {
         if clicks.keep_dimensions {
             self.keep_dimensions();
         }
+        if clicks.review_kit {
+            self.insert_review_kit();
+        }
         if let Some(id) = clicks.make_drivable {
             self.make_drivable(id);
         }
@@ -1310,6 +1313,20 @@ impl EditorApp {
                             tr("Press Stop to edit.")
                         } else {
                             tr("Turn on Measure and click two or more points first.")
+                        })
+                        .clicked();
+                    let button = RibbonButton::new(icons::PRESENTATION, tr("Review Panel"));
+                    clicks.review_kit = ui
+                        .add_enabled(!playing && self.project.is_some(), button)
+                        .tip(tr(
+                            "Add a Review panel for Play and built games: it lists the pins \
+                         (click one to walk to it) and switches the design options, for \
+                         everyone when the game is hosted.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Save the world as a project first: the review panel is files in it.")
                         })
                         .clicked();
                     let button = RibbonButton::new(icons::SCISSORS, tr("Section"))

@@ -99,6 +99,7 @@ mod probes;
 mod project_upgrade;
 mod pull;
 mod quantities;
+mod review_kit;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -838,6 +839,8 @@ struct RibbonClicks {
     pin: bool,
     /// Shape ▸ Measure ▸ Keep as Dimensions.
     keep_dimensions: bool,
+    /// Shape ▸ Measure ▸ Review Panel.
+    review_kit: bool,
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
