@@ -995,6 +995,7 @@ impl EditorApp {
             })
             .response
             .tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
+            super::plan_drawing::drawing_button(ui);
         });
         if input.tool == PlanTool::Stairs {
             ui.horizontal_wrapped(|ui| {
@@ -1125,6 +1126,7 @@ impl EditorApp {
                 .small()
                 .color(theme::palette(ui.ctx()).text_weak),
         );
+        self.plan_drawing(ui, plan, docked);
         if top_view {
             self.look_down_at_plan(plan);
         }
