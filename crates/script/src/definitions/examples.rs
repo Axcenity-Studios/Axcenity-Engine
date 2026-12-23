@@ -997,6 +997,16 @@ tower.Floors = 6
 tower.Seed = math.random(1, 1000)"#,
     ),
     (
+        "FloorPlan.GetQuantities",
+        r#"local takeoff = world.House:GetQuantities("m")
+for _, room in takeoff.rooms do
+    print(room.name, room.floorArea, "m²")
+end
+for _, line in takeoff.schedule do
+    print(line.count, "×", line.type, line.width, "by", line.height)
+end"#,
+    ),
+    (
         "FloorPlan.FindRoom",
         r#"local house = world.House
 local character = game.Players.LocalPlayer.Character
