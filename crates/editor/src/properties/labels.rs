@@ -114,8 +114,16 @@ pub const LAYOUTS: &[Layout] = &[
                 tr_key("Glass"),
                 &[
                     ("Glazed", tr_key("Has glass")),
+                    ("Glass", tr_key("Glass type")),
                     ("PanesAcross", tr_key("Panes across")),
                     ("PanesUp", tr_key("Panes up")),
+                ],
+            ),
+            (
+                tr_key("Window"),
+                &[
+                    ("WindowType", tr_key("Window type")),
+                    ("Stool", tr_key("Inside sill and apron")),
                 ],
             ),
             (

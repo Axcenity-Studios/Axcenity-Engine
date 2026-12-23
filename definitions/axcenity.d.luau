@@ -8426,7 +8426,7 @@ declare extern type PlanOpening extends Instance with
 	Height: number
 	--- How far above the floor its hole starts, in units. A door's is 0.
 	Sill: number
-	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.
+	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides. A casement window has a pair of sashes when it's 2.
 	Leaves: number
 	--- Whether a door's leaves have glass in them, split into PanesAcross by PanesUp panes, instead of solid wood with panels.
 	Glazed: boolean
@@ -8434,9 +8434,9 @@ declare extern type PlanOpening extends Instance with
 	PanesAcross: number
 	--- How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.
 	PanesUp: number
-	--- Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
+	--- Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.
 	Hinge: any
-	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.
+	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).
 	Open: number
 	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
 	Operation: any
@@ -8454,6 +8454,12 @@ declare extern type PlanOpening extends Instance with
 	Flip: boolean
 	--- The colour of a door's leaves.
 	LeafColor: Color
+	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
+	WindowType: any
+	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
+	Glass: any
+	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
+	Stool: boolean
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.

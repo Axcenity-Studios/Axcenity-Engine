@@ -153,6 +153,16 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanDoorOperation",
         items: &["Hinged", "Sliding", "RollUp"],
     },
+    // How a PlanOpening's window opens (world building).
+    PropertyEnum {
+        name: "PlanWindowType",
+        items: &["Fixed", "Casement", "Awning", "DoubleHung", "Sliding"],
+    },
+    // The glass in a PlanOpening (world building).
+    PropertyEnum {
+        name: "PlanGlass",
+        items: &["Clear", "Tinted", "Frosted"],
+    },
     // The shape of a FloorPlan's PlanStair (world building).
     PropertyEnum {
         name: "PlanStairShape",

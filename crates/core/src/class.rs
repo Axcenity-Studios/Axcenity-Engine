@@ -3642,6 +3642,15 @@ impl ClassName {
                 // which side a window's ledge is on.
                 ("Flip", Value::Bool(false)),
                 ("LeafColor", Value::Color3(Color3::new(0.45, 0.33, 0.22))),
+                // How a window opens: Fixed glass, Casement (side-hinged
+                // sashes, Leaves of them), Awning (top-hinged), DoubleHung or
+                // Sliding. Open stands a casement or awning open.
+                ("WindowType", enum_item("PlanWindowType", "Fixed")),
+                // The glass in a window or glazed door: Clear, Tinted or
+                // Frosted.
+                ("Glass", enum_item("PlanGlass", "Clear")),
+                // A window's stool (inside sill) and the apron under it.
+                ("Stool", Value::Bool(true)),
                 // A model file stretched over the opening instead of the
                 // built-in frame, leaves and glass.
                 ("Model", Value::String(String::new())),
