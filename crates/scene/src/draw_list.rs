@@ -327,11 +327,16 @@ pub(crate) fn add_instance(
         );
     }
     // A character's parts are marked, so projected decals that ignore
-    // characters leave them bare.
+    // characters leave them bare. A plain Part of one is given an ID too
+    // (each piece of a capsule its own, [`item_ids`]), so a headset can
+    // leave its wearer's own body out of their eyes.
     if items.len() > first_item && instance.class().is_base_part() && characters.contains(world, id)
     {
-        for item in &mut items[first_item..] {
+        for (piece, item) in items[first_item..].iter_mut().enumerate() {
             item.decal_role = DecalRole::Character;
+            if item.id == 0 {
+                item.id = piece_id(id, piece);
+            }
         }
     }
 }
@@ -935,6 +940,21 @@ pub(crate) fn model_pieces(model: &Arc<Model>) -> Vec<ModelPiece> {
 /// LOD inspector: `TextureRenderer::lod_level_of`, `preview_lod`).
 pub fn item_id(id: InstanceId) -> u64 {
     draw_id(id)
+}
+
+/// Every [`DrawItem::id`] a part of a character can be drawn with: its
+/// own ([`item_id`]), and those of a capsule's other pieces.
+pub fn item_ids(id: InstanceId) -> [u64; 3] {
+    [piece_id(id, 0), piece_id(id, 1), piece_id(id, 2)]
+}
+
+/// The ID of piece `piece` of `id`'s drawing: the first is the part's own.
+fn piece_id(id: InstanceId, piece: usize) -> u64 {
+    if piece == 0 {
+        draw_id(id)
+    } else {
+        draw_id((id, piece))
+    }
 }
 
 /// A [`DrawItem::id`] for `thing`: the same for the same thing, and never
