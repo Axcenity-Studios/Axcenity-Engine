@@ -206,6 +206,7 @@ fn usage() -> String {
          \x20      axcenity-editor {cook} <project folder>\n\
          \x20      axcenity-editor {grow} <project folder> [<species> | <recipe> | <name>=<species>[,seed=..][,height=..][,detail=..][,bark=..][,girth=..][,spread=..]...]\n\
          \x20      {movie}\n\
+         \x20      {synthetic}\n\
          \x20      axcenity-editor {mcp} <project folder>   (an MCP server for AI clients)\n\
          \x20      axcenity-editor --version [--json]\n\
          example: cargo run -p axcenity-editor -- crates/samples/projects/touched\n\
@@ -218,6 +219,7 @@ fn usage() -> String {
         cook = cooking::COOK_FLAG,
         grow = app::GROW_TREES_FLAG,
         movie = movie::cli::USAGE.trim_start_matches("usage: "),
+        synthetic = movie::synthetic::USAGE.trim_start_matches("usage: "),
         mcp = app::mcp::FLAG,
     )
 }
@@ -301,6 +303,12 @@ fn main() -> eframe::Result {
                 false
             });
         std::process::exit(if served { 0 } else { 1 });
+    }
+    if first.as_deref() == Some(movie::synthetic::FLAG.as_ref()) {
+        // A seeded batch of rendered samples with ground truth, without a
+        // window (`movie/synthetic.rs`).
+        let made = movie::synthetic::run_from_command_line(args);
+        std::process::exit(if made { 0 } else { 1 });
     }
     if first.as_deref() == Some(movie::cli::FLAG.as_ref()) {
         // A sequence rendered as a movie, without a window (`movie/cli.rs`).
