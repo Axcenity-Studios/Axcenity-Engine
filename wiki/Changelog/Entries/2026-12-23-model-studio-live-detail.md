@@ -1,0 +1,7 @@
+---
+date: 2026-12-23
+history: Live detail reopens R15's "no dynamic topology" decision in Model Studio sculpting
+pages: Editor/Specialized-Editors
+by: Claude
+---
+- **Model Studio Live detail** (new `mesh_edit` `live_detail.rs` `LiveMesh`, `Refined`; `Sculpt::live_mesh`, `Sculpt::set_hidden`; `editor-model-studio` `live_detail.rs` `LiveDetail`; `EditMesh::new` pairs edges through each vertex's own list; Paul 2026-12-23, ZBrush-style sculpting and painting stage 4 of 8; `docs/editor/model-studio.md` Live detail): with Live detail on, sculpt strokes split edges longer than 4/3 of the detail size (a share of the brush radius) and merge those shorter than 3/5 of it under the brush, keeping the surface whole, so detail goes where the brush does. The first dab and then every brush radius of travel refine and the sculpt is made again from the new mesh; past 16 ms per rebuild it refines once at the stroke's end. Masks, Vertex Paint, material slots and hidden triangles go along; faces become triangles without uvs, detail levels go; the stroke is one undo step. Pairing twins by each vertex's list cut that step from about 47 ms to 9 ms at 80k triangles, for every mesh the Studio builds. **Decision:** R15's D1 ("no dynamic topology") reopened: the sculpt is made again between dabs instead of changed in place, so masks, symmetry, undo and chunks keep working (`docs/research/model-studio-r15.md`).

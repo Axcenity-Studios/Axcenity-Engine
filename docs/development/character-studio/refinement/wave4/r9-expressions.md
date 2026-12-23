@@ -174,8 +174,8 @@ Measured on the pixels that changed between the branch before the review and aft
 Across all 24 cases (6 poses, 2 frames, 2 lights), "red" fell from 4.8 to 16.3 to between -2.8 and 6.9.
 
 What I saw:
-- [r9-expressions/review-teeth.jpg](r9-expressions/review-teeth.jpg): six poses, both frames, studio and hard light, before and after each.
-- [review-teeth-close.jpg](r9-expressions/review-teeth-close.jpg): the same at 3x.
+- `r9-expressions/review-teeth.jpg`: six poses, both frames, studio and hard light, before and after each.
+- `r9-expressions/review-teeth-close.jpg`: the same at 3x.
 - The refreshed `page-r9-*.jpg`.
 
 At 3x, by pose:
@@ -252,7 +252,7 @@ Measured with [r9-expressions/lipline.py](r9-expressions/lipline.py) (new, commi
 
 The closed smile (`Mouth_Smile` both sides at 1) measures the same as Happy. The probe also found that `main`'s smile already had a smaller point (-0.13 and -0.14 mm, measured on `main`'s own build and Happy); it is gone too. Now the middle stands 0.05 to 0.06 mm over its neighbours' chord, and the line turns about 1 degree at each of the three middle vertices, alike: one shallow curve, not a point either way. (With the middle going back 0.3 of the pull, the line was flat to 0.00 mm, but `face_checks.py` found a masculine lip vertex 0.48 mm inside the teeth in the smile; at 0.5 none.)
 
-What I saw ([review2-smile.jpg](r9-expressions/review2-smile.jpg): Happy and the closed smile at 1.6x, front and three-quarter, studio and hard light, `main`, review 1 and now; [review2-smile-middle.jpg](r9-expressions/review2-smile-middle.jpg): the middle at 3x under the hard light):
+What I saw (`r9-expressions/review2-smile.jpg`: Happy and the closed smile at 1.6x, front and three-quarter, studio and hard light, `main`, review 1 and now; `r9-expressions/review2-smile-middle.jpg`: the middle at 3x under the hard light):
 - **Review 1:** the dark line between the lips bends down to a V under the philtrum on both frames.
 - **Now:** the line runs level through the middle and curves up toward the corners, with no V on either frame or under either light. It is flatter across the middle 17 mm than `main`'s, which dipped slightly there.
 - The lower lip's red still has its soft central valley, as on `main`. The corners, cheeks and lids are as in review 1.
@@ -287,9 +287,9 @@ Met on the feminine frame. On the masculine frame, three are missed by under 1%:
 - Laughing shows 446.9 against 446.1 (+0.2%);
 - `Jaw_Open` 1's ends measure 0.235 against the review's 0.24 (`main` 0.10).
 
-Every variant I tried that covered the side teeth on the masculine frame measured 0.14 to 0.24 at its ends. The straight-sided U that measured 0.25 is the one that showed the teeth. Masks: [review2-masks.png](r9-expressions/review2-masks.png) (`main`, review 1 and now: `Jaw_Open` 1 and 0.5, Surprised and Laughing, masculine; `Jaw_Open` 1 and Laughing, feminine).
+Every variant I tried that covered the side teeth on the masculine frame measured 0.14 to 0.24 at its ends. The straight-sided U that measured 0.25 is the one that showed the teeth. Masks: `r9-expressions/review2-masks.png` (`main`, review 1 and now: `Jaw_Open` 1 and 0.5, Surprised and Laughing, masculine; `Jaw_Open` 1 and Laughing, feminine).
 
-What I saw ([review2-open-studio.jpg](r9-expressions/review2-open-studio.jpg), [review2-open-hard.jpg](r9-expressions/review2-open-hard.jpg): the mouth from the front for `Jaw_Open` 1 and 0.5, Surprised, Laughing, Crying, and Happy with the jaw at 0.35; both frames; `main`, review 1 and now):
+What I saw (`r9-expressions/review2-open-studio.jpg`, `r9-expressions/review2-open-hard.jpg`: the mouth from the front for `Jaw_Open` 1 and 0.5, Surprised, Laughing, Crying, and Happy with the jaw at 0.35; both frames; `main`, review 1 and now):
 - **`Jaw_Open` 1:** the columns of grey teeth up each side are gone on both frames under both lights (masks: side teeth in the lower half 55 mm² in review 1, none now). The lower lip runs round the bottom of the opening, and only the lower incisors' edges show at the bottom, as on `main`. The opening is a rounded U, narrower than review 1's, with no pointed corners. The ends are folds of dark lining, and no flap stands out.
   - **New, smaller defect:** on the shaded side (character's right), the lower lip's inner rim now faces the camera over a band about 1 mm wide. It shows the skin's grain there as fine dark dots, at 3x clearly and at 1x faintly on the feminine frame. `main` has a few of the same dots in the same place. It is texture, not geometry, but it is visible, and I report it (open issue 9).
 - **`Jaw_Open` 0.5 and Surprised:** the lower teeth no longer ring the lower rim. A few premolars show at each corner, as on `main`.
@@ -302,7 +302,7 @@ What I saw ([review2-open-studio.jpg](r9-expressions/review2-open-studio.jpg), [
 
 The engine's lip sync moves 0.4 of a viseme's `Mouth_Open` to `Jaw_Open` (`jaw_share`). So in the engine, `main`'s TH was already `Jaw_Open` 0.10 with `Mouth_Open` 0.15. Review 1's named `Jaw_Open` 0.08 took it to 0.20 with `Mouth_Open` 0.18.
 
-I captured the stylized cast average of both frames: old and new U, WQ and FV; `main`'s, review 1's and three candidate TH recipes; front and three-quarter, studio and hard, 2560 x 1440. The sheet is [review2-stylized-visemes.jpg](r9-expressions/review2-stylized-visemes.jpg).
+I captured the stylized cast average of both frames: old and new U, WQ and FV; `main`'s, review 1's and three candidate TH recipes; front and three-quarter, studio and hard, 2560 x 1440. The sheet is `r9-expressions/review2-stylized-visemes.jpg`.
 
 What I saw:
 - **TH on `main`** already opens the stylized mouth to a thin slit with the teeth's flat pale front in it, red at its ends on the feminine frame and a dark notch in the masculine three-quarter view. The review's "old TH leaves the mouth closed" holds for the recipe alone, without the lip sync's jaw share.
@@ -312,7 +312,7 @@ What I saw:
 Chosen: option (a) of the review, with the stylized slit kept to `main`'s:
 - TH is `Mouth_Open` 0.3 and `Tongue_Out` 0.7, with no named `Jaw_Open`. In the engine that is the jaw at 0.12 and the lips at 0.18.
 - On the stylized head it matches `main`'s TH (same slit, same ends). The stylized mouth's interior at a small opening (the flat bar, red ends, notch) is `main`'s and is not changed here (open issue 10).
-- On the realistic head, the tongue seen falls from review 1's 135 and 117 mm² to 57 and 36 (`main` 33 and 12). In [review2-th.jpg](r9-expressions/review2-th.jpg) the tongue is a sliver behind the upper incisors, not a clear tip between the teeth. TH's tongue is open again (open issue 11): getting it out needs the tongue's own shape to come further forward, not more jaw.
+- On the realistic head, the tongue seen falls from review 1's 135 and 117 mm² to 57 and 36 (`main` 33 and 12). In `r9-expressions/review2-th.jpg` the tongue is a sliver behind the upper incisors, not a clear tip between the teeth. TH's tongue is open again (open issue 11): getting it out needs the tongue's own shape to come further forward, not more jaw.
 - **Test first:** `anim`'s `lip_sync::tests::the_built_in_map_opens_the_jaw_only_by_its_share` holds the map to opening the jaw only by its share, and TH to keeping its tongue out (0.7 or more). It failed against review 1's map ("TH sets Jaw_Open", in the red-run file) and passes now.
 
 ### Non-blocking items
@@ -371,7 +371,7 @@ Why the vote went wrong ([tooth_probe.json](face-gate/tooth_probe.json)):
 - Each ray starts again 1 micrometre past a hit. At a grazing angle that restart lands within float rounding of the triangle just crossed, and the tree reports the same triangle again. Each double count flipped one ray's parity, so 2 of the 3 rays voted "inside".
 - Without the repeats, the three rays cross 2, 4 and 2 times: all outside.
 
-What it looks like ([face-gate/tooth.jpg](face-gate/tooth.jpg)):
+What it looks like (`face-gate/tooth.jpg`):
 - Front and three-quarter: the lips are whole and nothing comes through them.
 - The cut through the plane of the vertex (flat colours; red is where the cut looks into a closed part): the marker sits on the incisor's edge, in the air of the mouth, clear of the lip's red section.
 - Looking out from the vertex toward the nearest skin: the lower lip's inner side faces the camera with its front faces, and no back faces are seen. A camera inside flesh would see only back faces.
@@ -398,7 +398,7 @@ Measured on this build and on `main`'s package (its `RealisticParts.glb`, `Reali
   - The two ends together lift the corners 9.5 mm, over the line. The resting contact then appeared in a pose's set but in neither the rest set nor the "alone" set, and was counted as new.
   - The `LipSeal` exclusion had hidden that on `main`, and R9's shorter flaps stopped hiding it.
   - The same line kept the whole lower lip, chin and jaw out of the check on the masculine frame.
-- What it looks like ([face-gate/corner.jpg](face-gate/corner.jpg), the character's right corner at 500 mm lens, front and three-quarter, at rest on the left and with both ends on the right): the corners look the same. Nothing shows through.
+- What it looks like (`face-gate/corner.jpg`, the character's right corner at 500 mm lens, front and three-quarter, at rest on the left and with both ends on the right): the corners look the same. Nothing shows through.
 
 **Fix** (`head_triangles`, `head_crossings`, `measure`): the head's triangles are chosen once per frame, at the frame's rest, as those wholly above the base of the neck (the `Neck` bone's head). The same triangles are then compared in every pose.
 - This is stricter: 6,410 triangles where there were 4,720 (masculine), and 6,393 where there were 5,139 (feminine). Every triangle the old line ever took is still in.
