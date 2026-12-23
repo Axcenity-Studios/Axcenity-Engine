@@ -175,7 +175,13 @@ pub const LAYOUTS: &[Layout] = &[
                     ("OpenRisers", tr_key("Open risers")),
                 ],
             ),
-            (tr_key("Railing"), &[("Railing", tr_key("Railing"))]),
+            (
+                tr_key("Railing"),
+                &[
+                    ("Railing", tr_key("Railing")),
+                    ("WellRailing", tr_key("Railing round the stairwell")),
+                ],
+            ),
             (LOOK, &[MATERIAL, COLOR]),
         ],
         advanced: &[
