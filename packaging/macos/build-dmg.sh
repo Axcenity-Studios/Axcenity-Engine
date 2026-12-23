@@ -38,7 +38,7 @@ cp -R "$STAGE/." "$MACOS/"
 cp "$STAGE/LICENSE" "$STAGE/NOTICE" "$STAGE/THIRD_PARTY_LICENSES.txt" "$STAGE/THIRD_PARTY_LICENSES.html" \
   "$STAGE/INSTALL.txt" "$RES/"
 # Other-OS players a local stage left out aren't there.
-for file in axcenity-editor axcenity-player tools/luau-lsp players/macos/axcenity-player players/linux/axcenity-player; do
+for file in axcenity-editor axcenity-player axcenity-server tools/luau-lsp players/macos/axcenity-player players/linux/axcenity-player servers/linux/axcenity-server; do
   if [ -e "$MACOS/$file" ]; then chmod +x "$MACOS/$file"; fi
 done
 

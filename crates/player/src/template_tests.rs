@@ -5,6 +5,7 @@
 //! `--join` does, keeps each player's team, character, menu and stats.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU16, Ordering};
 
 use axcenity_character::MoveInput;
 use axcenity_core::input::{InputEvent, InputKind};
@@ -88,12 +89,15 @@ impl App {
         } else {
             start_scripts(&mut scripts, &mut world, &project.scripts);
         }
-        // A discovery port of its own, so devices in one test don't share.
+        // A discovery port of its own, so no two devices share one, in one
+        // test or in tests running side by side.
+        static DEVICES: AtomicU16 = AtomicU16::new(0);
+        let device = DEVICES.fetch_add(1, Ordering::Relaxed) % 100;
         let mut network = Network::new(GameInfo {
             name: project.manifest.name.clone(),
             version: project.manifest.version.clone(),
         })
-        .with_discovery_port(47_000 + (std::process::id() % 500) as u16 + user_id as u16);
+        .with_discovery_port(47_000 + (std::process::id() % 400) as u16 + device);
         network.set_client_scripts(client_scripts(&world, &project.scripts));
         let port = match start {
             Start::Alone => None,
@@ -463,6 +467,164 @@ fn host_taps(devices: &mut [App], tap: KeyCode) {
     for _ in 0..20 {
         frame_all(devices, &[]);
     }
+}
+
+/// The Instance at `path` (names split by `.`) under `from`.
+fn at_path(world: &World, from: InstanceId, path: &str) -> InstanceId {
+    path.split('.').fold(from, |parent, name| {
+        world
+            .find_first_child(parent, name)
+            .unwrap_or_else(|| panic!("no {name} in {path}"))
+    })
+}
+
+/// Types `text` into the TextInput at `path` in `menu`.
+fn type_into(device: &mut App, menu: InstanceId, path: &str, text: &str) {
+    let world = &mut device.sim.world;
+    let input = at_path(world, menu, path);
+    world
+        .set_property(input, "Text", Value::String(text.to_owned()))
+        .unwrap();
+}
+
+/// Presses the Button at `path` in `menu`, as a click does.
+fn press(device: &mut App, menu: InstanceId, path: &str) {
+    let button = at_path(&device.sim.world, menu, path);
+    device
+        .sim
+        .scripts
+        .fire_instance_event(&mut device.sim.world, button, "Activated", &[]);
+}
+
+/// The text of the Instance at `path` in `menu`.
+fn text_at(world: &World, menu: InstanceId, path: &str) -> String {
+    match world
+        .get(at_path(world, menu, path))
+        .unwrap()
+        .property("Text")
+    {
+        Some(Value::String(text)) => text.clone(),
+        other => panic!("{path} has no text: {other:?}"),
+    }
+}
+
+/// Production readiness P2.2: two copies of the built Arena, each started
+/// on its own with no arguments, play together through the game menu's
+/// Multiplayer card alone. One hosts on a port it's given; the other
+/// types its name and the host's address and joins; both menus say so.
+#[test]
+fn two_arenas_started_alone_host_and_join_from_the_menus_multiplayer_card() {
+    let folder = built_game(Template::Arena, "arena-menu-join");
+    let saves = temp("arena-menu-join", "saves");
+    let (host, _) = App::open_game(&folder, &saves.join("host"), 1.0, Start::Alone);
+    let (guest, _) = App::open_game(&folder, &saves.join("guest"), 2.0, Start::Alone);
+    let mut devices = vec![host, guest];
+    for _ in 0..10 {
+        frame_all(&mut devices, &[]);
+    }
+    let menu_of = |device: &App| {
+        let world = &device.sim.world;
+        let me = world
+            .get(device.sim.scripts.local_player().unwrap())
+            .unwrap()
+            .name()
+            .to_owned();
+        claimed(world, "GameMenu", &me).expect("the player's menu")
+    };
+
+    // The host opens Multiplayer and hosts on a port of its own.
+    let port = 40_000 + (std::process::id() % 20_000) as u16;
+    let menu = menu_of(&devices[0]);
+    press(&mut devices[0], menu, "Pause.Buttons.Multiplayer");
+    frame_all(&mut devices, &[]);
+    assert!(visible(&devices[0].sim.world, menu, "Multiplayer"));
+    type_into(
+        &mut devices[0],
+        menu,
+        "Multiplayer.List.YourName.Control",
+        "Ada",
+    );
+    type_into(
+        &mut devices[0],
+        menu,
+        "Multiplayer.List.Host.Port",
+        &port.to_string(),
+    );
+    press(&mut devices[0], menu, "Multiplayer.List.Host.Start");
+    run_until(
+        &mut devices,
+        5.0,
+        "the host to host",
+        &mut |_| Vec::new(),
+        &|d| d[0].network.is_hosting(),
+    );
+    for _ in 0..5 {
+        frame_all(&mut devices, &[]);
+    }
+    let world = &devices[0].sim.world;
+    let ada = player(world, "Ada");
+    assert_eq!(
+        world.get(ada).unwrap().property("DisplayName"),
+        Some(&Value::String("Ada".into()))
+    );
+    assert!(visible(
+        world,
+        at_path(world, menu, "Multiplayer.List"),
+        "Hosting"
+    ));
+    assert!(!visible(
+        world,
+        at_path(world, menu, "Multiplayer.List"),
+        "Host"
+    ));
+    let shown = text_at(world, menu, "Multiplayer.List.Hosting.Info");
+    assert!(
+        shown.contains(&port.to_string()),
+        "players join with {shown:?}"
+    );
+
+    // The guest types a name and the host's address and joins.
+    let menu = menu_of(&devices[1]);
+    press(&mut devices[1], menu, "Pause.Buttons.Multiplayer");
+    type_into(
+        &mut devices[1],
+        menu,
+        "Multiplayer.List.YourName.Control",
+        "Bea",
+    );
+    type_into(
+        &mut devices[1],
+        menu,
+        "Multiplayer.List.Join.Address",
+        &format!("127.0.0.1:{port}"),
+    );
+    press(&mut devices[1], menu, "Multiplayer.List.Join.Start");
+    run_until(
+        &mut devices,
+        10.0,
+        "both players on both devices",
+        &mut |_| Vec::new(),
+        &|d| {
+            d.iter().all(|device| {
+                let names: Vec<String> = players(&device.sim.world)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect();
+                names == ["Ada", "Bea"]
+            })
+        },
+    );
+    // The joined device now plays the host's world, with a menu of its
+    // own that says it's connected.
+    for _ in 0..30 {
+        frame_all(&mut devices, &[]);
+    }
+    let world = &devices[1].sim.world;
+    let menu = claimed(world, "GameMenu", "Bea").expect("Bea's menu on her device");
+    let list = at_path(world, menu, "Multiplayer.List");
+    assert!(visible(world, list, "Connected"));
+    assert!(!visible(world, list, "Join"));
+    assert!(devices[1].network.is_joined());
 }
 
 #[test]
@@ -909,8 +1071,8 @@ fn write_template_pictures() {
 }
 
 /// Draws the game menu as players see it, for checking its look by eye:
-/// the rail, each Settings page, Players and the Leave dialog, over the
-/// Third Person template at 1280 × 720. The pictures go to
+/// the rail, each Settings page, Players, Multiplayer and the Leave
+/// dialog, over the Third Person template at 1280 × 720. The pictures go to
 /// `AXCENITY_SHOTS` (default `target/game-menu-shots`):
 /// `cargo test -p axcenity-player write_game_menu_shots -- --ignored`.
 #[test]
@@ -1044,14 +1206,17 @@ fn write_game_menu_shots() {
         );
     };
     shoot(&app, "1-paused");
-    let steps: [(&str, &[&str]); 7] = [
+    // Third Person leaves Multiplayer out (MenuSettings), so its button
+    // is pressed hidden: the card is the Arena's.
+    let steps: [(&str, &[&str]); 8] = [
         ("2-settings-graphics", &["Pause", "Buttons", "Settings"]),
         ("3-settings-sound", &["Settings", "Tabs", "Sound"]),
         ("4-settings-chat", &["Settings", "Tabs", "Chat"]),
         ("5-settings-controls", &["Settings", "Tabs", "Controls"]),
         ("6-settings-interface", &["Settings", "Tabs", "Interface"]),
         ("7-players", &["Pause", "Buttons", "Players"]),
-        ("8-leave", &["Pause", "Leave"]),
+        ("8-multiplayer", &["Pause", "Buttons", "Multiplayer"]),
+        ("9-leave", &["Pause", "Leave"]),
     ];
     for (name, path) in steps {
         let button = find(&app.sim.world, path);

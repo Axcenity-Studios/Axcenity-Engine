@@ -1,37 +1,35 @@
-"""Gives the eyes depth and a wet, clear cornea.
+"""Gives the eyes a wet look.
 
 MakeHuman's eye is a ball with the iris painted on it and, round it, a
 second, slightly larger shell for the cornea, mapped onto a see-through
 disc of the eye texture. The build drew the whole eye as one cut-out
-material at roughness 0.6, so the cornea shell was cut away entirely:
-the iris showed with nothing over it, and the eye had no wet highlight
-at all (Paul, 2026-12-22, after comparing
+material at roughness 0.6: the shell was cut away, and the eye was too
+rough to catch a highlight (Paul, 2026-12-22, after comparing
 Humanoit's eyes: a clear cornea, an iris with depth, a wet look).
 
-This step, in plain Python, does what a real eye has:
+This step, in plain Python:
 
-- **The iris has depth already.** MakeHuman's ball carries its iris as a
-  disc set back about 1 mm from the front of the white, and the shell's
-  dome stands about 3.7 mm in front of its middle (a person's: about
-  3 mm): only nothing was drawn over it. With the cornea drawn, the iris
-  sits behind a clear dome and shifts against its reflections as the
-  view turns.
-- **The cornea is drawn.** The shell becomes a primitive of its own with
-  the material `Cornea`: see-through (glTF `BLEND`) with no colour of its
-  own, opacity 0 and roughness 0.05, so the engine draws only what it
-  reflects (`see_through_specular`, the Standard model's) over the iris
-  and the white: the sky, the sun's glint and the lamps, sharp as on a
-  wet surface. It is one-sided, so its far half (behind the ball) isn't
-  drawn.
-- **The ball is solid.** `Eyes` was a cut-out only for the shell's
-  sake; it is opaque now, at roughness 0.35 (the iris and the white
-  under the tear film). The shell sharing its corners keeps every
-  attribute and shape the eye had: the two primitives index the same
-  corners, so a shape that moves the eye moves both.
+- **The ball is the wet surface.** `Eyes` was a cut-out only for the
+  shell's sake; it is opaque now, at roughness 0.08 (the tear film over
+  the iris and the white; of 0.075 to 0.3 in the engine, the smoothest
+  looked wettest), so the whole eye reflects the sky and the
+  lamps alike and catches the sun's glint.
+- **The shell is left out.** Versions 1 and 2 drew it as a clear
+  `Cornea` over the iris (at opacity 0, which the renderer doesn't draw
+  at all, then at 0.01). Drawn, it was a grey film with hard edges at the
+  limbus, where it ended and the rougher white began, and a bright rim
+  along its edge seen from the side: a cornea reflects about 4 % of the
+  sky straight on, more toward its edge, and nothing round it reflected
+  the same (in-engine captures, 2026-12-23). The shell's triangles are
+  dropped, so the file has no `Cornea`.
+- **The iris keeps its depth.** MakeHuman's ball carries its iris as a
+  disc set back about 1 mm from the front of the white, so it already
+  shifts against the eye's reflections as the view turns.
 
 It rewrites `HumanParts.glb` in place and marks it (`extras.axcenity_eyes`
-on the armature), so a second run changes nothing, and adds `Cornea` to
-the materials `Human.build.json` records (run `manifests.py` after it):
+on the armature), so a second run changes nothing (a file of version 1
+or 2 loses its cornea primitive), and takes `Cornea` out of the
+materials `Human.build.json` records (run `manifests.py` after it):
 
     python eyes.py            (no Blender needed)
     python eyes.py --check    (fails while the base still has the old eyes)
@@ -58,20 +56,12 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_eyes"
-VERSION = 1
-#: The ball's material: opaque now, and smoother than the build's 0.6.
-BALL_ROUGHNESS = 0.35
-#: The cornea's: what it reflects is all that's drawn of it.
-CORNEA = {
-    "name": "Cornea",
-    "alphaMode": "BLEND",
-    "doubleSided": False,
-    "pbrMetallicRoughness": {
-        "baseColorFactor": [1.0, 1.0, 1.0, 0.0],
-        "metallicFactor": 0.0,
-        "roughnessFactor": 0.05,
-    },
-}
+#: 1 and 2 drew the shell as a clear cornea; 3 leaves it out.
+VERSION = 3
+#: The ball's material: opaque, and wet.
+BALL_ROUGHNESS = 0.08
+#: The material versions 1 and 2 gave the shell.
+CORNEA = "Cornea"
 #: A texel of the iris: far from the white's grey (saturated) or dark.
 IRIS_SATURATION, IRIS_DARK = 0.35, 0.35
 
@@ -162,12 +152,6 @@ def change_eyes(model, report):
     writer = Writer(model)
     index_kind = np.uint16 if len(position) < 65536 else np.uint32
     primitive["indices"] = writer.dense(triangles[~shell].reshape(-1, 1), index_kind, target=34963)
-    cornea_primitive = {key: value for key, value in primitive.items() if key not in ("indices", "material")}
-    cornea_primitive["attributes"] = dict(attributes)
-    cornea_primitive["indices"] = writer.dense(triangles[shell].reshape(-1, 1), index_kind, target=34963)
-    model.json["materials"].append(dict(CORNEA))
-    cornea_primitive["material"] = len(model.json["materials"]) - 1
-    mesh["primitives"].append(cornea_primitive)
     writer.done()
 
     ball = model.json["materials"][primitive["material"]]
@@ -176,19 +160,37 @@ def change_eyes(model, report):
     ball.setdefault("pbrMetallicRoughness", {})["roughnessFactor"] = BALL_ROUGHNESS
 
     report.update({"eyes": sides, "ball_triangles": int((~shell).sum()),
-                   "cornea_triangles": int(shell.sum())})
+                   "shell_triangles_left_out": int(shell.sum())})
+
+
+def drop_cornea(model, report):
+    """Versions 1 and 2 to 3: the shell's primitive and its material left
+    out (`Glb.write` drops what nothing refers to), the ball as wet as
+    `change_eyes` makes it."""
+    mesh = next(m for m in model.json["meshes"] if m.get("name") == "Eyes")
+    names = [model.json["materials"][p["material"]]["name"] for p in mesh["primitives"]]
+    if sorted(names) != sorted(["Eyes", CORNEA]):
+        raise ValueError(f"a file of version 1 or 2 should have the eyes and a cornea, not {names}")
+    mesh["primitives"] = [p for p, name in zip(mesh["primitives"], names) if name != CORNEA]
+    ball = model.json["materials"][mesh["primitives"][0]["material"]]
+    ball.setdefault("pbrMetallicRoughness", {})["roughnessFactor"] = BALL_ROUGHNESS
+    report["cornea"] = "left out"
 
 
 def change(path, check=False):
     model = Glb(path)
-    if marked(model) >= VERSION:
+    done = marked(model)
+    if done >= VERSION:
         return None
-    if marked(model):
-        raise ValueError(f"{path} carries an older version of this change: build it again first")
     if check:
         return {"todo": True}
     report = {}
-    change_eyes(model, report)
+    if done in (1, 2):
+        drop_cornea(model, report)
+    elif done:
+        raise ValueError(f"{path} carries an unknown version of this change: build it again first")
+    else:
+        change_eyes(model, report)
     armature(model).setdefault("extras", {})[MARK] = VERSION
     report["bytes"] = model.write(path)
     return report
@@ -202,21 +204,21 @@ def main():
     path = os.path.join(args.folder, PARTS)
     report = change(path, check=args.check)
     if report is None:
-        print(f"eyes: {PARTS} already has its clear corneas")
+        print(f"eyes: {PARTS} already has its wet eyes")
         return
     if args.check:
-        print(f"eyes: {PARTS} still has the painted, cut-out eyes")
+        print(f"eyes: {PARTS} still has the cut-out eyes or a drawn cornea")
         sys.exit(1)
     print("eyes:", json.dumps(report))
     # The base's manifest lists every material of the parts file.
     data_path = os.path.join(args.folder, DATA)
     with open(data_path) as file:
         data = json.load(file)
-    if CORNEA["name"] not in data["materials"]:
-        data["materials"].append(CORNEA["name"])
+    if CORNEA in data["materials"]:
+        data["materials"].remove(CORNEA)
         with open(data_path, "w") as file:
             json.dump(data, file, indent=1)
-        print(f"eyes: {DATA} lists {CORNEA['name']}: run manifests.py")
+        print(f"eyes: {DATA} no longer lists {CORNEA}: run manifests.py")
 
 
 if __name__ == "__main__":

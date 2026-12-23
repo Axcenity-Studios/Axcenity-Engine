@@ -175,7 +175,7 @@
                   0,
                   260,
                   0,
-                  360
+                  412
                 ],
                 "BackgroundTransparency": 1,
                 "Class": "gm-buttons"
@@ -238,6 +238,26 @@
                       44
                     ],
                     "Text": "Players",
+                    "Class": "gm-button"
+                  }
+                },
+                {
+                  "class": "Button",
+                  "name": "Multiplayer",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      0,
+                      44
+                    ],
+                    "Text": "Multiplayer",
                     "Class": "gm-button"
                   }
                 },
@@ -4217,6 +4237,799 @@
                         "Text": "",
                         "BackgroundTransparency": 1,
                         "Class": "gm-tag"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "class": "Panel",
+          "name": "Multiplayer",
+          "properties": {
+            "Position": [
+              0,
+              332,
+              0,
+              48
+            ],
+            "Size": [
+              0,
+              900,
+              0,
+              624
+            ],
+            "BackgroundTransparency": 0,
+            "Class": "gm-card",
+            "Visible": false,
+            "Id": "gm-multiplayer"
+          },
+          "children": [
+            {
+              "class": "Label",
+              "name": "Title",
+              "properties": {
+                "Position": [
+                  0,
+                  32,
+                  0,
+                  26
+                ],
+                "Size": [
+                  0,
+                  400,
+                  0,
+                  36
+                ],
+                "Text": "Multiplayer",
+                "BackgroundTransparency": 1,
+                "Class": "gm-title"
+              }
+            },
+            {
+              "class": "Button",
+              "name": "Close",
+              "properties": {
+                "Position": [
+                  1,
+                  -112,
+                  0,
+                  24
+                ],
+                "Size": [
+                  0,
+                  88,
+                  0,
+                  36
+                ],
+                "Text": "Back",
+                "Class": "gm-ghost"
+              }
+            },
+            {
+              "class": "Label",
+              "name": "Status",
+              "properties": {
+                "Position": [
+                  0,
+                  32,
+                  0,
+                  64
+                ],
+                "Size": [
+                  1,
+                  -64,
+                  0,
+                  18
+                ],
+                "Text": "",
+                "BackgroundTransparency": 1,
+                "Class": "gm-row-hint"
+              }
+            },
+            {
+              "class": "ScrollPanel",
+              "name": "List",
+              "properties": {
+                "Position": [
+                  0,
+                  20,
+                  0,
+                  100
+                ],
+                "Size": [
+                  1,
+                  -40,
+                  1,
+                  -120
+                ],
+                "BackgroundTransparency": 1,
+                "CanvasSize": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "ScrollingDirection": "Y",
+                "AutomaticCanvasSize": "Y",
+                "ScrollBarThickness": 6,
+                "Class": "gm-list"
+              },
+              "children": [
+                {
+                  "class": "Panel",
+                  "name": "YourName",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      0,
+                      64
+                    ],
+                    "BackgroundTransparency": 0,
+                    "Class": "gm-row"
+                  },
+                  "children": [
+                    {
+                      "class": "Label",
+                      "name": "Label",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          12
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          22
+                        ],
+                        "Text": "Your name",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-label"
+                      }
+                    },
+                    {
+                      "class": "Label",
+                      "name": "Hint",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          34
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          18
+                        ],
+                        "Text": "What other players see, when you host or join.",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-hint"
+                      }
+                    },
+                    {
+                      "class": "TextInput",
+                      "name": "Control",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -296,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          280,
+                          0,
+                          36
+                        ],
+                        "Text": "",
+                        "Placeholder": "Player",
+                        "Class": "gm-input"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "class": "Panel",
+                  "name": "Host",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      0,
+                      64
+                    ],
+                    "BackgroundTransparency": 0,
+                    "Class": "gm-row"
+                  },
+                  "children": [
+                    {
+                      "class": "Label",
+                      "name": "Label",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          12
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          22
+                        ],
+                        "Text": "Host a game",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-label"
+                      }
+                    },
+                    {
+                      "class": "Label",
+                      "name": "Hint",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          34
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          18
+                        ],
+                        "Text": "Others join you here. The port and password are optional.",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-hint"
+                      }
+                    },
+                    {
+                      "class": "TextInput",
+                      "name": "Port",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -452,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          84,
+                          0,
+                          36
+                        ],
+                        "Text": "",
+                        "Placeholder": "47800",
+                        "Class": "gm-input"
+                      }
+                    },
+                    {
+                      "class": "TextInput",
+                      "name": "Password",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -360,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          204,
+                          0,
+                          36
+                        ],
+                        "Text": "",
+                        "Placeholder": "Password",
+                        "Class": "gm-input"
+                      }
+                    },
+                    {
+                      "class": "Button",
+                      "name": "Start",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -140,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          124,
+                          0,
+                          36
+                        ],
+                        "Text": "Host",
+                        "Class": "gm-ghost gm-primary"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "class": "Panel",
+                  "name": "Hosting",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      0,
+                      64
+                    ],
+                    "BackgroundTransparency": 0,
+                    "Class": "gm-row",
+                    "Visible": false
+                  },
+                  "children": [
+                    {
+                      "class": "Label",
+                      "name": "Label",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          12
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          22
+                        ],
+                        "Text": "Players join with",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-label"
+                      }
+                    },
+                    {
+                      "class": "Label",
+                      "name": "Hint",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          34
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          18
+                        ],
+                        "Text": "",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-hint"
+                      }
+                    },
+                    {
+                      "class": "TextInput",
+                      "name": "Info",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -452,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          296,
+                          0,
+                          36
+                        ],
+                        "Text": "",
+                        "Placeholder": "",
+                        "Class": "gm-input"
+                      }
+                    },
+                    {
+                      "class": "Button",
+                      "name": "Stop",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -140,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          124,
+                          0,
+                          36
+                        ],
+                        "Text": "Stop",
+                        "Class": "gm-ghost"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "class": "Panel",
+                  "name": "Join",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      0,
+                      64
+                    ],
+                    "BackgroundTransparency": 0,
+                    "Class": "gm-row"
+                  },
+                  "children": [
+                    {
+                      "class": "Label",
+                      "name": "Label",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          12
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          22
+                        ],
+                        "Text": "Join a game",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-label"
+                      }
+                    },
+                    {
+                      "class": "Label",
+                      "name": "Hint",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          34
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          18
+                        ],
+                        "Text": "The host's address, join link or code.",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-hint"
+                      }
+                    },
+                    {
+                      "class": "TextInput",
+                      "name": "Address",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -452,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          204,
+                          0,
+                          36
+                        ],
+                        "Text": "",
+                        "Placeholder": "Address, link or code",
+                        "Class": "gm-input"
+                      }
+                    },
+                    {
+                      "class": "TextInput",
+                      "name": "Password",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -240,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          92,
+                          0,
+                          36
+                        ],
+                        "Text": "",
+                        "Placeholder": "Password",
+                        "Class": "gm-input"
+                      }
+                    },
+                    {
+                      "class": "Button",
+                      "name": "Start",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -140,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          124,
+                          0,
+                          36
+                        ],
+                        "Text": "Join",
+                        "Class": "gm-ghost gm-primary"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "class": "Panel",
+                  "name": "Connected",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      0,
+                      64
+                    ],
+                    "BackgroundTransparency": 0,
+                    "Class": "gm-row",
+                    "Visible": false
+                  },
+                  "children": [
+                    {
+                      "class": "Label",
+                      "name": "Label",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          12
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          22
+                        ],
+                        "Text": "Connected",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-label"
+                      }
+                    },
+                    {
+                      "class": "Label",
+                      "name": "Hint",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          34
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          18
+                        ],
+                        "Text": "",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-hint"
+                      }
+                    },
+                    {
+                      "class": "Button",
+                      "name": "Leave",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -140,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          124,
+                          0,
+                          36
+                        ],
+                        "Text": "Disconnect",
+                        "Class": "gm-ghost"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "class": "Panel",
+                  "name": "Lan",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      0,
+                      52
+                    ],
+                    "BackgroundTransparency": 0,
+                    "Class": "gm-row"
+                  },
+                  "children": [
+                    {
+                      "class": "Label",
+                      "name": "Label",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          0
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          1,
+                          0
+                        ],
+                        "Text": "On your network",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-label gm-middle"
+                      }
+                    },
+                    {
+                      "class": "Button",
+                      "name": "Find",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -140,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          124,
+                          0,
+                          36
+                        ],
+                        "Text": "Find games",
+                        "Class": "gm-ghost"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "class": "Panel",
+                  "name": "LanGame",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      0,
+                      64
+                    ],
+                    "BackgroundTransparency": 0,
+                    "Class": "gm-row",
+                    "Visible": false
+                  },
+                  "children": [
+                    {
+                      "class": "Label",
+                      "name": "Label",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          12
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          22
+                        ],
+                        "Text": "Game",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-label"
+                      }
+                    },
+                    {
+                      "class": "Label",
+                      "name": "Hint",
+                      "properties": {
+                        "Position": [
+                          0,
+                          20,
+                          0,
+                          34
+                        ],
+                        "Size": [
+                          0,
+                          330,
+                          0,
+                          18
+                        ],
+                        "Text": "",
+                        "BackgroundTransparency": 1,
+                        "Class": "gm-row-hint"
+                      }
+                    },
+                    {
+                      "class": "Button",
+                      "name": "Join",
+                      "properties": {
+                        "Position": [
+                          1,
+                          -140,
+                          0.5,
+                          -18
+                        ],
+                        "Size": [
+                          0,
+                          124,
+                          0,
+                          36
+                        ],
+                        "Text": "Join",
+                        "Class": "gm-ghost"
                       }
                     }
                   ]

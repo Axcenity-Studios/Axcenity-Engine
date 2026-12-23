@@ -81,6 +81,9 @@ pub mod paint;
 #[cfg(test)]
 mod paint_tests;
 mod primitives;
+pub mod profile;
+#[cfg(test)]
+mod profile_tests;
 mod reference;
 mod remesh;
 pub mod rig;
@@ -137,8 +140,8 @@ pub use sculpt::{MeshFilter, Sculpt, subdivide, voxel_remesh};
 pub use select::{SelectMode, Selection, edge_loop, face_loop};
 pub use sidecar::sidecar_path;
 pub use solid::{
-    Combined, Solid, combine, combine_parts, combine_parts_with, save_pieces, save_union, solid_of,
-    solid_of_with,
+    Combined, Solid, combine, combine_parts, combine_parts_with, save_model, save_pieces,
+    save_union, solid_of, solid_of_with,
 };
 pub use surface::{SurfacePreset, SurfaceProperties};
 pub use uv::{

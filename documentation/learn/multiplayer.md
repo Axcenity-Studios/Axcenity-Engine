@@ -20,6 +20,10 @@ A script, a block or the command line starts a game:
 
 `text` is whatever the host shares: an address (`192.168.1.20:47800`), a join link (`axcenity://join/…`), a relay code (`K7Q-M2P`), or on Steam a lobby (`steam-lobby:…`). The host checks each player's game and version, the password if there is one and `Players.MaxPlayers`, and says why when it refuses. `NetworkService.ConnectionFailed` gives scripts that reason.
 
+## Hosting from the game menu
+
+The game menu every template has can host and join for you. In `MenuSettings.module.lua`, set `Multiplayer = true` (the **Arena** template already does). Players then get a **Multiplayer** button in the pause menu: they type a name, press **Host** (with a port and a password if they want), and the card shows the code, link and address to share. Friends type that into **Join**, or press **Find games** to list games on their network. The card says what went wrong if a join fails. It's all UI Instances and one LocalScript (`GameMenu.client.lua`), so restyle it in the UI Designer or replace it with your own.
+
 ## Showing players what to share
 
 A built game has no console to read, so give the host a menu that shows how to join:

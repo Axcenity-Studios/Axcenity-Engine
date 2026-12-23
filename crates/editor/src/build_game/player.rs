@@ -1,5 +1,8 @@
 //! Which player program a build copies, and making it when the editor runs
-//! from the engine's source tree.
+//! from the engine's source tree. A dedicated server build copies the
+//! server the same way ([`Program::Server`]): an installed editor's beside
+//! it (`servers/<os>/` for another OS's), else compiled from the source
+//! tree with the same profile.
 //!
 //! An installed editor ships its players (its own OS's beside it, the others
 //! in `players/<os>/`), all from the same release. An editor run from the
@@ -20,8 +23,30 @@ use std::sync::{Arc, Mutex};
 
 use super::ExportTarget;
 
-/// The package the game's player is.
-const PLAYER_PACKAGE: &str = "axcenity-player";
+/// A program a build ships: the game's player, or its dedicated server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Program {
+    Player,
+    Server,
+}
+
+impl Program {
+    /// Its Cargo package.
+    pub fn package(self) -> &'static str {
+        match self {
+            Program::Player => "axcenity-player",
+            Program::Server => "axcenity-server",
+        }
+    }
+
+    /// What it's called in messages.
+    pub fn word(self) -> &'static str {
+        match self {
+            Program::Player => "player",
+            Program::Server => "server",
+        }
+    }
+}
 
 /// Where a build's player comes from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,25 +100,42 @@ pub const MAC_ONLY_ON_A_MAC: &str = "A macOS player can only be compiled on a Ma
      linker and libraries come with Xcode). Build the macOS version from the editor on a \
      Mac, or put a released macOS player in `players/macos` beside the editor.";
 
+/// Why a macOS server can't be compiled here (see [`MAC_ONLY_ON_A_MAC`]).
+pub const MAC_SERVER_ONLY_ON_A_MAC: &str = "A macOS server can only be compiled on a Mac \
+     (Apple's linker and libraries come with Xcode). Most hosts run Linux: build the Linux \
+     server instead.";
+
 /// Where the player for `target` comes from, for the editor at `editor`.
 pub fn player_source(target: ExportTarget, editor: &Path) -> PlayerSource {
+    program_source(Program::Player, target, editor)
+}
+
+/// Where `program` for `target` comes from, for the editor at `editor`.
+pub fn program_source(program: Program, target: ExportTarget, editor: &Path) -> PlayerSource {
     if let Some((workspace, target_dir)) = source_tree(editor) {
         if target == ExportTarget::MacOS && ExportTarget::current() != ExportTarget::MacOS {
-            return PlayerSource::Unavailable(MAC_ONLY_ON_A_MAC.to_owned());
+            return PlayerSource::Unavailable(
+                match program {
+                    Program::Player => MAC_ONLY_ON_A_MAC,
+                    Program::Server => MAC_SERVER_ONLY_ON_A_MAC,
+                }
+                .to_owned(),
+            );
         }
         return PlayerSource::Compiled {
             workspace,
             target_dir,
         };
     }
-    let shipped = target.player_beside(editor);
+    let shipped = target.program_beside(program, editor);
     if shipped.is_file() {
         PlayerSource::Shipped(shipped)
     } else {
         PlayerSource::Unavailable(format!(
-            "the player for {} is missing: put it {}.",
+            "the {} for {} is missing: put it {}.",
+            program.word(),
             target.directory(),
-            target.player_place()
+            target.program_place(program)
         ))
     }
 }
@@ -149,7 +191,12 @@ fn mingw_environment(command: &mut Command) {
 
 /// How many crates the player needs for `rust_target`, from `cargo
 /// metadata`, to size the progress bar; `None` when it can't say.
-fn crates_needed(cargo: &Path, workspace: &Path, rust_target: Option<&str>) -> Option<usize> {
+fn crates_needed(
+    cargo: &Path,
+    workspace: &Path,
+    package: &str,
+    rust_target: Option<&str>,
+) -> Option<usize> {
     let mut command = Command::new(cargo);
     command
         .current_dir(workspace)
@@ -166,7 +213,7 @@ fn crates_needed(cargo: &Path, workspace: &Path, rust_target: Option<&str>) -> O
     let player = metadata["packages"]
         .as_array()?
         .iter()
-        .find(|package| package["name"] == PLAYER_PACKAGE)?["id"]
+        .find(|candidate| candidate["name"] == package)?["id"]
         .as_str()?
         .to_owned();
     let nodes = metadata["resolve"]["nodes"].as_array()?;
@@ -217,10 +264,12 @@ fn no_window(command: &mut Command) {
 /// never makes `cargo build --release` start again.
 const PLAYER_PROFILE: &str = "game";
 
-/// Compiles the game player for `target` in `workspace` (cargo does
-/// nothing when it's current), telling `progress` as crates finish, and
-/// returns the program. Stops (killing cargo) once `stop` is set.
-pub fn compile_player(
+/// Compiles `program` (the game player or its server) for `target` in
+/// `workspace` (cargo does nothing when it's current), telling `progress`
+/// as crates finish, and returns the program. Stops (killing cargo) once
+/// `stop` is set.
+pub fn compile_program(
+    program: Program,
     workspace: &Path,
     target_dir: &Path,
     target: ExportTarget,
@@ -229,15 +278,24 @@ pub fn compile_player(
 ) -> Result<PathBuf, String> {
     let cargo = cargo_program();
     let rust_target = rust_target(target);
+    let (package, word) = (program.package(), program.word());
     progress(Compiling {
-        text: "Checking the player is up to date".to_owned(),
+        text: format!("Checking the {word} is up to date"),
         fraction: 0.0,
     });
-    let needed = crates_needed(&cargo, workspace, rust_target);
+    let needed = crates_needed(&cargo, workspace, package, rust_target);
     let mut command = Command::new(&cargo);
     command
         .current_dir(workspace)
-        .args(["build", "--profile", PLAYER_PROFILE, "-p", PLAYER_PACKAGE])
+        .args([
+            "build",
+            "--profile",
+            PLAYER_PROFILE,
+            "-p",
+            package,
+            "--bin",
+            package,
+        ])
         .args(["--message-format", "json-render-diagnostics"])
         .arg("--target-dir")
         .arg(target_dir)
@@ -257,7 +315,7 @@ pub fn compile_player(
     no_window(&mut command);
     let mut child = command.spawn().map_err(|err| {
         format!(
-            "could not run cargo (`{}`) to compile the player: {err}. Install Rust from \
+            "could not run cargo (`{}`) to compile the {word}: {err}. Install Rust from \
              rustup.rs, or build from an installed editor.",
             cargo.display()
         )
@@ -304,7 +362,8 @@ pub fn compile_player(
         let name = message["target"]["name"].as_str().unwrap_or_default();
         if message["package_id"]
             .as_str()
-            .is_some_and(|id| id.contains(PLAYER_PACKAGE))
+            .is_some_and(|id| id.contains(package))
+            && name == package
             && let Some(program) = message["executable"].as_str()
         {
             built = Some(PathBuf::from(program));
@@ -312,10 +371,10 @@ pub fn compile_player(
         let fraction = needed.map_or(0.5, |needed| (done as f32 / needed.max(1) as f32).min(0.99));
         let text = match needed {
             Some(needed) => format!(
-                "Compiling the player: {name} ({} of about {needed} crates)",
+                "Compiling the {word}: {name} ({} of about {needed} crates)",
                 done.min(needed)
             ),
-            None => format!("Compiling the player: {name}"),
+            None => format!("Compiling the {word}: {name}"),
         };
         progress(Compiling { text, fraction });
     }
@@ -325,16 +384,25 @@ pub fn compile_player(
     let _ = reading.join();
     if !status.success() {
         let errors = errors.lock().unwrap_or_else(|e| e.into_inner());
-        return Err(explain_failure(target, rust_target, &errors));
+        return Err(explain_failure(program, target, rust_target, &errors));
     }
-    built.ok_or_else(|| "cargo built the player but didn't say where it is".to_owned())
+    built.ok_or_else(|| format!("cargo built the {word} but didn't say where it is"))
 }
 
 /// The error for a player that didn't compile: a hint for a missing cross
 /// toolchain, then cargo's last lines.
-fn explain_failure(target: ExportTarget, rust_target: Option<&str>, errors: &[String]) -> String {
+fn explain_failure(
+    program: Program,
+    target: ExportTarget,
+    rust_target: Option<&str>,
+    errors: &[String],
+) -> String {
     let all = errors.join("\n");
-    let mut text = format!("the {} player didn't compile.", target.directory());
+    let mut text = format!(
+        "the {} {} didn't compile.",
+        target.directory(),
+        program.word()
+    );
     if let Some(triple) = rust_target {
         if all.contains("can't find crate for `std`")
             || all.contains("can't find crate for `core`")
@@ -441,13 +509,17 @@ mod tests {
         ));
         fs::create_dir_all(root.join("opt")).unwrap();
         fs::write(
-            root.join("opt").join(ExportTarget::current().executable()),
+            root.join("opt")
+                .join(ExportTarget::current().program_file(Program::Player)),
             b"player",
         )
         .unwrap();
         assert_eq!(
             player_source(ExportTarget::current(), &installed),
-            PlayerSource::Shipped(root.join("opt").join(ExportTarget::current().executable()))
+            PlayerSource::Shipped(
+                root.join("opt")
+                    .join(ExportTarget::current().program_file(Program::Player))
+            )
         );
         let _ = fs::remove_dir_all(&root);
     }
@@ -455,6 +527,7 @@ mod tests {
     #[test]
     fn a_missing_cross_target_says_how_to_add_it() {
         let text = explain_failure(
+            Program::Player,
             ExportTarget::Windows,
             Some("x86_64-pc-windows-gnu"),
             &["error[E0463]: can't find crate for `std`".to_owned()],

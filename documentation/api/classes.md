@@ -167,3 +167,7 @@ Instance classes: everything that can be in the tree.
 | [PlanStair](classes/PlanStair.md) | Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. |
 | [PlanRoof](classes/PlanRoof.md) | Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. |
 | [PlanRailing](classes/PlanRailing.md) | Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). |
+| [Sketch](classes/Sketch.md) | A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. |
+| [SketchProfile](classes/SketchProfile.md) | Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. |
+| [SketchPoint](classes/SketchPoint.md) | Inside a Path SketchProfile: one corner of the path, in order. |
+| [Extrude](classes/Extrude.md) | Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. |

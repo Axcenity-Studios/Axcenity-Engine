@@ -36,6 +36,10 @@ pub enum RibbonGroup {
     Build,
     /// Union, Negate, Intersect and Separate (Phase 50).
     Solid,
+    /// New Sketch: shapes drawn on a face or the ground and extruded into
+    /// solids (sketch modeling). Appended to the saved names, so older
+    /// custom tabs still read.
+    Sketch,
     /// The move and rotate steps, Surfaces, Collisions, Join Surfaces and
     /// Collision Groups.
     Snapping,
@@ -80,7 +84,10 @@ impl RibbonGroup {
         match self {
             RibbonGroup::Game | RibbonGroup::Clients | RibbonGroup::Check => Hue::Green,
             RibbonGroup::Tools | RibbonGroup::Snapping => Hue::Blue,
-            RibbonGroup::Build | RibbonGroup::Solid | RibbonGroup::Architecture => Hue::Orange,
+            RibbonGroup::Build
+            | RibbonGroup::Solid
+            | RibbonGroup::Sketch
+            | RibbonGroup::Architecture => Hue::Orange,
             RibbonGroup::Parts | RibbonGroup::Import => Hue::Indigo,
             RibbonGroup::Lights => Hue::Amber,
             RibbonGroup::Effects => Hue::Purple,
@@ -93,12 +100,13 @@ impl RibbonGroup {
         }
     }
 
-    pub const ALL: [RibbonGroup; 20] = [
+    pub const ALL: [RibbonGroup; 21] = [
         RibbonGroup::Game,
         RibbonGroup::Clients,
         RibbonGroup::Tools,
         RibbonGroup::Build,
         RibbonGroup::Solid,
+        RibbonGroup::Sketch,
         RibbonGroup::Snapping,
         RibbonGroup::Parts,
         RibbonGroup::Architecture,
@@ -125,6 +133,7 @@ impl RibbonGroup {
             RibbonGroup::Tools
                 | RibbonGroup::Build
                 | RibbonGroup::Solid
+                | RibbonGroup::Sketch
                 | RibbonGroup::Snapping
                 | RibbonGroup::Parts
                 | RibbonGroup::Architecture
@@ -140,6 +149,7 @@ impl RibbonGroup {
             RibbonGroup::Tools => tr("Tools"),
             RibbonGroup::Build => tr("Build"),
             RibbonGroup::Solid => tr("Combine"),
+            RibbonGroup::Sketch => tr("Sketch"),
             RibbonGroup::Snapping => tr("Snapping"),
             RibbonGroup::Parts => tr("Parts"),
             RibbonGroup::Architecture => tr("Architecture"),
@@ -165,6 +175,9 @@ impl RibbonGroup {
             RibbonGroup::Tools => "Select, Move, Scale, Rotate and Transform",
             RibbonGroup::Build => "Paint, materials, anchor, lights and the angular tool",
             RibbonGroup::Solid => "Union, negate, intersect and separate parts",
+            RibbonGroup::Sketch => {
+                "Draw shapes on a face or the ground and extrude them into solids"
+            }
             RibbonGroup::Snapping => {
                 "Move and rotate steps, snapping to surfaces, collisions and joining surfaces"
             }
@@ -258,7 +271,7 @@ impl BuiltInTab {
             BuiltInTab::Home => &[Tools, Snapping, Parts, Architecture, Panels],
             // Building and joining parts; what lights and fills the world,
             // and what plays in it, are on World.
-            BuiltInTab::Model => &[Build, Solid, Constraints, Import],
+            BuiltInTab::Model => &[Build, Sketch, Solid, Constraints, Import],
             // Each of these is a few menus, not a wall of buttons: the
             // Explorer's Insert menu has every class too.
             BuiltInTab::World => &[Lights, Effects, Gameplay, Terrain],
@@ -629,6 +642,7 @@ mod tests {
             BuiltInTab::Model.groups(),
             &[
                 RibbonGroup::Build,
+                RibbonGroup::Sketch,
                 RibbonGroup::Solid,
                 RibbonGroup::Constraints,
                 RibbonGroup::Import,

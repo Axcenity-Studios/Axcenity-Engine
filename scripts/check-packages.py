@@ -134,6 +134,11 @@ def check_payload(folder: Path, host: str, players: dict) -> None:
     """The files every package holds (`packaging/stage.py`)."""
     check_binary(folder / exe(host, "axcenity-editor"), host)
     check_binary(folder / exe(host, "axcenity-player"), host)
+    # Build Game's dedicated server (P2.1): this OS's, and Linux's for the others.
+    check_binary(folder / exe(host, "axcenity-server"), host)
+    linux_server = folder / "servers" / "linux" / "axcenity-server"
+    if host != "linux" and linux_server.exists():
+        check_binary(linux_server, "linux")
     if host in ("windows", "linux"):
         check_binary(folder / exe(host, "axcenity-updater"), host)
     for os_name in OSES:
@@ -318,7 +323,7 @@ def make_linux_packages(stage: Path, out: Path, work: Path) -> Path:
         deb = work / "deb"
         run(["dpkg-deb", "-x", out / f"{stem}.deb", deb])
         check_payload(deb / "opt/axcenity", "linux", players_in(stage))
-        for link in ("usr/bin/axcenity-editor", "usr/bin/axcenity-player"):
+        for link in ("usr/bin/axcenity-editor", "usr/bin/axcenity-player", "usr/bin/axcenity-server"):
             need(os.readlink(deb / link).startswith("/opt/axcenity/"), f"`/{link}` points elsewhere")
         need((deb / "usr/share/applications/axcenity-editor.desktop").is_file(), "no menu entry")
         if shutil.which("desktop-file-validate"):
@@ -442,12 +447,13 @@ def main() -> int:
     if not args.no_build:
         check.step(f"Build the editor and player ({args.profile})", lambda: run(
             ["cargo", "build", "--profile", args.profile, "--locked", "-p", "axcenity-editor", "-p", "axcenity-player",
-             "-p", "axcenity-updater"]))
+             "-p", "axcenity-updater", "-p", "axcenity-server"]))
 
     def stage_payload() -> None:
         player = bins / exe(HOST, "axcenity-player")
         command = [sys.executable, ROOT / "packaging/stage.py", "--os", HOST,
                    "--editor", bins / exe(HOST, "axcenity-editor"), "--player-native", player,
+                   "--server-native", bins / exe(HOST, "axcenity-server"),
                    f"--player-{HOST}", player, "--out", stage, "--allow-missing-players"]
         if HOST in ("windows", "linux"):
             command += ["--updater", bins / exe(HOST, "axcenity-updater")]

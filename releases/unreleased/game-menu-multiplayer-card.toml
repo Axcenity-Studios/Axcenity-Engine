@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "networking"
+title = "Players host and join from the game menu"
+details = "The template game menu has a Multiplayer card: players type a name, host on a port with an optional password, and see the code, link and address to share, or join by address, link or code, or find games on their network. MenuSettings.Multiplayer turns it on; the Arena template has it. A host's player now shows the name it hosts under as its DisplayName, as joined players do. Game tests run offline: LAN searches find nothing, and Host and Join fail with a reason instead of waiting forever."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1077]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

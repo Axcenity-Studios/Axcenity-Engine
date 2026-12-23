@@ -608,6 +608,9 @@ fn command_description(command: &Command) -> String {
             "Put a light probe volume around the selected parts or model, spaced to fit 512 probes.",
         ),
         Command::Weld => tr_key("Join the selected parts so they move as one."),
+        Command::NewSketch => tr_key(
+            "Sketch on a part's face or the ground: click where, then draw lines, Bezier curves, rectangles, circles, polygons and slots. Closed shapes rise into a solid you can push and taper; a shape inside another is a hole. Everything stays editable until you Bake it.",
+        ),
         Command::MakeDrivable => tr_key(
             "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle.",
         ),

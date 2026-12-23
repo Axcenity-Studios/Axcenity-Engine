@@ -318,6 +318,18 @@ The choices of `Enum.SplineFollowMode`.
 
 Items: `Loop`, `PingPong`, `Once`
 
+## Enum.SketchShape
+
+The choices of `Enum.SketchShape`.
+
+Items: `Rectangle`, `Circle`, `Polygon`, `Slot`, `Path`
+
+## Enum.ExtrudeDirection
+
+The choices of `Enum.ExtrudeDirection`.
+
+Items: `OneSide`, `Symmetric`
+
 ## Enum.BuildingRoofStyle
 
 The choices of `Enum.BuildingRoofStyle`.

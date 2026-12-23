@@ -1,7 +1,7 @@
 use super::*;
 pub(in crate::app) use crate::build_game::ExportTarget;
 use crate::build_game::job::{self, BuildJob, Finished, Request, STOPPED};
-use crate::build_game::player::PlayerSource;
+use crate::build_game::player::{PlayerSource, Program};
 use crate::{theme, toast, widgets};
 
 /// The build profile picked last in this project, on this computer (R13).
@@ -10,6 +10,8 @@ const PICKED_PROFILE_FILE: &str = ".axcenity/build-profile.txt";
 const BUILD_FOLDER_FILE: &str = ".axcenity/build-folder.txt";
 /// The systems ticked last in this project, on this computer.
 const BUILD_SYSTEMS_FILE: &str = ".axcenity/build-systems.txt";
+/// The systems whose dedicated server was ticked last (P2.1).
+const BUILD_SERVERS_FILE: &str = ".axcenity/build-servers.txt";
 
 /// File > Build Game's window: which systems, where, then the build's
 /// progress and what it made.
@@ -23,8 +25,13 @@ pub(in crate::app) struct BuildWindow {
     /// What each system's build would use, worked out when the window
     /// opens.
     sources: Vec<(ExportTarget, PlayerSource)>,
-    /// The last build's results: each system's folder, or why it failed.
-    results: Vec<(ExportTarget, Result<std::path::PathBuf, String>)>,
+    /// Ticked dedicated servers, in [`ExportTarget::ALL`]'s order.
+    servers: [bool; 3],
+    /// Where each system's server would come from.
+    server_sources: Vec<(ExportTarget, PlayerSource)>,
+    /// The last build's results: each build's name and folder, or why it
+    /// failed.
+    results: Vec<(String, Result<std::path::PathBuf, String>)>,
 }
 
 /// The folder Build Game suggests for the project at `folder`: where it
@@ -118,6 +125,16 @@ impl EditorApp {
         window.sources = std::env::current_exe()
             .map(|editor| job::player_sources(&editor))
             .unwrap_or_default();
+        window.server_sources = std::env::current_exe()
+            .map(|editor| job::server_sources(&editor))
+            .unwrap_or_default();
+        let saved_servers = fs::read_to_string(folder.join(BUILD_SERVERS_FILE)).unwrap_or_default();
+        for (index, target) in ExportTarget::ALL.into_iter().enumerate() {
+            window.servers[index] = only.is_none()
+                && saved_servers
+                    .split_whitespace()
+                    .any(|name| name == target.directory());
+        }
         if window.folder.is_empty() {
             window.folder = suggested_build_folder(&folder).display().to_string();
         }
@@ -150,8 +167,13 @@ impl EditorApp {
             .zip(window.systems)
             .filter_map(|(target, ticked)| ticked.then_some(target))
             .collect();
+        let servers: Vec<ExportTarget> = ExportTarget::ALL
+            .into_iter()
+            .zip(window.servers)
+            .filter_map(|(target, ticked)| ticked.then_some(target))
+            .collect();
         let destination = std::path::PathBuf::from(window.folder.trim());
-        if targets.is_empty() || window.folder.trim().is_empty() {
+        if (targets.is_empty() && servers.is_empty()) || window.folder.trim().is_empty() {
             return;
         }
         if self.unsaved() && !self.save() {
@@ -179,6 +201,8 @@ impl EditorApp {
         // Remembered for next time; a failure only loses the suggestion.
         let names: Vec<&str> = targets.iter().map(|target| target.directory()).collect();
         let _ = remember(&folder, BUILD_SYSTEMS_FILE, &names.join(" "));
+        let server_names: Vec<&str> = servers.iter().map(|target| target.directory()).collect();
+        let _ = remember(&folder, BUILD_SERVERS_FILE, &server_names.join(" "));
         let _ = remember(
             &folder,
             BUILD_FOLDER_FILE,
@@ -191,6 +215,7 @@ impl EditorApp {
             folder,
             destination,
             targets,
+            servers,
             profile_name,
             settings,
             world: Some(self.world.clone()),
@@ -266,8 +291,16 @@ impl EditorApp {
                             .show_percentage()
                             .desired_width(ui.available_width()),
                     );
-                    let systems: Vec<&str> =
-                        job.targets.iter().map(|target| target.label()).collect();
+                    let systems: Vec<String> = job
+                        .targets
+                        .iter()
+                        .map(|&target| job::build_label(target, Program::Player))
+                        .chain(
+                            job.servers
+                                .iter()
+                                .map(|&target| job::build_label(target, Program::Server)),
+                        )
+                        .collect();
                     ui.label(
                         egui::RichText::new(format!(
                             "{} · {} · into {}",
@@ -332,6 +365,33 @@ impl EditorApp {
                     });
                 }
                 ui.add_space(theme::space::S);
+                ui.strong("Dedicated server");
+                ui.label(
+                    egui::RichText::new(
+                        "The game with axcenity-server, a start script and hosting samples, \
+                         for a computer or game panel that hosts it with no player of its own.",
+                    )
+                    .color(palette.text_weak),
+                );
+                for (index, (target, source)) in window.server_sources.iter().enumerate() {
+                    let can = !matches!(source, PlayerSource::Unavailable(_));
+                    let slot = ExportTarget::ALL
+                        .iter()
+                        .position(|t| t == target)
+                        .unwrap_or(index);
+                    if !can {
+                        window.servers[slot] = false;
+                    }
+                    let checkbox = egui::Checkbox::new(
+                        &mut window.servers[slot],
+                        format!("{} server", target.label()),
+                    );
+                    let response = ui.add_enabled(can, checkbox);
+                    if let PlayerSource::Unavailable(why) = source {
+                        response.on_disabled_hover_text(why.as_str());
+                    }
+                }
+                ui.add_space(theme::space::S);
                 ui.strong("Where builds go");
                 ui.horizontal(|ui| {
                     let choose_button = widgets::button(
@@ -352,12 +412,12 @@ impl EditorApp {
                     ))
                     .color(palette.text_weak),
                 );
-                for (target, result) in &window.results {
+                for (label, result) in &window.results {
                     ui.add_space(theme::space::XS);
                     match result {
                         Ok(folder) => {
                             ui.horizontal(|ui| {
-                                ui.label(format!("{} {} built.", icons::CHECK, target.label()));
+                                ui.label(format!("{} {label} built.", icons::CHECK));
                                 if ui.link("Open folder").clicked() {
                                     reveal_folder = Some(folder.clone());
                                 }
@@ -367,9 +427,8 @@ impl EditorApp {
                             let first = why.lines().next().unwrap_or_default();
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "{} {}: {first} (more in the Console)",
+                                    "{} {label}: {first} (more in the Console)",
                                     icons::X_CIRCLE,
-                                    target.label()
                                 ))
                                 .color(palette.error),
                             );
@@ -378,11 +437,8 @@ impl EditorApp {
                 }
                 ui.add_space(theme::space::S);
                 let ticked = window.systems.iter().filter(|on| **on).count();
-                let label = match ticked {
-                    0 => "Build".to_owned(),
-                    1 => "Build 1 system".to_owned(),
-                    n => format!("Build {n} systems"),
-                };
+                let servers = window.servers.iter().filter(|on| **on).count();
+                let label = build_button_label(ticked, servers);
                 let button = widgets::button(
                     widgets::Role::Primary,
                     Some(icons::FILE_ARROW_UP),
@@ -390,7 +446,10 @@ impl EditorApp {
                     &palette,
                 );
                 build = ui
-                    .add_enabled(ticked > 0 && !window.folder.trim().is_empty(), button)
+                    .add_enabled(
+                        ticked + servers > 0 && !window.folder.trim().is_empty(),
+                        button,
+                    )
                     .clicked();
             });
         self.build_window.open = open;
@@ -420,18 +479,45 @@ impl EditorApp {
         let mut built_count = 0;
         for outcome in outcomes {
             let target = outcome.target;
+            let label = job::build_label(target, outcome.program);
             let built = match outcome.result {
                 Ok(built) => built,
                 Err(err) if err == STOPPED => continue,
                 Err(err) => {
+                    let what = match outcome.program {
+                        Program::Player => "game",
+                        Program::Server => "dedicated server",
+                    };
                     self.output.error(format!(
-                        "Could not build the game for {}: {err}",
+                        "Could not build the {what} for {}: {err}",
                         target.label()
                     ));
-                    self.build_window.results.push((target, Err(err)));
+                    self.build_window.results.push((label, Err(err)));
                     continue;
                 }
             };
+            if outcome.program == Program::Server {
+                built_count += 1;
+                for note in &built.notes {
+                    self.output.warning(note.clone());
+                }
+                self.output.info(format!(
+                    "Built the dedicated server for {} in `{}`: run `{}` there, or upload `{}` \
+                     to a game panel (README.txt says how).",
+                    target.label(),
+                    built.folder.display(),
+                    built
+                        .run
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    built.archive.as_deref().unwrap_or(&built.folder).display(),
+                ));
+                self.build_window
+                    .results
+                    .push((label, Ok(built.folder.clone())));
+                continue;
+            }
             built_count += 1;
             if let Some(note) = outcome.player_note {
                 self.output.warning(note);
@@ -493,7 +579,7 @@ impl EditorApp {
             }
             self.build_window
                 .results
-                .push((target, Ok(built.folder.clone())));
+                .push((label, Ok(built.folder.clone())));
         }
         let failed = self
             .build_window
@@ -514,10 +600,28 @@ impl EditorApp {
             self.toasts.success(if built_count == 1 {
                 "The game is built.".to_owned()
             } else {
-                format!("The game is built for {built_count} systems.")
+                format!("The game's {built_count} builds are done.")
             });
             self.build_window.open = true;
         }
+    }
+}
+
+/// The Build button's words for `systems` games and `servers` servers.
+fn build_button_label(systems: usize, servers: usize) -> String {
+    let count = |n: usize, one: &str, many: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    };
+    match (systems, servers) {
+        (0, 0) => "Build".to_owned(),
+        (n, 0) => format!("Build {}", count(n, "system", "systems")),
+        (0, m) => format!("Build {}", count(m, "server", "servers")),
+        (n, m) => format!(
+            "Build {} and {}",
+            count(n, "system", "systems"),
+            count(m, "server", "servers")
+        ),
     }
 }
 

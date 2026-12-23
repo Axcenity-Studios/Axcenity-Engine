@@ -237,6 +237,10 @@ impl EditorApp {
             self.insert_floor_plan();
             return;
         }
+        if what == Insertable::Sketch {
+            self.start_sketch();
+            return;
+        }
         if what == Insertable::SplineFollower {
             let spline = crate::splines::splines(&self.world).first().copied();
             self.insert_named(

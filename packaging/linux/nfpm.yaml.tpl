@@ -27,6 +27,11 @@ contents:
     dst: /opt/axcenity/axcenity-player
     file_info:
       mode: 0755
+  # Build Game's dedicated server (P2.1); also on the PATH for hosting.
+  - src: ${STAGE}/axcenity-server
+    dst: /opt/axcenity/axcenity-server
+    file_info:
+      mode: 0755
   - src: ${STAGE}/players
     dst: /opt/axcenity/players
   # Character Studio's library and the samples Learn opens (stage.py).
@@ -57,6 +62,9 @@ contents:
     type: symlink
   - src: /opt/axcenity/axcenity-player
     dst: /usr/bin/axcenity-player
+    type: symlink
+  - src: /opt/axcenity/axcenity-server
+    dst: /usr/bin/axcenity-server
     type: symlink
   - src: ${ROOT}/packaging/linux/axcenity-editor.desktop
     dst: /usr/share/applications/axcenity-editor.desktop
