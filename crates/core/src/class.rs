@@ -563,6 +563,10 @@ pub enum ClassName {
     /// their shape: flat, shed, gable or hip, standing on the walls'
     /// tops. Made again whenever the plan changes and never saved.
     PlanRoof,
+    /// Inside a FloorPlan: a railing from `Start` to `End` on the plan (a
+    /// balcony's, a porch's, round a stairwell): posts, balusters and a
+    /// handrail. Made again whenever the plan changes and never saved.
+    PlanRailing,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -585,6 +589,19 @@ pub enum ClassName {
     /// counterbored or countersunk. It cuts the Extrudes' solids it
     /// overlaps, and parts with the editor's Cut Parts.
     SketchHole,
+    /// Inside a Sketch: a solid made by carrying the sketch's shapes
+    /// along the Spline `Path` (a handrail, a moulding, a gutter), its
+    /// corners mitred or rounded. Made again whenever the sketch or the
+    /// spline changes and never saved.
+    Sweep,
+    /// Inside a Sketch: a solid made by turning the sketch's shapes
+    /// `Angle` degrees round its X or Y axis (a column, a baluster, a
+    /// vase). Made again whenever the sketch changes and never saved.
+    Revolve,
+    /// Inside a Sketch: a solid from the sketch's shape to the shape of
+    /// the Sketch `To` (a square base rising into a round top). Made
+    /// again whenever either sketch changes and never saved.
+    Loft,
 }
 
 impl ClassName {
@@ -760,11 +777,15 @@ impl ClassName {
         ClassName::PlanRoom,
         ClassName::PlanStair,
         ClassName::PlanRoof,
+        ClassName::PlanRailing,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
         ClassName::Extrude,
         ClassName::SketchHole,
+        ClassName::Sweep,
+        ClassName::Revolve,
+        ClassName::Loft,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -926,11 +947,15 @@ impl ClassName {
             ClassName::PlanRoom => "PlanRoom",
             ClassName::PlanStair => "PlanStair",
             ClassName::PlanRoof => "PlanRoof",
+            ClassName::PlanRailing => "PlanRailing",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
             ClassName::Extrude => "Extrude",
             ClassName::SketchHole => "SketchHole",
+            ClassName::Sweep => "Sweep",
+            ClassName::Revolve => "Revolve",
+            ClassName::Loft => "Loft",
         }
     }
 
@@ -3544,6 +3569,24 @@ impl ClassName {
                 // its handrail is above the steps' front edges.
                 ("Railing", enum_item("PlanStairRailing", "None")),
                 ("RailingHeight", Value::Number(3.0)),
+                // Filled in down to the floor; off, open treads on a
+                // stringer each side, and landings on posts.
+                ("Solid", Value::Bool(true)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.55, 0.4, 0.28))),
+            ],
+            ClassName::PlanRailing => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(10.0, 0.0))),
+                // How high on the plan it stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
+                // Its handrail's height above what it stands on.
+                ("Height", Value::Number(3.0)),
+                // The most units between balusters.
+                ("Spacing", Value::Number(0.5)),
                 ("Material", Value::Material(Material::Wood)),
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
@@ -3636,6 +3679,51 @@ impl ClassName {
                 ("HeadDepth", Value::Number(0.5)),
                 // The countersink cone's angle, in degrees.
                 ("CountersinkAngle", Value::Number(90.0)),
+            ],
+            ClassName::Sweep => vec![
+                // The Spline it follows (its Closed setting makes a ring).
+                ("Path", Value::Instance(None)),
+                // Mitre corners sharp; Round bends them round JoinRadius.
+                ("Joins", enum_item("SweepJoins", "Mitre")),
+                ("JoinRadius", Value::Number(1.0)),
+                // The shapes go to the path's left instead of its right.
+                ("Flip", Value::Bool(false)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ],
+            ClassName::Revolve => vec![
+                // The sketch's axis it turns round: X or Y, through the
+                // sketch's origin.
+                ("Axis", enum_item("RevolveAxis", "Y")),
+                // Degrees it turns: 360 all the way round; less leaves
+                // flat ends (negative turns the other way).
+                ("Angle", Value::Number(360.0)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
+            ],
+            ClassName::Loft => vec![
+                // The Sketch whose shape it goes to.
+                ("To", Value::Instance(None)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                ("Color", Value::Color3(Color3::new(0.64, 0.66, 0.7))),
+                // A material file drawn in place of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                // Units one copy of a textured material covers.
+                ("TileSize", Value::Number(8.0)),
+                ("CanCollide", Value::Bool(true)),
+                ("CastShadow", Value::Bool(true)),
             ],
             ClassName::ThirdPersonController => {
                 let mut properties = movement_properties();
@@ -4367,11 +4455,15 @@ impl ClassName {
             | ClassName::PlanRoom
             | ClassName::PlanStair
             | ClassName::PlanRoof
+            | ClassName::PlanRailing
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint
             | ClassName::Extrude
             | ClassName::SketchHole
+            | ClassName::Sweep
+            | ClassName::Revolve
+            | ClassName::Loft
             | ClassName::Checkpoint
             | ClassName::Spline
             | ClassName::SplinePoint

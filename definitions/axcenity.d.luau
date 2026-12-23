@@ -1962,6 +1962,28 @@ declare extern type EnumSketchHoleTypeItems with
 	function GetEnumItems(self): { EnumSketchHoleType }
 end
 
+--- One choice of `Enum.SweepJoins`.
+declare extern type EnumSweepJoins extends EnumItem with
+end
+
+--- The choices of `Enum.SweepJoins`.
+declare extern type EnumSweepJoinsItems with
+	Mitre: EnumSweepJoins
+	Round: EnumSweepJoins
+	function GetEnumItems(self): { EnumSweepJoins }
+end
+
+--- One choice of `Enum.RevolveAxis`.
+declare extern type EnumRevolveAxis extends EnumItem with
+end
+
+--- The choices of `Enum.RevolveAxis`.
+declare extern type EnumRevolveAxisItems with
+	X: EnumRevolveAxis
+	Y: EnumRevolveAxis
+	function GetEnumItems(self): { EnumRevolveAxis }
+end
+
 --- One choice of `Enum.BuildingRoofStyle`.
 declare extern type EnumBuildingRoofStyle extends EnumItem with
 end
@@ -2245,6 +2267,8 @@ declare extern type EnumLibrary with
 	ExtrudeDirection: EnumExtrudeDirectionItems
 	ExtrudeOperation: EnumExtrudeOperationItems
 	SketchHoleType: EnumSketchHoleTypeItems
+	SweepJoins: EnumSweepJoinsItems
+	RevolveAxis: EnumRevolveAxisItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
@@ -8174,6 +8198,8 @@ declare extern type PlanStair extends Instance with
 	Railing: any
 	--- Units its handrail is above the steps' front edges and over a landing (3).
 	RailingHeight: number
+	--- Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.
+	Solid: boolean
 	--- What its steps are made of.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
@@ -8204,6 +8230,27 @@ declare extern type PlanRoof extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRailing extends Instance with
+	--- One end, on the plan.
+	Start: Vector2
+	--- The other end, on the plan.
+	End: Vector2
+	--- How high on the plan it stands, in units: 0 is the floor.
+	Base: number
+	--- Units its handrail is above what it stands on (3).
+	Height: number
+	--- The most units between balusters (0.5).
+	Spacing: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- The colour of its posts, balusters and handrail.
+	Color: Color
+	[string]: any
+end
+
 --- A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files.
 declare extern type Sketch extends Instance with
 	--- Where its plane's origin is, in world units.
@@ -8225,6 +8272,14 @@ declare extern type Sketch extends Instance with
 	function Extrude(self, distance: number): Extrude
 	--- Adds a SketchHole at `position` on the sketch, `diameter` wide, drilled `depth` units down into the sketch solids under its plane, and returns it. Set its HoleType to Counterbore or Countersink for a wider head.
 	function AddHole(self, position: Vector2, diameter: number, depth: number): SketchHole
+	--- Draws one of the built-in moulding profiles as a Path SketchProfile, its points editable, `offset` from the sketch's origin (none if left out), and returns it: HandrailRound, HandrailOgee, Baseboard, Crown, Cornice, Fascia, Gutter, StringCourse or Plinth. Each is drawn as a Sweep carries it: X out from the wall or post it runs along, Y up from the path.
+	function AddMoulding(self, name: string, offset: Vector2?): SketchProfile
+	--- Adds a Sweep that carries every outermost shape of the sketch along `path` (a Spline), and returns it. The sketch's X is the path's right and its Y is up. Set its Joins, Flip, Material and Color as for any Sweep.
+	function Sweep(self, path: Spline): Sweep
+	--- Adds a Revolve that turns the sketch's shapes `angle` degrees (360 if left out) round its `axis`, "X" or "Y" ("Y" if left out), through its origin, and returns it.
+	function Revolve(self, axis: string?, angle: number?): Revolve
+	--- Adds a Loft that makes a solid from this sketch's biggest shape to `to`'s (another Sketch), and returns it.
+	function Loft(self, to: Sketch): Loft
 	--- Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).
 	function ToWorld(self, point: Vector2, up: number?): Vector3
 	--- Where `position` in the world is on the sketch, however far off its plane.
@@ -8306,6 +8361,71 @@ declare extern type SketchHole extends Instance with
 	HeadDepth: number
 	--- A Countersink's cone, in degrees across (90 is common for screws).
 	CountersinkAngle: number
+	[string]: any
+end
+
+--- Inside a Sketch: a solid made by carrying the sketch's shapes along the Spline in Path, as a handrail, moulding, gutter or trim, its corners mitred or rounded. The shapes are drawn across the path: the sketch's X is the path's right and its Y is up, with the origin on the path, wherever the sketch itself stands. Every outermost shape is swept (shapes inside others are left out). It's a MeshPart named Body, made again on every device whenever the sketch or the spline changes and never saved. Add one with Sketch:Sweep; Sketch:AddMoulding draws a built-in profile to sweep.
+declare extern type Sweep extends Instance with
+	--- The Spline it follows. A Closed spline makes a ring with no ends.
+	Path: Instance?
+	--- Mitre (sharp corners) or Round (corners bent round JoinRadius) (`SweepJoins`).
+	Joins: EnumSweepJoins | "Mitre" | "Round"
+	--- With Joins Round: how far round each corner bends, in units (less where the stretches are too short).
+	JoinRadius: number
+	--- Puts the shapes on the path's left instead of its right.
+	Flip: boolean
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid.
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
+	[string]: any
+end
+
+--- Inside a Sketch: a solid made by turning the sketch's outermost shapes Angle degrees round its X or Y axis (through its origin): a column, a baluster, a vase. A shape must keep to one side of the axis. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved. Add one with Sketch:Revolve.
+declare extern type Revolve extends Instance with
+	--- X or Y: the sketch's axis, through its origin, that it turns round (`RevolveAxis`).
+	Axis: EnumRevolveAxis | "X" | "Y"
+	--- Degrees it turns: 360 all the way round; less leaves flat ends (negative turns the other way).
+	Angle: number
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid.
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
+	[string]: any
+end
+
+--- Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. Each shape is resampled to the same number of points and lined up with the other. It's a MeshPart named Body, made again on every device whenever either sketch changes and never saved. Add one with Sketch:Loft.
+declare extern type Loft extends Instance with
+	--- The Sketch whose biggest shape the solid goes to, from its own sketch's biggest shape.
+	To: Instance?
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid.
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
 	[string]: any
 end
 
@@ -8478,11 +8598,15 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanRoom") -> PlanRoom)
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
+		& ((className: "PlanRailing") -> PlanRailing)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)
 		& ((className: "Extrude") -> Extrude)
 		& ((className: "SketchHole") -> SketchHole)
+		& ((className: "Sweep") -> Sweep)
+		& ((className: "Revolve") -> Revolve)
+		& ((className: "Loft") -> Loft)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

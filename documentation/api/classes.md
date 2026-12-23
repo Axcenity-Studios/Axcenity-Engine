@@ -166,8 +166,12 @@ Instance classes: everything that can be in the tree.
 | [PlanRoom](classes/PlanRoom.md) | Inside a FloorPlan: a room, the smallest space the walls close round Point. |
 | [PlanStair](classes/PlanStair.md) | Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. |
 | [PlanRoof](classes/PlanRoof.md) | Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. |
+| [PlanRailing](classes/PlanRailing.md) | Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). |
 | [Sketch](classes/Sketch.md) | A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. |
 | [SketchProfile](classes/SketchProfile.md) | Inside a Sketch: one closed shape: a Rectangle (with round corners when CornerRadius is more than 0), Circle, Polygon, Slot or a Path through the SketchPoints inside it, straight or curved. |
 | [SketchPoint](classes/SketchPoint.md) | Inside a Path SketchProfile: one corner of the path, in order. |
 | [Extrude](classes/Extrude.md) | Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. |
 | [SketchHole](classes/SketchHole.md) | Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. |
+| [Sweep](classes/Sweep.md) | Inside a Sketch: a solid made by carrying the sketch's shapes along the Spline in Path, as a handrail, moulding, gutter or trim, its corners mitred or rounded. |
+| [Revolve](classes/Revolve.md) | Inside a Sketch: a solid made by turning the sketch's outermost shapes Angle degrees round its X or Y axis (through its origin): a column, a baluster, a vase. |
+| [Loft](classes/Loft.md) | Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. |

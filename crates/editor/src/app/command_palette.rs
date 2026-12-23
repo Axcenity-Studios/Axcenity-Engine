@@ -272,6 +272,11 @@ pub(super) enum Command {
     InsertTree(axcenity_procedural::tree::Preset),
     /// The Scatter pane (the ribbon's Models group).
     Scatter,
+    /// A Floor Plan drawing tool (the ribbon's Architecture group),
+    /// inserting a plan first if none is being edited.
+    PlanTool(crate::viewport::floor_plan::PlanTool),
+    /// A roof over the floor plan being edited.
+    AddPlanRoof,
     TerrainTool(TerrainTool),
     /// A button on a plugin's toolbar.
     PluginButton {
@@ -1398,6 +1403,35 @@ impl EditorApp {
             None,
             when(project, tr_key("Open a project first.")),
         );
+        for tool in [
+            crate::viewport::floor_plan::PlanTool::Wall,
+            crate::viewport::floor_plan::PlanTool::Room,
+            crate::viewport::floor_plan::PlanTool::Door,
+            crate::viewport::floor_plan::PlanTool::Window,
+            crate::viewport::floor_plan::PlanTool::Stairs,
+            crate::viewport::floor_plan::PlanTool::Railing,
+        ] {
+            let label = tool.label();
+            add(
+                Command::PlanTool(tool),
+                label,
+                &ribbon("Architecture"),
+                &[label, "Floor plan", "Architecture", "Building"],
+                None,
+                when(editing, tr_key("Open a project, and press Stop to edit.")),
+            );
+        }
+        add(
+            Command::AddPlanRoof,
+            "Roof",
+            &ribbon("Architecture"),
+            &["Add Roof", "Floor plan roof", "Architecture"],
+            None,
+            when(
+                self.floor_plan_editing().is_some(),
+                "Select a floor plan, or anything in one, first.",
+            ),
+        );
         add(
             Command::InsertControls,
             tr_key("Insert Controls Menu"),
@@ -1708,6 +1742,12 @@ impl EditorApp {
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
             Command::Scatter => self.open_scatter(),
+            Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
+            Command::AddPlanRoof if !playing => {
+                if let Some(plan) = self.floor_plan_editing() {
+                    self.add_plan_roof(plan);
+                }
+            }
             Command::TerrainTool(tool) if !playing => self.pick_terrain_tool(tool),
             Command::PluginButton { plugin, button } if !playing => {
                 self.click_plugin_button(plugin, button);
@@ -1731,6 +1771,8 @@ impl EditorApp {
             | Command::InsertControls
             | Command::InsertGameMenu
             | Command::TerrainTool(_)
+            | Command::PlanTool(_)
+            | Command::AddPlanRoof
             | Command::PluginButton { .. }
             | Command::PluginAction { .. } => {
                 self.output.error("Press Stop to edit.");

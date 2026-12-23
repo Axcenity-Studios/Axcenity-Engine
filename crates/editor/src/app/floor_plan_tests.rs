@@ -614,3 +614,64 @@ fn flights_drawn_on_from_each_other_get_a_landing_and_their_points_and_height_mo
     app.undo();
     assert_eq!(end(&app, flights[0], "Rise"), Some(Value::Number(0.0)));
 }
+
+#[test]
+fn the_railing_tool_clicks_posts_in_place_and_railings_move_by_their_points() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    for (start, end) in [((0.0, 0.0), (6.0, 0.0)), ((6.0, 0.0), (6.0, 4.0))] {
+        app.plan_action(PlanAction::AddRailing {
+            plan,
+            start: Vec2::new(start.0, start.1),
+            end: Vec2::new(end.0, end.1),
+        });
+        app.history.seal();
+    }
+    assert_eq!(app.history.undo_label(), Some("Add Railing2"));
+    let railings = children_of(&app, plan, ClassName::PlanRailing);
+    assert_eq!(railings.len(), 2);
+    let parts = |app: &EditorApp, id: InstanceId| app.world.get(id).unwrap().children().len();
+    assert!(parts(&app, railings[0]) > 5);
+    // The corner moves for both.
+    app.plan_action(PlanAction::SetStairPoints(vec![
+        ((railings[0], false), Vec2::new(8.0, 0.0)),
+        ((railings[1], true), Vec2::new(8.0, 0.0)),
+    ]));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Railing Point"));
+    let at = Some(Value::Vector2(axcenity_core::Vector2::new(8.0, 0.0)));
+    assert_eq!(end(&app, railings[1], "Start"), at);
+    app.undo();
+    app.undo();
+    assert!(app.world.get(railings[1]).unwrap().parent().is_none());
+}
+
+#[test]
+fn the_ribbons_architecture_tools_insert_a_plan_when_none_is_edited() {
+    use super::command_palette::Command;
+    let mut app = EditorApp::new(None);
+    let ctx = crate::theme::test_context();
+    assert_eq!(app.floor_plan_editing(), None);
+    // Stairs with nothing selected: a new plan, edited with Stairs.
+    app.run_command(&ctx, Command::PlanTool(PlanTool::Stairs));
+    let plan = app.floor_plan_editing().expect("a plan was inserted");
+    assert_eq!(app.world.get(plan).unwrap().class(), ClassName::FloorPlan);
+    assert_eq!(app.viewport.plan.tool, PlanTool::Stairs);
+    // Another tool keeps that plan.
+    app.run_command(&ctx, Command::PlanTool(PlanTool::Railing));
+    assert_eq!(app.floor_plan_editing(), Some(plan));
+    assert_eq!(app.viewport.plan.tool, PlanTool::Railing);
+    // Roof adds one over it.
+    app.run_command(&ctx, Command::AddPlanRoof);
+    assert_eq!(children_of(&app, plan, ClassName::PlanRoof).len(), 1);
+    // Every one of them is in the palette, under the ribbon's group.
+    let commands = app.palette_commands(&ctx);
+    for name in ["Wall", "Room", "Door", "Stairs", "Railing", "Roof"] {
+        assert!(
+            commands
+                .iter()
+                .any(|c| c.entry.title == name && c.entry.detail.contains("Architecture")),
+            "{name}"
+        );
+    }
+}

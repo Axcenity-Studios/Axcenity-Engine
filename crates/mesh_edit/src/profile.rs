@@ -22,10 +22,16 @@
 use std::collections::HashMap;
 
 mod cut;
+mod loft;
+mod mouldings;
 mod revolve;
+mod sweep;
 
 pub use cut::{body_mesh, boxes_meet, cut};
-pub use revolve::{DRILL_LIFT, HoleKind, hole_section, revolve};
+pub use loft::loft;
+pub use mouldings::Moulding;
+pub use revolve::{DRILL_LIFT, HoleKind, hole_section, revolve, revolve_outline};
+pub use sweep::{Joins, Sweep, flatten, sweep};
 
 use axcenity_core::Vector3;
 use axcenity_core::spline::{ControlPoint, TangentMode, bezier_controls};

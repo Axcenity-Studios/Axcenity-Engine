@@ -4275,6 +4275,39 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PlanStair,
+        "Solid",
+        "Filled in down to the floor (the default); off, open stairs: each step a tread on a stringer each side, and landings slabs on posts. Spirals are always open.",
+    ),
+    (ClassName::PlanRailing, "Start", "One end, on the plan."),
+    (ClassName::PlanRailing, "End", "The other end, on the plan."),
+    (
+        ClassName::PlanRailing,
+        "Base",
+        "How high on the plan it stands, in units: 0 is the floor.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Height",
+        "Units its handrail is above what it stands on (3).",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Spacing",
+        "The most units between balusters (0.5).",
+    ),
+    (ClassName::PlanRailing, "Material", "What it's made of."),
+    (
+        ClassName::PlanRailing,
+        "MaterialVariant",
+        "A material file it's drawn with instead of Material, tinted by Color. Empty for none.",
+    ),
+    (
+        ClassName::PlanRailing,
+        "Color",
+        "The colour of its posts, balusters and handrail.",
+    ),
+    (
+        ClassName::PlanStair,
         "Material",
         "What its steps are made of.",
     ),
@@ -4457,6 +4490,107 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SketchHole,
         "HeadDepth",
         "How deep a Counterbore's head goes.",
+    ),
+    (
+        ClassName::Sweep,
+        "Path",
+        "The Spline it follows. A Closed spline makes a ring with no ends.",
+    ),
+    (
+        ClassName::Sweep,
+        "Joins",
+        "Mitre (sharp corners) or Round (corners bent round JoinRadius) (`SweepJoins`).",
+    ),
+    (
+        ClassName::Sweep,
+        "JoinRadius",
+        "With Joins Round: how far round each corner bends, in units (less where the stretches are too short).",
+    ),
+    (
+        ClassName::Sweep,
+        "Flip",
+        "Puts the shapes on the path's left instead of its right.",
+    ),
+    (ClassName::Sweep, "Material", "What the solid is made of."),
+    (ClassName::Sweep, "Color", "The solid's colour."),
+    (
+        ClassName::Sweep,
+        "MaterialVariant",
+        "A custom material for the solid, by name, in place of Material's own look.",
+    ),
+    (
+        ClassName::Sweep,
+        "TileSize",
+        "How many units one repeat of its material's texture covers.",
+    ),
+    (
+        ClassName::Sweep,
+        "CanCollide",
+        "Whether things bump into the solid.",
+    ),
+    (
+        ClassName::Sweep,
+        "CastShadow",
+        "Whether the solid casts a shadow.",
+    ),
+    (
+        ClassName::Revolve,
+        "Axis",
+        "X or Y: the sketch's axis, through its origin, that it turns round (`RevolveAxis`).",
+    ),
+    (
+        ClassName::Revolve,
+        "Angle",
+        "Degrees it turns: 360 all the way round; less leaves flat ends (negative turns the other way).",
+    ),
+    (ClassName::Revolve, "Material", "What the solid is made of."),
+    (ClassName::Revolve, "Color", "The solid's colour."),
+    (
+        ClassName::Revolve,
+        "MaterialVariant",
+        "A custom material for the solid, by name, in place of Material's own look.",
+    ),
+    (
+        ClassName::Revolve,
+        "TileSize",
+        "How many units one repeat of its material's texture covers.",
+    ),
+    (
+        ClassName::Revolve,
+        "CanCollide",
+        "Whether things bump into the solid.",
+    ),
+    (
+        ClassName::Revolve,
+        "CastShadow",
+        "Whether the solid casts a shadow.",
+    ),
+    (
+        ClassName::Loft,
+        "To",
+        "The Sketch whose biggest shape the solid goes to, from its own sketch's biggest shape.",
+    ),
+    (ClassName::Loft, "Material", "What the solid is made of."),
+    (ClassName::Loft, "Color", "The solid's colour."),
+    (
+        ClassName::Loft,
+        "MaterialVariant",
+        "A custom material for the solid, by name, in place of Material's own look.",
+    ),
+    (
+        ClassName::Loft,
+        "TileSize",
+        "How many units one repeat of its material's texture covers.",
+    ),
+    (
+        ClassName::Loft,
+        "CanCollide",
+        "Whether things bump into the solid.",
+    ),
+    (
+        ClassName::Loft,
+        "CastShadow",
+        "Whether the solid casts a shadow.",
     ),
     (
         ClassName::SketchHole,
@@ -7908,6 +8042,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::PlanStair => {
             "Inside a FloorPlan: stairs from Start (the middle of the bottom step) up to the floor above, in risers all the same height and none taller than StepHeight. Straight stairs run from Start to End; L and U stairs climb half way along Start to End to a landing and turn (a quarter or half turn, Turn Left or Right seen walking up) for their second flight; a Spiral winds once round a post at Start, its treads reaching out to End. A FloorPlan inside this one is the level above: its floors (and this plan's ceilings) leave a stairwell over the stairs. Its steps are made again on every device whenever the plan changes and are never saved."
         }
+        ClassName::PlanRailing => {
+            "Inside a FloorPlan: a railing from Start to End on the plan, for a balcony, a porch or round a stairwell: a post at each end (railings that meet share one), balusters at most Spacing apart and a level handrail Height above Base (0: the floor). Its parts are made again on every device whenever the plan changes and are never saved."
+        }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
         }
@@ -7922,6 +8059,15 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Extrude => {
             "Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open. With Operation Cut it makes no solid: its shapes are cut out of every sketch solid they reach instead."
+        }
+        ClassName::Sweep => {
+            "Inside a Sketch: a solid made by carrying the sketch's shapes along the Spline in Path, as a handrail, moulding, gutter or trim, its corners mitred or rounded. The shapes are drawn across the path: the sketch's X is the path's right and its Y is up, with the origin on the path, wherever the sketch itself stands. Every outermost shape is swept (shapes inside others are left out). It's a MeshPart named Body, made again on every device whenever the sketch or the spline changes and never saved. Add one with Sketch:Sweep; Sketch:AddMoulding draws a built-in profile to sweep."
+        }
+        ClassName::Revolve => {
+            "Inside a Sketch: a solid made by turning the sketch's outermost shapes Angle degrees round its X or Y axis (through its origin): a column, a baluster, a vase. A shape must keep to one side of the axis. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved. Add one with Sketch:Revolve."
+        }
+        ClassName::Loft => {
+            "Inside a Sketch: a solid from the sketch's biggest shape to the biggest shape of the Sketch in To, such as a square base rising into a round top. Each shape is resampled to the same number of points and lined up with the other. It's a MeshPart named Body, made again on every device whenever either sketch changes and never saved. Add one with Sketch:Loft."
         }
         ClassName::SketchHole => {
             "Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. Add one with Sketch:AddHole or the editor's Hole tool."

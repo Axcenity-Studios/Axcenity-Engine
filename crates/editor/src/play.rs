@@ -1102,6 +1102,13 @@ impl Session {
                     way: thunder.way,
                 }),
         );
+        // Steps and shots behind walls and floors are muffled too.
+        axcenity_sim::hear_one_shots(
+            &self.sim.world,
+            &self.sim.assets,
+            camera.position,
+            &mut actions,
+        );
         let update = self
             .audio
             .update(actions, &self.sim.world, &self.sim.assets, listener);

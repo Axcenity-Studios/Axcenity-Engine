@@ -327,6 +327,8 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::ModelStudio
         | Command::TreeStudio
         | Command::Scatter
+        | Command::PlanTool(_)
+        | Command::AddPlanRoof
         | Command::Constraint(_)
         | Command::RibbonTab(_) => Category::Tool,
         Command::TogglePane(pane) if TOOL_PANES.contains(pane) => Category::Tool,
@@ -441,6 +443,10 @@ fn command_description(command: &Command) -> String {
         Command::InsertScript(class) => crate::explorer::script_hover(*class),
         Command::Solid(action) => action.hover(),
         Command::TerrainTool(tool) => tool.hint(),
+        Command::PlanTool(tool) => tool.hint(),
+        Command::AddPlanRoof => {
+            "Add a gable roof over the floor plan's walls. Change its shape and pitch in the Floor Plan panel."
+        }
         Command::ViewMode(mode) => mode.hint(),
         Command::PlayIn(mode) => mode.hint(),
         Command::Tool(tool) => return tool_description(*tool),
