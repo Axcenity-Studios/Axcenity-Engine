@@ -92,7 +92,7 @@ A large module is a parent file plus a folder of the same name. The parent keeps
 | `editor/src/asset_browser.rs` | `packages` (model folders), `scan` (finding asset files and their kinds), `thumbnails`, `panel` (drawing the panel, its menus and dialogs), `origin` (grouping by source) |
 | `editor/src/properties.rs` | `groups` (which property goes in which section, Advanced), `files` (controls for properties that name a file), `values` (the control for each value type), `many` (several selected) |
 | `editor/src/material_editor.rs` | `graph` (the Graph view and Parameters), `values` (the Values view's rows and sections) |
-| `editor/src/block_editor.rs` | `painter` (drawing blocks), `palette`, `canvas` (canvas, dragging, Lua preview), `menus` |
+| `editor/src/block_editor.rs` | `categories` (each block's category, colour and icon), `sections` (the pieces each block is drawn from), `painter` (drawing blocks), `palette`, `canvas` (canvas, dragging, Lua preview), `menus` |
 | `editor-node-graph/src/lib.rs` | `draw` (nodes, pins, values), `menu` (the node menu), `variables` |
 | `editor/src/terrain_studio.rs` | `tool_settings`, `layers`, `presets` |
 | `editor/src/start.rs` | `dialogs`, `cards`, `pages`, `global` |

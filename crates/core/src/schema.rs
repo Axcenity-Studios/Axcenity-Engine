@@ -296,6 +296,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "ParticleFlipbookMode",
         items: &["Loop", "OneShot", "PingPong", "Random"],
     },
+    // Where a review pin stands (engineering toolkit M9, `annotations.rs`).
+    PropertyEnum {
+        name: "AnnotationStatus",
+        items: &crate::annotations::Status::NAMES,
+    },
     // How Lighting's lights are set (engineering toolkit M7, `photometry.rs`).
     PropertyEnum {
         name: "LightUnits",

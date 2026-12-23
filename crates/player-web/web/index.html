@@ -35,6 +35,7 @@
 <script type="module">
 import init, { start } from './pkg/axcenity_player_web.js';
 import { setMemory } from './wasi.js';
+import { keptFiles } from './browser.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -100,7 +101,7 @@ function fail(text) {
       + 'Windows. On Linux, Chrome needs WebGPU turned on in chrome://flags.');
     return;
   }
-  let game;
+  let game, kept = [];
   try {
     const [engine, bytes] = await Promise.all([
       download('pkg/axcenity_player_web_bg.wasm'),
@@ -112,6 +113,8 @@ function fail(text) {
     // linked as a library, so nothing else runs them.
     exports.__wasm_call_ctors();
     game = bytes;
+    // The saves and settings kept from last time.
+    kept = await keptFiles().catch(() => []);
   } catch (e) {
     console.error(e);
     fail(`The game didn\u2019t load: ${e.message || e}. Opened as a file? It has to come from `
@@ -124,7 +127,7 @@ function fail(text) {
   const go = () => {
     $('cover').classList.add('gone');
     try {
-      start(game, params.has('verbose'));
+      start(game, params.has('verbose'), kept);
     } catch (e) {
       // winit hands the page's frames to the browser by throwing past start().
       if (!String(e).includes('Using exceptions for control flow')) {

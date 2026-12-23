@@ -385,3 +385,20 @@ fn a_shape_drawn_anywhere_is_a_flat_sketch_on_that_face_in_one_step_ready_to_pul
             .is_empty()
     );
 }
+
+#[test]
+fn the_extrude_arrow_pulls_its_solids_top_in_one_undo_step_without_the_pull_tool() {
+    let mut app = EditorApp::new(None);
+    let (_, _, extrude) = sketch_with_plate(&mut app);
+    assert!(app.pull_tool.is_none());
+    let steps = app.history.step_numbers().0.len();
+    let face = crate::viewport::pull::far_cap(&app.world, extrude).unwrap();
+    app.sketch_action(SketchAction::PullCap {
+        face,
+        distance: 1.5,
+    });
+    assert_eq!(number(&app, extrude, "Distance"), 5.5);
+    assert_eq!(app.history.step_numbers().0.len(), steps + 1);
+    app.undo();
+    assert_eq!(number(&app, extrude, "Distance"), 4.0);
+}

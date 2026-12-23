@@ -66,6 +66,7 @@ impl EditorApp {
                 PlanTool::Railing,
                 PlanTool::Column,
                 PlanTool::Beam,
+                PlanTool::Porch,
                 PlanTool::Skylight,
             ] {
                 let button = RibbonButton::new(tool.icon(), tool.label())
@@ -207,6 +208,17 @@ impl EditorApp {
                 self.place_in_plan(plan, vec![beam], format!("Add {name}"));
                 self.select_from_viewport(Some(beam));
             }
+            PlanAction::AddPorch { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Porch");
+                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                let porch = self.new_plan_item(
+                    ClassName::PlanPorch,
+                    &name,
+                    vec![("Start", point(start)), ("End", point(end))],
+                );
+                self.place_in_plan(plan, vec![porch], format!("Add {name}"));
+                self.select_from_viewport(Some(porch));
+            }
             PlanAction::AddRailing { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Railing");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
@@ -254,6 +266,8 @@ impl EditorApp {
                     "Move Column"
                 } else if all(ClassName::PlanBeam) {
                     "Move Beam Point"
+                } else if all(ClassName::PlanPorch) {
+                    "Move Porch End"
                 } else if all(ClassName::PlanSkylight) {
                     "Move Skylight"
                 } else {
@@ -1002,6 +1016,7 @@ impl EditorApp {
             })
             .response
             .tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
+            super::plan_drawing::drawing_button(ui);
         });
         if input.tool == PlanTool::Stairs {
             ui.horizontal_wrapped(|ui| {
@@ -1132,6 +1147,7 @@ impl EditorApp {
                 .small()
                 .color(theme::palette(ui.ctx()).text_weak),
         );
+        self.plan_drawing(ui, plan, docked);
         if top_view {
             self.look_down_at_plan(plan);
         }

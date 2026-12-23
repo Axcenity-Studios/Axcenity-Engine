@@ -481,6 +481,21 @@ pub(crate) fn local_pose(attachment: &Instance) -> Option<Pose> {
     ))
 }
 
+/// The angles (radians) a ball socket's motors aim for to hold the turn
+/// `target` from Attachment0's frame to Attachment1's: its twist about X,
+/// then its swing's ways about Y and Z with the twist taken out, as the
+/// vendored solver reads a joint (`angle_parts`, `vendor/README.md`).
+fn targets_of(target: rapier3d::glamx::Quat) -> [f32; 3] {
+    let q = if target.w < 0.0 { -target } else { target };
+    let (w, x, y, z) = (q.w, q.x, q.y, q.z);
+    let angle = |sin: f32, cos: f32| 2.0 * sin.atan2(cos);
+    [
+        angle(x, w),
+        angle(w * y - x * z, w * w + x * x),
+        angle(w * z + x * y, w * w + x * x),
+    ]
+}
+
 /// The joint a constraint's properties describe between `frames`, or
 /// `None` for a class that isn't a joint.
 fn describe(constraint: &Instance, (frame0, frame1): (Pose, Pose)) -> Option<Described> {
@@ -646,14 +661,25 @@ fn describe(constraint: &Instance, (frame0, frame1): (Pose, Pose)) -> Option<Des
             let stiffness = number("AngularStiffness").max(0.0);
             let damping = number("AngularDamping").max(0.0);
             if stiffness > 0.0 || damping > 0.0 {
-                for (axis, mask) in [
+                // The spring pulls toward `TargetOrientation`: Attachment1's
+                // frame turned that far from Attachment0's, read each way as
+                // the limits read it (twist about X, then the swing).
+                let target = constraint
+                    .property("TargetOrientation")
+                    .and_then(Value::as_vector3)
+                    .filter(|o| crate::finite(*o))
+                    .map_or([0.0; 3], |o| targets_of(orientation_to_quat(o)));
+                for (index, (axis, mask)) in [
                     (JointAxis::AngX, JointAxesMask::ANG_X),
                     (JointAxis::AngY, JointAxesMask::ANG_Y),
                     (JointAxis::AngZ, JointAxesMask::ANG_Z),
-                ] {
+                ]
+                .into_iter()
+                .enumerate()
+                {
                     if !joint.coupled_axes.contains(mask) {
                         joint
-                            .set_motor(axis, 0.0, 0.0, stiffness, damping)
+                            .set_motor(axis, target[index], 0.0, stiffness, damping)
                             .set_motor_model(axis, MotorModel::ForceBased);
                     }
                 }
