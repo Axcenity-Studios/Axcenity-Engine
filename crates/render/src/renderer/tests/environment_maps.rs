@@ -61,6 +61,7 @@ fn material_spheres() -> DrawList {
         color: [0.75, 0.85, 1.0],
         intensity: 0.05,
         occlusion: 1.0,
+        sky_occlusion: 0.0,
     };
     list.post = PostProcessing::default();
     list

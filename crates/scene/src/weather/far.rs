@@ -85,6 +85,10 @@ pub(super) struct FarGrid {
     /// same shared with the renderer.
     packed: Vec<[f32; 4]>,
     cells: Arc<Vec<[f32; 4]>>,
+    /// Whether `packed` holds only the roofs (packed for the sky's light
+    /// in clear weather, [`field`](Self::field)'s `roofs_only`), so weather
+    /// that starts packs it whole again.
+    roofs_only: bool,
 }
 
 /// The far field's corner for a camera at `camera`: the camera in its
@@ -111,7 +115,13 @@ impl FarGrid {
             version: 0,
             packed: Vec::new(),
             cells: Arc::new(Vec::new()),
+            roofs_only: false,
         }
+    }
+
+    /// How many blocks haven't been cast at their place yet.
+    pub(super) fn unknown_blocks(&self) -> usize {
+        self.sampled.iter().filter(|&&done| !done).count()
     }
 
     /// Moves the field to `origin`, keeping the cells it still covers.
@@ -181,6 +191,23 @@ impl FarGrid {
         passers: &[prints::Passer],
         easing_in: bool,
     ) {
+        let unknown = self.unknown_blocks();
+        let most = if easing_in || (unknown > 0 && unknown <= 2 * BLOCKS) {
+            BLOCKS_CATCHING_UP
+        } else {
+            BLOCKS_FILLING
+        };
+        self.update_blocks(surfaces, camera, passers, most);
+    }
+
+    /// [`update`](Self::update) casting at most `most` unknown blocks.
+    pub(super) fn update_blocks(
+        &mut self,
+        surfaces: &mut Surfaces,
+        camera: Vec3,
+        passers: &[prints::Passer],
+        most: usize,
+    ) {
         let block_units = SNAP as f32;
         let middle = |block: usize| {
             let (bx, bz) = (block % BLOCKS, block / BLOCKS);
@@ -205,11 +232,6 @@ impl FarGrid {
                 })
                 .collect()
         } else {
-            let most = if easing_in || unknown.len() <= 2 * BLOCKS {
-                BLOCKS_CATCHING_UP
-            } else {
-                BLOCKS_FILLING
-            };
             unknown.sort_by(|a, b| a.0.total_cmp(&b.0));
             unknown
                 .into_iter()
@@ -265,23 +287,34 @@ impl FarGrid {
 
     /// The far field as the shaders read it, packed again only when it
     /// changed (or `mask_changed`: the cells painted Interior or Exterior
-    /// by hand, `mask`, count in it too).
+    /// by hand, `mask`, count in it too). `roofs_only` packs only the
+    /// roofs, which is all the sky's light reads in clear weather: a copy,
+    /// where packing the snow's banks and hollows too takes milliseconds.
     pub(super) fn field(
         &mut self,
         mask: &BTreeMap<(i32, i32), SurfaceMaskKind>,
         mask_changed: bool,
+        roofs_only: bool,
     ) -> WeatherFar {
-        if self.changed || mask_changed || self.cells.is_empty() {
+        let unpacked = self.roofs_only != roofs_only;
+        if self.changed || mask_changed || unpacked || self.cells.is_empty() {
             // All of it the first time and when the hand-painted cells
             // change; otherwise only what changed.
             let whole = [0, 0, FAR_SIZE, FAR_SIZE];
-            let rects = if mask_changed || self.packed.is_empty() {
+            let rects = if mask_changed || unpacked || self.packed.is_empty() {
                 vec![whole]
             } else {
                 std::mem::take(&mut self.dirty)
             };
             self.dirty.clear();
-            if rects == [whole] {
+            self.roofs_only = roofs_only;
+            if roofs_only {
+                self.packed = self
+                    .roof_y
+                    .iter()
+                    .map(|&roof| [roof, 0.0, 0.0, 0.0])
+                    .collect();
+            } else if rects == [whole] {
                 self.packed = field_cells(
                     &self.roof_y,
                     &self.canopy,
