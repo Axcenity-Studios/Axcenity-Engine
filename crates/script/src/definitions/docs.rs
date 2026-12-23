@@ -5421,7 +5421,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoom,
         "PaintWalls",
-        "Paints the walls' faces round it in WallPaint (cut round doors and windows), so each side of a wall can be its own colour; the outside stays the plan's WallColor.",
+        "Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.",
     ),
     (
         ClassName::PlanRoom,
@@ -9370,7 +9370,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope."
         }
         ClassName::SurfacePaint => {
-            "Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it."
+            "Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. In a floor plan wall (PlanWall) it paints the whole wall, every piece round its doors and windows, and stays as the plan makes them again. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it."
         }
         ClassName::PaintLayer => {
             "Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on."

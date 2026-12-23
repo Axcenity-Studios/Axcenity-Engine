@@ -6535,7 +6535,7 @@ declare extern type TerrainLayer extends Instance with
 	[string]: any
 end
 
---- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
+--- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. In a floor plan wall (PlanWall) it paints the whole wall, every piece round its doors and windows, and stays as the plan makes them again. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
 declare extern type SurfacePaint extends Instance with
 	--- Whether its paint is drawn. False shows the part's own look again without losing the paint.
 	Enabled: boolean
@@ -8421,6 +8421,8 @@ declare extern type FloorPlan extends Instance with
 	function ToWorld(self, point: Vector2, up: number?): Vector3
 	--- Where `position` in the world is on the plan (X across, Y deep), whatever its height.
 	function ToPlan(self, position: Vector3): Vector2
+	--- How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give metres, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
+	function GetQuantities(self, unit: string?): {[string]: any}
 end
 
 --- Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved.
@@ -8523,7 +8525,7 @@ declare extern type PlanRoom extends Instance with
 	Ceiling: boolean
 	--- Its ceiling's color.
 	CeilingColor: Color
-	--- Paints the walls' faces round it in WallPaint (cut round doors and windows), so each side of a wall can be its own colour; the outside stays the plan's WallColor.
+	--- Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.
 	PaintWalls: boolean
 	--- The colour of its walls' paint, while PaintWalls is on.
 	WallPaint: Color

@@ -439,11 +439,11 @@ fn states(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             f.rest();
             f.shot("select", &[In("Noodle", explorer())]);
             f.click_in("Animation", doc_tabs());
-            f.click_in("Logic", main_area());
+            f.click_in("States", main_area());
             f.rest();
             f.shot(
                 "logic",
-                &[In("Animation", doc_tabs()), In("Logic", main_area())],
+                &[In("Animation", doc_tabs()), In("States", main_area())],
             );
             // Over a state, its wires show.
             let graph = Rect::from_min_max(pos2(190.0, 240.0), pos2(800.0, 630.0));
