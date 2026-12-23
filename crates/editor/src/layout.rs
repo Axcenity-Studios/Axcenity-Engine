@@ -303,7 +303,8 @@ impl Pane {
             Pane::TreeStudio => tr("Tree Studio"),
             Pane::ObjectViewer => tr("Object Viewer"),
             Pane::Effect => tr("Effect"),
-            Pane::CharacterStudio => tr("Character Studio"),
+            // The face tab; Character Studio is the body workspace.
+            Pane::CharacterStudio => tr("Face Studio"),
             Pane::Toolbox => tr("Depot"),
             Pane::Inventory => tr("Downloaded / Imported Assets"),
             Pane::VersionExplorer => tr("Version Explorer"),
@@ -493,16 +494,27 @@ impl Layout {
         if let Some(found) = self.dock.find_tab(&pane) {
             // Fails only for a tab that isn't there, and this one was just found.
             let _ = self.dock.set_active_tab(found);
+            let leaf = egui_dock::NodePath::new(found.surface, found.node);
+            // A document shown is the one in use: Ctrl+Z is its own
+            // (`app/undo_target.rs`).
+            if pane.is_document() {
+                self.dock.set_focused_node_and_surface(leaf);
+            }
             // A collapsed panel opens to show it.
-            dock_chrome::expand(
-                &mut self.dock,
-                egui_dock::NodePath::new(found.surface, found.node),
-            );
+            dock_chrome::expand(&mut self.dock, leaf);
             return;
         }
         if let Some(window) = self.windows.iter_mut().find(|w| w.holds(pane)) {
             if let Some(found) = window.dock.find_tab(&pane) {
                 let _ = window.dock.set_active_tab(found);
+                if pane.is_document() {
+                    window
+                        .dock
+                        .set_focused_node_and_surface(egui_dock::NodePath::new(
+                            found.surface,
+                            found.node,
+                        ));
+                }
                 dock_chrome::expand(
                     &mut window.dock,
                     egui_dock::NodePath::new(found.surface, found.node),
@@ -574,6 +586,17 @@ impl Layout {
                 .map(|(node, _)| node),
             None => None,
         };
+        // A document opened is the one in use: Ctrl+Z is its own
+        // (`app/undo_target.rs`).
+        if pane.is_document()
+            && let Some(node) = beside
+        {
+            self.dock
+                .set_focused_node_and_surface(egui_dock::NodePath::new(
+                    egui_dock::SurfaceIndex::main(),
+                    node,
+                ));
+        }
         let tree = self.dock.main_surface_mut();
         match (pane, beside) {
             (_, Some(node)) => {

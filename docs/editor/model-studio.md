@@ -4,7 +4,7 @@ The Model Studio tab (Phase 55) edits a model's meshes inside the editor and sav
 
 ## Opening and New
 
-- **Model Studio** on the ribbon's Shape tab (Models group, beside Import…; `Command::ModelStudio` in the palette) opens the tab.
+- **Model Studio** on the ribbon's Build tab (Models group, beside Import…; `Command::ModelStudio` in the palette) opens the tab.
 - **Open** in the tab lists the project's models. **Edit in Model Studio** is on a model's menu in the Assets panel and in a MeshPart's Properties (`Edit::OpenInModelStudio`); a `MeshId` pick (`file.glb#Chair`) makes that object the active one.
 - `ModelDoc::open` reads the file through `assets` (`list_objects`, then one `load_models` call with a pick per object), so it reads a file exactly as a MeshPart does. Each object is where it is in the file (node transforms applied), back in the file's units, welded by position into polygons (`mesh_edit::from_model`). Groups stay in the object list.
 - A `.glb` saves over itself. An `.fbx` or `.gltf` saves as `<name>.glb` beside it (the original stays).
@@ -176,7 +176,7 @@ Each object has a stack of `Modifier`s (`ModifierKind` and `show`), in the side 
 
 ## Undo and saving
 
-- While the mouse is over the tab, Ctrl+Z and Ctrl+Y are the Studio's (`EditorApp::undo` asks `model_studio.has_pointer()` first), and the F3X single-letter tool keys are off. Each move, handle drag, keyboard move or operation is one step; a step puts back the meshes, mode, active object and selection. Picking alone isn't a step.
+- While the tab is the one in use (last clicked), Ctrl+Z and Ctrl+Y are the Studio's (`app/undo_target.rs`, `docs/editor/transforms.md`); while the mouse is over it, the F3X single-letter tool keys are off. Each move, handle drag, keyboard move or operation is one step; a step puts back the meshes, mode, active object and selection. Picking alone isn't a step.
 - **Save** (`save_model_studio`) writes `ModelDoc::write_glb` (each object's mesh with its modifiers on, at export levels) and the sidecar: a node per object (no transform) under nodes for its groups, so object paths still pick the same objects; a primitive per material slot used; uvs as `TEXCOORD_0` and second uvs as `TEXCOORD_1`; materials deduplicated across objects, with base color, metal-roughness, normal (and scale), occlusion (and strength), emissive textures linked by file relative to the model, alpha mode and cutoff, double-sided, and `KHR_texture_transform` when the uvs are moved. A model opened with textures embedded in its `.glb` (never imported, so never copied out) keeps them: Save writes each one the saved file names to `textures/<name>` beside the model, unless a file is there already (`StudioDoc::embedded_textures`, from `assets::embedded_files`; test `saving_a_model_with_embedded_textures_writes_the_texture_files_it_names`). Importing copies embedded textures out too. The writer is `mesh_edit/src/glb.rs` (serde_json, shared with fracture pieces).
 - The save is one step of the editor's history (`History::record_blobs`, "Save <file>"), and `asset_file_changed` reloads the file at once, so MeshParts using it draw the new version that frame. Undoing the save writes the old bytes back and reloads them (`write_package_files`).
 

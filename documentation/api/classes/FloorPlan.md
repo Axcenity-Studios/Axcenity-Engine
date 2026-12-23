@@ -198,6 +198,14 @@ FloorPlan.FoundationColor: Color
 
 The foundation's colour.
 
+#### Breakable
+
+```luau
+FloorPlan.Breakable: boolean
+```
+
+If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
+
 ### Functions
 
 #### AddWalls

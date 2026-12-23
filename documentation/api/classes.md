@@ -106,6 +106,8 @@ Instance classes: everything that can be in the tree.
 | [ProjectedDecal](classes/ProjectedDecal.md) | A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. |
 | [Terrain](classes/Terrain.md) | A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. |
 | [TerrainLayer](classes/TerrainLayer.md) | Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope. |
+| [SurfacePaint](classes/SurfacePaint.md) | Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. |
+| [PaintLayer](classes/PaintLayer.md) | Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). |
 | [ThirdPersonController](classes/ThirdPersonController.md) | Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. |
 | [FirstPersonController](classes/FirstPersonController.md) | Moves the character model it is parented to just like a ThirdPersonController, with the camera at the character's eyes during Play, looking where the player looks. |
 | [NavigationAgent](classes/NavigationAgent.md) | Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. |
@@ -141,6 +143,7 @@ Instance classes: everything that can be in the tree.
 | [SpringConstraint](classes/SpringConstraint.md) | Pulls or pushes its attachments toward FreeLength apart with Stiffness, slowed by Damping, never shorter than MinLength or longer than MaxLength. |
 | [RopeConstraint](classes/RopeConstraint.md) | Keeps its attachments at most Length apart; closer, it's slack. |
 | [RodConstraint](classes/RodConstraint.md) | Keeps its attachments exactly Length apart, letting them turn freely. |
+| [GearConstraint](classes/GearConstraint.md) | Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). |
 | [LinearVelocity](classes/LinearVelocity.md) | Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. |
 | [AngularVelocity](classes/AngularVelocity.md) | Keeps Attachment0's part spinning at AngularVelocity (radians a second), turning it with at most MaxTorque. |
 | [VectorForce](classes/VectorForce.md) | Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. |

@@ -1974,6 +1974,28 @@ declare extern type EnumSweepJoinsItems with
 	function GetEnumItems(self): { EnumSweepJoins }
 end
 
+--- One choice of `Enum.MechanismMotion`.
+declare extern type EnumMechanismMotion extends EnumItem with
+end
+
+--- The choices of `Enum.MechanismMotion`.
+declare extern type EnumMechanismMotionItems with
+	Hinge: EnumMechanismMotion
+	Slide: EnumMechanismMotion
+	function GetEnumItems(self): { EnumMechanismMotion }
+end
+
+--- One choice of `Enum.GearDirection`.
+declare extern type EnumGearDirection extends EnumItem with
+end
+
+--- The choices of `Enum.GearDirection`.
+declare extern type EnumGearDirectionItems with
+	Opposite: EnumGearDirection
+	Same: EnumGearDirection
+	function GetEnumItems(self): { EnumGearDirection }
+end
+
 --- One choice of `Enum.RevolveAxis`.
 declare extern type EnumRevolveAxis extends EnumItem with
 end
@@ -1983,6 +2005,17 @@ declare extern type EnumRevolveAxisItems with
 	X: EnumRevolveAxis
 	Y: EnumRevolveAxis
 	function GetEnumItems(self): { EnumRevolveAxis }
+end
+
+--- One choice of `Enum.SunMode`.
+declare extern type EnumSunMode extends EnumItem with
+end
+
+--- The choices of `Enum.SunMode`.
+declare extern type EnumSunModeItems with
+	Simple: EnumSunMode
+	Geographic: EnumSunMode
+	function GetEnumItems(self): { EnumSunMode }
 end
 
 --- One choice of `Enum.ExtrudeEdges`.
@@ -2330,7 +2363,10 @@ declare extern type EnumLibrary with
 	ExtrudeOperation: EnumExtrudeOperationItems
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
+	MechanismMotion: EnumMechanismMotionItems
+	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
+	SunMode: EnumSunModeItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
@@ -2687,6 +2723,16 @@ declare extern type Lighting extends Instance with
 	ClockTime: number
 	--- How far north of the equator the world is, in degrees (negative is south). The noon sun stands this far from straight up, toward +Z north of the equator.
 	GeographicLatitude: number
+	--- How the sun is placed. Simple (the default): an equinox day, rising due east at 6 and setting due west at 18, from ClockTime and GeographicLatitude only. Geographic: the real sun for Date, ClockTime on the TimeZone's clock, GeographicLatitude and GeographicLongitude (NOAA's solar calculator), with north NorthOffset degrees from -Z.
+	SunMode: EnumSunMode | "Simple" | "Geographic"
+	--- How far east of Greenwich the world is, in degrees (negative is west). Used when SunMode is Geographic.
+	GeographicLongitude: number
+	--- The day the sun is worked out for, as "YYYY-MM-DD" (such as "2026-06-21"). Used when SunMode is Geographic; a date that doesn't read counts as 2026-03-20.
+	Date: string
+	--- How many hours ClockTime is ahead of UTC (New York in winter is -5, in summer -4). Used when SunMode is Geographic.
+	TimeZone: number
+	--- Which way north is: degrees from -Z, clockwise seen from above (90 puts north along +X). Used when SunMode is Geographic.
+	NorthOffset: number
 	[string]: any
 	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
 	function TransitionToPreset(self, name: string, seconds: number?, clock: string?): ()
@@ -5160,6 +5206,8 @@ declare extern type Weather extends Instance with
 	OpenSnowShare: number
 	--- The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
 	CanopySnowShare: number
+	--- How long the icicles hanging from the eaves of roofs are, from 0 (none, the default) to 1 (up to about 1.4 units). They hang wherever a roof's edge stands well over the ground beside it near the camera. A Climate grows them while roof snow melts in sunny frost and melts them in a thaw, when they drip.
+	Icicles: number
 	--- How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.
 	Lightning: number
 	--- Seconds a change takes to ease in (10 by default): rain starting and stopping, surfaces wetting and drying, snow settling and melting. 0 changes at once.
@@ -6485,6 +6533,72 @@ declare extern type TerrainLayer extends Instance with
 	[string]: any
 end
 
+--- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
+declare extern type SurfacePaint extends Instance with
+	--- Whether its paint is drawn. False shows the part's own look again without losing the paint.
+	Enabled: boolean
+	--- How fine the paint is: texels per unit (16 by default, 2 to 64). Changing it keeps what's painted, coarser or finer.
+	Detail: number
+	--- The paint itself, saved as text: how much of each PaintLayer covers each spot of the part. Paint it with the Paint Surfaces brush or PaintAt rather than by hand.
+	Data: string
+	[string]: any
+	--- Paints `layer` (one of its PaintLayers, or its number: 1 for the first, 0 for the part's own look back) round `position` in the world, `radius` units across from its middle, with `strength` 0 to 1 (1 if left out) and a soft edge. Paint goes round the part's edges but never through to its back. Returns whether anything changed; it's saved in Data.
+	function PaintAt(self, position: Vector3, radius: number, layer: PaintLayer | number, strength: number?): boolean
+	--- Covers the whole part with `layer` (a PaintLayer or its number), by `amount` 0 to 1 (1 if left out). Returns whether anything changed.
+	function Fill(self, layer: PaintLayer | number, amount: number?): boolean
+	--- Takes `layer` (a PaintLayer or its number) off everywhere, or all the paint if left out, so the part's own look shows. Returns whether anything changed.
+	function Clear(self, layer: (PaintLayer | number)?): boolean
+	--- How much of `layer` (a PaintLayer or its number; 0 for the part's own look) covers the part at `position` in the world, 0 to 1, on its side nearest that point.
+	function GetPaintAt(self, position: Vector3, layer: PaintLayer | number): number
+end
+
+--- Inside a SurfacePaint: one material it paints with (a built-in Material, a material file or your own texture maps, with a tint and tiling). The first PaintLayer is layer 1, the next layer 2, and so on.
+declare extern type PaintLayer extends Instance with
+	--- The built-in material it paints with (Brick, Plaster, Slate...), unless MaterialVariant or ColorMap is set.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file in the project, such as "assets/materials/moss.material.json", painted in place of Material. Empty for none.
+	MaterialVariant: string
+	--- Tints the layer's textures, or is its color without them.
+	Color: Color
+	--- The layer's own color texture, relative to the project folder, used in place of Material. Empty means none.
+	ColorMap: string
+	--- The layer's normal map. Empty means none.
+	NormalMap: string
+	--- The layer's roughness map. Empty means none.
+	RoughnessMap: string
+	--- The layer's metalness map. Empty means none.
+	MetalnessMap: string
+	--- The layer's ambient occlusion map. Empty means none.
+	AmbientOcclusionMap: string
+	--- The layer's height map: light is high. Where layers meet, the higher one shows through first.
+	HeightMap: string
+	--- 0 to 1: how metallic the layer is, without a metalness map.
+	Metalness: number
+	--- 0 to 1: how rough the layer is, without a roughness map.
+	Roughness: number
+	--- Scales the normal map's bumps.
+	NormalStrength: number
+	--- True for a DirectX-style normal map, whose green points down.
+	NormalMapDirectX: boolean
+	--- Which channel of RoughnessMap holds the roughness.
+	RoughnessChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Reads RoughnessMap as smoothness (1 minus the value).
+	InvertRoughness: boolean
+	--- Which channel of MetalnessMap holds the metalness.
+	MetalnessChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Which channel of AmbientOcclusionMap holds the occlusion.
+	AmbientOcclusionChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
+	--- Units one copy of the textures covers (8 by default, as a part's brick).
+	TileSize: number
+	--- Turns the textures on the part, in degrees.
+	TextureRotation: number
+	--- 0 to 1: mixes in a larger, turned copy of the textures so repeats show less.
+	AntiTiling: number
+	--- 0 to 1: how sharply it meets the layers under it where they have height maps.
+	HeightBlend: number
+	[string]: any
+end
+
 --- Walks, runs, jumps and crouches the character model it is parented to, kinematically, up slopes and steps within its limits, and owns the camera during Play: behind the character, zoomed with the mouse wheel. Movement is "Walk", "Run", "Crouch" or a custom mode that scripts move. It is not a physics body: tuning its speeds and limits does not change how other parts fall.
 declare extern type ThirdPersonController extends Instance with
 	--- If true, a skinned character plants each foot on what's under it on slopes and stairs, and lowers its hips to match, on each device. It needs an Animator and a skeleton with `LeftFoot` and `RightFoot` bones.
@@ -7140,7 +7254,7 @@ end
 --- Inside a part or a Model: makes it a working door, drawer, lid, hatch, valve or shutter. It turns around (Motion Hinge) or slides along (Slide) its Pivot Attachment's X axis by OpenAmount while IsOpen, over OpenTime seconds, from where its parts were placed (closed, unless the editor left it open). IsLocked keeps it as it is (a player holding its KeyItem unlocks it), and one that NeedsPower only moves while IsPowered. With Interactive, players open and close it with its Prompt. The server moves the parts, so every player sees the same; scripts call Open, Close, Toggle, Lock and Unlock and hear Opened, Closed, StateChanged and Denied. Its parts should be Anchored.
 declare extern type Mechanism extends Instance with
 	--- Hinge turns the parts around the Pivot's X axis, as a door, lid or valve does; Slide moves them along it, as a drawer or a sliding hatch does.
-	Motion: any
+	Motion: EnumMechanismMotion | "Hinge" | "Slide"
 	--- The Attachment it turns around or slides along: on the frame it hangs in, or on its own moving part, such as one at a door's hinge edge with its X axis pointing up. nil: a Hinge turns like a door around the left edge (-X side) of its part (a Model's PrimaryPart), upright, and a Slide moves toward the front (LookVector).
 	Pivot: Instance?
 	--- How far it goes when open: degrees for a Hinge (negative turns the other way), units for a Slide (negative slides back).
@@ -7804,6 +7918,21 @@ declare extern type RodConstraint extends Instance with
 	[string]: any
 end
 
+--- Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated.
+declare extern type GearConstraint extends Instance with
+	--- The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.
+	Joint0: Instance?
+	--- The joint that follows Joint0, moving Ratio times as far. Either can drive the other.
+	Joint1: Instance?
+	--- How far Joint1 moves for each of Joint0's: turns for each turn between two turning joints (the first gear's teeth over the second's), units for each turn between a turning joint and a sliding one (a rack and pinion), or units for each unit between two slides.
+	Ratio: number
+	--- `Enum.GearDirection.Opposite` (like two gears that mesh: one turns left, the other right) or `Same` (like a belt or chain). If it runs the wrong way, swap it.
+	Direction: EnumGearDirection | "Opposite" | "Same"
+	--- Off, the joints move on their own again.
+	Enabled: boolean
+	[string]: any
+end
+
 --- Keeps Attachment0's part (and everything welded to it) moving at VectorVelocity, pushing with at most MaxForce through its center of mass. It holds the part up against gravity too, so a zero VectorVelocity holds it still in the air.
 declare extern type LinearVelocity extends Instance with
 	--- The Attachment it pushes or turns, on the part it moves (with everything welded to it).
@@ -8277,6 +8406,8 @@ declare extern type FloorPlan extends Instance with
 	FoundationMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- The foundation's colour.
 	FoundationColor: Color
+	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
+	Breakable: boolean
 	[string]: any
 	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
 	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}
@@ -8977,6 +9108,8 @@ declare extern type InstanceLibrary with
 		& ((className: "ProjectedDecal") -> ProjectedDecal)
 		& ((className: "Terrain") -> Terrain)
 		& ((className: "TerrainLayer") -> TerrainLayer)
+		& ((className: "SurfacePaint") -> SurfacePaint)
+		& ((className: "PaintLayer") -> PaintLayer)
 		& ((className: "ThirdPersonController") -> ThirdPersonController)
 		& ((className: "FirstPersonController") -> FirstPersonController)
 		& ((className: "NavigationAgent") -> NavigationAgent)
@@ -9009,6 +9142,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SpringConstraint") -> SpringConstraint)
 		& ((className: "RopeConstraint") -> RopeConstraint)
 		& ((className: "RodConstraint") -> RodConstraint)
+		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)
 		& ((className: "VectorForce") -> VectorForce)

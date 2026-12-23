@@ -460,10 +460,12 @@ fn edit_pivot_panel(
             ] {
                 ui.add_sized(
                     [62.0, 20.0],
-                    egui::DragValue::new(value)
-                        .speed(0.05)
-                        .max_decimals(3)
-                        .prefix(format!("{axis} ")),
+                    axcenity_editor_kit::lengths::drag(
+                        egui::DragValue::new(value)
+                            .speed(0.05)
+                            .max_decimals(3)
+                            .prefix(format!("{axis} ")),
+                    ),
                 );
             }
             ui.end_row();
@@ -611,6 +613,9 @@ fn transform(ui: &mut egui::Ui, scene: &PanelScene, actions: &mut Vec<ToolAction
                     if property == "Size" {
                         drag = drag.range(crate::properties::MIN_SIZE..=f32::MAX);
                     }
+                    if property != "Orientation" {
+                        drag = axcenity_editor_kit::lengths::drag(drag);
+                    }
                     ui.add_sized([62.0, 20.0], drag);
                 }
                 ui.end_row();
@@ -729,11 +734,13 @@ fn studs_step(ui: &mut egui::Ui, snap: &mut Snap) {
         ui.checkbox(&mut snap.move_on, tr("Increment"));
         ui.add_enabled(
             snap.move_on,
-            egui::DragValue::new(&mut snap.move_step)
-                .range(Snap::MIN_MOVE_STEP..=1000.0)
-                .speed(0.05)
-                .max_decimals(3)
-                .suffix(" units"),
+            axcenity_editor_kit::lengths::drag(
+                egui::DragValue::new(&mut snap.move_step)
+                    .range(Snap::MIN_MOVE_STEP..=1000.0)
+                    .speed(0.05)
+                    .max_decimals(3)
+                    .suffix(axcenity_editor_kit::lengths::box_suffix()),
+            ),
         );
     });
 }
