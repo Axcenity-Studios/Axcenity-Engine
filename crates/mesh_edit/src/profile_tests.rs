@@ -280,13 +280,7 @@ fn a_hole_cut_into_a_plate_takes_its_drill_out() {
     let origin = Vec3::new(10.0, 0.0, 0.0);
     // Placed away from the tool: nothing to cut.
     assert_eq!(
-        cut(
-            &plate,
-            origin,
-            Quat::IDENTITY,
-            std::slice::from_ref(&tool),
-            8.0
-        ),
+        cut(&plate, origin, Quat::IDENTITY, std::slice::from_ref(&tool), 8.0),
         Ok(None)
     );
     let cut_plate = cut(&plate, Vec3::ZERO, Quat::IDENTITY, &[tool], 8.0)
