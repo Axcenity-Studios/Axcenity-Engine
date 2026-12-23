@@ -201,6 +201,72 @@ impl EditorApp {
         }
     }
 
+    /// The Animate tab's studios, one click each: Animation, Sequencer,
+    /// Character Studio on the selected character, and Face Studio.
+    fn studios_ribbon(&mut self, ui: &mut egui::Ui, group: RibbonGroup) {
+        ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
+            for (pane, hint) in [
+                (
+                    Pane::Animation,
+                    tr(
+                        "Show or hide Animation: the selected character's clips, poses and the \
+                        state machine that picks what it plays.",
+                    ),
+                ),
+                (
+                    Pane::Sequencer,
+                    tr(
+                        "Show or hide the Sequencer: cutscenes, with cameras, clips, sounds \
+                        and events on a timeline.",
+                    ),
+                ),
+            ] {
+                let button = RibbonButton::new(pane.icon(), pane.label())
+                    .selected(self.layout.is_open(pane));
+                if ui.add(button).tip(hint).clicked() {
+                    self.layout.toggle(pane);
+                }
+            }
+            let character = self.selected.filter(|&id| {
+                crate::character_workspace::game::editable_character(&self.world, id).is_some()
+            });
+            let body = RibbonButton::new(icons::USER_FOCUS, tr("Character Studio"));
+            if ui
+                .add_enabled(character.is_some() && !self.playing(), body)
+                .tip(tr(
+                    "Change how the selected character looks: body, clothes, hair and face. \
+                     Done brings it back here as one undo step.",
+                ))
+                .on_disabled_hover_text(if self.playing() {
+                    tr("Press Stop to edit.")
+                } else {
+                    tr(
+                        "Select a character in the Explorer or the viewport first. The start \
+                        screen's Characters page makes new ones.",
+                    )
+                })
+                .clicked()
+                && let Some(id) = character
+            {
+                // A failure is said in the Output.
+                let _ = self.edit_in_character_studio(id);
+            }
+            let face =
+                RibbonButton::new(Pane::CharacterStudio.icon(), Pane::CharacterStudio.label())
+                    .selected(self.layout.is_open(Pane::CharacterStudio));
+            if ui
+                .add(face)
+                .tip(tr(
+                    "Show or hide Face Studio: the selected character's face rig, expressions \
+                     and lip sync.",
+                ))
+                .clicked()
+            {
+                self.layout.toggle(Pane::CharacterStudio);
+            }
+        });
+    }
+
     /// Play (or Pause, Continue), Run and Stop at the right of the ribbon's
     /// tab row, styled like the navigation tabs, on every tab.
     fn pinned_play(&mut self, ui: &mut egui::Ui, clicks: &mut RibbonClicks) {
@@ -633,45 +699,59 @@ impl EditorApp {
                     self.reset_pivot();
                 }
             }),
-            RibbonGroup::Build => ribbon::group_tinted(ui, tr("Build"), Some(group.hue()), |ui| {
-                self.tool_buttons(ui, &Tool::BUILD);
-                let drop = RibbonButton::new(icons::ARROW_LINE_DOWN, tr("Physics Drop"))
-                    .selected(self.physics_drop.active());
-                if ui
-                    .add_enabled(self.can_physics_drop(), drop)
+            RibbonGroup::Build => {
+                ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
+                    self.tool_buttons(ui, &Tool::BUILD);
+                    let editor = RibbonButton::new(Pane::Material.icon(), tr("Material Editor"))
+                        .selected(self.layout.is_open(Pane::Material));
+                    if ui
+                    .add(editor)
                     .tip(tr(
-                        "Drop the selected parts with physics: they fall, tumble and settle on \
+                        "Show or hide the Material editor: make and change .material.json files, \
+                         their maps and how they shade.",
+                    ))
+                    .clicked()
+                {
+                    self.layout.toggle(Pane::Material);
+                }
+                    let drop = RibbonButton::new(icons::ARROW_LINE_DOWN, tr("Physics Drop"))
+                        .selected(self.physics_drop.active());
+                    if ui
+                        .add_enabled(self.can_physics_drop(), drop)
+                        .tip(tr(
+                            "Drop the selected parts with physics: they fall, tumble and settle on \
                          what's below, without pressing Play. Then Apply keeps where they \
                          landed, or Discard puts them back.",
-                    ))
-                    .on_disabled_hover_text(if playing {
-                        tr("Press Stop to edit.")
-                    } else {
-                        tr("Select parts or a Model to drop.")
-                    })
-                    .clicked()
-                {
-                    self.start_physics_drop();
-                }
-                let paint = RibbonButton::new(icons::PAINT_ROLLER, tr("Paint Surfaces"))
-                    .selected(self.surface_brush.painting);
-                if ui
-                    .add_enabled(!playing && !self.surface_brush_parts().is_empty(), paint)
-                    .tip(tr(
-                        "Paint other materials (brick, plaster, moss...) onto the selected parts \
-                         with a brush, blended over their own look. Its layers and settings are \
-                         in Properties.",
-                    ))
-                    .on_disabled_hover_text(if playing {
-                        tr("Press Stop to edit.")
-                    } else {
-                        tr("Select a part to paint first.")
-                    })
-                    .clicked()
-                {
-                    self.toggle_surface_brush();
-                }
-            }),
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Select parts or a Model to drop.")
+                        })
+                        .clicked()
+                    {
+                        self.start_physics_drop();
+                    }
+                    let paint = RibbonButton::new(icons::PAINT_ROLLER, tr("Paint Surfaces"))
+                        .selected(self.surface_brush.painting);
+                    if ui
+                        .add_enabled(!playing && !self.surface_brush_parts().is_empty(), paint)
+                        .tip(tr(
+                            "Paint other materials (brick, plaster, moss...) onto the selected parts \
+                             with a brush, blended over their own look. Its layers and settings are \
+                             in Properties.",
+                        ))
+                        .on_disabled_hover_text(if playing {
+                            tr("Press Stop to edit.")
+                        } else {
+                            tr("Select a part to paint first.")
+                        })
+                        .clicked()
+                    {
+                        self.toggle_surface_brush();
+                    }
+                })
+            }
             RibbonGroup::Snapping => {
                 ribbon::group_tinted(ui, tr("Snapping"), Some(group.hue()), |ui| {
                     let snap = &mut self.snap;
@@ -967,53 +1047,6 @@ impl EditorApp {
                             &mut clicks.insert,
                         );
                     });
-                    self.nature_menu(ui, playing, &mut clicks.insert);
-                    let studios_open = [Pane::Animation, Pane::Sequencer, Pane::CharacterStudio]
-                        .into_iter()
-                        .any(|pane| self.layout.is_open(pane));
-                    let studios = ui
-                        .add(
-                            RibbonButton::new(icons::FILM_SLATE, tr("Studios"))
-                                .selected(studios_open)
-                                .dropdown(),
-                        )
-                        .tip(tr("Open Animation, Sequencer or Character Studio panels."));
-                    egui::Popup::menu(&studios)
-                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                        .show(|ui| {
-                            for pane in [Pane::Animation, Pane::Sequencer, Pane::CharacterStudio] {
-                                let item = egui::Button::selectable(
-                                    self.layout.is_open(pane),
-                                    theme::menu_item(ui.ctx(), pane.icon(), pane.label()),
-                                );
-                                if ui.add(item).clicked() {
-                                    self.layout.toggle(pane);
-                                }
-                            }
-                        });
-                    let scene_open = [Pane::Levels, Pane::Layers, Pane::Tags]
-                        .into_iter()
-                        .any(|pane| self.layout.is_open(pane));
-                    let scene = ui
-                        .add(
-                            RibbonButton::new(icons::STACK, tr("Scene"))
-                                .selected(scene_open)
-                                .dropdown(),
-                        )
-                        .tip(tr("Open Levels, Layers or Tags panels."));
-                    egui::Popup::menu(&scene)
-                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                        .show(|ui| {
-                            for pane in [Pane::Levels, Pane::Layers, Pane::Tags] {
-                                let item = egui::Button::selectable(
-                                    self.layout.is_open(pane),
-                                    theme::menu_item(ui.ctx(), pane.icon(), pane.label()),
-                                );
-                                if ui.add(item).clicked() {
-                                    self.layout.toggle(pane);
-                                }
-                            }
-                        });
                 })
             }
             RibbonGroup::Solid => {
@@ -1182,33 +1215,16 @@ impl EditorApp {
                 {
                     self.layout.open(Pane::ModelStudio);
                 }
-                    let trees = RibbonButton::new(Pane::TreeStudio.icon(), tr("Tree Studio"))
-                        .selected(self.layout.is_open(Pane::TreeStudio));
+                    let depot = RibbonButton::new(Pane::Toolbox.icon(), Pane::Toolbox.label())
+                        .selected(self.layout.is_open(Pane::Toolbox));
                     if ui
-                    .add_enabled(can_play, trees)
-                    .tip(
-                        tr("Open the Tree Studio: pick a tree's species and shape its size, branches, bark and leaves, with a live preview. Every tree of that kind in the scene changes with it."),
-                    )
-                    .on_disabled_hover_text(tr("Open a project first."))
-                    .clicked()
-                {
-                    self.open_tree_studio();
-                }
-                    for (pane, hint) in [
-                        (
-                            Pane::Material,
-                            "Show or hide the Material editor panel for .material.json files.",
-                        ),
-                        (
-                            Pane::Toolbox,
+                        .add(depot)
+                        .tip(tr(
                             "Show or hide the Depot panel: browse online assets and the asset library.",
-                        ),
-                    ] {
-                        let btn = RibbonButton::new(pane.icon(), pane.label())
-                            .selected(self.layout.is_open(pane));
-                        if ui.add(btn).tip(hint).clicked() {
-                            self.layout.toggle(pane);
-                        }
+                        ))
+                        .clicked()
+                    {
+                        self.layout.toggle(Pane::Toolbox);
                     }
                 })
             }
@@ -1408,8 +1424,49 @@ impl EditorApp {
                         self.layout.toggle(pane);
                     }
                     }
+                    let scene_open = [Pane::Levels, Pane::Layers, Pane::Tags]
+                        .into_iter()
+                        .any(|pane| self.layout.is_open(pane));
+                    let scene = ui
+                        .add(
+                            RibbonButton::new(icons::STACK, tr("Scene"))
+                                .selected(scene_open)
+                                .dropdown(),
+                        )
+                        .tip(tr("Open Levels, Layers or Tags panels."));
+                    egui::Popup::menu(&scene)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                        .show(|ui| {
+                            for pane in [Pane::Levels, Pane::Layers, Pane::Tags] {
+                                let item = egui::Button::selectable(
+                                    self.layout.is_open(pane),
+                                    theme::menu_item(ui.ctx(), pane.icon(), pane.label()),
+                                );
+                                if ui.add(item).clicked() {
+                                    self.layout.toggle(pane);
+                                }
+                            }
+                        });
                 })
             }
+            RibbonGroup::Nature => {
+                ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
+                    self.nature_menu(ui, playing, &mut clicks.insert);
+                    let trees = RibbonButton::new(Pane::TreeStudio.icon(), tr("Tree Studio"))
+                        .selected(self.layout.is_open(Pane::TreeStudio));
+                    if ui
+                        .add_enabled(can_play, trees)
+                        .tip(tr(
+                            "Open the Tree Studio: pick a tree's species and shape its size, branches, bark and leaves, with a live preview. Every tree of that kind in the scene changes with it.",
+                        ))
+                        .on_disabled_hover_text(tr("Open a project first."))
+                        .clicked()
+                    {
+                        self.open_tree_studio();
+                    }
+                })
+            }
+            RibbonGroup::Studios => self.studios_ribbon(ui, group),
             RibbonGroup::Overlays => {
                 ribbon::group_tinted(ui, tr("View"), Some(group.hue()), |ui| {
                     let cube = RibbonButton::new(icons::CUBE_FOCUS, tr("View Cube"))

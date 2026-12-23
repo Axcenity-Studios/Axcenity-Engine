@@ -769,7 +769,7 @@ struct RibbonClicks {
     /// Interface ▸ Game Menu: the templates' game menu kit.
     insert_game_menu: bool,
     new_sketch: bool,
-    /// Shape ▸ Sketch ▸ Pull.
+    /// Build ▸ Sketch ▸ Pull.
     pull: bool,
     /// Shape ▸ Measure ▸ Measure.
     measure: bool,
