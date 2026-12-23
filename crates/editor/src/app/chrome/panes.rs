@@ -1582,6 +1582,7 @@ impl EditorApp {
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
                             pull: self.pull_tool.is_some(),
+                            face_tool: self.face_tool.as_ref().map(|tool| tool.kind),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,

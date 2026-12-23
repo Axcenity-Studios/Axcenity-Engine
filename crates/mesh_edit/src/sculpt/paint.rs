@@ -97,7 +97,7 @@ impl Sculpt {
     }
 
     /// True if `tool`'s dabs move the surface now.
-    pub(super) fn shapes_with(&self, tool: SculptTool) -> bool {
+    pub fn shapes_with(&self, tool: SculptTool) -> bool {
         self.vertex_brush.shape || tool.drags() || self.paint.is_none()
     }
 

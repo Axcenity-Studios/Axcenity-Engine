@@ -41,6 +41,7 @@ fn part_properties_are_grouped_like_studio_and_none_are_left_out() {
             "Emission",
             "CastShadow",
             "WeatherSurface",
+            "TerrainBlend",
             "Locked",
             "Anchored",
             "CanCollide",

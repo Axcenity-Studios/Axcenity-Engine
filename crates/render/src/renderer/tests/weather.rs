@@ -822,6 +822,7 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
                     std::sync::Arc::new(super::Weights(4700, [255, 0, 0, 0])),
                     std::sync::Arc::new(super::Weights(4701, [0; 4])),
                 ],
+                ground: None,
             }),
             ..Material::default()
         },
@@ -3386,6 +3387,7 @@ fn split_terrain_is_pressed_into_the_prints_shape() {
                         Arc::new(Weights(9111, [255, 0, 0, 0])),
                         Arc::new(Weights(9112, [0; 4])),
                     ],
+                    ground: None,
                 }),
                 ..Material::default()
             },

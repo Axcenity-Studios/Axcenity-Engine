@@ -127,6 +127,16 @@ The Sculpt panel's Detail section steps an object between levels of subdivision 
 - The `.glb` is the current level. The sidecar keeps level 0's mesh (`detail_base`) and the sidecar folder `<index>-detail-levels.bin` (`AXDL`, a version, the current level, the count, then each level's positions and Vertex Paint). Voxel Remesh, Subdivide or an Edit mode operation that changes the vertices leaves the levels behind (`DocObject::detail` gives none once the mesh isn't the current level).
 - Tests: `mesh_edit/src/detail_levels_tests.rs`, `model_studio` `detail_levels_tests.rs`.
 
+### Live detail (sculpt)
+
+**Live detail**, under Detail in the Sculpt panel (`model_studio/live_detail.rs`, `mesh_edit/src/live_detail.rs`; ZBrush-style stage 4), makes strokes add detail where they go: the triangles under the brush are split or merged so their edges come out about the **Detail size** long (a share of the brush's radius, 5 to 100%, default 25%). A smaller brush gives finer detail. It's off by default.
+
+- `LiveMesh::refine` takes the shown triangles with a corner inside the dab: it splits each edge longer than 4/3 of the detail size at its middle (both its triangles in two), longest first, then merges the ends of each edge shorter than 3/5 of it, shortest first, where that keeps the surface whole (the ends share only the two corners across the edge, neither is on an open border, each corner across keeps three triangles, no triangle round them turns over). Up to four passes, at most `MAX_LIVE_TRIANGLES` (2 million). A new vertex takes the middle of its edge's position, mask and Vertex Paint; hidden triangles and their edges are left alone and stay hidden.
+- In a stroke: the first dab, and then each time the brush has gone its own radius, the dabs since (and their mirrored copies) are refined before the next dab and the sculpt is made again from the new mesh (`Sculpt::live_mesh`, `Sculpt::set_hidden`). When making it again takes longer than 16 ms, the rest of the stroke goes on without and refines once when it ends ("This model is big: detail is added when each stroke ends"); the stroke's end always refines what's left. Grab, Elastic Grab, Snake Hook, Mask and paint-only strokes (Shape off) don't refine.
+- The whole stroke is one undo step ("Sculpt Stroke"). The object's faces become triangles, smooth, without uvs (as Voxel Remesh leaves them), each keeping its material slot. Its mask and Vertex Paint go along; detail levels go (and come back with undo).
+- Building the half-edge mesh pairs edges through each vertex's own list (`EditMesh::new`), several times quicker than the map it used, since every refine builds one.
+- Tests: `mesh_edit/src/live_detail_tests.rs`, `model_studio` `live_detail_tests.rs`.
+
 ### Stamps and strokes (sculpt and paint)
 
 Both brush panels have a **Stroke** and a **Stamp** section (`stamps.rs`; Paul 2026-12-23, ZBrush-style stage 1). They shape every sculpt brush but Smooth, Grab, Elastic Grab and Snake Hook (those say so and keep the plain stroke), and every paint brush but Fill.

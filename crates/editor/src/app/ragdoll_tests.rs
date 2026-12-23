@@ -32,7 +32,7 @@ fn insert_ragdoll_then_build_makes_its_bodies_and_joints_as_one_undo_step() {
     assert_eq!(children(&app.world, ragdoll), 0);
 
     app.apply(ragdoll, Edit::BuildRagdoll);
-    assert_eq!(children(&app.world, ragdoll), 11, "a capsule per main bone");
+    assert_eq!(children(&app.world, ragdoll), 16, "a capsule per body part");
     assert_eq!(app.history.undo_label(), Some("Build Ragdoll"));
     let joints = app
         .world
@@ -40,24 +40,24 @@ fn insert_ragdoll_then_build_makes_its_bodies_and_joints_as_one_undo_step() {
         .into_iter()
         .filter(|&id| app.world.get(id).unwrap().class().is_joint())
         .count();
-    assert_eq!(joints, 10);
+    assert_eq!(joints, 15);
 
     // A body's size and a joint's limits are its own properties.
     let head = axcenity_anim::ragdoll::body_of(&app.world, ragdoll, "Head").unwrap();
     let neck = app.world.find_first_child(head, "Neck").unwrap();
     assert_eq!(
-        app.world.get(neck).unwrap().property("UpperAngle"),
-        Some(&Value::Number(35.0))
+        app.world.get(neck).unwrap().property("SwingLimitsEnabled"),
+        Some(&Value::Bool(true))
     );
 
     app.undo();
     assert_eq!(children(&app.world, ragdoll), 0);
     app.redo();
-    assert_eq!(children(&app.world, ragdoll), 11);
+    assert_eq!(children(&app.world, ragdoll), 16);
 
     // Built again, it replaces what was there.
     app.apply(ragdoll, Edit::BuildRagdoll);
-    assert_eq!(children(&app.world, ragdoll), 11);
+    assert_eq!(children(&app.world, ragdoll), 16);
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -107,7 +107,7 @@ fn the_overlay_shows_a_ragdoll_while_it_or_its_mesh_part_is_selected() {
     let ragdoll = app.world.find_first_child(dummy, "Ragdoll").unwrap();
     let nothing = overlay_shapes(&app.world, &[]);
     let shown = overlay_shapes(&app.world, &[ragdoll]);
-    assert!(shown > nothing + 11 * 20, "{nothing} -> {shown}");
+    assert!(shown > nothing + 16 * 20, "{nothing} -> {shown}");
     assert_eq!(overlay_shapes(&app.world, &[dummy]), shown);
     let _ = std::fs::remove_dir_all(&folder);
 }
@@ -179,7 +179,7 @@ fn the_dummy_is_knocked_down_the_same_in_play_as_the_player_runs_it() {
         animators.update(&mut world, &assets, f64::from(dt));
     }
     let in_player = bodies(&world);
-    assert_eq!(in_editor.len(), 11);
+    assert_eq!(in_editor.len(), 16);
     for ((name, editor), (_, player)) in in_editor.iter().zip(&in_player) {
         let apart = (Vec3::new(player.x, player.y, player.z)
             - Vec3::new(editor.x, editor.y, editor.z))
