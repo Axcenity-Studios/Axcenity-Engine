@@ -408,6 +408,102 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.",
     ),
     (
+        ClassName::Cloth,
+        "Attachment0",
+        "Where its top edge starts. With Attachment1 it's held along the line between them.",
+    ),
+    (
+        ClassName::Cloth,
+        "Attachment1",
+        "Where its top edge ends. A Cloth needs both Attachments.",
+    ),
+    (
+        ClassName::Cloth,
+        "Enabled",
+        "When false it isn't simulated or drawn.",
+    ),
+    (
+        ClassName::Cloth,
+        "Height",
+        "How far it hangs below its top edge, in units, from 0.1 to 500. The default is 4.",
+    ),
+    (
+        ClassName::Cloth,
+        "Pinned",
+        "How its top edge is held. \"Edge\" (the default): all along it, like a curtain, banner, flag or cape. \"Corners\": only at its two top corners, so it's a little wider than the gap and sags between them, like a sheet on two hooks.",
+    ),
+    (ClassName::Cloth, "Color", "Its colour."),
+    (
+        ClassName::Cloth,
+        "Material",
+        "What it's made of, which sets how it looks (Fabric by default).",
+    ),
+    (
+        ClassName::Cloth,
+        "Transparency",
+        "From 0 (solid, the default) to 1 (invisible).",
+    ),
+    (
+        ClassName::Cloth,
+        "Mass",
+        "How much it weighs in all, in the same mass as parts. The default is 1.",
+    ),
+    (
+        ClassName::Cloth,
+        "Stiffness",
+        "From 0 (stretches like rubber) to 1 (the default: hardly stretches).",
+    ),
+    (
+        ClassName::Cloth,
+        "BendStiffness",
+        "From 0 (folds like silk) to 1 (stiff canvas that keeps its shape). The default is 0.02.",
+    ),
+    (
+        ClassName::Cloth,
+        "Damping",
+        "From 0 to 1: how quickly its swinging and flapping die down. The default is 0.1.",
+    ),
+    (
+        ClassName::Cloth,
+        "Resolution",
+        "How many points across its top edge it's simulated with, 2 to 48, or 0 (the default) for about two a unit of its width, at most 16. Points down follow from its Height. More is smoother and costs more: 16 across is about 1 ms a step.",
+    ),
+    (
+        ClassName::Cloth,
+        "Thickness",
+        "How thick it is where it touches things, in units. The default is 0.05.",
+    ),
+    (
+        ClassName::Cloth,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows it and makes it flap.",
+    ),
+    (
+        ClassName::Cloth,
+        "CanCollide",
+        "When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkMesh",
+        "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkStyle",
+        "How LinkMesh is laid along the rope. \"Links\" (the default): stiff copies one after another, each turned LinkTwist further round, like a chain. \"Bend\": the copies bend with the rope, like a cable or a braid.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkLength",
+        "Units from one LinkMesh copy to the next along the rope, or 0 (the default) for the model's own length. Set it shorter than the model for links that hook into each other. The spacing is stretched a little so a whole number of copies fit.",
+    ),
+    (
+        ClassName::Rope,
+        "LinkTwist",
+        "Degrees each LinkMesh link turns about the rope from the one before, with LinkStyle \"Links\". 90 (the default) hooks a chain's links into each other; 0 keeps them all the same way up.",
+    ),
+    (
         ClassName::Season,
         "Season",
         "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",
@@ -6719,6 +6815,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "For a script inside an object: the project file its code is in, such as `objects/Door/Open.module.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.",
     ),
     (
+        ClassName::VariantSet,
+        "ActiveVariant",
+        "The Name of the set's active Variant, \"\" for none. Read-only for scripts: set:Activate(name) switches it.",
+    ),
+    (
+        ClassName::Variant,
+        "ShowLayers",
+        "Data layers this Variant switches on while it's active, their names split by commas. In the editor it sets each one's ActiveOnStart.",
+    ),
+    (
+        ClassName::Variant,
+        "HideLayers",
+        "Data layers this Variant switches off while it's active, their names split by commas.",
+    ),
+    (
+        ClassName::VariantOverride,
+        "Target",
+        "The Instance whose property this override sets.",
+    ),
+    (
+        ClassName::VariantOverride,
+        "Property",
+        "The name of the property it sets, such as \"Color\" or \"Material\".",
+    ),
+    (
         ClassName::DataLayer,
         "Color",
         "The colour the editor's Layers panel marks the layer with (roadmap R16).",
@@ -7782,6 +7903,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Camera,
         "ShutterAngle",
         "How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.",
+    ),
+    (
+        ClassName::Camera,
+        "FollowTarget",
+        "An Instance this Camera follows while the game runs (a Part, a Model, a character): it moves to the target's place plus FollowOffset. nil follows nothing.",
+    ),
+    (
+        ClassName::Camera,
+        "FollowOffset",
+        "Where the Camera sits from its FollowTarget, in units along the world's axes ((0, 6, 16) to start with: above and behind).",
+    ),
+    (
+        ClassName::Camera,
+        "FollowDamping",
+        "Seconds the Camera takes to catch up about two thirds of the way to where its FollowTarget puts it (0.3 to start with); 0 follows rigidly.",
+    ),
+    (
+        ClassName::Camera,
+        "LookAtTarget",
+        "An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.",
+    ),
+    (
+        ClassName::Camera,
+        "Shake",
+        "How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.",
+    ),
+    (
+        ClassName::Camera,
+        "ShakeAmount",
+        "How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.",
+    ),
+    (
+        ClassName::Camera,
+        "ShakeSeed",
+        "Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.",
     ),
     (
         ClassName::Frame,
@@ -9171,6 +9327,15 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::DataLayer => {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
         }
+        ClassName::VariantSet => {
+            "Design options (engineering toolkit M6), inside DataLayerService: its Variants are the choices, and at most one is active (ActiveVariant). Switch with set:Activate(name) or the editor's Layers panel; switching back puts back everything the last one changed."
+        }
+        ClassName::Variant => {
+            "One option of a VariantSet: while it's active, each VariantOverride inside it sets a property, and the data layers it names in ShowLayers and HideLayers are switched on and off."
+        }
+        ClassName::VariantOverride => {
+            "Inside a Variant: while the Variant is active, sets Target's Property to this override's Value attribute (any value an attribute can hold; not an Instance). Its Base attribute keeps what the property was, to put back."
+        }
         ClassName::TextChatService => {
             "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
         }
@@ -9547,6 +9712,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Rope => {
             "A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. Every device simulates its own, so it looks smooth everywhere; what it pulls is the part owner's. In the editor it's drawn hanging still, as it starts when Play begins. Unlike a RopeConstraint, which only stops its parts getting further apart, it has weight and shape."
+        }
+        ClassName::Cloth => {
+            "A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."

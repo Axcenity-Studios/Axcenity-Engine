@@ -314,6 +314,10 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "CameraExposureMode",
         items: &["Auto", "Manual"],
     },
+    PropertyEnum {
+        name: "CameraShake",
+        items: &crate::camera_rig::ShakeProfile::NAMES,
+    },
 ];
 
 /// `PositionAlignmentMode`'s and `OrientationAlignmentMode`'s items.
@@ -446,6 +450,11 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::DataLayer,
         "Active",
         "DataLayer.Active is read-only: use DataLayerService:SetLayerActive(name, active) to switch a layer on or off",
+    ),
+    (
+        ClassName::VariantSet,
+        "ActiveVariant",
+        "VariantSet.ActiveVariant is read-only: use set:Activate(name) to switch variants",
     ),
     (
         ClassName::Seat,

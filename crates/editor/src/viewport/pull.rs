@@ -1,0 +1,653 @@
+//! The Pull tool in the Scene View (`docs/editor/sketches.md`, Pull): the
+//! flat face under the mouse lights up; drag it (or click it, move, and
+//! click again) to pull it out or push it in along the way it faces, and
+//! the face's new place shows with its distance until it's let go. Typing
+//! a distance and pressing Enter pulls it exactly that far; after a pull,
+//! a typed distance changes that pull. Ctrl leaves the face where it was
+//! and makes a new solid from it. A double click pulls a face as far as
+//! the last pull went. The app makes the change (`app/pull.rs`).
+//!
+//! Faces it pulls: the flat faces of a Part (a block's six, a cylinder's
+//! two ends, a wedge's bottom, back and sides), a sketch solid's top and
+//! bottom and the sides of its rectangles, circles, polygons and straight
+//! path edges, and a sketch's flat shape that isn't a solid yet. Other
+//! made pieces (floor plan walls, sweeps) keep their own handles: they
+//! block the mouse but don't light up.
+
+use axcenity_core::{ClassName, InstanceId, PartType, Value, World};
+use axcenity_editor_tools::pull::{self, PrismFace};
+use axcenity_procedural::sketch as sketches;
+use axcenity_render::glam::{DVec2, Quat, Vec3};
+use eframe::egui::{self, Color32, Stroke};
+
+use super::section::{self, SectionCut};
+use crate::gizmo::Pose;
+use crate::screen::Screen;
+
+const FACE_COLOR: Color32 = crate::theme::overlay::HOVER;
+const GHOST_COLOR: Color32 = crate::theme::overlay::PREVIEW;
+const LABEL_COLOR: Color32 = crate::theme::overlay::MEASURE;
+const LABEL_BACK: Color32 = crate::theme::overlay::LABEL_BACK;
+/// A press that moves less than this is a click, in points.
+const CLICK_POINTS: f32 = 4.0;
+/// How many sides a cylinder's round end is drawn with.
+const ROUND_SIDES: usize = 32;
+
+/// What a face belongs to, and which of its faces it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Target {
+    /// One of a Part's flat faces: the box face on `axis` (0 X, 1 Y, 2 Z)
+    /// at `side` (1 or -1).
+    Part {
+        part: InstanceId,
+        axis: usize,
+        side: f32,
+    },
+    /// An Extrude's top or bottom: `end` is the cap its Distance reaches,
+    /// as opposed to the one it starts from.
+    Cap { extrude: InstanceId, end: bool },
+    /// The side of an Extrude over an edge of `profile`: `at` is where on
+    /// the sketch's plane, `normal` the solid's outward way there (on the
+    /// plane).
+    Side {
+        extrude: InstanceId,
+        profile: InstanceId,
+        at: DVec2,
+        normal: DVec2,
+    },
+    /// The flat shapes of a sketch that makes no solid yet, drawn on the
+    /// part `host`'s face if it is.
+    Shape {
+        sketch: InstanceId,
+        host: Option<InstanceId>,
+    },
+}
+
+/// A face the Pull tool can take.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Face {
+    pub target: Target,
+    /// Where the mouse met it.
+    pub anchor: Vec3,
+    /// Out of the solid, one unit long.
+    pub normal: Vec3,
+    /// Its edges, as loops in the world, for drawing.
+    pub loops: Vec<Vec<Vec3>>,
+}
+
+/// What the Pull tool did this frame.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PullAction {
+    /// Pull `face` `distance` out (in when less than 0); with `copy`, as a
+    /// new solid, leaving it where it was.
+    Pull {
+        face: Face,
+        distance: f32,
+        copy: bool,
+    },
+    /// A double click: pull `face` as far as the last pull went.
+    Repeat { face: Face, copy: bool },
+    /// A distance typed with no face being pulled: the last pull goes that
+    /// far instead.
+    Retype(f32),
+    /// Escape with nothing to cancel: put the tool away.
+    Stop,
+}
+
+/// A face being pulled.
+#[derive(Clone, Debug, PartialEq)]
+struct Pulling {
+    face: Face,
+    distance: f32,
+    /// Where the press was, on the screen.
+    from: egui::Pos2,
+    /// The button is held (a drag), not clicked and let go (click, move,
+    /// click).
+    held: bool,
+}
+
+/// The Pull tool's state in the viewport.
+#[derive(Clone, Debug, Default)]
+pub struct PullInput {
+    /// The face under the mouse.
+    pub hover: Option<Face>,
+    pulling: Option<Pulling>,
+    /// A distance being typed.
+    pub typed: String,
+}
+
+impl PullInput {
+    /// Forgets the face being pulled and anything typed.
+    pub fn stop(&mut self) {
+        self.hover = None;
+        self.pulling = None;
+        self.typed.clear();
+    }
+
+    /// The face under `pointer`, its pull's distance with the mouse at
+    /// `pointer` and how far that is, rounded to `step` (none while Shift
+    /// is held).
+    fn distance_at(face: &Face, screen: &Screen, pointer: egui::Pos2, step: f32) -> f32 {
+        let ray = screen.ray(pointer);
+        pull::along(face.anchor, face.normal, ray.origin, ray.direction)
+            .map_or(0.0, |distance| pull::stepped(distance, step))
+    }
+
+    /// What the mouse and keys do to faces this frame (with the Pull tool
+    /// on). `step` rounds distances (the Move snap); Shift pulls freely.
+    #[allow(clippy::too_many_arguments)]
+    pub fn input(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        screen: &Screen,
+        world: &World,
+        cut: Option<SectionCut>,
+        step: f32,
+    ) -> Option<PullAction> {
+        let (pointer, modifiers) = ui.input(|input| (input.pointer.latest_pos(), input.modifiers));
+        let pointer = pointer.filter(|_| response.contains_pointer());
+        let copy = modifiers.command;
+        let step = if modifiers.shift { 0.0 } else { step };
+        if let Some(action) = self.keys(ui, copy) {
+            return Some(action);
+        }
+        // Alt and a drag still turn the camera.
+        if modifiers.alt {
+            return None;
+        }
+        // The second click of a double click on a face that the first
+        // click took: pull it as far as the last pull went.
+        if self.pulling.as_ref().is_some_and(|pulling| !pulling.held)
+            && response.double_clicked_by(egui::PointerButton::Primary)
+        {
+            let pulling = self.pulling.take().expect("pulling");
+            return Some(PullAction::Repeat {
+                face: pulling.face,
+                copy,
+            });
+        }
+        if let Some(pulling) = &mut self.pulling {
+            if let Some(pointer) = pointer {
+                pulling.distance = Self::distance_at(&pulling.face, screen, pointer, step);
+            }
+            let moved = pointer.is_some_and(|p| p.distance(pulling.from) > CLICK_POINTS);
+            let done = if pulling.held {
+                response.drag_stopped_by(egui::PointerButton::Primary)
+            } else {
+                response.clicked_by(egui::PointerButton::Primary)
+            };
+            if done {
+                let pulling = self.pulling.take().expect("pulling");
+                if !moved && pulling.held {
+                    // Pressed and let go in place: it's a click, so follow
+                    // the mouse until the next one.
+                    self.pulling = Some(Pulling {
+                        held: false,
+                        ..pulling
+                    });
+                    return None;
+                }
+                if pulling.distance != 0.0 {
+                    return Some(PullAction::Pull {
+                        face: pulling.face,
+                        distance: pulling.distance,
+                        copy,
+                    });
+                }
+            }
+            return None;
+        }
+        self.hover = pointer.and_then(|pointer| face_under(world, screen.ray(pointer), cut));
+        let (Some(face), Some(from)) = (self.hover.clone(), pointer) else {
+            return None;
+        };
+        // A drag pulls until it's let go; a click takes the face, and the
+        // next click puts it down.
+        let held = if response.drag_started_by(egui::PointerButton::Primary) {
+            true
+        } else if response.clicked_by(egui::PointerButton::Primary) {
+            false
+        } else {
+            return None;
+        };
+        // A drag starts once the mouse has moved a little: take the face
+        // where the button went down, which may be a small one now left.
+        let (face, from) = match ui.input(|input| input.pointer.press_origin()) {
+            Some(press) if held => match face_under(world, screen.ray(press), cut) {
+                Some(face) => (face, press),
+                None => (face, from),
+            },
+            _ => (face, from),
+        };
+        self.pulling = Some(Pulling {
+            face,
+            distance: 0.0,
+            from,
+            held,
+        });
+        None
+    }
+
+    /// The keys: a distance typed (Backspace takes a character back), Enter
+    /// to use it, and Escape to forget it, cancel a pull, or put the tool
+    /// away.
+    fn keys(&mut self, ui: &egui::Ui, copy: bool) -> Option<PullAction> {
+        if ui.ctx().egui_wants_keyboard_input() {
+            return None;
+        }
+        let typed = &mut self.typed;
+        ui.input_mut(|input| {
+            input.events.retain(|event| match event {
+                egui::Event::Text(text) => {
+                    let starts = |c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '(');
+                    let before = typed.len();
+                    for c in text.chars().filter(|c| !c.is_control()) {
+                        if !typed.is_empty() || starts(c) {
+                            typed.push(c);
+                        }
+                    }
+                    typed.len() == before
+                }
+                egui::Event::Key {
+                    key: egui::Key::Backspace,
+                    pressed: true,
+                    ..
+                } if !typed.is_empty() => {
+                    typed.pop();
+                    false
+                }
+                _ => true,
+            })
+        });
+        let pressed = |key| ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, key));
+        if pressed(egui::Key::Escape) {
+            if !self.typed.is_empty() {
+                self.typed.clear();
+            } else if self.pulling.take().is_none() {
+                return Some(PullAction::Stop);
+            }
+            return None;
+        }
+        if !self.typed.is_empty()
+            && (pressed(egui::Key::Enter)
+                || ui.input_mut(|input| {
+                    input.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)
+                }))
+        {
+            let distance = pull::typed_distance(&self.typed);
+            self.typed.clear();
+            let distance = distance?;
+            return Some(match self.pulling.take() {
+                Some(pulling) => PullAction::Pull {
+                    face: pulling.face,
+                    distance,
+                    copy,
+                },
+                None => PullAction::Retype(distance),
+            });
+        }
+        None
+    }
+}
+
+/// Draws the face under the mouse, or the face being pulled where it
+/// would go with its distance, and what's being typed.
+pub fn paint(painter: &egui::Painter, screen: &Screen, input: &PullInput) {
+    let edge = Stroke::new(2.5_f32, FACE_COLOR);
+    let shadow = Stroke::new(4.5_f32, Color32::from_black_alpha(140));
+    let draw_loops = |loops: &[Vec<Vec3>], offset: Vec3, stroke: Stroke| {
+        for points in loops {
+            let count = points.len();
+            for i in 0..count {
+                let (a, b) = (points[i] + offset, points[(i + 1) % count] + offset);
+                if let Some(line) = screen.line(a, b) {
+                    painter.line_segment(line, shadow);
+                    painter.line_segment(line, stroke);
+                }
+            }
+        }
+    };
+    let mut label_at = None;
+    let mut label = None;
+    if let Some(pulling) = &input.pulling {
+        let face = &pulling.face;
+        let offset = face.normal * pulling.distance;
+        draw_loops(&face.loops, Vec3::ZERO, Stroke::new(1.5_f32, FACE_COLOR));
+        draw_loops(&face.loops, offset, Stroke::new(2.5_f32, GHOST_COLOR));
+        // Lines from the face's corners to where they go (a few, so a
+        // round face stays readable).
+        for points in &face.loops {
+            let every = (points.len() / 8).max(1);
+            for point in points.iter().step_by(every) {
+                if let Some(line) = screen.line(*point, *point + offset) {
+                    painter.line_segment(line, Stroke::new(1.0_f32, GHOST_COLOR));
+                }
+            }
+        }
+        label_at = screen.point(face.anchor + offset);
+        label = Some(axcenity_editor_kit::lengths::text(pulling.distance.into()));
+    } else if let Some(face) = &input.hover {
+        draw_loops(&face.loops, Vec3::ZERO, edge);
+        label_at = screen.point(face.anchor);
+    }
+    if !input.typed.is_empty() {
+        label = Some(format!("{} ⏎", input.typed));
+    }
+    if let (Some(at), Some(text)) = (label_at, label) {
+        let font = egui::FontId::proportional(crate::theme::type_scale::BODY);
+        let galley = painter.layout_no_wrap(text, font, LABEL_COLOR);
+        let place = at + egui::vec2(14.0, -14.0 - galley.size().y);
+        let back = egui::Rect::from_min_size(place, galley.size()).expand2(egui::vec2(6.0, 3.0));
+        painter.rect_filled(back, 4, LABEL_BACK);
+        painter.galley(place, galley, LABEL_COLOR);
+    }
+}
+
+/// The flat face nearest along `ray` that the Pull tool can take, if the
+/// nearest thing there is one (a floor plan wall or a sweep in front
+/// blocks it). Parts and sketch solids a section cut hides aren't found.
+pub fn face_under(
+    world: &World,
+    ray: axcenity_scene::Ray,
+    cut: Option<SectionCut>,
+) -> Option<Face> {
+    let mut best: Option<(f32, Face)> = None;
+    let mut keep = |distance: f32, face: Face| {
+        if best.as_ref().is_none_or(|(near, _)| distance < *near) {
+            best = Some((distance, face));
+        }
+    };
+    for extrude in world.all_below(world.workspace(), |c| c == ClassName::Extrude) {
+        if let Some((distance, face)) = extrude_face(world, extrude, ray) {
+            keep(distance, face);
+        }
+    }
+    // A sketch body is found above, by its real shape, so its box is
+    // looked through here.
+    let part_hit = section::pick_kept(world, ray, cut, |id| solid_of_extrude(world, id));
+    for sketch in world.all_below(world.workspace(), |c| c == ClassName::Sketch) {
+        if let Some((distance, face)) = shape_face(world, sketch, ray, part_hit) {
+            // Drawn on a part's face, the shape is in front of it.
+            keep(distance - 1e-3, face);
+        }
+    }
+    if let Some(hit) = part_hit
+        && best.as_ref().is_none_or(|(near, _)| hit.distance < *near)
+    {
+        return part_face(world, hit.part, ray.at(hit.distance), hit.normal);
+    }
+    let (distance, face) = best?;
+    // Nothing hidden by the section cut.
+    if let Some(cut) = cut {
+        let point = ray.at(distance);
+        let (near, far) = cut.section().clip(ray.origin, ray.direction)?;
+        if distance < near || distance > far || !point.is_finite() {
+            return None;
+        }
+    }
+    Some(face)
+}
+
+/// Whether `id` is the solid an Extrude made.
+fn solid_of_extrude(world: &World, id: InstanceId) -> bool {
+    axcenity_core::spline::generator_of(world, id)
+        .and_then(|maker| world.get(maker))
+        .is_some_and(|maker| maker.class() == ClassName::Extrude)
+}
+
+/// The face of the Part `id` hit at `at`, facing `normal`, if it's one of
+/// its flat faces the Pull tool takes.
+pub fn part_face(world: &World, id: InstanceId, at: Vec3, normal: Vec3) -> Option<Face> {
+    let instance = world.get(id)?;
+    if instance.class() != ClassName::Part
+        || axcenity_core::spline::is_generated(world, id)
+        || instance.property("Locked").and_then(Value::as_bool) == Some(true)
+    {
+        return None;
+    }
+    let shape = instance
+        .property("Shape")
+        .and_then(Value::as_part_type)
+        .unwrap_or(PartType::Block);
+    let pose = Pose::of(instance)?;
+    let (axis, side) = pull::box_face(pose.rotation, normal)?;
+    let half = pose.size / 2.0;
+    let corner = |a: f32, b: f32, c: f32| pose.position + pose.rotation * Vec3::new(a, b, c);
+    let rectangle = || {
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .map(|(a, b)| {
+                let mut local = Vec3::ZERO;
+                local[axis] = side * half[axis];
+                local[u] = a * half[u];
+                local[v] = b * half[v];
+                pose.position + pose.rotation * local
+            })
+            .to_vec()
+    };
+    let outline = match shape {
+        PartType::Block => rectangle(),
+        PartType::Cylinder if axis == 0 => {
+            let radius = half.y.min(half.z);
+            (0..ROUND_SIDES)
+                .map(|i| {
+                    let turn = std::f32::consts::TAU * i as f32 / ROUND_SIDES as f32;
+                    corner(side * half.x, radius * turn.cos(), radius * turn.sin())
+                })
+                .collect()
+        }
+        // A wedge's bottom and back are whole rectangles, and its ends are
+        // triangles; its slope isn't flat to any axis.
+        PartType::Wedge if (axis, side) == (1, -1.0) || (axis, side) == (2, 1.0) => rectangle(),
+        PartType::Wedge if axis == 0 => {
+            let x = side * half.x;
+            vec![
+                corner(x, -half.y, -half.z),
+                corner(x, -half.y, half.z),
+                corner(x, half.y, half.z),
+            ]
+        }
+        _ => return None,
+    };
+    Some(Face {
+        target: Target::Part {
+            part: id,
+            axis,
+            side,
+        },
+        anchor: at,
+        normal: (pose.rotation * {
+            let mut n = Vec3::ZERO;
+            n[axis] = side;
+            n
+        })
+        .normalize(),
+        loops: vec![outline],
+    })
+}
+
+/// The extrude `id`'s face `ray` meets first, and how far along it.
+fn extrude_face(world: &World, id: InstanceId, ray: axcenity_scene::Ray) -> Option<(f32, Face)> {
+    let instance = world.get(id)?;
+    if sketches::is_cut(instance) {
+        return None;
+    }
+    let sketch = sketches::sketch_of(world, id)?;
+    let shapes: Vec<(InstanceId, Vec<DVec2>)> = sketches::outlines(world, sketch)
+        .into_iter()
+        .filter(|(_, outline)| outline.len() >= 3)
+        .collect();
+    if shapes.is_empty() {
+        return None;
+    }
+    let number = |name, default| {
+        instance
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap_or(default)
+    };
+    let symmetric = matches!(instance.property("Direction"),
+        Some(Value::EnumItem(item)) if item.item == "Symmetric");
+    let (low, high) = pull::cap_heights(
+        symmetric,
+        number("Distance", 4.0),
+        number("StartOffset", 0.0),
+    );
+    let (origin, turn) = sketches::frame(world, sketch);
+    let into = turn.inverse();
+    let from = (into * (ray.origin - origin)).as_dvec3();
+    let way = (into * ray.direction).as_dvec3();
+    let outlines: Vec<Vec<DVec2>> = shapes.iter().map(|(_, o)| o.clone()).collect();
+    let (t, which, normal) = pull::hit_prism(&outlines, (low, high), from, way)?;
+    let anchor = ray.at(t as f32);
+    let normal = (turn * normal.as_vec3()).normalize();
+    let lift = |points: &[DVec2], height: f64| -> Vec<Vec3> {
+        points
+            .iter()
+            .map(|p| origin + turn * Vec3::new(p.x as f32, height as f32, p.y as f32))
+            .collect()
+    };
+    let (low, high) = (low.min(high), low.max(high));
+    let (target, loops) = match which {
+        PrismFace::Cap { high: up } => {
+            let height = if up { high } else { low };
+            // The cap Distance reaches is the higher one unless it's
+            // below the sketch.
+            let distance = number("Distance", 4.0);
+            let far = if distance >= 0.0 { up } else { !up };
+            (
+                Target::Cap {
+                    extrude: id,
+                    end: if symmetric { up } else { far },
+                },
+                outlines.iter().map(|o| lift(o, height)).collect(),
+            )
+        }
+        PrismFace::Side { outline, edge } => {
+            let points = &outlines[outline];
+            let (a, b) = (points[edge], points[(edge + 1) % points.len()]);
+            let at = DVec2::new(from.x + way.x * t, from.z + way.z * t);
+            let local = into * normal;
+            let corners = vec![
+                lift(&[a], low)[0],
+                lift(&[b], low)[0],
+                lift(&[b], high)[0],
+                lift(&[a], high)[0],
+            ];
+            (
+                Target::Side {
+                    extrude: id,
+                    profile: shapes[outline].0,
+                    at,
+                    normal: DVec2::new(local.x.into(), local.z.into()),
+                },
+                vec![corners],
+            )
+        }
+    };
+    Some((
+        t as f32,
+        Face {
+            target,
+            anchor,
+            normal,
+            loops,
+        },
+    ))
+}
+
+/// Whether `sketch` makes no solid: nothing made from it, and no Loft
+/// grows into it, so its shapes are flat faces to pull.
+pub fn is_flat_sketch(world: &World, sketch: InstanceId) -> bool {
+    let Some(instance) = world.get(sketch) else {
+        return false;
+    };
+    let makes = instance.children().iter().any(|&c| {
+        world.get(c).is_some_and(|c| {
+            matches!(
+                c.class(),
+                ClassName::Extrude | ClassName::Sweep | ClassName::Revolve | ClassName::Loft
+            )
+        })
+    });
+    let lofted_to = world
+        .all_below(world.workspace(), |c| c == ClassName::Loft)
+        .into_iter()
+        .any(|loft| {
+            world.get(loft).and_then(|l| l.property("To")) == Some(&Value::Instance(Some(sketch)))
+        });
+    !makes && !lofted_to
+}
+
+/// Where `ray` meets one of a flat sketch's shapes (holes left out), and
+/// the part it's drawn on, if `part_hit` is the face right under it.
+fn shape_face(
+    world: &World,
+    sketch: InstanceId,
+    ray: axcenity_scene::Ray,
+    part_hit: Option<axcenity_scene::Hit>,
+) -> Option<(f32, Face)> {
+    if !is_flat_sketch(world, sketch) || axcenity_core::spline::is_generated(world, sketch) {
+        return None;
+    }
+    let outlines: Vec<Vec<DVec2>> = sketches::outlines(world, sketch)
+        .into_iter()
+        .map(|(_, outline)| outline)
+        .filter(|outline| outline.len() >= 3)
+        .collect();
+    if outlines.is_empty() {
+        return None;
+    }
+    let (origin, turn): (Vec3, Quat) = sketches::frame(world, sketch);
+    let up = turn * Vec3::Y;
+    let facing = ray.direction.dot(up);
+    if facing.abs() < 1e-6 {
+        return None;
+    }
+    let distance = (origin - ray.origin).dot(up) / facing;
+    if distance <= 0.0 {
+        return None;
+    }
+    let (at, _) = sketches::to_plane(world, sketch, ray.at(distance));
+    if !pull::solid_at(&outlines, at) {
+        return None;
+    }
+    // Out of the face is the side the camera looks from.
+    let normal = if facing < 0.0 { up } else { -up };
+    let host = part_hit
+        .filter(|hit| (hit.distance - distance).abs() <= 0.01 + distance * 1e-4)
+        .filter(|hit| hit.normal.dot(normal) > 0.99)
+        .map(|hit| hit.part)
+        .filter(|&part| {
+            world.get(part).is_some_and(|p| {
+                matches!(
+                    p.class(),
+                    ClassName::Part | ClassName::MeshPart | ClassName::UnionOperation
+                )
+            }) && !axcenity_core::spline::is_generated(world, part)
+        });
+    let loops = outlines
+        .iter()
+        .map(|o| {
+            o.iter()
+                .map(|p| sketches::to_world(world, sketch, *p, 0.0))
+                .collect()
+        })
+        .collect();
+    Some((
+        distance,
+        Face {
+            target: Target::Shape { sketch, host },
+            anchor: ray.at(distance),
+            normal,
+            loops,
+        },
+    ))
+}
+
+/// The cap `normal` points off its sketch: 1 up, -1 down.
+pub fn up_or_down(world: &World, sketch: InstanceId, normal: Vec3) -> f64 {
+    let (_, turn) = sketches::frame(world, sketch);
+    f64::from((turn * Vec3::Y).dot(normal)).signum()
+}

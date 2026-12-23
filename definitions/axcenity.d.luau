@@ -2055,6 +2055,19 @@ declare extern type EnumCameraExposureModeItems with
 	function GetEnumItems(self): { EnumCameraExposureMode }
 end
 
+--- One choice of `Enum.CameraShake`.
+declare extern type EnumCameraShake extends EnumItem with
+end
+
+--- The choices of `Enum.CameraShake`.
+declare extern type EnumCameraShakeItems with
+	None: EnumCameraShake
+	Handheld: EnumCameraShake
+	Dolly: EnumCameraShake
+	Drone: EnumCameraShake
+	function GetEnumItems(self): { EnumCameraShake }
+end
+
 --- One choice of `Enum.ExtrudeEdges`.
 declare extern type EnumExtrudeEdges extends EnumItem with
 end
@@ -2407,6 +2420,7 @@ declare extern type EnumLibrary with
 	CameraLensMode: EnumCameraLensModeItems
 	CameraSensorSize: EnumCameraSensorSizeItems
 	CameraExposureMode: EnumCameraExposureModeItems
+	CameraShake: EnumCameraShakeItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
@@ -6907,6 +6921,20 @@ declare extern type Camera extends Instance with
 	ISO: number
 	--- How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.
 	ShutterAngle: number
+	--- An Instance this Camera follows while the game runs (a Part, a Model, a character): it moves to the target's place plus FollowOffset. nil follows nothing.
+	FollowTarget: Instance?
+	--- Where the Camera sits from its FollowTarget, in units along the world's axes ((0, 6, 16) to start with: above and behind).
+	FollowOffset: Vector3
+	--- Seconds the Camera takes to catch up about two thirds of the way to where its FollowTarget puts it (0.3 to start with); 0 follows rigidly.
+	FollowDamping: number
+	--- An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.
+	LookAtTarget: Instance?
+	--- How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.
+	Shake: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
+	--- How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.
+	ShakeAmount: number
+	--- Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.
+	ShakeSeed: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	--- Its Position and Orientation as one Transform. `world.CurrentCamera.Transform = viewpoint.Transform` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
@@ -8026,6 +8054,51 @@ declare extern type Rope extends Instance with
 	WindAffected: boolean
 	--- When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.
 	CanCollide: boolean
+	--- A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.
+	LinkMesh: string
+	--- How LinkMesh is laid along the rope. "Links" (the default): stiff copies one after another, each turned LinkTwist further round, like a chain. "Bend": the copies bend with the rope, like a cable or a braid.
+	LinkStyle: string
+	--- Units from one LinkMesh copy to the next along the rope, or 0 (the default) for the model's own length. Set it shorter than the model for links that hook into each other. The spacing is stretched a little so a whole number of copies fit.
+	LinkLength: number
+	--- Degrees each LinkMesh link turns about the rope from the one before, with LinkStyle "Links". 90 (the default) hooks a chain's links into each other; 0 keeps them all the same way up.
+	LinkTwist: number
+	[string]: any
+end
+
+--- A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins.
+declare extern type Cloth extends Instance with
+	--- Where its top edge starts. With Attachment1 it's held along the line between them.
+	Attachment0: Instance?
+	--- Where its top edge ends. A Cloth needs both Attachments.
+	Attachment1: Instance?
+	--- When false it isn't simulated or drawn.
+	Enabled: boolean
+	--- How far it hangs below its top edge, in units, from 0.1 to 500. The default is 4.
+	Height: number
+	--- How its top edge is held. "Edge" (the default): all along it, like a curtain, banner, flag or cape. "Corners": only at its two top corners, so it's a little wider than the gap and sags between them, like a sheet on two hooks.
+	Pinned: string
+	--- Its colour.
+	Color: Color
+	--- What it's made of, which sets how it looks (Fabric by default).
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- From 0 (solid, the default) to 1 (invisible).
+	Transparency: number
+	--- How much it weighs in all, in the same mass as parts. The default is 1.
+	Mass: number
+	--- From 0 (stretches like rubber) to 1 (the default: hardly stretches).
+	Stiffness: number
+	--- From 0 (folds like silk) to 1 (stiff canvas that keeps its shape). The default is 0.02.
+	BendStiffness: number
+	--- From 0 to 1: how quickly its swinging and flapping die down. The default is 0.1.
+	Damping: number
+	--- How many points across its top edge it's simulated with, 2 to 48, or 0 (the default) for about two a unit of its width, at most 16. Points down follow from its Height. More is smoother and costs more: 16 across is about 1 ms a step.
+	Resolution: number
+	--- How thick it is where it touches things, in units. The default is 0.05.
+	Thickness: number
+	--- When true (the default) the Workspace's GlobalWind blows it and makes it flap.
+	WindAffected: boolean
+	--- When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.
+	CanCollide: boolean
 	[string]: any
 end
 
@@ -8233,6 +8306,35 @@ declare extern type DataLayer extends Instance with
 	ActiveOnStart: boolean
 	--- Whether the layer is on in the running game (roadmap R16.4): a game starts it at ActiveOnStart. Read-only: DataLayerService:SetLayerActive switches it, and every device sees the change.
 	Active: boolean
+	[string]: any
+end
+
+--- Design options (engineering toolkit M6), inside DataLayerService: its Variants are the choices, and at most one is active (ActiveVariant). Switch with set:Activate(name) or the editor's Layers panel; switching back puts back everything the last one changed.
+declare extern type VariantSet extends Instance with
+	--- The Name of the set's active Variant, "" for none. Read-only for scripts: set:Activate(name) switches it.
+	ActiveVariant: string
+	[string]: any
+	--- Scripts only (engineering toolkit M6): makes the Variant named `name` the set's active one, or none for nil. What the one before changed is put back first, then the new one's overrides set their properties and its ShowLayers and HideLayers switch data layers on and off. Every player sees the change. Errors if the set has no such Variant.
+	function Activate(self, name: string?): ()
+	--- The set's active Variant, or nil when none is. Variants stay on the server, so on a player's device this is nil: read the set's ActiveVariant for the name, which every device sees.
+	function GetActive(self): Variant?
+end
+
+--- One option of a VariantSet: while it's active, each VariantOverride inside it sets a property, and the data layers it names in ShowLayers and HideLayers are switched on and off.
+declare extern type Variant extends Instance with
+	--- Data layers this Variant switches on while it's active, their names split by commas. In the editor it sets each one's ActiveOnStart.
+	ShowLayers: string
+	--- Data layers this Variant switches off while it's active, their names split by commas.
+	HideLayers: string
+	[string]: any
+end
+
+--- Inside a Variant: while the Variant is active, sets Target's Property to this override's Value attribute (any value an attribute can hold; not an Instance). Its Base attribute keeps what the property was, to put back.
+declare extern type VariantOverride extends Instance with
+	--- The Instance whose property this override sets.
+	Target: Instance?
+	--- The name of the property it sets, such as "Color" or "Material".
+	Property: string
 	[string]: any
 end
 
@@ -9256,6 +9358,7 @@ declare extern type InstanceLibrary with
 		& ((className: "RopeConstraint") -> RopeConstraint)
 		& ((className: "RodConstraint") -> RodConstraint)
 		& ((className: "Rope") -> Rope)
+		& ((className: "Cloth") -> Cloth)
 		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)
@@ -9272,6 +9375,9 @@ declare extern type InstanceLibrary with
 		& ((className: "TransformValue") -> TransformValue)
 		& ((className: "ObjectValue") -> ObjectValue)
 		& ((className: "DataLayer") -> DataLayer)
+		& ((className: "VariantSet") -> VariantSet)
+		& ((className: "Variant") -> Variant)
+		& ((className: "VariantOverride") -> VariantOverride)
 		& ((className: "ScatterRule") -> ScatterRule)
 		& ((className: "Biome") -> Biome)
 		& ((className: "TerrainPath") -> TerrainPath)

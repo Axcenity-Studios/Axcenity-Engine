@@ -62,6 +62,7 @@ mod blast;
 mod blend;
 mod buoyancy;
 mod carry;
+mod cloths;
 mod debug;
 mod drag;
 mod fracture;
@@ -184,6 +185,7 @@ pub struct Physics {
     joints: BTreeMap<InstanceId, joints::Joint>,
     /// The soft body of each enabled Rope (AP6, see [`ropes`]).
     ropes: BTreeMap<InstanceId, ropes::Rope>,
+    cloths: BTreeMap<InstanceId, cloths::Cloth>,
     /// Each rope with the bodies at its ends, which it doesn't collide with.
     rope_ends: ropes::EndBodies,
     /// The enabled gears, read again every frame, and where each one's
@@ -637,6 +639,7 @@ impl Physics {
             assets,
             joints: BTreeMap::new(),
             ropes: BTreeMap::new(),
+            cloths: BTreeMap::new(),
             rope_ends: ropes::EndBodies::default(),
             gears: Vec::new(),
             gear_tracks: BTreeMap::new(),
@@ -800,6 +803,7 @@ impl Physics {
             }
             self.blow(wind);
             ropes::before_step(&mut self.rapier, &self.ropes, wind);
+            cloths::before_step(&mut self.rapier, &self.cloths, wind);
             self.roll();
             joints::drive(&mut self.rapier, &mut self.joints);
             // After the servos and motors are set, so a driven joint leads.
@@ -876,6 +880,7 @@ impl Physics {
             vehicles::write_wheels(world, &mut self.parts, &wheels);
             vehicles::write_seats(world, &mut self.parts, &self.vehicles, &self.engines);
             ropes::write(world, &self.rapier, &mut self.ropes);
+            cloths::write(world, &self.rapier, &mut self.cloths);
         }
         if !interpolating {
             self.blending.forget();
@@ -1631,6 +1636,8 @@ pub(crate) fn quat_to_orientation(rotation: Quat) -> Vector3 {
     Vector3::new(x.to_degrees(), y.to_degrees(), z.to_degrees())
 }
 
+#[cfg(test)]
+mod cloth_tests;
 #[cfg(test)]
 mod compound_rest_tests;
 #[cfg(test)]
