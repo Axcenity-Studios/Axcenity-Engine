@@ -78,6 +78,7 @@ mod surface_shaders;
 mod temporal;
 mod terrain_colour;
 mod texture_budget;
+mod texture_levels;
 mod ui;
 mod upscaling;
 mod virtual_geometry;

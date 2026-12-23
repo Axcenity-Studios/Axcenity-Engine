@@ -1520,6 +1520,7 @@ dependencies = [
  "axcenity-script",
  "axcenity-sim",
  "axcenity-workspace-hack",
+ "image",
  "profiling",
  "serde_json",
 ]

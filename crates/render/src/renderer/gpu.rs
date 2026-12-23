@@ -1334,8 +1334,17 @@ pub(super) fn create_material(
     layout: &wgpu::BindGroupLayout,
     samplers: &super::types::MaterialSamplers,
     textures: [&GpuTexture; MATERIAL_TEXTURES],
-    maps: MapsUniform,
+    mut maps: MapsUniform,
 ) -> GpuMaterial {
+    // The levels the cut-out's alpha texture (its opacity map, or its base
+    // colour) has left out, so `cut_out_blur` reads the level the hardware
+    // does from the texture's full size.
+    let alpha = if maps.settings[3] > 0.5 {
+        textures[6]
+    } else {
+        textures[0]
+    };
+    maps.levels[0] = alpha.dropped as f32;
     let ramp = maps.shading[0] == SHADING_TOON && maps.shading[1] == 0.0;
     // A skin's makeup and marking masks fill the emissive map's place:
     // values, not colours.

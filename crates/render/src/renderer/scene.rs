@@ -488,6 +488,7 @@ impl ScenePipeline {
             texture_bytes,
             mesh_bytes,
             keep_undrawn: false,
+            texture_needs: Default::default(),
             freed_for_budget: 0,
         };
         pipeline.bind_frame();
@@ -3949,6 +3950,8 @@ impl ScenePipeline {
             texture_bytes: self.texture_bytes.total(),
             mesh_bytes: self.mesh_bytes.total(),
             texture_bytes_wanted: self.texture_bytes_wanted(),
+            textures_at_need: self.textures_at_need().0,
+            texture_bytes_unneeded: self.textures_at_need().1,
             freed_for_budget: self.freed_for_budget,
             target_bytes: targets.total(),
             targets,
