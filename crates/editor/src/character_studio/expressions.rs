@@ -1,4 +1,4 @@
-//! Character Studio's Expressions section: pick an expression (the
+//! Face Studio's Expressions section: pick an expression (the
 //! project's or a built-in one), preview it at an intensity and blended
 //! with another, change its controls and save it.
 

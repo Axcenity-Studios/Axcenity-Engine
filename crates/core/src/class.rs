@@ -601,6 +601,19 @@ pub enum ClassName {
     /// than its `Slope`, with rest landings. Made again whenever the plan
     /// changes and never saved.
     PlanRamp,
+    /// Inside a FloorPlan: a column standing at `Point` on the plan, from
+    /// `Base` up to `Height` (0: the walls' height), square or round,
+    /// with a base and a cap. Made again whenever the plan changes and
+    /// never saved.
+    PlanColumn,
+    /// Inside a FloorPlan: a beam from `Start` to `End` on the plan, its
+    /// top at `Top` (0: the walls' tops). Made again whenever the plan
+    /// changes and never saved.
+    PlanBeam,
+    /// Inside a FloorPlan: a skylight in the slope of its gable or hip
+    /// roof over `Point` on the plan, `Width` along the eave and `Length`
+    /// up the slope. Made again whenever the plan changes and never saved.
+    PlanSkylight,
     /// A 2D sketch (sketch modeling): closed shapes drawn on its own flat
     /// plane at `Position`, turned by `Orientation` (its plane is its
     /// local X and Z; up is its local Y). It holds SketchProfiles, and
@@ -819,6 +832,9 @@ impl ClassName {
         ClassName::PlanRoof,
         ClassName::PlanRailing,
         ClassName::PlanRamp,
+        ClassName::PlanColumn,
+        ClassName::PlanBeam,
+        ClassName::PlanSkylight,
         ClassName::Sketch,
         ClassName::SketchProfile,
         ClassName::SketchPoint,
@@ -996,6 +1012,9 @@ impl ClassName {
             ClassName::PlanRoof => "PlanRoof",
             ClassName::PlanRailing => "PlanRailing",
             ClassName::PlanRamp => "PlanRamp",
+            ClassName::PlanColumn => "PlanColumn",
+            ClassName::PlanBeam => "PlanBeam",
+            ClassName::PlanSkylight => "PlanSkylight",
             ClassName::Sketch => "Sketch",
             ClassName::SketchProfile => "SketchProfile",
             ClassName::SketchPoint => "SketchPoint",
@@ -3593,6 +3612,30 @@ impl ClassName {
                 // ceilings (on top of the walls).
                 ("FloorThickness", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
+                // A layer of its own material (brick, siding, stone) on the
+                // outside faces of the outside walls, CladdingThickness of
+                // their thickness.
+                ("Cladding", Value::Bool(false)),
+                ("CladdingMaterial", Value::Material(Material::Brick)),
+                // A material file drawn instead of CladdingMaterial. "" for
+                // none.
+                ("CladdingMaterialVariant", Value::String(String::new())),
+                ("CladdingColor", Value::Color3(Color3::new(0.56, 0.3, 0.24))),
+                ("CladdingThickness", Value::Number(0.3)),
+                // Units up the outside walls a plinth (a base course) stands,
+                // under the cladding. 0 for none.
+                ("PlinthHeight", Value::Number(0.0)),
+                ("PlinthMaterial", Value::Material(Material::Granite)),
+                ("PlinthColor", Value::Color3(Color3::new(0.45, 0.44, 0.42))),
+                // A stem wall and footing under the outside walls, down
+                // into the ground (only on the ground floor).
+                ("Foundation", Value::Bool(false)),
+                ("FoundationDepth", Value::Number(4.0)),
+                ("FoundationMaterial", Value::Material(Material::Concrete)),
+                (
+                    "FoundationColor",
+                    Value::Color3(Color3::new(0.6, 0.6, 0.58)),
+                ),
                 // In Play, glass shatters, door leaves come off their
                 // hinges and railings break when hit hard enough (its
                 // pieces get Fractures; an aged Weathering weakens wood).
@@ -3779,6 +3822,46 @@ impl ClassName {
                 // A material file drawn instead of Material. "" for none.
                 ("MaterialVariant", Value::String(String::new())),
                 ("Color", Value::Color3(Color3::new(0.62, 0.62, 0.6))),
+            ],
+            ClassName::PlanColumn => vec![
+                // The middle of its foot, on the plan.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // How high on the plan its foot stands: 0 is the floor.
+                ("Base", Value::Number(0.0)),
+                // How tall it is; 0 for as high as the plan's walls.
+                ("Height", Value::Number(0.0)),
+                ("Width", Value::Number(1.0)),
+                ("Shape", enum_item("PlanColumnShape", "Round")),
+                // A base at its foot and a cap at its top.
+                ("Trim", Value::Bool(true)),
+                ("Material", Value::Material(Material::SmoothPlastic)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.93, 0.92, 0.89))),
+            ],
+            ClassName::PlanBeam => vec![
+                // Its ends, on the plan.
+                ("Start", Value::Vector2(Vector2::new(0.0, 0.0))),
+                ("End", Value::Vector2(Vector2::new(10.0, 0.0))),
+                // How high its top is; 0 for the walls' tops.
+                ("Top", Value::Number(0.0)),
+                // How tall and how wide it is across.
+                ("Depth", Value::Number(1.0)),
+                ("Width", Value::Number(0.6)),
+                ("Material", Value::Material(Material::Wood)),
+                // A material file drawn instead of Material. "" for none.
+                ("MaterialVariant", Value::String(String::new())),
+                ("Color", Value::Color3(Color3::new(0.5, 0.36, 0.24))),
+            ],
+            ClassName::PlanSkylight => vec![
+                // Its middle, seen from above, on the plan.
+                ("Point", Value::Vector2(Vector2::new(0.0, 0.0))),
+                // Along the slope's eave, and up the slope.
+                ("Width", Value::Number(3.0)),
+                ("Length", Value::Number(4.0)),
+                ("Glass", enum_item("PlanGlass", "Clear")),
+                // Its curb's colour (a dark metal frame).
+                ("Color", Value::Color3(Color3::new(0.25, 0.26, 0.28))),
             ],
             ClassName::PlanRoof => vec![
                 ("Shape", enum_item("PlanRoofShape", "Gable")),
@@ -4806,6 +4889,9 @@ impl ClassName {
             | ClassName::PlanRoof
             | ClassName::PlanRailing
             | ClassName::PlanRamp
+            | ClassName::PlanColumn
+            | ClassName::PlanBeam
+            | ClassName::PlanSkylight
             | ClassName::Sketch
             | ClassName::SketchProfile
             | ClassName::SketchPoint
