@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Sketch solids match a Part of the same Color"
 details = "Extrude, Sweep, Revolve and Loft solids drew lighter than a Part of the same Color, because the Color went into the solid's model unconverted. It's turned into linear light now, as other made-up models are."
 features = ["editor.sketches"]
-prs = []
+prs = [1138]
