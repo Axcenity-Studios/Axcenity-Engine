@@ -204,6 +204,8 @@ struct PanelAsk {
     moulding: Option<sketches::Moulding>,
     cut_parts: bool,
     finish: bool,
+    /// Every corner of a Path profile rounded by this radius.
+    round_corners: Option<(InstanceId, f64)>,
     edits: Vec<(InstanceId, &'static str, Value)>,
 }
 
@@ -551,6 +553,34 @@ impl EditorApp {
     /// Adds a Sweep, Revolve or Loft (`class`) to `sketch`, selected, as
     /// one step: the panel then picks a Sweep's Spline or a Loft's other
     /// sketch.
+    /// Rounds every corner of the Path profile `profile` by `radius` (each
+    /// SketchPoint's CornerRadius), as one step merged while a drag lasts.
+    pub(super) fn round_path_corners(&mut self, profile: InstanceId, radius: f64) {
+        let Some(instance) = self.world.get(profile) else {
+            return;
+        };
+        let name = instance.name().to_owned();
+        let edits: Vec<(InstanceId, Vec<Edit>)> = instance
+            .children()
+            .iter()
+            .filter(|&&id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|p| p.class() == ClassName::SketchPoint)
+            })
+            .map(|&id| (id, vec![Edit::Property("CornerRadius", number(radius))]))
+            .collect();
+        if edits.is_empty() {
+            return;
+        }
+        self.change_many(
+            Field::Property("CornerRadius"),
+            format!("Round the corners of {name}"),
+            edits,
+        );
+        self.generate_frame();
+    }
+
     pub(super) fn add_sketch_feature(&mut self, sketch: InstanceId, class: ClassName) {
         let name = tree::unique_name(&self.world, sketch, class.as_str());
         let id = self
@@ -650,6 +680,29 @@ impl EditorApp {
             self.world
                 .get(id)
                 .is_some_and(|i| i.class() == ClassName::SketchHole)
+        });
+        // What the Pattern row sets out copies of: the picked feature or
+        // hole of this sketch (or the one whose Body is picked), else the
+        // Extrude shown.
+        let pattern_target = sketch.and_then(|s| {
+            let picked = self
+                .selected
+                .map(|id| axcenity_core::spline::generator_of(&self.world, id).unwrap_or(id));
+            picked
+                .filter(|&id| {
+                    self.world.get(id).is_some_and(|i| {
+                        i.parent() == Some(s)
+                            && matches!(
+                                i.class(),
+                                ClassName::Extrude
+                                    | ClassName::Sweep
+                                    | ClassName::Revolve
+                                    | ClassName::Loft
+                                    | ClassName::SketchHole
+                            )
+                    })
+                })
+                .or(extrude)
         });
         let cuts = sketch.is_some_and(|s| {
             self.world.get(s).is_some_and(|s| {
@@ -853,6 +906,12 @@ impl EditorApp {
                                 }
                             }
                         });
+                        // The Extrude's edges and hollow.
+                        if let Some((id, instance)) = extrude.and_then(|id| Some((id, world.get(id)?))) {
+                            ui.horizontal_wrapped(|ui| {
+                                finish_settings(ui, id, instance, &mut ask.edits);
+                            });
+                        }
                         // The Sweep: which Spline, its corners, its side.
                         ui.horizontal_wrapped(|ui| {
                             ui.label(theme::with_icon(icons::PATH, "Sweep"));
@@ -1017,12 +1076,36 @@ impl EditorApp {
                                 }
                             }
                         });
+                        // Copies of the picked feature or hole.
+                        if let Some((id, instance)) =
+                            pattern_target.and_then(|id| Some((id, world.get(id)?)))
+                        {
+                            ui.horizontal_wrapped(|ui| {
+                                pattern_settings(ui, id, instance, &mut ask.edits);
+                            });
+                        }
                         // The picked shape's sizes, to type exactly.
                         if let Some(id) = profile
                             && let Some(instance) = world.get(id)
                         {
                             ui.horizontal_wrapped(|ui| {
                                 shape_sizes(ui, id, instance, &mut ask.edits);
+                                if let Some(radius) = path_corners(world, instance) {
+                                    let mut r = radius;
+                                    ui.label("Corners");
+                                    if ui
+                                        .add(
+                                            egui::DragValue::new(&mut r)
+                                                .range(0.0..=100_000.0)
+                                                .speed(0.05)
+                                                .max_decimals(3),
+                                        )
+                                        .tip("Round every sharp corner of the path by this radius, in units (0 for sharp). Set one corner alone with its SketchPoint's CornerRadius in Properties.")
+                                        .changed()
+                                    {
+                                        ask.round_corners = Some((id, r));
+                                    }
+                                }
                             });
                         }
                         if let Some(id) = hole
@@ -1062,6 +1145,9 @@ impl EditorApp {
         }
         if ask.cut_parts {
             self.cut_parts(sketch);
+        }
+        if let Some((profile, radius)) = ask.round_corners {
+            self.round_path_corners(profile, radius);
         }
         if ask.add_sweep {
             self.add_sketch_feature(sketch, ClassName::Sweep);
@@ -1195,6 +1281,191 @@ impl EditorApp {
             },
             files.join(", ")
         ));
+    }
+}
+
+/// The corner radius a Path profile's points show (its first point's),
+/// or `None` for another shape.
+fn path_corners(world: &World, instance: &axcenity_core::Instance) -> Option<f64> {
+    if !matches!(instance.property("Shape"), Some(Value::EnumItem(e)) if e.item == "Path") {
+        return None;
+    }
+    let first = instance
+        .children()
+        .iter()
+        .filter_map(|&id| world.get(id))
+        .find(|p| p.class() == ClassName::SketchPoint)?;
+    Some(
+        first
+            .property("CornerRadius")
+            .and_then(Value::as_number)
+            .unwrap_or(0.0),
+    )
+}
+
+/// An enum setting's item on `instance`, or `default`.
+fn item_of(instance: &axcenity_core::Instance, name: &str, default: &str) -> String {
+    match instance.property(name) {
+        Some(Value::EnumItem(e)) => e.item.clone(),
+        _ => default.to_owned(),
+    }
+}
+
+/// A box to type a size in, `None` unless it changed.
+fn size_box(ui: &mut egui::Ui, label: &str, value: f64, range: std::ops::RangeInclusive<f64>, suffix: &str, tip: &str) -> Option<f64> {
+    if !label.is_empty() {
+        ui.label(label);
+    }
+    let mut value = value;
+    ui.add(
+        egui::DragValue::new(&mut value)
+            .range(range)
+            .speed(0.05)
+            .suffix(suffix)
+            .max_decimals(3),
+    )
+    .tip(tip)
+    .changed()
+    .then_some(value)
+}
+
+/// The Extrude's edge finish (sharp, rounded or bevelled, how big, on
+/// which caps) and its hollow (the wall's thickness, the open ends).
+fn finish_settings(
+    ui: &mut egui::Ui,
+    id: InstanceId,
+    instance: &axcenity_core::Instance,
+    edits: &mut Vec<(InstanceId, &'static str, Value)>,
+) {
+    let read = |name| {
+        instance
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap_or(0.0)
+    };
+    ui.label(theme::with_icon(icons::SQUARE_HALF, "Edges"));
+    let edges = item_of(instance, "Edges", "Sharp");
+    for (name, label, tip) in [
+        ("Sharp", "Sharp", "Leave the edges round the top and bottom sharp."),
+        ("Fillet", "Round", "Round the edges round the top and bottom (a fillet)."),
+        ("Chamfer", "Bevel", "Cut the edges round the top and bottom off flat (a chamfer)."),
+    ] {
+        if ui.selectable_label(edges == name, label).tip(tip).clicked() {
+            edits.push((id, "Edges", item("ExtrudeEdges", name)));
+        }
+    }
+    if edges != "Sharp" {
+        if let Some(size) = size_box(ui, "Size", read("EdgeSize"), 0.001..=100_000.0, "", "How far in the rounding or bevel reaches, in units.") {
+            edits.push((id, "EdgeSize", number(size)));
+        }
+        let on = item_of(instance, "EdgesOn", "Both");
+        for (name, label) in [("Both", "Top and bottom"), ("Top", "Top"), ("Bottom", "Bottom")] {
+            if ui.selectable_label(on == name, label).clicked() {
+                edits.push((id, "EdgesOn", item("ExtrudeEdgeEnds", name)));
+            }
+        }
+    }
+    if axcenity_procedural::sketch::is_cut(instance) {
+        return;
+    }
+    ui.separator();
+    let thickness = read("ShellThickness");
+    let mut hollow = thickness > 0.0;
+    if ui
+        .checkbox(&mut hollow, theme::with_icon(icons::CUBE, "Hollow"))
+        .tip("Hollow the solid out to walls of a thickness, leaving an end open (a shell): a box, a cup, a tube.")
+        .changed()
+    {
+        edits.push((id, "ShellThickness", number(if hollow { 0.25 } else { 0.0 })));
+    }
+    if hollow {
+        if let Some(wall) = size_box(ui, "Wall", thickness, 0.001..=100_000.0, "", "How thick its walls are, in units.") {
+            edits.push((id, "ShellThickness", number(wall)));
+        }
+        let open = item_of(instance, "ShellOpen", "Top");
+        ui.label("Open");
+        for (name, label, tip) in [
+            ("Top", "Top", "Open at the top: a box or a cup."),
+            ("Bottom", "Bottom", "Open underneath: a cover or a lampshade."),
+            ("Both", "Both ends", "Open at both ends: a tube or a frame."),
+        ] {
+            if ui.selectable_label(open == name, label).tip(tip).clicked() {
+                edits.push((id, "ShellOpen", item("ShellOpen", name)));
+            }
+        }
+    }
+}
+
+/// A sketch feature's or hole's pattern: none, or copies in a row, a
+/// grid or round a circle, with their counts and spacing.
+fn pattern_settings(
+    ui: &mut egui::Ui,
+    id: InstanceId,
+    instance: &axcenity_core::Instance,
+    edits: &mut Vec<(InstanceId, &'static str, Value)>,
+) {
+    let read = |name, default| {
+        instance
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap_or(default)
+    };
+    let vector_of = |name| match instance.property(name) {
+        Some(Value::Vector2(v)) => DVec2::new(v.x.into(), v.y.into()),
+        _ => DVec2::ZERO,
+    };
+    ui.label(theme::with_icon(icons::GRID_FOUR, "Pattern"))
+        .tip("Copies of the picked feature or hole, set out on the sketch. Pick another (or its solid) to pattern it instead.");
+    ui.label(egui::RichText::new(instance.name()).weak());
+    let pattern = item_of(instance, "Pattern", "None");
+    for (name, label, tip) in [
+        ("None", "None", "Just the one."),
+        ("Row", "Row", "Copies in a line, each a step on from the last."),
+        ("Grid", "Grid", "Copies in rows and columns along the sketch's X and Y."),
+        ("Circle", "Circle", "Copies turned round a point on the sketch."),
+    ] {
+        if ui.selectable_label(pattern == name, label).tip(tip).clicked() {
+            edits.push((id, "Pattern", item("SketchPattern", name)));
+        }
+    }
+    let count = |ui: &mut egui::Ui, label: &str, name: &'static str, default: f64, tip: &str, edits: &mut Vec<(InstanceId, &'static str, Value)>| {
+        ui.label(label);
+        let mut n = read(name, default);
+        if ui
+            .add(egui::DragValue::new(&mut n).range(1.0..=f64::from(axcenity_mesh_edit::profile::MOST_COPIES)).speed(0.1).max_decimals(0))
+            .tip(tip)
+            .changed()
+        {
+            edits.push((id, name, Value::Number(n.round())));
+        }
+    };
+    let pair = |ui: &mut egui::Ui, label: &str, name: &'static str, tip: &str, edits: &mut Vec<(InstanceId, &'static str, Value)>| {
+        let v = vector_of(name);
+        if let Some(x) = size_box(ui, label, v.x, -100_000.0..=100_000.0, "", tip) {
+            edits.push((id, name, vector2(DVec2::new(x, v.y))));
+        }
+        if let Some(y) = size_box(ui, "", v.y, -100_000.0..=100_000.0, "", tip) {
+            edits.push((id, name, vector2(DVec2::new(v.x, y))));
+        }
+    };
+    match pattern.as_str() {
+        "Row" => {
+            count(ui, "Copies", "PatternCount", 3.0, "How many, the original included.", edits);
+            pair(ui, "Step", "PatternSpacing", "How far each copy is from the one before, along the sketch's X and Y.", edits);
+        }
+        "Grid" => {
+            count(ui, "Across", "PatternCount", 3.0, "How many along the sketch's X.", edits);
+            count(ui, "Rows", "PatternRows", 2.0, "How many along the sketch's Y.", edits);
+            pair(ui, "Spacing", "PatternSpacing", "How far apart they are along the sketch's X and Y.", edits);
+        }
+        "Circle" => {
+            count(ui, "Copies", "PatternCount", 3.0, "How many, the original included.", edits);
+            pair(ui, "Round", "PatternCenter", "The point on the sketch they turn round.", edits);
+            if let Some(angle) = size_box(ui, "Angle", read("PatternAngle", 360.0), -360.0..=360.0, "°", "How far round they go: 360 shares a whole turn out evenly; less puts a copy at each end.") {
+                edits.push((id, "PatternAngle", number(angle)));
+            }
+        }
+        _ => {}
     }
 }
 

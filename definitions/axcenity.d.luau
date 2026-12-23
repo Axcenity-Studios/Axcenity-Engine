@@ -1984,6 +1984,55 @@ declare extern type EnumRevolveAxisItems with
 	function GetEnumItems(self): { EnumRevolveAxis }
 end
 
+--- One choice of `Enum.ExtrudeEdges`.
+declare extern type EnumExtrudeEdges extends EnumItem with
+end
+
+--- The choices of `Enum.ExtrudeEdges`.
+declare extern type EnumExtrudeEdgesItems with
+	Sharp: EnumExtrudeEdges
+	Fillet: EnumExtrudeEdges
+	Chamfer: EnumExtrudeEdges
+	function GetEnumItems(self): { EnumExtrudeEdges }
+end
+
+--- One choice of `Enum.ExtrudeEdgeEnds`.
+declare extern type EnumExtrudeEdgeEnds extends EnumItem with
+end
+
+--- The choices of `Enum.ExtrudeEdgeEnds`.
+declare extern type EnumExtrudeEdgeEndsItems with
+	Both: EnumExtrudeEdgeEnds
+	Top: EnumExtrudeEdgeEnds
+	Bottom: EnumExtrudeEdgeEnds
+	function GetEnumItems(self): { EnumExtrudeEdgeEnds }
+end
+
+--- One choice of `Enum.ShellOpen`.
+declare extern type EnumShellOpen extends EnumItem with
+end
+
+--- The choices of `Enum.ShellOpen`.
+declare extern type EnumShellOpenItems with
+	Top: EnumShellOpen
+	Bottom: EnumShellOpen
+	Both: EnumShellOpen
+	function GetEnumItems(self): { EnumShellOpen }
+end
+
+--- One choice of `Enum.SketchPattern`.
+declare extern type EnumSketchPattern extends EnumItem with
+end
+
+--- The choices of `Enum.SketchPattern`.
+declare extern type EnumSketchPatternItems with
+	None: EnumSketchPattern
+	Row: EnumSketchPattern
+	Grid: EnumSketchPattern
+	Circle: EnumSketchPattern
+	function GetEnumItems(self): { EnumSketchPattern }
+end
+
 --- One choice of `Enum.BuildingRoofStyle`.
 declare extern type EnumBuildingRoofStyle extends EnumItem with
 end
@@ -2269,6 +2318,10 @@ declare extern type EnumLibrary with
 	SketchHoleType: EnumSketchHoleTypeItems
 	SweepJoins: EnumSweepJoinsItems
 	RevolveAxis: EnumRevolveAxisItems
+	ExtrudeEdges: EnumExtrudeEdgesItems
+	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
+	ShellOpen: EnumShellOpenItems
+	SketchPattern: EnumSketchPatternItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
@@ -8315,6 +8368,8 @@ declare extern type SketchPoint extends Instance with
 	InTangent: Vector2
 	--- With TangentMode Free: the handle the curve leaves along, from Position.
 	OutTangent: Vector2
+	--- Rounds the corner at the point by an arc of this radius, in units (a sketch fillet); 0 keeps it sharp.
+	CornerRadius: number
 	[string]: any
 end
 
@@ -8342,6 +8397,28 @@ declare extern type Extrude extends Instance with
 	CastShadow: boolean
 	--- NewBody makes a solid of the shapes; Cut cuts them out of every sketch solid they reach (and of parts, with the editor's Cut Parts) (`ExtrudeOperation`).
 	Operation: EnumExtrudeOperation | "NewBody" | "Cut"
+	--- Sharp, Fillet (rounded) or Chamfer (cut off flat): how the edges round its caps are finished (`ExtrudeEdges`). An open end of a hollow one stays sharp.
+	Edges: EnumExtrudeEdges | "Sharp" | "Fillet" | "Chamfer"
+	--- How far in a Fillet or Chamfer reaches, in units.
+	EdgeSize: number
+	--- Both, Top or Bottom: which caps' edges Edges finishes (`ExtrudeEdgeEnds`).
+	EdgesOn: EnumExtrudeEdgeEnds | "Both" | "Top" | "Bottom"
+	--- Hollows the solid out to walls this thick, in units (a shell); 0 leaves it solid.
+	ShellThickness: number
+	--- Top, Bottom or Both: which ends of a hollow solid are open (`ShellOpen`).
+	ShellOpen: EnumShellOpen | "Top" | "Bottom" | "Both"
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
 	[string]: any
 end
 
@@ -8361,6 +8438,18 @@ declare extern type SketchHole extends Instance with
 	HeadDepth: number
 	--- A Countersink's cone, in degrees across (90 is common for screws).
 	CountersinkAngle: number
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
 	[string]: any
 end
 
@@ -8386,6 +8475,18 @@ declare extern type Sweep extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
 	[string]: any
 end
 
@@ -8407,6 +8508,18 @@ declare extern type Revolve extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
 	[string]: any
 end
 
@@ -8426,6 +8539,18 @@ declare extern type Loft extends Instance with
 	CanCollide: boolean
 	--- Whether the solid casts a shadow.
 	CastShadow: boolean
+	--- None, Row, Grid or Circle: copies set out on the sketch, made as one solid (`SketchPattern`).
+	Pattern: EnumSketchPattern | "None" | "Row" | "Grid" | "Circle"
+	--- How many copies, the original included (a Grid's count across the sketch's X).
+	PatternCount: number
+	--- A Grid's rows, along the sketch's Y.
+	PatternRows: number
+	--- A Row's step from each copy to the next, or a Grid's spacing, along the sketch's X and Y, in units.
+	PatternSpacing: Vector2
+	--- The point on the sketch a Circle's copies turn round.
+	PatternCenter: Vector2
+	--- Degrees a Circle's copies go round: 360 shares a whole turn out evenly; less puts a copy at each end.
+	PatternAngle: number
 	[string]: any
 end
 
