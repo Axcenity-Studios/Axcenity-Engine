@@ -16,6 +16,7 @@ use axcenity_render::glam::Vec3;
 use eframe::egui;
 
 use super::ModelStudio;
+use super::sculpt_layers::{drop_layers, merged_note};
 use crate::responsive;
 
 /// Refining mid-stroke stops once making the sculpt again takes longer.
@@ -58,9 +59,10 @@ pub(super) struct LiveStroke {
 
 impl LiveDetail {
     /// True if `tool`'s strokes refine: not the brushes that drag (their
-    /// vertices keep their hold), nor Mask.
+    /// vertices keep their hold), nor Mask, nor Restore (its shape to go
+    /// back to is per vertex).
     fn works_with(&self, tool: SculptTool) -> bool {
-        self.on && !tool.drags() && tool != SculptTool::Mask
+        self.on && !tool.drags() && tool != SculptTool::Mask && tool != SculptTool::Restore
     }
 }
 
@@ -128,6 +130,7 @@ impl ModelStudio {
             mask,
             paint,
             hidden,
+            regions,
         } = live.finish();
         let paint = paint
             .zip(cache.sculpt.vertex_paint())
@@ -135,6 +138,9 @@ impl ModelStudio {
         let mut sculpt = Sculpt::new(&mesh);
         sculpt.set_mask(&mask);
         sculpt.set_hidden(&hidden);
+        // Each face is one triangle: the faces' regions are the triangles'.
+        sculpt.set_regions(&regions);
+        sculpt.set_show_regions(cache.sculpt.shows_regions());
         sculpt.set_vertex_paint(paint.clone());
         sculpt.set_stamp(&self.sculpt.brush.stamp);
         sculpt.set_vertex_brush(&self.sculpt.paint.brush());
@@ -147,6 +153,14 @@ impl ModelStudio {
         } else {
             Vec::new()
         };
+        object.regions = if regions.iter().any(|&r| r > 0) {
+            regions
+        } else {
+            Vec::new()
+        };
+        if drop_layers(object) {
+            self.sculpt.status = Some(merged_note(tr("Live detail")));
+        }
         object.mesh = Some(mesh);
         object.detail = None;
         doc.selection.clear();

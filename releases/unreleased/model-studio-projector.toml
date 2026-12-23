@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio sculpting paints and sculpts through a projected image"
+details = "The Projector lays an image over the Sculpt view: Alt-drag it into place, then size, turn and fade it in the panel. Strokes go through it: black holds the brush back and white lets it through, and Vertex Paint paints the image's colors. Use in Paint hands it to texture paint as a stencil, which can now be turned too."
+features = []
+fixes = []
+introduces_issues = []
+prs = [1202]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
