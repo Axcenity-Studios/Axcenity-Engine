@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Columns and beams on floor plans"
 details = "Floor plans have Column and Beam tools. Click to stand a column, square or turned round with a base and cap; drag to lay a beam from column to column or wall to wall. A column stands up under the beam over it, so a porch's posts carry their header, and beams sit at the walls' tops unless given their own height."
 features = ["editor.floor-plans"]
-prs = []
+prs = [1149]
