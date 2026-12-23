@@ -4518,6 +4518,19 @@ impl ClassName {
                 ("WindAffected", Value::Bool(true)),
                 // On, it rests on, wraps over and pushes parts and terrain.
                 ("CanCollide", Value::Bool(true)),
+                // A model drawn along the rope instead of a round tube (a
+                // chain link, a cable, beads), its MeshId; empty for the tube.
+                ("LinkMesh", Value::String(String::new())),
+                // "Links": stiff copies of LinkMesh one after another, like a
+                // chain's. "Bend": copies that bend with the rope, like a
+                // cable's or a braid's.
+                ("LinkStyle", Value::String("Links".to_owned())),
+                // Units from one copy to the next, or 0 for the model's own
+                // length at the rope's Thickness.
+                ("LinkLength", Value::Number(0.0)),
+                // Degrees each link turns about the rope from the one
+                // before: 90 hooks a chain's links into each other.
+                ("LinkTwist", Value::Number(90.0)),
             ],
             ClassName::GearConstraint => vec![
                 // The joints it couples: hinges, cylindrical or prismatic

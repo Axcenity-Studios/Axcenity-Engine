@@ -7,34 +7,51 @@
         "name": "Ground",
         "properties": {
           "Anchored": true,
-          "Position": [
-            0,
-            -1.5,
-            0
-          ],
-          "Size": [
-            120,
-            1,
-            120
-          ],
-          "Color": [
-            0.42,
-            0.44,
-            0.36
-          ],
-          "Material": "Sand"
+          "AssemblyAngularVelocity": [0, 0, 0],
+          "AssemblyLinearVelocity": [0, 0, 0],
+          "CanCollide": true,
+          "CanQuery": true,
+          "CanTouch": true,
+          "CastShadow": true,
+          "CollisionGroup": "Default",
+          "Color": [0.4328, 0.3973, 0.2362],
+          "CustomPhysicalProperties": null,
+          "Emission": 0,
+          "EmissiveColor": [1, 1, 1],
+          "Massless": false,
+          "Material": "Sand",
+          "MaterialVariant": "",
+          "Metalness": 0,
+          "Orientation": [0, 0, 0],
+          "PivotOffset": [0, 0, 0, 0, 0, 0, 1],
+          "Position": [0, -1.5, 0],
+          "Roughness": 1,
+          "Shape": "Block",
+          "Size": [120, 1, 120],
+          "TextureOffset": [0, 0],
+          "TextureRotation": 0,
+          "TileSize": 8,
+          "Transparency": 0,
+          "WeatherSurface": "WeatherSurface.Auto",
+          "WindAffected": false
         }
       },
       {
         "class": "FloorPlan",
         "name": "House",
         "properties": {
-          "Position": [
-            -15,
-            0,
-            -10
-          ],
-          "Breakable": true
+          "Breakable": true,
+          "CanCollide": true,
+          "FloorThickness": 1,
+          "Orientation": [0, 0, 0],
+          "Position": [-15, 0, -10],
+          "TrimColor": [0.36, 0.3, 0.25],
+          "TrimSheet": "",
+          "WallColor": [0.88, 0.86, 0.82],
+          "WallHeight": 10,
+          "WallMaterial": "SmoothPlastic",
+          "WallMaterialVariant": "",
+          "WallThickness": 1
         },
         "children": [
           {
@@ -42,280 +59,359 @@
             "name": "Weathering",
             "properties": {
               "Age": 0.9,
-              "Moss": 0.85,
               "Damp": 0.8,
-              "Rust": 0.8,
+              "DampHeight": 3,
+              "Enabled": true,
+              "FollowsClimate": true,
+              "Grime": 0.8,
+              "Moss": 0.85,
               "PeelingPaint": 0.9,
-              "Grime": 0.8
+              "Rust": 0.8,
+              "Seed": 0
             }
           },
           {
             "class": "PlanWall",
             "name": "Front",
             "properties": {
-              "Start": [
-                0,
-                0
-              ],
-              "End": [
-                30,
-                0
-              ]
+              "End": [30, 0],
+              "Height": 0,
+              "Rise": 0,
+              "Start": [0, 0],
+              "Thickness": 0
             }
           },
           {
             "class": "PlanWall",
             "name": "East",
             "properties": {
-              "Start": [
-                30,
-                0
-              ],
-              "End": [
-                30,
-                20
-              ]
+              "End": [30, 20],
+              "Height": 0,
+              "Rise": 0,
+              "Start": [30, 0],
+              "Thickness": 0
             }
           },
           {
             "class": "PlanWall",
             "name": "Back",
             "properties": {
-              "Start": [
-                30,
-                20
-              ],
-              "End": [
-                6,
-                20
-              ]
+              "End": [6, 20],
+              "Height": 0,
+              "Rise": 0,
+              "Start": [30, 20],
+              "Thickness": 0
             }
           },
           {
             "class": "PlanWall",
             "name": "Bay",
             "properties": {
-              "Start": [
-                6,
-                20
-              ],
-              "End": [
-                0,
-                14
-              ]
+              "End": [0, 14],
+              "Height": 0,
+              "Rise": 0,
+              "Start": [6, 20],
+              "Thickness": 0
             }
           },
           {
             "class": "PlanWall",
             "name": "West",
             "properties": {
-              "Start": [
-                0,
-                14
-              ],
-              "End": [
-                0,
-                0
-              ]
+              "End": [0, 0],
+              "Height": 0,
+              "Rise": 0,
+              "Start": [0, 14],
+              "Thickness": 0
             }
           },
           {
             "class": "PlanWall",
             "name": "Hall",
             "properties": {
-              "Start": [
-                12,
-                0
-              ],
-              "End": [
-                12,
-                20
-              ]
+              "End": [12, 20],
+              "Height": 0,
+              "Rise": 0,
+              "Start": [12, 0],
+              "Thickness": 0
             }
           },
           {
             "class": "PlanWall",
             "name": "Middle",
             "properties": {
-              "Start": [
-                12,
-                10
-              ],
-              "End": [
-                30,
-                10
-              ]
+              "End": [30, 10],
+              "Height": 0,
+              "Rise": 0,
+              "Start": [12, 10],
+              "Thickness": 0
             }
           },
           {
             "class": "PlanOpening",
             "name": "FrontDoor",
             "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "Front"
-              ],
-              "Kind": "PlanOpeningKind.Door",
-              "Offset": 6,
-              "Width": 4,
+              "Flip": false,
+              "Glazed": false,
               "Height": 7.5,
+              "Hinge": "PlanOpeningHinge.Left",
+              "Interactive": true,
+              "IsLocked": false,
+              "IsOpen": false,
+              "KeyItem": "",
+              "Kind": "PlanOpeningKind.Door",
+              "LeafColor": [0.45, 0.33, 0.22],
+              "Leaves": 1,
+              "Model": "",
+              "Offset": 6,
+              "Open": 55,
+              "Operation": "PlanDoorOperation.Hinged",
+              "PanesAcross": 1,
+              "PanesUp": 1,
               "Sill": 0,
-              "Open": 55
+              "SwingAngle": 90,
+              "Wall": ["World", "House", "Front"],
+              "Width": 4
             }
           },
           {
             "class": "PlanOpening",
             "name": "FrontWindow",
             "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "Front"
-              ],
-              "Kind": "PlanOpeningKind.Window",
-              "Offset": 19,
-              "Width": 5,
+              "Flip": false,
+              "Glazed": false,
               "Height": 4,
-              "Sill": 3,
+              "Hinge": "PlanOpeningHinge.Left",
+              "Interactive": true,
+              "IsLocked": false,
+              "IsOpen": false,
+              "KeyItem": "",
+              "Kind": "PlanOpeningKind.Window",
+              "LeafColor": [0.45, 0.33, 0.22],
+              "Leaves": 1,
+              "Model": "",
+              "Offset": 19,
+              "Open": 0,
+              "Operation": "PlanDoorOperation.Hinged",
               "PanesAcross": 3,
-              "PanesUp": 2
+              "PanesUp": 2,
+              "Sill": 3,
+              "SwingAngle": 90,
+              "Wall": ["World", "House", "Front"],
+              "Width": 5
             }
           },
           {
             "class": "PlanOpening",
             "name": "FrontWindow2",
             "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "Front"
-              ],
-              "Kind": "PlanOpeningKind.Window",
-              "Offset": 26,
-              "Width": 3,
+              "Flip": false,
+              "Glazed": false,
               "Height": 4,
+              "Hinge": "PlanOpeningHinge.Left",
+              "Interactive": true,
+              "IsLocked": false,
+              "IsOpen": false,
+              "KeyItem": "",
+              "Kind": "PlanOpeningKind.Window",
+              "LeafColor": [0.45, 0.33, 0.22],
+              "Leaves": 1,
+              "Model": "",
+              "Offset": 26,
+              "Open": 0,
+              "Operation": "PlanDoorOperation.Hinged",
+              "PanesAcross": 2,
+              "PanesUp": 1,
               "Sill": 3,
-              "PanesAcross": 2
+              "SwingAngle": 90,
+              "Wall": ["World", "House", "Front"],
+              "Width": 3
             }
           },
           {
             "class": "PlanOpening",
             "name": "EastWindow",
             "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "East"
-              ],
-              "Kind": "PlanOpeningKind.Window",
-              "Offset": 15,
-              "Width": 4,
+              "Flip": false,
+              "Glazed": false,
               "Height": 4,
-              "Sill": 3,
+              "Hinge": "PlanOpeningHinge.Left",
+              "Interactive": true,
+              "IsLocked": false,
+              "IsOpen": false,
+              "KeyItem": "",
+              "Kind": "PlanOpeningKind.Window",
+              "LeafColor": [0.45, 0.33, 0.22],
+              "Leaves": 1,
+              "Model": "",
+              "Offset": 15,
+              "Open": 0,
+              "Operation": "PlanDoorOperation.Hinged",
               "PanesAcross": 2,
-              "PanesUp": 2
+              "PanesUp": 2,
+              "Sill": 3,
+              "SwingAngle": 90,
+              "Wall": ["World", "House", "East"],
+              "Width": 4
             }
           },
           {
             "class": "PlanOpening",
             "name": "BayWindow",
             "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "Bay"
-              ],
-              "Kind": "PlanOpeningKind.Window",
-              "Offset": 4.24,
-              "Width": 5,
+              "Flip": false,
+              "Glazed": false,
               "Height": 5,
-              "Sill": 2.5
+              "Hinge": "PlanOpeningHinge.Left",
+              "Interactive": true,
+              "IsLocked": false,
+              "IsOpen": false,
+              "KeyItem": "",
+              "Kind": "PlanOpeningKind.Window",
+              "LeafColor": [0.45, 0.33, 0.22],
+              "Leaves": 1,
+              "Model": "",
+              "Offset": 4.24,
+              "Open": 0,
+              "Operation": "PlanDoorOperation.Hinged",
+              "PanesAcross": 1,
+              "PanesUp": 1,
+              "Sill": 2.5,
+              "SwingAngle": 90,
+              "Wall": ["World", "House", "Bay"],
+              "Width": 5
             }
           },
           {
             "class": "PlanOpening",
             "name": "KitchenDoor",
             "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "Hall"
-              ],
-              "Kind": "PlanOpeningKind.Door",
-              "Offset": 5,
-              "Width": 3.5,
-              "Height": 7.5,
-              "Sill": 0,
+              "Flip": false,
               "Glazed": true,
+              "Height": 7.5,
+              "Hinge": "PlanOpeningHinge.Left",
+              "Interactive": true,
+              "IsLocked": false,
+              "IsOpen": false,
+              "KeyItem": "",
+              "Kind": "PlanOpeningKind.Door",
+              "LeafColor": [0.45, 0.33, 0.22],
+              "Leaves": 1,
+              "Model": "",
+              "Offset": 5,
+              "Open": 30,
+              "Operation": "PlanDoorOperation.Hinged",
+              "PanesAcross": 1,
               "PanesUp": 3,
-              "Open": 30
+              "Sill": 0,
+              "SwingAngle": 90,
+              "Wall": ["World", "House", "Hall"],
+              "Width": 3.5
             }
           },
           {
             "class": "PlanOpening",
             "name": "BedroomDoor",
             "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "Hall"
-              ],
-              "Kind": "PlanOpeningKind.Door",
-              "Offset": 15,
-              "Width": 3.5,
+              "Flip": false,
+              "Glazed": false,
               "Height": 7.5,
+              "Hinge": "PlanOpeningHinge.Left",
+              "Interactive": true,
+              "IsLocked": false,
+              "IsOpen": false,
+              "KeyItem": "",
+              "Kind": "PlanOpeningKind.Door",
+              "LeafColor": [0.45, 0.33, 0.22],
+              "Leaves": 1,
+              "Model": "",
+              "Offset": 15,
+              "Open": 90,
+              "Operation": "PlanDoorOperation.Hinged",
+              "PanesAcross": 1,
+              "PanesUp": 1,
               "Sill": 0,
-              "Open": 90
+              "SwingAngle": 90,
+              "Wall": ["World", "House", "Hall"],
+              "Width": 3.5
             }
           },
           {
             "class": "PlanOpening",
             "name": "Arch",
             "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "Middle"
-              ],
-              "Kind": "PlanOpeningKind.Opening",
-              "Offset": 12,
-              "Width": 5,
+              "Flip": false,
+              "Glazed": false,
               "Height": 8,
-              "Sill": 0
+              "Hinge": "PlanOpeningHinge.Left",
+              "Interactive": true,
+              "IsLocked": false,
+              "IsOpen": false,
+              "KeyItem": "",
+              "Kind": "PlanOpeningKind.Opening",
+              "LeafColor": [0.45, 0.33, 0.22],
+              "Leaves": 1,
+              "Model": "",
+              "Offset": 12,
+              "Open": 0,
+              "Operation": "PlanDoorOperation.Hinged",
+              "PanesAcross": 1,
+              "PanesUp": 1,
+              "Sill": 0,
+              "SwingAngle": 90,
+              "Wall": ["World", "House", "Middle"],
+              "Width": 5
             }
           },
           {
             "class": "PlanOpening",
             "name": "GardenDoors",
             "properties": {
-              "Wall": [
-                "Workspace",
-                "House",
-                "Back"
-              ],
-              "Kind": "PlanOpeningKind.Door",
-              "Offset": 8,
-              "Width": 6,
-              "Height": 7.5,
-              "Sill": 0,
-              "Leaves": 2,
+              "Flip": false,
               "Glazed": true,
-              "PanesUp": 4
+              "Height": 7.5,
+              "Hinge": "PlanOpeningHinge.Left",
+              "Interactive": true,
+              "IsLocked": false,
+              "IsOpen": false,
+              "KeyItem": "",
+              "Kind": "PlanOpeningKind.Door",
+              "LeafColor": [0.45, 0.33, 0.22],
+              "Leaves": 2,
+              "Model": "",
+              "Offset": 8,
+              "Open": 0,
+              "Operation": "PlanDoorOperation.Hinged",
+              "PanesAcross": 1,
+              "PanesUp": 4,
+              "Sill": 0,
+              "SwingAngle": 90,
+              "Wall": ["World", "House", "Back"],
+              "Width": 6
             }
           },
           {
             "class": "PlanStair",
             "name": "Stairs",
             "properties": {
-              "Start": [
-                9,
-                5
-              ],
-              "End": [
-                9,
-                17
-              ],
+              "Base": 0,
+              "Color": [0.55, 0.4, 0.28],
+              "End": [9, 17],
+              "LandingDepth": 0,
+              "Material": "Wood",
+              "MaterialVariant": "",
+              "Nosing": 0.1,
+              "OpenRisers": true,
+              "Railing": "PlanStairRailing.None",
+              "RailingHeight": 3,
+              "Rise": 0,
+              "Shape": "PlanStairShape.Straight",
+              "SmoothCollision": true,
+              "Solid": true,
+              "Start": [9, 5],
+              "StepHeight": 0.75,
+              "Turn": "PlanStairTurn.Left",
+              "WellRailing": true,
               "Width": 3.5
             }
           },
@@ -323,314 +419,323 @@
             "class": "PlanRoom",
             "name": "Living",
             "properties": {
-              "Point": [
-                6,
-                8
-              ],
-              "FloorColor": [
-                0.6,
-                0.45,
-                0.32
-              ],
-              "FloorMaterial": "WoodPlanks",
-              "PaintWalls": true,
-              "WallPaint": [
-                0.86,
-                0.7,
-                0.5
-              ],
               "Baseboard": true,
-              "Crown": true
+              "Ceiling": false,
+              "CeilingColor": [0.95, 0.95, 0.93],
+              "Crown": true,
+              "Floor": true,
+              "FloorColor": [0.6, 0.45, 0.32],
+              "FloorMaterial": "WoodPlanks",
+              "FloorMaterialVariant": "",
+              "PaintWalls": true,
+              "Point": [6, 8],
+              "Roof": null,
+              "WallPaint": [0.86, 0.7, 0.5]
             }
           },
           {
             "class": "PlanRoom",
             "name": "Kitchen",
             "properties": {
-              "Point": [
-                20,
-                5
-              ],
-              "FloorColor": [
-                0.82,
-                0.8,
-                0.76
-              ],
-              "FloorMaterial": "Marble",
-              "PaintWalls": true,
-              "WallPaint": [
-                0.66,
-                0.78,
-                0.6
-              ],
               "Baseboard": true,
-              "Crown": true
+              "Ceiling": false,
+              "CeilingColor": [0.95, 0.95, 0.93],
+              "Crown": true,
+              "Floor": true,
+              "FloorColor": [0.82, 0.8, 0.76],
+              "FloorMaterial": "Marble",
+              "FloorMaterialVariant": "",
+              "PaintWalls": true,
+              "Point": [20, 5],
+              "Roof": null,
+              "WallPaint": [0.66, 0.78, 0.6]
             }
           },
           {
             "class": "PlanRoom",
             "name": "Bedroom",
             "properties": {
-              "Point": [
-                20,
-                15
-              ],
-              "FloorColor": [
-                0.55,
-                0.42,
-                0.36
-              ],
-              "FloorMaterial": "Fabric",
-              "PaintWalls": true,
-              "WallPaint": [
-                0.58,
-                0.67,
-                0.84
-              ],
               "Baseboard": true,
-              "Crown": true
+              "Ceiling": false,
+              "CeilingColor": [0.95, 0.95, 0.93],
+              "Crown": true,
+              "Floor": true,
+              "FloorColor": [0.55, 0.42, 0.36],
+              "FloorMaterial": "Fabric",
+              "FloorMaterialVariant": "",
+              "PaintWalls": true,
+              "Point": [20, 15],
+              "Roof": null,
+              "WallPaint": [0.58, 0.67, 0.84]
             }
           },
           {
             "class": "FloorPlan",
             "name": "Level 2",
             "properties": {
-              "Position": [
-                -15,
-                11,
-                -10
-              ]
+              "Breakable": false,
+              "CanCollide": true,
+              "FloorThickness": 1,
+              "Orientation": [0, 0, 0],
+              "Position": [-15, 11, -10],
+              "TrimColor": [0.36, 0.3, 0.25],
+              "TrimSheet": "",
+              "WallColor": [0.88, 0.86, 0.82],
+              "WallHeight": 10,
+              "WallMaterial": "SmoothPlastic",
+              "WallMaterialVariant": "",
+              "WallThickness": 1
             },
             "children": [
               {
                 "class": "PlanWall",
                 "name": "Front",
                 "properties": {
-                  "Start": [
-                    0,
-                    0
-                  ],
-                  "End": [
-                    30,
-                    0
-                  ]
+                  "End": [30, 0],
+                  "Height": 0,
+                  "Rise": 0,
+                  "Start": [0, 0],
+                  "Thickness": 0
                 }
               },
               {
                 "class": "PlanWall",
                 "name": "East",
                 "properties": {
-                  "Start": [
-                    30,
-                    0
-                  ],
-                  "End": [
-                    30,
-                    20
-                  ]
+                  "End": [30, 20],
+                  "Height": 0,
+                  "Rise": 0,
+                  "Start": [30, 0],
+                  "Thickness": 0
                 }
               },
               {
                 "class": "PlanWall",
                 "name": "Back",
                 "properties": {
-                  "Start": [
-                    30,
-                    20
-                  ],
-                  "End": [
-                    6,
-                    20
-                  ]
+                  "End": [6, 20],
+                  "Height": 0,
+                  "Rise": 0,
+                  "Start": [30, 20],
+                  "Thickness": 0
                 }
               },
               {
                 "class": "PlanWall",
                 "name": "Bay",
                 "properties": {
-                  "Start": [
-                    6,
-                    20
-                  ],
-                  "End": [
-                    0,
-                    14
-                  ]
+                  "End": [0, 14],
+                  "Height": 0,
+                  "Rise": 0,
+                  "Start": [6, 20],
+                  "Thickness": 0
                 }
               },
               {
                 "class": "PlanWall",
                 "name": "West",
                 "properties": {
-                  "Start": [
-                    0,
-                    14
-                  ],
-                  "End": [
-                    0,
-                    0
-                  ]
+                  "End": [0, 0],
+                  "Height": 0,
+                  "Rise": 0,
+                  "Start": [0, 14],
+                  "Thickness": 0
                 }
               },
               {
                 "class": "PlanWall",
                 "name": "Hall",
                 "properties": {
-                  "Start": [
-                    12,
-                    0
-                  ],
-                  "End": [
-                    12,
-                    20
-                  ]
+                  "End": [12, 20],
+                  "Height": 0,
+                  "Rise": 0,
+                  "Start": [12, 0],
+                  "Thickness": 0
                 }
               },
               {
                 "class": "PlanOpening",
                 "name": "LandingWindow",
                 "properties": {
-                  "Wall": [
-                    "Workspace",
-                    "House",
-                    "Level 2",
-                    "Front"
-                  ],
-                  "Kind": "PlanOpeningKind.Window",
-                  "Offset": 6,
-                  "Width": 4,
+                  "Flip": false,
+                  "Glazed": false,
                   "Height": 4,
-                  "Sill": 3,
+                  "Hinge": "PlanOpeningHinge.Left",
+                  "Interactive": true,
+                  "IsLocked": false,
+                  "IsOpen": false,
+                  "KeyItem": "",
+                  "Kind": "PlanOpeningKind.Window",
+                  "LeafColor": [0.45, 0.33, 0.22],
+                  "Leaves": 1,
+                  "Model": "",
+                  "Offset": 6,
+                  "Open": 0,
+                  "Operation": "PlanDoorOperation.Hinged",
                   "PanesAcross": 2,
-                  "PanesUp": 2
+                  "PanesUp": 2,
+                  "Sill": 3,
+                  "SwingAngle": 90,
+                  "Wall": ["World", "House", "Level 2", "Front"],
+                  "Width": 4
                 }
               },
               {
                 "class": "PlanOpening",
                 "name": "FrontWindow",
                 "properties": {
-                  "Wall": [
-                    "Workspace",
-                    "House",
-                    "Level 2",
-                    "Front"
-                  ],
-                  "Kind": "PlanOpeningKind.Window",
-                  "Offset": 19,
-                  "Width": 4,
+                  "Flip": false,
+                  "Glazed": false,
                   "Height": 4,
-                  "Sill": 3,
+                  "Hinge": "PlanOpeningHinge.Left",
+                  "Interactive": true,
+                  "IsLocked": false,
+                  "IsOpen": false,
+                  "KeyItem": "",
+                  "Kind": "PlanOpeningKind.Window",
+                  "LeafColor": [0.45, 0.33, 0.22],
+                  "Leaves": 1,
+                  "Model": "",
+                  "Offset": 19,
+                  "Open": 0,
+                  "Operation": "PlanDoorOperation.Hinged",
                   "PanesAcross": 3,
-                  "PanesUp": 2
+                  "PanesUp": 2,
+                  "Sill": 3,
+                  "SwingAngle": 90,
+                  "Wall": ["World", "House", "Level 2", "Front"],
+                  "Width": 4
                 }
               },
               {
                 "class": "PlanOpening",
                 "name": "FrontWindow2",
                 "properties": {
-                  "Wall": [
-                    "Workspace",
-                    "House",
-                    "Level 2",
-                    "Front"
-                  ],
-                  "Kind": "PlanOpeningKind.Window",
-                  "Offset": 26,
-                  "Width": 4,
+                  "Flip": false,
+                  "Glazed": false,
                   "Height": 4,
-                  "Sill": 3,
+                  "Hinge": "PlanOpeningHinge.Left",
+                  "Interactive": true,
+                  "IsLocked": false,
+                  "IsOpen": false,
+                  "KeyItem": "",
+                  "Kind": "PlanOpeningKind.Window",
+                  "LeafColor": [0.45, 0.33, 0.22],
+                  "Leaves": 1,
+                  "Model": "",
+                  "Offset": 26,
+                  "Open": 0,
+                  "Operation": "PlanDoorOperation.Hinged",
                   "PanesAcross": 2,
-                  "PanesUp": 2
+                  "PanesUp": 2,
+                  "Sill": 3,
+                  "SwingAngle": 90,
+                  "Wall": ["World", "House", "Level 2", "Front"],
+                  "Width": 4
                 }
               },
               {
                 "class": "PlanOpening",
                 "name": "EastWindow",
                 "properties": {
-                  "Wall": [
-                    "Workspace",
-                    "House",
-                    "Level 2",
-                    "East"
-                  ],
-                  "Kind": "PlanOpeningKind.Window",
-                  "Offset": 10,
-                  "Width": 4,
+                  "Flip": false,
+                  "Glazed": false,
                   "Height": 4,
-                  "Sill": 3,
+                  "Hinge": "PlanOpeningHinge.Left",
+                  "Interactive": true,
+                  "IsLocked": false,
+                  "IsOpen": false,
+                  "KeyItem": "",
+                  "Kind": "PlanOpeningKind.Window",
+                  "LeafColor": [0.45, 0.33, 0.22],
+                  "Leaves": 1,
+                  "Model": "",
+                  "Offset": 10,
+                  "Open": 0,
+                  "Operation": "PlanDoorOperation.Hinged",
                   "PanesAcross": 2,
-                  "PanesUp": 2
+                  "PanesUp": 2,
+                  "Sill": 3,
+                  "SwingAngle": 90,
+                  "Wall": ["World", "House", "Level 2", "East"],
+                  "Width": 4
                 }
               },
               {
                 "class": "PlanOpening",
                 "name": "RoomDoor",
                 "properties": {
-                  "Wall": [
-                    "Workspace",
-                    "House",
-                    "Level 2",
-                    "Hall"
-                  ],
-                  "Kind": "PlanOpeningKind.Door",
-                  "Offset": 15,
-                  "Width": 4,
+                  "Flip": false,
+                  "Glazed": false,
                   "Height": 7.5,
+                  "Hinge": "PlanOpeningHinge.Left",
+                  "Interactive": true,
+                  "IsLocked": false,
+                  "IsOpen": false,
+                  "KeyItem": "",
+                  "Kind": "PlanOpeningKind.Door",
+                  "LeafColor": [0.45, 0.33, 0.22],
+                  "Leaves": 1,
+                  "Model": "",
+                  "Offset": 15,
+                  "Open": 70,
+                  "Operation": "PlanDoorOperation.Hinged",
+                  "PanesAcross": 1,
+                  "PanesUp": 1,
                   "Sill": 0,
-                  "Open": 70
+                  "SwingAngle": 90,
+                  "Wall": ["World", "House", "Level 2", "Hall"],
+                  "Width": 4
                 }
               },
               {
                 "class": "PlanRoom",
                 "name": "Landing",
                 "properties": {
-                  "Point": [
-                    4,
-                    8
-                  ],
+                  "Baseboard": true,
+                  "Ceiling": false,
+                  "CeilingColor": [0.95, 0.95, 0.93],
+                  "Crown": false,
+                  "Floor": true,
+                  "FloorColor": [0.6, 0.45, 0.32],
                   "FloorMaterial": "WoodPlanks",
-                  "FloorColor": [
-                    0.6,
-                    0.45,
-                    0.32
-                  ],
+                  "FloorMaterialVariant": "",
                   "PaintWalls": true,
-                  "WallPaint": [
-                    0.62,
-                    0.74,
-                    0.6
-                  ],
-                  "Baseboard": true
+                  "Point": [4, 8],
+                  "Roof": null,
+                  "WallPaint": [0.62, 0.74, 0.6]
                 }
               },
               {
                 "class": "PlanRoom",
                 "name": "Attic",
                 "properties": {
-                  "Point": [
-                    20,
-                    10
-                  ],
+                  "Baseboard": true,
+                  "Ceiling": false,
+                  "CeilingColor": [0.95, 0.95, 0.93],
+                  "Crown": false,
+                  "Floor": true,
+                  "FloorColor": [0.66, 0.5, 0.36],
                   "FloorMaterial": "WoodPlanks",
-                  "FloorColor": [
-                    0.66,
-                    0.5,
-                    0.36
-                  ],
+                  "FloorMaterialVariant": "",
                   "PaintWalls": true,
-                  "WallPaint": [
-                    0.84,
-                    0.62,
-                    0.56
-                  ],
-                  "Baseboard": true
+                  "Point": [20, 10],
+                  "Roof": null,
+                  "WallPaint": [0.84, 0.62, 0.56]
                 }
               },
               {
                 "class": "PlanRoof",
                 "name": "Roof",
                 "properties": {
-                  "Shape": "PlanRoofShape.Gable"
+                  "Base": 0,
+                  "Color": [0.32, 0.3, 0.32],
+                  "Material": "Slate",
+                  "MaterialVariant": "",
+                  "Overhang": 1,
+                  "Pitch": 30,
+                  "Shape": "PlanRoofShape.Gable",
+                  "Thickness": 0.5
                 }
               }
             ]
@@ -639,25 +744,74 @@
       }
     ]
   },
-  "players": {
-    "properties": {
-      "CharacterAutoLoads": false
-    }
-  },
   "lighting": {
-    "properties": {},
+    "properties": {
+      "AmbientOcclusionIntensity": 1,
+      "AutoExposure": false,
+      "BloomEnabled": true,
+      "BloomIntensity": 0.35,
+      "BloomThreshold": 1,
+      "ClockTime": 10.2748873292782,
+      "Date": "2026-03-20",
+      "EnvironmentIntensity": 0.6,
+      "Exposure": 1,
+      "ExposureAdaptationSpeed": 1.5,
+      "ExposureBrightenSpeed": 0,
+      "ExposureCompensation": 0,
+      "ExposureDarkKeep": 0,
+      "FogColor": [0.7529412, 0.7529412, 0.7529412],
+      "FogEnd": 100000,
+      "FogStart": 0,
+      "GeographicLatitude": 14.0362434679265,
+      "GeographicLongitude": 0,
+      "GroundColor": [0.35, 0.33, 0.3],
+      "LocalExposure": 0,
+      "MaxExposure": 2,
+      "MinExposure": -2,
+      "NorthOffset": 0,
+      "PostProcessingEnabled": true,
+      "ShadowDistance": 150,
+      "ShadowSoftness": 0.2,
+      "ShadowsEnabled": true,
+      "SkyHorizonColor": [0.63, 0.8, 0.95],
+      "SkyImage": "",
+      "SkyTopColor": [0.25, 0.5, 0.9],
+      "SunMode": "SunMode.Simple",
+      "TimeZone": 0,
+      "ToneMapping": "Classic"
+    },
     "children": [
       {
         "class": "Weather",
         "name": "Weather",
         "properties": {
-          "Precipitation": "Precipitation.Snow",
+          "CanopySnowShare": 0.35,
+          "Enabled": true,
+          "FootprintFadeTime": 30,
+          "FootprintsEnabled": true,
+          "Icicles": 0.8,
           "Intensity": 0.15,
+          "Lightning": 0,
+          "OcclusionEnabled": true,
+          "OpenSnowShare": 1,
+          "Precipitation": "Precipitation.Snow",
           "SnowCover": 0.6,
+          "SnowSlowdown": 0.6,
           "SnowThickness": 0.3,
-          "Icicles": 0.8
+          "SurfaceMask": "",
+          "TransitionTime": 10,
+          "Wetness": 0
         }
       }
     ]
+  },
+  "players": {
+    "properties": {
+      "CharacterAuthority": "Client",
+      "CharacterAutoLoads": false,
+      "LeaderboardEnabled": true,
+      "MaxPlayers": 8,
+      "RespawnTime": 5
+    }
   }
 }

@@ -1,5 +1,6 @@
-//! Plain words for the building tools' settings: which sections a floor
-//! plan's or a sketch's objects show in Properties, the name each setting
+//! Plain words for some classes' settings (the building tools', a
+//! Rope's): which sections a floor plan's, a sketch's or a rope's objects
+//! show in Properties, the name each setting
 //! goes by there, and which are rare enough to wait under Advanced.
 //!
 //! The code name (`StepHeight`) is what scripts use, so it stays in the
@@ -69,6 +70,45 @@ pub const LAYOUTS: &[Layout] = &[
             ("FloorThickness", tr_key("Floor and ceiling thickness")),
             ("CanCollide", tr_key("Can collide")),
         ],
+    },
+    // A simulated rope (AP6) and its own model along it (custom mesh ropes).
+    Layout {
+        class: ClassName::Rope,
+        sections: &[
+            (
+                tr_key("Rope"),
+                &[
+                    ("Attachment0", tr_key("Tied to")),
+                    ("Attachment1", tr_key("Other end tied to")),
+                    ("Length", tr_key("Length")),
+                    ("Thickness", tr_key("Thickness")),
+                    ("Enabled", tr_key("Enabled")),
+                ],
+            ),
+            (
+                LOOK,
+                &[
+                    COLOR,
+                    MATERIAL,
+                    ("LinkMesh", tr_key("Model along it")),
+                    ("LinkStyle", tr_key("Model laid as")),
+                    ("LinkLength", tr_key("Model spacing")),
+                    ("LinkTwist", tr_key("Turn per link")),
+                ],
+            ),
+            (
+                tr_key("Physics"),
+                &[
+                    ("Mass", tr_key("Mass")),
+                    ("Stiffness", tr_key("Stretch stiffness")),
+                    ("BendStiffness", tr_key("Bend stiffness")),
+                    ("Damping", tr_key("Swing damping")),
+                    ("WindAffected", tr_key("Blown by wind")),
+                    ("CanCollide", tr_key("Can collide")),
+                ],
+            ),
+        ],
+        advanced: &[("Segments", tr_key("Simulated pieces"))],
     },
     Layout {
         class: ClassName::PlanWall,

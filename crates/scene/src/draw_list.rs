@@ -283,7 +283,7 @@ pub(crate) fn add_instance(
         ClassName::WaterVolume => items.extend(crate::terrain_water::volume_item(instance)),
         class if class.is_joint() => items.extend(crate::constraints::draw_items(world, instance)),
         // Its points from physics, or its curve at rest (AP6).
-        ClassName::Rope => items.extend(crate::ropes::draw_items(world, id, instance)),
+        ClassName::Rope => crate::ropes::draw_items(world, id, instance, assets, meshes, items),
         _ => {
             if let Some(mut item) = part_draw_item(world, instance, assets, glow) {
                 if let Some(extra) = fixture_glow(world, instance) {
@@ -878,6 +878,27 @@ pub(crate) struct ModelPiece {
     sway: f32,
     flutter: f32,
     hangs: bool,
+}
+
+impl ModelPiece {
+    /// The piece drawn at `transform` in its file's own material, with
+    /// nothing else of a MeshPart's (a rope's `LinkMesh`).
+    pub(crate) fn item(&self, transform: Mat4, id: u64) -> DrawItem {
+        DrawItem {
+            lod_bias: 1.0,
+            shape: self.shape.clone(),
+            transform,
+            material: self.material.clone(),
+            uv_tile: 0.0,
+            casts_shadow: true,
+            id,
+            cull_distance: 0.0,
+            skin: None,
+            sway: None,
+            decal_role: Default::default(),
+            weather: Default::default(),
+        }
+    }
 }
 
 /// The [`ModelPiece`]s of `model`, one per primitive.
