@@ -33,7 +33,7 @@ pub fn is_length(class: ClassName, name: &str) -> bool {
                 | C::TerrainPath
         ),
         "Thickness" => matches!(class, C::PlanWall | C::PlanRoof),
-        "Base" => matches!(class, C::PlanRailing | C::PlanRoof),
+        "Base" => matches!(class, C::PlanRailing | C::PlanRoof | C::PlanStair),
         "Spacing" => matches!(
             class,
             C::PlanRailing | C::ScatterRule | C::SplineScatter | C::LightProbeVolume
@@ -61,6 +61,10 @@ mod tests {
         assert!(is_length(ClassName::Part, "Position"));
         assert!(is_length(ClassName::PlanWall, "Height"));
         assert!(is_length(ClassName::PlanStair, "Rise"));
+        // A sloped wall's or railing's rise and where a stair's foot stands.
+        assert!(is_length(ClassName::PlanWall, "Rise"));
+        assert!(is_length(ClassName::PlanRailing, "Rise"));
+        assert!(is_length(ClassName::PlanStair, "Base"));
         assert!(is_length(ClassName::PointLight, "Range"));
         assert!(is_length(ClassName::SketchHole, "Diameter"));
         assert!(!is_length(ClassName::Part, "Orientation"));
