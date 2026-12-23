@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Floor plan stairs and ramps sit on the ground"
+details = "Stairs, ramps, columns and railings you place outside a floor plan's walls now stand on the terrain or part under them instead of floating at the floor's height. A railing between two heights follows the slope. Inside the walls they still stand on the floor."
+features = ["editor.floor-plans"]
+prs = []
