@@ -59,6 +59,7 @@ fn ground_of(key: u64, color: [f32; 3]) -> DrawItem {
         height_range: [0.0, 1.0],
         grid_origin: [-100.0, -100.0],
         grid_cell: [200.0, 200.0],
+        on_mesh: false,
     });
     DrawItem {
         lod_bias: 1.0,
@@ -104,6 +105,7 @@ fn daylight(eye: Vec3, at: Vec3) -> DrawList {
         color: [1.0; 3],
         intensity: 0.4,
         occlusion: 1.0,
+        sky_occlusion: 0.0,
     };
     list.camera = Camera {
         position: eye,

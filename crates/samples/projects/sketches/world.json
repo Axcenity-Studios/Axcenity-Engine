@@ -18,9 +18,9 @@
             80
           ],
           "Color": [
-            0.36,
-            0.55,
-            0.3
+            0.3712,
+            0.4979,
+            0.1941
           ],
           "Material": "Sand"
         }
@@ -62,9 +62,9 @@
                 "properties": {
                   "Material": "Concrete",
                   "Color": [
-                    0.62,
-                    0.6,
-                    0.56
+                    0.4886,
+                    0.4706,
+                    0.4245
                   ],
                   "ShellOpen": "ShellOpen.Top",
                   "Edges": "ExtrudeEdges.Fillet",
@@ -115,9 +115,9 @@
                   "Distance": 2.5,
                   "Material": "Wood",
                   "Color": [
-                    0.55,
-                    0.4,
-                    0.26
+                    0.4397,
+                    0.2208,
+                    0.074
                   ],
                   "Edges": "ExtrudeEdges.Chamfer",
                   "EdgeSize": 0.08,
@@ -156,9 +156,9 @@
               "Distance": -0.2,
               "Material": "Marble",
               "Color": [
-                0.9,
-                0.9,
-                0.88
+                1,
+                0.9975,
+                0.9586
               ],
               "Edges": "ExtrudeEdges.Chamfer",
               "EdgeSize": 0.05
@@ -276,9 +276,9 @@
               "Distance": 0.6,
               "Material": "WoodPlanks",
               "Color": [
-                0.6,
-                0.45,
-                0.3
+                0.4192,
+                0.2146,
+                0.0722
               ],
               "Edges": "ExtrudeEdges.Fillet",
               "EdgeSize": 0.1,

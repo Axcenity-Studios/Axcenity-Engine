@@ -216,6 +216,8 @@ pub(super) enum Command {
     SavedLayout(String),
     SaveLayout,
     LightCones,
+    /// Viewport > Game UI: the game's Screens while editing (P3.2).
+    GameUi,
     /// Stream While Editing (roadmap R16.3).
     StreamEditing,
     ViewCube,
@@ -257,6 +259,8 @@ pub(super) enum Command {
     ResetPivot,
     /// The ribbon's Physics Drop: drop the selected parts under physics.
     PhysicsDrop,
+    /// The ribbon's Paint Surfaces: the scene paint brush on or off.
+    PaintSurfaces,
     Snap(SnapSwitch),
     CollisionGroups,
     Insert(Insertable),
@@ -265,9 +269,9 @@ pub(super) enum Command {
     FillProbes,
     Solid(SolidAction),
     Weld,
-    /// New Sketch (the Shape tab's Sketch group).
+    /// New Sketch (the Build tab's Sketch group).
     NewSketch,
-    /// The Measure tool, on or off (the Shape tab's Measure group).
+    /// The Measure tool, on or off (the Build tab's Measure group).
     Measure,
     /// The section view, on or off (the Measure group's Section).
     Section,
@@ -282,7 +286,10 @@ pub(super) enum Command {
     TreeStudio,
     /// Insert ▸ Nature's species: a tree grown from that species' recipe.
     InsertTree(axcenity_procedural::tree::Preset),
-    /// The Scatter pane (the ribbon's Models group).
+    /// Character Studio on the selected character (the Animate tab's
+    /// Studios group).
+    CharacterStudio,
+    /// The Scatter pane (the ribbon's Terrain group).
     Scatter,
     /// A Floor Plan drawing tool (the ribbon's Architecture group),
     /// inserting a plan first if none is being edited.
@@ -888,7 +895,12 @@ impl EditorApp {
                 Command::TogglePane(pane),
                 &format!("{shown} {} Panel", pane.label()),
                 "View › Panels",
-                &[pane.label()],
+                // The ribbon's button for the Material panel says what it is.
+                &if pane == Pane::Material {
+                    vec![pane.label(), tr("Material Editor")]
+                } else {
+                    vec![pane.label()]
+                },
                 None,
                 Ok(()),
             );
@@ -943,6 +955,14 @@ impl EditorApp {
             tr_key("Light Cones"),
             tr_key("Viewport"),
             &[],
+            None,
+            when(project, tr_key("Open a project first.")),
+        );
+        add(
+            Command::GameUi,
+            tr_key("Game UI"),
+            tr_key("Viewport"),
+            &["HUD", "Screens", "Show UI", "Hide UI", "Development GUI"],
             None,
             when(project, tr_key("Open a project first.")),
         );
@@ -1233,6 +1253,27 @@ impl EditorApp {
             ),
         );
         add(
+            Command::PaintSurfaces,
+            tr_key("Paint Surfaces"),
+            &ribbon(tr_key("Build")),
+            &[
+                "Surface Paint",
+                "Vertex Paint",
+                "Texture Paint",
+                "Blend Materials",
+                "Paint Layers",
+            ],
+            None,
+            when(
+                !playing && !self.surface_brush_parts().is_empty(),
+                if playing {
+                    tr_key("Press Stop to edit.")
+                } else {
+                    tr_key("Select a part to paint first.")
+                },
+            ),
+        );
+        add(
             Command::EditPivot,
             tr_key("Edit Pivot"),
             &ribbon(tr_key("Tools")),
@@ -1438,7 +1479,7 @@ impl EditorApp {
         add(
             Command::TreeStudio,
             tr_key("Tree Studio"),
-            &ribbon(tr_key("Models")),
+            &ribbon(tr_key("Nature")),
             &[
                 "Tree Studio",
                 "Tree Studio…",
@@ -1453,16 +1494,40 @@ impl EditorApp {
             add(
                 Command::InsertTree(species),
                 &tr_args("Insert {what}", &[("what", &tr(species.name()))]),
-                &ribbon(tr_key("Gameplay")),
+                &ribbon(tr_key("Nature")),
                 &[species.name(), "tree"],
                 None,
                 when(!playing, tr_key("Press Stop to edit.")),
             );
         }
+        let character = self.selected.filter(|&id| {
+            crate::character_workspace::game::editable_character(&self.world, id).is_some()
+        });
+        add(
+            Command::CharacterStudio,
+            tr_key("Character Studio"),
+            &ribbon(tr_key("Studios")),
+            &[
+                "Character Studio",
+                "Edit character",
+                "Character creator",
+                "Body",
+                "Clothes",
+            ],
+            None,
+            if playing {
+                Err(tr_key("Press Stop to edit."))
+            } else {
+                when(
+                    character.is_some(),
+                    tr_key("Select a character in the Explorer or the viewport first."),
+                )
+            },
+        );
         add(
             Command::Scatter,
             tr_key("Scatter"),
-            &ribbon(tr_key("Models")),
+            &ribbon(tr_key("Terrain")),
             &["Scatter", "Foliage", "Paint foliage", "Scatter tool"],
             None,
             when(project, tr_key("Open a project first.")),
@@ -1473,6 +1538,7 @@ impl EditorApp {
             crate::viewport::floor_plan::PlanTool::Door,
             crate::viewport::floor_plan::PlanTool::Window,
             crate::viewport::floor_plan::PlanTool::Stairs,
+            crate::viewport::floor_plan::PlanTool::Ramp,
             crate::viewport::floor_plan::PlanTool::Railing,
         ] {
             let label = tool.label();
@@ -1706,6 +1772,7 @@ impl EditorApp {
             Command::SavedLayout(name) => self.use_saved_layout(&name),
             Command::SaveLayout => self.layout_name = Some(Default::default()),
             Command::LightCones => self.light_cones = !self.light_cones,
+            Command::GameUi => self.game_ui = !self.game_ui,
             Command::StreamEditing => {
                 self.overlays.stream_editing = !self.overlays.stream_editing;
             }
@@ -1767,6 +1834,7 @@ impl EditorApp {
             Command::Tool(tool) => self.toggle_tool(tool),
             Command::PhysicsDrop if !playing => self.start_physics_drop(),
             Command::PhysicsDrop => {}
+            Command::PaintSurfaces => self.toggle_surface_brush(),
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),
             Command::EditPivot | Command::ResetPivot => {}
@@ -1808,6 +1876,12 @@ impl EditorApp {
             Command::TerrainStudio => self.layout.open(Pane::Terrain),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
+            Command::CharacterStudio => {
+                if let Some(id) = self.selected {
+                    // A failure is said in the Output.
+                    let _ = self.edit_in_character_studio(id);
+                }
+            }
             Command::Scatter => self.open_scatter(),
             Command::PlanTool(tool) if !playing => self.pick_plan_tool(tool),
             Command::AddPlanRoof if !playing => {

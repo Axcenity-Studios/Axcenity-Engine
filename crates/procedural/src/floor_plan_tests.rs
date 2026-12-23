@@ -435,3 +435,39 @@ fn no_point_of_a_wall_is_inside_two_parts() {
 pub(crate) fn v3_of(part: &axcenity_core::Instance, name: &str) -> Vec3 {
     v3(part.property(name).unwrap().as_vector3().unwrap())
 }
+
+#[test]
+fn a_wall_with_a_rise_slopes_its_top_and_keeps_its_openings_under_it() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    // The first wall's top climbs 4 from its Start (x 0) to its End (x 20).
+    world
+        .set_property(walls[0], "Rise", Value::Number(4.0))
+        .unwrap();
+    let window = opening(&mut world, plan, walls[0], "Window");
+    for (name, value) in [("Sill", 8.0), ("Height", 5.0), ("Offset", 3.0)] {
+        world
+            .set_property(window, name, Value::Number(value))
+            .unwrap();
+    }
+    make(&mut world);
+    let made = parts(&world, &[walls[0]]);
+    let wedges: Vec<_> = made.iter().filter(|(_, _, _, wedge)| *wedge).collect();
+    assert!(!wedges.is_empty(), "{made:?}");
+    // Its top: 10 at the Start, 14 at the End.
+    let top = made
+        .iter()
+        .map(|(_, at, size, _)| at.y + size.y / 2.0)
+        .fold(f32::MIN, f32::max);
+    assert!((top - 14.0).abs() < 0.05, "{top}");
+    // The window 3 along (the top there just over 10.5) is cut short to
+    // stay under it.
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let hole = read.hole(&read.openings[0]).unwrap();
+    assert!(
+        hole.top <= read.walls[0].top_at(hole.from) + 1e-3,
+        "{hole:?}"
+    );
+    assert!(hole.top < 13.0, "{hole:?}");
+}

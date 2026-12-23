@@ -30,6 +30,8 @@ Game UI is made of Instances, like the rest of the world: a **Screen** is a laye
 
 The **UI Designer** tab (beside the Scene) shows the selected Screen on an artboard the size of a screen; with none it offers **New Screen**. Drag elements from the palette, move and resize them with handles, and set **anchors** so they stay in a corner or stretch as the screen changes size. **Preview** shows the layout on other screens, from 4:3 desktops to phones. Drag guides out of the rulers to line things up, and select several elements to move or align them together. The inspector shows the selected element's position, its anchor and its style, and the **States** editor sets how a button looks when hovered, pressed or disabled.
 
+The Scene shows your Screens in Play. While you build, it hides them so a HUD isn't in front of your level, except while you have a Screen or one of its elements selected. Turn on **Viewport > Game UI** to keep them showing.
+
 ## Styling with CSS
 
 Give elements a **Class** or an **Id**, then style them from `.css` files in the project folder: colours, fonts, padding, borders, rounded corners, flex layout, transitions and `:hover` states. One stylesheet styles every screen, so changing a colour changes it everywhere. Properties also has a **Style (CSS)** section that shows and edits the rules that apply to the selected element. The **css** sample shows the supported rules.

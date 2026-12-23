@@ -284,6 +284,11 @@ impl EditorApp {
         if let Some(from) = project.migrated_from {
             self.report_upgrade(&project, from);
         }
+        // Ground photos an older engine copied in, never repainted, become
+        // today's (without their stripes).
+        for file in super::terrain::refresh_old_ground_textures(&project.folder) {
+            assets.reload(&file);
+        }
 
         // The last project's cooking stops when it's dropped here.
         self.cooker = self

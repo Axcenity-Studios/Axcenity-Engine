@@ -11,7 +11,7 @@ Unsaved work survives an editor crash or a power cut: every few minutes the edit
 
 ## When it's written
 
-- **Settings > Saving > Keep a copy of unsaved work**: Off, every 1, 2 (the default), 5 or 10 minutes. It's the user's, saved with the editor's settings (key `autorecover minutes`).
+- **Settings > Saving > Keep a copy of unsaved work**: Off, every 1, 2 (the default), 5 or 10 minutes. It's the user's, saved with the editor's settings (key `autorecover minutes`). The same page's **Undo memory** limits what undo keeps ([transforms.md](../editor/transforms.md)).
 - Each interval, if anything is unsaved and it changed since the last snapshot (the undo position and the documents' text, hashed), the world is copied and written on a thread, so the frame doesn't wait for the disk. With nothing unsaved, the snapshot is removed.
 - Save removes it (once the save succeeds), and so do "Don't Save", closing the project and quitting after saving or letting changes go. So a snapshot that's still there when a project opens is work that was lost.
 - An editor with the project open marks its snapshot as in use every 20 seconds (the file's modified time, `touch_recovery`). Only a snapshot nobody touched for 90 seconds (`RECOVERY_STALE_AFTER`) counts as left behind, so a second editor opening the same project doesn't offer the first one's live work.

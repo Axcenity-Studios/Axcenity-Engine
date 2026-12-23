@@ -38,6 +38,14 @@ PlanRailing.Base: number
 
 How high on the plan it stands, in units: 0 is the floor.
 
+#### Rise
+
+```luau
+PlanRailing.Rise: number
+```
+
+How much higher its End stands than its Start, in units: a sloping railing, its balusters upright. 0 (the default) is level.
+
 #### Height
 
 ```luau

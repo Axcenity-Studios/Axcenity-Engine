@@ -13,6 +13,9 @@
 //! (with Y down). `Flip` swaps the two. Doors open into the inside;
 //! ledges stand outside.
 
+use axcenity_mesh_edit::profile::Sweep;
+use glam::{DVec2, DVec3};
+
 use super::*;
 
 /// Units thick: a door leaf.
@@ -70,6 +73,19 @@ const STOP: f32 = 0.08;
 const STOP_DEPTH: f32 = 0.08;
 /// Units tall: a hinge's knuckle.
 const HINGE: f32 = 0.35;
+/// Units: a window sash's stiles and rails, and how deep it is.
+const SASH: f32 = 0.2;
+const SASH_DEPTH: f32 = 0.15;
+/// Units thick and how far a window's stool stands out past its frame
+/// inside, and how far it reaches past the frame's sides.
+const STOOL: (f32, f32) = (0.12, 0.25);
+const STOOL_EAR: f32 = 0.25;
+/// Units tall and proud: the apron under a window's stool.
+const APRON: (f32, f32) = (0.4, 0.06);
+/// A window lower than this off the floor has no stool.
+const STOOL_LOWEST: f32 = 1.0;
+/// The most a window's sashes swing open.
+const MOST_WINDOW_OPEN: f32 = std::f32::consts::FRAC_PI_2;
 
 /// A ready-made door, window or opening: the editor's presets.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,6 +100,8 @@ pub struct Preset {
     /// Panes across and up.
     pub panes: (u32, u32),
     pub operation: DoorOperation,
+    /// How a window opens.
+    pub window: WindowType,
 }
 
 const fn preset(
@@ -104,6 +122,7 @@ const fn preset(
         glazed,
         panes,
         operation: DoorOperation::Hinged,
+        window: WindowType::Fixed,
     }
 }
 
@@ -180,22 +199,51 @@ pub const PRESETS: &[Preset] = &[
         false,
         (1, 1),
     ),
-    preset(
-        "Casement",
-        OpeningKind::Window,
-        (4.0, 4.0, 3.0),
-        1,
-        false,
-        (2, 1),
-    ),
-    preset(
-        "Six Panes",
-        OpeningKind::Window,
-        (4.5, 4.0, 3.0),
-        1,
-        false,
-        (3, 2),
-    ),
+    Preset {
+        window: WindowType::Casement,
+        ..preset(
+            "Casement",
+            OpeningKind::Window,
+            (4.0, 4.0, 3.0),
+            2,
+            false,
+            (1, 1),
+        )
+    },
+    // Three over three.
+    Preset {
+        window: WindowType::DoubleHung,
+        ..preset(
+            "Six Panes",
+            OpeningKind::Window,
+            (4.5, 5.0, 2.5),
+            1,
+            false,
+            (3, 1),
+        )
+    },
+    Preset {
+        window: WindowType::Sliding,
+        ..preset(
+            "Slider",
+            OpeningKind::Window,
+            (6.0, 4.0, 3.0),
+            1,
+            false,
+            (1, 1),
+        )
+    },
+    Preset {
+        window: WindowType::Awning,
+        ..preset(
+            "Awning",
+            OpeningKind::Window,
+            (4.0, 2.0, 5.0),
+            1,
+            false,
+            (1, 1),
+        )
+    },
     preset(
         "Tall",
         OpeningKind::Window,
@@ -272,6 +320,13 @@ impl Preset {
                     item: self.operation.name().to_owned(),
                 }),
             ),
+            (
+                "WindowType",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "PlanWindowType".to_owned(),
+                    item: self.window.name().to_owned(),
+                }),
+            ),
         ]
     }
 
@@ -287,19 +342,25 @@ impl Preset {
                     && opening.glazed == self.glazed
                     && opening.operation == self.operation))
             && ((!self.glazed && self.kind != OpeningKind::Window) || opening.panes == self.panes)
+            && (self.kind != OpeningKind::Window
+                || (opening.window == self.window
+                    && (self.window != WindowType::Casement || opening.leaves == self.leaves)))
     }
 }
 
 /// How open `opening` lets sound through, from 0 (shut) to 1 (wide open),
 /// for the sound portals (`sim::portals`; the building acoustics thread
 /// wrote it 2026-12-23, this crate owns it): a plain opening or a doorway
-/// without leaves is open, a window is shut (no window opens yet), a hinged
-/// door by how far its leaves stand from the frame (the sine of their
-/// angle: a quarter turn is wide open), and a sliding or roll-up door by
-/// how far through opening it is.
+/// without leaves is open, a casement or awning window or a hinged door by
+/// how far its sashes or leaves stand from the frame (the sine of their
+/// angle: a quarter turn is wide open), any other window is shut, and a
+/// sliding or roll-up door by how far through opening it is.
 pub fn aperture(opening: &Opening) -> f32 {
     match opening.kind {
         OpeningKind::Opening => 1.0,
+        OpeningKind::Window if opening.window.swings() => {
+            window_open(opening).sin().clamp(0.0, 1.0)
+        }
         OpeningKind::Window => 0.0,
         OpeningKind::Door if opening.leaves == 0 => 1.0,
         OpeningKind::Door => {
@@ -418,7 +479,8 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
         z: n,
     };
     let trim = part(Material::Wood, plan.settings.trim_color, 0.0);
-    let glass = part(Material::Glass, Color3::new(0.62, 0.76, 0.86), 0.6);
+    let (glass_material, tint, see_through) = opening.glass.look();
+    let glass = part(glass_material, tint, see_through);
     let (from, to) = (hole.from, hole.to);
     let door = opening.kind == OpeningKind::Door;
     // A door's jambs are flush with the wall, its casing over them; a
@@ -442,49 +504,81 @@ pub fn opening_blocks(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Bl
     out.extend(on_wall.block("Frame", (from, to), (head, hole.top), across, &trim));
     let inner = (from + frame, to - frame);
     if door {
-        // Casing on both faces: a leg each side and a head over them.
-        let casing_top = (head + REVEAL + CASING).min(wall.height);
-        let across_grain = across_grain(&trim);
-        for face in [
-            (thickness / 2.0, thickness / 2.0 + CASING_PROUD),
-            (-thickness / 2.0 - CASING_PROUD, -thickness / 2.0),
-        ] {
-            let legs = (hole.sill, head + REVEAL);
-            out.extend(on_wall.block(
-                "Casing",
-                (from - CASING_REACH, from + frame - REVEAL),
-                legs,
-                face,
+        // Casing on both faces: a moulding swept up one side, over the
+        // head and down the other, mitred at the corners.
+        let mut swept = Vec::new();
+        if head + REVEAL + CASING <= wall.height {
+            for (face, out_of) in [(thickness / 2.0, n), (-thickness / 2.0, -n)] {
+                let at = |along: f32, up: f32| {
+                    let p = wall.start + d * along + n * face;
+                    Vec3::new(p.x, up, p.y)
+                };
+                let (left, right) = (from + frame - REVEAL, to - frame + REVEAL);
+                let path = [
+                    at(left, hole.sill),
+                    at(left, head + REVEAL),
+                    at(right, head + REVEAL),
+                    at(right, hole.sill),
+                ];
+                swept.extend(casing(&path, d, out_of, &trim));
+            }
+        }
+        if swept.len() == 2 {
+            out.extend(swept);
+        } else {
+            boxed_casing(
+                &mut out,
+                &on_wall,
+                (from, to, frame),
+                (hole.sill, head),
+                (thickness, wall.height),
                 &trim,
-            ));
-            out.extend(on_wall.block(
-                "Casing",
-                (to - frame + REVEAL, to + CASING_REACH),
-                legs,
-                face,
-                &trim,
-            ));
-            out.extend(on_wall.block(
-                "Casing",
-                (from - CASING_REACH, to + CASING_REACH),
-                (head + REVEAL, casing_top),
-                face,
-                &across_grain,
-            ));
+            );
         }
     }
     match opening.kind {
         OpeningKind::Window => {
             let bottom = (hole.sill + frame).min(head);
             out.extend(on_wall.block("Frame", (from, to), (hole.sill, bottom), across, &trim));
-            glazing(
-                &on_wall,
-                (inner, (bottom, head)),
-                0.0,
-                opening.panes,
-                (&glass, &trim),
-                &mut out,
-            );
+            if opening.window == WindowType::Fixed {
+                glazing(
+                    &on_wall,
+                    (inner, (bottom, head)),
+                    0.0,
+                    opening.panes,
+                    (&glass, &trim),
+                    &mut out,
+                );
+            } else {
+                let window = Window {
+                    on_wall,
+                    span: (inner, (bottom, head)),
+                    left_end: if side > 0.0 { inner.1 } else { inner.0 },
+                    n,
+                    opening,
+                };
+                window.sashes((&glass, &trim), &mut out);
+            }
+            // Inside: a stool under it, standing out past the frame, and
+            // an apron under that.
+            if opening.stool && hole.sill > STOOL_LOWEST {
+                let face = thickness / 2.0;
+                let top = hole.sill + STOOL.0 / 3.0;
+                out.extend(on_wall.block(
+                    "Stool",
+                    (from - STOOL_EAR, to + STOOL_EAR),
+                    (top - STOOL.0, top),
+                    (face, depth + STOOL.1),
+                    &trim,
+                ));
+                out.extend(on_wall.block(
+                    "Apron",
+                    (from, to),
+                    (top - STOOL.0 - APRON.0, top - STOOL.0),
+                    (face, face + APRON.1),
+                    &trim,
+                ));
+            }
             // A ledge outside, under it, unless it starts at the floor.
             if hole.sill > LEDGE_THICKNESS * 2.0 {
                 out.extend(on_wall.block(
@@ -705,6 +799,154 @@ pub fn swings(plan: &Plan, layout: &Layout, opening: &Opening) -> Vec<Swing> {
     out
 }
 
+/// Radians a casement or awning window's sashes stand open.
+fn window_open(opening: &Opening) -> f32 {
+    opening.open.clamp(0.0, MOST_WINDOW_OPEN)
+}
+
+/// A window that opens, with its sashes in its frame: its wall's frame,
+/// the clear span inside its frame (along, up), the end of that span
+/// that's on the left seen from outside, and the way in.
+struct Window<'a> {
+    on_wall: Frame,
+    span: ((f32, f32), (f32, f32)),
+    left_end: f32,
+    n: Vec2,
+    opening: &'a Opening,
+}
+
+impl Window<'_> {
+    /// Its sashes, as its `WindowType` hangs them: each a frame of
+    /// stiles and rails round its glass (split into the opening's
+    /// panes), casements and awnings swung out by `Open`.
+    fn sashes(&self, (glass, wood): (&Look, &Look), out: &mut Vec<Block>) {
+        let ((x0, x1), (y0, y1)) = self.span;
+        let (mid_x, mid_y) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+        let half = SASH_DEPTH / 2.0;
+        let (outer, middle, inner) = ((-SASH_DEPTH, 0.0), (-half, half), (0.0, SASH_DEPTH));
+        let sash = |x: (f32, f32), y: (f32, f32), z: (f32, f32), out: &mut Vec<Block>| {
+            self.sash(x, y, z, (glass, wood), out);
+        };
+        match self.opening.window {
+            WindowType::Fixed => {}
+            WindowType::DoubleHung => {
+                // The top sash outside, the bottom one inside, their
+                // meeting rails side by side.
+                sash((x0, x1), (mid_y - SASH / 2.0, y1), outer, out);
+                sash((x0, x1), (y0, mid_y + SASH / 2.0), inner, out);
+            }
+            WindowType::Sliding => {
+                sash((x0, mid_x + SASH / 2.0), (y0, y1), outer, out);
+                sash((mid_x - SASH / 2.0, x1), (y0, y1), inner, out);
+            }
+            WindowType::Awning => {
+                let mut made = Vec::new();
+                sash((x0, x1), (y0, y1), middle, &mut made);
+                // Hinged along its top on its outside face.
+                let p = self.on_wall.origin + self.on_wall.x * mid_x - self.on_wall.z * half;
+                let d = self.on_wall.x;
+                self.swing(
+                    &mut made,
+                    Vec3::new(p.x, y1, p.y),
+                    Vec3::new(d.x, 0.0, d.y),
+                    Vec3::NEG_Y,
+                );
+                out.extend(made);
+            }
+            WindowType::Casement => {
+                // A pair meets in the middle, each hinged at its own side;
+                // one hangs on its Hinge side, seen from outside.
+                let spans: Vec<((f32, f32), f32)> = if self.opening.leaves >= 2 {
+                    vec![((x0, mid_x), x0), ((mid_x, x1), x1)]
+                } else {
+                    let left = self.left_end;
+                    let right = if left == x0 { x1 } else { x0 };
+                    let hinge = if self.opening.hinge_right {
+                        right
+                    } else {
+                        left
+                    };
+                    vec![((x0, x1), hinge)]
+                };
+                for (x, hinge) in spans {
+                    let mut made = Vec::new();
+                    sash(x, (y0, y1), middle, &mut made);
+                    let p = self.on_wall.origin + self.on_wall.x * hinge - self.on_wall.z * half;
+                    // From the hinge to the free edge.
+                    let free = self.on_wall.x * if hinge == x.0 { 1.0 } else { -1.0 };
+                    self.swing(
+                        &mut made,
+                        Vec3::new(p.x, 0.0, p.y),
+                        Vec3::Y,
+                        Vec3::new(free.x, 0.0, free.y),
+                    );
+                    out.extend(made);
+                }
+            }
+        }
+    }
+
+    /// `made` turned `Open` about the line through `pivot` along `axis`,
+    /// the way that takes `free` (from the hinge to the free edge)
+    /// outside.
+    fn swing(&self, made: &mut [Block], pivot: Vec3, axis: Vec3, free: Vec3) {
+        let angle = window_open(self.opening);
+        if angle <= 0.0 {
+            return;
+        }
+        let outside = Vec3::new(-self.n.x, 0.0, -self.n.y);
+        let mut turn = Quat::from_axis_angle(axis, angle);
+        if (turn * free).dot(outside) < 0.0 {
+            turn = Quat::from_axis_angle(axis, -angle);
+        }
+        for block in made {
+            block.center = pivot + turn * (block.center - pivot);
+            block.rotation = turn * block.rotation;
+        }
+    }
+
+    /// One sash from `x.0` to `x.1` along, `y.0` to `y.1` up and `z.0`
+    /// to `z.1` across the wall: stiles, rails (their grain across) and
+    /// glass in the opening's panes.
+    fn sash(
+        &self,
+        x: (f32, f32),
+        y: (f32, f32),
+        z: (f32, f32),
+        (glass, wood): (&Look, &Look),
+        out: &mut Vec<Block>,
+    ) {
+        let frame = &self.on_wall;
+        let middle = (z.0 + z.1) / 2.0;
+        let roomy =
+            x.1 - x.0 > SASH * 2.0 + SMALLEST_PANE && y.1 - y.0 > SASH * 2.0 + SMALLEST_PANE;
+        if !roomy {
+            out.extend(frame.block(
+                "Glass",
+                x,
+                y,
+                (middle - GLASS / 2.0, middle + GLASS / 2.0),
+                glass,
+            ));
+            return;
+        }
+        let rail = across_grain(wood);
+        out.extend(frame.block("Sash", (x.0, x.0 + SASH), y, z, wood));
+        out.extend(frame.block("Sash", (x.1 - SASH, x.1), y, z, wood));
+        let between = (x.0 + SASH, x.1 - SASH);
+        out.extend(frame.block("Sash", between, (y.0, y.0 + SASH), z, &rail));
+        out.extend(frame.block("Sash", between, (y.1 - SASH, y.1), z, &rail));
+        glazing(
+            frame,
+            (between, (y.0 + SASH, y.1 - SASH)),
+            middle,
+            self.opening.panes,
+            (glass, wood),
+            out,
+        );
+    }
+}
+
 /// A door leaf, before it's hung.
 struct Leaf {
     width: f32,
@@ -895,6 +1137,84 @@ impl Leaf {
 
 /// `look` with its texture turned a quarter, so wood's grain runs along a
 /// rail lying across instead of up.
+/// A door casing's profile, across it: X from its inner edge (at the
+/// jamb) out onto the wall, Y out of the wall's face. Thinner at the
+/// jamb, with a rounded back band at its outer edge.
+fn casing_profile() -> Vec<DVec2> {
+    [
+        (0.0, 0.0),
+        (CASING, 0.0),
+        (CASING, CASING_PROUD),
+        (CASING - 0.03, CASING_PROUD + 0.015),
+        (CASING - 0.07, CASING_PROUD),
+        (0.04, CASING_PROUD * 0.6),
+        (0.0, CASING_PROUD * 0.45),
+    ]
+    .into_iter()
+    .map(|(x, y): (f32, f32)| DVec2::new(x as f64, y as f64))
+    .collect()
+}
+
+/// A door's casing on one face of its wall: [`casing_profile`] swept
+/// along `path` (its inner edge, up one jamb, over the head and down the
+/// other), its X away from the door (the wall going `d`) and its Y
+/// `out_of` the face.
+fn casing(path: &[Vec3], d: Vec2, out_of: Vec2, look: &Look) -> Option<Block> {
+    let up = DVec3::new(out_of.x as f64, 0.0, out_of.y as f64);
+    // Walking up the first jamb, the profile's X is to the right: away
+    // from the door if that's back along the wall, else mirrored.
+    let right = DVec3::Y.cross(up);
+    let away = -DVec3::new(d.x as f64, 0.0, d.y as f64);
+    let how = Sweep {
+        up,
+        flip: right.dot(away) < 0.0,
+        ..sweeps::open()
+    };
+    sweeps::swept("Casing", &casing_profile(), path, &how, look)
+}
+
+/// A door's casing as boxes, where it can't be swept (its head would
+/// reach over the wall's top): a leg each side and a head over them, on
+/// both faces.
+fn boxed_casing(
+    out: &mut Vec<Block>,
+    on_wall: &Frame,
+    (from, to, frame): (f32, f32, f32),
+    (sill, head): (f32, f32),
+    (thickness, height): (f32, f32),
+    trim: &Look,
+) {
+    let casing_top = (head + REVEAL + CASING).min(height);
+    let across_grain = across_grain(trim);
+    for face in [
+        (thickness / 2.0, thickness / 2.0 + CASING_PROUD),
+        (-thickness / 2.0 - CASING_PROUD, -thickness / 2.0),
+    ] {
+        let legs = (sill, head + REVEAL);
+        out.extend(on_wall.block(
+            "Casing",
+            (from - CASING_REACH, from + frame - REVEAL),
+            legs,
+            face,
+            trim,
+        ));
+        out.extend(on_wall.block(
+            "Casing",
+            (to - frame + REVEAL, to + CASING_REACH),
+            legs,
+            face,
+            trim,
+        ));
+        out.extend(on_wall.block(
+            "Casing",
+            (from - CASING_REACH, to + CASING_REACH),
+            (head + REVEAL, casing_top),
+            face,
+            &across_grain,
+        ));
+    }
+}
+
 fn across_grain(look: &Look) -> Look {
     let mut look = look.clone();
     if let Look::Part { place, .. } = &mut look {

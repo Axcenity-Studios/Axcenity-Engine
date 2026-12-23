@@ -15,7 +15,7 @@ The editor is one window: a header with the menus and a **search box**, a **ribb
 - **File**: New Project, Open Project, Save, Version History, Save Checkpoint, Back Up Project, Input, Close Project, Import, **Build Game**, stylesheets, Check Assets, Set Up VS Code Autocomplete, Settings and Quit.
 - **Edit**: undo and redo, rename, duplicate and delete, **Search Everything**, the Command Palette, Quick Open and Find in Scripts.
 - **View**: the editor's own windows: **Panels** (show or hide any panel), **Reset Layout**, **Layout** presets and **New Ribbon Tab…**.
-- **Viewport**: what the Scene draws over the world while you edit: the guides (the measuring **Grid**, the **View Cube**, **Light Cones** and the **Movement Guide**, the line and distance shown while you move a part), **View Mode** (debug views), **Overlays** (colliders, raycasts, bounds, sound emitters, nav mesh, agent paths, constraints, culling) and **Viewport Settings…**.
+- **Viewport**: what the Scene draws over the world while you edit: the guides (the measuring **Grid**, the **View Cube**, **Light Cones**, **Game UI** and the **Movement Guide**, the line and distance shown while you move a part), **View Mode** (debug views), **Overlays** (colliders, raycasts, bounds, sound emitters, nav mesh, agent paths, constraints, culling) and **Viewport Settings…**.
 - **Debug**: **Graphics Benchmark…**, which measures how this computer draws the viewport and recommends the editor's own graphics settings (never your game's).
 - **Help**: **Learn** (this page, the Documentation and the API Reference in a window beside your project), the Version Explorer, Check for Updates and About.
 

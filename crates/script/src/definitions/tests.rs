@@ -480,6 +480,7 @@ fn described_fields_and_methods_exist() {
         ),
         (ClassName::FloorPlan, "Instance.new('FloorPlan')"),
         (ClassName::Sketch, "Instance.new('Sketch')"),
+        (ClassName::SurfacePaint, "Instance.new('SurfacePaint')"),
         (ClassName::Camera, "world.CurrentCamera"),
         (ClassName::Player, "game.Players.LocalPlayer"),
     ];
