@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Measure distances, areas, slopes and volume"
 details = "Shape > Measure: click points in the Scene View for the distance between them and the length of the path through them, snapped to corners and edge middles. Click the first point again for the area inside, on a floor, a wall or a roof slope. Two points at different heights give the slope (1 in 12 for an accessible ramp). The corner box also gives the selected parts' volume and surface area. Everything shows in the unit chosen in Settings."
 features = ["editor.building-tools"]
-prs = []
+prs = [1100]
