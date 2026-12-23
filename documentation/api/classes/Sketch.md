@@ -30,6 +30,14 @@ Sketch.Orientation: Vector3
 
 How its plane is turned, in degrees round X, Y and Z: at (0, 0, 0) it lies flat, its X along the world's X and its Y along the world's Z (as a FloorPlan's), and Extrudes rise up the world's Y.
 
+#### Formulas
+
+```luau
+Sketch.Formulas: string
+```
+
+Settings worked out from parameters (number attributes of this or any ancestor, the nearest first), one a line: `Distance = Height * 2`, `Size.X = Width - 1`. Lines starting `--` are notes.
+
 ### Functions
 
 #### AddRectangle

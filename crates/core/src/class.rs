@@ -3667,6 +3667,10 @@ impl ClassName {
                 // an Extrude rises along its local Y.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
             ],
             ClassName::SketchProfile => vec![
                 ("Shape", enum_item("SketchShape", "Rectangle")),
@@ -3682,6 +3686,10 @@ impl ClassName {
                 ("CornerRadius", Value::Number(0.0)),
                 // Degrees it's turned round its Center.
                 ("Rotation", Value::Number(0.0)),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
             ],
             ClassName::SketchPoint => vec![
                 // On the sketch, in units, as a SketchProfile's Center.
@@ -3696,6 +3704,17 @@ impl ClassName {
                 // Rounds the corner at a Linear point by an arc of this
                 // radius, in units (a sketch fillet). 0 keeps it sharp.
                 ("CornerRadius", Value::Number(0.0)),
+                // Constraints on the stretch from this point to the next:
+                // kept Horizontal (along the sketch's X) or Vertical (along
+                // its Y), and Length units long (0 for any). Fixed points
+                // never move to keep them; the others share the moves.
+                ("Lock", enum_item("SketchLock", "None")),
+                ("Length", Value::Number(0.0)),
+                ("Fixed", Value::Bool(false)),
+                // One line a setting, worked out from parameters (number
+                // attributes of this or any ancestor): `Distance = Height * 2`,
+                // `Size.X = Width`. "" for none.
+                ("Formulas", Value::String(String::new())),
             ],
             ClassName::Extrude => vec![
                 // How far it rises off the sketch, in units (below it when
@@ -5060,6 +5079,10 @@ fn pattern_properties() -> Vec<(&'static str, Value)> {
         ("PatternSpacing", Value::Vector2(Vector2::new(4.0, 4.0))),
         ("PatternCenter", Value::Vector2(Vector2::new(0.0, 0.0))),
         ("PatternAngle", Value::Number(360.0)),
+        // One line a setting, worked out from parameters (number
+        // attributes of this or any ancestor): `Distance = Height * 2`,
+        // `Size.X = Width`. "" for none.
+        ("Formulas", Value::String(String::new())),
     ]
 }
 
