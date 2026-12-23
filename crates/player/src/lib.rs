@@ -2566,6 +2566,8 @@ mod console_tests;
 mod volume_tests;
 #[cfg(test)]
 mod weather_tests;
+#[cfg(test)]
+mod wall_marks_tests;
 
 #[cfg(test)]
 mod bench_tests;
