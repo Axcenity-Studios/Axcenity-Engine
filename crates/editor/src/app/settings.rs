@@ -6,7 +6,7 @@
 //! Changes apply at once and are saved between runs with the other settings.
 
 use super::*;
-use axcenity_locale::{tr, tr_key};
+use axcenity_locale::{tr, tr_args, tr_key};
 
 use crate::shortcuts;
 use crate::theme::{
@@ -775,6 +775,33 @@ impl EditorApp {
                  removes the copy.",
             ));
         found(ui, &row, "Keep a copy of unsaved work");
+        let row = ui
+            .horizontal(|ui| {
+                ui.label(theme::with_icon(
+                    icons::ARROW_COUNTER_CLOCKWISE,
+                    tr("Undo memory"),
+                ));
+                let label = |mb: u32| match mb {
+                    mb if mb >= 1024 => format!("{} GB", mb / 1024),
+                    mb => format!("{mb} MB"),
+                };
+                egui::ComboBox::from_id_salt("undo memory")
+                    .selected_text(label(self.undo_memory_mb))
+                    .show_ui(ui, |ui| {
+                        for mb in super::undo_budget::UNDO_MB_CHOICES {
+                            ui.selectable_value(&mut self.undo_memory_mb, mb, label(mb));
+                        }
+                    });
+                let used = self.undo_bytes().div_ceil(1024 * 1024);
+                ui.weak(tr_args("{used} MB used now", &[("used", &used)]));
+            })
+            .response
+            .tip(tr(
+                "The most memory undo keeps for the world and the Model Studio. Past it, \
+                 the oldest steps can no longer be undone, so a long session doesn't run \
+                 out of memory.",
+            ));
+        found(ui, &row, "Undo memory");
         ui.add_space(space::S);
         ui.label(
             egui::RichText::new(tr(

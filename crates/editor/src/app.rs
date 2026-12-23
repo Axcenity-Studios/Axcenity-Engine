@@ -137,6 +137,7 @@ pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_lin
 mod ui_graphs;
 mod ui_links;
 mod ui_selection;
+mod undo_budget;
 mod undo_target;
 mod update_install;
 mod updates;
@@ -624,6 +625,10 @@ pub struct EditorApp {
     /// newest step number noted (`undo_target.rs`).
     world_step_origins: HashMap<u64, undo_target::WorldStepOrigin>,
     world_steps_seen: u64,
+    /// Settings > Saving > Undo memory, in megabytes (`undo_budget.rs`),
+    /// and whether the Console has said steps were let go.
+    undo_memory_mb: u32,
+    undo_budget_said: bool,
     /// The frame (`theme::frame_number`) a Scene View was last drawn in:
     /// the ribbon's scene tools and their keys work only while one shows.
     scene_drawn_pass: Option<u64>,
@@ -1364,6 +1369,8 @@ impl EditorApp {
             window_focus: None,
             world_step_origins: HashMap::new(),
             world_steps_seen: 0,
+            undo_memory_mb: undo_budget::DEFAULT_UNDO_MB,
+            undo_budget_said: false,
             scene_drawn_pass: None,
             ui_designer: UiDesigner::default(),
             terrain: TerrainStudio::default(),
@@ -1490,6 +1497,12 @@ impl EditorApp {
                 self.start.set_nav(start::StartNav::from_text(&text));
             }
             self.light_cones = storage.get_string(LIGHT_CONES_KEY).as_deref() == Some("on");
+            if let Some(mb) = storage
+                .get_string(undo_budget::UNDO_MEMORY_KEY)
+                .and_then(|text| text.trim().parse::<u32>().ok())
+            {
+                self.undo_memory_mb = mb.clamp(64, 65536);
+            }
             if let Some(text) = storage.get_string(autorecover::AUTORECOVER_KEY) {
                 self.autorecover.read(&text);
             }
@@ -1687,6 +1700,10 @@ impl eframe::App for EditorApp {
         let cones = if self.light_cones { "on" } else { "off" };
         storage.set_string(LIGHT_CONES_KEY, cones.to_owned());
         storage.set_string(autorecover::AUTORECOVER_KEY, self.autorecover.to_text());
+        storage.set_string(
+            undo_budget::UNDO_MEMORY_KEY,
+            self.undo_memory_mb.to_string(),
+        );
         storage.set_string(BLENDER_KEY, self.blender_path.clone());
         storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
@@ -2219,6 +2236,7 @@ impl EditorApp {
             self.window_focus = None;
         }
         self.note_world_steps();
+        self.keep_undo_in_budget();
         if !studio {
             self.shortcuts(ctx);
         }
@@ -2926,6 +2944,8 @@ mod ui_selection_tests;
 mod ui_styles_tests;
 #[cfg(test)]
 mod ui_text_style_tests;
+#[cfg(test)]
+mod undo_budget_tests;
 #[cfg(test)]
 mod undo_target_tests;
 #[cfg(test)]

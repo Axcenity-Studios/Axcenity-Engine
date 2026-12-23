@@ -179,6 +179,12 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             tr_key("How often unsaved work is copied, so a crash or power cut doesn't lose it."),
         ),
         setting(
+            Saving,
+            tr_key("Undo memory"),
+            &["Undo limit", "Undo steps", "History size", "Memory"],
+            tr_key("The most memory undo keeps before its oldest steps go."),
+        ),
+        setting(
             Tools,
             tr_key("Blender"),
             &[
