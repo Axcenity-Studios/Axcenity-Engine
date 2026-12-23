@@ -146,6 +146,28 @@ pub(crate) fn debris_stem(kind: Kind, environment: Environment, variant: u32) ->
     }
 }
 
+/// The generator's piece a rule's `Models` entry names
+/// (`assets/debris/ForestStick2.glb`), if it's one of the stems
+/// [`debris_stem`] gives: its kind, environment and variant.
+pub(crate) fn built_in_debris(entry: &str) -> Option<(Kind, Environment, u32)> {
+    let stem = entry
+        .trim()
+        .strip_prefix(DEBRIS_FOLDER)?
+        .strip_prefix('/')?
+        .strip_suffix(".glb")?;
+    Environment::ALL.into_iter().find_map(|environment| {
+        let rest = stem.strip_prefix(environment.name())?;
+        Kind::ALL.into_iter().find_map(|kind| {
+            let number = rest.strip_prefix(kind.file_stem())?;
+            let variant = match number {
+                "" => 0,
+                n => n.parse::<u32>().ok().filter(|&n| n >= 2)? - 1,
+            };
+            (variant < VARIANTS).then_some((kind, environment, variant))
+        })
+    })
+}
+
 /// The recipe of `kind`'s `variant`th piece in `environment`: its seed is
 /// the variant.
 pub(crate) fn variant_recipe(kind: Kind, environment: Environment, variant: u32) -> DebrisRecipe {

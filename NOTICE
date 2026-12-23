@@ -192,6 +192,9 @@ every set: CC0 1.0 Universal
   mud_color.jpg, mud_height_rough_ao.jpg, mud_normal.jpg.
 - Gravel Ground 01 by Rob Tuytel (https://polyhaven.com/a/gravel_ground_01):
   gravel_color.jpg, gravel_height_rough_ao.jpg, gravel_normal.jpg.
+- Dry Decay Leaves by Amal Kumar (https://polyhaven.com/a/dry_decay_leaves):
+  leaf_litter_color.jpg, leaf_litter_height_rough_ao.jpg,
+  leaf_litter_normal.jpg.
 
 Built-in part material textures
 -------------------------------
@@ -240,6 +243,28 @@ CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
   riverstone_normal.jpg.
 - Moss Wood by Rob Tuytel (https://polyhaven.com/a/moss_wood):
   moss_color.jpg, moss_height_rough_ao.jpg, moss_normal.jpg.
+
+Ground plants
+-------------
+assets/plants/ (built into the editor's Terrain Studio and written into
+projects with the biomes' scatter rules that place them) are built by
+bake.py from Poly Haven's 1K models and maps (https://polyhaven.com) and
+ambientCG's 1K scans by Lennart Demes (https://ambientcg.com): fronds,
+leaves and moss laid out into new plants, recoloured to measured albedo.
+Licence of every source: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Fern.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
+  (https://polyhaven.com/a/fern_02).
+- FernSmall.glb: from Fern 02 by Rob Tuytel, Rico Cilliers
+  (https://polyhaven.com/a/fern_02).
+- LeafLitter.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- LeafLitterWide.glb: from LeafSet012 (https://ambientcg.com/a/LeafSet012).
+- MossPatch.glb: from Moss002 (https://ambientcg.com/a/Moss002).
+- MossPatchLarge.glb: from Moss002 (https://ambientcg.com/a/Moss002).
+- OakSeedling.glb: from LeafSet016 (https://ambientcg.com/a/LeafSet016).
+- Twigs.glb: from Bark016 (https://ambientcg.com/a/Bark016).
+- WoodSorrel.glb: from Shrub Sorrel 01 by Rico Cilliers
+  (https://polyhaven.com/a/shrub_sorrel_01).
 
 Footstep sounds
 ---------------
