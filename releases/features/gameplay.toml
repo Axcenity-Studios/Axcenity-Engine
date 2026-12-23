@@ -70,4 +70,4 @@ docs = "docs/scripting/api-gameplay.md"
 [feature.introduced]
 version = "unreleased"
 evidence = "verified"
-source = "PR #0"
+source = "PR #1094"
