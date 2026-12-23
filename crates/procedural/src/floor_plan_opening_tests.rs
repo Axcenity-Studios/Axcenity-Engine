@@ -343,3 +343,175 @@ fn each_leafs_leaf_pieces_come_before_its_other_parts() {
         "only leaf parts after the first leaf: {names:?}"
     );
 }
+
+/// A window 10 along the square house's first wall (z 0, the house on
+/// its +z side), 4 across, 3 up from the floor and 4 tall, as `properties`
+/// say, and what it makes.
+fn house_with_window(properties: &[(&'static str, Value)]) -> (World, InstanceId, Made) {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    let walls = square(&mut world, plan);
+    let window = opening(&mut world, plan, walls[0], "Window");
+    set(&mut world, window, &[("Offset", number(10.0))]);
+    set(&mut world, window, properties);
+    make(&mut world);
+    let made = parts(&world, &[window]);
+    (world, window, made)
+}
+
+fn window_type(name: &str) -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: "PlanWindowType".to_owned(),
+        item: name.to_owned(),
+    })
+}
+
+fn average(pieces: &[&(String, Vec3, Vec3, bool)]) -> Vec3 {
+    pieces.iter().map(|(_, p, ..)| *p).sum::<Vec3>() / pieces.len().max(1) as f32
+}
+
+#[test]
+fn casement_and_awning_sashes_swing_out_and_hung_and_sliding_ones_pass_each_other() {
+    // A pair of casements, shut: each sash in the frame's middle, its
+    // glass inside its stiles and rails.
+    let (_, _, made) = house_with_window(&[
+        ("WindowType", window_type("Casement")),
+        ("Leaves", number(2.0)),
+    ]);
+    let sashes = named(&made, "Sash");
+    assert_eq!(sashes.len(), 8);
+    assert!(
+        sashes.iter().all(|(_, p, ..)| p.z.abs() < 0.1),
+        "{sashes:?}"
+    );
+    assert_eq!(named(&made, "Glass").len(), 2);
+    // Standing open, both swing out, each about its own side.
+    let (_, _, made) = house_with_window(&[
+        ("WindowType", window_type("Casement")),
+        ("Leaves", number(2.0)),
+        ("Open", number(60.0)),
+    ]);
+    let glass = named(&made, "Glass");
+    assert_eq!(glass.len(), 2);
+    for pane in &glass {
+        assert!(pane.1.z < -0.5, "{pane:?}");
+    }
+    let (left, right) = (
+        glass[0].1.x.min(glass[1].1.x),
+        glass[0].1.x.max(glass[1].1.x),
+    );
+    assert!(left < 9.0 && right > 11.0, "{glass:?}");
+    // An awning's bottom swings out from its top.
+    let (_, _, made) = house_with_window(&[
+        ("WindowType", window_type("Awning")),
+        ("Open", number(30.0)),
+    ]);
+    let sashes = named(&made, "Sash");
+    let lowest = sashes
+        .iter()
+        .min_by(|a, b| a.1.y.total_cmp(&b.1.y))
+        .unwrap();
+    let highest = sashes
+        .iter()
+        .max_by(|a, b| a.1.y.total_cmp(&b.1.y))
+        .unwrap();
+    assert!(lowest.1.z < highest.1.z - 1.0, "{lowest:?} {highest:?}");
+    // Double hung: the top sash outside and above, the bottom one inside,
+    // each with its own panes.
+    let (_, _, made) = house_with_window(&[
+        ("WindowType", window_type("DoubleHung")),
+        ("PanesAcross", number(3.0)),
+    ]);
+    let glass = named(&made, "Glass");
+    assert_eq!(glass.len(), 6);
+    let (top, bottom): (Vec<_>, Vec<_>) = glass.iter().copied().partition(|g| g.1.y > 5.0);
+    assert_eq!((top.len(), bottom.len()), (3, 3));
+    assert!(average(&top).z < average(&bottom).z, "{glass:?}");
+    // Sliding: side by side, one in front of the other.
+    let (_, _, made) = house_with_window(&[("WindowType", window_type("Sliding"))]);
+    let glass = named(&made, "Glass");
+    assert_eq!(glass.len(), 2);
+    assert!((glass[0].1.x - glass[1].1.x).abs() > 1.0, "{glass:?}");
+    assert!((glass[0].1.z - glass[1].1.z).abs() > 0.1, "{glass:?}");
+    // Fixed (the default) is glass in the frame, no sashes.
+    let (_, _, made) = house_with_window(&[]);
+    assert!(named(&made, "Sash").is_empty());
+    assert_eq!(named(&made, "Glass").len(), 1);
+}
+
+#[test]
+fn a_window_has_a_stool_and_apron_inside_unless_it_starts_near_the_floor() {
+    let (_, _, made) = house_with_window(&[]);
+    let stool = named(&made, "Stool");
+    let apron = named(&made, "Apron");
+    assert_eq!((stool.len(), apron.len()), (1, 1));
+    // Inside (the wall's face is at 0.5), past the frame's sides, at the
+    // window's foot; the apron under it.
+    let (_, at, size, _) = stool[0];
+    assert!(
+        at.z > 0.5 && at.z - size.z / 2.0 >= 0.5 - 1e-3,
+        "{at} {size}"
+    );
+    assert!(size.x > 4.0, "{size}");
+    assert!((at.y - 3.0).abs() < 0.1, "{at}");
+    assert!(apron[0].1.y < at.y && apron[0].1.z > 0.5, "{apron:?}");
+    let (_, _, made) = house_with_window(&[("Stool", Value::Bool(false))]);
+    assert!(named(&made, "Stool").is_empty() && named(&made, "Apron").is_empty());
+    let (_, _, made) = house_with_window(&[("Sill", number(0.5))]);
+    assert!(named(&made, "Stool").is_empty());
+}
+
+#[test]
+fn glass_can_be_clear_tinted_or_frosted_and_open_windows_let_sound_through() {
+    let see_through = |glass: &str| {
+        let (world, window, _) = house_with_window(&[(
+            "Glass",
+            Value::EnumItem(EnumItem {
+                enum_name: "PlanGlass".to_owned(),
+                item: glass.to_owned(),
+            }),
+        )]);
+        let child = world
+            .get(window)
+            .unwrap()
+            .children()
+            .iter()
+            .copied()
+            .find(|&c| world.get(c).unwrap().name() == "Glass")
+            .unwrap();
+        let part = world.get(child).unwrap();
+        let Some(Value::Number(transparency)) = part.property("Transparency") else {
+            panic!("{:?}", part.property("Transparency"));
+        };
+        // How opaque it's drawn: glass at most 0.3.
+        let most = match part.property("Material") {
+            Some(Value::Material(axcenity_core::Material::Glass)) => 0.3,
+            _ => 1.0,
+        };
+        (1.0 - transparency) * most
+    };
+    let (clear, tinted, frosted) = (
+        see_through("Clear"),
+        see_through("Tinted"),
+        see_through("Frosted"),
+    );
+    assert!(
+        clear < tinted && tinted < frosted,
+        "{clear} {tinted} {frosted}"
+    );
+    // Sound: a fixed window is shut, a casement by how far it stands open.
+    let aperture = |properties: &[(&'static str, Value)]| {
+        let (world, window, _) = house_with_window(properties);
+        let plan = world.get(window).unwrap().parent().unwrap();
+        let read = Plan::of(&world, plan).unwrap();
+        let opening = read.openings.iter().find(|o| o.id == window).unwrap();
+        crate::floor_plan::aperture(opening)
+    };
+    assert_eq!(aperture(&[("Open", number(90.0))]), 0.0);
+    let wide = aperture(&[
+        ("WindowType", window_type("Casement")),
+        ("Open", number(90.0)),
+    ]);
+    assert!((wide - 1.0).abs() < 1e-4, "{wide}");
+    assert_eq!(aperture(&[("WindowType", window_type("Casement"))]), 0.0);
+}

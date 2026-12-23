@@ -99,6 +99,104 @@ impl DoorOperation {
     }
 }
 
+/// How a window opens (`PlanWindowType`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowType {
+    /// Glass in the frame, not opening.
+    #[default]
+    Fixed,
+    /// One or two sashes (`Leaves`) hinged at their sides, swinging out.
+    Casement,
+    /// One sash hinged at its top, its bottom swinging out.
+    Awning,
+    /// Two sashes, one over the other, sliding up and down past each
+    /// other.
+    DoubleHung,
+    /// Two sashes side by side, sliding past each other.
+    Sliding,
+}
+
+impl WindowType {
+    pub const ALL: [WindowType; 5] = [
+        WindowType::Fixed,
+        WindowType::Casement,
+        WindowType::Awning,
+        WindowType::DoubleHung,
+        WindowType::Sliding,
+    ];
+
+    /// Its name, as `PlanWindowType` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            WindowType::Fixed => "Fixed",
+            WindowType::Casement => "Casement",
+            WindowType::Awning => "Awning",
+            WindowType::DoubleHung => "DoubleHung",
+            WindowType::Sliding => "Sliding",
+        }
+    }
+
+    /// Its sashes swing open on hinges.
+    pub fn swings(self) -> bool {
+        matches!(self, WindowType::Casement | WindowType::Awning)
+    }
+
+    fn of(value: Option<&Value>) -> WindowType {
+        match value {
+            Some(Value::EnumItem(item)) => WindowType::ALL
+                .into_iter()
+                .find(|kind| kind.name() == item.item)
+                .unwrap_or_default(),
+            _ => WindowType::default(),
+        }
+    }
+}
+
+/// The glass in a window or a glazed door (`PlanGlass`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GlassKind {
+    #[default]
+    Clear,
+    /// Dark, letting less light through.
+    Tinted,
+    /// Milky: light comes through, the view doesn't.
+    Frosted,
+}
+
+impl GlassKind {
+    pub const ALL: [GlassKind; 3] = [GlassKind::Clear, GlassKind::Tinted, GlassKind::Frosted];
+
+    /// Its name, as `PlanGlass` has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            GlassKind::Clear => "Clear",
+            GlassKind::Tinted => "Tinted",
+            GlassKind::Frosted => "Frosted",
+        }
+    }
+
+    /// Its material, colour and transparency. Glass is drawn at most
+    /// 0.3 opaque however low its Transparency, so frosted glass is a
+    /// milky plastic.
+    pub fn look(self) -> (Material, Color3, f32) {
+        match self {
+            GlassKind::Clear => (Material::Glass, Color3::new(0.62, 0.76, 0.86), 0.6),
+            GlassKind::Tinted => (Material::Glass, Color3::new(0.12, 0.15, 0.17), 0.0),
+            GlassKind::Frosted => (Material::SmoothPlastic, Color3::new(0.9, 0.92, 0.94), 0.35),
+        }
+    }
+
+    fn of(value: Option<&Value>) -> GlassKind {
+        match value {
+            Some(Value::EnumItem(item)) => GlassKind::ALL
+                .into_iter()
+                .find(|kind| kind.name() == item.item)
+                .unwrap_or_default(),
+            _ => GlassKind::default(),
+        }
+    }
+}
+
 /// What an opening is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpeningKind {
@@ -221,6 +319,12 @@ pub struct Opening {
     pub leaf_color: Color3,
     /// A model file stretched over it instead of its frame.
     pub model: Option<String>,
+    /// How a window opens.
+    pub window: WindowType,
+    /// Its glass.
+    pub glass: GlassKind,
+    /// A window's stool (its inside sill) and the apron under it.
+    pub stool: bool,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -432,6 +536,9 @@ impl Plan {
                     interactive: flag(item, "Interactive", true),
                     flip: flag(item, "Flip", false),
                     leaf_color: color(item, "LeafColor", Color3::new(0.45, 0.33, 0.22)),
+                    window: WindowType::of(item.property("WindowType")),
+                    glass: GlassKind::of(item.property("Glass")),
+                    stool: flag(item, "Stool", true),
                     model: match item.property("Model") {
                         Some(Value::String(model)) if !model.trim().is_empty() => {
                             Some(model.trim().to_owned())
