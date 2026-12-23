@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "editor"
-title = "The game's HUD stays out of the Scene while you build, and template HUD text reads on a bright sky"
-details = "While editing, the Scene no longer draws the game's Screens over the level: they show in Play, while a Screen or one of its elements is selected, or with the new Viewport > Game UI switch on (also in Settings > Viewport, kept between runs). Every genre template's HUD text now has a dark shadow so it reads against a bright sky, the Top Down template's dark HUD text is light, and the First Person crosshair has a dark ring. Projects made before keep their own HUD styles."
+title = "The game's HUD stays out of the Scene while you build, and the Arena's HUD text reads on a bright sky"
+details = "While editing, the Scene no longer draws the game's Screens over the level: they show in Play, while a Screen or one of its elements is selected, or with the new Viewport > Game UI switch on (also in Settings > Viewport, kept between runs). The Arena's HUD text now has a dark shadow so it reads against a bright sky. Projects made before keep their own HUD styles."
 features = []
 fixes = []
 introduces_issues = []

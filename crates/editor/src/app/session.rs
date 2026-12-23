@@ -38,10 +38,20 @@ impl EditorApp {
     }
     /// Opens one of the engine's samples (Learn, Documentation). A sample
     /// an installed editor ships is copied into the user's projects folder
-    /// first and opened from there (`start::writable_sample`, RP-22).
+    /// first and opened from there (`start::writable_sample`, RP-22). A
+    /// sample that leaves its players' default character out (the Arena)
+    /// gets it first, as New Project writes it.
     pub(super) fn open_sample(&mut self, ctx: &egui::Context, folder: &Path) {
         match crate::start::writable_sample(folder) {
-            Ok(copy) => self.begin_open(ctx, &copy),
+            Ok(copy) => {
+                if let Err(err) = axcenity_project::add_missing_game_character(&copy) {
+                    self.output.error(format!(
+                        "Could not add the default character to the sample: {err}: {}",
+                        err.source
+                    ));
+                }
+                self.begin_open(ctx, &copy)
+            }
             Err(err) => self.open_failed(
                 folder,
                 &format!("the sample couldn't be copied into your projects folder: {err}"),
