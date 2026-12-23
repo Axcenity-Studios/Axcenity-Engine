@@ -12,7 +12,7 @@ tags: [index]
 The engine's persistent engineering memory: what exists, why it exists, how it works, how it performs, and how it should evolve. Source and tests are the final authority; this wiki explains them and links to them. New here? Read the [Wiki guide](Getting-Started/Wiki-Guide.md), then the [Engine overview](Getting-Started/Engine-Overview.md).
 
 > [!tip] For AI agents
-> Before changing code: find the system below, read its page and the ADRs it lists, then read the source it names. After changing behavior: update the page, the [Optimization log](Performance/Optimization-Log.md) if you measured something, and [Documentation history](Changelog/Documentation-History.md). The rules are in the repository's `AGENTS.md`.
+> Before changing code: find the system below, read its page and the ADRs it lists, then read the source it names. After changing behavior: update the page, the [Optimization log](Performance/Optimization-Log.md) if you measured something, and a file in [changelog entries](Changelog/Entries/README.md) (never the history pages themselves). The rules are in the repository's `AGENTS.md`.
 
 ## Start here
 
@@ -95,4 +95,4 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 | 2026-12-02 | Asset-Pipeline/Importers | Fracture pieces keep a Brick or Wood part's look (`axcenity_surface`) |
 | 2026-12-02 | Development/Security-Testing | Security testing: the security-hunt method, trust boundaries B1–B16, `security-check.py`, the ledger |
 
-Keep the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).
+`scripts/changelog.py fold` keeps the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).

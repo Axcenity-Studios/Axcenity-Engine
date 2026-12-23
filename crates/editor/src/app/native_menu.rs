@@ -262,6 +262,17 @@ impl EditorApp {
             )
             .separator()
             .command(tr_key("Import…"), Command::Import, when(editing))
+            .separator()
+            .command(
+                tr_key("Export Quantities as CSV…"),
+                Command::ExportQuantities(super::quantities::QuantitiesFormat::Csv),
+                when(project),
+            )
+            .command(
+                tr_key("Export Quantities as JSON…"),
+                Command::ExportQuantities(super::quantities::QuantitiesFormat::Json),
+                when(project),
+            )
             .separator();
         let solo = self.team.is_none();
         file.command(
@@ -401,6 +412,7 @@ impl EditorApp {
             ("Viewport Bar", Command::ViewportBar, self.viewport_bar),
             ("Ray Tracing Badge", Command::RayBadge, self.ray_badge),
             ("Light Cones", Command::LightCones, self.light_cones),
+            ("Game UI", Command::GameUi, self.game_ui),
             ("Movement Guide", Command::MovementGuide, self.move_guide),
             (
                 "Stream While Editing",

@@ -146,7 +146,7 @@ impl EditorApp {
         }
         let name = instance.name().to_owned();
         let class = instance.class();
-        let results = instance.children().to_vec();
+        let results = axcenity_core::spline::made_children(&self.world, generator);
         let Some(parent) = instance.parent() else {
             return;
         };

@@ -284,6 +284,35 @@ impl EditorApp {
             }
 
             ui.separator();
+            widgets::section_label(ui, tr("Export"));
+            for (format, label, icon) in [
+                (
+                    super::super::quantities::QuantitiesFormat::Csv,
+                    tr("Export Quantities as CSV…"),
+                    icons::FILE_CSV,
+                ),
+                (
+                    super::super::quantities::QuantitiesFormat::Json,
+                    tr("Export Quantities as JSON…"),
+                    icons::BRACKETS_CURLY,
+                ),
+            ] {
+                if ui
+                    .add_enabled(
+                        self.project.is_some(),
+                        egui::Button::new(item(ui, icon, label)),
+                    )
+                    .tip(tr(
+                        "Wall areas, room areas, the door and window schedule, stairs and parts, as the Quantities panel counts them, in the unit lengths are shown in.",
+                    ))
+                    .on_disabled_hover_text(tr("Open a project first."))
+                    .clicked()
+                {
+                    self.export_quantities(format);
+                }
+            }
+
+            ui.separator();
             widgets::section_label(ui, tr("Collaborate"));
             if ui
                 .add_enabled(
@@ -683,6 +712,15 @@ impl EditorApp {
             tr("Light Cones"),
             tr(
                 "Where every light shines. Off, only the selected light (or the part it's in) shows its cone.",
+            ),
+        );
+        overlay_menu_item(
+            ui,
+            &mut self.game_ui,
+            icons::BROWSER,
+            tr("Game UI"),
+            tr(
+                "The game's Screens (its HUD and menus) over the scene while editing. Off, they show only in Play, or while one of their elements is selected.",
             ),
         );
         overlay_menu_item(

@@ -10,9 +10,10 @@ use crate::viewport::floor_plan::{PlanAction, PlanTool};
 use crate::widgets::Tip;
 use axcenity_core::Vector2;
 use axcenity_procedural::floor_plan::{
-    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, StairShape, inner_point,
-    smallest_round,
+    Layout, Opening, OpeningKind, PRESETS, Plan, Preset, RoofShape, STYLES, StairShape, Style,
+    inner_point, smallest_round,
 };
+use axcenity_procedural::paint_frame;
 use axcenity_render::glam::Vec2;
 
 /// Units a new floor plan's floors stand above the ground it's put on: a
@@ -61,7 +62,11 @@ impl EditorApp {
                 PlanTool::Door,
                 PlanTool::Window,
                 PlanTool::Stairs,
+                PlanTool::Ramp,
                 PlanTool::Railing,
+                PlanTool::Column,
+                PlanTool::Beam,
+                PlanTool::Skylight,
             ] {
                 let button = RibbonButton::new(tool.icon(), tool.label())
                     .selected(editing.is_some() && self.viewport.plan.tool == tool);
@@ -158,6 +163,54 @@ impl EditorApp {
                 offset,
             } => self.add_plan_opening(plan, wall, kind, offset),
             PlanAction::AddStair { plan, start, end } => self.add_plan_stair(plan, start, end),
+            PlanAction::AddRamp { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Ramp");
+                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                let ramp = self.new_plan_item(
+                    ClassName::PlanRamp,
+                    &name,
+                    vec![("Start", point(start)), ("End", point(end))],
+                );
+                self.place_in_plan(plan, vec![ramp], format!("Add {name}"));
+                self.select_from_viewport(Some(ramp));
+            }
+            PlanAction::AddColumn { plan, at } => {
+                let name = tree::unique_name(&self.world, plan, "Column");
+                let column = self.new_plan_item(
+                    ClassName::PlanColumn,
+                    &name,
+                    vec![(
+                        "Point",
+                        Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y))),
+                    )],
+                );
+                self.place_in_plan(plan, vec![column], format!("Add {name}"));
+                self.select_from_viewport(Some(column));
+            }
+            PlanAction::AddSkylight { plan, at } => {
+                let name = tree::unique_name(&self.world, plan, "Skylight");
+                let light = self.new_plan_item(
+                    ClassName::PlanSkylight,
+                    &name,
+                    vec![(
+                        "Point",
+                        Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y))),
+                    )],
+                );
+                self.place_in_plan(plan, vec![light], format!("Add {name}"));
+                self.select_from_viewport(Some(light));
+            }
+            PlanAction::AddBeam { plan, start, end } => {
+                let name = tree::unique_name(&self.world, plan, "Beam");
+                let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
+                let beam = self.new_plan_item(
+                    ClassName::PlanBeam,
+                    &name,
+                    vec![("Start", point(start)), ("End", point(end))],
+                );
+                self.place_in_plan(plan, vec![beam], format!("Add {name}"));
+                self.select_from_viewport(Some(beam));
+            }
             PlanAction::AddRailing { plan, start, end } => {
                 let name = tree::unique_name(&self.world, plan, "Railing");
                 let point = |at: Vec2| Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
@@ -172,18 +225,36 @@ impl EditorApp {
             PlanAction::SetStairPoints(moves) => {
                 let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
                 for ((stair, start), at) in moves {
-                    let name = if start { "Start" } else { "End" };
+                    let column = matches!(
+                        self.world.get(stair).map(|i| i.class()),
+                        Some(ClassName::PlanColumn | ClassName::PlanSkylight)
+                    );
+                    let name = match (column, start) {
+                        (true, _) => "Point",
+                        (false, true) => "Start",
+                        (false, false) => "End",
+                    };
                     let value = Value::Vector2(Vector2::new(tidy(at.x), tidy(at.y)));
                     match edits.iter_mut().find(|(id, _)| *id == stair) {
                         Some((_, list)) => list.push(Edit::Property(name, value)),
                         None => edits.push((stair, vec![Edit::Property(name, value)])),
                     }
                 }
-                let railings = edits.iter().all(|(id, _)| {
-                    self.world.get(*id).map(|i| i.class()) == Some(ClassName::PlanRailing)
-                });
-                let label = if railings {
+                let all = |class| {
+                    edits
+                        .iter()
+                        .all(|(id, _)| self.world.get(*id).map(|i| i.class()) == Some(class))
+                };
+                let label = if all(ClassName::PlanRailing) {
                     "Move Railing Point"
+                } else if all(ClassName::PlanRamp) {
+                    "Move Ramp Point"
+                } else if all(ClassName::PlanColumn) {
+                    "Move Column"
+                } else if all(ClassName::PlanBeam) {
+                    "Move Beam Point"
+                } else if all(ClassName::PlanSkylight) {
+                    "Move Skylight"
                 } else {
                     "Move Stairs Point"
                 };
@@ -655,15 +726,7 @@ impl EditorApp {
         }
         self.generate_frame();
         // The whole building: from its ground floor up.
-        let mut plan = plan;
-        while let Some(below) = self
-            .world
-            .get(plan)
-            .and_then(|i| i.parent())
-            .filter(|&p| self.world.get(p).map(|p| p.class()) == Some(ClassName::FloorPlan))
-        {
-            plan = below;
-        }
+        let plan = self.building_of(plan);
         let Some(instance) = self.world.get(plan) else {
             return;
         };
@@ -774,7 +837,10 @@ impl EditorApp {
                 let _ = self.world.set_name(level, name);
                 let _ = self.world.set_parent(level, Some(model));
             } else {
-                for part in instance.children().to_vec() {
+                // Only what the item made: its own paint is carried onto
+                // each baked piece, in the piece's own frame.
+                for part in axcenity_core::spline::made_children(&self.world, item) {
+                    paint_frame::carry(&mut self.world, item, part);
                     let _ = self.world.set_parent(part, Some(model));
                 }
             }
@@ -856,6 +922,7 @@ impl EditorApp {
         let mut top_view = false;
         let mut level_above = false;
         let mut dock = false;
+        let mut style = None;
         ui.horizontal_wrapped(|ui| {
             ui.label(theme::with_icon(icons::BLUEPRINT, "Floor Plan"));
             // Over the view it can be docked; as a tab it closes from its
@@ -918,6 +985,16 @@ impl EditorApp {
             {
                 roof_click = true;
             }
+            ui.menu_button(theme::with_icon(icons::PALETTE, "Style"), |ui| {
+                for (index, preset) in STYLES.iter().enumerate() {
+                    if ui.button(preset.name).tip(preset.tip).clicked() {
+                        style = Some(index);
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .tip("Give the whole building a look in one step: its walls' cladding, trim, roof, windows and floors, on every level. Sizes and places stay as they are; undo puts it back.");
         });
         if input.tool == PlanTool::Stairs {
             ui.horizontal_wrapped(|ui| {
@@ -990,7 +1067,7 @@ impl EditorApp {
                     rooms.iter().all(on)
                 };
                 for (key, label, tip, on) in [
-                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own colour.", all(|r| r.paint.is_some())),
+                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own colour. Paint Surfaces brushes other materials over it.", all(|r| r.paint.is_some())),
                     ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
                     ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
                     ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),
@@ -1060,6 +1137,9 @@ impl EditorApp {
         if level_above {
             self.add_level_above(plan);
         }
+        if let Some(index) = style {
+            self.apply_plan_style(plan, &STYLES[index]);
+        }
         if roof_click {
             match &roof {
                 Some(roof) => {
@@ -1124,6 +1204,58 @@ impl EditorApp {
         };
         self.change_many(Field::Property(key), label, edits);
         self.generate_frame();
+    }
+
+    /// Sets `style` on the whole building `plan` is part of: the ground
+    /// floor's plan and every level, roof, window and room in it, as one
+    /// undo step.
+    pub(super) fn apply_plan_style(&mut self, plan: InstanceId, style: &Style) {
+        if self.playing() {
+            return;
+        }
+        let root = self.building_of(plan);
+        let mut edits: Vec<(InstanceId, Vec<Edit>)> = Vec::new();
+        for id in std::iter::once(root).chain(self.world.descendants(root)) {
+            let Some(instance) = self.world.get(id) else {
+                continue;
+            };
+            let list: Vec<Edit> = style
+                .settings_of(instance)
+                .into_iter()
+                .filter(|(name, value)| instance.property(name) != Some(value))
+                .map(|(name, value)| Edit::Property(name, value))
+                .collect();
+            if !list.is_empty() {
+                edits.push((id, list));
+            }
+        }
+        if edits.is_empty() {
+            return;
+        }
+        let name = self
+            .world
+            .get(root)
+            .map_or(String::new(), |i| i.name().to_owned());
+        self.change_many(
+            Field::Property("WallMaterial"),
+            format!("Style {name} {}", style.name),
+            edits,
+        );
+        self.generate_frame();
+    }
+
+    /// The ground floor's plan of the building `plan` is a level of.
+    fn building_of(&self, plan: InstanceId) -> InstanceId {
+        let mut plan = plan;
+        while let Some(below) = self
+            .world
+            .get(plan)
+            .and_then(|i| i.parent())
+            .filter(|&p| self.world.get(p).map(|p| p.class()) == Some(ClassName::FloorPlan))
+        {
+            plan = below;
+        }
+        plan
     }
 
     /// Turns the camera to look straight down at all of `plan`.

@@ -292,6 +292,10 @@ pub fn show(
                     | ClassName::PlanStair
                     | ClassName::PlanRoof
                     | ClassName::PlanRailing
+                    | ClassName::PlanRamp
+                    | ClassName::PlanColumn
+                    | ClassName::PlanBeam
+                    | ClassName::PlanSkylight
                     | ClassName::Sketch
                     | ClassName::SketchProfile
                     | ClassName::SketchPoint

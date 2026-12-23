@@ -2234,22 +2234,21 @@ impl Reader<'_> {
             }
 
             // Each morph target's moves and normal changes, placed as the
-            // corners are.
-            let targets: Vec<(Vec<Vec3>, Option<Vec<Vec3>>)> = reader
-                .read_morph_targets()
-                .map(|(moved, turned, _)| {
-                    let moved = moved
-                        .map(|deltas| {
-                            deltas
-                                .map(|d| transform.transform_vector3(Vec3::from(d)))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let turned = turned
-                        .map(|deltas| deltas.map(|d| normal_matrix * Vec3::from(d)).collect());
-                    (moved, turned)
-                })
-                .collect();
+            // corners are: read one at a time and kept sparse, since a
+            // character's body has hundreds, each as long as its mesh
+            // (all of them at once took 350 MB to load one body).
+            let targets = reader.read_morph_targets().map(|(moved, turned, _)| {
+                let moved = moved
+                    .map(|deltas| {
+                        deltas
+                            .map(|d| transform.transform_vector3(Vec3::from(d)))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let turned =
+                    turned.map(|deltas| deltas.map(|d| normal_matrix * Vec3::from(d)).collect());
+                (moved, turned)
+            });
             let morphs = self.morphs(mesh, targets, (&positions, &normals, &indices));
 
             self.primitives.push(Primitive {
@@ -2282,7 +2281,7 @@ impl Reader<'_> {
     fn morphs(
         &mut self,
         mesh: &gltf::Mesh,
-        targets: Vec<(Vec<Vec3>, Option<Vec<Vec3>>)>,
+        targets: impl Iterator<Item = (Vec<Vec3>, Option<Vec<Vec3>>)>,
         (positions, normals, indices): (&[[f32; 3]], &[[f32; 3]], &[u32]),
     ) -> Vec<PrimitiveMorph> {
         #[derive(serde::Deserialize)]
@@ -2299,7 +2298,7 @@ impl Reader<'_> {
         let defaults = mesh.weights().unwrap_or(&[]);
         let count = positions.len();
         let mut morphs = Vec::new();
-        for (index, (deltas, normal_deltas)) in targets.into_iter().enumerate() {
+        for (index, (deltas, normal_deltas)) in targets.enumerate() {
             let name = names
                 .get(index)
                 .filter(|name| !name.is_empty())
@@ -2541,6 +2540,11 @@ impl Reader<'_> {
     fn image(&mut self, image: &gltf::Image) -> Result<Arc<Image>, ModelError> {
         if let Some(decoded) = self.images.get(&image.index()) {
             return Ok(decoded.clone());
+        }
+        if crate::headless::model_images_left_out() {
+            let stand_in = crate::headless::shared_stand_in(None);
+            self.images.insert(image.index(), stand_in.clone());
+            return Ok(stand_in);
         }
         // Packs embed the same texture in many models, and kits exported as
         // `.gltf` files point many models at the same texture files: each is

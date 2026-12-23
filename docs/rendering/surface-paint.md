@@ -1,6 +1,6 @@
 # Surface paint
 
-Materials painted onto parts in the scene (Paul's request of 2026-12-23: blend brick, plaster, moss and the like onto walls and models without opening Model Studio). A `SurfacePaint` inside a part holds up to 7 `PaintLayer`s; each is blended over the part's own look wherever it's painted, with soft edges. `core` keeps the paint, `scene` turns a painted part into a layered draw item, and `render` draws it with the terrain pipeline. Stage 1 (this file) is the classes, the saved paint, drawing and the script API; the Scene view brush, floor plan walls and models come next.
+Materials painted onto parts in the scene (Paul's request of 2026-12-23: blend brick, plaster, moss and the like onto walls and models without opening Model Studio). A `SurfacePaint` inside a part holds up to 7 `PaintLayer`s; each is blended over the part's own look wherever it's painted, with soft edges. `core` keeps the paint, `scene` turns a painted part into a layered draw item, and `render` draws it with the terrain pipeline. Stage 1 is the classes, the saved paint, drawing and the script API; stage 2 the Scene view's Paint Surfaces brush ([editor/building.md](../editor/building.md)); stage 3 floor plan walls (below); models come next.
 
 ## The classes
 
@@ -29,9 +29,18 @@ The mesh's key hashes only its geometry, so a stroke sends new weight textures a
 
 In `terrain.wgsl`, `Terrain::place.x` = 1 (`on_mesh`) places the layers in the mesh's own space instead of the world's: triplanar on `local_position` with the model's unit axes turning the normal back, so the paint turns with the part, and no snow lift. A layer with `variation.z` = 1 (`mesh_uv`) samples at the corner UVs from the tangent with a cotangent frame from their derivatives (V runs down).
 
+## Floor plan walls (`procedural/src/paint_frame.rs`)
+
+A SurfacePaint can sit in a `PlanWall` as well as a part. Where paint lies is a `PaintFrame` (`frame_of`): a part's own frame and `Size`, or a wall's frame, X along it from its middle, Y up from the middle of its height (from under the floor, `-FloorThickness`, to its top), Z across it, its box reaching a thickness past each end over the mitred corners. Every piece the wall is made of (round its doors and windows) is drawn in that frame, so they share one paint (`paint_owner`: the piece's own SurfacePaint, else its wall's).
+
+- **It stays.** A generator's children are what it made, except a SurfacePaint (`core::spline::kept_in_generator`): `made_children` are compared, destroyed and remade by `Generators::update` and left out of Bake and of collaboration's hosted world; `kept_children` are saved (`project` world files, `save` snapshots) and shown in the Explorer. The plan's signature reads its items' own properties, not their children's, so a stroke doesn't remake the wall.
+- **A room's paint is the lowest layer.** A PlanRoom's `PaintWalls` and `WallPaint` are no longer 0.04-deep strips: `room_fills` finds the faces round each painted room (`floor_plan::room_paint`, the same faces its baseboards follow) that lie along the wall and covers that side of its box, from the floor to the ceiling, in the wall's frame. `scene` draws them as SmoothPlastic layers in the room's colour (`room_mask`, one layer per colour) under the wall's own SurfacePaint (`PaintMask::over` moves its layers up and lets the room's paint show where it shows its own look). They follow the rooms as the plan changes, and a wall's pieces list the plan's rooms among their draw dependencies.
+- **Brush and scripts.** Selecting a wall selects the PlanWall, so the brush paints it as one (`spot` maps a hit on a piece to its wall); `PaintAt` and the rest work in its frame.
+- **Bake** (`app/floor_plans.rs` `bake_level`) moves only what each item made and gives each piece of a painted wall a SurfacePaint of its own (`carry`): a "Wall Paint" layer per room colour, then copies of the wall's layers, with the mask resampled into the piece's frame (`PaintMask::resampled`). Tests: `procedural/src/paint_frame_tests.rs`, `floor_plan_finish_tests.rs`, scene `a_room_s_wall_paint_and_a_wall_s_brushed_paint_draw_on_its_pieces`, editor `a_floor_plan_wall_is_painted_as_one_and_keeps_its_paint`, project `a_floor_plan_walls_paint_is_saved_and_what_it_made_isnt`.
+
 ## Scripts
 
-`SurfacePaint:PaintAt(position, radius, layer, strength?)` (a world position; the layer is a PaintLayer or its number, 0 for the own look; it paints the side of the part's box nearest the point with the box as bounds, hardness 0.5), `Fill(layer, amount?)`, `Clear(layer?)` and `GetPaintAt(position, layer)`. Each writes `Data`, so paint is saved and sent like any property (`script/src/surface_paint.rs`).
+`SurfacePaint:PaintAt(position, radius, layer, strength?)` (a world position; the layer is a PaintLayer or its number, 0 for the own look; it paints the side of the part's (or floor plan wall's) box nearest the point with the box as bounds, hardness 0.5), `Fill(layer, amount?)`, `Clear(layer?)` and `GetPaintAt(position, layer)`. Each writes `Data`, so paint is saved and sent like any property (`script/src/surface_paint.rs`).
 
 ## Limits
 
@@ -39,3 +48,5 @@ In `terrain.wgsl`, `Terrain::place.x` = 1 (`on_mesh`) places the layers in the m
 - Atlas mipmaps can bleed across rectangles far away.
 - A painted item doesn't glow (the terrain pipeline has no emission).
 - Layers whose textures match but whose tints differ are kept as separate arrays.
+- A wall's brushed paint stays where it was in the wall's frame when the wall is made longer or shorter (it's in units from its middle); a room's paint follows the room.
+- A wall with more paint colours than layers (7 in all, the wall's own first) leaves the extra rooms' colours out.

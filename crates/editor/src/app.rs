@@ -89,6 +89,7 @@ mod probe_bake;
 mod probe_fill;
 mod probes;
 mod project_upgrade;
+mod quantities;
 mod save_template;
 mod scatter_pane;
 mod search;
@@ -120,6 +121,7 @@ mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod surface_brush;
 mod tags;
 pub(crate) mod team;
 mod team_audit;
@@ -521,6 +523,8 @@ pub struct EditorApp {
     /// How the Scene view is cut open (Model > Measure > Section), if it
     /// is. Not saved: a project always opens whole.
     section: Option<crate::viewport::section::SectionCut>,
+    /// The Quantities panel's tab, scope and takeoff (`app/quantities.rs`).
+    quantities: quantities::QuantitiesPanel,
     /// A model file waiting for its objects to be chosen.
     importing: Option<ImportDialog>,
     /// Model files imported together, waiting for the dialog to be free.
@@ -646,6 +650,8 @@ pub struct EditorApp {
     terrain: TerrainStudio,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
+    /// The Paint Surfaces brush (scene paint).
+    surface_brush: crate::surface_brush::SurfaceBrush,
     /// The Camera the Scene view looks through (`cameras.rs`).
     look_through: Option<cameras::LookThrough>,
     /// Teleport bookmarks of the open project (`app/bookmarks.rs`).
@@ -685,6 +691,8 @@ pub struct EditorApp {
     /// built-in, then the project's, read for the project folder named.
     world_presets: terrain::WorldPresets,
     light_cones: bool,
+    /// Viewport > Game UI: draw the game's Screens while editing too.
+    game_ui: bool,
     /// Whether the viewport shows the view cube (Playtest > View, View > View
     /// Cube). On unless turned off; saved between runs.
     view_cube: bool,
@@ -838,6 +846,7 @@ impl DockViewer<'_> {
             Pane::Material => self.app.material_pane(ui, self.render_state),
             Pane::Tags => self.app.tags_pane(ui),
             Pane::FloorPlan => self.app.floor_plan_pane(ui),
+            Pane::Quantities => self.app.quantities_pane(ui),
             Pane::Layers => self.app.layers_pane(ui),
             Pane::Levels => self.app.levels_pane(ui),
             Pane::Sequencer => self.app.sequencer_pane(ui),
@@ -1042,6 +1051,7 @@ const STEAM_SDK_KEY: &str = "steamworks sdk";
 const LAYOUT_KEY: &str = "panel layout";
 const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
+const GAME_UI_KEY: &str = "game ui while editing";
 const VIEW_CUBE_KEY: &str = "view cube";
 const WIND_DIAL_KEY: &str = "wind dial";
 const PLAY_WINDOW_KEY: &str = "play window";
@@ -1331,6 +1341,7 @@ impl EditorApp {
             measure_tool: None,
             clearances: None,
             section: None,
+            quantities: Default::default(),
             importing: None,
             import_queue: VecDeque::new(),
             converted: HashMap::new(),
@@ -1388,6 +1399,7 @@ impl EditorApp {
             ui_designer: UiDesigner::default(),
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
+            surface_brush: crate::surface_brush::SurfaceBrush::default(),
             look_through: None,
             bookmark_state: Default::default(),
             environment_presets: Default::default(),
@@ -1404,6 +1416,7 @@ impl EditorApp {
             template_draft: None,
             world_presets: Default::default(),
             light_cones: false,
+            game_ui: false,
             view_cube: true,
             wind_dial: true,
             viewport_bar: true,
@@ -1527,6 +1540,7 @@ impl EditorApp {
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
             self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
+            self.game_ui = storage.get_string(GAME_UI_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
                 self.play_window = PlayWindow::from_text(&text);
             }
@@ -1714,6 +1728,8 @@ impl eframe::App for EditorApp {
         storage.set_string(start::StartNav::KEY, self.start.nav().to_text());
         let cones = if self.light_cones { "on" } else { "off" };
         storage.set_string(LIGHT_CONES_KEY, cones.to_owned());
+        let game_ui = if self.game_ui { "on" } else { "off" };
+        storage.set_string(GAME_UI_KEY, game_ui.to_owned());
         storage.set_string(autorecover::AUTORECOVER_KEY, self.autorecover.to_text());
         storage.set_string(
             undo_budget::UNDO_MEMORY_KEY,
@@ -2237,6 +2253,7 @@ impl EditorApp {
         }
         self.terrain_frame(ctx);
         self.scatter_frame(ctx);
+        self.surface_brush_frame(ctx);
         // Collaborate: send what this frame's tools did, then catch up.
         self.team_frame();
         // The project's repository: automatic checkpoints and uploads.
@@ -2811,6 +2828,8 @@ mod floor_plan_tests;
 mod fracture_tests;
 #[cfg(test)]
 mod game_tests_tests;
+#[cfg(test)]
+mod game_ui_tests;
 #[cfg(test)]
 mod graph_zoom_tests;
 #[cfg(test)]
