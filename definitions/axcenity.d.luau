@@ -2018,6 +2018,56 @@ declare extern type EnumSunModeItems with
 	function GetEnumItems(self): { EnumSunMode }
 end
 
+--- One choice of `Enum.CameraLensMode`.
+declare extern type EnumCameraLensMode extends EnumItem with
+end
+
+--- The choices of `Enum.CameraLensMode`.
+declare extern type EnumCameraLensModeItems with
+	Simple: EnumCameraLensMode
+	Physical: EnumCameraLensMode
+	function GetEnumItems(self): { EnumCameraLensMode }
+end
+
+--- One choice of `Enum.CameraSensorSize`.
+declare extern type EnumCameraSensorSize extends EnumItem with
+end
+
+--- The choices of `Enum.CameraSensorSize`.
+declare extern type EnumCameraSensorSizeItems with
+	FullFrame: EnumCameraSensorSize
+	Super35: EnumCameraSensorSize
+	ApsC: EnumCameraSensorSize
+	MicroFourThirds: EnumCameraSensorSize
+	Imax: EnumCameraSensorSize
+	Custom: EnumCameraSensorSize
+	function GetEnumItems(self): { EnumCameraSensorSize }
+end
+
+--- One choice of `Enum.CameraExposureMode`.
+declare extern type EnumCameraExposureMode extends EnumItem with
+end
+
+--- The choices of `Enum.CameraExposureMode`.
+declare extern type EnumCameraExposureModeItems with
+	Auto: EnumCameraExposureMode
+	Manual: EnumCameraExposureMode
+	function GetEnumItems(self): { EnumCameraExposureMode }
+end
+
+--- One choice of `Enum.CameraShake`.
+declare extern type EnumCameraShake extends EnumItem with
+end
+
+--- The choices of `Enum.CameraShake`.
+declare extern type EnumCameraShakeItems with
+	None: EnumCameraShake
+	Handheld: EnumCameraShake
+	Dolly: EnumCameraShake
+	Drone: EnumCameraShake
+	function GetEnumItems(self): { EnumCameraShake }
+end
+
 --- One choice of `Enum.ExtrudeEdges`.
 declare extern type EnumExtrudeEdges extends EnumItem with
 end
@@ -2367,6 +2417,10 @@ declare extern type EnumLibrary with
 	GearDirection: EnumGearDirectionItems
 	RevolveAxis: EnumRevolveAxisItems
 	SunMode: EnumSunModeItems
+	CameraLensMode: EnumCameraLensModeItems
+	CameraSensorSize: EnumCameraSensorSizeItems
+	CameraExposureMode: EnumCameraExposureModeItems
+	CameraShake: EnumCameraShakeItems
 	ExtrudeEdges: EnumExtrudeEdgesItems
 	ExtrudeEdgeEnds: EnumExtrudeEdgeEndsItems
 	ShellOpen: EnumShellOpenItems
@@ -6535,7 +6589,7 @@ declare extern type TerrainLayer extends Instance with
 	[string]: any
 end
 
---- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
+--- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. In a floor plan wall (PlanWall) it paints the whole wall, every piece round its doors and windows, and stays as the plan makes them again. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
 declare extern type SurfacePaint extends Instance with
 	--- Whether its paint is drawn. False shows the part's own look again without losing the paint.
 	Enabled: boolean
@@ -6829,8 +6883,44 @@ declare extern type Camera extends Instance with
 	Position: Vector3
 	--- Which way it looks, in degrees like a Part's: X looks up (positive) and down, Y turns left (positive) and right. Z is ignored.
 	Orientation: Vector3
-	--- How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.
+	--- How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in. With LensMode Physical it's worked out from FocalLength and the sensor instead.
 	FieldOfView: number
+	--- Simple uses FieldOfView as it is. Physical is a real camera's lens: the field of view comes from FocalLength and SensorSize (vertical field of view = 2·atan(sensor height / 2·focal length)), and a DepthOfFieldEffect in Lighting blurs by FStop and FocusDistance as a lens would.
+	LensMode: EnumCameraLensMode | "Simple" | "Physical"
+	--- The lens's focal length in millimetres, for LensMode Physical: 24 is wide, 50 normal, 85 a portrait lens, 200 a telephoto (35 to start with).
+	FocalLength: number
+	--- The sensor or film gate the lens covers: FullFrame 36 × 24 mm, Super35 24.89 × 18.66, ApsC 23.6 × 15.7, MicroFourThirds 17.3 × 13, Imax 70.41 × 52.63, or Custom (SensorWidth × SensorHeight).
+	SensorSize: EnumCameraSensorSize | "FullFrame" | "Super35" | "ApsC" | "MicroFourThirds" | "Imax" | "Custom"
+	--- The sensor's width in millimetres, for SensorSize Custom.
+	SensorWidth: number
+	--- The sensor's height in millimetres, for SensorSize Custom: with FocalLength it sets the field of view.
+	SensorHeight: number
+	--- The aperture as an f-number (2.8 to start with): smaller lets in more light and blurs what's out of focus more. Used by LensMode Physical's depth of field and ExposureMode Manual.
+	FStop: number
+	--- How far away, in units, what's sharp is, for LensMode Physical.
+	FocusDistance: number
+	--- Auto keeps the scene's own exposure. Manual sets it from ShutterSpeed, ISO and FStop as a camera would (f/16, 1/100 s and ISO 100 look like Auto's starting exposure on a sunny day).
+	ExposureMode: EnumCameraExposureMode | "Auto" | "Manual"
+	--- Seconds the shutter is open, for ExposureMode Manual (1/50 to start with): twice as long is twice as bright.
+	ShutterSpeed: number
+	--- The sensor's sensitivity, for ExposureMode Manual (100 to start with): twice the ISO is twice as bright.
+	ISO: number
+	--- How much of each frame the shutter is open, in degrees (180 to start with, as cinema cameras shoot): a MotionBlurEffect's streaks are that share of a frame long while looking through this Camera.
+	ShutterAngle: number
+	--- An Instance this Camera follows while the game runs (a Part, a Model, a character): it moves to the target's place plus FollowOffset. nil follows nothing.
+	FollowTarget: Instance?
+	--- Where the Camera sits from its FollowTarget, in units along the world's axes ((0, 6, 16) to start with: above and behind).
+	FollowOffset: Vector3
+	--- Seconds the Camera takes to catch up about two thirds of the way to where its FollowTarget puts it (0.3 to start with); 0 follows rigidly.
+	FollowDamping: number
+	--- An Instance this Camera turns to face while the game runs, keeping its roll. nil looks where Orientation says.
+	LookAtTarget: Instance?
+	--- How the picture shakes while looking through this Camera: None, Handheld, Dolly or Drone. It moves the picture, never the Camera's Position.
+	Shake: EnumCameraShake | "None" | "Handheld" | "Dolly" | "Drone"
+	--- How strong the Shake is (1 to start with, 0 for none). A Sequence can key it.
+	ShakeAmount: number
+	--- Any number: two Cameras with different seeds don't shake in step. The same seed shakes the same way every time.
+	ShakeSeed: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	--- Its Position and Orientation as one Transform. `world.CurrentCamera.Transform = viewpoint.Transform` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
@@ -7920,6 +8010,47 @@ declare extern type RodConstraint extends Instance with
 	[string]: any
 end
 
+--- A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. Every device simulates its own, so it looks smooth everywhere; what it pulls is the part owner's. In the editor it's drawn hanging still, as it starts when Play begins. Unlike a RopeConstraint, which only stops its parts getting further apart, it has weight and shape.
+declare extern type Rope extends Instance with
+	--- The Attachment it hangs from. It must be on a part; with none it isn't simulated or drawn.
+	Attachment0: Instance?
+	--- The Attachment its other end is tied to, or nil to let that end hang free, Length below Attachment0.
+	Attachment1: Instance?
+	--- When false it's left out of the simulation and not drawn (true by default).
+	Enabled: boolean
+	--- How long it is, in units (10 by default). Shorter than the gap between its attachments, it's pulled taut and stretches as its Stiffness lets it.
+	Length: number
+	--- How thick it's drawn and collides, in units (0.2 by default).
+	Thickness: number
+	--- Its color (a rope's tan by default), tinting its Material's look.
+	Color: Color
+	--- What it looks like it's made of (`Enum.Material`, Fabric by default), as for a part.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- How much the whole rope weighs, in the same mass as parts (1 by default). Heavier ropes sag the same but pull harder on what they hold and swing slower when struck.
+	Mass: number
+	--- How little it stretches, from 0 (a bungee cord) to 1 (the default: it hardly stretches, even holding up a part much heavier than itself).
+	Stiffness: number
+	--- How much it keeps its curve, from 0 (a floppy rope that folds anywhere) to 1 (a stiff cable or hose); 0.05 by default.
+	BendStiffness: number
+	--- How quickly its swinging dies down, from 0 (swings on) to 1 (stops at once); 0.1 by default.
+	Damping: number
+	--- How many pieces it's simulated in, 1 to 199, or 0 (the default) for about two a unit of Length. More is smoother and costs more.
+	Segments: number
+	--- When true (the default) the Workspace's GlobalWind blows it about.
+	WindAffected: boolean
+	--- When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.
+	CanCollide: boolean
+	--- A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.
+	LinkMesh: string
+	--- How LinkMesh is laid along the rope. "Links" (the default): stiff copies one after another, each turned LinkTwist further round, like a chain. "Bend": the copies bend with the rope, like a cable or a braid.
+	LinkStyle: string
+	--- Units from one LinkMesh copy to the next along the rope, or 0 (the default) for the model's own length. Set it shorter than the model for links that hook into each other. The spacing is stretched a little so a whole number of copies fit.
+	LinkLength: number
+	--- Degrees each LinkMesh link turns about the rope from the one before, with LinkStyle "Links". 90 (the default) hooks a chain's links into each other; 0 keeps them all the same way up.
+	LinkTwist: number
+	[string]: any
+end
+
 --- Couples two joints so Joint1 moves Ratio times as far as Joint0: two gears on hinges (Ratio 2 turns the second twice for every turn of the first), a belt or chain (Direction Same), or a rack and pinion (a hinge and a PrismaticConstraint: Ratio is how many units the rack slides for each turn). It pushes both ways, so a motor on either joint drives the other, and holding one holds the other. Put it anywhere; it acts while both joints are Enabled and simulated.
 declare extern type GearConstraint extends Instance with
 	--- The joint that leads: a HingeConstraint, CylindricalConstraint or PrismaticConstraint.
@@ -8384,6 +8515,30 @@ declare extern type FloorPlan extends Instance with
 	FloorThickness: number
 	--- If true (the default), its walls, frames and floors are solid.
 	CanCollide: boolean
+	--- If true, its outside walls get a layer of CladdingMaterial on their outside faces: CladdingThickness of the wall's thickness (the wall stays WallThickness thick), cut round doors and windows and closed round the outside corners. Off by default.
+	Cladding: boolean
+	--- The cladding's material (Brick by default).
+	CladdingMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file the cladding is drawn with instead of CladdingMaterial, tinted by CladdingColor. Empty for none.
+	CladdingMaterialVariant: string
+	--- The cladding's colour.
+	CladdingColor: Color
+	--- Units of the outside walls' thickness the cladding takes (0.3 by default; at most half the wall).
+	CladdingThickness: number
+	--- How high up the outside walls a plinth (a base course of PlinthMaterial, standing a little proud) runs under the cladding, in units from the floor. 0 (the default) for none.
+	PlinthHeight: number
+	--- The plinth's material (Granite by default).
+	PlinthMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The plinth's colour.
+	PlinthColor: Color
+	--- If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
+	Foundation: boolean
+	--- How far below the floors' undersides the foundation reaches, in units (4 by default).
+	FoundationDepth: number
+	--- What the foundation is made of (Concrete by default).
+	FoundationMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The foundation's colour.
+	FoundationColor: Color
 	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
 	Breakable: boolean
 	[string]: any
@@ -8397,6 +8552,8 @@ declare extern type FloorPlan extends Instance with
 	function ToWorld(self, point: Vector2, up: number?): Vector3
 	--- Where `position` in the world is on the plan (X across, Y deep), whatever its height.
 	function ToPlan(self, position: Vector3): Vector2
+	--- How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give metres, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
+	function GetQuantities(self, unit: string?): {[string]: any}
 end
 
 --- Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved.
@@ -8499,7 +8656,7 @@ declare extern type PlanRoom extends Instance with
 	Ceiling: boolean
 	--- Its ceiling's color.
 	CeilingColor: Color
-	--- Paints the walls' faces round it in WallPaint (cut round doors and windows), so each side of a wall can be its own colour; the outside stays the plan's WallColor.
+	--- Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.
 	PaintWalls: boolean
 	--- The colour of its walls' paint, while PaintWalls is on.
 	WallPaint: Color
@@ -8638,6 +8795,65 @@ declare extern type PlanRamp extends Instance with
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
 	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a column standing at Point on the plan, from Base (0: the floor) up to Height (0: as high as the plan's walls), Width across, Round or Square, with a wider base and a cap unless Trim is off. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanColumn extends Instance with
+	--- The middle of its foot, on the plan (X across, Y deep, in units).
+	Point: Vector2
+	--- How high on the plan its foot stands: 0 (the default) is the floor.
+	Base: number
+	--- How tall it is. 0 (the default) stands it as high as the plan's walls.
+	Height: number
+	--- How wide its shaft is across, in units (1 by default); its base and cap are a third wider.
+	Width: number
+	--- Its shaft across: Round (the default, turned, narrowing a little towards its top) or Square.
+	Shape: any
+	--- If true (the default), it has a wider base at its foot and a cap at its top, when it's tall enough for them.
+	Trim: boolean
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a beam from Start to End on the plan, its top at Top (0: the walls' tops), Depth tall and Width wide, for a porch's header, a span across an open room or ceiling beams. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBeam extends Instance with
+	--- One end, on the plan (X across, Y deep, in units).
+	Start: Vector2
+	--- Its other end, on the plan.
+	End: Vector2
+	--- How high its top is on the plan. 0 (the default) is the walls' tops.
+	Top: number
+	--- How tall it is, top to bottom, in units (1 by default).
+	Depth: number
+	--- How wide it is across, in units (0.6 by default).
+	Width: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanSkylight extends Instance with
+	--- Its middle, seen from above, on the plan (X across, Y deep, in units): the slope of the plan's gable or hip roof over it is the one it sits in.
+	Point: Vector2
+	--- How wide it is along its slope's eave, in units (3 by default).
+	Width: number
+	--- How long it is up its slope, along the slope itself, in units (4 by default).
+	Length: number
+	--- Its glass: Clear (the default), Tinted or Frosted.
+	Glass: any
+	--- Its curb's colour.
 	Color: Color
 	[string]: any
 end
@@ -9061,6 +9277,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SpringConstraint") -> SpringConstraint)
 		& ((className: "RopeConstraint") -> RopeConstraint)
 		& ((className: "RodConstraint") -> RodConstraint)
+		& ((className: "Rope") -> Rope)
 		& ((className: "GearConstraint") -> GearConstraint)
 		& ((className: "LinearVelocity") -> LinearVelocity)
 		& ((className: "AngularVelocity") -> AngularVelocity)
@@ -9090,6 +9307,9 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanRoof") -> PlanRoof)
 		& ((className: "PlanRailing") -> PlanRailing)
 		& ((className: "PlanRamp") -> PlanRamp)
+		& ((className: "PlanColumn") -> PlanColumn)
+		& ((className: "PlanBeam") -> PlanBeam)
+		& ((className: "PlanSkylight") -> PlanSkylight)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

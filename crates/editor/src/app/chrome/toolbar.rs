@@ -91,6 +91,9 @@ impl EditorApp {
         if clicks.new_sketch {
             self.start_sketch();
         }
+        if clicks.pull {
+            self.toggle_pull_tool();
+        }
         if clicks.measure {
             self.toggle_measure_tool();
         }
@@ -1088,6 +1091,19 @@ impl EditorApp {
                          Bezier curves, rectangles, circles, polygons and slots. Closed shapes \
                          rise into a solid you can push and taper; a shape inside another is a \
                          hole. Everything stays editable until you Bake it.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let button = RibbonButton::new(icons::ARROW_FAT_LINES_UP, tr("Pull"))
+                        .selected(self.pull_tool.is_some());
+                    clicks.pull = ui
+                        .add_enabled(!playing, button)
+                        .tip(tr(
+                            "Pull a flat face out or push it in: a part's side, the top or a \
+                         side of a sketch solid, or a flat sketch shape. Drag it, or click it \
+                         and click again where it should go; type a distance and press Enter \
+                         for an exact one. Ctrl makes a new solid from the face instead. A \
+                         shape drawn on a part, pushed in, cuts into it.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();

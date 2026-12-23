@@ -23,9 +23,11 @@ In the scene pass each pixel is lit once, for its nearest blade: where its depth
 
 Grass is never a `DrawItem`, casts no shadow-map shadow and isn't in the ray traced scene (ADR-0053 D4); it shades itself and the ground under it as above, and ray traced shadows and AO fall on it from the prepass. Nothing collides with it. A renderer without compute shaders draws none.
 
+**Pushed aside.** Blades bend over away from what stands or moves in the grass, and lie along the trails it leaves until they spring back (`plant_touch_at`, `GRASS_TOUCH_BEND`; [wind.md](wind.md), Pushed aside by what's in them).
+
 ## Tests
 
-`renderer/grass.rs` checks the shaders with naga, the uniform's layout, the buckets' alignment and corners; `renderer/tests/grass.rs` (GPU) checks grass only where its ground says, that it's in the prepass and that lying snow buries it (`lying_snow_buries_the_grass_and_mats_most_of_it_down`: a dusting leaves a fifth as much showing as summer's meadow, deep snow none), and `grass_stills` (ignored) writes stills of a meadow, dry, weedy, lawn, snow, rain, snow-dusting, snow-deep and close views (`AXCENITY_GRASS_STILLS=<folder> cargo test -p axcenity-render grass_stills -- --ignored`). Timing: the `grass` stress scene against its bare `terrain` baseline (`axcenity-test --make-stress <folder> --workload grass --level mainstream`, `docs/benchmarks.md`). `scene/src/grass.rs` checks layers, the kept grid and the layer rules; the editor's `app/terrain/grass_tests.rs` the presets.
+`renderer/grass.rs` checks the shaders with naga, the uniform's layout, the buckets' alignment and corners; `renderer/tests/grass.rs` (GPU) checks grass only where its ground says, that it's pressed over under what stands in it (`grass_under_what_stands_in_it_is_pressed_over`), that it's in the prepass and that lying snow buries it (`lying_snow_buries_the_grass_and_mats_most_of_it_down`: a dusting leaves a fifth as much showing as summer's meadow, deep snow none), and `grass_stills` (ignored) writes stills of a meadow, dry, weedy, lawn, snow, rain, snow-dusting, snow-deep and close views (`AXCENITY_GRASS_STILLS=<folder> cargo test -p axcenity-render grass_stills -- --ignored`). Timing: the `grass` stress scene against its bare `terrain` baseline (`axcenity-test --make-stress <folder> --workload grass --level mainstream`, `docs/benchmarks.md`). `scene/src/grass.rs` checks layers, the kept grid and the layer rules; the editor's `app/terrain/grass_tests.rs` the presets.
 
 ## Not yet
 

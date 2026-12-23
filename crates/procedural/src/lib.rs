@@ -34,15 +34,25 @@ mod doors;
 mod flatten;
 pub mod floor_plan;
 #[cfg(test)]
+mod floor_plan_cladding_tests;
+#[cfg(test)]
 mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
+#[cfg(test)]
+mod floor_plan_foundation_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
 #[cfg(test)]
+mod floor_plan_skylight_tests;
+#[cfg(test)]
 mod floor_plan_stair_tests;
+#[cfg(test)]
+mod floor_plan_structure_tests;
+#[cfg(test)]
+mod floor_plan_style_tests;
 #[cfg(test)]
 mod floor_plan_tests;
 #[cfg(test)]
@@ -53,9 +63,11 @@ mod footprint;
 #[cfg(test)]
 mod objects_tests;
 pub mod obstacles;
+pub mod paint_frame;
 pub mod paths;
 #[cfg(test)]
 mod paths_tests;
+pub mod quantities;
 mod rng;
 pub mod route;
 mod scatter;
@@ -180,7 +192,11 @@ impl Generators {
                 self.meshes_made.hash(&mut hasher);
             }
             let signature = hasher.finish();
-            let children = world.get(id).map(|i| i.children().to_vec());
+            // Its paint (a SurfacePaint) is the user's: kept, never compared.
+            let children = world
+                .get(id)
+                .is_some()
+                .then(|| axcenity_core::spline::made_children(world, id));
             if let Some(made) = self.made.get(&id)
                 && made.signature == signature
                 && children.as_ref() == Some(&made.results)
@@ -333,6 +349,9 @@ fn is_plan_item(class: ClassName) -> bool {
             | ClassName::PlanRoof
             | ClassName::PlanRailing
             | ClassName::PlanRamp
+            | ClassName::PlanColumn
+            | ClassName::PlanBeam
+            | ClassName::PlanSkylight
     )
 }
 
@@ -397,9 +416,8 @@ fn plan_entry(
         .clone()
 }
 
-/// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing
-/// or PlanRamp
-/// makes from its plan.
+/// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing,
+/// PlanRamp, PlanColumn, PlanBeam or PlanSkylight makes from its plan.
 fn make_plan_item(
     world: &mut World,
     assets: &Assets,
@@ -443,6 +461,17 @@ fn make_plan_item(
             ClassName::PlanRamp => {
                 floor_plan::ramp_blocks(plan.ramps.iter().find(|r| r.id == item)?)
             }
+            ClassName::PlanColumn => {
+                floor_plan::column_blocks(&plan, plan.columns.iter().find(|c| c.id == item)?)
+            }
+            ClassName::PlanBeam => {
+                floor_plan::beam_blocks(&plan, plan.beams.iter().find(|b| b.id == item)?)
+            }
+            ClassName::PlanSkylight => floor_plan::skylight_blocks(
+                &plan,
+                layout,
+                plan.skylights.iter().find(|s| s.id == item)?,
+            ),
             _ => return None,
         };
         Some((
@@ -508,9 +537,9 @@ fn make_plan_item(
     blocks.retain(|block| !matches!(block.look, Look::Swept(_)));
     // Stairs walked on by their unseen ramps: their steps don't collide.
     let ramped = blocks.iter().any(|block| block.name == "Ramp");
-    // What broke in Play is left out; what can break gets its Fracture.
+    // What can break gets its Fracture; what broke in Play is left out
+    // after its pieces are cut, so a player who joins later can load them.
     let keys = breakable::keys(&blocks);
-    let (blocks, keys) = breakable::left_out(world, item, blocks, keys);
     let results = add_blocks(world, item, blocks, Value::Bool(can_collide));
     // Their material files, on the MeshParts drawing them.
     for &id in &results {
@@ -535,6 +564,7 @@ fn make_plan_item(
     if let Some(plan) = floor_plan::plan_of(world, item) {
         breakable::mark(world, assets, plan, &results, &keys);
     }
+    let results = breakable::left_out(world, item, results, &keys);
     match door {
         Some((plan, layout)) => {
             let prompt = plan

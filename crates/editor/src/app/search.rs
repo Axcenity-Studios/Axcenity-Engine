@@ -356,6 +356,7 @@ const TOOL_PANES: [Pane; 29] = [
     Pane::Material,
     Pane::Tags,
     Pane::FloorPlan,
+    Pane::Quantities,
     Pane::Layers,
     Pane::Levels,
     Pane::Sequencer,
@@ -497,6 +498,9 @@ fn command_description(command: &Command) -> String {
         Command::Import => {
             tr_key("Bring models, images, sounds or prefabs into the project's assets.")
         }
+        Command::ExportQuantities(_) => tr_key(
+            "Write the Quantities panel's wall areas, room areas, door and window schedule, stairs and part counts to a file.",
+        ),
         Command::BuildGame(_) => {
             tr_key("Package the game so it runs without the editor, for the chosen computer.")
         }
@@ -620,6 +624,9 @@ fn command_description(command: &Command) -> String {
         Command::Weld => tr_key("Join the selected parts so they move as one."),
         Command::NewSketch => tr_key(
             "Sketch on a part's face or the ground: click where, then draw lines, Bezier curves, rectangles, circles, polygons and slots. Closed shapes rise into a solid you can push and taper; a shape inside another is a hole. Everything stays editable until you Bake it.",
+        ),
+        Command::Pull => tr_key(
+            "Pull a flat face out or push it in: a part's side, the top or a side of a sketch solid, or a flat sketch shape. Drag it, or click it and click again where it should go; type a distance and press Enter for an exact one. Ctrl makes a new solid from the face instead. A shape drawn on a part, pushed in, cuts into it.",
         ),
         Command::Measure => tr_key(
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",

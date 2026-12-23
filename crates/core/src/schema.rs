@@ -173,6 +173,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "PlanRoofShape",
         items: &["Flat", "Shed", "Gable", "Hip"],
     },
+    // A PlanColumn's shaft across (world building).
+    PropertyEnum {
+        name: "PlanColumnShape",
+        items: &["Square", "Round"],
+    },
     // What's under a PlanRoof's eaves (world building).
     PropertyEnum {
         name: "PlanRoofEaves",
@@ -295,6 +300,23 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     PropertyEnum {
         name: "SunMode",
         items: &["Simple", "Geographic"],
+    },
+    // A Camera's lens (engineering toolkit M5, `optics.rs`).
+    PropertyEnum {
+        name: "CameraLensMode",
+        items: &["Simple", "Physical"],
+    },
+    PropertyEnum {
+        name: "CameraSensorSize",
+        items: &crate::optics::SensorSize::NAMES,
+    },
+    PropertyEnum {
+        name: "CameraExposureMode",
+        items: &["Auto", "Manual"],
+    },
+    PropertyEnum {
+        name: "CameraShake",
+        items: &crate::camera_rig::ShakeProfile::NAMES,
     },
 ];
 

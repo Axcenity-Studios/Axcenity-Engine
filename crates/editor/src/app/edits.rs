@@ -89,6 +89,7 @@ impl EditorApp {
             Edit::PickTexture(_)
             | Edit::PickGradingFile(_)
             | Edit::PickAudio
+            | Edit::PickLinkMesh
             | Edit::PickController
             | Edit::PickBehaviorTree
             | Edit::PickSourceFile
@@ -334,6 +335,9 @@ impl EditorApp {
             Edit::PickAudio => self
                 .pick_audio()
                 .map(|path| ("SoundId", self.reference_to(path))),
+            Edit::PickLinkMesh => self
+                .pick_model()
+                .map(|path| ("LinkMesh", self.reference_to(path))),
             Edit::PickController => self.pick_controller().map(|path| ("StateMachine", path)),
             Edit::PickBehaviorTree => self.pick_behavior_tree().map(|path| ("BehaviorTree", path)),
             Edit::PickSourceFile => self.pick_source_file().map(|path| ("SourceFile", path)),
@@ -1864,6 +1868,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::PickTexture(_)
         | Edit::PickGradingFile(_)
         | Edit::PickAudio
+        | Edit::PickLinkMesh
         | Edit::PickController
         | Edit::OpenController
         | Edit::PickBehaviorTree
