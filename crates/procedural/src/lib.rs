@@ -46,6 +46,8 @@ mod floor_plan_foundation_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
 #[cfg(test)]
+mod floor_plan_roof_shape_tests;
+#[cfg(test)]
 mod floor_plan_roof_tests;
 #[cfg(test)]
 mod floor_plan_skylight_tests;

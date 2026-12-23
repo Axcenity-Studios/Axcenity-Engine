@@ -632,7 +632,7 @@ impl EditorApp {
         });
         self.change_many(
             Field::Property("Shape"),
-            format!("Make {who} {}", shape.name()),
+            format!("Make {who} {}", shape.label()),
             vec![(roof, vec![Edit::Property("Shape", value)])],
         );
         self.generate_frame();
@@ -1050,9 +1050,15 @@ impl EditorApp {
                             "Slopes meeting at a ridge, with the short ends walled up."
                         }
                         RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
+                        RoofShape::Gambrel => "A barn roof: a gable whose slopes bend, steep below and shallow above. Lower pitch and Break height set the bend.",
+                        RoofShape::Mansard => "A hip roof whose slopes bend: steep sides (room for an attic storey) under a shallow top. Lower pitch and Break height set the bend.",
+                        RoofShape::Saltbox => "A gable with its ridge a third of the way back: a short steep front and a long shallow back over the longest wall.",
+                        RoofShape::DutchGable => "A hip roof with a small gable on top at each short end. Break height sets where the gables start.",
+                        RoofShape::ClippedGable => "A gable whose ends' tops are cut back by small hips. Break height sets where the hips start.",
+                        RoofShape::Pyramid => "Every wall sloping in to one point over the middle.",
                     };
                     if ui
-                        .selectable_label(roof.shape == shape, shape.name())
+                        .selectable_label(roof.shape == shape, shape.label())
                         .tip(tip)
                         .clicked()
                     {
