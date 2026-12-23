@@ -370,13 +370,28 @@ fn pixel_noise(pixel: vec2<f32>) -> f32 {
 }
 
 // `pixel_noise` for the shadow filters and contact shadows, moved on each
-// frame while TAA is on (`frame.noise.x`, 0 otherwise), so TAA averages
-// their per-pixel turn into a smooth edge instead of keeping one fixed
-// pattern, which shows as stipple and diagonal hatching. 5.588238 is
-// Jimenez's step for interleaved gradient noise over frames.
+// frame while TAA is on (`frame.noise.x`), so TAA averages their
+// per-pixel turn into a smooth edge instead of keeping one fixed pattern,
+// which shows as stipple and diagonal hatching. 5.588238 is Jimenez's
+// step for interleaved gradient noise over frames.
+//
+// Without TAA (`frame.noise.y` 0: MSAA, FXAA or none, as a VR headset
+// draws) nothing averages it, and a fixed per-pixel pattern is what
+// shows: the soft edge of a shadow and the contact shadows under a hand
+// or along a hem came out as bright and dark single pixels on skin
+// (Paul's Quest run, 2026-12-23: "the hand shadow looks pixelated").
+// So every pixel takes the same turn and step instead, which leaves the
+// filters' own smooth falloff.
 fn shading_noise(pixel: vec2<f32>) -> f32 {
+    if frame.noise.y < 0.5 {
+        return SHADING_NOISE_EVEN;
+    }
     return pixel_noise(pixel + 5.588238 * frame.noise.x);
 }
+
+// `shading_noise` without TAA: the middle of its range, so contact
+// shadows step half way into each of their steps.
+const SHADING_NOISE_EVEN: f32 = 0.5;
 
 // Sunlight reaching `world_position` as seen by cascade `index`: x is 1 in
 // the open and 0 in shadow, y how far toward the cascade's edge the point
