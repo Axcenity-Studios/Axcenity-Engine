@@ -370,9 +370,10 @@ pub(crate) fn shatter(
     }
     let lifetime = debris_lifetime(world, fracture);
     let layout = Layout::of(world, assets, files, fracture)?;
-    // A generated part breaks with the others its generator made whose
-    // Fractures say the same `BreaksWith` (a door leaf's pieces), and
-    // its generator remembers they broke, so it doesn't make them again.
+    // A part breaks with the others beside it (in its generator or
+    // Model) whose Fractures say the same `BreaksWith` (a door leaf's
+    // pieces), and a generator remembers they broke, so it doesn't make
+    // them again.
     let group: Vec<Layout> = breaks_with(world, fracture)
         .into_iter()
         .filter_map(|other| Layout::of(world, assets, files, other))
@@ -400,8 +401,9 @@ pub(crate) fn shatter(
     })
 }
 
-/// The Fractures of the other parts `fracture`'s part's generator made
-/// whose `BreaksWith` is the same as `fracture`'s, if it has one.
+/// The Fractures of the other parts beside `fracture`'s part (in its
+/// generator or Model) whose `BreaksWith` is the same as `fracture`'s, if
+/// it has one.
 fn breaks_with(world: &World, fracture: InstanceId) -> Vec<InstanceId> {
     let group_of =
         |fracture: &Instance| match fracture.attribute(axcenity_core::breakable::BREAKS_WITH) {
@@ -417,17 +419,14 @@ fn breaks_with(world: &World, fracture: InstanceId) -> Vec<InstanceId> {
     let Some(part) = instance.parent() else {
         return Vec::new();
     };
-    let Some(generator) = world.get(part).and_then(Instance::parent).filter(|&g| {
-        world
-            .get(g)
-            .is_some_and(|g| axcenity_core::spline::is_generator(g.class()))
-    }) else {
+    // Its generator, or the Model a baked plan's parts are in.
+    let Some(holder) = world.get(part).and_then(Instance::parent) else {
         return Vec::new();
     };
-    let Some(generator) = world.get(generator) else {
+    let Some(holder) = world.get(holder) else {
         return Vec::new();
     };
-    generator
+    holder
         .children()
         .iter()
         .filter(|&&sibling| sibling != part)
