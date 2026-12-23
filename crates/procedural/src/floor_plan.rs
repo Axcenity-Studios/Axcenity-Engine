@@ -43,6 +43,7 @@ mod ramps;
 mod roof_creases;
 mod roof_edges;
 mod roofs;
+mod shutters;
 mod skylights;
 mod stairs;
 mod structure;
@@ -60,6 +61,7 @@ pub use porches::{
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
 pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes};
+pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
 pub use stairs::{
     Flight, Guard, HEADROOM, Stair, StairShape, guards, stair_blocks, under_ramp, well,
@@ -349,6 +351,9 @@ pub struct Opening {
     pub glass: GlassKind,
     /// A window's stool (its inside sill) and the apron under it.
     pub stool: bool,
+    /// Model pieces it wears: a window's shutters, a door's handles,
+    /// deadbolt and kickplate.
+    pub fittings: Fittings,
 }
 
 /// Where an opening ends up in its wall: units along it from its `Start`
@@ -600,6 +605,7 @@ impl Plan {
                     window: WindowType::of(item.property("WindowType")),
                     glass: GlassKind::of(item.property("Glass")),
                     stool: flag(item, "Stool", true),
+                    fittings: Fittings::of(item),
                     model: match item.property("Model") {
                         Some(Value::String(model)) if !model.trim().is_empty() => {
                             Some(model.trim().to_owned())

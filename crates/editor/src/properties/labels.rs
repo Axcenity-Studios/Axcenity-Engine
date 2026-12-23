@@ -226,6 +226,14 @@ pub const LAYOUTS: &[Layout] = &[
                 ],
             ),
             (
+                tr_key("Door hardware"),
+                &[
+                    ("HandleModel", tr_key("Handle model")),
+                    ("DeadboltModel", tr_key("Deadbolt model")),
+                    ("KickplateModel", tr_key("Kickplate model")),
+                ],
+            ),
+            (
                 tr_key("Glass"),
                 &[
                     ("Glazed", tr_key("Has glass")),
@@ -239,6 +247,8 @@ pub const LAYOUTS: &[Layout] = &[
                 &[
                     ("WindowType", tr_key("Window type")),
                     ("Stool", tr_key("Inside sill and apron")),
+                    ("Shutters", tr_key("Shutter model")),
+                    ("ShutterColor", tr_key("Shutter color")),
                 ],
             ),
             (

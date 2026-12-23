@@ -42,6 +42,8 @@ mod floor_plan_door_tests;
 #[cfg(test)]
 mod floor_plan_finish_tests;
 #[cfg(test)]
+mod floor_plan_fitting_tests;
+#[cfg(test)]
 mod floor_plan_foundation_tests;
 #[cfg(test)]
 mod floor_plan_opening_tests;
@@ -443,6 +445,10 @@ fn plan_entry(
         .clone()
 }
 
+/// The attribute that tints a shutter model's `Paint` material (a
+/// MeshPart's `Mat_<material>_tint`, as `scene` draws it).
+pub const SHUTTER_TINT: &str = "Mat_Paint_tint";
+
 /// What a PlanWall, PlanOpening, PlanRoom, PlanStair, PlanRoof, PlanRailing,
 /// PlanRamp, PlanColumn, PlanBeam, PlanSkylight or PlanPorch makes from its
 /// plan.
@@ -454,6 +460,7 @@ fn make_plan_item(
     doors: &mut doors::Doors,
 ) -> Outcome {
     let mut door = None;
+    let mut shutter_tint = None;
     let blocks = (|| {
         let mut plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
         let (_, shared, grade) = entry?;
@@ -468,6 +475,25 @@ fn make_plan_item(
         let blocks = match world.get(item)?.class() {
             ClassName::PlanWall => floor_plan::wall_blocks(&plan, layout, plan.wall_index(item)?),
             ClassName::PlanOpening => {
+                // Its shutter, handle, deadbolt and kickplate models' boxes.
+                if let Some(opening) = plan.openings.iter_mut().find(|o| o.id == item) {
+                    let fittings = &mut opening.fittings;
+                    fittings.pieces = fittings
+                        .mesh_ids()
+                        .into_iter()
+                        .filter_map(|id| {
+                            let model = assets.model_blocking(&id)?;
+                            let piece = floor_plan::GablePiece {
+                                size: Vec3::from_array(model.size),
+                                center: Vec3::from_array(model.center),
+                            };
+                            Some((id, piece))
+                        })
+                        .collect();
+                    if fittings.shutters.is_some() {
+                        shutter_tint = Some(fittings.shutter_color);
+                    }
+                }
                 let opening = plan.openings.iter().find(|o| o.id == item)?;
                 let blocks = floor_plan::opening_blocks(&plan, layout, opening);
                 door = Some((std::rc::Rc::new(plan.clone()), shared.clone()));
@@ -606,6 +632,15 @@ fn make_plan_item(
             && let Some((_, variant)) = variants.iter().find(|(model, _)| *model == mesh)
         {
             let _ = world.set_property(id, "MaterialVariant", Value::String(variant.clone()));
+        }
+    }
+    // Shutters are painted their opening's ShutterColor: it tints their
+    // model's `Paint` material and keeps its grain.
+    if let Some(tint) = shutter_tint {
+        for &id in &results {
+            if world.get(id).is_some_and(|part| part.name() == "Shutter") {
+                let _ = world.set_attribute(id, SHUTTER_TINT, Some(Value::Color3(tint)));
+            }
         }
     }
     if ramped {
