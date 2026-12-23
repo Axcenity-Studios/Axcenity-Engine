@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Sketches: sweep a profile along a spline, with built-in mouldings"
+details = "A Sweep carries a sketch's shapes along a Spline into one solid with no gaps at its corners, mitred or rounded, on either side of the path: handrails round landings, baseboards and crowns round rooms, gutters along eaves. The Sketch panel's Moulding menu draws nine built-in profiles (round and ogee handrails, baseboard, crown, cornice, fascia, gutter, string course, plinth) whose points stay editable, and editing the profile or the spline remakes the solid at once. Scripts use Sketch:AddMoulding and Sketch:Sweep."
+features = ["editor.sketches"]
+prs = []

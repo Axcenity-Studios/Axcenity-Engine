@@ -142,6 +142,26 @@ fn shown_extrude(
         .or_else(|| extrudes.first().copied())
 }
 
+/// The Sweep the panel shows for `sketch`: the selected one (or the one
+/// whose Body is selected), else its first.
+fn shown_sweep(
+    world: &World,
+    sketch: InstanceId,
+    selected: Option<InstanceId>,
+) -> Option<InstanceId> {
+    let sweeps: Vec<InstanceId> = world
+        .get(sketch)?
+        .children()
+        .iter()
+        .copied()
+        .filter(|&id| world.get(id).is_some_and(|i| i.class() == ClassName::Sweep))
+        .collect();
+    let picked = selected.map(|id| axcenity_core::spline::generator_of(world, id).unwrap_or(id));
+    picked
+        .filter(|id| sweeps.contains(id))
+        .or_else(|| sweeps.first().copied())
+}
+
 /// Whether Cut Parts may cut `id`: a Part, MeshPart or union of the
 /// scene's own (not a sketch's solid or another generator's piece, not a
 /// part already inside a union).
@@ -176,6 +196,8 @@ fn rough_box(world: &World, id: InstanceId) -> Option<(Vec3, Vec3)> {
 struct PanelAsk {
     look_at: bool,
     add_extrude: bool,
+    add_sweep: bool,
+    moulding: Option<sketches::Moulding>,
     cut_parts: bool,
     finish: bool,
     edits: Vec<(InstanceId, &'static str, Value)>,
@@ -243,7 +265,12 @@ impl EditorApp {
 
     /// Sets one property, merged into one step while a drag or typing
     /// lasts.
-    fn set_sketch_property(&mut self, id: InstanceId, property: &'static str, value: Value) {
+    pub(super) fn set_sketch_property(
+        &mut self,
+        id: InstanceId,
+        property: &'static str,
+        value: Value,
+    ) {
         let name = self.world.get(id).map_or("", |i| i.name()).to_owned();
         let label = match property {
             "Center" | "Position" => format!("Move {name}"),
@@ -285,8 +312,34 @@ impl EditorApp {
     /// and the sketch's first Extrude if it has none, as one step. The
     /// profile is selected.
     pub(super) fn add_sketch_profile(&mut self, sketch: InstanceId, shape: &Shape) {
-        let (kind, properties, points) = profile_properties(shape);
-        let name = tree::unique_name(&self.world, sketch, kind);
+        let (kind, _, _) = profile_properties(shape);
+        let profile = self.new_profile(sketch, shape, kind);
+        let name = self.world.get(profile).map_or("", |p| p.name()).to_owned();
+        let mut items = vec![profile];
+        let has_extrude = self.world.get(sketch).is_some_and(|s| {
+            s.children().iter().any(|&c| {
+                self.world
+                    .get(c)
+                    .is_some_and(|c| c.class() == ClassName::Extrude)
+            })
+        });
+        if !has_extrude {
+            let extrude = self
+                .world
+                .create(ClassName::Extrude)
+                .expect("extrudes can be made");
+            self.world.set_name(extrude, "Extrude").expect("just made");
+            items.push(extrude);
+        }
+        self.place_in_sketch(sketch, items, format!("Draw {name}"));
+        self.select_from_viewport(Some(profile));
+    }
+
+    /// A SketchProfile of `shape` (with its points), named from `base`
+    /// among `sketch`'s children, not yet in the sketch.
+    fn new_profile(&mut self, sketch: InstanceId, shape: &Shape, base: &str) -> InstanceId {
+        let (_, properties, points) = profile_properties(shape);
+        let name = tree::unique_name(&self.world, sketch, base);
         let profile = self
             .world
             .create(ClassName::SketchProfile)
@@ -306,24 +359,7 @@ impl EditorApp {
             }
             let _ = self.world.set_parent(id, Some(profile));
         }
-        let mut items = vec![profile];
-        let has_extrude = self.world.get(sketch).is_some_and(|s| {
-            s.children().iter().any(|&c| {
-                self.world
-                    .get(c)
-                    .is_some_and(|c| c.class() == ClassName::Extrude)
-            })
-        });
-        if !has_extrude {
-            let extrude = self
-                .world
-                .create(ClassName::Extrude)
-                .expect("extrudes can be made");
-            self.world.set_name(extrude, "Extrude").expect("just made");
-            items.push(extrude);
-        }
-        self.place_in_sketch(sketch, items, format!("Draw {name}"));
-        self.select_from_viewport(Some(profile));
+        profile
     }
 
     /// Puts each of `items` at the end of `sketch`, as one undo step.
@@ -508,6 +544,45 @@ impl EditorApp {
         }
     }
 
+    /// Adds a Sweep to `sketch`, selected, as one step: the panel then
+    /// picks the Spline it follows.
+    pub(super) fn add_sketch_sweep(&mut self, sketch: InstanceId) {
+        let name = tree::unique_name(&self.world, sketch, "Sweep");
+        let sweep = self
+            .world
+            .create(ClassName::Sweep)
+            .expect("sweeps can be made");
+        self.world.set_name(sweep, &name).expect("just made");
+        self.place_in_sketch(sketch, vec![sweep], format!("Add {name}"));
+        self.select_from_viewport(Some(sweep));
+    }
+
+    /// `moulding`'s profile drawn on `sketch` as a Path, its points
+    /// editable, with a Sweep if the sketch has nothing to make a solid
+    /// with yet, as one step. The profile is selected.
+    pub(super) fn add_sketch_moulding(&mut self, sketch: InstanceId, moulding: sketches::Moulding) {
+        let profile = self.new_profile(sketch, &moulding.shape(), moulding.name());
+        let mut items = vec![profile];
+        let makes = self.world.get(sketch).is_some_and(|s| {
+            s.children().iter().any(|&c| {
+                self.world
+                    .get(c)
+                    .is_some_and(|c| matches!(c.class(), ClassName::Extrude | ClassName::Sweep))
+            })
+        });
+        if !makes {
+            let sweep = self
+                .world
+                .create(ClassName::Sweep)
+                .expect("sweeps can be made");
+            self.world.set_name(sweep, "Sweep").expect("just made");
+            items.push(sweep);
+        }
+        let label = format!("Draw {}", moulding.label());
+        self.place_in_sketch(sketch, items, label);
+        self.select_from_viewport(Some(profile));
+    }
+
     /// Turns the camera to look straight at `sketch`'s plane, from above
     /// it (its up side).
     fn look_at_sketch(&mut self, sketch: InstanceId) {
@@ -544,6 +619,13 @@ impl EditorApp {
         }
         let below_bar = super::viewport_bar::below_bar(viewport, self.viewport_bar);
         let extrude = sketch.and_then(|s| shown_extrude(&self.world, s, self.selected));
+        let sweep = sketch.and_then(|s| shown_sweep(&self.world, s, self.selected));
+        let mut splines: Vec<(InstanceId, String)> = self
+            .world
+            .all_of(ClassName::Spline)
+            .filter_map(|id| Some((id, self.world.get(id)?.name().to_owned())))
+            .collect();
+        splines.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
         let profile = self.selected.filter(|&id| {
             self.world
                 .get(id)
@@ -614,6 +696,16 @@ impl EditorApp {
                                     input.tool = tool;
                                 }
                             }
+                            ui.menu_button(theme::with_icon(icons::PATH, "Moulding"), |ui| {
+                                for moulding in sketches::Moulding::ALL {
+                                    if ui.button(moulding.label()).clicked() {
+                                        ask.moulding = Some(moulding);
+                                        ui.close();
+                                    }
+                                }
+                            })
+                            .response
+                            .tip("Draw a built-in profile (handrail, baseboard, crown, cornice, fascia, gutter, string course, plinth) to sweep along a Spline. Its points stay editable.");
                             ui.separator();
                             ui.label("Grid");
                             ui.add(
@@ -746,6 +838,83 @@ impl EditorApp {
                                 }
                             }
                         });
+                        // The Sweep: which Spline, its corners, its side.
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(theme::with_icon(icons::PATH, "Sweep"));
+                            match sweep.and_then(|id| Some((id, world.get(id)?))) {
+                                Some((id, instance)) => {
+                                    let path = match instance.property("Path") {
+                                        Some(Value::Instance(Some(p))) => Some(*p),
+                                        _ => None,
+                                    };
+                                    let shown = path
+                                        .and_then(|p| splines.iter().find(|(s, _)| *s == p))
+                                        .map_or("Pick a Spline", |(_, name)| name.as_str());
+                                    egui::ComboBox::from_id_salt(("sweep path", id))
+                                        .selected_text(shown)
+                                        .show_ui(ui, |ui| {
+                                            for (spline, name) in &splines {
+                                                if ui.selectable_label(path == Some(*spline), name).clicked() {
+                                                    ask.edits.push((id, "Path", Value::Instance(Some(*spline))));
+                                                }
+                                            }
+                                            if splines.is_empty() {
+                                                ui.label("No Splines yet: insert one (Insert ▸ Spline) and draw the path.");
+                                            }
+                                        })
+                                        .response
+                                        .tip("The Spline the shapes follow. The sketch's X is the path's right and its Y is up.");
+                                    let round = matches!(
+                                        instance.property("Joins"),
+                                        Some(Value::EnumItem(e)) if e.item == "Round"
+                                    );
+                                    for (on, label, tip) in [
+                                        (false, "Mitre", "Sharp corners, cut halfway between the stretches."),
+                                        (true, "Round", "Bend each corner round an arc."),
+                                    ] {
+                                        if ui.selectable_label(round == on, label).tip(tip).clicked() {
+                                            let name = if on { "Round" } else { "Mitre" };
+                                            ask.edits.push((id, "Joins", item("SweepJoins", name)));
+                                        }
+                                    }
+                                    if round {
+                                        let mut radius = instance
+                                            .property("JoinRadius")
+                                            .and_then(Value::as_number)
+                                            .unwrap_or(1.0);
+                                        if ui
+                                            .add(
+                                                egui::DragValue::new(&mut radius)
+                                                    .range(0.01..=1000.0)
+                                                    .speed(0.05)
+                                                    .max_decimals(3),
+                                            )
+                                            .tip("How far round each corner bends, in units.")
+                                            .changed()
+                                        {
+                                            ask.edits.push((id, "JoinRadius", number(radius)));
+                                        }
+                                    }
+                                    let mut flip = instance.property("Flip") == Some(&Value::Bool(true));
+                                    if ui
+                                        .checkbox(&mut flip, "Flip")
+                                        .tip("Put the shapes on the path's left instead.")
+                                        .changed()
+                                    {
+                                        ask.edits.push((id, "Flip", Value::Bool(flip)));
+                                    }
+                                }
+                                None => {
+                                    if ui
+                                        .button(theme::with_icon(icons::PLUS, "Add Sweep"))
+                                        .tip("Carry the sketch's shapes along a Spline: a handrail, moulding or gutter.")
+                                        .clicked()
+                                    {
+                                        ask.add_sweep = true;
+                                    }
+                                }
+                            }
+                        });
                         // The picked shape's sizes, to type exactly.
                         if let Some(id) = profile
                             && let Some(instance) = world.get(id)
@@ -792,6 +961,12 @@ impl EditorApp {
         if ask.cut_parts {
             self.cut_parts(sketch);
         }
+        if ask.add_sweep {
+            self.add_sketch_sweep(sketch);
+        }
+        if let Some(moulding) = ask.moulding {
+            self.add_sketch_moulding(sketch, moulding);
+        }
         if ask.finish {
             self.viewport.sketch.stop();
             self.viewport.sketch.tool = SketchTool::Select;
@@ -829,10 +1004,10 @@ impl EditorApp {
             .filter(|&id| {
                 self.world
                     .get(id)
-                    .is_some_and(|i| i.class() == ClassName::Extrude)
+                    .is_some_and(|i| matches!(i.class(), ClassName::Extrude | ClassName::Sweep))
             })
             .collect();
-        // Each Extrude's Body and the model it draws.
+        // Each Extrude's and Sweep's Body and the model it draws.
         let mut bodies = Vec::new();
         for extrude in extrudes {
             let Some(&body) = self.world.get(extrude).and_then(|e| e.children().first()) else {
@@ -852,7 +1027,7 @@ impl EditorApp {
         }
         if bodies.is_empty() {
             self.output.warning(format!(
-                "{name} hasn't made a solid to bake: draw a closed shape and give it an Extrude."
+                "{name} hasn't made a solid to bake: draw a closed shape and give it an Extrude, or a Sweep along a Spline."
             ));
             return;
         }

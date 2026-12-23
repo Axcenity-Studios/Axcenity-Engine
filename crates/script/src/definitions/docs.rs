@@ -4459,6 +4459,48 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How deep a Counterbore's head goes.",
     ),
     (
+        ClassName::Sweep,
+        "Path",
+        "The Spline it follows. A Closed spline makes a ring with no ends.",
+    ),
+    (
+        ClassName::Sweep,
+        "Joins",
+        "Mitre (sharp corners) or Round (corners bent round JoinRadius) (`SweepJoins`).",
+    ),
+    (
+        ClassName::Sweep,
+        "JoinRadius",
+        "With Joins Round: how far round each corner bends, in units (less where the stretches are too short).",
+    ),
+    (
+        ClassName::Sweep,
+        "Flip",
+        "Puts the shapes on the path's left instead of its right.",
+    ),
+    (ClassName::Sweep, "Material", "What the solid is made of."),
+    (ClassName::Sweep, "Color", "The solid's colour."),
+    (
+        ClassName::Sweep,
+        "MaterialVariant",
+        "A custom material for the solid, by name, in place of Material's own look.",
+    ),
+    (
+        ClassName::Sweep,
+        "TileSize",
+        "How many units one repeat of its material's texture covers.",
+    ),
+    (
+        ClassName::Sweep,
+        "CanCollide",
+        "Whether things bump into the solid.",
+    ),
+    (
+        ClassName::Sweep,
+        "CastShadow",
+        "Whether the solid casts a shadow.",
+    ),
+    (
         ClassName::SketchHole,
         "CountersinkAngle",
         "A Countersink's cone, in degrees across (90 is common for screws).",
@@ -7922,6 +7964,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Extrude => {
             "Inside a Sketch: a solid made by pushing every closed shape of the sketch Distance off its plane (both ways when Symmetric), its sides leaning in by Taper, with holes right through it. It's a MeshPart named Body, made again on every device whenever the sketch changes and never saved; it collides with its holes left open. With Operation Cut it makes no solid: its shapes are cut out of every sketch solid they reach instead."
+        }
+        ClassName::Sweep => {
+            "Inside a Sketch: a solid made by carrying the sketch's shapes along the Spline in Path, as a handrail, moulding, gutter or trim, its corners mitred or rounded. The shapes are drawn across the path: the sketch's X is the path's right and its Y is up, with the origin on the path, wherever the sketch itself stands. Every outermost shape is swept (shapes inside others are left out). It's a MeshPart named Body, made again on every device whenever the sketch or the spline changes and never saved. Add one with Sketch:Sweep; Sketch:AddMoulding draws a built-in profile to sweep."
         }
         ClassName::SketchHole => {
             "Inside a Sketch: a round hole drilled at Position, Diameter wide and Depth down into the sketch solids under its plane, plain or with a Counterbore or Countersink head. Add one with Sketch:AddHole or the editor's Hole tool."

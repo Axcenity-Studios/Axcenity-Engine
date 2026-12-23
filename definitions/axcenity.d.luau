@@ -1962,6 +1962,17 @@ declare extern type EnumSketchHoleTypeItems with
 	function GetEnumItems(self): { EnumSketchHoleType }
 end
 
+--- One choice of `Enum.SweepJoins`.
+declare extern type EnumSweepJoins extends EnumItem with
+end
+
+--- The choices of `Enum.SweepJoins`.
+declare extern type EnumSweepJoinsItems with
+	Mitre: EnumSweepJoins
+	Round: EnumSweepJoins
+	function GetEnumItems(self): { EnumSweepJoins }
+end
+
 --- One choice of `Enum.BuildingRoofStyle`.
 declare extern type EnumBuildingRoofStyle extends EnumItem with
 end
@@ -2245,6 +2256,7 @@ declare extern type EnumLibrary with
 	ExtrudeDirection: EnumExtrudeDirectionItems
 	ExtrudeOperation: EnumExtrudeOperationItems
 	SketchHoleType: EnumSketchHoleTypeItems
+	SweepJoins: EnumSweepJoinsItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
@@ -8225,6 +8237,10 @@ declare extern type Sketch extends Instance with
 	function Extrude(self, distance: number): Extrude
 	--- Adds a SketchHole at `position` on the sketch, `diameter` wide, drilled `depth` units down into the sketch solids under its plane, and returns it. Set its HoleType to Counterbore or Countersink for a wider head.
 	function AddHole(self, position: Vector2, diameter: number, depth: number): SketchHole
+	--- Draws one of the built-in moulding profiles as a Path SketchProfile, its points editable, `offset` from the sketch's origin (none if left out), and returns it: HandrailRound, HandrailOgee, Baseboard, Crown, Cornice, Fascia, Gutter, StringCourse or Plinth. Each is drawn as a Sweep carries it: X out from the wall or post it runs along, Y up from the path.
+	function AddMoulding(self, name: string, offset: Vector2?): SketchProfile
+	--- Adds a Sweep that carries every outermost shape of the sketch along `path` (a Spline), and returns it. The sketch's X is the path's right and its Y is up. Set its Joins, Flip, Material and Color as for any Sweep.
+	function Sweep(self, path: Spline): Sweep
 	--- Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).
 	function ToWorld(self, point: Vector2, up: number?): Vector3
 	--- Where `position` in the world is on the sketch, however far off its plane.
@@ -8306,6 +8322,31 @@ declare extern type SketchHole extends Instance with
 	HeadDepth: number
 	--- A Countersink's cone, in degrees across (90 is common for screws).
 	CountersinkAngle: number
+	[string]: any
+end
+
+--- Inside a Sketch: a solid made by carrying the sketch's shapes along the Spline in Path, as a handrail, moulding, gutter or trim, its corners mitred or rounded. The shapes are drawn across the path: the sketch's X is the path's right and its Y is up, with the origin on the path, wherever the sketch itself stands. Every outermost shape is swept (shapes inside others are left out). It's a MeshPart named Body, made again on every device whenever the sketch or the spline changes and never saved. Add one with Sketch:Sweep; Sketch:AddMoulding draws a built-in profile to sweep.
+declare extern type Sweep extends Instance with
+	--- The Spline it follows. A Closed spline makes a ring with no ends.
+	Path: Instance?
+	--- Mitre (sharp corners) or Round (corners bent round JoinRadius) (`SweepJoins`).
+	Joins: EnumSweepJoins | "Mitre" | "Round"
+	--- With Joins Round: how far round each corner bends, in units (less where the stretches are too short).
+	JoinRadius: number
+	--- Puts the shapes on the path's left instead of its right.
+	Flip: boolean
+	--- What the solid is made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The solid's colour.
+	Color: Color
+	--- A custom material for the solid, by name, in place of Material's own look.
+	MaterialVariant: string
+	--- How many units one repeat of its material's texture covers.
+	TileSize: number
+	--- Whether things bump into the solid.
+	CanCollide: boolean
+	--- Whether the solid casts a shadow.
+	CastShadow: boolean
 	[string]: any
 end
 
@@ -8483,6 +8524,7 @@ declare extern type InstanceLibrary with
 		& ((className: "SketchPoint") -> SketchPoint)
 		& ((className: "Extrude") -> Extrude)
 		& ((className: "SketchHole") -> SketchHole)
+		& ((className: "Sweep") -> Sweep)
 		& ((className: "CFrameValue") -> TransformValue)
 		& ((className: "Color3Value") -> ColorValue)
 		& ((className: "ScreenGui") -> Screen)

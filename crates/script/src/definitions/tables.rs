@@ -5032,6 +5032,24 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
         ClassName::Sketch,
         Function {
+            name: "AddMoulding",
+            doc: "Draws one of the built-in moulding profiles as a Path SketchProfile, its points editable, `offset` from the sketch's origin (none if left out), and returns it: HandrailRound, HandrailOgee, Baseboard, Crown, Cornice, Fascia, Gutter, StringCourse or Plinth. Each is drawn as a Sweep carries it: X out from the wall or post it runs along, Y up from the path.",
+            params: &[("name", "string"), ("offset", "Vector2?")],
+            returns: "SketchProfile",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
+            name: "Sweep",
+            doc: "Adds a Sweep that carries every outermost shape of the sketch along `path` (a Spline), and returns it. The sketch's X is the path's right and its Y is up. Set its Joins, Flip, Material and Color as for any Sweep.",
+            params: &[("path", "Spline")],
+            returns: "Sweep",
+        },
+    ),
+    (
+        ClassName::Sketch,
+        Function {
             name: "ToWorld",
             doc: "Where `point` on the sketch is in the world, `up` units off its plane (0 if left out).",
             params: &[("point", "Vector2"), ("up", "number?")],
