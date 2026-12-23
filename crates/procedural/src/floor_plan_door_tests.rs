@@ -50,6 +50,12 @@ fn at(world: &World, door: InstanceId, name: &str) -> Vec<(Vec3, Vec3)> {
         .collect()
 }
 
+/// The middle of `door`'s leaf: of its stiles and rails, named Leaf.
+fn leaf_middle(world: &World, door: InstanceId) -> Vec3 {
+    let pieces = at(world, door, "Leaf");
+    pieces.iter().map(|(p, _)| *p).sum::<Vec3>() / pieces.len() as f32
+}
+
 /// Opens (or shuts) `door` and steps `seconds`, a frame at a time.
 fn run(generators: &mut Generators, world: &mut World, seconds: f64) {
     let frames = (seconds * 60.0).round() as usize;
@@ -64,7 +70,7 @@ fn opening_a_door_swings_its_leaf_in_place_over_a_second_without_making_it_again
     let mut generators = Generators::default();
     let (mut world, door) = house(&mut generators, &[]);
     let parts = world.get(door).unwrap().children().to_vec();
-    let shut = at(&world, door, "Leaf")[0].0;
+    let shut = leaf_middle(&world, door);
     // Shut: across the doorway, against the inside face.
     assert!((shut.z - 0.4).abs() < 1e-3, "{shut:?}");
 
@@ -72,10 +78,10 @@ fn opening_a_door_swings_its_leaf_in_place_over_a_second_without_making_it_again
         .set_property(door, "IsOpen", Value::Bool(true))
         .unwrap();
     run(&mut generators, &mut world, DOOR_SECONDS / 2.0);
-    let half = at(&world, door, "Leaf")[0].0;
+    let half = leaf_middle(&world, door);
     assert!(half.z > shut.z + 0.5, "partway round: {half:?}");
     run(&mut generators, &mut world, DOOR_SECONDS);
-    let open = at(&world, door, "Leaf")[0].0;
+    let open = leaf_middle(&world, door);
     // Swung 90° into the house on its left hinge (+x looking in).
     assert!(open.z > 1.5 && open.x > 11.0, "{open:?}");
     assert_eq!(
@@ -88,7 +94,7 @@ fn opening_a_door_swings_its_leaf_in_place_over_a_second_without_making_it_again
         .set_property(door, "IsOpen", Value::Bool(false))
         .unwrap();
     run(&mut generators, &mut world, DOOR_SECONDS + 0.1);
-    let again = at(&world, door, "Leaf")[0].0;
+    let again = leaf_middle(&world, door);
     assert!((again - shut).length() < 1e-3, "{again:?} {shut:?}");
 }
 
@@ -103,14 +109,14 @@ fn swing_angle_sets_how_far_a_hinged_door_opens() {
         ],
     );
     // IsOpen when made: it stands open at once.
-    let leaf = at(&world, door, "Leaf")[0].0;
+    let leaf = leaf_middle(&world, door);
     // Half way between across (z 0.4) and square to the wall (2.2).
     assert!(leaf.z > 1.3 && leaf.z < 1.9, "{leaf:?}");
     world
         .set_property(door, "SwingAngle", Value::Number(90.0))
         .unwrap();
     run(&mut generators, &mut world, 0.1);
-    let leaf = at(&world, door, "Leaf")[0].0;
+    let leaf = leaf_middle(&world, door);
     assert!(leaf.z > 2.0, "{leaf:?}");
 }
 
@@ -118,7 +124,7 @@ fn swing_angle_sets_how_far_a_hinged_door_opens() {
 fn a_sliding_door_slides_along_the_inside_face_and_a_pair_slides_one_leaf_over_the_other() {
     let mut generators = Generators::default();
     let (mut world, door) = house(&mut generators, &[("Operation", operation("Sliding"))]);
-    let shut = at(&world, door, "Leaf")[0].0;
+    let shut = leaf_middle(&world, door);
     // Hung in front of the inside face (0.5) and its frame.
     assert!(shut.z > 0.55 && shut.z < 0.9, "{shut:?}");
     assert!((shut.x - 10.0).abs() < 1e-3, "{shut:?}");
@@ -126,7 +132,7 @@ fn a_sliding_door_slides_along_the_inside_face_and_a_pair_slides_one_leaf_over_t
         .set_property(door, "IsOpen", Value::Bool(true))
         .unwrap();
     run(&mut generators, &mut world, DOOR_SECONDS + 0.1);
-    let open = at(&world, door, "Leaf")[0].0;
+    let open = leaf_middle(&world, door);
     // Slid past its left hinge side (+x), still on its track.
     assert!(open.x > 13.0, "{open:?}");
     assert!((open.z - shut.z).abs() < 1e-3, "{open:?}");
