@@ -223,8 +223,8 @@ pub const BROKEN_PIECES: &str = "BrokenPieces";
 
 /// A Fracture's attribute naming the pieces that break together: when a
 /// generated part breaks, its generator's other parts whose Fractures have
-/// the same `BreaksWith` break with it (a door leaf's frame, panels and
-/// handle come off their hinges as one).
+/// the same `BreaksWith` break with it (one door leaf's stiles, rails,
+/// panels, handle and hinges come off as one).
 pub const BREAKS_WITH: &str = "BreaksWith";
 
 /// The attribute a generated part may carry its key in (see
@@ -330,4 +330,3 @@ mod tests {
         assert!(torque > 0.0 && torque < force);
     }
 }
-

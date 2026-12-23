@@ -26,7 +26,8 @@ use crate::building::Block;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     Glass,
-    /// Part of a door's leaf: its frame, panels and handle.
+    /// Part of a door's leaf: its stiles and rails, panels, handle,
+    /// hinges and astragal.
     Leaf,
     Railing,
 }
@@ -35,7 +36,7 @@ impl Kind {
     pub(crate) fn of(name: &str) -> Option<Kind> {
         match name {
             "Glass" => Some(Kind::Glass),
-            "Leaf" | "Panel" | "Handle" => Some(Kind::Leaf),
+            "Leaf" | "Panel" | "Handle" | "Hinge" | "Astragal" => Some(Kind::Leaf),
             "Handrail" | "Baluster" | "Post" => Some(Kind::Railing),
             _ => None,
         }
@@ -107,6 +108,11 @@ pub(crate) fn mark(
         .map(axcenity_core::weathering::Weathering::read)
         .filter(|weathering| weathering.enabled)
         .map_or(0.0, |weathering| weathering.age);
+    // A door's leaves are made one after another, each its `Leaf` parts
+    // (stiles and rails) first, so a `Leaf` after the rest of a leaf
+    // starts the next one, which breaks off on its own.
+    let mut leaf = 0;
+    let mut in_leaf_rest = false;
     for (&part, key) in results.iter().zip(keys) {
         let Some(instance) = world.get(part) else {
             continue;
@@ -117,14 +123,29 @@ pub(crate) fn mark(
         if instance.class() != ClassName::Part {
             continue;
         }
+        let group = (kind == Kind::Leaf).then(|| {
+            let frame = instance.name() == "Leaf";
+            if frame && in_leaf_rest {
+                leaf += 1;
+            }
+            in_leaf_rest = !frame;
+            format!("Leaf{leaf}")
+        });
         let _ = world.set_attribute(part, PIECE_KEY, Some(Value::String(key.clone())));
-        add_fracture(world, assets, part, kind, age);
+        add_fracture(world, assets, part, kind, group, age);
     }
 }
 
 /// A Fracture in `part` for a piece of `kind`, `age` (0 to 1) old, with its
-/// pieces cut.
-fn add_fracture(world: &mut World, assets: &Assets, part: InstanceId, kind: Kind, age: f64) {
+/// pieces cut; a door leaf's parts share `group`, so they break together.
+fn add_fracture(
+    world: &mut World,
+    assets: &Assets,
+    part: InstanceId,
+    kind: Kind,
+    group: Option<String>,
+    age: f64,
+) {
     let Some(instance) = world.get(part) else {
         return;
     };
@@ -182,12 +203,8 @@ fn add_fracture(world: &mut World, assets: &Assets, part: InstanceId, kind: Kind
     for (name, value) in properties {
         let _ = world.set_property(fracture, name, value);
     }
-    if kind == Kind::Leaf {
-        let _ = world.set_attribute(
-            fracture,
-            BREAKS_WITH,
-            Some(Value::String("Leaf".to_owned())),
-        );
+    if let Some(group) = group {
+        let _ = world.set_attribute(fracture, BREAKS_WITH, Some(Value::String(group)));
     }
     if world.set_parent(fracture, Some(part)).is_err() {
         let _ = world.destroy(fracture);

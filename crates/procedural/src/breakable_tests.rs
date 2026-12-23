@@ -106,7 +106,7 @@ fn a_breakable_plans_glass_doors_and_railings_get_fractures_with_pieces_in_memor
         assert_eq!(number(&world, fracture, "Pieces"), 1.0);
         assert_eq!(
             world.get(fracture).unwrap().attribute(BREAKS_WITH),
-            Some(&Value::String("Leaf".to_owned()))
+            Some(&Value::String("Leaf0".to_owned()))
         );
     }
     // The railing's wood breaks in a few pieces, and nothing holds it up
@@ -189,4 +189,40 @@ fn an_old_weathering_weakens_the_wood() {
     assert!(generators.update(&mut world, &assets()).is_empty());
     let old = threshold(&world);
     assert!((old - new * 0.5).abs() < 1e-6, "{old} against {new}");
+}
+
+#[test]
+fn each_leaf_of_a_double_door_comes_off_on_its_own() {
+    let (mut world, mut generators, _, [_, door, _]) = house(true);
+    world
+        .set_property(door, "Leaves", Value::Number(2.0))
+        .unwrap();
+    world
+        .set_property(door, "Width", Value::Number(6.0))
+        .unwrap();
+    assert!(generators.update(&mut world, &assets()).is_empty());
+    let group = |name: &str| -> Vec<String> {
+        pieces(&world, door, name)
+            .into_iter()
+            .map(|(_, fracture)| {
+                match world.get(fracture.unwrap()).unwrap().attribute(BREAKS_WITH) {
+                    Some(Value::String(group)) => group.clone(),
+                    other => panic!("{other:?}"),
+                }
+            })
+            .collect()
+    };
+    let leaves = group("Leaf");
+    let handles = group("Handle");
+    assert!(
+        leaves.len() >= 2 && handles.len() >= 2,
+        "{leaves:?} {handles:?}"
+    );
+    let mut groups: Vec<_> = leaves.iter().chain(&handles).cloned().collect();
+    groups.sort();
+    groups.dedup();
+    assert_eq!(groups, ["Leaf0", "Leaf1"]);
+    // Each leaf's handle goes with that leaf.
+    assert_eq!(leaves.first(), handles.first());
+    assert_eq!(leaves.last(), handles.last());
 }
