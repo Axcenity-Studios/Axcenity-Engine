@@ -18,6 +18,7 @@ A `Weather` inside Lighting (the Lighting ribbon's **Weather**, the Explorer's I
 - `Lightning` (0 to 1, default 0): how often lightning flashes: the chance of a flash every 2.6 seconds. See [Lightning](#lightning).
 - `TransitionTime` (seconds, default 10): how long a change takes to ease in. Rain starting and stopping, surfaces wetting and drying, and snow settling and melting each move at most one whole change per `TransitionTime`. 0 changes at once.
 - `OcclusionEnabled` (bool, default `true`): enables precipitation collision occlusion and automatic top-down sky-visibility surface detection.
+- Lighting's `SkyOcclusion` (bool, default `true`) keeps the near sky-visibility grid (not the far field or the wind's shelter grid) in clear, still weather too, cast at an eighth of the rate (`ROOFS_ONLY_EVERY`), for the sky's light under roofs ([sky.md](sky.md#sky-occlusion-under-roofs)); it needs `OcclusionEnabled`. Off, nothing is kept without weather or wind.
 - `FootprintsEnabled` (bool, default `true`) and `FootprintFadeTime` (seconds, default 30, at least 0.5): what touches the snow presses its own shape into it, as deep as it has sunk, and a print fills in by one whole depth of the snow each `FootprintFadeTime` (two and a half times as fast in snowfall at `Intensity` 1). See [Prints in the snow](#prints-in-the-snow).
 - `SurfaceMask` (string, default `""`): manual interior/exterior cell overrides painted in the editor (`"x,z:I;x,z:E"`).
 

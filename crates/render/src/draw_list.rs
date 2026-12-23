@@ -1945,6 +1945,11 @@ pub struct AmbientLight {
     /// (not at all) to 2. 1 is normal. Only drawn while the graphics
     /// settings' ambient occlusion is on.
     pub occlusion: f32,
+    /// How much a roof over a surface (the weather field's, `weather_field`)
+    /// hides the sky's light and this light from it, from 0 (not at all) to
+    /// 1 (Lighting's `SkyOcclusion`): rooms aren't lit as if they stood in
+    /// the open where nothing else (light probes) says what lights them.
+    pub sky_occlusion: f32,
 }
 
 /// A procedural sky: a gradient from the ground up through the horizon to

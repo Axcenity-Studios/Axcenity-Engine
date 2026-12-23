@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "The sky no longer lights rooms under a roof"
+details = "Without baked light probes or ray traced GI, the sky used to light every surface as if it stood in the open, so a windowless room looked as bright as the street. The engine now finds the roofs above the camera's surroundings (the same rays the weather uses) in clear weather too, and the sky's light under a roof drops to a small share. Lamps, light probes and ray traced GI still light rooms as before. Turn it off with Lighting's SkyOcclusion."
+features = ["renderer.global-illumination"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

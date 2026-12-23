@@ -380,3 +380,84 @@ fn prints_cost_against_the_world() {
         on - off
     );
 }
+
+/// Run with `cargo test -p axcenity-player sky_occlusion_cost_against_the_world
+/// -- --ignored --nocapture`: a host's particle update in clear, still
+/// weather, walking at 16 units a second through a town of 2,000 anchored
+/// blocks whose roofs physics finds, with Lighting's `SkyOcclusion` on (the
+/// roof field kept for the sky's light) against off (nothing to do), and
+/// against rain with it off (the same rays the weather already cast).
+#[test]
+#[ignore = "a measurement, not a check"]
+fn sky_occlusion_cost_against_the_world() {
+    let run = |sky_occlusion: bool, rain: bool| {
+        let mut world = World::new();
+        world
+            .set_property(
+                world.lighting(),
+                "SkyOcclusion",
+                Value::Bool(sky_occlusion),
+            )
+            .unwrap();
+        if rain {
+            let weather = world.create(ClassName::Weather).unwrap();
+            world.set_parent(weather, Some(world.lighting())).unwrap();
+            world
+                .set_property(weather, "TransitionTime", Value::Number(0.0))
+                .unwrap();
+        }
+        let folder = std::env::temp_dir().join(format!("axcenity-sky-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let assets = Assets::new(&folder);
+        for index in 0..2000 {
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(world.workspace())).unwrap();
+            let at = Vector3::new(
+                (index % 50) as f32 * 6.0 - 150.0,
+                2.0,
+                (index / 50) as f32 * 6.0 - 120.0,
+            );
+            for (name, value) in [
+                ("Size", Value::Vector3(Vector3::new(4.0, 4.0, 4.0))),
+                ("Position", Value::Vector3(at)),
+                ("Anchored", Value::Bool(true)),
+            ] {
+                world.set_property(part, name, value).unwrap();
+            }
+        }
+        let mut particles = Particles::new();
+        let walked = |frame: usize| Vec3::new(-100.0 + frame as f32 * 16.0 / 60.0, 1.7, 3.0);
+        let mut list = axcenity_scene::build_draw_list(
+            &world,
+            &assets,
+            FlyCamera::looking_at(walked(0), walked(0) + Vec3::X).to_render_camera(),
+        );
+        particles.add_weather(&mut list);
+        step_against_the_world(&mut particles, &world, &assets);
+        let frames = 600;
+        let mut spent = Vec::new();
+        for frame in 1..=frames {
+            list.camera = FlyCamera::looking_at(walked(frame), walked(frame) + Vec3::X)
+                .to_render_camera();
+            let started = std::time::Instant::now();
+            particles.add_weather(&mut list);
+            step_against_the_world(&mut particles, &world, &assets);
+            spent.push(started.elapsed().as_secs_f64() * 1e6);
+        }
+        assert_eq!(list.weather_field.is_some(), sky_occlusion || rain);
+        let mean = spent.iter().sum::<f64>() / frames as f64;
+        let filled = spent[120..].iter().sum::<f64>() / (frames - 120) as f64;
+        spent.sort_by(f64::total_cmp);
+        (mean, filled, spent[frames / 2], spent[frames * 99 / 100])
+    };
+    for (name, sky_occlusion, rain) in [
+        ("clear, SkyOcclusion off", false, false),
+        ("clear, SkyOcclusion on", true, false),
+        ("rain, SkyOcclusion off", false, true),
+    ] {
+        let (mean, filled, median, slowest) = run(sky_occlusion, rain);
+        println!(
+            "{name:<24} mean {mean:>6.0} us, past 2 s {filled:>6.0} us, median {median:>6.0} us, slowest in 100 {slowest:>6.0} us"
+        );
+    }
+}

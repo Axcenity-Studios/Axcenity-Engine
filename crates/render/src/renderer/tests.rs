@@ -203,6 +203,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
             color: [1.0; 3],
             intensity: 0.0,
             occlusion: 1.0,
+            sky_occlusion: 0.0,
         },
         items,
         chunks: Vec::new(),

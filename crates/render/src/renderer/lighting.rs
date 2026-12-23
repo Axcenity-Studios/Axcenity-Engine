@@ -177,7 +177,9 @@ pub(super) fn frame_uniform(
         camera_position: camera.position.extend(1.0).to_array(),
         sun_direction: sun_direction.extend(0.0).to_array(),
         sun_radiance: sun_radiance.extend(0.0).to_array(),
-        ambient: ambient.extend(0.0).to_array(),
+        ambient: ambient
+            .extend(list.ambient.sky_occlusion.clamp(0.0, 1.0))
+            .to_array(),
         cascades: shadows.cascades.map(|cascade| cascade.to_cols_array_2d()),
         cascade_texels: shadows.texels,
         cascade_depths: shadows.depths,
