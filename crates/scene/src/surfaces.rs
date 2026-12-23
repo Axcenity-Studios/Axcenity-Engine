@@ -685,7 +685,10 @@ mod tests {
             for b in &looks[i + 1..] {
                 // Maps differ in size; compare the part both have.
                 let differing = a.iter().zip(b.iter()).filter(|(x, y)| x != y).count();
-                assert!(differing > a.len().min(b.len()) / 2, "two surfaces look the same");
+                assert!(
+                    differing > a.len().min(b.len()) / 2,
+                    "two surfaces look the same"
+                );
             }
         }
     }

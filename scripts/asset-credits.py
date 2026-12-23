@@ -53,6 +53,7 @@ HUMAN = CHARACTERS / "human"
 FOOTSTEPS = ASSETS / "sounds" / "footsteps"
 TREES = ASSETS / "trees" / "textures"
 GROUND = ASSETS / "terrain" / "textures"
+SURFACES = ASSETS / "surfaces"
 PROTOTYPE = ASSETS / "textures" / "prototype"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
 
@@ -121,6 +122,18 @@ GROUND_MAPS = {
     "snow": ("Snow 02", "snow_02", "Rob Tuytel"),
     "mud": ("Brown Mud 02", "brown_mud_02", "Rob Tuytel"),
     "gravel": ("Gravel Ground 01", "gravel_ground_01", "Rob Tuytel"),
+}
+
+# The built-in part materials' photographed maps (`assets/surfaces/`, baked
+# by `bake.py`): each file's prefix, the Poly Haven set and its authors.
+SURFACE_MAPS = {
+    "wood_planks": ("Wood Floor", "wood_floor", "Dimitrios Savva"),
+    "wood": ("Oak Veneer 01", "oak_veneer_01", "Jenelle van Heerden"),
+    "marble": ("Marble Rock 02", "marble_rock_02", "Amal Kumar"),
+    "concrete": ("Brushed Concrete", "brushed_concrete", "Dario Barresi, Dimitrios Savva"),
+    "brick": ("Red Brick 03", "red_brick_03", "Rob Tuytel"),
+    "fabric": ("Rough Linen", "rough_linen", "colormass, Rico Cilliers"),
+    "sand": ("Dense Sand", "dense_sand", "Dimitrios Savva"),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -395,6 +408,43 @@ def ground(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def surfaces(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Built-in part material textures")
+    out.append(
+        fill(
+            "assets/surfaces/ (built into the engine: the Wood, WoodPlanks, Marble, "
+            "Concrete, Brick, Fabric and Sand materials) are baked by bake.py from "
+            "Poly Haven's 2K maps (https://polyhaven.com): the colour made grey, the "
+            "OpenGL normal map, and roughness and ambient occlusion packed into one. "
+            f"Licence of every set: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(SURFACES):
+        name = Path(path).name
+        if not name.endswith(".jpg"):
+            continue
+        # The longest prefix first: `wood_planks_` before `wood_`.
+        prefix = next(
+            (p for p in sorted(SURFACE_MAPS, key=len, reverse=True) if name.startswith(p + "_")),
+            None,
+        )
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to SURFACE_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, (title, set_id, authors) in SURFACE_MAPS.items():
+        if prefix not in used:
+            continue
+        out.append(
+            item(
+                f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
+                f"{', '.join(sorted(used[prefix]))}."
+            )
+        )
+    return out
+
+
 def footsteps(credited: set[str], problems: Problems) -> list[str]:
     sources = json.loads((FOOTSTEPS / "sources.json").read_text(encoding="utf-8"))
     out = heading("Footstep sounds")
@@ -640,6 +690,7 @@ def generate() -> tuple[str, Problems]:
         prototype(credited),
         trees(credited, problems),
         ground(credited, problems),
+        surfaces(credited, problems),
         footsteps(credited, problems),
         character(credited, problems),
         samples(problems),

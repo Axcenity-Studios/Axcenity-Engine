@@ -659,7 +659,7 @@ fn map_value(texel: vec4<f32>, mask: vec4<f32>, invert: f32) -> f32 {
     return mix(value, 1.0 - value, invert);
 }
 
-// Hiding repeats (`Variety`, docs/rendering/materials.md): a standard
+// Hiding repeats (`Variety`, docs/rendering/pipeline.md): a standard
 // material with a shuffle (`maps.uv_offset.w`) reads each map at two
 // places, blended by a smooth value across the surface, so no copy of the
 // maps lines up with the next; one with patches (`maps.toon.z`) is

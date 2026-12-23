@@ -80,7 +80,7 @@ pub struct MaterialFile {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub double_sided: Option<bool>,
     /// 0 (the default) to 1: how much a big surface hides that its maps
-    /// repeat (`docs/rendering/materials.md`, "Hiding repeats").
+    /// repeat (`docs/rendering/pipeline.md`, "Hiding repeats").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hide_repeats: Option<f32>,
     /// With `hide_repeats`, keeps the maps where they are, so the joints of

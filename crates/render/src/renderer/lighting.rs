@@ -2715,7 +2715,11 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if item.material.alpha_cutoff > 0.0 {
         variety.shuffle = 0.0;
     }
-    toon[2] = if standard { variety.patches.clamp(0.0, 1.0) } else { toon[2] };
+    toon[2] = if standard {
+        variety.patches.clamp(0.0, 1.0)
+    } else {
+        toon[2]
+    };
     let detail = detail_map(&item.material).map_or(skin_specular, |detail| {
         [detail.tiling, detail.strength.min(2.0)]
     });

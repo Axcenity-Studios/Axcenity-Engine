@@ -762,7 +762,8 @@ pub const TILE_SIZE: f32 = 8.0;
 
 /// `block` (a part) with its textures placed so that, on the face looking
 /// up, they sit where one copy laid over the whole ground would: U along
-/// +Z, V along +X, from the origin, `TILE_SIZE` units a copy. Floor pieces
+/// +X, V along -Z (as an unturned part's top has them), from the origin,
+/// `TILE_SIZE` units a copy. Floor pieces
 /// placed this way meet without seams, however they are cut and turned. A
 /// wedge whose up face would show its textures mirrored is turned over
 /// onto its other side first (the same triangle). A block with no face
@@ -787,14 +788,7 @@ pub(crate) fn lined_up(block: &Block) -> Block {
     let faces: &[(Vec3, Vec3, Vec3)] = if *wedge {
         &[(Vec3::NEG_X, Vec3::Z, Vec3::Y)]
     } else {
-        &[
-            (Vec3::X, Vec3::Y, Vec3::Z),
-            (Vec3::NEG_X, Vec3::Z, Vec3::Y),
-            (Vec3::Y, Vec3::Z, Vec3::X),
-            (Vec3::NEG_Y, Vec3::X, Vec3::Z),
-            (Vec3::Z, Vec3::X, Vec3::Y),
-            (Vec3::NEG_Z, Vec3::Y, Vec3::X),
-        ]
+        &axcenity_mesh_edit::BLOCK_FACES
     };
     let Some(&(normal, u, v)) = faces.iter().find(|(n, ..)| up(*n, block.rotation)) else {
         return block;
@@ -803,8 +797,8 @@ pub(crate) fn lined_up(block: &Block) -> Block {
     let corner = (normal - u - v) * half;
     let origin = block.center + block.rotation * corner;
     let along = block.rotation * u;
-    // How far round from the ground's U (+Z, then +X) the face's U runs.
-    let (a, b) = (along.z, along.x);
+    // How far round from the ground's U (+X, then -Z) the face's U runs.
+    let (a, b) = (along.x, -along.z);
     let turn = (-b).atan2(a);
     let (sin, cos) = turn.sin_cos();
     let turned = |p: Vec2| Vec2::new(p.x * cos + p.y * sin, p.y * cos - p.x * sin);
@@ -812,7 +806,7 @@ pub(crate) fn lined_up(block: &Block) -> Block {
     // `turn_maps`) and then adds the offset; the face's corner has to land
     // where the ground copy has it.
     let middle = Vec2::splat(0.5);
-    let wanted = Vec2::new(origin.z, origin.x) / TILE_SIZE;
+    let wanted = Vec2::new(origin.x, -origin.z) / TILE_SIZE;
     let slide = wanted - middle + turned(middle);
     let slide = Vec2::new(slide.x.rem_euclid(1.0), slide.y.rem_euclid(1.0)) * TILE_SIZE;
     *place = Some(TexturePlace {

@@ -269,9 +269,18 @@ mod tests {
         // A new building has those colours from the start.
         let now = default_colour_now(ClassName::BuildingGenerator, "WallColor");
         let kept = Material::Brick.colour_kept_from_format_6(walls);
-        assert!(now.iter().zip(kept).all(|(a, b)| (a - b).abs() < 0.01), "{now:?}");
-        assert!(prefab_after.unwrap().contains("\"Color\""), "the prefab's crate too");
-        assert!(level_after.unwrap().contains("\"Color\""), "and the level's floor");
+        assert!(
+            now.iter().zip(kept).all(|(a, b)| (a - b).abs() < 0.01),
+            "{now:?}"
+        );
+        assert!(
+            prefab_after.unwrap().contains("\"Color\""),
+            "the prefab's crate too"
+        );
+        assert!(
+            level_after.unwrap().contains("\"Color\""),
+            "and the level's floor"
+        );
         // Upgraded once: opening it again changes nothing.
         assert_eq!(again.migrated_from, None);
         assert!(close(colour_of(&again.world, "Beam"), beam));

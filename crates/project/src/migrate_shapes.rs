@@ -412,7 +412,7 @@ mod tests {
         for name in names {
             let folder = root.join(&name);
             copy_small_files(&examples.join(&name), &folder);
-            let (now, world, scripts) = loaded(&folder);
+            let (now, _, scripts) = loaded(&folder);
             assert_eq!(now, None, "{name:?} is at the current format");
 
             let manifest = folder.join(crate::MANIFEST_FILE);
@@ -424,7 +424,11 @@ mod tests {
             let at_6 = root.join(format!("{}-at-6", name.to_string_lossy()));
             copy_small_files(&examples.join(&name), &at_6);
             let at_6_manifest = at_6.join(crate::MANIFEST_FILE);
-            fs::write(&at_6_manifest, text.replace(&current, "\"format_version\": 6")).unwrap();
+            fs::write(
+                &at_6_manifest,
+                text.replace(&current, "\"format_version\": 6"),
+            )
+            .unwrap();
             let (_, world_from_6, _) = loaded(&at_6);
             fs::remove_dir_all(&at_6).unwrap();
             fs::write(&manifest, text.replace(&current, "\"format_version\": 5")).unwrap();

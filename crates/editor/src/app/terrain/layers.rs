@@ -48,7 +48,10 @@ pub(in crate::app) fn refresh_old_ground_textures(folder: &Path) -> Vec<String> 
         let path = folder.join(&file);
         let old = std::fs::metadata(&path).is_ok_and(|meta| meta.len() == length as u64)
             && std::fs::read(&path).is_ok_and(|bytes| fnv1a(&bytes) == hash);
-        let Some((_, bytes)) = GROUND_TEXTURE_BYTES.iter().find(|(known, _)| *known == file) else {
+        let Some((_, bytes)) = GROUND_TEXTURE_BYTES
+            .iter()
+            .find(|(known, _)| *known == file)
+        else {
             continue;
         };
         if old && std::fs::write(&path, bytes).is_ok() {
@@ -401,5 +404,41 @@ impl EditorApp {
             edits,
         );
         self.history.seal();
+    }
+}
+
+#[cfg(test)]
+mod refresh_tests {
+    use super::*;
+
+    #[test]
+    fn todays_ground_colours_and_a_repainted_one_are_left_alone() {
+        // None of today's maps passes for an old one, or every open would
+        // write it again.
+        for (name, ..) in OLD_GROUND_COLORS {
+            let file = format!("assets/terrain/textures/{name}_color.jpg");
+            let (_, bytes) = GROUND_TEXTURE_BYTES
+                .iter()
+                .find(|(known, _)| *known == file)
+                .unwrap();
+            assert!(
+                OLD_GROUND_COLORS
+                    .iter()
+                    .all(|(_, _, hash)| fnv1a(bytes) != *hash),
+                "{name}"
+            );
+        }
+        let folder =
+            std::env::temp_dir().join(format!("axcenity-old-ground-{}", std::process::id()));
+        let textures = folder.join("assets/terrain/textures");
+        std::fs::create_dir_all(&textures).unwrap();
+        write_ground_texture(&folder, "assets/terrain/textures/grass_color.jpg").unwrap();
+        std::fs::write(textures.join("dirt_color.jpg"), b"repainted").unwrap();
+        assert!(refresh_old_ground_textures(&folder).is_empty());
+        assert_eq!(
+            std::fs::read(textures.join("dirt_color.jpg")).unwrap(),
+            b"repainted"
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

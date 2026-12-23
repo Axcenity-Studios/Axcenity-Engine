@@ -281,12 +281,11 @@ impl Material {
     /// times the old pattern's colour over today's grey, in linear light,
     /// each channel at most 1. `color` itself for a flat material.
     pub fn colour_kept_from_format_6(self, color: [f32; 3]) -> [f32; 3] {
-        let (Some(old), Some(now)) = (self.pattern_before_format_7(), self.pattern_average()) else {
+        let (Some(old), Some(now)) = (self.pattern_before_format_7(), self.pattern_average())
+        else {
             return color;
         };
-        std::array::from_fn(|i| {
-            linear_to_srgb((srgb_to_linear(color[i]) * old[i] / now).min(1.0))
-        })
+        std::array::from_fn(|i| linear_to_srgb((srgb_to_linear(color[i]) * old[i] / now).min(1.0)))
     }
 }
 

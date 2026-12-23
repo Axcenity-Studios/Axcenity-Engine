@@ -2744,7 +2744,7 @@ pub struct Material {
 }
 
 /// How a [`Material`]'s maps hide that they repeat across a big surface
-/// (`docs/rendering/materials.md`, "Hiding repeats"). Both 0 (the
+/// (`docs/rendering/pipeline.md`, "Hiding repeats"). Both 0 (the
 /// default) reads the maps as they are.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Variety {
