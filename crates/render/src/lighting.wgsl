@@ -1831,6 +1831,23 @@ fn light_surface_low(
 ) -> vec3<f32> {
     let weather = weathered_lying(world_position, geometric, pools, false, false, cavity, n,
         base_color, metalness, roughness);
+    return light_weathered(weather, world_position, geometric, pixel, occlusion, dielectric, solid,
+        bumped);
+}
+
+// `light_surface_low`'s light, for a surface the weather already changed
+// (`weather`, from `weathered_lying`): for what needs to know how much
+// snow lies on it too.
+fn light_weathered(
+    weather: Weathered,
+    world_position: vec3<f32>,
+    geometric: vec3<f32>,
+    pixel: vec2<f32>,
+    occlusion: f32,
+    dielectric: vec3<f32>,
+    solid: bool,
+    bumped: bool,
+) -> vec3<f32> {
     micro_open = filled_occlusion(micro_open, weather.filled);
     snow_sheen_share = weather.snow;
     let lit = shade_surface(world_position, geometric, weather.normal, pixel, weather.base_color,
