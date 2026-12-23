@@ -26,7 +26,7 @@ Switching from Code to Blocks turns each line into the friendliest block that wr
 4. Drop round **value** blocks (numbers, text, maths) and pointed **true/false** blocks into the slots.
 5. Press **View as Lua** to see the code the blocks become.
 
-**Search blocks** above the palette finds a block by what it does ("destroy", "Raycast"), and hovering a palette block shows how to use it and its Lua. **Ctrl+Z** and **Ctrl+Y** undo and redo inside the block script under the mouse.
+**Search blocks** above the palette finds a block by what it does ("destroy", "Raycast"), and hovering a palette block shows how to use it and its Lua. **Ctrl+Z** and **Ctrl+Y** undo and redo inside the block script, once you have clicked in its tab.
 
 ## The categories
 

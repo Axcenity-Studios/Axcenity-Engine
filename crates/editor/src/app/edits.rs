@@ -1465,90 +1465,58 @@ impl EditorApp {
         self.history
             .record_many(&mut self.world, key, label, changed);
     }
-    /// Undoes the last step, unless a handle is being dragged or the game
-    /// is playing (undo would change a world that isn't on screen).
+    /// Undoes the last step of the tab in use (`undo_target.rs`): its own
+    /// document's, or the world's. Not mid-drag, and not the world's while
+    /// the game plays (that would change a world that isn't on screen).
     pub(super) fn undo(&mut self) {
-        // Undo or redo while a Physics Drop runs ends the drop instead.
-        if self.physics_drop.active() {
-            self.discard_physics_drop();
-            return;
-        }
-        // Over a block script, Ctrl+Z undoes in its blocks.
-        if self.step_block_script(true) {
-            return;
-        }
-        // Over the Event Graph, Ctrl+Z undoes in the graph.
-        if self.ui_designer.graph_has_pointer() && !self.playing() && self.undo_graph() {
-            return;
-        }
-        // A studio under the pointer undoes its own document (`studios.rs`).
-        if self.step_studio(true).is_some() {
-            return;
-        }
-        if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
-            if self.team_refuses_world_swap(false) {
-                return;
-            }
-            if let Some(restored) = self.history.undo(&mut self.world) {
-                self.apply_history_texts(restored.texts);
-                self.write_package_files(&restored.blobs);
-                self.report_skipped(restored.skipped);
-            }
-            self.forget_selection_outside_tree();
-            // A spline put back makes its road or scatter again at once.
-            self.generate_frame();
-        }
+        self.step_history(true);
     }
-    /// Undoes (`jump` below 0) or redoes that many steps, one at a time as
-    /// Ctrl+Z and Ctrl+Y would, stopping early if one can't be done.
+
+    pub(super) fn redo(&mut self) {
+        self.step_history(false);
+    }
+
+    /// Undoes (`jump` below 0) or redoes that many steps of the tab in
+    /// use, one at a time as Ctrl+Z and Ctrl+Y would, stopping early if one
+    /// can't be done.
     pub(in crate::app) fn jump_in_history(&mut self, jump: isize) {
         for _ in 0..jump.unsigned_abs() {
-            let before = (
-                self.history.undo_labels().len(),
-                self.history.redo_labels().len(),
-            );
-            if jump < 0 {
-                self.undo();
-            } else {
-                self.redo();
-            }
-            let after = (
-                self.history.undo_labels().len(),
-                self.history.redo_labels().len(),
-            );
-            if after == before {
+            if !self.step_history(jump < 0) {
                 break;
             }
         }
     }
 
-    pub(super) fn redo(&mut self) {
+    /// Ctrl+Z (`undo`) or Ctrl+Y. False when nothing changed.
+    fn step_history(&mut self, undo: bool) -> bool {
         // Undo or redo while a Physics Drop runs ends the drop instead.
         if self.physics_drop.active() {
             self.discard_physics_drop();
-            return;
+            return false;
         }
-        if self.step_block_script(false) {
-            return;
+        self.step_undo_target(undo)
+    }
+
+    /// Undoes (`undo`) or redoes one step of the world's history.
+    pub(super) fn step_world(&mut self, undo: bool) -> bool {
+        if self.team_refuses_world_swap(!undo) {
+            return false;
         }
-        if self.ui_designer.graph_has_pointer() && !self.playing() && self.redo_graph() {
-            return;
+        let restored = if undo {
+            self.history.undo(&mut self.world)
+        } else {
+            self.history.redo(&mut self.world)
+        };
+        let stepped = restored.is_some();
+        if let Some(restored) = restored {
+            self.apply_history_texts(restored.texts);
+            self.write_package_files(&restored.blobs);
+            self.report_skipped(restored.skipped);
         }
-        if self.step_studio(false).is_some() {
-            return;
-        }
-        if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
-            if self.team_refuses_world_swap(true) {
-                return;
-            }
-            if let Some(restored) = self.history.redo(&mut self.world) {
-                self.apply_history_texts(restored.texts);
-                self.write_package_files(&restored.blobs);
-                self.report_skipped(restored.skipped);
-            }
-            self.forget_selection_outside_tree();
-            self.generate_frame();
-        }
+        self.forget_selection_outside_tree();
+        // A spline put back makes its road or scatter again at once.
+        self.generate_frame();
+        stepped
     }
 
     /// Writes restored file text from undo/redo (property clips, stylesheets,

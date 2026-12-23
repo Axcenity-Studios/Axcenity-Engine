@@ -730,21 +730,20 @@ impl EditorApp {
 
         // Edit.
         let busy = self.viewport.is_dragging() || playing;
-        let undo = self
-            .history
-            .undo_label()
-            .map(|label| format!("Undo {label}"));
-        let redo = self
-            .history
-            .redo_label()
-            .map(|label| format!("Redo {label}"));
+        // A step of the tab in use (`undo_target.rs`).
+        let steps = self.undo_steps();
+        let undo = steps.undo.first().map(|label| format!("Undo {label}"));
+        let redo = steps.redo.first().map(|label| format!("Redo {label}"));
         add(
             Command::Undo,
             undo.as_deref().unwrap_or(tr_key("Undo")),
             tr_key("Edit"),
             &["Undo"],
             None,
-            when(undo.is_some() && !busy, tr_key("Nothing to undo.")),
+            when(
+                undo.is_some() && !self.undo_busy(),
+                tr_key("Nothing to undo."),
+            ),
         );
         add(
             Command::Redo,
@@ -752,7 +751,10 @@ impl EditorApp {
             tr_key("Edit"),
             &["Redo"],
             None,
-            when(redo.is_some() && !busy, tr_key("Nothing to redo.")),
+            when(
+                redo.is_some() && !self.undo_busy(),
+                tr_key("Nothing to redo."),
+            ),
         );
         let selected = self.selected;
         let renamable = selected

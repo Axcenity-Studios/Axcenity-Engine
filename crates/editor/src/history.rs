@@ -1054,6 +1054,19 @@ impl History {
             .collect()
     }
 
+    /// Every undo step's number, newest first, then every redo step's, the
+    /// next first: no two steps ever share one, so the editor can note
+    /// which tab each was made from (`app/undo_target.rs`).
+    pub fn step_numbers(&self) -> (Vec<u64>, Vec<u64>) {
+        let numbers = |steps: &[Step]| steps.iter().rev().map(|step| step.number).collect();
+        (numbers(&self.undo), numbers(&self.redo))
+    }
+
+    /// The number the newest step made so far has (0 before any).
+    pub fn last_number(&self) -> u64 {
+        self.last_number
+    }
+
     /// Puts the last step's "before" values back. Returns `None` if there
     /// was nothing to undo, or the files to change back, each from its
     /// `before` to its `after`.
