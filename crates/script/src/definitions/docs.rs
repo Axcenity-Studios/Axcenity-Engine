@@ -4591,6 +4591,27 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "A material file it's drawn with instead of Material. Empty for none.",
     ),
     (ClassName::PlanBeam, "Color", "Its colour."),
+    (
+        ClassName::PlanSkylight,
+        "Point",
+        "Its middle, seen from above, on the plan (X across, Y deep, in units): the slope of the plan's gable or hip roof over it is the one it sits in.",
+    ),
+    (
+        ClassName::PlanSkylight,
+        "Width",
+        "How wide it is along its slope's eave, in units (3 by default).",
+    ),
+    (
+        ClassName::PlanSkylight,
+        "Length",
+        "How long it is up its slope, along the slope itself, in units (4 by default).",
+    ),
+    (
+        ClassName::PlanSkylight,
+        "Glass",
+        "Its glass: Clear (the default), Tinted or Frosted.",
+    ),
+    (ClassName::PlanSkylight, "Color", "Its curb's colour."),
     (ClassName::PlanRailing, "Start", "One end, on the plan."),
     (ClassName::PlanRailing, "End", "The other end, on the plan."),
     (
@@ -8796,6 +8817,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::PlanBeam => {
             "Inside a FloorPlan: a beam from Start to End on the plan, its top at Top (0: the walls' tops), Depth tall and Width wide, for a porch's header, a span across an open room or ceiling beams. Its parts are made again on every device whenever the plan changes and are never saved."
+        }
+        ClassName::PlanSkylight => {
+            "Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
             "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."

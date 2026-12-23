@@ -298,6 +298,19 @@ pub const LAYOUTS: &[Layout] = &[
         ],
     },
     Layout {
+        class: ClassName::PlanSkylight,
+        sections: &[(
+            tr_key("Skylight"),
+            &[
+                ("Width", tr_key("Width along the eave")),
+                ("Length", tr_key("Length up the slope")),
+                ("Glass", tr_key("Glass type")),
+                ("Color", tr_key("Curb color")),
+            ],
+        )],
+        advanced: &[("Point", tr_key("Stands at"))],
+    },
+    Layout {
         class: ClassName::PlanBeam,
         sections: &[
             (

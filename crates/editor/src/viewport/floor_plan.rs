@@ -22,7 +22,7 @@
 use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_procedural::floor_plan::{
     ColumnShape, JOIN, Layout, Opening, OpeningKind, PRESETS, Plan, Preset, Stair, StairShape,
-    plan_of, swings, well,
+    plan_of, skylight_hole, swings, well,
 };
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
@@ -50,6 +50,7 @@ const WINDOW_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 220, 255);
 const STAIR_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 170, 255);
 const RAILING_COLOR: egui::Color32 = egui::Color32::from_rgb(230, 200, 140);
 const STRUCTURE_COLOR: egui::Color32 = egui::Color32::from_rgb(190, 150, 110);
+const SKYLIGHT_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 210, 255);
 const PART_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 120, 200);
 const BELOW_COLOR: egui::Color32 = egui::Color32::from_rgba_premultiplied(70, 90, 110, 120);
 
@@ -68,10 +69,11 @@ pub enum PlanTool {
     Railing,
     Column,
     Beam,
+    Skylight,
 }
 
 impl PlanTool {
-    pub const ALL: [PlanTool; 11] = [
+    pub const ALL: [PlanTool; 12] = [
         PlanTool::Select,
         PlanTool::Wall,
         PlanTool::Room,
@@ -83,6 +85,7 @@ impl PlanTool {
         PlanTool::Railing,
         PlanTool::Column,
         PlanTool::Beam,
+        PlanTool::Skylight,
     ];
 
     pub fn label(self) -> &'static str {
@@ -98,6 +101,7 @@ impl PlanTool {
             PlanTool::Railing => "Railing",
             PlanTool::Column => "Column",
             PlanTool::Beam => "Beam",
+            PlanTool::Skylight => "Skylight",
         }
     }
 
@@ -129,6 +133,9 @@ impl PlanTool {
             PlanTool::Beam => {
                 "Drag from one end of a beam to the other, column to column or wall to wall. Its top is at the walls' tops; set Top, Depth and Width in Properties."
             }
+            PlanTool::Skylight => {
+                "Click under a sloping roof to put a skylight in the slope above, lined up with its eave. Add a gable or hip roof first; set its size and glass in Properties."
+            }
         }
     }
 
@@ -147,6 +154,7 @@ impl PlanTool {
             PlanTool::Railing => icons::COLUMNS,
             PlanTool::Column => icons::CYLINDER,
             PlanTool::Beam => icons::ROWS,
+            PlanTool::Skylight => icons::SUN,
         }
     }
 
@@ -212,6 +220,8 @@ pub enum PlanAction {
     },
     /// A column standing at `at` (a click with the Column tool).
     AddColumn { plan: InstanceId, at: Vec2 },
+    /// A skylight in the roof over `at` (a click with the Skylight tool).
+    AddSkylight { plan: InstanceId, at: Vec2 },
     /// A beam from `start` to `end` (a drag with the Beam tool).
     AddBeam {
         plan: InstanceId,
@@ -1012,6 +1022,23 @@ impl PlanInput {
                     true,
                 )
             }
+            PlanTool::Skylight => {
+                self.hover =
+                    over.and_then(|p| self.snap(screen, &plan, p, None, &[], modifiers.shift));
+                if !clicked {
+                    return (None, over.is_some() || was_pressed);
+                }
+                match self.hover {
+                    Some(hover) => (
+                        Some(PlanAction::AddSkylight {
+                            plan: plan_id,
+                            at: hover.at,
+                        }),
+                        true,
+                    ),
+                    None => (None, true),
+                }
+            }
             PlanTool::Column => {
                 self.hover = over.and_then(|p| {
                     self.stair_point_under(screen, &plan, p, &[])
@@ -1437,11 +1464,16 @@ fn points_of(plan: &Plan) -> impl Iterator<Item = ((InstanceId, bool), Vec2)> + 
         .columns
         .iter()
         .map(|column| ((column.id, true), column.at));
+    let skylights = plan
+        .skylights
+        .iter()
+        .map(|light| ((light.id, true), light.at));
     stairs
         .chain(railings)
         .chain(ramps)
         .chain(beams)
         .chain(columns)
+        .chain(skylights)
 }
 
 /// A typed length in units: math with lengths in any unit (`3.5m`,
@@ -1922,6 +1954,20 @@ pub fn paint(
                     length_text(beam.start.distance(beam.end)),
                 );
             }
+        }
+    }
+    // Skylights: the hole each leaves in its slope, seen from above.
+    for light in &plan.skylights {
+        let color = if selection.contains(&light.id) {
+            SELECTED_COLOR
+        } else {
+            SKYLIGHT_COLOR
+        };
+        if let Some(hole) = skylight_hole(&plan, &Layout::of(&plan), light) {
+            outline_on(painter, &line, &hole, egui::Stroke::new(2.0, color));
+        }
+        if let Some(at) = screen.point(plan.to_world(light.at, lift)) {
+            painter.circle_filled(at, 3.0, color);
         }
     }
     for column in &plan.columns {

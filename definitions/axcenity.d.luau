@@ -8577,6 +8577,21 @@ declare extern type PlanBeam extends Instance with
 	[string]: any
 end
 
+--- Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanSkylight extends Instance with
+	--- Its middle, seen from above, on the plan (X across, Y deep, in units): the slope of the plan's gable or hip roof over it is the one it sits in.
+	Point: Vector2
+	--- How wide it is along its slope's eave, in units (3 by default).
+	Width: number
+	--- How long it is up its slope, along the slope itself, in units (4 by default).
+	Length: number
+	--- Its glass: Clear (the default), Tinted or Frosted.
+	Glass: any
+	--- Its curb's colour.
+	Color: Color
+	[string]: any
+end
+
 --- A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files.
 declare extern type Sketch extends Instance with
 	--- Where its plane's origin is, in world units.
@@ -9024,6 +9039,7 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanRamp") -> PlanRamp)
 		& ((className: "PlanColumn") -> PlanColumn)
 		& ((className: "PlanBeam") -> PlanBeam)
+		& ((className: "PlanSkylight") -> PlanSkylight)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)
