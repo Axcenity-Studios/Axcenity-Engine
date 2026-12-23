@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Model Studio sculpt brushes can paint color, roughness and metalness onto the surface"
+details = "In Sculpt mode, the new Vertex Paint section lets any sculpt brush paint color, roughness and metalness straight onto a model's surface, with or without moving it, so a dense sculpt can be painted without unwrapping it first. Turn Shape off to only paint: then Ctrl erases and Shift softens the paint. Stamps, strokes and the mask work as they do for sculpting. Fill paints the whole model, Clear takes the paint off, and To Texture turns it into a texture paint layer that games draw. Bake uses it as the base color, and Voxel Remesh and Subdivide keep it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

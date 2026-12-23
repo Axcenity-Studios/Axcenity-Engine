@@ -109,6 +109,9 @@ mod tests;
 pub mod uv;
 #[cfg(test)]
 mod uv_tests;
+pub mod vertex_paint;
+#[cfg(test)]
+mod vertex_paint_tests;
 
 pub use bake::{BakeReport, BakeSettings, Overlap};
 pub use csg::{Operation, boolean};

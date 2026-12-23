@@ -119,6 +119,7 @@ impl ModelDoc {
                     paint: Vec::new(),
                     skin: None,
                     mask: Vec::new(),
+                    vertex_paint: None,
                     surface: Default::default(),
                 },
             );

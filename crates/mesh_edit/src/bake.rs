@@ -38,8 +38,9 @@ use crate::paint::texels::surface_weights;
 use crate::paint::{
     MapKind, Png, TexelMap, encode_png, from_srgb, map_stem, sample, texel_count, to_byte, to_srgb,
 };
-use crate::reference::Reference;
+use crate::reference::{Reference, SurfacePoint};
 use crate::uv;
+use crate::vertex_paint::VertexChannel;
 
 /// The cage's distance, when it's left to the baker, as a share of the
 /// high-poly object's size (its box's diagonal).
@@ -184,7 +185,7 @@ struct Context<'a> {
     tangents: &'a [[f32; 4]],
     high: &'a Reference,
     curvature: &'a [f32],
-    color: &'a (dyn Fn(u32, Vec2) -> [u8; 4] + Sync),
+    color: &'a (dyn Fn(u32, Vec2, &SurfacePoint) -> [u8; 4] + Sync),
     settings: &'a BakeSettings,
     cage: f32,
     occlusion_distance: f32,
@@ -200,7 +201,7 @@ pub fn bake_slot(
     low: &EditMesh,
     slot: u32,
     high: &Reference,
-    color: &(dyn Fn(u32, Vec2) -> [u8; 4] + Sync),
+    color: &(dyn Fn(u32, Vec2, &SurfacePoint) -> [u8; 4] + Sync),
     settings: &BakeSettings,
 ) -> BakedSlot {
     let size = settings.size.max(1);
@@ -417,7 +418,7 @@ fn bake_texel(
     }
     if settings.base_color {
         let (uv, slot) = high.uv(&at);
-        baked.color = (context.color)(slot, uv);
+        baked.color = (context.color)(slot, uv, &at);
     }
     Some(baked)
 }
@@ -592,7 +593,17 @@ impl ModelDoc {
                 .ok_or_else(|| "Pick an object with a mesh".to_owned())
         };
         let (high_object, low_object) = (object(high)?, object(low)?);
-        let reference = Reference::new(&high_object.evaluated(Purpose::Export).expect("a mesh"));
+        let high_mesh = high_object.evaluated(Purpose::Export).expect("a mesh");
+        let reference = Reference::new(&high_mesh);
+        // Its Vertex Paint's color, where it's painted one and no modifier
+        // changed its vertices, is the base color baked.
+        let painted = high_object
+            .vertex_paint()
+            .filter(|paint| {
+                paint.has(VertexChannel::Color) && paint.values.len() == high_mesh.vertex_count()
+            })
+            .cloned();
+        drop(high_mesh);
         if reference.triangle_count() == 0 {
             return Err(format!("{} has no faces to bake", high_object.name));
         }
@@ -608,7 +619,13 @@ impl ModelDoc {
             .into_owned();
         let sources = ColorSource::of(high_object);
         let plain = flat(ModelMaterial::default().base_color);
-        let color = |slot: u32, uv: Vec2| sources.get(slot as usize).unwrap_or(&plain).at(uv);
+        let color = |slot: u32, uv: Vec2, at: &SurfacePoint| match &painted {
+            Some(paint) => {
+                let value = paint.at(&reference, at);
+                [value[0], value[1], value[2], 1.0].map(to_byte)
+            }
+            None => sources.get(slot as usize).unwrap_or(&plain).at(uv),
+        };
 
         let (folder, file) = model.rsplit_once('/').unwrap_or(("", model));
         let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);

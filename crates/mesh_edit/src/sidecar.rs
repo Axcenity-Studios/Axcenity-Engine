@@ -7,11 +7,15 @@
 //! Studio reads back from no `.glb`. Painted objects (Phase 59) keep their
 //! layers' settings here and their pixels as PNGs in the sidecar folder
 //! (`paint.rs`). A sculpted object's mask (R15.1b) is kept here too, by
-//! the vertices of the object's own mesh, which the sidecar also keeps.
+//! the vertices of the object's own mesh, which the sidecar also keeps,
+//! and so is its Vertex Paint, as a small file in the sidecar folder
+//! ([`vertex_paint_file`]).
 //!
 //! The sidecar names the `.glb` it goes with by a hash of its bytes. If
 //! the `.glb` was changed since (exported again from another program), the
 //! sidecar is out of date and isn't used.
+
+use std::sync::Arc;
 
 use axcenity_assets::MESH_EDIT_SUFFIX;
 use glam::{Vec2, Vec3};
@@ -23,6 +27,7 @@ use crate::modifiers::Modifier;
 use crate::paint::{PaintData, PaintSet};
 use crate::rig::{Armature, Skin};
 use crate::surface::SurfaceProperties;
+use crate::vertex_paint::VertexPaint;
 
 const VERSION: u32 = 1;
 
@@ -57,6 +62,9 @@ struct SidecarObject {
     /// Its sculpt mask: each masked vertex of `mesh` and how much (R15.1b).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     mask: Vec<(u32, f32)>,
+    /// True if it has Vertex Paint, in [`vertex_paint_file`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    vertex_paint: bool,
     /// Physical surface properties, mass/friction/bounciness overrides, and
     /// impact decal/sound set links.
     #[serde(default, skip_serializing_if = "SurfaceProperties::is_default")]
@@ -118,6 +126,7 @@ impl ModelDoc {
                     || !object.paint.is_empty()
                     || marked
                     || object.mask().is_some()
+                    || object.vertex_paint().is_some()
                     || !object.surface.is_default()
             })
             .filter_map(|(index, object)| {
@@ -130,6 +139,7 @@ impl ModelDoc {
                     paint: object.paint.iter().map(|set| set.data(index)).collect(),
                     skin: object.skin.clone(),
                     mask: object.mask().map_or(Vec::new(), masked),
+                    vertex_paint: object.vertex_paint().is_some(),
                     surface: object.surface.clone(),
                 })
             })
@@ -218,6 +228,13 @@ impl ModelDoc {
                 .collect();
             let mesh = edit_mesh(saved.mesh, &slot_now);
             object.mask = mask_of(&saved.mask, mesh.vertex_count());
+            object.vertex_paint = saved
+                .vertex_paint
+                .then(|| read(&vertex_paint_file(saved.index)))
+                .flatten()
+                .and_then(|bytes| VertexPaint::from_bytes(&bytes))
+                .filter(|paint| paint.fits(&mesh))
+                .map(Arc::new);
             object.mesh = Some(mesh);
             object.modifiers = saved.modifiers;
             object.surface = saved.surface;
@@ -241,6 +258,12 @@ impl ModelDoc {
         }
         Ok(restored)
     }
+}
+
+/// The name in the sidecar folder of the Vertex Paint of the object at
+/// `index` in the model's object list.
+pub fn vertex_paint_file(index: usize) -> String {
+    format!("{index}-vertex-paint.bin")
 }
 
 fn mesh_data(mesh: &EditMesh) -> MeshData {

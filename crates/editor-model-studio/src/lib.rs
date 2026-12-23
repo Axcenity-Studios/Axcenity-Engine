@@ -55,6 +55,7 @@ mod surface;
 mod tools;
 pub mod uv_editor;
 mod validation;
+mod vertex_paint;
 mod view;
 
 use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
@@ -68,6 +69,7 @@ pub use rig::RigState;
 pub use sculpt::SculptState;
 pub use uv_editor::UvEditor;
 pub use validation::GameReadyReport;
+pub use vertex_paint::PaintChannels;
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -2608,3 +2610,5 @@ mod usability_tests;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod uv_tests;
+#[cfg(test)]
+mod vertex_paint_tests;
