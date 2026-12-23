@@ -120,6 +120,7 @@ mod sky;
 mod solid;
 mod spline_content;
 mod splines;
+mod surface_brush;
 mod tags;
 pub(crate) mod team;
 mod team_audit;
@@ -646,6 +647,8 @@ pub struct EditorApp {
     terrain: TerrainStudio,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
+    /// The Paint Surfaces brush (scene paint).
+    surface_brush: crate::surface_brush::SurfaceBrush,
     /// The Camera the Scene view looks through (`cameras.rs`).
     look_through: Option<cameras::LookThrough>,
     /// Teleport bookmarks of the open project (`app/bookmarks.rs`).
@@ -1388,6 +1391,7 @@ impl EditorApp {
             ui_designer: UiDesigner::default(),
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
+            surface_brush: crate::surface_brush::SurfaceBrush::default(),
             look_through: None,
             bookmark_state: Default::default(),
             environment_presets: Default::default(),
@@ -2237,6 +2241,7 @@ impl EditorApp {
         }
         self.terrain_frame(ctx);
         self.scatter_frame(ctx);
+        self.surface_brush_frame(ctx);
         // Collaborate: send what this frame's tools did, then catch up.
         self.team_frame();
         // The project's repository: automatic checkpoints and uploads.

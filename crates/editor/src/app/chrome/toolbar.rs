@@ -650,6 +650,24 @@ impl EditorApp {
                 {
                     self.start_physics_drop();
                 }
+                let paint = RibbonButton::new(icons::PAINT_ROLLER, tr("Paint Surfaces"))
+                    .selected(self.surface_brush.painting);
+                if ui
+                    .add_enabled(!playing && !self.surface_brush_parts().is_empty(), paint)
+                    .tip(tr(
+                        "Paint other materials (brick, plaster, moss...) onto the selected parts \
+                         with a brush, blended over their own look. Its layers and settings are \
+                         in Properties.",
+                    ))
+                    .on_disabled_hover_text(if playing {
+                        tr("Press Stop to edit.")
+                    } else {
+                        tr("Select a part to paint first.")
+                    })
+                    .clicked()
+                {
+                    self.toggle_surface_brush();
+                }
             }),
             RibbonGroup::Snapping => {
                 ribbon::group_tinted(ui, tr("Snapping"), Some(group.hue()), |ui| {
