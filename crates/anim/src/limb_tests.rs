@@ -76,7 +76,8 @@ fn joints_turned_past_what_a_body_can_are_brought_back() {
         anatomy.clamp_bone(&rig, &mut pose, knee.bone);
         let bent = bend(&anatomy, &rig, &pose, knee.bone);
         assert!((bent + 3.0).abs() < 0.5, "{side:?} knee at {bent}°");
-        // A forearm swung sideways off its hinge goes back onto it.
+        // A forearm swung far off its hinge comes back to its carrying
+        // angle.
         let elbow = anatomy.get(Joint::Elbow(side)).unwrap();
         let mut pose = rest.clone();
         let off = elbow.neutral.cross(elbow.rest_dir).normalize();
@@ -256,7 +257,7 @@ fn a_limb_straightens_smoothly_as_its_target_moves_past_its_reach() {
 }
 
 #[test]
-fn a_turned_hand_turns_the_elbow_instead_of_wringing_the_wrist() {
+fn a_hand_turned_past_what_its_wrist_can_turns_the_elbow() {
     let rig = rig();
     let anatomy = Anatomy::of(&rig).unwrap();
     let rest = rig.rest_pose();
@@ -264,8 +265,8 @@ fn a_turned_hand_turns_the_elbow_instead_of_wringing_the_wrist() {
     let [upper, lower, end] = bones(&anatomy, Limb::Arm(Side::Right)).unwrap();
     let top = place(&rest_world, upper);
     let target = top + Vec3::new(-0.1, -0.15, 0.4);
-    // The hand as the arm leaves it, then turned palm up by 80° about the
-    // forearm.
+    // The hand as the arm leaves it, then turned by 120° about the
+    // forearm: more than a wrist twists.
     let mut plain = rest.clone();
     assert!(reach_limb(
         &anatomy,
@@ -277,24 +278,98 @@ fn a_turned_hand_turns_the_elbow_instead_of_wringing_the_wrist() {
     let world = rig.world(&plain);
     let forearm = (place(&world, end) - place(&world, lower)).normalize();
     let hand_then = world[end].to_scale_rotation_translation().1;
-    let wanted = Quat::from_axis_angle(forearm, 80f32.to_radians()) * hand_then;
-    let mut pose = rest.clone();
+    for degrees in [30.0f32, 120.0] {
+        let wanted = Quat::from_axis_angle(forearm, degrees.to_radians()) * hand_then;
+        let mut pose = plain.clone();
+        let reach = Reach {
+            end_turn: Some(wanted),
+            ..Reach::to(target)
+        };
+        assert!(reach_limb(
+            &anatomy,
+            &rig,
+            &mut pose,
+            Limb::Arm(Side::Right),
+            reach
+        ));
+        let world = rig.world(&pose);
+        let hand = world[end].to_scale_rotation_translation().1;
+        assert_eq!(anatomy.violations(&rig, &pose), vec![]);
+        let swung = place(&world, lower).distance(place(&rig.world(&plain), lower));
+        if degrees < 60.0 {
+            // A turn the wrist can make leaves the elbow where it was.
+            assert!(swung < 1e-4, "the elbow moved {swung} for {degrees}°");
+            assert!(hand.angle_between(wanted).to_degrees() < 0.5);
+        } else {
+            assert!(swung > 0.02, "the elbow moved {swung} for {degrees}°");
+            assert!(hand.angle_between(wanted).to_degrees() < 1.0, "{degrees}°");
+        }
+    }
+}
+
+#[test]
+fn a_reach_keeps_the_elbow_its_pose_has_and_moves_it_smoothly() {
+    let rig = rig();
+    let anatomy = Anatomy::of(&rig).unwrap();
+    let rest = rig.rest_pose();
+    let [upper, lower, end] = bones(&anatomy, Limb::Arm(Side::Left)).unwrap();
+    // A clip's arm: reached once with an elbow out to the side.
+    let top = place(&rig.world(&rest), upper);
+    let start_at = top + Vec3::new(-0.05, -0.1, 0.4);
+    let mut clip = rest.clone();
     let reach = Reach {
-        end_turn: Some(wanted),
-        ..Reach::to(target)
+        pole: Some(top + Vec3::new(0.5, -0.2, 0.0)),
+        ..Reach::to(start_at)
     };
     assert!(reach_limb(
         &anatomy,
         &rig,
-        &mut pose,
-        Limb::Arm(Side::Right),
+        &mut clip,
+        Limb::Arm(Side::Left),
         reach
     ));
-    let world = rig.world(&pose);
-    let hand = world[end].to_scale_rotation_translation().1;
-    assert!(hand.angle_between(wanted).to_degrees() < 1.0);
-    assert_eq!(anatomy.violations(&rig, &pose), vec![]);
-    // The elbow swung round to take some of the turn.
-    let swung = place(&world, lower).distance(place(&rig.world(&plain), lower));
-    assert!(swung > 0.02, "the elbow moved {swung}");
+    let clip_world = rig.world(&clip);
+    let clip_elbow = place(&clip_world, lower);
+    let clip_hand = place(&clip_world, end);
+    // Reaching where the hand already is changes nothing.
+    let mut pose = clip.clone();
+    assert!(reach_limb(
+        &anatomy,
+        &rig,
+        &mut pose,
+        Limb::Arm(Side::Left),
+        Reach::to(clip_hand)
+    ));
+    assert!(place(&rig.world(&pose), lower).distance(clip_elbow) < 1e-4);
+    // A hand swept round from the clip's: the elbow follows in small
+    // steps, a frame at a time, with the hand turned as it goes.
+    let hand_turn = clip_world[end].to_scale_rotation_translation().1;
+    let mut last: Option<Vec3> = None;
+    for frame in 0..=120 {
+        let t = frame as f32 / 120.0 * std::f32::consts::TAU;
+        let at = clip_hand + Vec3::new(0.12 * t.sin(), 0.1 * (1.0 - t.cos()), 0.0);
+        let turn = Quat::from_axis_angle(Vec3::X, 40f32.to_radians() * t.sin()) * hand_turn;
+        let mut pose = clip.clone();
+        let reach = Reach {
+            end_turn: Some(turn),
+            keep_end_turn: true,
+            ..Reach::to(at)
+        };
+        reach_limb(&anatomy, &rig, &mut pose, Limb::Arm(Side::Left), reach);
+        let world = rig.world(&pose);
+        let hand = world[end].to_scale_rotation_translation().1;
+        assert!(
+            hand.angle_between(turn).to_degrees() < 0.1,
+            "the hand kept its turn"
+        );
+        let elbow = place(&world, lower);
+        if let Some(last) = last {
+            assert!(
+                elbow.distance(last) < 0.012,
+                "the elbow jumped {} at {frame}",
+                elbow.distance(last)
+            );
+        }
+        last = Some(elbow);
+    }
 }

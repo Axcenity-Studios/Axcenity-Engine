@@ -11,17 +11,21 @@
 //! 1. **Soft reach**: a target near or past the limb's length is eased
 //!    toward it (`SOFT_START`), so a knee or elbow straightens smoothly
 //!    instead of snapping at full stretch.
-//! 2. **Where the elbow or knee points**: the pole given, or else the
-//!    body's own: an elbow down, out and back; a knee the way the foot
-//!    points (the foot's goal turn when there is one). An arm whose hand
-//!    is turned to a goal (`end_turn`) and has no pole tries elbow turns
-//!    about the line from shoulder to hand and keeps the one that leaves
-//!    the wrist least wrung, as a real arm turns its elbow for a turned
-//!    palm.
-//! 3. **The hinge**: the forearm or shin is put on its hinge, and the
+//! 2. **Where the elbow or knee points**: the pole given, or else where
+//!    the pose it starts from has it (a clip's elbow stays the clip's), or
+//!    for a limb that starts out nearly straight, the body's own way: an
+//!    elbow down, out and back; a knee the way the foot points. The two
+//!    blend as the limb unbends, so nothing jumps.
+//! 3. **Within the limits**: if that would turn the shoulder or hip past
+//!    its limits, or bend the wrist past its limits for a hand turned to a
+//!    goal (`end_turn`), the elbow or knee turns about the line from the
+//!    socket to the target, the least that fits (found by bisection, so it
+//!    moves smoothly as the target does).
+//! 4. **The hinge**: the forearm or shin is put on its hinge, and the
 //!    upper bone rolled about its length so the hinge's axis lies across
 //!    the planned bend; then it bends about that axis alone.
-//! 4. **The end** takes its goal turn, and the three joints are clamped.
+//! 5. **The end** takes its goal turn, and the three joints are clamped
+//!    (the end not, when `keep_end_turn` says its turn wins).
 
 use axcenity_assets::{BoneTransform, Rig};
 use glam::{Mat4, Quat, Vec3};
@@ -29,21 +33,19 @@ use glam::{Mat4, Quat, Vec3};
 use crate::anatomy::{Anatomy, Found, Joint, Range};
 use crate::ik;
 use crate::retarget::Side;
-use crate::twist::twist_angle;
 
 /// Past this share of a limb's length its reach is eased.
 pub const SOFT_START: f32 = 0.97;
-/// Elbow turns tried for a turned hand: this many steps of `ELBOW_STEP`
-/// degrees each way.
-const ELBOW_STEPS: i32 = 6;
-const ELBOW_STEP: f32 = 10.0;
-/// What a degree of elbow turn costs against a degree of wrist twist.
-const ELBOW_COST: f32 = 0.3;
-/// Swivels tried, of `ELBOW_STEP` each way, when the pole would turn the
-/// socket past its limits.
+/// Swivels tried while looking for one that fits: this many steps of
+/// `SWIVEL_STEP` degrees each way, then halved this many times.
 const SWIVEL_STEPS: i32 = 18;
-/// What a degree past the socket's limits costs.
-const SOCKET_COST: f32 = 1000.0;
+const SWIVEL_STEP: f32 = 10.0;
+const HALVINGS: usize = 12;
+/// Degrees past a limit that count as within it.
+const WITHIN: f32 = 0.01;
+/// Between these bends (degrees) of the pose it starts from, a limb's
+/// pole moves from the body's own way to where the pose has its elbow.
+const OWN_BEND: (f32, f32) = (3.0, 12.0);
 
 /// An arm or a leg.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -84,6 +86,9 @@ pub struct Reach {
     pub end_turn: Option<Quat>,
     /// Ease a reach near full stretch ([`SOFT_START`]).
     pub soft: bool,
+    /// Keep `end_turn` even if no elbow turn brings the wrist or ankle
+    /// within its limits (a hand fitted to a held Tool stays on it).
+    pub keep_end_turn: bool,
 }
 
 impl Reach {
@@ -94,6 +99,7 @@ impl Reach {
             pole: None,
             end_turn: None,
             soft: true,
+            keep_end_turn: false,
         }
     }
 }
@@ -159,7 +165,7 @@ pub fn reach_limb(
     let before = pose.to_vec();
     let pole = reach
         .pole
-        .unwrap_or_else(|| default_pole(anatomy, rig, pose, limb, reach.end_turn));
+        .unwrap_or_else(|| own_pole(anatomy, rig, pose, limb, reach.end_turn, target));
     // The elbow or knee turned about the line from the socket to the
     // target, `degrees` from the pole.
     let line = (target - top).try_normalize();
@@ -167,64 +173,19 @@ pub fn reach_limb(
         Some(line) => top + Quat::from_axis_angle(line, degrees.to_radians()) * (pole - top),
         None => pole,
     };
-    // A hand turned to a goal with no pole of its own tries turns of its
-    // elbow; any limb whose socket the pole would wrench past its limits
-    // tries turns away from it, the smallest that fits first.
-    let search_wrist =
-        matches!(limb, Limb::Arm(_)) && reach.pole.is_none() && reach.end_turn.is_some();
-    let socket_past = |pose: &[BoneTransform]| {
-        let past = anatomy.clamped_by(rig, pose, upper);
-        if past > 0.01 { past } else { 0.0 }
-    };
-    let cost = |pose: &[BoneTransform], degrees: f32| {
-        let (wrung, wrist_past) = match reach.end_turn {
-            Some(hand) if search_wrist => {
-                // The hand put in its turn: how far that bends the wrist
-                // past its limits.
-                let mut turned = pose.to_vec();
-                let parent = ik::parent_turn(rig, &rig.world(&turned), end);
-                turned[end].rotation = (parent.inverse() * hand).normalize();
-                (
-                    wrist_twist(rig, pose, lower, end, hand).abs().to_degrees(),
-                    anatomy.clamped_by(rig, &turned, end),
-                )
-            }
-            _ => (0.0, 0.0),
-        };
-        SOCKET_COST * (socket_past(pose) + wrist_past) + wrung + ELBOW_COST * degrees.abs()
+    // How far past its limits the socket is, and the end once turned to
+    // its goal.
+    let past = |pose: &[BoneTransform]| {
+        let end_past = reach.end_turn.map_or(0.0, |hand| {
+            let mut turned = pose.to_vec();
+            let parent = ik::parent_turn(rig, &rig.world(&turned), end);
+            turned[end].rotation = (parent.inverse() * hand).normalize();
+            anatomy.clamped_by(rig, &turned, end)
+        });
+        anatomy.clamped_by(rig, pose, upper) + end_past
     };
     let start = pose.to_vec();
-    place_limb(anatomy, rig, pose, [upper, lower, end], target, pole);
-    if search_wrist || socket_past(pose) > 0.0 {
-        let mut best = (cost(pose, 0.0), 0.0);
-        let try_steps = |steps: std::ops::RangeInclusive<i32>,
-                         pose: &mut [BoneTransform],
-                         best: &mut (f32, f32)| {
-            for step in steps.filter(|step| *step != 0) {
-                let degrees = step as f32 * ELBOW_STEP;
-                pose.copy_from_slice(&start);
-                place_limb(
-                    anatomy,
-                    rig,
-                    pose,
-                    [upper, lower, end],
-                    target,
-                    swivelled(degrees),
-                );
-                let cost = cost(pose, degrees);
-                if cost < best.0 {
-                    *best = (cost, degrees);
-                }
-            }
-        };
-        // A turned hand tries near turns of its elbow first; anything
-        // still past its limits tries all the way round.
-        let near = if search_wrist { ELBOW_STEPS } else { 0 };
-        try_steps(-near..=near, pose, &mut best);
-        if best.0 >= SOCKET_COST * 0.01 {
-            try_steps(-SWIVEL_STEPS..=-(near + 1), pose, &mut best);
-            try_steps(near + 1..=SWIVEL_STEPS, pose, &mut best);
-        }
+    let place_at = |pose: &mut [BoneTransform], degrees: f32| {
         pose.copy_from_slice(&start);
         place_limb(
             anatomy,
@@ -232,21 +193,121 @@ pub fn reach_limb(
             pose,
             [upper, lower, end],
             target,
-            swivelled(best.1),
+            swivelled(degrees),
         );
+        past(pose)
+    };
+    if place_at(pose, 0.0) > WITHIN {
+        let degrees = least_swivel(|degrees| place_at(pose, degrees));
+        place_at(pose, degrees);
     }
     if let Some(wanted) = reach.end_turn {
         let world = rig.world(pose);
         let parent = ik::parent_turn(rig, &world, end);
         pose[end].rotation = (parent.inverse() * wanted).normalize();
     }
-    anatomy.clamp(rig, pose, &[upper, lower, end]);
+    if reach.keep_end_turn && reach.end_turn.is_some() {
+        anatomy.clamp(rig, pose, &[upper, lower]);
+    } else {
+        anatomy.clamp(rig, pose, &[upper, lower, end]);
+    }
     if pose.iter().any(|bone| !bone.rotation.is_finite()) {
         pose.copy_from_slice(&before);
         return false;
     }
     let reached = place(&rig.world(pose), end);
     reached.distance(reach.target) <= total * 1e-3
+}
+
+/// The swivel (degrees) nearest 0 for which `past` (how far past its
+/// limits the limb is) is within them: the first 10° step each way that
+/// fits, then the edge between it and the step before, by halving. With
+/// none that fits, the one that's least past. 0 itself is known not to fit.
+fn least_swivel(mut past: impl FnMut(f32) -> f32) -> f32 {
+    let mut least = (f32::INFINITY, 0.0);
+    for step in 1..=SWIVEL_STEPS {
+        let mut found: Option<f32> = None;
+        for sign in [1.0f32, -1.0] {
+            let degrees = sign * step as f32 * SWIVEL_STEP;
+            let over = past(degrees);
+            if over <= WITHIN {
+                // The edge, between the last step that didn't fit and this.
+                let (mut out, mut inside) = (sign * (step - 1) as f32 * SWIVEL_STEP, degrees);
+                for _ in 0..HALVINGS {
+                    let middle = (out + inside) * 0.5;
+                    if past(middle) <= WITHIN {
+                        inside = middle;
+                    } else {
+                        out = middle;
+                    }
+                }
+                if found.is_none_or(|was| inside.abs() < was.abs()) {
+                    found = Some(inside);
+                }
+            } else if over < least.0 {
+                least = (over, degrees);
+            }
+        }
+        if let Some(degrees) = found {
+            return degrees;
+        }
+    }
+    // Nothing fits: the least past, closer in by halving either side.
+    let (mut low, mut high) = (least.1 - SWIVEL_STEP, least.1 + SWIVEL_STEP);
+    for _ in 0..HALVINGS {
+        let (a, b) = (low + (high - low) / 3.0, high - (high - low) / 3.0);
+        if past(a) <= past(b) {
+            high = b;
+        } else {
+            low = a;
+        }
+    }
+    (low + high) * 0.5
+}
+
+/// Where a limb's elbow or knee points when the reach names no pole:
+/// where `pose` has it, blending to the body's own way ([`default_pole`])
+/// as the limb in `pose` is nearly straight (a straight limb's elbow could
+/// be anywhere round it). `target` is where the end is going.
+fn own_pole(
+    anatomy: &Anatomy,
+    rig: &Rig,
+    pose: &[BoneTransform],
+    limb: Limb,
+    end_turn: Option<Quat>,
+    target: Vec3,
+) -> Vec3 {
+    let body = default_pole(anatomy, rig, pose, limb, end_turn);
+    let Some([upper, lower, end]) = bones(anatomy, limb) else {
+        return body;
+    };
+    let world = rig.world(pose);
+    let (top, middle, tip) = (
+        place(&world, upper),
+        place(&world, lower),
+        place(&world, end),
+    );
+    let bend = (middle - top).angle_between(tip - middle).to_degrees();
+    let share = ((bend - OWN_BEND.0) / (OWN_BEND.1 - OWN_BEND.0)).clamp(0.0, 1.0);
+    let share = share * share * (3.0 - 2.0 * share);
+    let Some(line) = (target - top).try_normalize() else {
+        return body;
+    };
+    let across = |point: Vec3| {
+        let off = point - top;
+        (off - line * off.dot(line)).try_normalize()
+    };
+    match (across(body), across(middle)) {
+        (Some(body_way), Some(own_way)) => {
+            let way = body_way
+                .lerp(own_way, share)
+                .try_normalize()
+                .unwrap_or(own_way);
+            top + way * top.distance(middle).max(1e-3)
+        }
+        (None, Some(_)) => middle,
+        _ => body,
+    }
 }
 
 /// `target` eased in from `top` once it's past [`SOFT_START`] of `total`:
@@ -296,9 +357,11 @@ fn place_limb(
     // 1. The bend that puts the end `target`'s distance from the socket.
     let upper_turn = turn(&world, upper);
     let axis = (upper_turn * hinge.neutral).normalize();
-    let straight = upper_turn * hinge.rest_dir * length;
-    let bend = hinge_bend(hinge, middle - top, straight, axis, target.distance(top));
+    // The forearm or shin with no bend: the rest of its turn now kept.
     let rest = rig.bones[lower].rest.rotation;
+    let (_, kept) = hinge.hinge_parts(pose[lower].rotation, rest);
+    let straight = upper_turn * (kept * hinge.rest_dir) * length;
+    let bend = hinge_bend(hinge, middle - top, straight, axis, target.distance(top));
     pose[lower].rotation = bent(hinge, pose[lower].rotation, rest, bend);
     // 2. Turn the limb onto the target.
     let world = rig.world(pose);
@@ -364,21 +427,12 @@ fn hinge_bend(hinge: &Found, upper: Vec3, straight: Vec3, axis: Vec3, distance: 
 }
 
 /// The hinge bone's rotation (in its parent's space) bent `bend` degrees
-/// about its axis, keeping the roll about its length that it has now
-/// (within the joint's twist limit). `rest` is its rotation at rest.
+/// about its axis, keeping the rest of its turn now (its roll, and any
+/// swing off the axis it has: a clip's carrying angle) within the joint's
+/// limits. `rest` is its rotation at rest.
 fn bent(hinge: &Found, now: Quat, rest: Quat, bend: f32) -> Quat {
-    let axis = hinge.neutral;
-    let turn = (now * rest.inverse()).normalize();
-    let left_over =
-        (Quat::from_axis_angle(axis, twist_angle(turn, axis)).inverse() * turn).normalize();
-    let twist = hinge.joint.range().twist();
-    let roll = twist_angle(left_over, hinge.rest_dir)
-        .to_degrees()
-        .clamp(-twist, twist);
-    (Quat::from_axis_angle(axis, bend.to_radians())
-        * Quat::from_axis_angle(hinge.rest_dir, roll.to_radians())
-        * rest)
-        .normalize()
+    let (_, kept) = hinge.hinge_parts(now, rest);
+    (Quat::from_axis_angle(hinge.neutral, bend.to_radians()) * kept * rest).normalize()
 }
 
 /// Where `limb`'s elbow or knee points with nothing saying otherwise, in
@@ -420,17 +474,4 @@ pub fn default_pole(
             middle + way * length
         }
     }
-}
-
-/// How far (radians) a hand turned to `hand` (file space) is wrung against
-/// its forearm in `pose`: its twist about the forearm from where the
-/// forearm would carry it at rest.
-fn wrist_twist(rig: &Rig, pose: &[BoneTransform], lower: usize, end: usize, hand: Quat) -> f32 {
-    let world = rig.world(pose);
-    let rest = rig.world(&rig.rest_pose());
-    let carried = turn(&world, lower) * turn(&rest, lower).inverse() * turn(&rest, end);
-    let Some(along) = (place(&world, end) - place(&world, lower)).try_normalize() else {
-        return 0.0;
-    };
-    twist_angle((hand * carried.inverse()).normalize(), along)
 }

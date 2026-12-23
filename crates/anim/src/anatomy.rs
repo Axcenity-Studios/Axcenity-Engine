@@ -22,7 +22,8 @@
 //!   shoulder, whose reach (overhead, across the chest, behind the back)
 //!   no pair of angles holds without a pole where the arm can go.
 //! - **Hinge**: a bend about one axis (elbows and knees), from straight
-//!   (or a little past) to folded; anything off the axis is taken out.
+//!   (or a little past) to folded, with a little give off the axis (an
+//!   elbow's carrying angle); more than that is taken out.
 //!
 //! Every kind also limits the bone's twist about its own length, from its
 //! rest roll. Angles are degrees.
@@ -130,6 +131,7 @@ impl Joint {
             Joint::Elbow(_) => Range::Hinge {
                 bend: (-5.0, 150.0),
                 twist: 90.0,
+                carry: 15.0,
             },
             // Flexed toward the palm and back; toward the thumb (out) and
             // the little finger. The twist is the forearm's turn, which
@@ -139,6 +141,7 @@ impl Joint {
             Joint::Knee(_) => Range::Hinge {
                 bend: (-3.0, 145.0),
                 twist: 20.0,
+                carry: 5.0,
             },
             // Toes pointed down (forward) and pulled up; turned out and in;
             // the twist is the sole tipping in and out.
@@ -176,6 +179,8 @@ pub enum Range {
         /// From straight: a little past it (negative) to folded.
         bend: (f32, f32),
         twist: f32,
+        /// How far the bone may swing off the axis.
+        carry: f32,
     },
 }
 
@@ -313,7 +318,7 @@ impl Anatomy {
             return 0.0;
         };
         let clamped = found.clamped(now, rest);
-        let moved = now.angle_between(clamped).to_degrees();
+        let moved = angle_between(now, clamped);
         if moved > 1e-3 && clamped.is_finite() {
             pose[bone].rotation = clamped;
             moved
@@ -329,8 +334,7 @@ impl Anatomy {
             return 0.0;
         };
         let now = now.rotation;
-        now.angle_between(found.clamped(now, rig.bones[bone].rest.rotation))
-            .to_degrees()
+        angle_between(now, found.clamped(now, rig.bones[bone].rest.rotation))
     }
 
     /// Brings every joint in `bones` within its limits, parents first.
@@ -481,6 +485,29 @@ fn palm_of(map: &HumanoidMap, rest: &[Mat4], side: Side, along: Vec3) -> Option<
 }
 
 impl Found {
+    /// A hinge's rotation `now` (in its parent's space; `rest` at rest) as
+    /// its bend (degrees about its axis) and what's left once that's taken
+    /// out, within the joint's limits: the bone's roll about its own
+    /// length, then its swing off the axis. `now` is
+    /// `axis turned by the bend * kept * rest` when within them.
+    pub fn hinge_parts(&self, now: Quat, rest: Quat) -> (f32, Quat) {
+        let Range::Hinge { twist, carry, .. } = self.joint.range() else {
+            return (0.0, Quat::IDENTITY);
+        };
+        let turn = (now * rest.inverse()).normalize();
+        let axis = self.neutral;
+        let angle = twist_angle(turn, axis);
+        let left_over = (Quat::from_axis_angle(axis, angle).inverse() * turn).normalize();
+        let (swing, roll) = split(left_over, self.rest_dir, twist);
+        let (swing_axis, swing_angle) = swing.to_axis_angle();
+        let swing = if swing_angle.to_degrees() > carry {
+            Quat::from_axis_angle(swing_axis, carry.to_radians())
+        } else {
+            swing
+        };
+        (angle.to_degrees(), (swing * roll).normalize())
+    }
+
     /// `now` (the bone's rotation in its parent's space) brought within
     /// the joint's limits. `rest` is its rotation at rest.
     pub fn clamped(&self, now: Quat, rest: Quat) -> Quat {
@@ -489,22 +516,10 @@ impl Found {
         // about the rest direction.
         let turn = (now * rest.inverse()).normalize();
         match range {
-            Range::Hinge { bend, twist } => {
-                let axis = self.neutral;
-                let angle = twist_angle(turn, axis);
-                let hinge = Quat::from_axis_angle(axis, angle);
-                // What's left once the bend is taken out: the bone's roll
-                // about its own length (anything else off the axis goes).
-                let rest_dir = self.rest_dir;
-                let left_over = (hinge.inverse() * turn).normalize();
-                let roll = twist_angle(left_over, rest_dir)
-                    .to_degrees()
-                    .clamp(-twist, twist);
-                let bent = angle.to_degrees().clamp(bend.0, bend.1);
-                (Quat::from_axis_angle(axis, bent.to_radians())
-                    * Quat::from_axis_angle(rest_dir, roll.to_radians())
-                    * rest)
-                    .normalize()
+            Range::Hinge { bend, .. } => {
+                let (angle, kept) = self.hinge_parts(now, rest);
+                let bent = angle.clamp(bend.0, bend.1);
+                (Quat::from_axis_angle(self.neutral, bent.to_radians()) * kept * rest).normalize()
             }
             Range::Cone { angle, twist } => {
                 let (swing, roll) = split(turn, self.rest_dir, twist);
@@ -555,4 +570,13 @@ fn split(turn: Quat, axis: Vec3, twist: f32) -> (Quat, Quat) {
     let rolled = (swing.inverse() * turn).normalize();
     let roll = twist_angle(rolled, axis).to_degrees().clamp(-twist, twist);
     (swing, Quat::from_axis_angle(axis, roll.to_radians()))
+}
+
+/// The angle (degrees) between two rotations, exact for nearly equal ones
+/// too (`Quat::angle_between`'s arc cosine reads 0.04° for a rotation equal
+/// to the last bit).
+fn angle_between(a: Quat, b: Quat) -> f32 {
+    let turn = a.inverse() * b;
+    let along = Vec3::new(turn.x, turn.y, turn.z).length();
+    (2.0 * along.atan2(turn.w.abs())).to_degrees()
 }

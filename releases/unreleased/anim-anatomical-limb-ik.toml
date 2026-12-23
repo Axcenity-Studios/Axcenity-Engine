@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "animation"
 title = "Arms and legs reach like a body: elbows and knees bend on their hinges within real joint limits"
-details = "An IKControl reaching a character's hand or foot (with no ChainRoot), and a held Tool's support hand, now bend the elbow or knee only about its own hinge, keep the shoulder, wrist, hip and ankle within the range a body can move, point the elbow down and out and the knee the way the foot points when no Pole is set, and straighten smoothly near full reach instead of snapping straight. A hand turned to a goal turns the elbow a little rather than wringing the wrist. Rigs without humanoid bones, and controls with a ChainRoot, reach as before."
+details = "An IKControl reaching a character's hand or foot (with no ChainRoot), and a held Tool's support hand, now bend the elbow or knee only about its own hinge, keep the shoulder, wrist, hip and ankle within the range a body can move, keep the animation's own elbow and knee when no Pole is set (down and out, or the way the foot points, for a limb the animation has straight), and straighten smoothly near full reach instead of snapping straight. A hand turned further than a wrist can turn swings the elbow smoothly rather than wringing the wrist, and a support hand keeps its grip's turn. Rigs without humanoid bones, and controls with a ChainRoot, reach as before."
 features = ["animation.ik"]
 fixes = []
 introduces_issues = []

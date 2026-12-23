@@ -233,6 +233,7 @@ pub(crate) fn apply(
                                 pole,
                                 end_turn,
                                 soft: true,
+                                keep_end_turn: false,
                             },
                         );
                     }
@@ -310,8 +311,9 @@ pub(crate) fn reach(
                     pole: None,
                     end_turn,
                     // A hand on a held Tool stays on it, even at full
-                    // stretch.
+                    // stretch, and turned as the grip is.
                     soft: false,
+                    keep_end_turn: true,
                 },
             );
         }
