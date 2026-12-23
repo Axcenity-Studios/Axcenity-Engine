@@ -907,3 +907,48 @@ fn a_skylight_click_puts_one_in_the_roof_slope_over_it() {
     );
     assert_eq!(app.world.get(light).unwrap().children().len(), 5);
 }
+
+#[test]
+fn a_porch_drag_along_a_wall_adds_one_and_its_ends_move_with_the_select_tool() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    square(&mut app, plan);
+    app.add_plan_roof(plan);
+    app.history.seal();
+    app.plan_action(PlanAction::AddPorch {
+        plan,
+        start: Vec2::new(4.0, 0.0),
+        end: Vec2::new(16.0, 0.0),
+    });
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Add Porch"));
+    let porch = children_of(&app, plan, ClassName::PlanPorch)[0];
+    assert_eq!(app.selected, Some(porch));
+    let names = |app: &EditorApp| -> Vec<String> {
+        app.world
+            .get(porch)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&id| app.world.get(id).unwrap().name().to_owned())
+            .collect()
+    };
+    let made = names(&app);
+    for name in ["Deck", "Column", "Beam", "Roof", "Gutter"] {
+        assert!(made.iter().any(|n| n == name), "{name}: {made:?}");
+    }
+    app.plan_action(PlanAction::SetStairPoints(vec![(
+        (porch, false),
+        Vec2::new(18.0, 0.0),
+    )]));
+    app.history.seal();
+    assert_eq!(app.history.undo_label(), Some("Move Porch End"));
+    assert_eq!(
+        app.world.get(porch).unwrap().property("End"),
+        Some(&Value::Vector2(axcenity_core::Vector2::new(18.0, 0.0)))
+    );
+    // Undo takes it away again, whole.
+    app.undo();
+    app.undo();
+    assert!(children_of(&app, plan, ClassName::PlanPorch).is_empty());
+}

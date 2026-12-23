@@ -57,6 +57,9 @@ pub(super) struct Eaves<'a> {
     pub top: f32,
     pub base: f32,
     pub pitch: f32,
+    /// A porch roof's eave (`porches.rs`): its downspouts come down past
+    /// the ends of its deck, a little in from the eave's ends.
+    pub porch: bool,
 }
 
 impl Eaves<'_> {
@@ -128,6 +131,11 @@ impl Eaves<'_> {
         let gutter = sweeps::profile_of(Moulding::Gutter);
         let spout = sweeps::profile_of(Moulding::HandrailRound);
         let lift = |p: Vec2, y: f32| Vec3::new(p.x, y, p.y);
+        let porch_roofs = if self.porch {
+            Vec::new()
+        } else {
+            super::porches::roofed(plan)
+        };
         for (points, closed) in self.runs() {
             // Round the outline as it goes (anticlockwise on the plan),
             // outward is the path's left: the profiles, drawn at its
@@ -152,7 +160,11 @@ impl Eaves<'_> {
             out.extend(sweeps::swept("Gutter", &gutter, &path, &how, &metal));
             // Past the walls' corner: the eaves reach on past it by the
             // overhang, the gutter by the fascia too.
-            let inside = self.overhang + FASCIA + SPOUT_IN;
+            let inside = if self.porch {
+                SPOUT_IN
+            } else {
+                self.overhang + FASCIA + SPOUT_IN
+            };
             for (at, out_dir) in spout_spots(&on_fascia, closed, inside) {
                 // Under the gutter's middle, out of its bottom, bent back
                 // to the wall, down it to just over the ground there (the
@@ -163,7 +175,14 @@ impl Eaves<'_> {
                 let bottom = rim - GUTTER.1;
                 let back = middle.distance(wall);
                 let outlet = wall + out_dir * KICK;
-                let foot = plan.ground_at(wall).max(plan.ground_at(outlet)) + OUTLET;
+                // Over a porch's roof, it stops on that roof.
+                let porch_roof = (!self.porch)
+                    .then(|| porch_roofs.iter().find_map(|porch| porch.roof_over(wall)))
+                    .flatten();
+                let foot = match porch_roof {
+                    Some(top) => top + OUTLET,
+                    None => plan.ground_at(wall).max(plan.ground_at(outlet)) + OUTLET,
+                };
                 if bottom - 0.3 - back < foot + 1.0 {
                     continue;
                 }
@@ -181,7 +200,7 @@ impl Eaves<'_> {
                     &sweeps::open(),
                     &metal,
                 ));
-                if roof.splash_blocks {
+                if roof.splash_blocks && porch_roof.is_none() {
                     out.extend(splash_block(plan, wall - out_dir * OFF_WALL, out_dir));
                 }
             }

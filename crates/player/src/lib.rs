@@ -27,6 +27,7 @@ mod replay_view;
 mod splash;
 mod steam;
 mod touch;
+pub use touch::set_touch_screen;
 mod vr_start;
 // Only Windows and Linux have a headset to place the room for.
 #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
@@ -306,7 +307,7 @@ pub fn run(launch: Launch) -> Result<()> {
         arguments.bench.is_some() || arguments.replay.is_some(),
         vr::HEADSETS_HERE,
     );
-    let touch_screen = touch::TOUCH_DEVICE || touch::mouse_as_touch(arguments.touch);
+    let touch_screen = touch::touch_screen() || touch::mouse_as_touch(arguments.touch);
     let built_in_menu = give_built_in_menu(&mut project, vr_start, touch_screen);
     // Saves and logs go in the player's data for this game, never the
     // game's folder.
@@ -485,8 +486,8 @@ pub fn run(launch: Launch) -> Result<()> {
     // And what the device has (`InputService.TouchEnabled`...).
     scripts.set_input_devices(axcenity_script::InputDevices {
         touch: touch_screen,
-        keyboard: !touch::TOUCH_DEVICE,
-        mouse: !touch::TOUCH_DEVICE,
+        keyboard: !touch::touch_screen(),
+        mouse: !touch::touch_screen(),
     });
     // Scripts inside objects in levels LevelService loads later, and in
     // the StarterCharacter each player spawns as (G2).
@@ -615,7 +616,7 @@ pub fn run(launch: Launch) -> Result<()> {
     app.data_folder = data_folder;
     // The touch controls: the game's, with this player's own edits.
     app.mouse_as_touch = touch::mouse_as_touch(arguments.touch);
-    app.touch_screen = touch::TOUCH_DEVICE || app.mouse_as_touch;
+    app.touch_screen = touch::touch_screen() || app.mouse_as_touch;
     app.safe_area = safe_area;
     app.touch_layout = project.touch_controls.clone();
     app.input.touch = axcenity_ui::TouchControls::new(
@@ -1356,7 +1357,7 @@ impl App {
             ui_mouse_events: Vec::new(),
             touches: Vec::new(),
             gui_finger: None,
-            touch_screen: touch::TOUCH_DEVICE,
+            touch_screen: touch::touch_screen(),
             mouse_as_touch: false,
             touch_mouse_down: false,
             fingers: Default::default(),
@@ -1928,8 +1929,8 @@ impl App {
             .scripts
             .set_input_devices(axcenity_script::InputDevices {
                 touch: self.touch_screen,
-                keyboard: !touch::TOUCH_DEVICE,
-                mouse: !touch::TOUCH_DEVICE,
+                keyboard: !touch::touch_screen(),
+                mouse: !touch::touch_screen(),
             });
         let names: BTreeSet<String> = buttons.into_iter().map(|(name, _)| name).collect();
         let (look, presses) = self.input.press_touch_controls(&names);

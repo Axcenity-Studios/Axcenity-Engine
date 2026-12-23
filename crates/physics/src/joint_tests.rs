@@ -855,3 +855,60 @@ fn a_ball_socket_twist_limit_holds_while_it_is_swung_to_a_limit() {
     }
     assert!(most < 11.0, "twisted {most}°");
 }
+
+#[test]
+fn a_stiff_ball_socket_holds_its_arm_at_its_target_orientation() {
+    // A powered ragdoll's joint: a spring toward a turn of Attachment1's
+    // frame from Attachment0's, held against gravity, each way as the
+    // limits read it.
+    for target in [
+        v(0.0, 0.0, 30.0),
+        v(0.0, 25.0, -20.0),
+        v(40.0, 0.0, 20.0),
+        v(-30.0, 50.0, 35.0),
+    ] {
+        let (mut world, socket, arm) = arm_on_socket(v(0.0, 0.0, 0.0));
+        set(&mut world, socket, "SwingLimitsEnabled", Value::Bool(true));
+        for way in ["Up", "Down", "Left", "Right"] {
+            number(&mut world, socket, &format!("Swing{way}Angle"), 90.0);
+        }
+        // The arm weighs about 200 here: its gravity is ~1e5 about the
+        // pivot, so this sags it about a sixth of a degree.
+        number(&mut world, socket, "AngularStiffness", 50_000_000.0);
+        number(&mut world, socket, "AngularDamping", 1_000_000.0);
+        set(
+            &mut world,
+            socket,
+            "TargetOrientation",
+            Value::Vector3(target),
+        );
+        let mut physics = Physics::new();
+        run(&mut physics, &mut world, 2.0);
+        let q = rotation(vector(&world, arm, "Orientation"));
+        let q = if q.w < 0.0 { -q } else { q };
+        let (w, x) = (q.w, q.x);
+        let angle = |sin: f32, cos: f32| (2.0 * sin.atan2(cos)).to_degrees();
+        let got = (
+            angle(x, w),
+            angle(w * q.y - x * q.z, w * w + x * x),
+            angle(w * q.z + x * q.y, w * w + x * x),
+        );
+        let wanted = {
+            let t = rotation(target);
+            let t = if t.w < 0.0 { -t } else { t };
+            (
+                angle(t.x, t.w),
+                angle(t.w * t.y - t.x * t.z, t.w * t.w + t.x * t.x),
+                angle(t.w * t.z + t.x * t.y, t.w * t.w + t.x * t.x),
+            )
+        };
+        let off = (got.0 - wanted.0)
+            .abs()
+            .max((got.1 - wanted.1).abs())
+            .max((got.2 - wanted.2).abs());
+        assert!(
+            off < 2.0,
+            "target {target:?}: held at {got:?}, wanted {wanted:?}"
+        );
+    }
+}

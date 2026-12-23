@@ -23,6 +23,6 @@ cargo build -p axcenity-player-web --target wasm32-unknown-unknown --release
 target=${CARGO_TARGET_DIR:-$root/target}
 mkdir -p "$out"
 wasm-bindgen --target web --out-dir "$out/pkg" "$target/wasm32-unknown-unknown/release/axcenity_player_web.wasm"
-cp crates/player-web/web/index.html crates/player-web/web/wasi.js "$out/"
+cp crates/player-web/web/index.html crates/player-web/web/wasi.js crates/player-web/web/browser.js "$out/"
 cargo run -p axcenity-player-mobile --bin axcenity-pack-game --release -- "$project" "$out/game.axgame"
 echo "done: serve $out (for example: python3 -m http.server -d $out) and open it in a browser with WebGPU"

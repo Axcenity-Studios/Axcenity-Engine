@@ -11,7 +11,7 @@ use crate::floor_plan_tests::{assets, floor_plan, parts, square};
 const MODEL: &str = "assets/models/corbel.glb";
 
 /// A box `size` big, as a stand-in for a bracket model.
-fn block_model(size: Vec3) -> Model {
+pub(crate) fn block_model(size: Vec3) -> Model {
     let h = size / 2.0;
     let corners: Vec<[f32; 3]> = (0..8)
         .map(|i| {

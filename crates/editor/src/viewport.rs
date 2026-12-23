@@ -87,6 +87,7 @@ mod skeleton_overlay;
 pub mod sketch;
 mod streaming_overlay;
 pub mod sun_path;
+pub mod typed_line;
 pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
@@ -1787,6 +1788,8 @@ impl Viewport {
             && !handle_taken
             && !box_taken
         {
+            self.sketch.extrude =
+                sketch_editing.and_then(|sketch| sketch::shown_extrude(world, sketch, selected));
             self.sketch
                 .input(ui, &response, &screen, world, sketch_editing, section_cut)
         } else {
