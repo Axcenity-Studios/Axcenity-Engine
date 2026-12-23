@@ -483,6 +483,8 @@
     "properties": {
       "ToneMapping": "Neutral",
       "AutoExposure": true,
+      "ExposureDarkKeep": 0.5,
+      "ExposureBrightenSpeed": 0.5,
       "ShadowSoftness": 0.35,
       "ClockTime": 12
     }

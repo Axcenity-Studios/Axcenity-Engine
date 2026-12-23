@@ -288,6 +288,8 @@ pub(super) const EMPTY_WORLD: &str = r#"{
     "properties": {
       "ToneMapping": "Neutral",
       "AutoExposure": true,
+      "ExposureDarkKeep": 0.5,
+      "ExposureBrightenSpeed": 0.5,
       "ClockTime": 13.4,
       "GeographicLatitude": 40
     },
@@ -343,6 +345,8 @@ pub(super) const GROUND_WORLD: &str = r#"{
     "properties": {
       "ToneMapping": "Neutral",
       "AutoExposure": true,
+      "ExposureDarkKeep": 0.5,
+      "ExposureBrightenSpeed": 0.5,
       "ClockTime": 13.4,
       "GeographicLatitude": 40
     },

@@ -2683,6 +2683,8 @@ declare extern type Lighting extends Instance with
 	GroundColor: Color
 	--- How strongly the sky lights and is reflected by parts. 0 turns it off.
 	EnvironmentIntensity: number
+	--- If true (the default), the sky's light is dimmed under roofs and floors, so rooms are darker than the open street instead of lit as if they had no ceiling. Lit rooms still get their light from lamps, light probe volumes and ray traced GI. Turn it off for the older look.
+	SkyOcclusion: boolean
 	--- A picture of the whole sky, such as "assets/sky/noon.hdr", shown behind the world and reflected by parts in place of the sky colors, with its light on everything. A Radiance .hdr file keeps the sun brighter than white; a PNG or JPEG also works. It wraps once around the world, its middle toward -Z and top straight up. Empty for the sky colors. Only drawn where the player's graphics settings have reflection quality above Low.
 	SkyImage: string
 	--- The color far things fade into with distance fog (FogStart to FogEnd). Not used while Lighting has an Atmosphere, whose fog takes the sky's color.
@@ -6533,7 +6535,7 @@ declare extern type TerrainLayer extends Instance with
 	[string]: any
 end
 
---- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
+--- Paint on the part it's inside: its PaintLayers (up to 7, such as brick, plaster or moss) blended over the part's own look wherever they're painted, with soft edges. In a floor plan wall (PlanWall) it paints the whole wall, every piece round its doors and windows, and stays as the plan makes them again. Paint it in the Scene view with the Paint Surfaces brush, or from a script with PaintAt, Fill and Clear. The paint is kept in units on the part's sides (Detail texels per unit), so even a plain wall gets fine detail, and resizing the part doesn't stretch it.
 declare extern type SurfacePaint extends Instance with
 	--- Whether its paint is drawn. False shows the part's own look again without losing the paint.
 	Enabled: boolean
@@ -8382,6 +8384,30 @@ declare extern type FloorPlan extends Instance with
 	FloorThickness: number
 	--- If true (the default), its walls, frames and floors are solid.
 	CanCollide: boolean
+	--- If true, its outside walls get a layer of CladdingMaterial on their outside faces: CladdingThickness of the wall's thickness (the wall stays WallThickness thick), cut round doors and windows and closed round the outside corners. Off by default.
+	Cladding: boolean
+	--- The cladding's material (Brick by default).
+	CladdingMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file the cladding is drawn with instead of CladdingMaterial, tinted by CladdingColor. Empty for none.
+	CladdingMaterialVariant: string
+	--- The cladding's colour.
+	CladdingColor: Color
+	--- Units of the outside walls' thickness the cladding takes (0.3 by default; at most half the wall).
+	CladdingThickness: number
+	--- How high up the outside walls a plinth (a base course of PlinthMaterial, standing a little proud) runs under the cladding, in units from the floor. 0 (the default) for none.
+	PlinthHeight: number
+	--- The plinth's material (Granite by default).
+	PlinthMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The plinth's colour.
+	PlinthColor: Color
+	--- If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
+	Foundation: boolean
+	--- How far below the floors' undersides the foundation reaches, in units (4 by default).
+	FoundationDepth: number
+	--- What the foundation is made of (Concrete by default).
+	FoundationMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- The foundation's colour.
+	FoundationColor: Color
 	--- If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.
 	Breakable: boolean
 	[string]: any
@@ -8395,6 +8421,8 @@ declare extern type FloorPlan extends Instance with
 	function ToWorld(self, point: Vector2, up: number?): Vector3
 	--- Where `position` in the world is on the plan (X across, Y deep), whatever its height.
 	function ToPlan(self, position: Vector3): Vector2
+	--- How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give metres, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
+	function GetQuantities(self, unit: string?): {[string]: any}
 end
 
 --- Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved.
@@ -8426,7 +8454,7 @@ declare extern type PlanOpening extends Instance with
 	Height: number
 	--- How far above the floor its hole starts, in units. A door's is 0.
 	Sill: number
-	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides.
+	--- A door's leaves: 0 for an open doorway, 1, or 2 for a pair hung from both sides. A casement window has a pair of sashes when it's 2.
 	Leaves: number
 	--- Whether a door's leaves have glass in them, split into PanesAcross by PanesUp panes, instead of solid wood with panels.
 	Glazed: boolean
@@ -8434,9 +8462,9 @@ declare extern type PlanOpening extends Instance with
 	PanesAcross: number
 	--- How many panes of glass a window (or a glazed door leaf) is split into up, with bars between them.
 	PanesUp: number
-	--- Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
+	--- Which side a single door leaf or casement sash hangs on, seen from outside (the side it opens away from): Left or Right.
 	Hinge: any
-	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.
+	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle. A casement or awning window's sashes stand open this far, swung out (up to 90).
 	Open: number
 	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
 	Operation: any
@@ -8454,6 +8482,12 @@ declare extern type PlanOpening extends Instance with
 	Flip: boolean
 	--- The colour of a door's leaves.
 	LeafColor: Color
+	--- How a window opens (`PlanWindowType`): Fixed (the default, glass in the frame), Casement (sashes hinged at their sides swinging out: one on its Hinge side, or a pair when Leaves is 2), Awning (one sash hinged at its top), DoubleHung (two sashes one over the other) or Sliding (two side by side). The panes split each sash's glass. Open stands a casement's or awning's sashes open, up to 90 degrees.
+	WindowType: any
+	--- The glass in a window or a glazed door (`PlanGlass`): Clear (the default), Tinted (dark) or Frosted (milky: light through, no view).
+	Glass: any
+	--- If true (the default), a window more than 1 unit off the floor has a stool (its inside sill) standing out past the frame, with an apron under it.
+	Stool: boolean
 	--- A model file stretched over the opening (as wide and tall as it, as deep as the wall and frame, its front facing out) instead of the built-in frame, leaves and glass. Empty (the default) builds them from parts.
 	Model: string
 	--- Fires as a door's IsOpen turns on (it starts opening), on the server and on every player's device.
@@ -8491,7 +8525,7 @@ declare extern type PlanRoom extends Instance with
 	Ceiling: boolean
 	--- Its ceiling's color.
 	CeilingColor: Color
-	--- Paints the walls' faces round it in WallPaint (cut round doors and windows), so each side of a wall can be its own colour; the outside stays the plan's WallColor.
+	--- Paints the walls' faces round it in WallPaint, so each side of a wall can be its own colour; the outside stays the plan's WallColor. The paint is drawn on the walls themselves, under any Surface Paint brushed onto them.
 	PaintWalls: boolean
 	--- The colour of its walls' paint, while PaintWalls is on.
 	WallPaint: Color
@@ -8536,6 +8570,8 @@ declare extern type PlanStair extends Instance with
 	LandingDepth: number
 	--- If true (the default), the level above gets a railing round its stairwell, but not where the stairs come up. Spirals have none.
 	WellRailing: boolean
+	--- If true (the default), each side of a flight with no railing but a wall beside it gets a handrail on the wall, on brackets, reaching on past the steps where they meet a floor, its ends returning into the wall.
+	WallHandrail: boolean
 	--- If true (the default), characters walk up and down its flights on an unseen ramp, one smooth slope instead of a bump at each step. A flight steeper than 44 degrees is climbed step by step.
 	SmoothCollision: boolean
 	--- What its steps are made of.
@@ -8559,6 +8595,16 @@ declare extern type PlanRoof extends Instance with
 	Thickness: number
 	--- The height it stands on above the plan's ground, in units. 0 is the top of the lowest wall round what it covers, so a wing with lower walls gets a lower roof.
 	Base: number
+	--- If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
+	Fascia: boolean
+	--- If true (the default), a half-round gutter hangs on the fascia along a gable or hip roof's eaves, with a downspout down the wall to the ground at each end of a run (by each outside corner of a hip roof).
+	Gutters: boolean
+	--- What's under a gable or hip roof's eaves (`PlanRoofEaves`): Boxed (the default) is a level soffit board from the fascia back to the wall, Open shows a rafter's tail every 2 units, Plain leaves the slope's underside. Eaves need an Overhang.
+	Eaves: any
+	--- If true (the default), a cap runs along each ridge and hip of a gable or hip roof, in the roof's own material.
+	RidgeCaps: boolean
+	--- If true (the default), a strip of metal flashing lies down each valley, where two slopes meet in an inside corner.
+	ValleyFlashing: boolean
 	--- What it's covered with; walled-up gable ends are the walls' material.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
@@ -8587,6 +8633,96 @@ declare extern type PlanRailing extends Instance with
 	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
 	MaterialVariant: string
 	--- The colour of its posts, balusters and handrail.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a ramp from Start (the middle of its foot) up to End, Width wide, climbing Rise from Base but never steeper than 1 up in Slope along (12 by default), with a flat rest landing LandingLength long after every MostRise of climb. A line too short for Rise at that slope climbs only what fits. Solid down to the floor, railed on the sides Railing asks. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanRamp extends Instance with
+	--- The middle of its foot, on the plan (X across, Y deep, in units).
+	Start: Vector2
+	--- The middle of its top, on the plan.
+	End: Vector2
+	--- How wide it is, in units (4).
+	Width: number
+	--- How high on the plan its foot stands, in units: 0 is the floor.
+	Base: number
+	--- How high it climbs, in units (2). If its line is too short to climb that at its Slope with the landings it needs, it climbs only what fits.
+	Rise: number
+	--- The steepest it may be: 1 unit up for this many along (12, the usual limit for a wheelchair ramp).
+	Slope: number
+	--- The most it climbs before a flat rest landing, in units (2.2).
+	MostRise: number
+	--- How long each rest landing is, in units (4.4).
+	LandingLength: number
+	--- Which sides have a railing, seen going up: None, Left, Right or Both (the default).
+	Railing: any
+	--- How high its handrail is above the ramp, in units (2.6).
+	RailingHeight: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material, tinted by Color. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a column standing at Point on the plan, from Base (0: the floor) up to Height (0: as high as the plan's walls), Width across, Round or Square, with a wider base and a cap unless Trim is off. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanColumn extends Instance with
+	--- The middle of its foot, on the plan (X across, Y deep, in units).
+	Point: Vector2
+	--- How high on the plan its foot stands: 0 (the default) is the floor.
+	Base: number
+	--- How tall it is. 0 (the default) stands it as high as the plan's walls.
+	Height: number
+	--- How wide its shaft is across, in units (1 by default); its base and cap are a third wider.
+	Width: number
+	--- Its shaft across: Round (the default, turned, narrowing a little towards its top) or Square.
+	Shape: any
+	--- If true (the default), it has a wider base at its foot and a cap at its top, when it's tall enough for them.
+	Trim: boolean
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a beam from Start to End on the plan, its top at Top (0: the walls' tops), Depth tall and Width wide, for a porch's header, a span across an open room or ceiling beams. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanBeam extends Instance with
+	--- One end, on the plan (X across, Y deep, in units).
+	Start: Vector2
+	--- Its other end, on the plan.
+	End: Vector2
+	--- How high its top is on the plan. 0 (the default) is the walls' tops.
+	Top: number
+	--- How tall it is, top to bottom, in units (1 by default).
+	Depth: number
+	--- How wide it is across, in units (0.6 by default).
+	Width: number
+	--- What it's made of.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file it's drawn with instead of Material. Empty for none.
+	MaterialVariant: string
+	--- Its colour.
+	Color: Color
+	[string]: any
+end
+
+--- Inside a FloorPlan: a skylight in the slope of its gable or hip PlanRoof over Point, Width along the slope's eave and Length up the slope, lined up with that eave. The roof leaves a hole for it, and it has a curb round the hole and glass over it, in the slope's plane. Over no slope (a flat or shed roof, a gable end, past the eaves) it makes nothing. Its parts are made again on every device whenever the plan changes and are never saved.
+declare extern type PlanSkylight extends Instance with
+	--- Its middle, seen from above, on the plan (X across, Y deep, in units): the slope of the plan's gable or hip roof over it is the one it sits in.
+	Point: Vector2
+	--- How wide it is along its slope's eave, in units (3 by default).
+	Width: number
+	--- How long it is up its slope, along the slope itself, in units (4 by default).
+	Length: number
+	--- Its glass: Clear (the default), Tinted or Frosted.
+	Glass: any
+	--- Its curb's colour.
 	Color: Color
 	[string]: any
 end
@@ -9038,6 +9174,10 @@ declare extern type InstanceLibrary with
 		& ((className: "PlanStair") -> PlanStair)
 		& ((className: "PlanRoof") -> PlanRoof)
 		& ((className: "PlanRailing") -> PlanRailing)
+		& ((className: "PlanRamp") -> PlanRamp)
+		& ((className: "PlanColumn") -> PlanColumn)
+		& ((className: "PlanBeam") -> PlanBeam)
+		& ((className: "PlanSkylight") -> PlanSkylight)
 		& ((className: "Sketch") -> Sketch)
 		& ((className: "SketchProfile") -> SketchProfile)
 		& ((className: "SketchPoint") -> SketchPoint)

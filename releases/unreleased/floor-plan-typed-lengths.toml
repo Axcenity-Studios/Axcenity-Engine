@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Type wall lengths in floor plans"
+details = "While drawing walls or railings in a floor plan, type a length such as 12, 3.5m or 12ft 6in and press Enter: the next corner goes exactly that far towards the mouse. A bare number is in the unit lengths are shown in."
+features = ["editor.floor-plans"]
+prs = [1136]
