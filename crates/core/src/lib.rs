@@ -47,6 +47,7 @@ mod terrain;
 pub mod tool;
 pub mod touch;
 mod ui_settings;
+pub mod units;
 mod value;
 pub mod vehicle_preset;
 pub mod water;

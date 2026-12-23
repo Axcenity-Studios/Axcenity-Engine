@@ -61,7 +61,7 @@ pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
 
 /// Units per metre: the 1.75 m humanoid is 5 units tall, as Axcenity's
 /// characters are.
-pub const STUDS_PER_METRE: f32 = 5.0 / 1.75;
+pub const STUDS_PER_METRE: f32 = axcenity_core::units::UNITS_PER_METRE as f32;
 
 /// The model's box in its file (metres, glTF axes: Y up, facing +Z), its
 /// A-posed hands out to the sides. A test checks it against the file.
@@ -119,7 +119,7 @@ const CROUCH_WALK_SPEED: f64 = 0.75;
 /// The library's own walk, metres a second (`Stroll`, below).
 const STROLL_SPEED: f64 = 0.97;
 /// Units per metre, as a `f64` for the speeds below.
-const STUDS: f64 = 5.0 / 1.75;
+const STUDS: f64 = axcenity_core::units::UNITS_PER_METRE;
 
 /// The default state machine's states. Walk and Run play the Run and
 /// Sprint takes, a little faster, so the feet keep up with the

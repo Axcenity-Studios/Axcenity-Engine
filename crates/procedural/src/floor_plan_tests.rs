@@ -404,3 +404,8 @@ fn no_point_of_a_wall_is_inside_two_parts() {
         }
     }
 }
+
+/// A Vector3 property of `part`.
+pub(crate) fn v3_of(part: &axcenity_core::Instance, name: &str) -> Vec3 {
+    v3(part.property(name).unwrap().as_vector3().unwrap())
+}

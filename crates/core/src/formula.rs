@@ -2,7 +2,9 @@
 //! sketch's formulas (`Width / 2 - Wall`) work out. Numbers (`1.5`,
 //! `2,5`, `1e3`), `+ - * / ^` (also `×`, `÷` and `−`), brackets, `pi`,
 //! and `sqrt abs round floor ceil sin cos tan` (in degrees, as the
-//! editor's angles are); any other name is looked up (a parameter).
+//! editor's angles are), lengths with units (`2m`, `30 cm`, `6ft`, `4"`,
+//! worked out into world units, `crate::units`); any other name is looked
+//! up (a parameter). A name that is a unit can't be a parameter.
 //! Spaces, a thousands gap and a trailing `°` are ignored. A number
 //! right before a bracket or a name multiplies it (`2pi`, `2(3+1)`).
 
@@ -36,6 +38,7 @@ pub fn evaluate_with(text: &str, lookup: &dyn Fn(&str) -> Option<f64>) -> Result
     let mut parser = Parser {
         tokens: &tokens,
         at: 0,
+        after_unit: false,
     };
     let value = parser.sum().ok_or(Problem::NotMath)?;
     if parser.at == tokens.len() && value.is_finite() {
@@ -52,6 +55,8 @@ enum Token {
     Open,
     Close,
     Name(Function),
+    /// A length's unit after it, as units per one of it.
+    Unit(f64),
     /// A parameter's value, looked up by its name.
     Named(f64),
 }
@@ -101,75 +106,99 @@ impl Function {
 }
 
 fn tokens(text: &str, lookup: &dyn Fn(&str) -> Option<f64>) -> Result<Vec<Token>, Problem> {
+    let chars: Vec<char> = text.chars().collect();
+    let digit = |at: usize| chars.get(at).is_some_and(char::is_ascii_digit);
     let mut out = Vec::new();
-    let mut chars = text.chars().peekable();
-    while let Some(&c) = chars.peek() {
+    let mut at = 0;
+    while let Some(&c) = chars.get(at) {
         match c {
-            _ if c.is_whitespace() || c == '°' => {
-                chars.next();
-            }
+            _ if c.is_whitespace() || c == '°' => at += 1,
             '0'..='9' | '.' | ',' => {
                 let mut number = String::new();
-                while let Some(&c) = chars.peek() {
+                while let Some(&c) = chars.get(at) {
                     match c {
                         '0'..='9' | '.' => number.push(c),
                         // A decimal comma, as many languages write it.
                         ',' => number.push('.'),
                         // An exponent, `1e3` or `2.5e-2`.
-                        'e' | 'E' if !number.contains('e') => {
+                        'e' | 'E' if !number.contains('e') && !letter_follows(&chars, at) => {
                             number.push('e');
-                            chars.next();
-                            if let Some(&sign @ ('+' | '-')) = chars.peek() {
+                            at += 1;
+                            if let Some(&sign @ ('+' | '-')) = chars.get(at) {
                                 number.push(sign);
-                                chars.next();
+                                at += 1;
                             }
                             continue;
                         }
-                        // A thousands gap, `1 000`.
-                        _ if c.is_whitespace() => {}
+                        // A thousands gap: a space before exactly three
+                        // digits, `1 000`, so `6 1/2` stays two numbers.
+                        _ if c.is_whitespace()
+                            && digit(at + 1)
+                            && digit(at + 2)
+                            && digit(at + 3)
+                            && !digit(at + 4)
+                            && chars.get(at + 4) != Some(&'/') => {}
                         _ => break,
                     }
-                    chars.next();
+                    at += 1;
                 }
-                out.push(Token::Number(number.parse().map_err(|_| Problem::NotMath)?));
+                let mut value: f64 = number.parse().map_err(|_| Problem::NotMath)?;
+                // A mixed number, `6 1/2`: the fraction is part of it.
+                if let Some((fraction, next)) = mixed_fraction(&chars, at) {
+                    value += fraction;
+                    at = next;
+                }
+                out.push(Token::Number(value));
             }
             '+' | '-' | '*' | '/' | '^' => {
                 out.push(Token::Op(c));
-                chars.next();
+                at += 1;
             }
             '−' => {
                 out.push(Token::Op('-'));
-                chars.next();
+                at += 1;
             }
             '×' => {
                 out.push(Token::Op('*'));
-                chars.next();
+                at += 1;
             }
             '÷' => {
                 out.push(Token::Op('/'));
-                chars.next();
+                at += 1;
             }
             '(' => {
                 out.push(Token::Open);
-                chars.next();
+                at += 1;
             }
             ')' => {
                 out.push(Token::Close);
-                chars.next();
+                at += 1;
+            }
+            '\'' | '"' | '′' | '″' => {
+                out.push(Token::Unit(
+                    crate::units::suffix_factor(&c.to_string()).ok_or(Problem::NotMath)?,
+                ));
+                at += 1;
             }
             _ if c.is_alphabetic() || c == '_' => {
                 let mut name = String::new();
-                while let Some(&c) = chars.peek().filter(|c| c.is_alphanumeric() || **c == '_') {
+                while let Some(&c) = chars
+                    .get(at)
+                    .filter(|c| c.is_alphanumeric() || **c == '_')
+                {
                     name.push(c);
-                    chars.next();
+                    at += 1;
                 }
-                match Function::named(&name) {
-                    Some(function) => out.push(Token::Name(function)),
-                    None => match lookup(&name) {
-                        Some(value) => out.push(Token::Named(value)),
-                        None => return Err(Problem::Unknown(name)),
-                    },
-                }
+                // A function, then a unit, then a parameter.
+                out.push(if let Some(function) = Function::named(&name) {
+                    Token::Name(function)
+                } else if let Some(factor) = crate::units::suffix_factor(&name) {
+                    Token::Unit(factor)
+                } else if let Some(value) = lookup(&name) {
+                    Token::Named(value)
+                } else {
+                    return Err(Problem::Unknown(name));
+                });
             }
             _ => return Err(Problem::NotMath),
         }
@@ -177,10 +206,46 @@ fn tokens(text: &str, lookup: &dyn Fn(&str) -> Option<f64>) -> Result<Vec<Token>
     Ok(out)
 }
 
+/// Whether the `e` at `at` begins a word (such as `feet`), not an exponent.
+fn letter_follows(chars: &[char], at: usize) -> bool {
+    chars.get(at + 1).is_some_and(|c| c.is_alphabetic())
+}
+
+/// The fraction of a mixed number after the whole part ends at `at` (`6`
+/// then ` 1/2`): its value and where it ends, if spaces then digits, `/`
+/// and digits come next.
+fn mixed_fraction(chars: &[char], at: usize) -> Option<(f64, usize)> {
+    let mut at = at;
+    if !chars.get(at)?.is_whitespace() {
+        return None;
+    }
+    while chars.get(at).is_some_and(|c| c.is_whitespace()) {
+        at += 1;
+    }
+    let whole = |from: usize| {
+        let to = (from..).find(|&i| !chars.get(i).is_some_and(char::is_ascii_digit))?;
+        let digits: String = chars[from..to].iter().collect();
+        (to > from).then(|| (digits.parse::<f64>().ok(), to))
+    };
+    let (top, slash) = whole(at)?;
+    if chars.get(slash) != Some(&'/') {
+        return None;
+    }
+    let (bottom, end) = whole(slash + 1)?;
+    if chars.get(end).is_some_and(|c| *c == '.' || *c == ',') {
+        return None;
+    }
+    let (top, bottom) = (top?, bottom?);
+    (bottom != 0.0).then_some((top / bottom, end))
+}
+
 /// Recursive descent: `sum` of `product`s of `signed` `power`s of `atom`s.
 struct Parser<'a> {
     tokens: &'a [Token],
     at: usize,
+    /// Whether the last product ended with a unit, so a number right after
+    /// it is the next length to add (`5' 6"`).
+    after_unit: bool,
 }
 
 impl Parser<'_> {
@@ -196,19 +261,28 @@ impl Parser<'_> {
 
     fn sum(&mut self) -> Option<f64> {
         let mut value = self.product()?;
-        while let Some(Token::Op(op @ ('+' | '-'))) = self.peek() {
-            self.at += 1;
-            let right = self.product()?;
-            value = if op == '+' {
-                value + right
-            } else {
-                value - right
-            };
+        loop {
+            match self.peek() {
+                Some(Token::Op(op @ ('+' | '-'))) => {
+                    self.at += 1;
+                    let right = self.product()?;
+                    value = if op == '+' {
+                        value + right
+                    } else {
+                        value - right
+                    };
+                }
+                // `5' 6"`: lengths one after another add up.
+                Some(Token::Number(_) | Token::Open) if self.after_unit => {
+                    value += self.product()?;
+                }
+                _ => return Some(value),
+            }
         }
-        Some(value)
     }
 
     fn product(&mut self) -> Option<f64> {
+        self.after_unit = false;
         let mut value = self.signed()?;
         loop {
             match self.peek() {
@@ -222,7 +296,13 @@ impl Parser<'_> {
                     };
                 }
                 // `2(3+1)` and `2pi` multiply.
-                Some(Token::Open | Token::Name(_) | Token::Named(_)) => value *= self.signed()?,
+                Some(Token::Open | Token::Name(_) | Token::Named(_)) if !self.after_unit => value *= self.signed()?,
+                // `2m`, `1/2"`: the unit of everything before it.
+                Some(Token::Unit(factor)) if !self.after_unit => {
+                    self.at += 1;
+                    value *= factor;
+                    self.after_unit = true;
+                }
                 _ => return Some(value),
             }
         }
@@ -261,7 +341,7 @@ impl Parser<'_> {
             }
             Token::Name(Function::Pi) => Some(std::f64::consts::PI),
             Token::Name(function) => Some(function.of(self.power()?)),
-            Token::Op(_) | Token::Close => None,
+            Token::Op(_) | Token::Close | Token::Unit(_) => None,
         }
     }
 }

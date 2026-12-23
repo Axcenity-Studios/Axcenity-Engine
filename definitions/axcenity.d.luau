@@ -8204,8 +8204,18 @@ declare extern type PlanOpening extends Instance with
 	PanesUp: number
 	--- Which side a single door leaf hangs on, seen from outside (the side it opens away from): Left or Right.
 	Hinge: any
-	--- Degrees a door's leaves stand open, swung into the room, from 0 (shut) to 120.
+	--- Degrees a hinged door's leaves stand open, swung into the room, while it's shut (ajar): from 0 to 120. IsOpen swings them to SwingAngle.
 	Open: number
+	--- How a door opens (`PlanDoorOperation`): Hinged (the default) swings its leaves into the room; Sliding slides them along the wall's inside face, a pair's right leaf over its left like a patio door; RollUp rolls one curtain up into a box over the head, like a garage door.
+	Operation: any
+	--- Whether a door is open. In Play it moves there over about a second on every device; set it from a server Script to open or close the door for everyone. Players' prompts toggle it unless it IsLocked.
+	IsOpen: boolean
+	--- Degrees a hinged door's leaves swing to when IsOpen, into the room: from 0 to 120 (90 by default).
+	SwingAngle: number
+	--- A locked door's prompt says Locked and doesn't open or close it. Scripts can still set IsOpen.
+	IsLocked: boolean
+	--- Whether players get a prompt in Play to open and close the door (true by default). Turn it off for doors only scripts move.
+	Interactive: boolean
 	--- Swaps its inside and outside: which way a door opens and which side a window's ledge is on. The inside is otherwise the side its wall closes a room on.
 	Flip: boolean
 	--- The colour of a door's leaves.

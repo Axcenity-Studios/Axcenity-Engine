@@ -67,9 +67,19 @@ pub fn parse(text: &str) -> Option<Change> {
     })
 }
 
-/// Works out typed math (`axcenity_core::formula`): numbers, `+ - * / ^`,
-/// brackets, `pi` and `sqrt abs round floor ceil sin cos tan`. `None` for
-/// anything else, or a result that isn't a finite number (such as `1/0`).
+/// Works out typed math (`axcenity_core::formula`, which sketch formulas
+/// use too): numbers (`1.5`, `2,5`, `1e3`), `+ - * / ^`
+/// (also `×`, `÷` and `−`), brackets, `pi`, and `sqrt abs round floor ceil
+/// sin cos tan` (in degrees, as the editor's angles are). Spaces, a
+/// thousands gap (`1 000`) and a trailing `°` are ignored.
+///
+/// Lengths can carry a unit, worked out into the world's units
+/// (`core::units`): `2m`, `30 cm`, `450mm`, `6ft`, `6'`, `4in`, `4"`, `3u`.
+/// A unit applies to the math before it (`1/2"` is half an inch), a mixed
+/// number is one number (`6 1/2"`), and lengths written one after another
+/// add up (`5' 6"`, `1m 20cm`). A bare number is in units, as before.
+/// `None` for anything else, or a result that isn't a finite number (such
+/// as `1/0`).
 pub fn evaluate(text: &str) -> Option<f64> {
     axcenity_core::formula::evaluate(text)
 }
@@ -167,8 +177,41 @@ mod tests {
     }
 
     #[test]
+    fn lengths_with_units_become_units() {
+        let metre = axcenity_core::units::UNITS_PER_METRE;
+        let inch = 0.0254 * metre;
+        close("1m", metre);
+        close("1.75 m", 5.0);
+        close("175cm", 5.0);
+        close("1750 mm", 5.0);
+        close("3u", 3.0);
+        close("2 units", 2.0);
+        close("4in", 4.0 * inch);
+        close("4\"", 4.0 * inch);
+        close("6ft", 72.0 * inch);
+        close("6 feet", 72.0 * inch);
+        close("6'", 72.0 * inch);
+        close("5' 6\"", 66.0 * inch);
+        close("5'6\"", 66.0 * inch);
+        close("5ft 6in", 66.0 * inch);
+        close("6 1/2\"", 6.5 * inch);
+        close("5' 6 1/2\"", 66.5 * inch);
+        close("1/2\"", 0.5 * inch);
+        close("1m 20cm", 1.2 * metre);
+        close("1m + 20cm", 1.2 * metre);
+        close("2*1.5m", 3.0 * metre);
+        close("1m*2", 2.0 * metre);
+        close("(1+2)m", 3.0 * metre);
+        close("2 3/4", 2.75);
+        assert_eq!(parse("+=1m"), Some(Change::Add(metre)));
+    }
+
+    #[test]
     fn what_isnt_math_is_refused() {
-        for text in ["", "10+", "(1+2", "1+2)", "abc", "1/0", "1..2", "sqrt", "+"] {
+        for text in [
+            "", "10+", "(1+2", "1+2)", "abc", "1/0", "1..2", "sqrt", "+", "m", "2kg", "2m m",
+            "1 1/0",
+        ] {
             assert_eq!(evaluate(text), None, "{text:?}");
         }
     }
