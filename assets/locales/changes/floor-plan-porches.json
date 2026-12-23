@@ -1,0 +1,112 @@
+{
+  "de": {
+    "Deck": "Deck",
+    "Deck material file": "Materialdatei des Decks",
+    "Most apart": "Höchstens im Abstand",
+    "Porch": "Veranda",
+    "Post material file": "Materialdatei der Pfosten",
+    "Posts": "Pfosten",
+    "Skirt (off: piers)": "Sockelverkleidung (aus: Pfeiler)",
+    "Steps down to the ground": "Stufen bis zum Boden"
+  },
+  "es": {
+    "Deck": "Tarima",
+    "Deck material file": "Archivo de material de la tarima",
+    "Most apart": "Separación máxima",
+    "Porch": "Porche",
+    "Post material file": "Archivo de material de los postes",
+    "Posts": "Postes",
+    "Skirt (off: piers)": "Faldón (apagado: pilares)",
+    "Steps down to the ground": "Escalones hasta el suelo"
+  },
+  "fr": {
+    "Deck": "Plancher",
+    "Deck material file": "Fichier de matériau du plancher",
+    "Most apart": "Écart maximal",
+    "Porch": "Porche",
+    "Post material file": "Fichier de matériau des poteaux",
+    "Posts": "Poteaux",
+    "Skirt (off: piers)": "Jupe (désactivée : piliers)",
+    "Steps down to the ground": "Marches jusqu'au sol"
+  },
+  "it": {
+    "Deck": "Pavimento",
+    "Deck material file": "File materiale del pavimento",
+    "Most apart": "Distanza massima",
+    "Porch": "Portico",
+    "Post material file": "File materiale dei montanti",
+    "Posts": "Montanti",
+    "Skirt (off: piers)": "Zoccolatura (spenta: pilastri)",
+    "Steps down to the ground": "Gradini fino al terreno"
+  },
+  "ja": {
+    "Deck": "デッキ",
+    "Deck material file": "デッキのマテリアルファイル",
+    "Most apart": "最大間隔",
+    "Porch": "ポーチ",
+    "Post material file": "柱のマテリアルファイル",
+    "Posts": "柱",
+    "Skirt (off: piers)": "スカート(オフ: 束石)",
+    "Steps down to the ground": "地面までの階段"
+  },
+  "ko": {
+    "Deck": "데크",
+    "Deck material file": "데크 재질 파일",
+    "Most apart": "최대 간격",
+    "Porch": "현관 포치",
+    "Post material file": "기둥 재질 파일",
+    "Posts": "기둥",
+    "Skirt (off: piers)": "스커트 (끄면: 기초 기둥)",
+    "Steps down to the ground": "지면까지 계단"
+  },
+  "pl": {
+    "Deck": "Pomost",
+    "Deck material file": "Plik materiału pomostu",
+    "Most apart": "Najwyżej co",
+    "Porch": "Ganek",
+    "Post material file": "Plik materiału słupów",
+    "Posts": "Słupy",
+    "Skirt (off: piers)": "Osłona (wył.: słupki fundamentowe)",
+    "Steps down to the ground": "Schody do ziemi"
+  },
+  "pt-BR": {
+    "Deck": "Deque",
+    "Deck material file": "Arquivo de material do deque",
+    "Most apart": "Distância máxima",
+    "Porch": "Varanda",
+    "Post material file": "Arquivo de material dos pilares",
+    "Posts": "Pilares",
+    "Skirt (off: piers)": "Saia (desligada: pilares)",
+    "Steps down to the ground": "Degraus até o chão"
+  },
+  "ru": {
+    "Deck": "Настил",
+    "Deck material file": "Файл материала настила",
+    "Most apart": "Не дальше чем",
+    "Porch": "Крыльцо",
+    "Post material file": "Файл материала стоек",
+    "Posts": "Стойки",
+    "Skirt (off: piers)": "Цоколь (выкл.: опоры)",
+    "Steps down to the ground": "Ступени до земли"
+  },
+  "tr": {
+    "Deck": "Döşeme",
+    "Deck material file": "Döşeme malzeme dosyası",
+    "Most apart": "En fazla aralık",
+    "Porch": "Sundurma",
+    "Post material file": "Dikme malzeme dosyası",
+    "Posts": "Dikmeler",
+    "Skirt (off: piers)": "Etek (kapalı: ayaklar)",
+    "Steps down to the ground": "Zemine inen basamaklar"
+  },
+  "zh-Hans": {
+    "Deck": "平台",
+    "Deck material file": "平台材质文件",
+    "Most apart": "最大间距",
+    "Porch": "门廊",
+    "Post material file": "立柱材质文件",
+    "Posts": "立柱",
+    "Skirt (off: piers)": "围裙板（关闭：墩柱）",
+    "Steps down to the ground": "通到地面的台阶"
+  }
+}

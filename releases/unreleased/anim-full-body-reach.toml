@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Full-body reach: an IKControl's hand or foot can bend the spine and move the hips to reach"
+details = "IKControl.ReachWithBody (off by default) lets a humanoid hand or foot that its arm or leg can't reach alone get help from the body: the spine bends and turns toward the target within a back's limits, and the hips move for the rest while the other feet stay where they stand, so a character reaching for the floor crouches instead of stopping short."
+features = ["animation.ik"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

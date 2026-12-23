@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Review pins and kept dimensions in the Scene View"
+details = "Build > Measure > Pin leaves a note in the world above the selected object, with a label, text, a status (Open, In Progress, Resolved), its author and the time. Keep as Dimensions keeps the Measure tool's path as dimension lines labelled with their lengths. Both are saved with the world, are one undo step each, and are shown only while editing."
+features = ["editor.building-tools"]
+prs = [1225]

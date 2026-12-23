@@ -54,6 +54,14 @@ Ragdoll.HitReaction: number
 
 How strongly the character flinches from a Hit while the ragdoll is off: 1 as a body of its weight would, 0 not at all, 2 twice as far.
 
+#### Strength
+
+```luau
+Ragdoll.Strength: number
+```
+
+While Enabled, how hard its joints pull toward the pose the Animator is playing under it (a powered ragdoll): 0 limp, 1 holding the pose against gravity, as stiff as the heavier side of each joint needs. Set it high as a character is hit and back to 0 as it gives way, so it falls stiffly, then slumps.
+
 ### Functions
 
 #### ApplyImpulse

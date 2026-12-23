@@ -1053,3 +1053,160 @@ mod tests {
         assert_eq!(bone_kind("hand.R"), ("hand".into(), Some(Side::Right)));
     }
 }
+
+/// How fast (radians a second) a joint of a ragdoll at full `Strength`
+/// springs toward the animated pose: stiff enough to hold a limb's pose
+/// against gravity (196 units a second², limbs a unit or two long) within
+/// a few degrees.
+pub const STRENGTH_RATE: f32 = 30.0;
+/// How damped that spring is, of critical.
+const STRENGTH_DAMPING: f32 = 0.7;
+
+/// A joint's own stiffness and damping, from before a powered ragdoll
+/// drove it, so they can be put back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Undriven {
+    stiffness: f64,
+    damping: f64,
+}
+
+/// The joints of `ragdoll`: each constraint in it, with the bodies its
+/// attachments are on.
+fn joints_of(world: &World, ragdoll: InstanceId) -> Vec<(InstanceId, InstanceId, InstanceId)> {
+    world
+        .descendants_iter(ragdoll)
+        .filter_map(|id| {
+            let joint = world.get(id)?;
+            if !matches!(
+                joint.class(),
+                ClassName::BallSocketConstraint | ClassName::HingeConstraint
+            ) {
+                return None;
+            }
+            let attachment = |name| joint.property(name)?.as_instance();
+            Some((id, attachment("Attachment0")?, attachment("Attachment1")?))
+        })
+        .collect()
+}
+
+/// The animation under a ragdoll: its rig, where the character stands, the
+/// pose it plays and the bodies that follow its bones.
+#[derive(Clone, Copy)]
+pub(crate) struct Animated<'a> {
+    pub rig: &'a Rig,
+    pub place: Mat4,
+    pub pose: &'a [BoneTransform],
+    pub bodies: &'a [Body],
+}
+
+/// Drives each joint of `ragdoll` toward the pose `pose` (the animation
+/// under it) by `strength` (0 to 1, its `Strength`): a spring toward the
+/// turn the pose has between its two bodies, as stiff as `STRENGTH_RATE²`
+/// times the heavier side's moment of inertia about the joint at 1, on top
+/// of the joint's own (a neck's tone). `undriven` keeps each joint's own
+/// stiffness and damping; at strength 0 they're put back and the target
+/// cleared.
+pub(crate) fn drive(
+    world: &mut World,
+    ragdoll: InstanceId,
+    under: Animated,
+    strength: f32,
+    undriven: &mut HashMap<InstanceId, Undriven>,
+) {
+    let Animated {
+        rig,
+        place,
+        pose,
+        bodies,
+    } = under;
+    let joints = joints_of(world, ragdoll);
+    if strength <= 0.0 {
+        for (joint, own) in undriven.drain() {
+            let zero = Value::Vector3(Vector3::new(0.0, 0.0, 0.0));
+            let _ = world.set_property(joint, "AngularStiffness", Value::Number(own.stiffness));
+            let _ = world.set_property(joint, "AngularDamping", Value::Number(own.damping));
+            let _ = world.set_property(joint, "TargetOrientation", zero);
+            let _ = world.set_property(joint, "TargetAngle", Value::Number(0.0));
+        }
+        return;
+    }
+    let places: HashMap<InstanceId, Quat> = body_places(rig, place, pose, bodies)
+        .into_iter()
+        .map(|(part, _, rotation)| (part, rotation))
+        .collect();
+    let masses = hit_bodies(world, bodies);
+    for (joint, a0, a1) in joints {
+        let frame = |attachment: InstanceId| {
+            let part = world.get(attachment)?.parent()?;
+            let local = world
+                .get(attachment)?
+                .property("Orientation")?
+                .as_vector3()?;
+            Some((part, *places.get(&part)? * rotation_of(local)))
+        };
+        let (Some((_, frame0)), Some((child, frame1))) = (frame(a0), frame(a1)) else {
+            continue;
+        };
+        let Some(instance) = world.get(joint) else {
+            continue;
+        };
+        let number = |name| {
+            instance
+                .property(name)
+                .and_then(Value::as_number)
+                .unwrap_or(0.0)
+        };
+        let hinge = instance.class() == ClassName::HingeConstraint;
+        let springs = !hinge
+            || matches!(instance.property("ActuatorType"), Some(Value::EnumItem(item)) if item.item == "Spring");
+        if !springs {
+            continue;
+        }
+        let own = *undriven.entry(joint).or_insert(Undriven {
+            stiffness: number("AngularStiffness"),
+            damping: number("AngularDamping"),
+        });
+        // The moment of inertia about the joint of the heavier side of it
+        // (each body as a point at its middle plus a rod's across its
+        // length): a knee holds up everything above it, a wrist its hand.
+        let Some(child_bone) = bodies.iter().find(|b| b.part == child).map(|b| b.bone) else {
+            continue;
+        };
+        let Some(pivot) = world
+            .get(child)
+            .and_then(|_| pose_of(world, child))
+            .zip(pose_of(world, a1))
+            .map(|(body, at)| (body * at).w_axis.truncate())
+        else {
+            continue;
+        };
+        let (mut below, mut above) = (0.0f32, 0.0f32);
+        for body in &masses {
+            let inertia = body.mass
+                * (body.centre.distance_squared(pivot) + body.length * body.length / 12.0);
+            if is_above(rig, child_bone, body.bone) {
+                below += inertia;
+            } else {
+                above += inertia;
+            }
+        }
+        let inertia = below.max(above);
+        let rate = STRENGTH_RATE * strength.sqrt();
+        let stiffness = own.stiffness + f64::from(rate * rate * inertia);
+        let damping = own.damping + f64::from(2.0 * STRENGTH_DAMPING * rate * inertia);
+        let turn = (frame0.inverse() * frame1).normalize();
+        let _ = world.set_property(joint, "AngularStiffness", Value::Number(stiffness));
+        let _ = world.set_property(joint, "AngularDamping", Value::Number(damping));
+        if hinge {
+            let turn = if turn.w < 0.0 { -turn } else { turn };
+            let angle = (2.0 * turn.x.atan2(turn.w)).to_degrees();
+            let _ = world.set_property(joint, "TargetAngle", Value::Number(f64::from(angle)));
+        } else {
+            let _ = world.set_property(
+                joint,
+                "TargetOrientation",
+                Value::Vector3(orientation_of(turn)),
+            );
+        }
+    }
+}

@@ -32,6 +32,7 @@ pub mod cli;
 pub mod encode;
 pub mod ground_truth;
 pub mod job;
+pub mod synthetic;
 pub mod window;
 
 pub use encode::Format;
