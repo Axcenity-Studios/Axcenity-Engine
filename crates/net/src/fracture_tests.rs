@@ -192,7 +192,13 @@ fn a_progressive_break_reaches_every_device_and_players_who_join_later() {
         .filter(|&piece| {
             let instance = server.world.get(piece).unwrap();
             let vector = |name| instance.property(name).and_then(Value::as_vector3).unwrap();
-            vector("Position").y - vector("Size").y / 2.0 < 0.05
+            // Every piece resting on the floor: physics counts one whose
+            // box is within 0.15 of it (`held::TOUCH`), not only one cut
+            // flush with it (until 2026-12-23 this took those within 0.05
+            // and left some of the wall's supports standing, holding the
+            // rest up, since physics took boxes that near as supports on
+            // 2026-12-22).
+            vector("Position").y - vector("Size").y / 2.0 < 0.16
         })
         .collect();
     for piece in bottom {

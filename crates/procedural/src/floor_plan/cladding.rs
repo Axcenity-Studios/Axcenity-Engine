@@ -1,0 +1,175 @@
+//! Layered outside walls (world building, building list item 6): a
+//! cladding layer (brick, siding, stone) on the outside faces of the
+//! plan's walls, and a plinth under it at their foot, in their own
+//! materials.
+//!
+//! The layers are part of the wall's thickness: each is a skin from its
+//! thickness in from the wall's outer face to just proud of it, so the
+//! wall stays as thick as the plan says, frames and ledges still stand
+//! out of it, and a cut through the wall (a cutaway view, a wall's end)
+//! shows the layers. They run round the plan's outside (its outlines'
+//! outer faces), cut round doors and windows a little wider than their
+//! holes so the hole's sides stay the wall's own, and run on round the
+//! house's outside corners to close them. Each wall makes the layers on
+//! its own outer faces.
+
+use super::finish::{Face, faces};
+use super::*;
+
+/// Units a layer stands proud of the wall's face, covering it.
+const PROUD: f32 = 0.01;
+/// Units a plinth stands proud of the wall's face, out past the cladding.
+const PLINTH_PROUD: f32 = 0.06;
+/// Units a layer stops short of a hole's sides, sill and head, so the
+/// hole's sides are the wall's own and nothing shimmers there.
+const SHORT: f32 = 0.005;
+
+/// A layer on the outside of the plan's walls.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    pub material: Material,
+    /// A material file it's drawn with instead, if any.
+    pub variant: Option<String>,
+    pub color: Color3,
+    /// Units of the wall's thickness it takes.
+    pub thickness: f32,
+}
+
+/// The plan's outlines' outer faces, going round with the outside on
+/// their left (clockwise on the plan): each outline edge moved out by
+/// half the thickness of the wall along it.
+fn outer_faces(plan: &Plan, layout: &Layout) -> Vec<Vec<Vec2>> {
+    layout
+        .outlines(plan)
+        .into_iter()
+        .filter(|outline| outline.len() >= 3)
+        .map(|outline| {
+            let n = outline.len();
+            // Half the thickness of the wall under edge `i`.
+            let half = |i: usize| {
+                let (a, b) = (outline[i], outline[(i + 1) % n]);
+                let middle = (a + b) / 2.0;
+                plan.walls
+                    .iter()
+                    .find(|wall| {
+                        let d = wall.direction();
+                        let along = (middle - wall.start).dot(d);
+                        along > -0.01
+                            && along < wall.length() + 0.01
+                            && (middle - wall.start).perp_dot(d).abs() < 0.01
+                    })
+                    .map_or(plan.settings.wall_thickness, |wall| wall.thickness)
+                    / 2.0
+            };
+            // Anticlockwise, the inside is each edge's left: out is its
+            // right.
+            let normal = |i: usize| {
+                (outline[(i + 1) % n] - outline[i])
+                    .normalize_or_zero()
+                    .perp()
+            };
+            let mut out: Vec<Vec2> = (0..n)
+                .map(|k| {
+                    let before = (k + n - 1) % n;
+                    outline[k]
+                        - roofs::velocity((normal(before), half(before)), (normal(k), half(k)))
+                })
+                .collect();
+            out.reverse();
+            out
+        })
+        .collect()
+}
+
+/// A skin over `face` (the outside on its left), from `near` (negative:
+/// in behind the face) to `far` out of it, from `bottom` to `top` up,
+/// cut round the holes in it that reach into that height.
+fn skin(
+    face: &Face,
+    name: &'static str,
+    (bottom, top): (f32, f32),
+    (near, far): (f32, f32),
+    look: &Look,
+) -> Vec<Block> {
+    let length = face.a.distance(face.b);
+    let d = (face.b - face.a) / length;
+    let normal = d.perp();
+    // On round an outside corner of the house (reflex for the outside
+    // on the left) to close it; short of an inside one.
+    let start = if face.reflex.0 { -far } else { 0.0 };
+    let end = length + if face.reflex.1 { far } else { 0.0 };
+    let mut out = Vec::new();
+    let mut piece = |from: f32, to: f32, low: f32, high: f32| {
+        if to - from < 0.01 || high - low < 0.01 {
+            return;
+        }
+        let middle = face.a + d * ((from + to) / 2.0) + normal * ((near + far) / 2.0);
+        out.push(Block {
+            name,
+            center: Vec3::new(middle.x, (low + high) / 2.0, middle.y),
+            rotation: turn(d),
+            size: Vec3::new(to - from, high - low, far - near),
+            look: look.clone(),
+        });
+    };
+    let mut at = start;
+    for &(from, to, sill, head, _) in &face.holes {
+        let (from, to, sill, head) = (from - SHORT, to + SHORT, sill - SHORT, head + SHORT);
+        if !(sill < top && head > bottom) {
+            continue;
+        }
+        piece(at, from, bottom, top);
+        piece(from, to, bottom, sill.max(bottom));
+        piece(from, to, head.min(top), top);
+        at = to;
+    }
+    piece(at, end, bottom, top);
+    out
+}
+
+/// The cladding and plinth on the outer faces of the wall at `index`.
+pub(super) fn cladding_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
+    let s = &plan.settings;
+    if s.cladding.is_none() && s.plinth.is_none() {
+        return Vec::new();
+    }
+    let wall = &plan.walls[index];
+    let base = -s.floor_thickness;
+    let look = |layer: &Layer| {
+        part(layer.material, layer.color, 0.0).with_variant(layer.variant.as_deref())
+    };
+    let mut out = Vec::new();
+    for outer in outer_faces(plan, layout) {
+        for face in faces(plan, &outer).iter().filter(|f| f.wall == Some(index)) {
+            let along = |p: Vec2| (p - wall.start).dot(wall.direction());
+            // Under the wall's top all along the face.
+            let top = wall.top_at(along(face.a)).min(wall.top_at(along(face.b)));
+            let plinth = s
+                .plinth
+                .as_ref()
+                .map(|(height, layer)| (height.min(top - base), layer));
+            let above = plinth.map_or(base, |(height, _)| height.max(base));
+            if let Some(layer) = &s.cladding {
+                let depth = layer.thickness.min(wall.thickness / 2.0);
+                out.extend(skin(
+                    face,
+                    "Cladding",
+                    (above, top),
+                    (-depth, PROUD),
+                    &look(layer),
+                ));
+            }
+            if let Some((height, layer)) = plinth {
+                let depth = layer.thickness.min(wall.thickness / 2.0);
+                out.extend(skin(
+                    face,
+                    "Plinth",
+                    (base, height),
+                    (-depth, PLINTH_PROUD),
+                    &look(layer),
+                ));
+            }
+        }
+    }
+    out
+}

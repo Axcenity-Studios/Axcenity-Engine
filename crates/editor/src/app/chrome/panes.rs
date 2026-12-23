@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::openers::{Editor, unique_name};
+use crate::app::openers::Editor;
 use axcenity_locale::tr;
 
 impl EditorApp {
@@ -1091,8 +1091,6 @@ impl EditorApp {
         // The start screen's items, for when nothing is open.
         let library = self.animation.library();
         self.animation.start = self.animation_opener(&library);
-        // Prepare sequencer inputs so the unified Animation window's Sequencer
-        // tab can render the multi-track timeline without losing the Outliner.
         let entries = self.asset_browser.entries();
         let of_kind = |kind| -> Vec<String> {
             let mut paths: Vec<String> = entries
@@ -1103,29 +1101,11 @@ impl EditorApp {
             paths.sort();
             paths
         };
-        let seq_files = of_kind(crate::asset_browser::AssetKind::Sequence);
-        // With the Sequencer's own tab open, it's edited there, not here.
-        let sequencer_tab = self.layout.is_open(Pane::Sequencer);
-        let seq_clips = of_kind(crate::asset_browser::AssetKind::Animation);
-        let seq_levels = folder
-            .as_deref()
-            .map(axcenity_project::level_names)
-            .unwrap_or_default();
-        let seq_picked = self
-            .selected
-            .and_then(|id| crate::sequencer::Picked::of(&self.world, id));
-        let seq_cameras = crate::sequencer::cameras_in(&self.world);
-        let camera = self.viewport.camera_view();
         let editable = folder.is_some() && !self.playing();
-        let (seq_recent, seq_found) = self.opener_items(Editor::Sequencer, &seq_files);
-        let seq_taken: Vec<String> = seq_files.clone();
-        let seq_presets = self.environment_presets.names(&self.assets).to_vec();
         let stylesheets = self
             .project
             .as_ref()
             .map_or(&[][..], |project| &project.stylesheets[..]);
-        let mut seq_actions = Vec::new();
-        let sequencer = &mut self.sequencer;
         let world_ref = &mut self.world;
         // The Rig view: the Model Studio on the previewed model, opened in
         // Armature mode once it's asked for (after this frame).
@@ -1152,61 +1132,7 @@ impl EditorApp {
             rig_actions.extend(model_studio.show(ui, render_state, &rig_models, snap, editable));
         };
         let actions = {
-            let mut draw_sequencer = |ui: &mut egui::Ui, world: &World| {
-                let scene = crate::sequencer::SequencerScene {
-                    files: &seq_files,
-                    clips: &seq_clips,
-                    levels: &seq_levels,
-                    presets: &seq_presets,
-                    picked: seq_picked.clone(),
-                    cameras: &seq_cameras,
-                    world,
-                    camera,
-                    editable,
-                };
-                // The Sequencer tab, if it's open too, has it, and this
-                // says so (it's drawn once a frame, wherever first).
-                if sequencer_tab {
-                    crate::sequencer::Sequencer::in_its_own_tab(ui);
-                    return;
-                }
-                let elsewhere = sequencer.drawn_frame_is(ui.ctx());
-                seq_actions.extend(sequencer.show(ui, &scene));
-                if sequencer.doc.is_none() && !elsewhere {
-                    // The same start screen as the Sequencer tab's.
-                    let creates = [crate::opener::Create::new(
-                        icons::PLUS,
-                        "New sequence",
-                        "A new cutscene in assets/sequences, opened here",
-                    )];
-                    let screen = crate::opener::Opener {
-                        id: "animation sequencer",
-                        icon: icons::FILM_SLATE,
-                        title: "Sequencer",
-                        sentence: "Pick a sequence to lay out its cutscene, or make a new one.",
-                        creates: &creates,
-                        recent: &seq_recent,
-                        found: &seq_found,
-                        found_title: "In this project",
-                        nothing_found: "The project has no sequences yet.",
-                        editable,
-                    };
-                    match crate::opener::show(ui, &screen) {
-                        Some(crate::opener::Picked::Open(path)) => {
-                            seq_actions.push(crate::sequencer::SequencerAction::Open(path));
-                        }
-                        Some(crate::opener::Picked::Create(_)) => {
-                            let name = unique_name("Sequence", |name| {
-                                let path = crate::sequencer::sequence_path(name);
-                                seq_taken.contains(&path)
-                            });
-                            seq_actions.push(crate::sequencer::SequencerAction::New(name));
-                        }
-                        None => {}
-                    }
-                }
-            };
-            self.animation.show_with_sequencer(
+            self.animation.show_workspace(
                 ui,
                 folder.as_deref(),
                 &self.assets,
@@ -1215,7 +1141,6 @@ impl EditorApp {
                 world_ref,
                 stylesheets,
                 &mut self.output,
-                Some(&mut draw_sequencer),
                 Some(&mut draw_rig),
             )
         };
@@ -1228,21 +1153,9 @@ impl EditorApp {
         if let Some(mesh_id) = rig_wanted {
             self.open_rig_in_model_studio(&mesh_id);
         }
-        for action in seq_actions {
-            match action {
-                crate::sequencer::SequencerAction::Open(path) => self.open_sequence(&path),
-                crate::sequencer::SequencerAction::New(name) => self.new_sequence(&name),
-                crate::sequencer::SequencerAction::Insert(path) => self.insert_sequence(&path),
-                crate::sequencer::SequencerAction::RenderMovie => self.open_render_movie(),
-                crate::sequencer::SequencerAction::NewCamera => self.new_sequence_camera(),
-            }
-        }
-        self.flush_sequence(ui.ctx());
         self.studio_actions(actions);
         let open = self.animation.open_file();
         self.note_opened(Editor::Animation, 0, open);
-        let sequence = self.sequencer.doc.as_ref().map(|doc| doc.path.clone());
-        self.note_opened(Editor::Sequencer, 0, sequence);
         self.note_object(Editor::Animation, 1, self.animation.followed());
     }
 
@@ -1258,7 +1171,7 @@ impl EditorApp {
                 StudioAction::Animate(object) => self.animate(object),
                 StudioAction::SelectObject(key) => self.pick_object(&key),
                 StudioAction::Show => self.layout.open(Pane::Animation),
-                StudioAction::ShowScene => self.layout.open(Pane::Scene),
+                StudioAction::ShowSequencer => self.layout.open(Pane::Sequencer),
                 StudioAction::SetPivot { id, offset } => self.set_pivot_offset(id, offset),
                 StudioAction::SetController {
                     part,
@@ -1660,6 +1573,7 @@ impl EditorApp {
                                 .as_ref()
                                 .map(|tool| tool.first.map(|first| first.point)),
                             measure: self.measure_tool.as_ref().map(|tool| tool.view()),
+                            pull: self.pull_tool.is_some(),
                             clearances: self.clearances.as_ref().map(|cache| &cache.clearances),
                             section: self.section,
                             spline_editing,
@@ -1679,6 +1593,8 @@ impl EditorApp {
                                         field_of_view: shot.field_of_view,
                                     },
                                     holds: true,
+                                    through: shot.camera,
+                                    shake_at: sequence.and_then(|p| p.shown_at()),
                                 }),
                                 None => self.play.as_ref().map(|session| {
                                     let (position, orientation) = self.viewport.camera_view();
@@ -1688,6 +1604,8 @@ impl EditorApp {
                                             orientation,
                                         }),
                                         holds: session.holds_camera(),
+                                        through: session.looks_through(),
+                                        shake_at: Some(session.clock()),
                                     }
                                 }),
                             },
