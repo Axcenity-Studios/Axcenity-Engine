@@ -28,6 +28,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "Emission",
             "CastShadow",
             "WeatherSurface",
+            "TerrainBlend",
             "DetailScale",
         ],
     ),

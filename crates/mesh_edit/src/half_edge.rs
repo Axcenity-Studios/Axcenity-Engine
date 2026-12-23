@@ -19,7 +19,7 @@
 //! selections hold them. The modeling operations (`ops`, Phase 56) build a
 //! new mesh, and the selection they leave is in its numbers.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use glam::{DVec2, Mat4, Vec2, Vec3};
 
@@ -158,17 +158,36 @@ impl EditMesh {
     /// Pairs each half-edge with the one running the other way along the
     /// same edge. A third face on an edge gets no twin.
     fn link_twins(&mut self) {
-        let mut by_ends: HashMap<(u32, u32), u32> = HashMap::new();
-        for index in 0..self.half_edges.len() as u32 {
-            let (a, b) = self.ends(index);
-            by_ends.entry((a, b)).or_insert(index);
+        // The half-edges leaving each vertex, in order (quicker than a map
+        // of every pair of ends on big meshes); among those with the same
+        // ends the first counts.
+        let count = self.half_edges.len() as u32;
+        let mut starts = vec![0u32; self.positions.len() + 1];
+        for edge in &self.half_edges {
+            starts[edge.vertex as usize + 1] += 1;
         }
-        for index in 0..self.half_edges.len() as u32 {
+        for v in 0..self.positions.len() {
+            starts[v + 1] += starts[v];
+        }
+        let mut filled = starts.clone();
+        let mut leaving = vec![0u32; count as usize];
+        for index in 0..count {
+            let v = self.half_edges[index as usize].vertex as usize;
+            leaving[filled[v] as usize] = index;
+            filled[v] += 1;
+        }
+        let first = |half_edges: &[HalfEdge], (a, b): (u32, u32)| {
+            leaving[starts[a as usize] as usize..starts[a as usize + 1] as usize]
+                .iter()
+                .copied()
+                .find(|&index| half_edges[half_edges[index as usize].next as usize].vertex == b)
+        };
+        for index in 0..count {
             let (a, b) = self.ends(index);
-            if by_ends.get(&(a, b)) != Some(&index) {
+            if first(&self.half_edges, (a, b)) != Some(index) {
                 continue;
             }
-            if let Some(&other) = by_ends.get(&(b, a))
+            if let Some(other) = first(&self.half_edges, (b, a))
                 && self.half_edges[other as usize].twin.is_none()
                 && self.half_edges[index as usize].twin.is_none()
             {

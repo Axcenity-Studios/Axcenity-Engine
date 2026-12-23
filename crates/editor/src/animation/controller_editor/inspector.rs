@@ -197,7 +197,7 @@ impl ControllerDoc {
             );
             help_icon(
                 ui,
-                "Starts at the state Entry is wired to, and follows transitions when their conditions hold. Right-click the graph or drop a clip to add states.",
+                "Starts at the state Entry is wired to, and follows a rule when its conditions hold. Right-click the graph or drop a clip to add states.",
             );
         });
         // A path has no spaces to wrap at: cut it short, whole on hover.
@@ -389,7 +389,7 @@ impl ControllerDoc {
         });
         let _ = header_tip;
         collapsing.header_response.on_hover_text(
-            tr("Values driven by scripts/blocks and tested by transitions. Drag a type badge onto a wire to add a condition, or use the live controls to test the preview."),
+            tr("Values driven by scripts/blocks and tested by rules. Drag a type badge onto a wire to add a condition, or use the live controls to test the preview."),
         );
     }
 
@@ -598,7 +598,7 @@ impl ControllerDoc {
         });
         self.return_editor(ui, index);
         ui.separator();
-        ui.strong(tr("Transitions"));
+        ui.strong(tr("Rules"));
         let outgoing: Vec<(usize, String, bool)> = self
             .file
             .transitions
@@ -635,7 +635,7 @@ impl ControllerDoc {
         }
     }
 
-    /// A state's Auto-Return setting: quick one-click "Auto-Return to Default (on finish)"
+    /// A state's Auto-Return setting: quick one-click "Return to default when done"
     /// plus an expandable custom return editor.
     pub(super) fn return_editor(&mut self, ui: &mut egui::Ui, index: usize) {
         ui.separator();
@@ -667,10 +667,10 @@ impl ControllerDoc {
             && ui
                 .checkbox(
                     &mut auto_return,
-                    egui::RichText::new(tr("Auto-Return to Default (on finish)")).strong(),
+                    egui::RichText::new(tr("Return to default when done")).strong(),
                 )
                 .on_hover_text(
-                    tr("Automatically return to the default state when this clip finishes — no manual return wire needed."),
+                    tr("When this state's clip finishes, go back to the default state, with no rule to draw."),
                 )
                 .changed()
         {
@@ -688,10 +688,7 @@ impl ControllerDoc {
             .icon(crate::widgets::chevron)
             .show(ui, |ui| {
                 let mut on = state.returns.is_some();
-                if ui
-                    .checkbox(&mut on, tr("Enable return transition"))
-                    .changed()
-                {
+                if ui.checkbox(&mut on, tr("Return to a state")).changed() {
                     state.returns = on.then(|| ReturnDef {
                         to: default_target.clone(),
                         when: ReturnWhen::Finished,
@@ -863,7 +860,7 @@ impl ControllerDoc {
             ui.strong(tr("Conditions"));
             help_icon(
                 ui,
-                "All conditions must hold for the transition to fire. You can also drag a parameter badge onto the wire.",
+                "All conditions must hold for the rule to switch states. You can also drag a parameter badge onto the wire.",
             );
         });
         let mut remove = None;
@@ -1012,17 +1009,15 @@ impl ControllerDoc {
             });
             ui.end_row();
             ui.label(tr("Can be cut short"))
-                .on_hover_text(tr("Interruptible"));
+                .on_hover_text(tr("In the file: interruptible"));
             ui.checkbox(&mut transition.interruptible, "")
-                .on_hover_text(tr(
-                    "On, another transition can take over while this one blends",
-                ));
+                .on_hover_text(tr("On, another rule can take over while this one blends"));
             ui.end_row();
             ui.label(tr("Goes first if tied"))
                 .on_hover_text(tr("Priority: a higher number wins"));
             ui.add(egui::DragValue::new(&mut transition.priority).range(-100..=100))
                 .on_hover_text(tr(
-                    "When several transitions could happen at once, the highest goes",
+                    "When several rules could happen at once, the highest goes",
                 ));
             ui.end_row();
         });
@@ -1037,10 +1032,7 @@ impl ControllerDoc {
             ));
         }
         ui.separator();
-        if ui
-            .button(format!("{} Delete transition", icons::TRASH))
-            .clicked()
-        {
+        if ui.button(format!("{} Delete rule", icons::TRASH)).clicked() {
             self.delete(Selected::Transition(index));
         }
     }

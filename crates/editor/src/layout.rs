@@ -75,6 +75,9 @@ pub enum Pane {
     /// What makes the game slow, with the evidence and fixes (the
     /// `editor-advisor` crate, performance initiative PI-5). Starts closed.
     PerformanceAdvisor,
+    /// Chatting with an AI model that works in the project through the
+    /// MCP tools (`app/assistant.rs`). Starts closed.
+    Assistant,
     /// A NavigationAgent's behavior tree in the graph editor
     /// (`behavior_tree.rs`). Starts closed; opening a tree opens it.
     BehaviorTree,
@@ -93,6 +96,10 @@ pub enum Pane {
     /// place of the panel over the Scene view. Starts closed; that
     /// panel's Dock button opens it.
     FloorPlan,
+    /// How much the world's floor plans and parts are made of
+    /// (`app/quantities.rs`): wall and room areas, the door and window
+    /// schedule, stairs, trims and parts. Starts closed.
+    Quantities,
     /// The data layers (`layers.rs`, roadmap R16.2). Starts closed.
     Layers,
     /// The project's levels (`levels.rs`, Phase 48). Starts closed.
@@ -113,6 +120,10 @@ pub enum Pane {
     /// foliage T5b). Starts closed; Edit in Tree Studio and Insert > Nature
     /// open it.
     TreeStudio,
+    /// Shaping one rock's or piece of wood's recipe with a live preview
+    /// (`debris_studio.rs`). Starts closed; Insert > Nature > Rocks and
+    /// wood > Debris Studio opens it.
+    DebrisStudio,
     /// One object or model alone, to look at from every side (cohesion
     /// pass CW5, `object_viewer` in `editor-tools`). Starts closed; View on
     /// an Explorer row or an Assets model or prefab opens it.
@@ -169,7 +180,7 @@ impl Pane {
 
     /// Every closable panel organized into tidy categories for the `View` menu
     /// (instead of one long flat list).
-    pub const GROUPS: [PaneGroup; 6] = [
+    pub const GROUPS: [PaneGroup; 7] = [
         PaneGroup {
             label: "Core",
             icon: icons::SQUARES_FOUR,
@@ -185,6 +196,7 @@ impl Pane {
                 Pane::Layers,
                 Pane::Tags,
                 Pane::FloorPlan,
+                Pane::Quantities,
             ],
         },
         PaneGroup {
@@ -193,6 +205,7 @@ impl Pane {
             panes: &[
                 Pane::ModelStudio,
                 Pane::TreeStudio,
+                Pane::DebrisStudio,
                 Pane::Material,
                 Pane::ObjectViewer,
                 Pane::Toolbox,
@@ -231,10 +244,15 @@ impl Pane {
                 Pane::VersionExplorer,
             ],
         },
+        PaneGroup {
+            label: "Assistant",
+            icon: icons::CHAT_CIRCLE_DOTS,
+            panes: &[Pane::Assistant],
+        },
     ];
 
     /// The panels that can be closed and opened again, in menu order.
-    pub const CLOSABLE: [Pane; 34] = [
+    pub const CLOSABLE: [Pane; 36] = [
         Pane::Explorer,
         Pane::Properties,
         Pane::Console,
@@ -248,12 +266,14 @@ impl Pane {
         Pane::AssetCheck,
         Pane::LodInspector,
         Pane::PerformanceAdvisor,
+        Pane::Assistant,
         Pane::BehaviorTree,
         Pane::Dialogue,
         Pane::DataTable,
         Pane::Material,
         Pane::Tags,
         Pane::FloorPlan,
+        Pane::Quantities,
         Pane::Layers,
         Pane::Levels,
         Pane::Sequencer,
@@ -261,6 +281,7 @@ impl Pane {
         Pane::Plugins,
         Pane::ModelStudio,
         Pane::TreeStudio,
+        Pane::DebrisStudio,
         Pane::ObjectViewer,
         Pane::Effect,
         Pane::CharacterStudio,
@@ -288,12 +309,14 @@ impl Pane {
             Pane::AssetCheck => tr("Asset Check"),
             Pane::LodInspector => tr("LOD Inspector"),
             Pane::PerformanceAdvisor => tr("Performance Advisor"),
+            Pane::Assistant => tr("Assistant"),
             Pane::BehaviorTree => tr("Behavior Tree"),
             Pane::Dialogue => tr("Dialogue"),
             Pane::DataTable => tr("Data Table"),
             Pane::Material => tr("Material"),
             Pane::Tags => tr("Tags"),
             Pane::FloorPlan => tr("Floor Plan"),
+            Pane::Quantities => tr("Quantities"),
             Pane::Layers => tr("Layers"),
             Pane::Levels => tr("Levels"),
             Pane::Sequencer => tr("Sequencer"),
@@ -301,6 +324,7 @@ impl Pane {
             Pane::Plugins => tr("Plugins"),
             Pane::ModelStudio => tr("Model Studio"),
             Pane::TreeStudio => tr("Tree Studio"),
+            Pane::DebrisStudio => tr("Debris Studio"),
             Pane::ObjectViewer => tr("Object Viewer"),
             Pane::Effect => tr("Effect"),
             // The face tab; Character Studio is the body workspace.
@@ -332,12 +356,14 @@ impl Pane {
             Pane::AssetCheck => icons::LIST,
             Pane::LodInspector => icons::MAGNIFYING_GLASS,
             Pane::PerformanceAdvisor => icons::SPEEDOMETER,
+            Pane::Assistant => icons::CHAT_CIRCLE_DOTS,
             Pane::BehaviorTree => icons::BRAIN,
             Pane::Dialogue => icons::CHAT_CIRCLE_TEXT,
             Pane::DataTable => icons::TABLE,
             Pane::Material => icons::SPHERE,
             Pane::Tags => icons::TAG,
             Pane::FloorPlan => icons::BLUEPRINT,
+            Pane::Quantities => icons::CALCULATOR,
             Pane::Layers => icons::STACK_SIMPLE,
             Pane::Levels => icons::STACK,
             Pane::Sequencer => icons::FILM_SLATE,
@@ -345,6 +371,7 @@ impl Pane {
             Pane::Plugins => icons::PUZZLE_PIECE,
             Pane::ModelStudio => icons::POLYGON,
             Pane::TreeStudio => icons::TREE,
+            Pane::DebrisStudio => icons::MOUNTAINS,
             Pane::ObjectViewer => icons::CUBE,
             Pane::Effect => icons::SPARKLE,
             Pane::CharacterStudio => icons::USER_FOCUS,
@@ -373,6 +400,7 @@ impl Pane {
                 | Pane::Sequencer
                 | Pane::ModelStudio
                 | Pane::TreeStudio
+                | Pane::DebrisStudio
         )
     }
 
@@ -560,6 +588,7 @@ impl Layout {
             | Pane::Sequencer
             | Pane::ModelStudio
             | Pane::TreeStudio
+            | Pane::DebrisStudio
             | Pane::ObjectViewer
             | Pane::Effect
             | Pane::CharacterStudio
@@ -569,12 +598,14 @@ impl Layout {
             | Pane::Scatter
             | Pane::Tags
             | Pane::FloorPlan
+            | Pane::Quantities
             | Pane::Layers
             | Pane::Levels
             | Pane::Plugins
             | Pane::LodInspector
             | Pane::VersionExplorer
             | Pane::TeamCreate
+            | Pane::Assistant
             | Pane::Plugin(_) => Some(Pane::Properties),
             Pane::Script(_) => Some(Pane::Scene),
         };
@@ -611,6 +642,7 @@ impl Layout {
                 | Pane::Scatter
                 | Pane::Tags
                 | Pane::FloorPlan
+                | Pane::Quantities
                 | Pane::Layers
                 | Pane::Levels
                 | Pane::Plugins
@@ -1057,12 +1089,14 @@ mod tests {
                 Pane::AssetCheck
                     | Pane::LodInspector
                     | Pane::PerformanceAdvisor
+                    | Pane::Assistant
                     | Pane::BehaviorTree
                     | Pane::Dialogue
                     | Pane::DataTable
                     | Pane::Material
                     | Pane::Tags
                     | Pane::FloorPlan
+                    | Pane::Quantities
                     | Pane::Layers
                     | Pane::Levels
                     | Pane::Sequencer
@@ -1071,6 +1105,7 @@ mod tests {
                     | Pane::Plugins
                     | Pane::ModelStudio
                     | Pane::TreeStudio
+                    | Pane::DebrisStudio
                     | Pane::ObjectViewer
                     | Pane::Effect
                     | Pane::CharacterStudio

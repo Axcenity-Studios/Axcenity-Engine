@@ -208,6 +208,12 @@ impl Live {
         self.port
     }
 
+    /// The change log the window's clients share, for the built-in
+    /// assistant's calls (`assistant.rs`).
+    pub(super) fn changes_mut(&mut self) -> &mut ChangeLog {
+        &mut self.changes
+    }
+
     /// The folders client `index` may import from now (tests).
     #[cfg(test)]
     pub(super) fn import_folders(&self, index: usize) -> Vec<PathBuf> {
@@ -760,8 +766,9 @@ impl EditorApp {
             ui,
             tr("AI connections"),
             tr(
-                "Connect Claude Code, Google Antigravity, Codex, Cursor, VS Code or local models \
-                to this window over MCP.",
+                "Let outside AI apps work in this window over MCP: Claude Code, Google \
+                Antigravity, Codex, Cursor, VS Code or local models. To chat with a model inside \
+                the editor, see AI assistant.",
             ),
         );
         let palette = theme::palette(ui.ctx());

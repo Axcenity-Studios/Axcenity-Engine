@@ -45,6 +45,18 @@ Roadmap R16.4, decision D5. A layer can be switched off while a game runs: its m
 - **Levels**: a level that replaces the Workspace drops what the old one had parked, and its own members of a switched-off layer are parked as it comes in; adding and removing a level does the same for its Model.
 - **Save slots and checkpoints** keep each layer's state in the world state (`WorldState::layers`). Loading switches the layers first, then matches the Workspace with the save, so a part a slot saved as parked isn't made twice.
 
+## Variant sets
+
+Design options switched as one (engineering toolkit M6, `core/src/variants.rs`; the panel is `app/variants.rs`). A **VariantSet** lives in DataLayerService; its **Variants** are the choices, and at most one is active (the set's `ActiveVariant`, read-only for scripts). A Variant holds **VariantOverride**s, each setting its `Target`'s `Property` to its `Value` attribute (any value an attribute can hold, enum items such as a Material included; not an Instance reference), and switches the data layers named in `ShowLayers` and `HideLayers` (commas between names).
+
+Applying a Variant writes its values into the world itself, so the renderer, physics, saving and replication need nothing of their own. What each property was is kept on the override as its `Base` attribute while the Variant is active, and put back when another Variant (or None) is chosen: switching back restores everything, and a project saved with a Variant on still knows what to go back to. Two sets that set the same property fight: the last one switched wins until it's switched off.
+
+**In the Layers panel**, the Variants section (above the layers) has **New Variant Set**, a **+** per set for a new Variant, and a choice per set: **None** (as the scene was built) or one of its Variants, each switch one undo step. While editing, a Variant's layers set each layer's `ActiveOnStart` (what a game starts with) and are hidden or shown in this person's view. To make an option, press **Record** beside a Variant: it becomes active and the editor notes how the world is. Edit the scene as usual (Properties, handles, the Material tool), then press **Stop**: every property changed meanwhile becomes one of that Variant's overrides, as one undo step ("Record Option"). Changes to the variants themselves, data layers and what generators build are left out.
+
+**In a game**, `VariantSet:Activate(name)` (nil for none; scripts only, on the server) switches, and the layers are switched on and off as `DataLayerService:SetLayerActive` would. Variants and overrides are inside DataLayerService, so they stay on the server; players get the properties they set. `GetActive()` gives the Variant on the server and nil on a player's device, where the set's `ActiveVariant` names it.
+
+Tests: `core/src/variants_tests.rs` (switching between variants and back restores everything; layers in a running game; recording keeps the first Base), `script/src/variants_tests.rs` (`Activate`, `GetActive`, a missing name, the read-only `ActiveVariant`), `project` `a_variant_set_saves_with_its_overrides_and_what_to_put_back`, `app/variants_tests.rs` (Record and Stop, switching as undo steps).
+
 ## Tests
 
 In a game: `core/src/data_layers.rs` (parking keeps parents and order, an Instance in two layers, the start, levels dropping what they parked, a lost parent), `net/src/data_layer_tests.rs` (`a_layer_switched_on_the_server_comes_and_goes_on_a_joined_device`: `LayerChanged` on both sides, the parts leaving and coming back, a ClientScript refused), `script/src/levels_tests.rs` (`a_switched_off_layer_sets_aside_what_a_level_brings_in`, `Active` read-only), `save/src/tests.rs` (`a_slot_keeps_each_data_layers_state`) and the blocks' rows in `blocks/src/tests.rs`.
