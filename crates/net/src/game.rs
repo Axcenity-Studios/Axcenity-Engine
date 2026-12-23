@@ -1135,6 +1135,12 @@ impl Network {
         self.disconnect(world, scripts);
         if own_player {
             self.use_steam_name(world, scripts);
+            // The host shows the name it plays under, as the players who
+            // join show theirs (a game menu may have just renamed it).
+            if let Some(player) = scripts.local_player() {
+                let name = self.local_name(world, scripts);
+                let _ = world.set_property(player, "DisplayName", Value::String(name));
+            }
         }
         let max_players = max_players(world);
         if let Some(steam) = self.steam.clone()

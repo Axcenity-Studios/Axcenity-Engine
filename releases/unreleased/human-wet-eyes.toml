@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "The human character's eyes look wet"
+details = "The eyes were drawn rough, so they never caught a highlight. They are smooth now, like the tear film over a real eye: the whole eye reflects the sky and the lamps and catches the sun's glint, and the iris, set back from the front of the eye, shifts against those reflections as the view turns. New projects' default character has the new eyes; characters already in a project keep the model they were made with."
+features = ["gameplay.humanoid"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
