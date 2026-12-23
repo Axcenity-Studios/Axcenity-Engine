@@ -23,20 +23,22 @@ pub const CROWN: (f32, f32) = (0.4, 0.25);
 /// A stretch of a room's wall face: from `a` to `b` on the plan, the room
 /// on its left (anticlockwise), with the holes in it as distances along it
 /// and their sills and tops.
-struct Face {
-    a: Vec2,
-    b: Vec2,
+pub(super) struct Face {
+    pub a: Vec2,
+    pub b: Vec2,
     /// Each hole's from and to along it, sill, top and how far its trim
     /// reaches past its sides.
-    holes: Vec<(f32, f32, f32, f32, f32)>,
+    pub holes: Vec<(f32, f32, f32, f32, f32)>,
     /// Whether the room's corner at `a` (and at `b`) turns away from the
     /// room (reflex), where pieces run on past the corner to close it.
-    reflex: (bool, bool),
+    pub reflex: (bool, bool),
+    /// The wall behind it, if one runs along it.
+    pub wall: Option<usize>,
 }
 
 /// The faces of `inner` (the room's outline at the walls' faces) with the
 /// holes of `plan`'s openings in them.
-fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
+pub(super) fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
     let n = inner.len();
     let corner_reflex = |k: usize| {
         let (prev, here, next) = (inner[(k + n - 1) % n], inner[k], inner[(k + 1) % n]);
@@ -52,6 +54,7 @@ fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
             let d = (b - a) / length;
             let normal = d.perp();
             let mut holes = Vec::new();
+            let mut behind = None;
             for (index, wall) in plan.walls.iter().enumerate() {
                 let wd = wall.direction();
                 // Along this face, with its middle half a wall behind it.
@@ -59,6 +62,11 @@ fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                     || ((wall.start - a).dot(normal) + wall.thickness / 2.0).abs() > 0.05
                 {
                     continue;
+                }
+                // The one whose middle line covers the face's middle.
+                let middle = (wall.start - (a + b) / 2.0).dot(wd);
+                if behind.is_none() && middle <= 0.01 && middle >= -wall.length() - 0.01 {
+                    behind = Some(index);
                 }
                 for hole in plan.holes(index) {
                     let along = |s: f32| (wall.start + wd * s - a).dot(d);
@@ -75,6 +83,7 @@ fn faces(plan: &Plan, inner: &[Vec2]) -> Vec<Face> {
                 b,
                 holes,
                 reflex: (corner_reflex(i), corner_reflex((i + 1) % n)),
+                wall: behind,
             })
         })
         .collect()

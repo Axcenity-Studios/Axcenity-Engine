@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Layered outside walls on floor plans: cladding and a plinth"
+details = "A floor plan's outside walls can now be clad in their own material (brick by default, or siding, stone or any material file) as a layer within the wall's thickness, cut round doors and windows, with a stone plinth at their foot. Turn it on under Outside walls on the floor plan."
+features = ["editor.floor-plans"]
+prs = []

@@ -30,6 +30,7 @@ use crate::building::{
 use crate::rotation_from_orientation;
 use crate::v3;
 
+mod cladding;
 mod finish;
 mod openings;
 mod railings;
@@ -253,6 +254,10 @@ pub struct PlanSettings {
     pub trim_sheet: Option<String>,
     pub floor_thickness: f32,
     pub can_collide: bool,
+    /// A layer on the outside of its outside walls, if any.
+    pub cladding: Option<cladding::Layer>,
+    /// A plinth at the foot of its outside walls: how high, and its layer.
+    pub plinth: Option<(f32, cladding::Layer)>,
 }
 
 /// One wall, on the plan.
@@ -465,6 +470,26 @@ impl Plan {
             trim_color: color(instance, "TrimColor", Color3::new(0.36, 0.3, 0.25)),
             floor_thickness: number(instance, "FloorThickness", 1.0).clamp(0.0, 50.0),
             can_collide: flag(instance, "CanCollide", true),
+            cladding: flag(instance, "Cladding", false).then(|| cladding::Layer {
+                material: material(instance, "CladdingMaterial", Material::Brick),
+                variant: path(instance, "CladdingMaterialVariant"),
+                color: color(instance, "CladdingColor", Color3::new(0.56, 0.3, 0.24)),
+                thickness: number(instance, "CladdingThickness", 0.3).clamp(0.02, 10.0),
+            }),
+            plinth: {
+                let height = number(instance, "PlinthHeight", 0.0).clamp(0.0, 100.0);
+                (height > 0.01).then(|| {
+                    (
+                        height,
+                        cladding::Layer {
+                            material: material(instance, "PlinthMaterial", Material::Granite),
+                            variant: None,
+                            color: color(instance, "PlinthColor", Color3::new(0.45, 0.44, 0.42)),
+                            thickness: 0.3,
+                        },
+                    )
+                })
+            },
             trim_sheet: match instance.property("TrimSheet") {
                 Some(Value::String(path)) if !path.trim().is_empty() => {
                     Some(path.trim().to_owned())
@@ -1567,6 +1592,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             out.extend(prism("Wall", triangle, (base, hub.height), &look));
         }
     }
+    out.extend(cladding::cladding_blocks(plan, layout, index));
     out.truncate(MAX_BLOCKS);
     out
 }

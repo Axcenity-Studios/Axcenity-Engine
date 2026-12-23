@@ -3530,6 +3530,21 @@ impl ClassName {
                 // ceilings (on top of the walls).
                 ("FloorThickness", Value::Number(1.0)),
                 ("CanCollide", Value::Bool(true)),
+                // A layer of its own material (brick, siding, stone) on the
+                // outside faces of the outside walls, CladdingThickness of
+                // their thickness.
+                ("Cladding", Value::Bool(false)),
+                ("CladdingMaterial", Value::Material(Material::Brick)),
+                // A material file drawn instead of CladdingMaterial. "" for
+                // none.
+                ("CladdingMaterialVariant", Value::String(String::new())),
+                ("CladdingColor", Value::Color3(Color3::new(0.56, 0.3, 0.24))),
+                ("CladdingThickness", Value::Number(0.3)),
+                // Units up the outside walls a plinth (a base course) stands,
+                // under the cladding. 0 for none.
+                ("PlinthHeight", Value::Number(0.0)),
+                ("PlinthMaterial", Value::Material(Material::Granite)),
+                ("PlinthColor", Value::Color3(Color3::new(0.45, 0.44, 0.42))),
             ],
             ClassName::PlanWall => vec![
                 // Its ends on the plan, in units: X across, Y deep.
