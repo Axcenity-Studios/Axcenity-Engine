@@ -1969,6 +1969,12 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a Click Detector into the selected part. During Play, clicking the part \
              fires MouseClick, and the cursor changes over it."
         }
+        Insertable::Gear => {
+            "Insert a Gear: it makes one joint move with another, Ratio times as far, like \
+             two gears that mesh, a belt, or a rack and pinion. Select two hinges or sliders \
+             first (Ctrl+click) and it joins them; otherwise set Joint0 and Joint1 in \
+             Properties."
+        }
         Insertable::Mechanism => {
             "Insert a Mechanism into the selected part or Model to make it open and close \
              during Play: a door swinging on its left edge by default, or a drawer, lid, \

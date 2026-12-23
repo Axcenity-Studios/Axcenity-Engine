@@ -2835,6 +2835,91 @@ mod global_illumination {
             );
         }
     }
+
+    /// A long closed hallway (inside x -4 to 4, y 0 to 7, z -2 to 42, its
+    /// walls and roof 0.4 thick) in a sunlit yard: no window, no door. Its
+    /// end wall (z = 42) is past the camera's finest probes from its other
+    /// end, so there it's lit by the next grid's, 12 apart, wider than the
+    /// hallway.
+    fn long_closed_hallway(camera_z: f32, fov: f32) -> DrawList {
+        let grey = [0.7, 0.7, 0.7];
+        let mut list = yard(Vec3::new(1.0, 1.5, 0.3));
+        list.items = vec![
+            block(
+                Vec3::new(0.0, -0.25, 20.0),
+                Vec3::new(120.0, 0.5, 120.0),
+                grey,
+            ),
+            block(Vec3::new(4.2, 3.5, 20.0), Vec3::new(0.4, 7.0, 44.8), grey),
+            block(Vec3::new(-4.2, 3.5, 20.0), Vec3::new(0.4, 7.0, 44.8), grey),
+            block(Vec3::new(0.0, 3.5, 42.2), Vec3::new(8.8, 7.0, 0.4), grey),
+            block(Vec3::new(0.0, 3.5, -2.2), Vec3::new(8.8, 7.0, 0.4), grey),
+            block(Vec3::new(0.0, 7.2, 20.0), Vec3::new(8.8, 0.4, 44.8), grey),
+        ];
+        for item in &mut list.items {
+            item.material.roughness = 1.0;
+        }
+        list.camera = Camera {
+            position: Vec3::new(0.0, 3.5, camera_z),
+            look_at: Vec3::new(0.0, 3.5, 42.0),
+            fov_y_degrees: fov,
+        };
+        list
+    }
+
+    /// The mean brightness (0 to 255) of the picture's middle, `half`
+    /// pixels to each side.
+    fn middle_brightness(renderer: &TextureRenderer, half: u32) -> f32 {
+        let (width, height) = renderer.size();
+        let pixels = renderer.read_pixels();
+        let mut sum = 0.0;
+        let mut count = 0.0;
+        for y in height / 2 - half..height / 2 + half {
+            for x in width / 2 - half..width / 2 + half {
+                let at = 4 * (y * width + x) as usize;
+                sum += (0..3).map(|c| f32::from(pixels[at + c])).sum::<f32>() / 3.0;
+                count += 1.0;
+            }
+        }
+        sum / count
+    }
+
+    /// A closed hallway's end wall is about as dark seen from across the
+    /// hallway, lit by the camera's coarser probes (all outside its walls,
+    /// in the sunlit yard), as up close, lit by its finest. The coarser
+    /// probes' light can't reach it: before, where all eight around a spot
+    /// were hidden from it, the spot was handed to the open sky, and where
+    /// a few were half hidden, they were scaled up into all of its light,
+    /// so the far wall glowed blue in hard-edged patches (78 of 255 from
+    /// across, 25 up close).
+    #[test]
+    fn traced_in_software_a_closed_hallways_end_wall_is_as_dark_from_across_it_as_up_close() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        let end_wall = |camera_z: f32, fov: f32, half: u32| {
+            let world = long_closed_hallway(camera_z, fov);
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            // Two of the camera's grids: the finest and the next, 12 apart.
+            renderer.set_graphics(&crate::GraphicsSettings {
+                ray_tracing_distance: Some(30.0),
+                ..traced(RayTracedGlobalIllumination::High)
+            });
+            for _ in 0..48 {
+                renderer.render(&world).unwrap();
+            }
+            middle_brightness(&renderer, half)
+        };
+        // From the hallway's far end (the wall 42 away, past the finest
+        // grid's 24), narrowly; and from 6 away, widely.
+        let (across, near) = (end_wall(0.0, 20.0, 12), end_wall(36.0, 90.0, 16));
+        eprintln!("the end wall: {across} from across the hallway, {near} up close");
+        assert!(across < 30.0, "no sky light through the walls: {across}");
+        assert!(
+            across < near + 10.0,
+            "about as dark from across as up close: {across} against {near}"
+        );
+    }
 }
 
 /// A wall facing the camera with the sun from the right and behind the
