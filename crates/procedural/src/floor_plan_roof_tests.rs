@@ -297,3 +297,76 @@ fn a_gable_roof_runs_on_past_its_ends_as_far_as_its_eaves() {
         );
     }
 }
+
+#[test]
+fn a_lower_wing_has_its_own_roof_on_its_lower_walls() {
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    // A house 20 x 20 and a wing 10 deep along its front, its outside
+    // walls 7 high, the house's 10.
+    for (from, to, height) in [
+        ((0.0, 0.0), (20.0, 0.0), 0.0),
+        ((20.0, 0.0), (20.0, 20.0), 0.0),
+        ((20.0, 20.0), (0.0, 20.0), 0.0),
+        ((0.0, 20.0), (0.0, 0.0), 0.0),
+        ((0.0, 0.0), (0.0, -10.0), 7.0),
+        ((0.0, -10.0), (20.0, -10.0), 7.0),
+        ((20.0, -10.0), (20.0, 0.0), 7.0),
+    ] {
+        let id = wall(&mut world, plan, from, to);
+        if height > 0.0 {
+            world
+                .set_property(id, "Height", Value::Number(height))
+                .unwrap();
+        }
+    }
+    let house = crate::floor_plan_tests::room(&mut world, plan, (10.0, 10.0));
+    let wing = crate::floor_plan_tests::room(&mut world, plan, (10.0, -5.0));
+    let main_roof = roof(&mut world, plan, "Hip");
+    let wing_roof = roof(&mut world, plan, "Gable");
+    world
+        .set_property(wing, "Roof", Value::Instance(Some(wing_roof)))
+        .unwrap();
+    let _ = house;
+    make(&mut world);
+    let rise = 30f32.to_radians().tan();
+    let main = parts(&world, &[main_roof]);
+    let side = parts(&world, &[wing_roof]);
+    assert!(!main.is_empty() && !side.is_empty());
+    // The main roof covers the house alone, from its 10 high walls.
+    for (name, center, ..) in &main {
+        assert!(center.z > -2.0, "main {name}: {center}");
+        assert!(center.y > 10.0 - rise - 0.6, "main {name}: {center}");
+    }
+    // The wing's covers the wing, from its 7 high walls, below the house's.
+    for (name, center, ..) in &side {
+        assert!(center.z < 1.6, "wing {name}: {center}");
+        assert!(center.y > 7.0 - rise - 0.6, "wing {name}: {center}");
+        assert!(center.y < 7.0 + 5.5 * rise + 0.5, "wing {name}: {center}");
+    }
+    let lowest = side
+        .iter()
+        .map(|(_, c, ..)| c.y)
+        .fold(f32::INFINITY, f32::min);
+    assert!(lowest < 7.5, "{lowest}");
+    // With no room of its own the wing's roof would cover the whole plan.
+    world
+        .set_property(wing, "Roof", Value::Instance(None))
+        .unwrap();
+    make(&mut world);
+    let main = parts(&world, &[main_roof]);
+    assert!(
+        main.iter().any(|(_, c, ..)| c.z < -3.0),
+        "the main roof covers the wing again"
+    );
+}
+
+#[test]
+fn joined_spaces_lose_the_side_they_share() {
+    let a = outline(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]);
+    let b = outline(&[(10.0, 0.0), (20.0, 0.0), (20.0, 10.0), (10.0, 10.0)]);
+    let joined = crate::floor_plan::joined(vec![a, b]);
+    assert_eq!(joined.len(), 1);
+    let area = crate::building::area(&joined[0]) / 2.0;
+    assert!((area - 200.0).abs() < 1e-3, "{area}");
+}

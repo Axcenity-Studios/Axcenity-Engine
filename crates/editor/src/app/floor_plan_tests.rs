@@ -517,3 +517,49 @@ fn a_material_dropped_on_a_floor_or_wall_goes_to_the_plan_and_stays_after_remaki
     app.undo();
     assert_eq!(text(&app, plan, "WallMaterialVariant"), "");
 }
+
+#[test]
+fn a_room_gets_a_roof_of_its_own_in_one_step() {
+    let mut app = EditorApp::new(None);
+    let plan = inserted(&mut app, Insertable::FloorPlan, None);
+    app.history.seal();
+    square(&mut app, plan);
+    app.plan_action(PlanAction::AddWalls {
+        plan,
+        corners: vec![Vec2::new(10.0, 0.0), Vec2::new(10.0, 20.0)],
+        closed: false,
+    });
+    app.history.seal();
+    let rooms = children_of(&app, plan, ClassName::PlanRoom);
+    assert_eq!(rooms.len(), 2);
+    let read = Plan::of(&app.world, plan).unwrap();
+    let wing = read
+        .rooms
+        .iter()
+        .find(|r| r.id == rooms[1])
+        .unwrap()
+        .clone();
+    app.give_rooms_a_roof(plan, &[wing]);
+    app.history.seal();
+    let roofs = children_of(&app, plan, ClassName::PlanRoof);
+    assert_eq!(roofs.len(), 1);
+    assert_eq!(
+        app.world.get(rooms[1]).unwrap().property("Roof"),
+        Some(&Value::Instance(Some(roofs[0])))
+    );
+    assert_eq!(app.selected, Some(roofs[0]));
+    assert!(
+        app.history
+            .undo_label()
+            .unwrap()
+            .starts_with("Add Roof Over")
+    );
+    // It made a roof over that room alone.
+    assert!(!app.world.get(roofs[0]).unwrap().children().is_empty());
+    app.undo();
+    assert!(children_of(&app, plan, ClassName::PlanRoof).is_empty());
+    assert_eq!(
+        app.world.get(rooms[1]).unwrap().property("Roof"),
+        Some(&Value::Instance(None))
+    );
+}

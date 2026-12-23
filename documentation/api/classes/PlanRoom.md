@@ -102,3 +102,11 @@ PlanRoom.Crown: boolean
 
 A moulding 0.4 tall along the walls' tops round it (under the ceiling), in the plan's TrimColor.
 
+#### Roof
+
+```luau
+PlanRoom.Roof: Instance?
+```
+
+The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.
+
