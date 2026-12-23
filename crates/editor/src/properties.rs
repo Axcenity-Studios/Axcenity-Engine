@@ -537,6 +537,17 @@ pub fn show(
                                 Edit::Property(name, Value::PhysicalProperties(custom))
                             })
                         }
+                        // A part's built-in material and its material file, in
+                        // one list (its MaterialVariant row isn't shown).
+                        Value::Material(material)
+                            if name == "Material" && instance.class().is_base_part() =>
+                        {
+                            let variant = instance
+                                .property("MaterialVariant")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default();
+                            material_control(ui, material, variant, assets)
+                        }
                         value => value_control(ui, instance.class(), name, value, assets),
                     })
                     .inner;
@@ -550,6 +561,10 @@ pub fn show(
                 let mut advanced = Vec::new();
                 for mut group in sections(instance) {
                     group.properties.retain(|(name, _)| shows(group.title, name));
+                    // The Material row picks a part's material file too.
+                    if class.is_base_part() {
+                        group.properties.retain(|(name, _)| *name != "MaterialVariant");
+                    }
                     let (rare, common): (Vec<_>, Vec<_>) = group
                         .properties
                         .into_iter()
@@ -670,6 +685,7 @@ pub use many::shared_names;
 pub use many::{count_name, show_many};
 pub use plugin_rows::{PluginRows, RowAction, plugin_sections};
 
+pub use files::offer_material_files;
 use files::*;
 use groups::*;
 pub use groups::{is_advanced, is_map, sections};

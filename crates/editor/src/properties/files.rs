@@ -411,3 +411,107 @@ pub(super) fn sound_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> O
     });
     edit
 }
+
+/// Where the app leaves the project's material files for the Material row
+/// (`offer_material_files`), in egui's per-frame memory.
+fn material_files_id() -> egui::Id {
+    egui::Id::new("properties material files")
+}
+
+/// Gives the Properties panel the project's material files to offer on a
+/// part's Material row. The app calls it each frame before the panel.
+pub fn offer_material_files(ctx: &egui::Context, files: Vec<String>) {
+    ctx.data_mut(|data| data.insert_temp(material_files_id(), std::sync::Arc::new(files)));
+}
+
+/// A part's look in one row (ease-of-use M5): the project's material files
+/// and the built-in materials in one list, and Edit, which opens the
+/// part's material file in the Material tab. `variant` is its
+/// `MaterialVariant`, a file path (or asset ID) or empty for a built-in.
+pub(super) fn material_control(
+    ui: &mut egui::Ui,
+    material: Material,
+    variant: &str,
+    assets: &Assets,
+) -> Option<Edit> {
+    let files: std::sync::Arc<Vec<String>> = ui
+        .ctx()
+        .data(|data| data.get_temp(material_files_id()))
+        .unwrap_or_default();
+    let file =
+        (!variant.is_empty()).then(|| assets.asset_path(variant).unwrap_or(variant.to_owned()));
+    let mut edit = None;
+    ui.horizontal(|ui| {
+        let shown = match &file {
+            Some(path) => format!(
+                "{} {}",
+                icons::FILE,
+                crate::asset_browser::display_name(path)
+            ),
+            None => tr(material.as_str()).to_owned(),
+        };
+        let response = egui::ComboBox::from_id_salt("material row")
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                ui.weak(tr("In this project"));
+                if files.is_empty() {
+                    ui.weak(tr("No material files yet: the Material editor makes them."));
+                }
+                for path in files.iter() {
+                    let picked = file.as_deref() == Some(path.as_str());
+                    if ui
+                        .selectable_label(
+                            picked,
+                            format!("{} {}", icons::FILE, crate::asset_browser::display_name(path)),
+                        )
+                        .on_hover_text(path)
+                        .clicked()
+                    {
+                        edit = Some(Edit::UseMaterialFile(path.clone()));
+                    }
+                }
+                ui.separator();
+                ui.weak(tr("Built in"));
+                for each in Material::ALL {
+                    if ui
+                        .selectable_label(file.is_none() && each == material, tr(each.as_str()))
+                        .clicked()
+                    {
+                        edit = Some(Edit::BuiltInMaterial(each));
+                    }
+                }
+            })
+            .response;
+        let hover = match &file {
+            Some(path) => tr_args(
+                "Drawn with the material file {path}. Pick a built-in material or another file here.",
+                &[("path", path)],
+            ),
+            None => tr(
+                "A built-in material, or one of the project's material files (made in the Material editor).",
+            )
+            .to_owned(),
+        };
+        response.on_hover_text(hover);
+        let edit_button = ui.add_enabled(
+            file.is_some(),
+            egui::Button::new(icons::PENCIL_SIMPLE).small(),
+        );
+        match &file {
+            Some(path) => {
+                if edit_button
+                    .on_hover_text(tr("Edit this material in the Material tab"))
+                    .clicked()
+                {
+                    edit = Some(Edit::OpenMaterial(path.clone()));
+                }
+            }
+            None => {
+                edit_button.on_disabled_hover_text(tr(
+                    "Built-in materials can't be changed. Pick a material file to edit, or make one in the Material editor.",
+                ));
+            }
+        }
+    });
+    edit
+}
