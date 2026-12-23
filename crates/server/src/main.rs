@@ -1028,6 +1028,8 @@ fn main() -> Result<()> {
     });
     template.character_authority = arguments.character_authority.clone();
     template.max_players = arguments.max_players;
+    // Loaded now, not in the first player's join frame.
+    let _ = template.load_character_models();
     let mut network = Network::new(game_info.clone());
     network.set_hosting_kind(axcenity_net::shield::Hosting::Dedicated);
     // The game's Shield policy (`shield.json`, ADR-0057): a file that
@@ -2266,6 +2268,9 @@ fn print_output(scripts: &mut ScriptRuntime, room: Option<&str>) {
         output::script_in(room, level, &line.text, &line.trace);
     }
 }
+
+#[cfg(test)]
+mod character_models_tests;
 
 #[cfg(test)]
 mod npc_tests;
