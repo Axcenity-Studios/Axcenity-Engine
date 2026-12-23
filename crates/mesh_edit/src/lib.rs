@@ -128,7 +128,9 @@ pub use fracture::{
     voronoi_pieces,
 };
 pub use fracture_graph::{SUPPORT_REACH, fracture_graph};
-pub use generate::{Settings, generate, generate_for, pieces_of_part, signature, weak_spots};
+pub use generate::{
+    Settings, generate, generate_for, pieces_of_mesh_part, pieces_of_part, signature, weak_spots,
+};
 pub use glb::{
     EmbeddedImage, EmbeddedMaps, GlbMaterial, MaterialMaps, write_glb, write_objects_glb,
 };

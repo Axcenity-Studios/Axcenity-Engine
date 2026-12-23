@@ -23,6 +23,7 @@ mod blend;
 #[cfg(test)]
 mod blend_tests;
 mod camera;
+mod cloths;
 mod clouds;
 mod color_grading;
 mod constraints;
@@ -30,6 +31,7 @@ mod decals;
 mod draw_list;
 mod fog;
 mod foliage;
+mod garment_cloth;
 mod graphics_volumes;
 mod grass;
 mod lens;

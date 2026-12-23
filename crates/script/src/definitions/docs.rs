@@ -408,6 +408,107 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "When true (the default) it rests on, drapes over and pushes parts and terrain, and parts land on it. It never collides with the parts its own ends are on.",
     ),
     (
+        ClassName::Cloth,
+        "Attachment0",
+        "Where its top edge starts. With Attachment1 it's held along the line between them.",
+    ),
+    (
+        ClassName::Cloth,
+        "Attachment1",
+        "Where its top edge ends. A Cloth needs both Attachments.",
+    ),
+    (
+        ClassName::Cloth,
+        "Enabled",
+        "When false it isn't simulated or drawn.",
+    ),
+    (
+        ClassName::Cloth,
+        "Height",
+        "How far it hangs below its top edge, in units, from 0.1 to 500. The default is 4.",
+    ),
+    (
+        ClassName::Cloth,
+        "Pinned",
+        "How its top edge is held. \"Edge\" (the default): all along it, like a curtain, banner, flag or cape. \"Corners\": only at its two top corners, so it's a little wider than the gap and sags between them, like a sheet on two hooks.",
+    ),
+    (ClassName::Cloth, "Color", "Its colour."),
+    (
+        ClassName::Cloth,
+        "Material",
+        "What it's made of, which sets how it looks (Fabric by default).",
+    ),
+    (
+        ClassName::Cloth,
+        "Transparency",
+        "From 0 (solid, the default) to 1 (invisible).",
+    ),
+    (
+        ClassName::Cloth,
+        "Mass",
+        "How much it weighs in all, in the same mass as parts. The default is 1.",
+    ),
+    (
+        ClassName::Cloth,
+        "Stiffness",
+        "From 0 (stretches like rubber) to 1 (the default: hardly stretches).",
+    ),
+    (
+        ClassName::Cloth,
+        "BendStiffness",
+        "From 0 (folds like silk) to 1 (stiff canvas that keeps its shape). The default is 0.02.",
+    ),
+    (
+        ClassName::Cloth,
+        "Damping",
+        "From 0 to 1: how quickly its swinging and flapping die down. The default is 0.1.",
+    ),
+    (
+        ClassName::Cloth,
+        "Resolution",
+        "How many points across its top edge it's simulated with, 2 to 48, or 0 (the default) for about two a unit of its width, at most 16. Points down follow from its Height. More is smoother and costs more: 16 across is about 1 ms a step.",
+    ),
+    (
+        ClassName::Cloth,
+        "Thickness",
+        "How thick it is where it touches things, in units. The default is 0.05.",
+    ),
+    (
+        ClassName::Cloth,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows it and makes it flap.",
+    ),
+    (
+        ClassName::Cloth,
+        "CanCollide",
+        "When true (the default) it drapes over and pushes against parts and terrain. It never collides with an unanchored part it hangs from.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Enabled",
+        "When false the garment is drawn moving with the body only, as it is without a ClothSimulation.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Looseness",
+        "From 0 to 1: how far the cloth may swing from where it's worn, for each unit it hangs off the body. At 0 nothing swings. The default is 0.5. Parts of the garment that sit on the skin, such as a waistband or cuffs, stay on it whatever this is.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Stiffness",
+        "From 0 (stretches like jersey) to 1 (hardly stretches). The default is 0.8.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "Damping",
+        "From 0 to 1: how quickly its swinging dies down. The default is 0.15.",
+    ),
+    (
+        ClassName::ClothSimulation,
+        "WindAffected",
+        "When true (the default) the Workspace's GlobalWind blows the loose cloth.",
+    ),
+    (
         ClassName::Rope,
         "LinkMesh",
         "A model drawn along the rope instead of the round rope, such as a chain link, a piece of cable or a bead: its file in the project, as a MeshPart's MeshId. Its longest side goes along the rope and it's sized so it's as wide as Thickness. Empty (the default) draws a round rope in its Color and Material. Only the look changes: it's simulated and collides as before.",
@@ -3074,6 +3175,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Part,
+        "TerrainBlend",
+        "How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.",
+    ),
+    (
+        ClassName::Part,
         "Transparency",
         "From 0 (as solid as its material) to 1 (invisible).",
     ),
@@ -3206,6 +3312,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::MeshPart,
         "WeatherSurface",
         "Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof; `SnowBank` as Exterior, and drawn only while snow lies, fading in as the snow comes (from a `Weather.SnowCover` of about 0.2, whole from 0.6), for a bank of snow heaped along a curb, round a tree or by a door that isn't there on a dry day. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.",
+    ),
+    (
+        ClassName::MeshPart,
+        "TerrainBlend",
+        "How far up from the ground, in units, a Terrain the part stands in blends its own look over it: where the part meets the ground it takes the terrain's layers (grass, soil, rock, snow) and lighting, fading back to its own surface over this height with a ragged edge, so a rock, a wall or a post seems to grow out of the ground instead of standing on it. 0 (the default) blends nothing. Only a solid part that doesn't sway or move with a pose blends. The editor's Blend into Terrain sets it on what it levels the ground under.",
     ),
     (
         ClassName::MeshPart,
@@ -6729,6 +6840,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "For a script inside an object: the project file its code is in, such as `objects/Door/Open.module.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.",
     ),
     (
+        ClassName::VariantSet,
+        "ActiveVariant",
+        "The Name of the set's active Variant, \"\" for none. Read-only for scripts: set:Activate(name) switches it.",
+    ),
+    (
+        ClassName::Variant,
+        "ShowLayers",
+        "Data layers this Variant switches on while it's active, their names split by commas. In the editor it sets each one's ActiveOnStart.",
+    ),
+    (
+        ClassName::Variant,
+        "HideLayers",
+        "Data layers this Variant switches off while it's active, their names split by commas.",
+    ),
+    (
+        ClassName::VariantOverride,
+        "Target",
+        "The Instance whose property this override sets.",
+    ),
+    (
+        ClassName::VariantOverride,
+        "Property",
+        "The name of the property it sets, such as \"Color\" or \"Material\".",
+    ),
+    (
         ClassName::DataLayer,
         "Color",
         "The colour the editor's Layers panel marks the layer with (roadmap R16).",
@@ -9216,6 +9352,15 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::DataLayer => {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
         }
+        ClassName::VariantSet => {
+            "Design options (engineering toolkit M6), inside DataLayerService: its Variants are the choices, and at most one is active (ActiveVariant). Switch with set:Activate(name) or the editor's Layers panel; switching back puts back everything the last one changed."
+        }
+        ClassName::Variant => {
+            "One option of a VariantSet: while it's active, each VariantOverride inside it sets a property, and the data layers it names in ShowLayers and HideLayers are switched on and off."
+        }
+        ClassName::VariantOverride => {
+            "Inside a Variant: while the Variant is active, sets Target's Property to this override's Value attribute (any value an attribute can hold; not an Instance). Its Base attribute keeps what the property was, to put back."
+        }
         ClassName::TextChatService => {
             "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
         }
@@ -9592,6 +9737,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Rope => {
             "A rope or cord that physics simulates along its length: it sags between Attachment0 and Attachment1 (or hangs from Attachment0 alone), swings, drapes over what it touches, blows in the GlobalWind and holds up the unanchored parts at its ends. Every device simulates its own, so it looks smooth everywhere; what it pulls is the part owner's. In the editor it's drawn hanging still, as it starts when Play begins. Unlike a RopeConstraint, which only stops its parts getting further apart, it has weight and shape."
+        }
+        ClassName::Cloth => {
+            "A sheet of cloth that physics simulates: a flag, banner, curtain, cape or sheet hung by its top edge from Attachment0 to Attachment1. It hangs Height below that edge, drapes over and pushes against what it touches, flaps in the GlobalWind and follows the parts it hangs from as they move (put both Attachments on a character's back for a cape). On a pole that stands up it flies out the way Attachment0 faces. Every device simulates its own. In the editor it's drawn hanging flat, as it starts when Play begins."
+        }
+        ClassName::ClothSimulation => {
+            "Put it inside a garment (a skinned MeshPart worn on a character, such as a skirt, coat or baggy trousers) to make the garment's loose cloth swing, trail and settle as the character moves, instead of only following the body. How far each bit may swing comes from how far it hangs off the body, so what fits stays put and what hangs loose moves. It's pushed out of the body, so it doesn't sink in. Every device simulates its own; it moves only while the game runs."
         }
         ClassName::RodConstraint => {
             "Keeps its attachments exactly Length apart, letting them turn freely. `CurrentLength` (read-only) is how far apart they are."

@@ -1,36 +1,62 @@
-//! Phase 69: a project made from each genre template (and Ground, for
-//! its game menu kit) loads without
-//! problems and passes its own game tests (`tests/*.spec.lua`), through
-//! `Runner` (which the editor's Tests panel uses too) and the
-//! `axcenity-test` binary, so the templates keep working as the engine
-//! changes.
+//! A project made from the Ground template (for its game menu kit) and from
+//! the Arena sample (the multiplayer acceptance game, a genre template until
+//! 2026-12-23) loads without problems and passes its own game tests
+//! (`tests/*.spec.lua`), through `Runner` (which the editor's Tests panel
+//! uses too) and the `axcenity-test` binary, so they keep working as the
+//! engine changes.
 
 use std::path::PathBuf;
 
 use axcenity_project::Template;
 use axcenity_testing::{Runner, Selection};
 
-/// A new project made from `template` in a fresh temporary folder.
-fn new_project(template: Template) -> PathBuf {
+/// What a project is made from: a New Project template or a sample.
+#[derive(Clone, Copy)]
+enum Source {
+    Template(Template),
+    Sample(&'static str),
+}
+
+impl Source {
+    fn name(self) -> &'static str {
+        match self {
+            Source::Template(template) => template.command_name(),
+            Source::Sample(name) => name,
+        }
+    }
+}
+
+/// A new project made from `source` in a fresh temporary folder.
+fn new_project(source: Source) -> PathBuf {
     let parent = std::env::temp_dir().join(format!(
         "axcenity-template-tests-{}-{}",
-        template.folder().unwrap_or("ground plate"),
+        source.name(),
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&parent);
     std::fs::create_dir_all(&parent).unwrap();
-    axcenity_project::create_project_from(&parent, "My Game", template).unwrap()
+    match source {
+        Source::Template(template) => {
+            axcenity_project::create_project_from(&parent, "My Game", template).unwrap()
+        }
+        Source::Sample(name) => axcenity_project::create_project_from_sample(
+            &parent,
+            "My Game",
+            &axcenity_samples::project(name),
+        )
+        .unwrap(),
+    }
 }
 
-/// Runs every test of a project made from `template`, and fails with each
+/// Runs every test of a project made from `source`, and fails with each
 /// failure, its output, and the game's output.
-fn passes_its_game_tests(template: Template) {
-    let folder = new_project(template);
+fn passes_its_game_tests(source: Source) {
+    let folder = new_project(source);
+    let name = source.name();
     let project = axcenity_project::load(&folder).unwrap();
     assert!(
         project.problems.is_empty(),
-        "{}: {:#?}",
-        template.name(),
+        "{name}: {:#?}",
         project.problems
     );
     let mut runner = Runner::open(&folder).unwrap();
@@ -50,22 +76,25 @@ fn passes_its_game_tests(template: Template) {
         .collect();
     assert!(
         failures.is_empty(),
-        "{}: {} of {} failed:\n{}",
-        template.name(),
+        "{name}: {} of {} failed:\n{}",
         failures.len(),
         results.len(),
         failures.join("\n")
     );
-    // The shared menu tests and a genre template's own.
+    // The menu tests, and a sample's own.
     let files: std::collections::BTreeSet<_> = results.iter().map(|r| r.file.as_str()).collect();
-    let wanted = if template.folder().is_some() { 2 } else { 1 };
-    assert!(files.len() >= wanted, "{}: only {files:?}", template.name());
+    let wanted = if matches!(source, Source::Sample(_)) {
+        2
+    } else {
+        1
+    };
+    assert!(files.len() >= wanted, "{name}: only {files:?}");
     let errors: Vec<_> = results
         .iter()
         .flat_map(|result| &result.output)
         .filter(|line| line.starts_with("error:") || line.starts_with("warning:"))
         .collect();
-    assert!(errors.is_empty(), "{}: {errors:#?}", template.name());
+    assert!(errors.is_empty(), "{name}: {errors:#?}");
 
     // `axcenity-test`, as CI runs it, finds and passes the same tests.
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_axcenity-test"))
@@ -75,44 +104,17 @@ fn passes_its_game_tests(template: Template) {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{stdout}");
     let counts = format!("{} passed, 0 failed", results.len());
-    assert!(stdout.contains(&counts), "{}: {stdout}", template.name());
+    assert!(stdout.contains(&counts), "{name}: {stdout}");
     let _ = std::fs::remove_dir_all(folder.parent().unwrap());
 }
 
 #[test]
-fn the_first_person_template_passes_its_game_tests() {
-    passes_its_game_tests(Template::FirstPerson);
+fn the_arena_sample_passes_its_game_tests() {
+    passes_its_game_tests(Source::Sample("arena"));
 }
 
-#[test]
-fn the_third_person_template_passes_its_game_tests() {
-    passes_its_game_tests(Template::ThirdPerson);
-}
-
-#[test]
-fn the_vehicle_template_passes_its_game_tests() {
-    passes_its_game_tests(Template::Vehicle);
-}
-
-#[test]
-fn the_top_down_template_passes_its_game_tests() {
-    passes_its_game_tests(Template::TopDown);
-}
-
-#[test]
-fn the_arena_template_passes_its_game_tests() {
-    passes_its_game_tests(Template::Arena);
-}
-
-/// On a monitor: a headset's part of it is checked in one (the VR play
-/// notes, `docs/research/vr-play/README.md`).
-#[test]
-fn the_vr_starter_template_passes_its_game_tests() {
-    passes_its_game_tests(Template::VrStarter);
-}
-
-/// Ground has the game menu kit too, with its game test.
+/// Ground has the game menu kit, with its game test.
 #[test]
 fn the_baseplate_template_passes_its_game_tests() {
-    passes_its_game_tests(Template::Ground);
+    passes_its_game_tests(Source::Template(Template::Ground));
 }

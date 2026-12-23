@@ -188,6 +188,8 @@ pub struct Animators {
     /// Each model's body capsules, by model key, once asked for
     /// ([`Self::body_capsules`]).
     body_shapes: std::sync::Mutex<HashMap<u64, Option<Arc<crate::body_capsules::BodyCapsules>>>>,
+    /// Worn garments simulated as cloth (`ClothSimulation`, AP6).
+    pub(crate) garments: crate::garment_cloth::Garments,
 }
 
 /// A pose to work out off the calling thread: everything it needs from
@@ -770,7 +772,45 @@ impl Animators {
         sockets::place_sockets(world, &self.local);
         // A MeshPart nothing poses any more goes back to its still model.
         self.poses.retain(|part, _| posed.contains(part));
+        self.simulate_garments(world, assets, dt);
         events
+    }
+
+    /// Steps each posed garment with an enabled ClothSimulation inside
+    /// ([`crate::garment_cloth`]), after everything is posed.
+    fn simulate_garments(&mut self, world: &mut World, assets: &Assets, dt: f64) {
+        use crate::garment_cloth::{GarmentSettings, Garments, Worn};
+        let mut worn = Vec::new();
+        for (simulation, garment, body) in Garments::wanted(world) {
+            let Some(settings) = world.get(simulation).map(GarmentSettings::of) else {
+                continue;
+            };
+            if !settings.enabled {
+                continue;
+            }
+            let (Some(posed), Some(model)) = (
+                self.poses.get(&garment).cloned(),
+                mesh_model(world, assets, garment),
+            ) else {
+                continue;
+            };
+            if model.key() != posed.model_key {
+                continue;
+            }
+            let Some(place) = ragdoll::placement_with(world, garment, glam::Mat4::IDENTITY) else {
+                continue;
+            };
+            let body = self.body_capsules(world, assets, body).unwrap_or_default();
+            worn.push(Worn {
+                garment,
+                settings,
+                model,
+                posed,
+                place,
+                body,
+            });
+        }
+        self.garments.step(world, worn, dt);
     }
 
     /// Poses each skinned MeshPart directly inside a posed one, that

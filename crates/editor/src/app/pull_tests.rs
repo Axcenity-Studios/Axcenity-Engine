@@ -8,7 +8,7 @@ use axcenity_render::glam::{DVec2, Quat, Vec3};
 
 use super::*;
 use crate::viewport::pull::{Face, PullAction, Target, face_under};
-use crate::viewport::sketch::SketchAction;
+use crate::viewport::sketch::{SketchAction, SketchTool};
 
 fn block(app: &mut EditorApp, at: Vec3, size: Vec3) -> InstanceId {
     let workspace = app.world.workspace();
@@ -312,4 +312,76 @@ fn a_flat_shape_pulls_into_a_solid_and_pushed_into_its_part_cuts_a_hole() {
     assert_eq!(app.world.get(wall).unwrap().parent(), Some(workspace));
     assert!(children_of(&app, sketch, ClassName::Extrude).is_empty());
     let _ = std::fs::remove_dir_all(&parent);
+}
+
+#[test]
+fn a_shape_drawn_anywhere_is_a_flat_sketch_on_that_face_in_one_step_ready_to_pull() {
+    let mut app = EditorApp::new(None);
+    let part = block(&mut app, Vec3::new(0.0, 0.5, 0.0), Vec3::new(8.0, 1.0, 8.0));
+    app.history.seal();
+    app.toggle_draw_tool(SketchTool::Rectangle);
+    assert!(app.viewport.sketch.anywhere);
+    // The surface under a ray looking down at the block's top.
+    let ray = axcenity_scene::Ray {
+        origin: Vec3::new(1.0, 10.0, 1.0),
+        direction: -Vec3::Y,
+    };
+    let surface = crate::viewport::sketch::surface_under(&app.world, ray, None, 0.5).unwrap();
+    assert_eq!(surface.sketch, None);
+    assert!((surface.origin - Vec3::new(0.0, 1.0, 0.0)).length() < 1e-5);
+    let steps = app.history.step_numbers().0.len();
+    app.sketch_action(SketchAction::DrawOn {
+        into: None,
+        origin: surface.origin,
+        turn: surface.turn,
+        shape: Shape::Rectangle {
+            center: DVec2::new(1.0, 1.0),
+            size: DVec2::new(2.0, 2.0),
+            corner_radius: 0.0,
+            rotation: 0.0,
+        },
+        name: None,
+    });
+    assert_eq!(app.history.step_numbers().0.len(), steps + 1);
+    let sketch = app
+        .world
+        .all_below(app.world.workspace(), |c| c == ClassName::Sketch)[0];
+    assert_eq!(children_of(&app, sketch, ClassName::SketchProfile).len(), 1);
+    assert!(
+        children_of(&app, sketch, ClassName::Extrude).is_empty(),
+        "drawn anywhere, a shape stays flat"
+    );
+    assert_eq!(app.history.undo_label(), Some("Draw Rectangle"));
+    // Drawn again inside it, the circle goes into the same flat sketch.
+    let inside = crate::viewport::sketch::surface_under(&app.world, ray, None, 0.5).unwrap();
+    assert_eq!(inside.sketch, Some(sketch));
+    app.sketch_action(SketchAction::DrawOn {
+        into: inside.sketch,
+        origin: inside.origin,
+        turn: inside.turn,
+        shape: Shape::Circle {
+            center: DVec2::new(1.0, 1.0),
+            radius: 0.5,
+        },
+        name: None,
+    });
+    assert_eq!(children_of(&app, sketch, ClassName::SketchProfile).len(), 2);
+    // Picking Pull puts drawing anywhere away; the flat face pulls up.
+    pulling(&mut app);
+    assert!(!app.viewport.sketch.anywhere);
+    let shape = face(&app, Vec3::new(0.3, 10.0, 0.3), -Vec3::Y);
+    assert_eq!(
+        shape.target,
+        Target::Shape {
+            sketch,
+            host: Some(part)
+        }
+    );
+    app.undo();
+    app.undo();
+    assert!(
+        app.world
+            .all_below(app.world.workspace(), |c| c == ClassName::Sketch)
+            .is_empty()
+    );
 }
