@@ -2362,6 +2362,8 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::VariantSet => icons::SWAP,
         ClassName::Variant => icons::TOGGLE_RIGHT,
         ClassName::VariantOverride => icons::PENCIL_SIMPLE_LINE,
+        ClassName::Annotation => icons::MAP_PIN,
+        ClassName::Dimension => icons::ARROWS_HORIZONTAL,
         ClassName::SoundGroup => icons::FADERS,
         ClassName::ReverbSoundEffect => icons::WAVEFORM,
         ClassName::EqualizerSoundEffect => icons::EQUALIZER,

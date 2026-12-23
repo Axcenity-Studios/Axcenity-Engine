@@ -28,6 +28,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
     ),
     (
+        ClassName::Annotation,
+        "Locked",
+        "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
+    ),
+    (
         ClassName::PointLight,
         "Locked",
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
@@ -6965,6 +6970,69 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The name of the property it sets, such as \"Color\" or \"Material\".",
     ),
     (
+        ClassName::Annotation,
+        "Position",
+        "Where the pin is, in the world, wherever the Annotation sits in the tree.",
+    ),
+    (
+        ClassName::Annotation,
+        "Orientation",
+        "The pin's turn, for the editor's Move handles; it doesn't change how the pin looks.",
+    ),
+    (
+        ClassName::Annotation,
+        "Adornee",
+        "What the note is about, if anything: selecting the pin's object in the editor shows it.",
+    ),
+    (
+        ClassName::Annotation,
+        "Label",
+        "A short title drawn beside the pin in the Scene View.",
+    ),
+    (ClassName::Annotation, "Text", "The note itself."),
+    (
+        ClassName::Annotation,
+        "Status",
+        "Where the review stands: Open, InProgress or Resolved. A resolved pin is drawn faded.",
+    ),
+    (ClassName::Annotation, "Color", "The pin's colour."),
+    (
+        ClassName::Annotation,
+        "Metadata",
+        "Free text for tools and scripts, usually JSON, kept with the pin.",
+    ),
+    (ClassName::Annotation, "Author", "Who made the pin."),
+    (
+        ClassName::Annotation,
+        "Created",
+        "When the pin was made, as YYYY-MM-DDTHH:MM:SSZ in UTC.",
+    ),
+    (
+        ClassName::Dimension,
+        "Start",
+        "Where the measured line starts, in the world.",
+    ),
+    (
+        ClassName::Dimension,
+        "End",
+        "Where the measured line ends, in the world.",
+    ),
+    (
+        ClassName::Dimension,
+        "Offset",
+        "How far the drawn line stands off the points it measures, in the world, so it doesn't sit on the surface.",
+    ),
+    (
+        ClassName::Dimension,
+        "Text",
+        "Drawn in place of the length when set.",
+    ),
+    (
+        ClassName::Dimension,
+        "Color",
+        "The line's and label's colour.",
+    ),
+    (
         ClassName::DataLayer,
         "Color",
         "The colour the editor's Layers panel marks the layer with (roadmap R16).",
@@ -9498,6 +9566,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::VariantOverride => {
             "Inside a Variant: while the Variant is active, sets Target's Property to this override's Value attribute (any value an attribute can hold; not an Instance). Its Base attribute keeps what the property was, to put back."
+        }
+        ClassName::Annotation => {
+            "A review pin: a note at Position, about Adornee when it's set, with a Label drawn beside it, its Text, a Status (Open, InProgress, Resolved), a Color, free Metadata and who made it when. The editor's Pin tool makes them in an Annotations folder in the Workspace. Saved with the world and shared in Collaborate like any Instance; shown only while editing, never in a game."
+        }
+        ClassName::Dimension => {
+            "A measured line from Start to End, drawn Offset away from them and labelled with its length in the unit lengths are shown in, or its own Text. The Measure tool's Keep as Dimensions makes them in an Annotations folder in the Workspace. Shown only while editing, never in a game."
         }
         ClassName::TextChatService => {
             "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."

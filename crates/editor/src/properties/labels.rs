@@ -667,6 +667,41 @@ pub const LAYOUTS: &[Layout] = &[
             ("ShakeSeed", tr_key("Shake seed")),
         ],
     },
+    Layout {
+        class: ClassName::Annotation,
+        sections: &[
+            (
+                tr_key("Note"),
+                &[
+                    ("Label", tr_key("Label")),
+                    ("Text", tr_key("Note")),
+                    ("Status", tr_key("Status")),
+                    ("Adornee", tr_key("About")),
+                    ("Color", tr_key("Pin colour")),
+                ],
+            ),
+            (PLACEMENT, &[POSITION, ORIENTATION]),
+        ],
+        advanced: &[
+            ("Author", tr_key("Author")),
+            ("Created", tr_key("Created")),
+            ("Metadata", tr_key("Extra data")),
+        ],
+    },
+    Layout {
+        class: ClassName::Dimension,
+        sections: &[(
+            tr_key("Dimension"),
+            &[
+                ("Start", tr_key("Start")),
+                ("End", tr_key("End")),
+                ("Offset", tr_key("Offset")),
+                ("Text", tr_key("Text instead of the length")),
+                ("Color", tr_key("Colour")),
+            ],
+        )],
+        advanced: &[],
+    },
 ];
 
 /// The layout of `class`'s settings, if it has one of its own.
