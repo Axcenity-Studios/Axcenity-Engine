@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Check floor plans' doors and stairs against building limits"
+details = "View > Overlays > Clearances draws where each floor plan door swings and how wide its opening is, and gives each straight stair's riser height, tread depth and headroom, measured from the steps it built and whatever is overhead. Green meets common residential limits (32 in doors, 7¾ in risers, 10 in treads, 6 ft 8 in headroom) and amber doesn't."
+features = ["editor.building-tools"]
+prs = [1107]
