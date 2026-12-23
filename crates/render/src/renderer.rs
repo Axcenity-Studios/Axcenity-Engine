@@ -36,6 +36,8 @@ use crate::graphics::{
 use crate::mesh::{self};
 use anyhow::{Context, Result};
 use bytemuck::{Pod, Zeroable};
+#[cfg(feature = "debug-views")]
+pub use capture::Capture;
 pub use cpu_timer::CpuSection;
 pub use culling::CullingBounds;
 #[cfg(feature = "debug-views")]
@@ -56,6 +58,8 @@ pub use surface_shaders::{ShaderError, SurfaceShader};
 mod atmosphere_sky;
 mod auto_exposure;
 mod camera_probe;
+#[cfg(feature = "debug-views")]
+mod capture;
 mod cloud_trace;
 mod clouds;
 mod cluster_culling;
@@ -1586,6 +1590,36 @@ impl TextureRenderer {
     #[cfg(feature = "debug-views")]
     pub fn set_debug_view(&mut self, view: Option<DebugView>) {
         self.scene.set_debug_view(view);
+    }
+
+    /// Draws `list` once more for its ground truth (see [`Capture`]): each
+    /// pixel's depth, world normal and item, lined up with the picture
+    /// [`render`](Self::render) gives for the same list. What the texture
+    /// then holds is a debug view's picture, so read the picture first.
+    /// The debug view shown before is kept.
+    #[cfg(feature = "debug-views")]
+    pub fn render_capture(&mut self, list: &DrawList) -> Result<Capture> {
+        let shown = self.scene.debug_views.as_ref().map(|debug| debug.view);
+        // The capture draws with the debug views' batches, after a view of
+        // its own kind (one that draws batches).
+        let drawing =
+            shown.filter(|view| !matches!(view, DebugView::RayHits | DebugView::PathTraced));
+        self.scene
+            .set_debug_view(Some(drawing.unwrap_or(DebugView::Unlit)));
+        if let Some(debug) = &mut self.scene.debug_views {
+            debug.capture_wanted = true;
+            debug.captured_ids = None;
+        }
+        let drawn = self.render(list);
+        let read = self.scene.debug_views.as_mut().and_then(|debug| {
+            let ids = debug.captured_ids.take()?;
+            Some(debug.capture.as_ref()?.read(&self.scene.device, ids))
+        });
+        if drawing != shown || shown.is_none() {
+            self.scene.set_debug_view(shown);
+        }
+        drawn?;
+        read.ok_or_else(|| anyhow::anyhow!("the capture wasn't drawn"))
     }
 
     /// How the Illuminance view turns the renderer's light into lux and

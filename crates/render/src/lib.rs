@@ -93,7 +93,7 @@ pub use renderer::{
     TargetBytes, TextureRenderer, WindowSurface, part_label,
 };
 #[cfg(feature = "debug-views")]
-pub use renderer::{DebugView, Illuminance};
+pub use renderer::{Capture, DebugView, Illuminance};
 pub use tone_mapping::ToneMapping;
 pub use water::{
     DEFAULT_WAVE_VARIATION, WATER_GRID, Water, WaterGround, water_surface, water_tile,

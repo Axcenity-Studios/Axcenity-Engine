@@ -905,6 +905,34 @@ pub fn item_id(id: InstanceId) -> u64 {
     draw_id(id)
 }
 
+/// The box an Instance fills in the world, as the transform that places a
+/// 1×1×1 cube round its middle: a part's own (as it's drawn and picked),
+/// or for anything else the box round every part inside it, square to the
+/// world. `None` with no parts.
+pub fn instance_box(world: &World, id: InstanceId) -> Option<Mat4> {
+    let instance = world.get(id)?;
+    if let Some((_, transform)) = part_placement(instance) {
+        return Some(transform);
+    }
+    let (low, high) = world
+        .descendants_iter(id)
+        .filter_map(|part| part_placement(world.get(part)?))
+        .flat_map(|(_, transform)| {
+            (0..8).map(move |corner| {
+                let half = |bit: i32| if corner & bit == 0 { -0.5 } else { 0.5 };
+                transform.transform_point3(Vec3::new(half(1), half(2), half(4)))
+            })
+        })
+        .fold(None, |bounds: Option<(Vec3, Vec3)>, p| {
+            Some(bounds.map_or((p, p), |(low, high)| (low.min(p), high.max(p))))
+        })?;
+    Some(Mat4::from_scale_rotation_translation(
+        (high - low).max(Vec3::splat(1e-4)),
+        Default::default(),
+        (low + high) / 2.0,
+    ))
+}
+
 /// A [`DrawItem::id`] for `thing`: the same for the same thing, and never
 /// 0 (which is none).
 pub(crate) fn draw_id(thing: impl Hash) -> u64 {

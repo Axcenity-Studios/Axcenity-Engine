@@ -1684,6 +1684,7 @@ impl ScenePipeline {
             posed,
             lod_items,
             in_view,
+            instance_draws,
         } = {
             let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
             plan_draws(
@@ -1696,6 +1697,9 @@ impl ScenePipeline {
             )
         };
         self.culling_bounds = seen;
+        // Only the capture reads which draw each instance is of.
+        #[cfg(not(feature = "debug-views"))]
+        let _ = instance_draws;
         cpu.lap(CpuSection::Plan);
         // Shadow maps cost memory, so one exists only while shadows are on,
         // at the size the graphics settings give.
@@ -3165,8 +3169,12 @@ impl ScenePipeline {
                 self,
                 &mut encoder,
                 view,
-                (&batches, &draws),
-                (view_proj, lighting),
+                (&batches, &draws, &instance_draws),
+                (
+                    view_proj,
+                    lighting,
+                    list.camera.look_at - list.camera.position,
+                ),
             );
             self.debug_views = Some(debug);
         }
