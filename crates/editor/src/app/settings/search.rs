@@ -215,6 +215,12 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Viewport,
+            tr_key("Show the game's UI while editing"),
+            &["HUD", "Game UI", "Screens", "Hide UI"],
+            tr_key("Off, the game's HUD and menus show only in Play or while one is selected."),
+        ),
+        setting(
+            Viewport,
             tr_key("Show the measuring grid"),
             &["Grid", "Ruler", "Units"],
             tr_key("Lines and distances in units on the ground plate, while editing."),

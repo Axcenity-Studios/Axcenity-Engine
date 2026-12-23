@@ -395,6 +395,7 @@ impl EditorApp {
             ("Viewport Bar", Command::ViewportBar, self.viewport_bar),
             ("Ray Tracing Badge", Command::RayBadge, self.ray_badge),
             ("Light Cones", Command::LightCones, self.light_cones),
+            ("Game UI", Command::GameUi, self.game_ui),
             ("Movement Guide", Command::MovementGuide, self.move_guide),
             (
                 "Stream While Editing",

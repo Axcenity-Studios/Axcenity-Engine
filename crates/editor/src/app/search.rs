@@ -545,6 +545,7 @@ fn command_description(command: &Command) -> String {
             tr_key("Keep where the panels are now, by name, to switch back to later.")
         }
         Command::LightCones => tr_key("Show every light's cone, not only the selected one's."),
+        Command::GameUi => tr_key("Show the game's HUD and menus over the scene while editing."),
         Command::StreamEditing => tr_key(
             "With World streaming on, leave out what's far from the camera while editing, as in Play.",
         ),
