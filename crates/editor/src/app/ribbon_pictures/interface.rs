@@ -117,7 +117,7 @@ impl Face {
 }
 
 /// Screen: a game screen with a health bar and a button on it.
-pub(crate) fn draw_screen(painter: &Painter, rect: Rect) {
+pub(super) fn draw_screen(painter: &Painter, rect: Rect) {
     let _ = screen(painter, rect, |face| {
         face.rect((0.06, 0.08), (0.5, 0.2), PANEL);
         face.rect((0.08, 0.11), (0.38, 0.17), HEALTH);
@@ -128,7 +128,7 @@ pub(crate) fn draw_screen(painter: &Painter, rect: Rect) {
 
 /// Layout: a screen split into panels: a bar along the top, a column and
 /// a grid of tiles.
-pub(crate) fn draw_layout(painter: &Painter, rect: Rect) {
+pub(super) fn draw_layout(painter: &Painter, rect: Rect) {
     let _ = screen(painter, rect, |face| {
         face.rect((0.04, 0.05), (0.96, 0.2), LAVENDER);
         face.rect((0.04, 0.27), (0.3, 0.95), PANEL);
@@ -139,7 +139,7 @@ pub(crate) fn draw_layout(painter: &Painter, rect: Rect) {
 }
 
 /// Elements: a title, text, a button and a slider on a screen.
-pub(crate) fn draw_elements(painter: &Painter, rect: Rect) {
+pub(super) fn draw_elements(painter: &Painter, rect: Rect) {
     let _ = screen(painter, rect, |face| {
         face.rect((0.08, 0.08), (0.62, 0.22), TEXT);
         face.text((0.08, 0.32), 0.8);
@@ -152,7 +152,7 @@ pub(crate) fn draw_elements(painter: &Painter, rect: Rect) {
 
 /// Game Menu: the pause menu over a darkened game, its buttons in a
 /// column.
-pub(crate) fn draw_game_menu(painter: &Painter, rect: Rect) {
+pub(super) fn draw_game_menu(painter: &Painter, rect: Rect) {
     let _ = screen(painter, rect, |face| {
         face.rect((0.25, 0.08), (0.75, 0.92), PANEL);
         // The pause sign, then Resume, Settings and Quit.
@@ -166,7 +166,7 @@ pub(crate) fn draw_game_menu(painter: &Painter, rect: Rect) {
 
 /// UI Designer: a button on the screen picked, with its box's handles
 /// and the pointer on it.
-pub(crate) fn draw_ui_designer(painter: &Painter, rect: Rect) {
+pub(super) fn draw_ui_designer(painter: &Painter, rect: Rect) {
     let room = rect.with_max_x(rect.max.x - rect.width() * 0.12);
     let tip = std::cell::Cell::new(None);
     let at = screen(painter, room, |face| {
@@ -203,7 +203,7 @@ pub(crate) fn draw_ui_designer(painter: &Painter, rect: Rect) {
 }
 
 /// Controls: a gamepad.
-pub(crate) fn draw_controls(painter: &Painter, rect: Rect) {
+pub(super) fn draw_controls(painter: &Painter, rect: Rect) {
     let c = rect.center() + vec2(0.0, rect.height() * 0.05);
     let w = rect.width() * 0.4;
     let h = rect.height() * 0.3;
@@ -252,7 +252,7 @@ pub(crate) fn draw_controls(painter: &Painter, rect: Rect) {
 // ---------------------------------------------------------------- studios
 
 /// Animation: a figure running, over a timeline with its keys.
-pub(crate) fn draw_animation(painter: &Painter, rect: Rect) {
+pub(super) fn draw_animation(painter: &Painter, rect: Rect) {
     let track_y = rect.max.y - rect.height() * 0.12;
     let room = rect.with_max_y(track_y - 3.0);
     let mut scene = scene();
@@ -298,7 +298,7 @@ pub(crate) fn draw_animation(painter: &Painter, rect: Rect) {
 }
 
 /// Sequencer: a timeline of clips on lanes, with the playhead across them.
-pub(crate) fn draw_sequencer(painter: &Painter, rect: Rect) {
+pub(super) fn draw_sequencer(painter: &Painter, rect: Rect) {
     let area = rect.shrink2(vec2(2.0, rect.height() * 0.08));
     painter.rect_filled(area, 2.5, DISPLAY);
     painter.rect_stroke(area, 2.5, Stroke::new(1.0, INK), egui::StrokeKind::Outside);
@@ -345,7 +345,7 @@ pub(crate) fn draw_sequencer(painter: &Painter, rect: Rect) {
 }
 
 /// Character Studio: a character standing in a studio's frame.
-pub(crate) fn draw_character_studio(painter: &Painter, rect: Rect) {
+pub(super) fn draw_character_studio(painter: &Painter, rect: Rect) {
     let inner = rect.shrink2(vec2(rect.width() * 0.2, rect.height() * 0.1));
     let mut scene = scene();
     figure(&mut scene, Vec3::ZERO, LAVENDER, super::gameplay::STANDING);
@@ -354,7 +354,7 @@ pub(crate) fn draw_character_studio(painter: &Painter, rect: Rect) {
 }
 
 /// Face Studio: a smiling face with its rig's control dots.
-pub(crate) fn draw_face_studio(painter: &Painter, rect: Rect) {
+pub(super) fn draw_face_studio(painter: &Painter, rect: Rect) {
     let c = rect.center();
     let r = rect.height() * 0.42;
     painter.circle(c, r, SKIN, Stroke::new(1.0, INK));

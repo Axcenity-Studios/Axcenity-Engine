@@ -60,7 +60,7 @@ pub(super) fn figure(scene: &mut Scene, at: Vec3, shirt: Color32, pose: Pose) {
 }
 
 /// Character: a figure walking.
-pub(crate) fn draw_character(painter: &Painter, rect: Rect) {
+pub(super) fn draw_character(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     // Its shadow on the ground.
     let shadow: Vec<Vec3> = (0..16)
@@ -80,7 +80,7 @@ pub(crate) fn draw_character(painter: &Painter, rect: Rect) {
 }
 
 /// Interact: a big button on a post, and the key to press over it.
-pub(crate) fn draw_interact(painter: &Painter, rect: Rect) {
+pub(super) fn draw_interact(painter: &Painter, rect: Rect) {
     let room = rect.with_min_y(rect.min.y + rect.height() * 0.3);
     let mut scene = scene();
     scene.cuboid(Vec3::new(-0.6, 0.0, -0.6), Vec3::new(0.6, 1.6, 0.6), PAD);
@@ -113,7 +113,7 @@ pub(crate) fn draw_interact(painter: &Painter, rect: Rect) {
 }
 
 /// Spawn: a round pad with a flag standing on it.
-pub(crate) fn draw_spawn(painter: &Painter, rect: Rect) {
+pub(super) fn draw_spawn(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     upright(&mut scene, Vec3::ZERO, 1.6, 0.22, PAD);
     scene.layer = 2.0;
@@ -142,7 +142,7 @@ pub(crate) fn draw_spawn(painter: &Painter, rect: Rect) {
 }
 
 /// Vehicle: a car.
-pub(crate) fn draw_vehicle(painter: &Painter, rect: Rect) {
+pub(super) fn draw_vehicle(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     // Long along x, so its side shows.
     scene.cuboid(

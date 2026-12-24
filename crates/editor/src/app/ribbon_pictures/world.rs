@@ -52,7 +52,7 @@ fn bump(x: f32, z: f32, (cx, cz): (f32, f32), wide: f32, tall: f32) -> f32 {
 }
 
 /// Terrain: green mountains with grey rock and snow on the peak.
-pub(crate) fn draw_terrain(painter: &Painter, rect: Rect) {
+pub(super) fn draw_terrain(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     ground(&mut scene, (-HALF, HALF), (-HALF, HALF), 1.6);
     hills(
@@ -78,7 +78,7 @@ pub(crate) fn draw_terrain(painter: &Painter, rect: Rect) {
 }
 
 /// Brush: a bump being raised under the brush's ring, with an arrow up.
-pub(crate) fn draw_brush(painter: &Painter, rect: Rect) {
+pub(super) fn draw_brush(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     ground(&mut scene, (-HALF, HALF), (-HALF, HALF), 1.2);
     let height = |x: f32, z: f32| bump(x, z, (0.0, 0.0), 1.4, 1.5);
@@ -107,7 +107,7 @@ pub(crate) fn draw_brush(painter: &Painter, rect: Rect) {
 }
 
 /// Scatter: rocks, bushes and grass spread over the ground.
-pub(crate) fn draw_scatter(painter: &Painter, rect: Rect) {
+pub(super) fn draw_scatter(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     ground(&mut scene, (-HALF, HALF), (-HALF, HALF), 1.2);
     tufts(&mut scene, (-HALF, HALF), (-HALF, HALF), -10.0, 16);
@@ -131,12 +131,12 @@ pub(crate) fn draw_scatter(painter: &Painter, rect: Rect) {
 }
 
 /// Road: the Roads panel's own Road card.
-pub(crate) fn draw_road(painter: &Painter, rect: Rect) {
+pub(super) fn draw_road(painter: &Painter, rect: Rect) {
     road_pictures::draw_kind(painter, rect, PathPreset::Road);
 }
 
 /// Street kit: the Roads panel's wooden utility poles.
-pub(crate) fn draw_street_kit(painter: &Painter, rect: Rect) {
+pub(super) fn draw_street_kit(painter: &Painter, rect: Rect) {
     road_pictures::draw_poles(painter, rect, Poles::Wood);
 }
 
@@ -158,7 +158,7 @@ pub(super) fn tree(scene: &mut Scene, x: f32, z: f32, size: f32) {
 }
 
 /// Nature: a tree on a patch of grass.
-pub(crate) fn draw_nature(painter: &Painter, rect: Rect) {
+pub(super) fn draw_nature(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     ground(&mut scene, (-HALF, HALF), (-HALF, HALF), 1.0);
     tufts(&mut scene, (-HALF, HALF), (-HALF, HALF), 1.0, 10);
@@ -168,7 +168,7 @@ pub(crate) fn draw_nature(painter: &Painter, rect: Rect) {
 }
 
 /// Tree Studio: a tree in a studio's frame (corner marks), on its own.
-pub(crate) fn draw_tree_studio(painter: &Painter, rect: Rect) {
+pub(super) fn draw_tree_studio(painter: &Painter, rect: Rect) {
     let inner = rect.shrink2(vec2(rect.width() * 0.16, rect.height() * 0.1));
     let mut scene = scene();
     tree(&mut scene, 0.0, 0.0, 5.0);

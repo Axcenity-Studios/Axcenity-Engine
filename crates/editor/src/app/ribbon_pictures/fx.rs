@@ -20,7 +20,7 @@ const SKY_BLUE: Color32 = Color32::from_rgb(120, 170, 222);
 const HILL: Color32 = Color32::from_rgb(92, 150, 80);
 
 /// Light: a bulb glowing, with rays out from it.
-pub(crate) fn draw_light(painter: &Painter, rect: Rect) {
+pub(super) fn draw_light(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     upright(&mut scene, Vec3::new(0.0, 0.0, 0.0), 0.42, 0.7, METAL);
     scene.layer = 2.0;
@@ -43,7 +43,7 @@ pub(crate) fn draw_light(painter: &Painter, rect: Rect) {
 }
 
 /// Sky: the sun behind a cloud, over the ground.
-pub(crate) fn draw_sky(painter: &Painter, rect: Rect) {
+pub(super) fn draw_sky(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     ground(&mut scene, (-2.6, 2.6), (-2.6, 2.6), 0.9);
     scene.layer = 1.0;
@@ -62,7 +62,7 @@ pub(crate) fn draw_sky(painter: &Painter, rect: Rect) {
 }
 
 /// Sound: a speaker sending out waves of sound.
-pub(crate) fn draw_sound(painter: &Painter, rect: Rect) {
+pub(super) fn draw_sound(painter: &Painter, rect: Rect) {
     let room = rect.with_max_x(rect.max.x - rect.width() * 0.3);
     let mut scene = scene();
     let (low, high) = (Vec3::new(-0.7, 0.0, -0.9), Vec3::new(0.7, 2.6, 0.9));
@@ -94,7 +94,7 @@ pub(crate) fn draw_sound(painter: &Painter, rect: Rect) {
 }
 
 /// Particles: sparks fountaining up from an emitter.
-pub(crate) fn draw_particles(painter: &Painter, rect: Rect) {
+pub(super) fn draw_particles(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     upright(&mut scene, Vec3::ZERO, 1.1, 0.35, CABINET);
     let top = Vec3::new(0.0, 0.35, 0.0);
@@ -125,7 +125,7 @@ pub(crate) fn draw_particles(painter: &Painter, rect: Rect) {
 
 /// Decals: a decal's box above the ground, printing a stain and a crack
 /// on it.
-pub(crate) fn draw_decals(painter: &Painter, rect: Rect) {
+pub(super) fn draw_decals(painter: &Painter, rect: Rect) {
     let mut scene = scene();
     scene.cuboid(
         Vec3::new(-2.6, -0.8, -2.6),
@@ -167,7 +167,7 @@ pub(crate) fn draw_decals(painter: &Painter, rect: Rect) {
 
 /// Post FX: a picture of a hill under the sky, its right half with the
 /// look changed: warmer, brighter and glowing.
-pub(crate) fn draw_post_fx(painter: &Painter, rect: Rect) {
+pub(super) fn draw_post_fx(painter: &Painter, rect: Rect) {
     let frame = rect.shrink2(vec2(rect.width() * 0.06, rect.height() * 0.1));
     let half = frame.center().x;
     for (side, warm) in [
@@ -222,7 +222,7 @@ pub(crate) fn draw_post_fx(painter: &Painter, rect: Rect) {
 }
 
 /// Effect: the effect editor, sparks in a studio's frame.
-pub(crate) fn draw_effect(painter: &Painter, rect: Rect) {
+pub(super) fn draw_effect(painter: &Painter, rect: Rect) {
     let inner = rect.shrink2(vec2(rect.width() * 0.16, rect.height() * 0.12));
     draw_particles(painter, inner);
     corner_marks(painter, rect.shrink(1.5), VIOLET);

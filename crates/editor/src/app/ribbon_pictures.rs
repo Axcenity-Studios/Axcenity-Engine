@@ -23,22 +23,172 @@ mod tools;
 mod world;
 
 pub(crate) use building::{draw_floor_plan, draw_plan_tool, draw_roof};
-pub(crate) use fx::{
-    draw_decals, draw_effect, draw_light, draw_particles, draw_post_fx, draw_sky, draw_sound,
-};
-pub(crate) use gameplay::{draw_character, draw_interact, draw_spawn, draw_vehicle};
 pub(crate) use interface::{
-    draw_animation, draw_assets, draw_character_studio, draw_console, draw_controls, draw_elements,
-    draw_explorer, draw_face_studio, draw_game_menu, draw_layout, draw_properties,
-    draw_scene_panels, draw_screen, draw_sequencer, draw_ui_designer,
+    draw_assets, draw_console, draw_explorer, draw_properties, draw_scene_panels,
 };
 pub(crate) use parts::draw_part;
 pub(crate) use snapping::{SnapPicture, draw_snap};
 pub(crate) use tools::{draw_edit_pivot, draw_reset_pivot, draw_tool};
-pub(crate) use world::{
-    draw_brush, draw_nature, draw_road, draw_scatter, draw_street_kit, draw_terrain,
-    draw_tree_studio,
-};
+
+/// The other tabs' pictures, drawn in their own colours and turned to the
+/// polished look by [`silver`].
+macro_rules! silvered {
+    ($($name:ident => $draw:path),* $(,)?) => {
+        $(
+            pub(crate) fn $name(painter: &Painter, rect: Rect) {
+                silver(painter, rect, $draw);
+            }
+        )*
+    };
+}
+
+silvered! {
+    draw_decals => fx::draw_decals,
+    draw_effect => fx::draw_effect,
+    draw_light => fx::draw_light,
+    draw_particles => fx::draw_particles,
+    draw_post_fx => fx::draw_post_fx,
+    draw_sky => fx::draw_sky,
+    draw_sound => fx::draw_sound,
+    draw_character => gameplay::draw_character,
+    draw_interact => gameplay::draw_interact,
+    draw_spawn => gameplay::draw_spawn,
+    draw_vehicle => gameplay::draw_vehicle,
+    draw_animation => interface::draw_animation,
+    draw_character_studio => interface::draw_character_studio,
+    draw_controls => interface::draw_controls,
+    draw_elements => interface::draw_elements,
+    draw_face_studio => interface::draw_face_studio,
+    draw_game_menu => interface::draw_game_menu,
+    draw_layout => interface::draw_layout,
+    draw_screen => interface::draw_screen,
+    draw_sequencer => interface::draw_sequencer,
+    draw_ui_designer => interface::draw_ui_designer,
+    draw_brush => world::draw_brush,
+    draw_nature => world::draw_nature,
+    draw_road => world::draw_road,
+    draw_scatter => world::draw_scatter,
+    draw_street_kit => world::draw_street_kit,
+    draw_terrain => world::draw_terrain,
+    draw_tree_studio => world::draw_tree_studio,
+}
+
+/// Draws `draw`'s picture, then turns its colours to the polished look:
+/// greys and muted colours become metal by how light they are, strong
+/// colours become the accent at the same lightness, dark outlines take the
+/// look's edge, and bold lines are drawn thinner.
+pub(super) fn silver(painter: &Painter, rect: Rect, draw: impl FnOnce(&Painter, Rect)) {
+    let layer = painter.layer_id();
+    let start = painter.ctx().graphics_mut(|g| g.entry(layer).next_idx());
+    draw(painter, rect);
+    let end = painter.ctx().graphics_mut(|g| g.entry(layer).next_idx());
+    let look = look(painter);
+    let tone = Tone::new(&look);
+    painter.ctx().graphics_mut(|g| {
+        let list = g.entry(layer);
+        for index in start.0..end.0 {
+            list.mutate_shape(egui::layers::ShapeIdx(index), |clipped| {
+                tone.shape(&mut clipped.shape);
+            });
+        }
+    });
+}
+
+/// The colours [`silver`] turns a picture to.
+struct Tone {
+    dark: Color32,
+    light: Color32,
+    accent: Color32,
+    edge: Color32,
+}
+
+impl Tone {
+    fn new(look: &Look) -> Tone {
+        let mix = crate::theme::mix;
+        Tone {
+            dark: mix(look.body, Color32::BLACK, 0.7),
+            light: mix(look.body, Color32::WHITE, 0.35),
+            accent: look.accent,
+            edge: look.edge.color,
+        }
+    }
+
+    fn color(&self, color: Color32) -> Color32 {
+        let [r, g, b, a] = color.to_srgba_unmultiplied();
+        if a == 0 {
+            return color;
+        }
+        let (r, g, b) = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+        let high = r.max(g).max(b);
+        let low = r.min(g).min(b);
+        let light = 0.3 * r + 0.59 * g + 0.11 * b;
+        let saturation = if high > 0.0 { (high - low) / high } else { 0.0 };
+        let mix = crate::theme::mix;
+        let out = if light < 0.13 && saturation < 0.5 {
+            self.edge
+        } else if saturation > 0.45 && high > 0.35 {
+            // A strong colour: the accent, as light or dark as it was.
+            let t = (light / 0.6).clamp(0.0, 1.6);
+            if t < 1.0 {
+                mix(mix(self.accent, Color32::BLACK, 0.55), self.accent, t)
+            } else {
+                mix(self.accent, Color32::WHITE, (t - 1.0) * 0.6)
+            }
+        } else {
+            mix(self.dark, self.light, light.powf(0.8))
+        };
+        Color32::from_rgba_unmultiplied(out.r(), out.g(), out.b(), a)
+    }
+
+    /// A stroke's colour turned, and a bold one drawn thinner.
+    fn stroke(&self, stroke: &mut Stroke) {
+        stroke.color = self.color(stroke.color);
+        if stroke.width > 2.0 {
+            stroke.width *= 0.62;
+        }
+    }
+
+    fn shape(&self, shape: &mut Shape) {
+        match shape {
+            Shape::Vec(shapes) => shapes.iter_mut().for_each(|shape| self.shape(shape)),
+            Shape::Circle(circle) => {
+                circle.fill = self.color(circle.fill);
+                self.stroke(&mut circle.stroke);
+            }
+            Shape::Ellipse(ellipse) => {
+                ellipse.fill = self.color(ellipse.fill);
+                self.stroke(&mut ellipse.stroke);
+            }
+            Shape::LineSegment { stroke, .. } => self.stroke(stroke),
+            Shape::Path(path) => {
+                path.fill = self.color(path.fill);
+                if let egui::epaint::ColorMode::Solid(color) = &mut path.stroke.color {
+                    *color = self.color(*color);
+                }
+                if path.stroke.width > 2.0 {
+                    path.stroke.width *= 0.62;
+                }
+            }
+            Shape::Rect(rect) => {
+                rect.fill = self.color(rect.fill);
+                self.stroke(&mut rect.stroke);
+            }
+            Shape::Mesh(mesh) => {
+                let mesh = std::sync::Arc::make_mut(mesh);
+                for vertex in &mut mesh.vertices {
+                    vertex.color = self.color(vertex.color);
+                }
+            }
+            Shape::Text(text) => {
+                text.fallback_color = self.color(text.fallback_color);
+                if let Some(color) = &mut text.override_text_color {
+                    *color = self.color(*color);
+                }
+            }
+            _ => {}
+        }
+    }
+}
 
 /// The picture of a group folded into one button for want of room.
 pub(crate) fn group_picture(group: crate::ribbon_tabs::RibbonGroup) -> Option<fn(&Painter, Rect)> {

@@ -371,6 +371,7 @@ impl EditorApp {
                 };
                 let button = RibbonButton::new(pane.icon(), pane.label())
                     .picture(picture)
+                    .switch()
                     .selected(self.layout.is_open(pane));
                 if ui.add(button).tip(hint).clicked() {
                     self.layout.toggle(pane);
@@ -404,6 +405,7 @@ impl EditorApp {
             let face =
                 RibbonButton::new(Pane::CharacterStudio.icon(), Pane::CharacterStudio.label())
                     .picture(ribbon_pictures::draw_face_studio)
+                    .switch()
                     .selected(self.layout.is_open(Pane::CharacterStudio));
             if ui
                 .add(face)
@@ -872,6 +874,7 @@ impl EditorApp {
                     ),
                 ] {
                     let btn = RibbonButton::new(pane.icon(), pane.label())
+                        .switch()
                         .selected(self.layout.is_open(pane));
                     if ui.add(btn).tip(hint).clicked() {
                         self.layout.toggle(pane);
@@ -917,6 +920,7 @@ impl EditorApp {
                 ribbon::group_tinted(ui, group.label(), Some(group.hue()), |ui| {
                     self.tool_buttons(ui, &Tool::BUILD);
                     let editor = RibbonButton::new(Pane::Material.icon(), tr("Material Editor"))
+                        .switch()
                         .selected(self.layout.is_open(Pane::Material));
                     if ui
                     .add(editor)
@@ -1166,6 +1170,7 @@ impl EditorApp {
                     );
                     let effect = RibbonButton::new(Pane::Effect.icon(), Pane::Effect.label())
                         .picture(ribbon_pictures::draw_effect)
+                        .switch()
                         .selected(self.layout.is_open(Pane::Effect));
                     if ui
                         .add(effect)
@@ -1679,6 +1684,7 @@ impl EditorApp {
                         .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked();
                     let studio = RibbonButton::new(Pane::ModelStudio.icon(), tr("Model Studio"))
+                        .switch()
                         .selected(self.layout.is_open(Pane::ModelStudio));
                     if ui
                     .add_enabled(can_play, studio)
@@ -1691,6 +1697,7 @@ impl EditorApp {
                     self.layout.open(Pane::ModelStudio);
                 }
                     let depot = RibbonButton::new(Pane::Toolbox.icon(), Pane::Toolbox.label())
+                        .switch()
                         .selected(self.layout.is_open(Pane::Toolbox));
                     if ui
                         .add(depot)
@@ -1787,6 +1794,7 @@ impl EditorApp {
                     .clicked();
                 let designer = RibbonButton::new(Pane::UiDesigner.icon(), Pane::UiDesigner.label())
                     .picture(ribbon_pictures::draw_ui_designer)
+                    .switch()
                     .selected(self.layout.is_open(Pane::UiDesigner));
                 if ui
                     .add(designer)
@@ -1825,6 +1833,7 @@ impl EditorApp {
                         ),
                     ] {
                         let btn = RibbonButton::new(pane.icon(), pane.label())
+                            .switch()
                             .selected(self.layout.is_open(pane));
                         if ui.add(btn).tip(hint).clicked() {
                             self.layout.toggle(pane);
@@ -1838,6 +1847,7 @@ impl EditorApp {
                     use crate::terrain_studio::TerrainTool;
                     let editor = RibbonButton::new(icons::MOUNTAINS, tr("Terrain"))
                         .picture(ribbon_pictures::draw_terrain)
+                        .switch()
                         .selected(self.layout.is_open(Pane::Terrain));
                     if ui
                         .add_enabled(can_play, editor)
@@ -1884,6 +1894,7 @@ impl EditorApp {
                     });
                     let scatter = RibbonButton::new(Pane::Scatter.icon(), tr("Scatter"))
                         .picture(ribbon_pictures::draw_scatter)
+                        .switch()
                         .selected(self.layout.is_open(Pane::Scatter));
                     if ui
                     .add_enabled(can_play, scatter)
@@ -2000,6 +2011,7 @@ impl EditorApp {
                     self.nature_menu(ui, playing, &mut clicks.insert);
                     let trees = RibbonButton::new(Pane::TreeStudio.icon(), tr("Tree Studio"))
                         .picture(ribbon_pictures::draw_tree_studio)
+                        .switch()
                         .selected(self.layout.is_open(Pane::TreeStudio));
                     if ui
                         .add_enabled(can_play, trees)
