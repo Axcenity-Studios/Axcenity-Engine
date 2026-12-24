@@ -103,10 +103,10 @@ FORWARD, FORWARD_SPREAD = 0.004, 0.025
 #: ivory is kept.
 ENAMEL_TINT = np.array([1.0, 1.0, 1.0])
 #: The teeth further back darker: their share of light kept from
-#: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (on top of
+#: `BACK_FROM` out from the middle, all of it `BACK_OVER` farther (in place of
 #: `mouth.py`'s): Paul's smile darkens toward the corners, ours stayed
 #: bright to the last tooth.
-BACK_DARKEST, BACK_FROM, BACK_OVER = 0.6, 0.012, 0.014
+BACK_DARKEST, BACK_FROM, BACK_OVER = 0.5, 0.012, 0.016
 #: How far the corners of each upper front tooth's edge are rounded up
 #: (metres, at its sides, none at its middle), over its lowest
 #: `ROUND_HEIGHT` share: MakeHuman's crowns end square, and lengthened
@@ -414,12 +414,19 @@ def main():
     # The arch bent back toward the corners, so the side teeth turn away.
     bend = np.maximum(np.abs(moved[:, 0]) - ARCH_FROM, 0.0)
     moved[:, 2] -= ARCH_BEND * (bend / 0.01) ** 2
+    # `mouth.py` darkened the map by each texel's depth behind the teeth's
+    # front, on the teeth as they were: moved, its shares fall across the
+    # back teeth as a dark band with an edge. It is taken out again here
+    # and the teeth darken by `back_light` alone.
+    from mouth import depth_map, light_kept
+    mouth_depth = depth_map(model, "Teeth", float(teeth[:, 2].max()))
     write_positions(model, teeth_primitive["attributes"]["POSITION"], moved)
     material = model.json["materials"][teeth_primitive["material"]]
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     image = model.json["images"][model.json["textures"][texture]["source"]]
     rgb = np.asarray(Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB"), dtype=np.float32)
     rgb = without_spots(rgb)
+    rgb = rgb / np.maximum(light_kept(mouth_depth, (rgb.shape[1], rgb.shape[0])), 0.3)
     kept = back_light(model)
     kept = np.asarray(Image.fromarray(np.clip(kept * 255, 0, 255).astype(np.uint8)).resize(
         (rgb.shape[1], rgb.shape[0]), Image.BILINEAR), dtype=np.float32)[..., None] / 255.0

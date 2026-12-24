@@ -165,8 +165,11 @@ def thinner(alpha):
     # The two brows split at the emptiest row between them (`eyebrow008`'s
     # upper brow crosses the map's middle).
     rows_sum = alpha.astype(np.float64).sum(axis=1)
-    quarter = height // 4
-    split = quarter + int(np.argmin(rows_sum[quarter:height - quarter]))
+    painted = np.nonzero(rows_sum > rows_sum.max() * 0.01)[0]
+    first, last = painted.min(), painted.max()
+    span = last - first
+    middle = rows_sum[first + span // 4:last - span // 4 + 1]
+    split = first + span // 4 + int(np.argmin(middle))
     for top, bottom in ((0, split), (split, height)):
         part = alpha[top:bottom].astype(np.float64)
         weight = part.sum(axis=0)
