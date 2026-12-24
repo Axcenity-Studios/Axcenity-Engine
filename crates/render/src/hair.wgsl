@@ -278,7 +278,13 @@ fn hair_toward_root(in: VertexOut, flow_texel: vec4<f32>) -> vec3<f32> {
         return vec3<f32>(0.0, 1.0, 0.0);
     }
     let u = normalize(along_u);
-    let v = cross(n, u) * select(1.0, -1.0, in.tangent.w < 0.0);
+    // +V, down the texture: the tangent's `w` turns `cross(n, u)` up it
+    // (glTF's tangents, `assets::tangents`, and since 2026-12-23 the
+    // built-in shapes'), and a flow map, the cards' strips and the default
+    // all run root to tip down V. Until 2026-12-24 this took up the texture
+    // as +V, so on every imported hairstyle the strands ran tip to root,
+    // their highlights on the wrong side, and a flow map's V was mirrored.
+    let v = cross(n, u) * select(-1.0, 1.0, in.tangent.w < 0.0);
     var flow = vec2<f32>(0.0, 1.0);
     if hair_has_flow() {
         flow = flow_texel.xy * 2.0 - 1.0;
