@@ -530,9 +530,9 @@ fn grass_look(
         .spacing([8.0, 4.0])
         .show(ui, |ui| {
             for (name, label, otherwise, tip) in [
-                ("RootColor", tr("Root colour"), defaults.root_color, tr("The colour of blades at their foot.")),
-                ("TipColor", tr("Tip colour"), defaults.tip_color, tr("The colour of blades at their tips.")),
-                ("DryColor", tr("Dry colour"), defaults.dry_color, tr("The colour of dry and dead blades, and of dead brush.")),
+                ("RootColor", tr("Root color"), defaults.root_color, tr("The color of blades at their foot.")),
+                ("TipColor", tr("Tip color"), defaults.tip_color, tr("The color of blades at their tips.")),
+                ("DryColor", tr("Dry color"), defaults.dry_color, tr("The color of dry and dead blades, and of dead brush.")),
             ] {
                 field(ui, label);
                 let color = instance
@@ -555,9 +555,9 @@ fn grass_look(
                 ui.end_row();
             }
             for (name, label, otherwise, range, suffix, tip) in [
-                ("Saturation", tr("Saturation"), defaults.saturation, 0.0..=2.0, "", tr("How strong its colours are: 1 as picked, 0 grey. A little under 1 sits grass with the rest of a scene.")),
-                ("Brightness", tr("Brightness"), defaults.brightness, 0.0..=2.0, "", tr("How bright its colours are: 1 as picked.")),
-                ("ColorVariation", tr("Variation"), defaults.color_variation, 0.0..=1.0, "", tr("How much tufts' colour drifts from patch to patch.")),
+                ("Saturation", tr("Saturation"), defaults.saturation, 0.0..=2.0, "", tr("How strong its colors are: 1 as picked, 0 gray. A little under 1 sits grass with the rest of a scene.")),
+                ("Brightness", tr("Brightness"), defaults.brightness, 0.0..=2.0, "", tr("How bright its colors are: 1 as picked.")),
+                ("ColorVariation", tr("Variation"), defaults.color_variation, 0.0..=1.0, "", tr("How much tufts' color drifts from patch to patch.")),
                 ("Dryness", tr("Dryness"), defaults.dryness, 0.0..=1.0, "", tr("How much of it has dried out, in patches: 0 green all over, 1 straw.")),
                 ("MaxDistance", tr("Drawn to"), defaults.max_distance, 20.0..=600.0, " units", tr("How far from the camera it's drawn. It thins out gradually toward there, so farther costs more.")),
             ] {

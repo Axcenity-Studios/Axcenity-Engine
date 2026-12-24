@@ -92,7 +92,7 @@ The height it stands on above the plan's ground, in units. 0 is the top of the l
 PlanRoof.Fascia: boolean
 ```
 
-If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
+If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitered round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
 
 #### Gutters
 
@@ -156,7 +156,7 @@ A material file it's drawn with instead of Material, tinted by Color. Empty for 
 PlanRoof.Color: Color
 ```
 
-Its colour.
+Its color.
 
 #### Brackets
 

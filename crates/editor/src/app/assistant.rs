@@ -255,7 +255,7 @@ impl EditorApp {
         }
         if self.assistant.connection().is_none() {
             self.assistant
-                .note(tr("Add a model first: Settings ▸ AI assistant."), true);
+                .note(tr("Add a model first: Settings › AI assistant."), true);
             return;
         }
         self.assistant.input.clear();

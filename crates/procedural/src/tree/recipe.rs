@@ -1230,7 +1230,7 @@ impl TreeRecipe {
                     crossed: 0.35,
                     pockets: 0.2,
                     pocket_size: 3.0,
-                    ..LeafLook::named("Broad (any colour)").leaves()
+                    ..LeafLook::named("Broad (any color)").leaves()
                 },
                 growth: Growth {
                     method: GrowthMethod::Grown,

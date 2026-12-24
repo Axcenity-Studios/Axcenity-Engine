@@ -837,7 +837,7 @@ pub fn mode_bar(ui: &mut egui::Ui, view: ScriptView, enabled: bool) -> Option<Sc
                 .on_hover_text(
                     "Code: type the script as Lua. Blocks: snap it together from blocks. \
                      Graph: wire nodes together, as in Unreal Blueprints. Lua that has no \
-                     blocks shows as grey Lua blocks and nodes, so nothing is lost. A script \
+                     blocks shows as gray Lua blocks and nodes, so nothing is lost. A script \
                      inside a part switches for every copy of it, as one undo step. UI Event \
                      Graphs, behavior trees and dialogues are graphs of their own and stay \
                      graphs.",
@@ -1377,7 +1377,7 @@ fn color_swatches(
                 egui::Sense::click(),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text("Pick a colour");
+            .on_hover_text("Pick a color");
         // See-through colours show over a checker, as colour pickers do.
         if color.a() < 255 {
             let half = rect.width() * 0.5;

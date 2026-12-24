@@ -237,7 +237,7 @@ pub fn frame_json(
             "convention": "OpenCV: x right, y down, z ahead; world units",
             "camera_to_world": matrix,
         },
-        "depth": "units along z ahead; files hold metres (PNG millimetres), 0 for the sky",
+        "depth": "units along z ahead; files hold meters (PNG millimeters), 0 for the sky",
         "objects": objects,
     })
 }

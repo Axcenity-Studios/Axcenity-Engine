@@ -132,7 +132,7 @@ A material file the cladding is drawn with instead of CladdingMaterial, tinted b
 FloorPlan.CladdingColor: Color
 ```
 
-The cladding's colour.
+The cladding's color.
 
 #### CladdingThickness
 
@@ -164,7 +164,7 @@ The plinth's material (Granite by default).
 FloorPlan.PlinthColor: Color
 ```
 
-The plinth's colour.
+The plinth's color.
 
 #### Foundation
 
@@ -172,7 +172,7 @@ The plinth's colour.
 FloorPlan.Foundation: boolean
 ```
 
-If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitred round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
+If true, a stem wall as thick as each outside wall runs down FoundationDepth below the floors onto a wider footing, mitered round the corners, so the house stands on it on a slope or set above the ground. Only the ground floor has one. False by default.
 
 #### FoundationDepth
 
@@ -204,7 +204,7 @@ What the foundation is made of (Concrete by default).
 FloorPlan.FoundationColor: Color
 ```
 
-The foundation's colour.
+The foundation's color.
 
 #### Breakable
 
@@ -228,7 +228,7 @@ The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, 
 FloorPlan.OutsideFinishColor: Color
 ```
 
-The colour the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.
+The color the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.
 
 #### InsideFinish
 
@@ -244,7 +244,7 @@ The finish on the inside faces of its walls (every face round a space the walls 
 FloorPlan.InsideFinishColor: Color
 ```
 
-The colour the inside finish is tinted; white (the default) shows it as pictured.
+The color the inside finish is tinted; white (the default) shows it as pictured.
 
 ### Functions
 
@@ -313,7 +313,7 @@ Where `position` in the world is on the plan (X across, Y deep), whatever its he
 FloorPlan:GetQuantities(unit: string?): {[string]: any}
 ```
 
-How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give metres, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
+How much the plan is made of (its levels inside it not included), in `unit` ("units" if left out; "mm", "cm" and "m" give meters, "in" inches, "ft" and "ft-in" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.
 
 ```lua
 local takeoff = world.House:GetQuantities("m")

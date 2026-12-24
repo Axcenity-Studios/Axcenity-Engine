@@ -709,7 +709,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[
             Function {
                 name: "BindAction",
-                doc: "Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. With `createTouchButton` true, players on a touch screen also get a button for it among the touch controls (labelled with its name, or `SetTitle`'s text), which calls the handler with a Touch InputObject, Begin and End; players can move and size it like the rest.",
+                doc: "Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. With `createTouchButton` true, players on a touch screen also get a button for it among the touch controls (labeled with its name, or `SetTitle`'s text), which calls the handler with a Touch InputObject, Begin and End; players can move and size it like the rest.",
                 params: &[
                     ("name", "string"),
                     ("handler", "(string, EnumUserInputState, InputObject) -> ()"),
@@ -1767,7 +1767,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "FirearmService",
-        doc: "Firearm physics for scripts, from `game:GetService(\"FirearmService\")`: a shot's push (bullet and powder gas momentum), how the gun and hands move after it (slide cycle, muzzle flip, kick), the bullet's flight with drag and real gravity, and layered gunshots that are heard after the sound has travelled and dulled by the air. A gun's spec is `{ Cartridge = \"9x19mm\", Mass = 0.905, Barrel = 0.114, BoreHeight = 0.019, Action = \"ShortRecoil\", Hands = \"TwoHands\" }` in SI units (kg, m, N), with optional `SlideMass`, `BarrelMass`, `SpringPreload`, `SpringFull` (N, slide home and fully back), `Travel`, `UnlockTravel`, `Velocity` (m/s, else the cartridge's corrected for the barrel) and `GasSlideShare`; Action is `\"Fixed\"` (a revolver), `\"ShortRecoil\"`, `\"Blowback\"` or `\"Gas\"`; Hands `\"TwoHands\"` or `\"OneHand\"`. Both sides have it.",
+        doc: "Firearm physics for scripts, from `game:GetService(\"FirearmService\")`: a shot's push (bullet and powder gas momentum), how the gun and hands move after it (slide cycle, muzzle flip, kick), the bullet's flight with drag and real gravity, and layered gunshots that are heard after the sound has traveled and dulled by the air. A gun's spec is `{ Cartridge = \"9x19mm\", Mass = 0.905, Barrel = 0.114, BoreHeight = 0.019, Action = \"ShortRecoil\", Hands = \"TwoHands\" }` in SI units (kg, m, N), with optional `SlideMass`, `BarrelMass`, `SpringPreload`, `SpringFull` (N, slide home and fully back), `Travel`, `UnlockTravel`, `Velocity` (m/s, else the cartridge's corrected for the barrel) and `GasSlideShare`; Action is `\"Fixed\"` (a revolver), `\"ShortRecoil\"`, `\"Blowback\"` or `\"Gas\"`; Hands `\"TwoHands\"` or `\"OneHand\"`. Both sides have it.",
         fields: &[],
         operators: &[],
         methods: &[
@@ -1797,7 +1797,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "Cast",
-                doc: "Flies a bullet from `origin` toward `direction` (units) with drag and real gravity, ray-casting each 1/240 s of its flight with `workspace:Raycast` and `params`, and returns that hit with `Time` (s since the shot), `Speed` (m/s), `Energy` (J), `Velocity` (units/s) and `Travelled` (m), or nil if it hit nothing in 6 s. `load` is a cartridge's name (its velocity) or a gun's spec (its barrel's).",
+                doc: "Flies a bullet from `origin` toward `direction` (units) with drag and real gravity, ray-casting each 1/240 s of its flight with `workspace:Raycast` and `params`, and returns that hit with `Time` (s since the shot), `Speed` (m/s), `Energy` (J), `Velocity` (units/s) and `Traveled` (m), or nil if it hit nothing in 6 s. `load` is a cartridge's name (its velocity) or a gun's spec (its barrel's).",
                 params: &[
                     ("origin", "Vector3"),
                     ("direction", "Vector3"),
@@ -2472,7 +2472,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "HighContrast",
                 ty: "boolean",
-                doc: "If true, UI text is drawn black or white (whichever is nearer its colour) and see-through backgrounds are drawn solid.",
+                doc: "If true, UI text is drawn black or white (whichever is nearer its color) and see-through backgrounds are drawn solid.",
             },
             Field {
                 name: "ReducedMotion",
@@ -2806,7 +2806,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "XRTeleportReach",
                 ty: "number",
-                doc: "How far a teleport reaches across the ground, in metres, kept within 2 to 20. 8 by default.",
+                doc: "How far a teleport reaches across the ground, in meters, kept within 2 to 20. 8 by default.",
             },
             Field {
                 name: "XRMoveDirection",
@@ -2904,7 +2904,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "Completed",
                 ty: "Signal",
-                doc: "Fires when it reaches its goals, or is cancelled, with how it ended: `function(playbackState) ... end`.",
+                doc: "Fires when it reaches its goals, or is canceled, with how it ended: `function(playbackState) ... end`.",
             },
             Field {
                 name: "Instance",
@@ -3502,7 +3502,7 @@ pub(super) const GLOBAL_FUNCTIONS: &[Function] = &[
 /// Methods only some classes have.
 const PART_CFRAME_DOC: &str =
     "Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.";
-const GET_PIVOT_DOC: &str = "Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.";
+const GET_PIVOT_DOC: &str = "Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.";
 const APPLY_IMPULSE_DOC: &str = "Pushes the part through its center of mass: its velocity changes by `impulse` divided by its assembly's mass (`AssemblyMass`, which is `GetMass()` for a part alone). Pushes in one frame add up. Anchored parts don't move.";
 const CONNECTED_PARTS_DOC: &str = "The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.";
 const SET_OWNER_DOC: &str = "Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error).";
@@ -5077,7 +5077,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::FloorPlan,
         Function {
             name: "GetQuantities",
-            doc: "How much the plan is made of (its levels inside it not included), in `unit` (\"units\" if left out; \"mm\", \"cm\" and \"m\" give metres, \"in\" inches, \"ft\" and \"ft-in\" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.",
+            doc: "How much the plan is made of (its levels inside it not included), in `unit` (\"units\" if left out; \"mm\", \"cm\" and \"m\" give meters, \"in\" inches, \"ft\" and \"ft-in\" feet): `walls` (length, height, thickness, grossArea, openingsArea, netArea, volume, material), `rooms` (floorArea, ceilingArea, perimeter, paintArea, baseboard, crown), `openings`, `stairs` (risers, riser, treads, landings, handrail), `railings`, `trims`, `wallTotals` by material and a door and window `schedule` (alike openings counted, with their names as marks). The editor's Quantities panel shows the same figures.",
             params: &[("unit", "string?")],
             returns: "{[string]: any}",
         },

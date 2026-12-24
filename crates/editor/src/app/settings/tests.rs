@@ -779,45 +779,75 @@ fn the_layout_page_draws_in_both_themes() {
     }
 }
 
-/// Regression check for the Shortcuts window glitch: on every Settings page
-/// (especially Shortcuts), the rendered window width stays within WINDOW_SIZE
-/// and never stretches past the top bar.
+/// No Settings page may stretch the window past its top bar: a hint that
+/// doesn't wrap (the Shortcuts grid once, the assistant's Context hint)
+/// pushes the body wider than the title and its ×. Every page is drawn in
+/// every language, since translations run longer than English, and with
+/// the assistant's model form open.
+///
+/// It switches the interface language, which is one setting for the whole
+/// program: run it in its own process, as `cargo nextest` does.
 #[test]
-fn settings_window_fits_its_top_bar_on_every_page() {
+fn settings_window_fits_its_top_bar_on_every_page_in_every_language() {
     let ctx = theme::test_context();
     let mut app = EditorApp::new(None);
     app.settings.open = true;
-    for &page in SettingsPage::ALL {
-        app.settings.page = page;
-        let mut output = None;
-        for _ in 0..3 {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(1280.0, 800.0),
-                )),
-                ..Default::default()
-            };
-            output = Some(crate::theme::run(&ctx, input, |ui| {
-                let ctx = &ui.ctx().clone();
-                egui::CentralPanel::default().show(ui, |_| {});
-                app.settings_window(ctx);
-            }));
+    let mut overflows = Vec::new();
+    for language in axcenity_locale::LANGUAGES.iter() {
+        // Through the setting, so Chinese and Japanese get their own fonts.
+        app.appearance = Appearance {
+            language: language.code.to_owned(),
+            ..Appearance::default()
+        };
+        theme::apply(&ctx, &app.appearance);
+        for &page in SettingsPage::ALL {
+            app.settings.page = page;
+            if page == SettingsPage::Assistant {
+                app.assistant.settings.form = Some(super::super::assistant_settings::Form {
+                    connection: axcenity_assistant::Connection::new(
+                        axcenity_assistant::Preset::Anthropic,
+                        "test",
+                    ),
+                    editing: None,
+                    key: String::new(),
+                });
+            }
+            // Forget the window's size so each page starts from the fixed one.
+            ctx.memory_mut(|memory| memory.reset_areas());
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1280.0, 800.0),
+                    )),
+                    ..Default::default()
+                };
+                crate::theme::run(&ctx, input, |ui| {
+                    let ctx = &ui.ctx().clone();
+                    egui::CentralPanel::default().show(ui, |_| {});
+                    app.settings_window(ctx);
+                });
+            }
+            let area = ctx
+                .memory(|memory| memory.area_rect(egui::Id::new("settings window")))
+                .expect("the Settings window has an area");
+            // The window is exactly WINDOW_SIZE wide unless a page pushes it.
+            let most = WINDOW_SIZE.x + 1.0;
+            if area.width() > most {
+                overflows.push(format!(
+                    "{} {page:?}: {:.0} pt wide, more than {most:.0}",
+                    language.code,
+                    area.width()
+                ));
+            }
         }
-        let window_id = egui::Id::new("settings window");
-        let area = ctx
-            .memory(|mem| mem.area_rect(window_id))
-            .expect("settings window has an area rect");
-        // Margins around WINDOW_SIZE add at most 2 * window_margin (~32 pt);
-        // the old Shortcuts Grid bug pushed the body >80 pt past the top bar.
-        let max_expected = WINDOW_SIZE.x + 40.0;
-        assert!(
-            area.width() <= max_expected,
-            "Settings page {page:?} overflowed its top bar: width {:.1} > {max_expected:.1}",
-            area.width()
-        );
-        let _ = output;
     }
+    theme::apply(&ctx, &Appearance::default());
+    assert!(
+        overflows.is_empty(),
+        "pages wider than the window's top bar:\n{}",
+        overflows.join("\n")
+    );
 }
 
 /// Brand kit supports importing external images into `assets/branding/` and

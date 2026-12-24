@@ -224,7 +224,7 @@ fn command(args: &[String], env: &mut Env) -> Result<(), Failure> {
                 writeln!(env.out, "{}\n{}", record.name, record.key())?;
                 writeln!(
                     env.out,
-                    "licence: {} {}",
+                    "license: {} {}",
                     record.license, record.license_version
                 )?;
                 for variant in &record.variants {
@@ -354,7 +354,7 @@ fn command(args: &[String], env: &mut Env) -> Result<(), Failure> {
             } else {
                 writeln!(
                     env.out,
-                    "{} assets, {} downloads ({:.1} MB), {} installs, {} favourites, {} collections",
+                    "{} assets, {} downloads ({:.1} MB), {} installs, {} favorites, {} collections",
                     stats.assets,
                     stats.downloads,
                     stats.bytes as f64 / 1_000_000.0,

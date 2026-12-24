@@ -247,7 +247,7 @@ impl EditorApp {
             )
             .on_hover_text(tr(
                 "Insert a decal: a plain one for your own picture, or a ready-made crack, \
-                 pothole patch, worn line, tyre mark, stain, curb debris or trail with its own \
+                 pothole patch, worn line, tire mark, stain, curb debris or trail with its own \
                  bumps and shine, or make a Road Wear palette to paint them on with the Scatter \
                  brush.",
             ))
@@ -308,7 +308,7 @@ impl EditorApp {
                     tr("Road Wear scatter palette"),
                 ))
                 .tip(tr(
-                    "Make a scatter palette of cracks, patches, tyre marks and stains, and open \
+                    "Make a scatter palette of cracks, patches, tire marks and stains, and open \
                      the Scatter panel: paint them onto the terrain with Paint decals.",
                 ))
                 .clicked()
@@ -1386,7 +1386,7 @@ impl EditorApp {
                         .add_enabled(!playing, button)
                         .tip(tr(
                             "Leave a review note: a pin above the selected object, about it, or \
-                         where the view is centred. Type its label and note in Properties. Pins \
+                         where the view is centered. Type its label and note in Properties. Pins \
                          are saved with the world and shown only while editing.",
                         ))
                         .on_disabled_hover_text(tr("Press Stop to edit."))
@@ -1401,7 +1401,7 @@ impl EditorApp {
                         .add_enabled(!playing && measured, button)
                         .tip(tr(
                             "Keep the Measure tool's path as dimension lines that stay in the \
-                         scene, each labelled with its length.",
+                         scene, each labeled with its length.",
                         ))
                         .on_disabled_hover_text(if playing {
                             tr("Press Stop to edit.")
@@ -1603,7 +1603,7 @@ impl EditorApp {
                          controller) pauses the game, with Settings (graphics, sound, chat, \
                          controls, interface), Players, Save and Load and Leave. Its files go \
                          into the project (any it has already are kept): change what's on it \
-                         in scripts/MenuSettings.module.lua and its colours in menu.css.",
+                         in scripts/MenuSettings.module.lua and its colors in menu.css.",
                     ))
                     .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
                     .clicked();
@@ -1753,7 +1753,7 @@ impl EditorApp {
                         .add(button)
                         .tip(format!(
                             "Show or hide the {} panel. Drag a panel by its tab to move it. \
-                             More panels are on their matching ribbon tabs and under View ▸ Panels.",
+                             More panels are on their matching ribbon tabs and under View › Panels.",
                             pane.label()
                         ))
                         .clicked()
@@ -1904,7 +1904,7 @@ impl EditorApp {
                 &mut overlays.nav_mesh,
                 icons::FOOTPRINTS,
                 "Nav Mesh",
-                "Show where characters can walk. Each colour is ground that connects; it rebuilds after you move parts or sculpt terrain.",
+                "Show where characters can walk. Each color is ground that connects; it rebuilds after you move parts or sculpt terrain.",
             ),
             (
                 &mut overlays.agent_paths,
@@ -1916,7 +1916,7 @@ impl EditorApp {
                 &mut overlays.constraints,
                 icons::LINK_SIMPLE,
                 "Constraints",
-                "Draw each WeldConstraint as a line between its parts (grey when disabled) and every Attachment as a small gizmo.",
+                "Draw each WeldConstraint as a line between its parts (gray when disabled) and every Attachment as a small gizmo.",
             ),
             (
                 &mut overlays.contacts,
@@ -1934,19 +1934,19 @@ impl EditorApp {
                 &mut overlays.water,
                 icons::WAVES,
                 "Water",
-                "During Play, mark the points where water holds up each moving part that reaches it, with an arrow up as long as the water pushes there (grey above the surface).",
+                "During Play, mark the points where water holds up each moving part that reaches it, with an arrow up as long as the water pushes there (gray above the surface).",
             ),
             (
                 &mut overlays.streaming,
                 icons::BROADCAST,
                 "Streaming",
-                "With World.StreamingEnabled on, show what streams around the camera, while editing too: each unit's box (green there at once, blue loading, grey kept if loaded), what's always there in orange, both radii, and how much a player standing here has.",
+                "With World.StreamingEnabled on, show what streams around the camera, while editing too: each unit's box (green there at once, blue loading, gray kept if loaded), what's always there in orange, both radii, and how much a player standing here has.",
             ),
             (
                 &mut overlays.light_probes,
                 icons::LIGHTBULB,
                 "Light Probes",
-                "Show every light probe volume's probes as discs filled with the light their bake gives a surface facing you, so dark or leaking probes stand out. Volumes are outlined green when baked, orange when the world has changed since, grey before their first bake and red when the bake file is missing.",
+                "Show every light probe volume's probes as discs filled with the light their bake gives a surface facing you, so dark or leaking probes stand out. Volumes are outlined green when baked, orange when the world has changed since, gray before their first bake and red when the bake file is missing.",
             ),
             (
                 &mut overlays.culling,

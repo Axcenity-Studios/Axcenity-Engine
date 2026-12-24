@@ -28,7 +28,7 @@ Where the curve passes, in the world. Its place among the Spline's children is i
 SplinePoint.TangentMode: EnumSplineTangentMode | "Auto" | "Linear" | "Free"
 ```
 
-How the curve bends here: `Enum.SplineTangentMode.Auto` (the default) passes through smoothly, from where its neighbours are; `Linear` heads straight for its neighbours (two Linear points are joined by a straight line); `Free` uses InTangent and OutTangent.
+How the curve bends here: `Enum.SplineTangentMode.Auto` (the default) passes through smoothly, from where its neighbors are; `Linear` heads straight for its neighbors (two Linear points are joined by a straight line); `Free` uses InTangent and OutTangent.
 
 #### InTangent
 

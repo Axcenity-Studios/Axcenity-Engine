@@ -822,16 +822,12 @@ fn look(ui: &mut egui::Ui, recipe: &mut DebrisRecipe) {
             )
             .extend(),
         )
-        .tip(tr(
-            "Multiplies its colour. White leaves it as photographed.",
-        ));
+        .tip(tr("Multiplies its color. White leaves it as photographed."));
         let mut srgb = recipe
             .tint
             .map(|c| egui::ecolor::gamma_u8_from_linear_f32(c.min(1.0)));
         if color_palette::edit_srgb(ui, &mut srgb)
-            .tip(tr(
-                "Multiplies its colour. White leaves it as photographed.",
-            ))
+            .tip(tr("Multiplies its color. White leaves it as photographed."))
             .changed()
         {
             recipe.tint = srgb.map(egui::ecolor::linear_f32_from_gamma_u8);

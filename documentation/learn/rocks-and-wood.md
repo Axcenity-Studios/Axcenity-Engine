@@ -11,18 +11,18 @@ Axcenity makes natural debris for you: boulders, rocks, stones, pebbles, flat sl
 
 Every piece is made for one of six environments:
 
-- **Forest**: light grey granite with thick cushions of olive moss on top; weathered wood with bracket fungi and small mushrooms on logs and stumps.
+- **Forest**: light gray granite with thick cushions of olive moss on top; weathered wood with bracket fungi and small mushrooms on logs and stumps.
 - **Desert**: layered sandstone dusted with sand; sun-bleached dry wood.
-- **Snow**: grey granite under a soft cap of snow; dark wet wood.
+- **Snow**: gray granite under a soft cap of snow; dark wet wood.
 - **Riverbed**: smooth, water-worn stones; pale driftwood.
-- **Mountain**: grey rock spotted with lichen; weathered pine.
-- **Volcanic**: dark, pitted basalt with grey ash; charred wood.
+- **Mountain**: gray rock spotted with lichen; weathered pine.
+- **Volcanic**: dark, pitted basalt with gray ash; charred wood.
 
 The environment changes the stone and bark, what settles on top and how worn the shapes are.
 
 ## Add one piece
 
-1. On the **World** ribbon tab, click **Nature** ▸ **Rocks and wood**.
+1. On the **World** ribbon tab, click **Nature** › **Rocks and wood**.
 2. Under **Made for**, pick the environment. Before you pick one, it's the one most of your scene's rocks are in (or Forest).
 3. Click a kind: **Boulder**, **Rock**, **Stone**, **Pebble**, **Slab**, **Outcrop**, **Stick**, **Branch**, **Log** or **Stump**.
 
@@ -33,7 +33,7 @@ The first time, Axcenity writes the piece's files into your project's `assets/de
 ## Shape a piece in the Debris Studio
 
 1. Select a rock or stick in the scene.
-2. Click **Nature** ▸ **Rocks and wood** ▸ **Debris Studio…**. The tab opens on that piece. With nothing selected, it shows a card for each kind: pick where it lies, then a kind.
+2. Click **Nature** › **Rocks and wood** › **Debris Studio…**. The tab opens on that piece. With nothing selected, it shows a card for each kind: pick where it lies, then a kind.
 3. Drag a slider. When you let go, the piece is made again, and every copy of it in your scene changes with it, keeping its own scale.
 
 The settings are grouped:
@@ -48,7 +48,7 @@ The dice button gives another piece with the same settings, and the reset button
 
 For a natural floor of many small things, use a scatter palette:
 
-1. Click **Nature** ▸ **Rocks and wood** ▸ **Scatter palette for…** (or the mountain button beside **New** in the **Scatter** pane).
+1. Click **Nature** › **Rocks and wood** › **Scatter palette for…** (or the mountain button beside **New** in the **Scatter** pane).
 2. The **Scatter** pane opens with a new palette, such as "Forest Rocks and Wood": pebbles, stones and sticks, a few rocks and a branch, and the odd boulder, each lying with the slope.
 3. Press **Paint** and drag over your terrain. Hold **Shift** to erase.
 
@@ -56,7 +56,7 @@ Change any item's **Weight** or **Size** in the pane to make your own mix. See [
 
 ## Switch the whole scene to another environment
 
-Made a forest level and want a snowy version? Click **Nature** ▸ **Rocks and wood**, pick **Snow** under **Made for**, then click **Switch all to Snow**.
+Made a forest level and want a snowy version? Click **Nature** › **Rocks and wood**, pick **Snow** under **Made for**, then click **Switch all to Snow**.
 
 Every rock and stick in your scene changes to the same piece made for snow: the parts you placed, the ones painted on the terrain, the ones scatter rules place, and the items in your scatter palettes. Shapes, sizes and positions stay as they were. It's one step, so **Undo** puts everything back.
 

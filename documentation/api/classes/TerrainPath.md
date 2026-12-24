@@ -140,7 +140,7 @@ The line painted down a paved road's middle: `Enum.TerrainPathLine.None` (the de
 TerrainPath.CenterLineColor: Color
 ```
 
-The centre line's colour. Road yellow by default; white for roads that drive on one side without a yellow line.
+The center line's color. Road yellow by default; white for roads that drive on one side without a yellow line.
 
 #### LanesEachWay
 
@@ -148,7 +148,7 @@ The centre line's colour. Road yellow by default; white for roads that drive on 
 TerrainPath.LanesEachWay: number
 ```
 
-Lanes each side of the centre, 1 to 8. With more than one, white dashed lines part them. 1 by default.
+Lanes each side of the center, 1 to 8. With more than one, white dashed lines part them. 1 by default.
 
 #### EdgeLines
 

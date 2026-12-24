@@ -1,5 +1,5 @@
 ---
-description: "A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall."
+description: "A part made negative by Negate (Shape › Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall."
 ---
 
 # CutterPart
@@ -8,7 +8,7 @@ description: "A part made negative by Negate (Shape ▸ Combine): shown pink and
 Instance.new("CutterPart")
 ```
 
-A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
+A part made negative by Negate (Shape › Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
 
 It also has every member of [Instance](Instance.md).
 
@@ -400,7 +400,7 @@ The root of its assembly: an anchored part if there is one, then one that isn't 
 CutterPart:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 
 #### PivotTo
 

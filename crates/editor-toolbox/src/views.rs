@@ -28,7 +28,7 @@ impl View {
     pub fn label(&self) -> String {
         match self {
             View::Search => tr("Search").to_owned(),
-            View::Favourites => tr("Favourites").to_owned(),
+            View::Favourites => tr("Favorites").to_owned(),
             View::Recent => tr("Recent").to_owned(),
             View::Library => tr("Downloaded").to_owned(),
             View::Project => tr("This project").to_owned(),
@@ -41,7 +41,7 @@ impl View {
         match self {
             View::Search => tr_args("No {noun} match that.", &[("noun", &noun)]),
             View::Favourites => tr_args(
-                "No favourite {noun} yet. Star one in its details.",
+                "No favorite {noun} yet. Star one in its details.",
                 &[("noun", &noun)],
             ),
             View::Recent => tr_args("No {noun} used yet.", &[("noun", &noun)]),

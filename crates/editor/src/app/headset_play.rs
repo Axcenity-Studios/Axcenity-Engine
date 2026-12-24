@@ -278,7 +278,7 @@ impl EditorApp {
                 if wanted {
                     self.output.error(format!(
                         "Play in the VR headset didn't start: {err:#}. Is its link running on \
-                         this computer (SteamVR, WiVRn, the Quest's Link)? Play ▸ Scene View \
+                         this computer (SteamVR, WiVRn, the Quest's Link)? Play › Scene View \
                          plays without it."
                     ));
                 }

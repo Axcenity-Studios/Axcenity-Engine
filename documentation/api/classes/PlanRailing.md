@@ -84,5 +84,5 @@ A material file it's drawn with instead of Material, tinted by Color. Empty for 
 PlanRailing.Color: Color
 ```
 
-The colour of its posts, balusters and handrail.
+The color of its posts, balusters and handrail.
 

@@ -258,7 +258,7 @@ impl ToolboxPanel {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new(badge).strong());
                     if record.license_url.starts_with("https://") {
-                        ui.hyperlink_to(tr("Licence"), &record.license_url);
+                        ui.hyperlink_to(tr("License"), &record.license_url);
                     }
                 });
                 ui.add(egui::Label::new(license::plain_words(&record.license)).wrap());
@@ -367,9 +367,9 @@ impl ToolboxPanel {
                     toggle_favourite = ui
                         .button(star)
                         .on_hover_text(if drawer.favourite {
-                            tr("Remove from favourites")
+                            tr("Remove from favorites")
                         } else {
-                            tr("Add to favourites")
+                            tr("Add to favorites")
                         })
                         .clicked();
                     ui.menu_button(icons::FOLDER_PLUS, |ui| {
@@ -458,8 +458,8 @@ impl ToolboxPanel {
             if toggle_favourite {
                 let favourite = !db.is_favourite(&key).unwrap_or(false);
                 return Some(match db.set_favourite(&key, favourite) {
-                    Ok(()) if favourite => tr("Added to favourites.").to_owned(),
-                    Ok(()) => tr("Removed from favourites.").to_owned(),
+                    Ok(()) if favourite => tr("Added to favorites.").to_owned(),
+                    Ok(()) => tr("Removed from favorites.").to_owned(),
                     Err(err) => err.to_string(),
                 });
             }

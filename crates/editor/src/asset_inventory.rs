@@ -819,7 +819,7 @@ impl AssetInventory {
                         .strong(),
                     );
                     if record.license_url.starts_with("https://") {
-                        ui.hyperlink_to(tr("Licence"), &record.license_url);
+                        ui.hyperlink_to(tr("License"), &record.license_url);
                     }
                 });
                 ui.add(egui::Label::new(license::plain_words(&record.license)).wrap());
@@ -853,7 +853,7 @@ impl AssetInventory {
                 ui.add(
                     egui::Label::new(match &item.origin {
                         Origin::Imported => tr(
-                            "Imported from this computer. Axcenity doesn't know its licence: \
+                            "Imported from this computer. Axcenity doesn't know its license: \
                              check where it came from before using it in a game.",
                         ),
                         _ => tr("Made in Axcenity from the assets above it."),

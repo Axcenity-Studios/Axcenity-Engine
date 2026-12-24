@@ -761,7 +761,7 @@ pub const LAYOUTS: &[Layout] = &[
                     ("Text", tr_key("Note")),
                     ("Status", tr_key("Status")),
                     ("Adornee", tr_key("About")),
-                    ("Color", tr_key("Pin colour")),
+                    ("Color", tr_key("Pin color")),
                 ],
             ),
             (
@@ -784,7 +784,7 @@ pub const LAYOUTS: &[Layout] = &[
                 ("End", tr_key("End")),
                 ("Offset", tr_key("Offset")),
                 ("Text", tr_key("Text instead of the length")),
-                ("Color", tr_key("Colour")),
+                ("Color", tr_key("Color")),
             ],
         )],
         advanced: &[],

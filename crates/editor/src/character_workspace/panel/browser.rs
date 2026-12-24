@@ -396,13 +396,13 @@ fn filters_menu(
                     .on_hover_text(tr(
                         "Hide items whose maker says they don't fit this body's shape",
                     ));
-                ui.checkbox(&mut changed.recolourable, tr("Recolourable"))
-                    .on_hover_text(tr("Only items whose colours you can change"));
+                ui.checkbox(&mut changed.recolourable, tr("Recolorable"))
+                    .on_hover_text(tr("Only items whose colors you can change"));
                 ui.checkbox(
                     &mut changed.favourites,
-                    format!("{} Favourites", theme::filled_icons::STAR),
+                    format!("{} Favorites", theme::filled_icons::STAR),
                 )
-                .on_hover_text(tr("Only your favourites"));
+                .on_hover_text(tr("Only your favorites"));
             }
             if !online && !listing.kinds.is_empty() {
                 ui.add_space(4.0);
@@ -440,7 +440,7 @@ fn filters_menu(
             }
         });
     response.on_hover_text(if count == 0 {
-        "Narrow the list: what fits, what can be recoloured, favourites, kinds".to_owned()
+        "Narrow the list: what fits, what can be recolored, favorites, kinds".to_owned()
     } else if count == 1 {
         "1 filter is changed from what the page opens with".to_owned()
     } else {
@@ -685,9 +685,9 @@ fn draw_tile(
                 Sense::click(),
             )
             .on_hover_text(if favourite {
-                "A favourite (click to take it off)"
+                "A favorite (click to take it off)"
             } else {
-                "Add to favourites"
+                "Add to favorites"
             });
         if favourite || star_response.hovered() || hovered {
             painter.text(

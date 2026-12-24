@@ -21,7 +21,7 @@ The kinds of wear:
 - **Moss** grows on surfaces that face up and near the ground, most in sheltered hollows. Brick, concrete and stone take the most, and metal hardly any.
 - **Damp** darkens walls from the ground up to **DampHeight**.
 - **Rust** spreads on metal: railings, hinges and handles.
-- **PeelingPaint** flakes the paint off painted parts (Plastic shows plaster under it, Wood shows grey wood).
+- **PeelingPaint** flakes the paint off painted parts (Plastic shows plaster under it, Wood shows gray wood).
 - **Grime** streaks down walls from their tops, splashes up from the ground and settles in corners and under ledges.
 
 A Weathering inside a model counts for that model, and one higher up counts for everything below it that has no Weathering of its own. Untick **Enabled** to see the building new again.
