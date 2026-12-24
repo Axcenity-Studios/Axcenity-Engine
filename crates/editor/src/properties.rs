@@ -568,7 +568,7 @@ pub fn show(
                             None
                         }
                         // An ObjectValue's Value picks from the world.
-                        Value::Instance(target) => object_control(ui, world, id, target)
+                        Value::Instance(target) => object_control(ui, world, id, name, target)
                             .map(|target| Edit::Property(name, Value::Instance(target))),
                         // Shows the material's values while it has none.
                         Value::PhysicalProperties(custom) => {
@@ -840,37 +840,46 @@ fn attributes_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>
             ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
         field_name(ui, "Add");
         ui.vertical(|ui| {
-            ui.add(
+            let name_box = ui.add(
                 egui::TextEdit::singleline(&mut name)
                     .hint_text(tr("Name"))
                     .desired_width(f32::INFINITY),
             );
-            ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt(id.with("type"))
-                    .selected_text(ATTRIBUTE_TYPES[kind].0)
-                    .show_ui(ui, |ui| {
-                        for (index, (label, _)) in ATTRIBUTE_TYPES.iter().enumerate() {
-                            ui.selectable_value(&mut kind, index, *label);
-                        }
-                    });
-                let taken = instance.attribute(&name).is_some();
-                let valid = is_attribute_name(&name) && !taken;
-                let hint = if taken {
-                    "It already has an attribute with this name."
-                } else {
-                    "Names are 1 to 100 letters, digits and underscores."
-                };
-                let add = ui
-                    .add_enabled(valid, egui::Button::new(format!("{} Add", icons::PLUS)))
-                    .on_disabled_hover_text(hint);
-                if add.clicked() {
-                    edit = Some(Edit::Attribute(
-                        name.clone(),
-                        Some(ATTRIBUTE_TYPES[kind].1()),
-                    ));
-                    name.clear();
-                }
-            });
+            // Kept inside the column: the + button at the name box's right
+            // edge, the type list filling the rest.
+            let row = egui::vec2(name_box.rect.width(), ui.spacing().interact_size.y);
+            ui.allocate_ui_with_layout(
+                row,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    let taken = instance.attribute(&name).is_some();
+                    let valid = is_attribute_name(&name) && !taken;
+                    let hint = if taken {
+                        "It already has an attribute with this name."
+                    } else {
+                        "Names are 1 to 100 letters, digits and underscores."
+                    };
+                    let add = ui
+                        .add_enabled(valid, egui::Button::new(icons::PLUS))
+                        .on_hover_text(tr("Add the attribute"))
+                        .on_disabled_hover_text(hint);
+                    if add.clicked() {
+                        edit = Some(Edit::Attribute(
+                            name.clone(),
+                            Some(ATTRIBUTE_TYPES[kind].1()),
+                        ));
+                        name.clear();
+                    }
+                    egui::ComboBox::from_id_salt(id.with("type"))
+                        .width(ui.available_width())
+                        .selected_text(ATTRIBUTE_TYPES[kind].0)
+                        .show_ui(ui, |ui| {
+                            for (index, (label, _)) in ATTRIBUTE_TYPES.iter().enumerate() {
+                                ui.selectable_value(&mut kind, index, *label);
+                            }
+                        });
+                },
+            );
         });
         ui.data_mut(|data| data.insert_temp(id, (name, kind)));
         ui.end_row();
@@ -885,16 +894,20 @@ fn tags_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>) -> O
     section(ui, tr_key("Tags"), open, true, |ui| {
         field_name(ui, "Tags");
         ui.vertical(|ui| {
-            ui.horizontal_wrapped(|ui| {
-                for tag in instance.tags() {
-                    let chip = egui::Button::new(format!("{} {tag}  {}", icons::TAG, icons::X))
-                        .corner_radius(10.0)
-                        .small();
-                    if ui.add(chip).tip(format!("Remove the tag {tag}")).clicked() {
-                        edit = Some(Edit::RemoveTag(tag.clone()));
+            // No row for chips until there's a tag (an empty row would
+            // push the box along).
+            if !instance.tags().is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    for tag in instance.tags() {
+                        let chip = egui::Button::new(format!("{} {tag}  {}", icons::TAG, icons::X))
+                            .corner_radius(10.0)
+                            .small();
+                        if ui.add(chip).tip(format!("Remove the tag {tag}")).clicked() {
+                            edit = Some(Edit::RemoveTag(tag.clone()));
+                        }
                     }
-                }
-            });
+                });
+            }
             let id = ui.id().with("new tag");
             let mut text: String = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
             let response = ui.add(
@@ -927,6 +940,7 @@ fn object_control(
     ui: &mut egui::Ui,
     world: &World,
     owner: InstanceId,
+    name: &str,
     target: Option<InstanceId>,
 ) -> Option<Option<InstanceId>> {
     let target = target.filter(|&target| world.contains(target));
@@ -934,7 +948,9 @@ fn object_control(
         .and_then(|target| world.full_name(target))
         .unwrap_or_else(|| "None".to_owned());
     let mut picked = None;
-    egui::ComboBox::from_id_salt(("object value", owner))
+    // Keyed by the property too: an object with two (a gear's Joint0 and
+    // Joint1) needs two lists.
+    egui::ComboBox::from_id_salt(("object value", owner, name))
         .selected_text(current)
         .truncate()
         .show_ui(ui, |ui| {
