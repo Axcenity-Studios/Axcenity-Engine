@@ -7,6 +7,7 @@
 //! file (1 glTF unit, or 1 meter in an FBX file, is 1 unit), which is the
 //! `Size` an imported MeshPart starts with.
 
+pub(crate) mod beside;
 mod cards;
 mod cluster_cache;
 pub mod clusters;
@@ -30,6 +31,7 @@ mod stamped;
 mod test_rig;
 mod vertex_order;
 
+pub use beside::{MapLeftOut, MapsFound};
 pub use collision::is_piece as is_collision_piece;
 pub use cooked_images::{COOKED_IMAGE_SCHEME, without_cooked_images};
 pub(crate) use identity::last_tag;
@@ -144,6 +146,10 @@ pub struct Model {
     /// isn't there (the model is drawn without it). They finish the sentence
     /// "The model `…` ".
     pub warnings: Vec<String>,
+    /// What its materials were given from the texture maps beside its
+    /// file, which the file doesn't name ([`MapsFound`]), for the Import
+    /// dialog to say.
+    pub maps_found: Vec<MapsFound>,
     /// The skeleton its triangles are weighted to, if it's animated (an
     /// FBX file with a skin or animation, or a glTF file with a skin). See
     /// [`Model::pose`].
@@ -239,6 +245,7 @@ impl Model {
             collision: self.collision.clone(),
             proxy: self.proxy.iter().map(Primitive::shared).collect(),
             warnings: Vec::new(),
+            maps_found: Vec::new(),
             rig: self.rig.clone(),
             morph_targets: self.morph_targets.clone(),
             identity_pose: self.identity_pose.clone(),
@@ -1455,6 +1462,35 @@ fn file_origin(project: Option<&Path>, folder: &Path, file: Option<&str>) -> Ima
         .map_or(ImageOrigin::Unknown, ImageOrigin::File)
 }
 
+/// A texture file beside a model (`file`, a path inside `folder`, the
+/// model's folder), decoded: from its cooked copy when it has a current
+/// one, and shared by every model that uses the same file.
+fn file_image(
+    in_project: Option<InProject<'_>>,
+    folder: &Path,
+    file: &str,
+) -> Result<Arc<Image>, String> {
+    if crate::headless::model_images_left_out() {
+        return Ok(crate::headless::shared_stand_in(Some(file.to_owned())));
+    }
+    let project = in_project.map(|in_project| in_project.project);
+    let key = referenced_key(project, folder, file);
+    if let Some(shared) = shared_embedded(key) {
+        return Ok(shared);
+    }
+    if let Some(cooked) = cooked_texture(in_project, folder, file, None) {
+        return Ok(share_embedded(key, cooked));
+    }
+    let bytes = axcenity_platform::fs::read(folder.join(file)).map_err(|err| err.to_string())?;
+    let image = decode_image(&bytes, file)?;
+    let image = Image {
+        file: Some(file.to_owned()),
+        origin: file_origin(project, folder, Some(file)),
+        ..image
+    };
+    Ok(share_embedded(key, Arc::new(image)))
+}
+
 /// Every take (animation timeline) in a model file's `bytes`, baked into
 /// keys per bone: an FBX file's animation stacks, or a glTF file's
 /// animations (their node channels; see `model/gltf_takes.rs`).
@@ -1519,10 +1555,19 @@ pub(crate) fn files_used(
     panic::catch_unwind(AssertUnwindSafe(|| match format {
         ModelFormat::Gltf => {
             let document = read_gltf(bytes)?;
-            external_files(&document)
+            let mut files = external_files(&document)
                 .into_iter()
                 .map(|uri| uri_path(&uri))
-                .collect()
+                .collect::<Result<Vec<_>, _>>()?;
+            let (packs, chosen) = gltf_maps_beside(&document, folder);
+            files.extend(
+                beside::files_used(&packs, &chosen)
+                    .into_iter()
+                    .filter_map(|file| crate::safe_path(&file)),
+            );
+            files.sort();
+            files.dedup();
+            Ok(files)
         }
         ModelFormat::Fbx => fbx::files_used(bytes, fbx::Source::Fbx, folder),
         ModelFormat::Obj => {
@@ -1727,7 +1772,12 @@ fn read(
             .map(|texture| texture.source())
             .collect(),
         extensions: material_extensions(bytes),
+        beside: Vec::new(),
+        chosen: Vec::new(),
+        maps_found: Vec::new(),
+        warnings: Vec::new(),
     };
+    (reader.beside, reader.chosen) = gltf_maps_beside(&document, folder);
     let mut models = Vec::new();
     for pick in picks {
         reader.visits = 0;
@@ -1754,9 +1804,44 @@ fn read(
         }
         model.morph_targets = std::mem::take(&mut reader.morph_names.targets);
         reader.morph_names.clear();
+        model.maps_found = std::mem::take(&mut reader.maps_found);
+        model.warnings = std::mem::take(&mut reader.warnings);
         models.push(model);
     }
     Ok(models)
+}
+
+/// The packs of maps beside a glTF model in `folder` ([`beside`]), and the
+/// one each of its materials takes, by material index.
+fn gltf_maps_beside(
+    document: &gltf::Document,
+    folder: &Path,
+) -> (Vec<beside::Pack>, Vec<Option<usize>>) {
+    let packs = beside::packs_in(folder);
+    if packs.is_empty() {
+        return (packs, Vec::new());
+    }
+    let names: Vec<String> = document
+        .materials()
+        .map(|material| material.name().unwrap_or_default().to_owned())
+        .collect();
+    let wanting: Vec<beside::Wanting<'_>> = document
+        .materials()
+        .zip(&names)
+        .map(|(material, name)| {
+            let pbr = material.pbr_metallic_roughness();
+            beside::Wanting {
+                name,
+                has_maps: pbr.base_color_texture().is_some()
+                    || pbr.metallic_roughness_texture().is_some()
+                    || material.normal_texture().is_some()
+                    || material.occlusion_texture().is_some()
+                    || material.emissive_texture().is_some(),
+            }
+        })
+        .collect();
+    let chosen = beside::choose(&packs, &wanting);
+    (packs, chosen)
 }
 
 /// The skeleton for `joints` (each a node's index and its inverse bind
@@ -2053,6 +2138,14 @@ struct Reader<'a> {
     texture_images: Vec<gltf::Image<'a>>,
     /// Each material's sheen and anisotropy, by material index.
     extensions: Vec<MaterialExtensions>,
+    /// The packs of maps beside the model ([`beside`]).
+    beside: Vec<beside::Pack>,
+    /// The pack each material takes, by material index.
+    chosen: Vec<Option<usize>>,
+    /// What this model's materials were given from them, once each.
+    maps_found: Vec<MapsFound>,
+    /// Problems that didn't stop it loading ([`Model::warnings`]).
+    warnings: Vec<String>,
 }
 
 impl Reader<'_> {
@@ -2387,6 +2480,7 @@ impl Reader<'_> {
         &mut self,
         material: &gltf::Material,
     ) -> Result<(ModelMaterial, Option<u32>), ModelError> {
+        let index = material.index();
         let pbr = material.pbr_metallic_roughness();
         let base_color = pbr.base_color_texture();
         let metallic_roughness = pbr.metallic_roughness_texture();
@@ -2532,7 +2626,45 @@ impl Reader<'_> {
             },
             None => material,
         };
+        let mut material = material;
+        self.beside_maps(index, &mut material);
         Ok((material, uv_set))
+    }
+
+    /// Gives material `index` the maps beside the model that are for it
+    /// ([`beside`]), where it has none from the file.
+    fn beside_maps(&mut self, index: Option<usize>, material: &mut ModelMaterial) {
+        let Some(pack) = index
+            .and_then(|index| self.chosen.get(index).copied().flatten())
+            .map(|pack| self.beside[pack].clone())
+        else {
+            return;
+        };
+        let (folder, in_project) = (self.folder, self.in_project);
+        let mut unreadable = Vec::new();
+        let found = pack.fill(material, |file| {
+            match file_image(in_project, folder, file) {
+                Ok(image) => Some(image),
+                Err(reason) => {
+                    unreadable.push(format!(
+                        "is drawn without the map `{file}` beside it: {reason}"
+                    ));
+                    None
+                }
+            }
+        });
+        for warning in unreadable {
+            if !self.warnings.contains(&warning) {
+                self.warnings.push(warning);
+            }
+        }
+        if !self
+            .maps_found
+            .iter()
+            .any(|seen| seen.material == found.material)
+        {
+            self.maps_found.push(found);
+        }
     }
 
     /// `image` from its cooked copy, if it has a current one: a file it
@@ -3025,6 +3157,7 @@ fn fit_with(
         collision,
         proxy,
         warnings: Vec::new(),
+        maps_found: Vec::new(),
         rig: None,
         morph_targets: Vec::new(),
         identity_pose: Vec::new(),

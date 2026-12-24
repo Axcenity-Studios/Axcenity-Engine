@@ -17,7 +17,7 @@
   #bar { width: min(360px, 80vw); height: 6px; border-radius: 3px; background: #262a35; overflow: hidden; }
   #fill { height: 100%; width: 0; background: #e8eaf0; transition: width .15s; }
   #bar.unknown #fill { width: 30%; animation: slide 1.2s ease-in-out infinite; }
-  @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
   #status { min-height: 1.4em; opacity: .8; max-width: 560px; line-height: 1.45; }
   #play { font: inherit; font-size: 18px; padding: 10px 34px; border: 0; border-radius: 6px; background: #e8eaf0; color: #0b0d12; cursor: pointer; }
   #play[hidden] { display: none; }
@@ -50,6 +50,27 @@ function say(text) {
 // as one. A server that compresses files may not send their lengths, so
 // the bar shows megabytes instead.
 const parts = [];
+
+// Takes the cover away once the game's frames come steadily: ten in a row
+// each within 100 ms of the last (at once on a fast start; after the
+// browser's first compile of the graphics otherwise), or after 30 s.
+function uncoverOnceSteady() {
+  const started = performance.now();
+  let last = started;
+  let steady = 0;
+  const frame = (now) => {
+    if (failed) return;
+    steady = now - last < 100 ? steady + 1 : 0;
+    last = now;
+    if (steady >= 10 || now - started > 30000) {
+      $('cover').classList.add('gone');
+      if (params.has('verbose')) console.log(`[page] first steady frames ${Math.round(now - started)} ms after Play`);
+      return;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
 
 function progress() {
   const bar = $('bar');
@@ -88,7 +109,10 @@ async function download(url) {
   return bytes;
 }
 
+let failed = false;
+
 function fail(text) {
+  failed = true;
   $('bar').hidden = true;
   $('play').hidden = true;
   say(text);
@@ -133,7 +157,15 @@ function fail(text) {
   // Sound, the mouse and full screen need a click first, so the game starts
   // on one (or at once with ?autoplay, for testing).
   const go = () => {
-    $('cover').classList.add('gone');
+    // The browser compiles the game's graphics before its first frame
+    // shows, a few seconds the first time on some computers, with the
+    // page's frames held meanwhile: the cover stays up, saying so, until
+    // frames come steadily.
+    $('play').hidden = true;
+    $('bar').hidden = false;
+    $('bar').classList.add('unknown');
+    say('Starting\u2026 The first time, the browser prepares the game\u2019s graphics for a few seconds.');
+    uncoverOnceSteady();
     try {
       start(game, params.has('verbose'), kept);
     } catch (e) {

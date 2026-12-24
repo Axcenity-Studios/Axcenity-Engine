@@ -14,8 +14,13 @@ pub(super) fn field_label(ui: &mut egui::Ui, palette: &Palette, text: &str) {
 }
 
 /// The height kept under the New Project dialog's fields for its status
-/// lines: the folder it makes and a one-line error.
-const STATUS_LINES_HEIGHT: f32 = 46.0;
+/// line: the folder it makes, what's missing, or an error of up to two
+/// lines.
+const STATUS_LINES_HEIGHT: f32 = 34.0;
+
+/// How wide the New Project dialog is: room for a template's whole
+/// description on two lines.
+const NEW_PROJECT_WIDTH: f32 = 540.0;
 
 /// A problem with what was typed, in red, with what to do about it.
 pub(super) fn error_line(ui: &mut egui::Ui, palette: &Palette, error: Option<&str>) {
@@ -49,49 +54,54 @@ pub(super) fn dialog_buttons(
     (picked == Some(1), picked == Some(0))
 }
 
-/// How big a template's tile is in the New Project dialog.
-pub(super) const TEMPLATE_TILE: egui::Vec2 = vec2(148.0, 128.0);
+/// How tall a template's row is in the New Project dialog.
+pub(super) const TEMPLATE_ROW_HEIGHT: f32 = 62.0;
 
-/// A template to pick in the New Project dialog: its icon, its name and a
-/// line of what it is.
-pub(super) fn template_choice(
-    ui: &mut egui::Ui,
-    palette: &Palette,
-    template: Template,
-    picked: bool,
-) -> egui::Response {
-    tile_choice(
-        ui,
-        palette,
-        (
-            template.name(),
-            template.description(),
-            template_icon(template),
-        ),
-        picked,
-        None,
-    )
+/// The gap between template rows.
+const TEMPLATE_ROW_GAP: f32 = 6.0;
+
+/// How many of the user's own templates show before their list scrolls.
+const USER_TEMPLATE_ROWS: f32 = 3.0;
+
+/// What a template row shows at its left.
+pub(super) enum RowPicture<'a> {
+    /// A built-in template: the small drawn scene of what the world starts
+    /// with, as on the start screen's cards.
+    Scene(Template),
+    /// One of the user's own templates: its picture, or the icon without one.
+    Saved(Option<&'a egui::TextureHandle>),
 }
 
-/// A template's tile in the New Project dialog, by its name, its line of
-/// description and the icon shown without a picture: a built-in template
-/// ([`template_choice`]) or one of the user's own.
-pub(super) fn tile_choice(
+/// A template to pick in the New Project dialog, as a full-width row: its
+/// picture, its name and what it starts with (two lines, so a description
+/// isn't cut to a few words), and a tick on the picked one.
+pub(super) fn template_row(
     ui: &mut egui::Ui,
     palette: &Palette,
-    (name, description, icon): (&str, &str, &'static str),
+    (name, description): (&str, &str),
+    picture: RowPicture<'_>,
     picked: bool,
-    picture: Option<&egui::TextureHandle>,
 ) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(TEMPLATE_TILE, Sense::click());
+    let size = vec2(ui.available_width(), TEMPLATE_ROW_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    // A screen reader reads the description with the name, as it's drawn.
+    let spoken = if description.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name}, {description}")
+    };
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, picked, name)
+        egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, picked, &spoken)
     });
     let hover = theme::ease(ui.ctx(), response.id.with("hover"), response.hovered());
     let fill = if picked {
         palette.accent_soft
     } else {
-        palette.control.gamma_multiply(hover)
+        theme::mix(
+            palette.control.gamma_multiply(0.55),
+            palette.control_hover,
+            hover,
+        )
     };
     let stroke = if picked {
         palette.accent
@@ -106,57 +116,83 @@ pub(super) fn tile_choice(
         egui::StrokeKind::Inside,
     );
     if response.has_focus() && !picked {
-        ui.painter().rect_stroke(
-            rect,
-            8,
-            Stroke::new(1.0_f32, palette.accent),
-            egui::StrokeKind::Inside,
-        );
+        ui.painter()
+            .rect_stroke(rect, 8, palette.focus_stroke(), egui::StrokeKind::Inside);
     }
-    let inner = rect.shrink(5.0);
-    let image = Rect::from_min_size(inner.min, vec2(inner.width(), inner.width() * 9.0 / 16.0));
-    template_picture(
-        ui,
-        palette,
-        icon,
-        image,
-        picture,
-        CornerRadius::same(5),
-        hover,
-        egui::Vec2::ZERO,
+    let inner = rect.shrink(6.0);
+    let image = Rect::from_min_size(
+        inner.min,
+        vec2((inner.height() * 16.0 / 9.0).round(), inner.height()),
     );
+    match picture {
+        RowPicture::Scene(template) => previews::blank_preview(
+            ui,
+            template,
+            image,
+            CornerRadius::same(5),
+            hover,
+            egui::Vec2::ZERO,
+            palette,
+        ),
+        RowPicture::Saved(texture) => template_picture(
+            ui,
+            palette,
+            icons::COPY_SIMPLE,
+            image,
+            texture,
+            CornerRadius::same(5),
+            hover,
+            egui::Vec2::ZERO,
+        ),
+    }
+    // Room on the right for the tick, picked or not, so the words don't
+    // move when it's picked.
+    let tick = 30.0;
+    let left = image.right() + 12.0;
+    let width = (inner.right() - tick - left).max(40.0);
     let color = if picked {
         palette.accent_text
     } else {
         palette.text_strong
     };
-    ui.painter().text(
-        pos2(inner.left() + 2.0, image.bottom() + 12.0),
-        egui::Align2::LEFT_CENTER,
+    let title = widgets::elided(
+        ui,
         name,
         FontId::new(type_scale::BODY, theme::medium_family()),
         color,
-    );
-    let line = widgets::elided(
-        ui,
-        description,
-        FontId::proportional(type_scale::CAPTION),
-        palette.text_weak,
-        inner.width() - 4.0,
+        width,
         1,
     );
-    ui.painter().galley(
-        pos2(inner.left() + 2.0, image.bottom() + 22.0),
-        line,
-        palette.text_weak,
+    ui.painter()
+        .galley(pos2(left, inner.top() + 3.0), title, color);
+    let lines = widgets::elided(
+        ui,
+        description,
+        FontId::proportional(type_scale::SMALL),
+        palette.text_secondary,
+        width,
+        2,
     );
-    let hint = if description.is_empty() {
-        name
-    } else {
-        description
-    };
+    ui.painter().galley(
+        pos2(left, inner.top() + 21.0),
+        lines,
+        palette.text_secondary,
+    );
+    if picked {
+        ui.painter().text(
+            pos2(inner.right() - tick / 2.0, inner.center().y),
+            egui::Align2::CENTER_CENTER,
+            icons::CHECK_CIRCLE,
+            FontId::proportional(theme::size::ICON_LARGE),
+            palette.accent,
+        );
+    }
     response
-        .on_hover_text(hint)
+        .on_hover_text(if description.is_empty() {
+            name
+        } else {
+            description
+        })
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -212,13 +248,6 @@ pub(super) fn template_picture(
                 theme::mix(palette.text_secondary, palette.text_strong, hover),
             );
         }
-    }
-}
-
-pub(super) fn template_icon(template: Template) -> &'static str {
-    match template {
-        Template::Ground => icons::SQUARE,
-        Template::Empty => icons::FILE_DASHED,
     }
 }
 
@@ -327,28 +356,32 @@ impl StartScreen {
                     template,
                     user_template,
                     error,
+                    fresh,
                 } => {
-                    let columns = 4.0;
-                    ui.set_width(TEMPLATE_TILE.x * columns + 8.0 * (columns - 1.0));
+                    ui.set_width(NEW_PROJECT_WIDTH);
                     dialog::header(
                         ui,
                         icons::PLUS,
                         dialog::Tone::Question,
                         tr("New Project"),
-                        None,
+                        Some(tr(
+                            "Pick what the world starts with, then name the project and \
+                             choose where to keep it.",
+                        )),
                     );
                     field_label(ui, &palette, tr("Template"));
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                        for choice in Template::ALL {
-                            let picked = user_template.is_none() && *template == choice;
-                            if template_choice(ui, &palette, choice, picked).clicked() {
-                                *template = choice;
-                                *user_template = None;
-                            }
+                    ui.spacing_mut().item_spacing.y = TEMPLATE_ROW_GAP;
+                    for choice in Template::ALL {
+                        let picked = user_template.is_none() && *template == choice;
+                        let label = (choice.name(), choice.details());
+                        if template_row(ui, &palette, label, RowPicture::Scene(choice), picked)
+                            .clicked()
+                        {
+                            *template = choice;
+                            *user_template = None;
                         }
-                    });
-                    ui.add_space(8.0);
+                    }
+                    ui.add_space(theme::space::S);
                     ui.horizontal(|ui| {
                         field_label(ui, &palette, tr("Your templates"));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -399,109 +432,119 @@ impl StartScreen {
                             .color(palette.text_weak),
                         );
                     } else {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                            for (choice, picture) in user_templates.iter().zip(&user_pictures) {
-                                let picked = user_template.as_ref() == Some(&choice.file);
-                                let label = (
-                                    choice.info.name.as_str(),
-                                    choice.info.description.as_str(),
-                                    icons::COPY_SIMPLE,
-                                );
-                                if tile_choice(ui, &palette, label, picked, picture.as_ref())
-                                    .clicked()
-                                {
-                                    *user_template = Some(choice.file.clone());
+                        let tall = USER_TEMPLATE_ROWS * (TEMPLATE_ROW_HEIGHT + TEMPLATE_ROW_GAP);
+                        egui::ScrollArea::vertical()
+                            .id_salt("your templates")
+                            .max_height(tall)
+                            .show(ui, |ui| {
+                                ui.spacing_mut().item_spacing.y = TEMPLATE_ROW_GAP;
+                                for (choice, picture) in user_templates.iter().zip(&user_pictures) {
+                                    let picked = user_template.as_ref() == Some(&choice.file);
+                                    let description = if choice.info.description.is_empty() {
+                                        tr("One of your templates.")
+                                    } else {
+                                        choice.info.description.as_str()
+                                    };
+                                    let label = (choice.info.name.as_str(), description);
+                                    let shown = RowPicture::Saved(picture.as_ref());
+                                    if template_row(ui, &palette, label, shown, picked).clicked() {
+                                        *user_template = Some(choice.file.clone());
+                                    }
                                 }
-                            }
-                        });
+                            });
                     }
-                    let picked_user = user_template
-                        .as_ref()
-                        .and_then(|file| user_templates.iter().find(|t| t.file == *file));
-                    let description = match picked_user {
-                        Some(chosen) if chosen.info.description.is_empty() => {
-                            format!("Your template \"{}\".", chosen.info.name)
-                        }
-                        Some(chosen) => chosen.info.description.clone(),
-                        None => template.details().to_owned(),
-                    };
-                    ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(description)
-                            .size(type_scale::SMALL)
-                            .color(palette.text_weak),
-                    );
-                    ui.add_space(10.0);
+                    ui.spacing_mut().item_spacing.y = theme::space::XS;
+                    ui.add_space(theme::space::M);
                     field_label(ui, &palette, tr("Name"));
-                    let name_field = ui.add(dialog::text_field(name).hint_text(tr("My Game")));
-                    if name.is_empty() && !name_field.has_focus() && error.is_none() {
+                    let name_id = ui.make_persistent_id("new project name");
+                    let name_field = ui.add(
+                        dialog::text_field(name)
+                            .id(name_id)
+                            .hint_text(tr("New Project")),
+                    );
+                    if std::mem::take(fresh) {
+                        // The suggested name starts selected, so typing
+                        // replaces it and Enter takes it as it is.
+                        name_field.request_focus();
+                        let mut state =
+                            egui::TextEdit::load_state(ui.ctx(), name_id).unwrap_or_default();
+                        state
+                            .cursor
+                            .set_char_range(Some(egui::text::CCursorRange::two(
+                                egui::text::CCursor::default(),
+                                egui::text::CCursor::new(name.chars().count()),
+                            )));
+                        state.store(ui.ctx(), name_id);
+                    } else if name.is_empty() && !name_field.has_focus() && error.is_none() {
                         name_field.request_focus();
                     }
-                    ui.add_space(10.0);
+                    ui.add_space(theme::space::S);
                     field_label(ui, &palette, tr("Location"));
                     // Typed or browsed: a folder can be typed where the
                     // system's folder picker isn't available (a Linux desktop
                     // without a portal or zenity, where Browse does nothing).
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add(widgets::button(
-                                Role::Secondary,
-                                Some(icons::FOLDER_OPEN),
-                                tr("Browse…"),
-                                &palette,
-                            ))
-                            .clicked()
-                        {
-                            let mut picker = rfd::FileDialog::new()
-                                .set_title("Choose where to make the project");
-                            if let Some(start) = parent.as_deref().filter(|p| p.is_dir()) {
-                                picker = picker.set_directory(start);
+                    // Browse sits at the field's end, right to left, so the
+                    // field takes the rest of the row.
+                    ui.allocate_ui_with_layout(
+                        vec2(ui.available_width(), theme::size::BUTTON_HEIGHT),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if ui
+                                .add(widgets::button(
+                                    Role::Secondary,
+                                    Some(icons::FOLDER_OPEN),
+                                    tr("Browse…"),
+                                    &palette,
+                                ))
+                                .clicked()
+                            {
+                                let mut picker = rfd::FileDialog::new()
+                                    .set_title("Choose where to make the project");
+                                if let Some(start) = parent.as_deref().filter(|p| p.is_dir()) {
+                                    picker = picker.set_directory(start);
+                                }
+                                if let Some(folder) = picker.pick_folder() {
+                                    *parent = Some(folder);
+                                }
                             }
-                            if let Some(folder) = picker.pick_folder() {
-                                *parent = Some(folder);
+                            let mut typed = parent
+                                .as_ref()
+                                .map(|parent| parent.display().to_string())
+                                .unwrap_or_default();
+                            if ui
+                                .add(
+                                    dialog::text_field(&mut typed)
+                                        .hint_text(tr("The folder to make the project in")),
+                                )
+                                .changed()
+                            {
+                                *parent = (!typed.is_empty()).then(|| PathBuf::from(typed));
                             }
-                        }
-                        let mut typed = parent
-                            .as_ref()
-                            .map(|parent| parent.display().to_string())
-                            .unwrap_or_default();
-                        if ui
-                            .add(
-                                dialog::text_field(&mut typed)
-                                    .hint_text(tr("The folder to make the project in")),
-                            )
-                            .changed()
-                        {
-                            *parent = (!typed.is_empty()).then(|| PathBuf::from(typed));
-                        }
-                    });
+                        },
+                    );
                     let location = parent
                         .as_deref()
                         .map(project_location)
                         .filter(|folder| !folder.as_os_str().is_empty());
                     let ready = location.is_some() && !name.trim().is_empty();
-                    // The lines under the fields keep one height whichever show
-                    // (the folder it makes, what's missing, a one-line error),
-                    // so the centred dialog doesn't move its buttons from under
-                    // the pointer (QA-008).
+                    // One status line under the fields, kept one height
+                    // whichever shows (an error first, else what's missing,
+                    // else the folder it makes), so the centred dialog
+                    // doesn't move its buttons from under the pointer
+                    // (QA-008).
+                    ui.add_space(theme::space::XS);
                     ui.vertical(|ui| {
                         ui.set_min_height(STATUS_LINES_HEIGHT);
-                        if let Some(parent) = &location
-                            && !name.trim().is_empty()
-                        {
-                            ui.label(
-                                RichText::new(format!(
-                                    "Makes a new folder: {}",
-                                    parent.join(name.trim()).display()
-                                ))
-                                .size(type_scale::SMALL)
-                                .color(palette.text_weak),
+                        if let Some(error) = error.as_deref() {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(theme::with_icon(icons::WARNING_CIRCLE, error))
+                                        .size(type_scale::SMALL)
+                                        .color(palette.error),
+                                )
+                                .wrap(),
                             );
-                        }
-                        error_line(ui, &palette, error.as_deref());
-                        // Say why Create Project can't be pressed yet.
-                        if !ready && error.is_none() {
+                        } else if !ready {
                             let missing = if name.trim().is_empty() {
                                 "Type a name for the project."
                             } else {
@@ -511,6 +554,21 @@ impl StartScreen {
                                 RichText::new(missing)
                                     .size(type_scale::SMALL)
                                     .color(palette.text_weak),
+                            );
+                        } else if let Some(parent) = &location {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(theme::with_icon(
+                                        icons::FOLDER_SIMPLE,
+                                        &format!(
+                                            "Makes a new folder: {}",
+                                            parent.join(name.trim()).display()
+                                        ),
+                                    ))
+                                    .size(type_scale::SMALL)
+                                    .color(palette.text_weak),
+                                )
+                                .truncate(),
                             );
                         }
                     });
@@ -1144,6 +1202,21 @@ pub(crate) fn default_projects_folder() -> Option<PathBuf> {
     let documents = home.join("Documents");
     let base = if documents.is_dir() { documents } else { home };
     Some(base.join("Axcenity Projects"))
+}
+
+/// The name New Project starts with: "New Project", or "New Project 2"
+/// and on when `parent` already has a folder by that name.
+pub(super) fn suggested_name(parent: Option<&Path>) -> String {
+    let base = tr("New Project");
+    let taken =
+        |name: &str| parent.is_some_and(|parent| project_location(parent).join(name).exists());
+    if !taken(base) {
+        return base.to_owned();
+    }
+    (2..1000)
+        .map(|number| format!("{base} {number}"))
+        .find(|name| !taken(name))
+        .unwrap_or_else(|| base.to_owned())
 }
 
 /// A typed location as a folder: surrounding spaces dropped, and a

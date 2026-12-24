@@ -1,12 +1,14 @@
 //! The files the Terrain Studio's presets name, written into the project
 //! when a terrain uses them and they aren't there: the built-in ground
 //! textures its layers are drawn with (`assets/terrain/textures/`) and the
-//! Tree Studio species its scatter rules place (`assets/trees/`).
+//! Tree Studio species (`assets/trees/`), ground plants (`assets/plants/`)
+//! and Rocks and wood pieces (`assets/debris/`) its scatter rules place.
 //! A file already in the project is kept, so an edited texture or tree
 //! recipe stays the project's own.
 
 use axcenity_procedural::tree::Preset as Species;
 
+use super::plants;
 use super::*;
 use crate::app::trees;
 
@@ -54,24 +56,24 @@ impl EditorApp {
             textures.extend(LAYER_MAPS.iter().filter_map(|map| text(layer, map)));
         }
         let mut species = Vec::new();
+        let mut plants = Vec::new();
+        let mut debris = Vec::new();
         for rule in crate::terrain_studio::scatter_rules(&self.world, terrain) {
             for entry in text(rule, "Models").unwrap_or_default().split(';') {
                 if let Some(tree) = built_in_tree(entry)
                     && !species.contains(&tree)
                 {
                     species.push(tree);
+                } else if plants::built_in_plant(entry).is_some() {
+                    plants.push(entry.trim().to_owned());
+                } else if let Some(piece) = crate::app::debris::built_in_debris(entry)
+                    && !debris.contains(&piece)
+                {
+                    debris.push(piece);
                 }
             }
         }
-        textures.sort();
-        textures.dedup();
-        for file in textures {
-            if let Err(problem) = write_ground_texture(&folder, &file) {
-                self.output.warning(format!(
-                    "Couldn't write the ground texture {file}: {problem}"
-                ));
-            }
-        }
+        self.write_built_in_assets(&folder, textures, plants, debris);
         let mut grown = Vec::new();
         for tree in species {
             let model = folder
@@ -95,6 +97,57 @@ impl EditorApp {
                 grown.join(", "),
                 trees::TREES_FOLDER
             ));
+        }
+    }
+
+    /// Writes the ground textures and built-in plants (`assets/plants/`) and
+    /// makes the Rocks and wood pieces (`assets/debris/`) the rules name and
+    /// the project lacks.
+    /// Its own function, so its locals stay off the stack of the callers'
+    /// deep editor calls.
+    fn write_built_in_assets(
+        &mut self,
+        folder: &Path,
+        mut textures: Vec<String>,
+        mut plants: Vec<String>,
+        debris: Vec<(
+            axcenity_procedural::debris::Kind,
+            axcenity_procedural::debris::Environment,
+            u32,
+        )>,
+    ) {
+        plants.sort();
+        plants.dedup();
+        for entry in plants {
+            if let Err(problem) = plants::write_plant(folder, &entry) {
+                self.output
+                    .warning(format!("Couldn't write the plant {entry}: {problem}"));
+            }
+        }
+        for (kind, environment, variant) in debris {
+            let stem = crate::app::debris::debris_stem(kind, environment, variant);
+            let model = folder
+                .join(crate::app::debris::DEBRIS_FOLDER)
+                .join(format!("{stem}.glb"));
+            if model.exists() {
+                continue;
+            }
+            if let Err(problem) = crate::app::debris::debris_files_named(folder, &stem, || {
+                crate::app::debris::variant_recipe(kind, environment, variant)
+            }) {
+                self.output.warning(format!(
+                    "Couldn't make the {stem} piece for the scatter rules: {problem}"
+                ));
+            }
+        }
+        textures.sort();
+        textures.dedup();
+        for file in textures {
+            if let Err(problem) = write_ground_texture(folder, &file) {
+                self.output.warning(format!(
+                    "Couldn't write the ground texture {file}: {problem}"
+                ));
+            }
         }
     }
 }

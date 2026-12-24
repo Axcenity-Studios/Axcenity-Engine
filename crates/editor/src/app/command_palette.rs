@@ -317,6 +317,10 @@ pub(super) enum Command {
     DebrisPalette(axcenity_procedural::debris::Environment),
     /// Turn the scene's rocks and wood into that environment's.
     SwitchDebris(axcenity_procedural::debris::Environment),
+    /// Insert ▸ Decals: a wear decal (a crack, a worn line, a stain...).
+    InsertWearDecal(axcenity_procedural::wear_decals::WearDecal),
+    /// Insert ▸ Decals ▸ Road Wear scatter palette.
+    RoadWearPalette,
     /// Character Studio on the selected character (the Animate tab's
     /// Studios group).
     CharacterStudio,
@@ -338,10 +342,8 @@ pub(super) enum Command {
         plugin: usize,
         action: u64,
     },
-    /// The command palette itself.
-    Palette,
-    QuickOpen,
-    /// Universal search (Ctrl+K).
+    /// Search (Ctrl+K). Ctrl+Shift+P and Ctrl+P open it too, straight
+    /// from their keys (`app/search.rs`), so they aren't commands.
     Search,
     FindInScripts,
     /// Update Scripts: old names in scripts changed to the names now.
@@ -378,6 +380,7 @@ fn ribbon_insertables() -> Vec<(&'static str, Vec<Insertable>)> {
             all(&[
                 &Insertable::AUDIO,
                 &[Insertable::ParticleEmitter],
+                &[Insertable::ProjectedDecal, Insertable::Decal],
                 &Insertable::LENS,
                 &Insertable::VOLUMES,
             ]),
@@ -851,27 +854,20 @@ impl EditorApp {
         );
         add(
             Command::Search,
-            tr_key("Search Everything…"),
+            tr_key("Search…"),
             tr_key("Edit"),
-            &["Search", "Find", "Go to"],
+            // Its old names, and the two other ways in (Ctrl+Shift+P,
+            // Ctrl+P), so someone who knows them from elsewhere finds it.
+            &[
+                "Search everything",
+                "Command palette",
+                "Quick Open",
+                "Find",
+                "Go to",
+                "Go to file",
+            ],
             None,
             Ok(()),
-        );
-        add(
-            Command::Palette,
-            tr_key("Command Palette"),
-            tr_key("Edit"),
-            &[],
-            None,
-            Ok(()),
-        );
-        add(
-            Command::QuickOpen,
-            tr_key("Quick Open…"),
-            tr_key("Edit"),
-            &["Go to file"],
-            None,
-            when(project, tr_key("Open a project first.")),
         );
         add(
             Command::FindInScripts,
@@ -1707,6 +1703,24 @@ impl EditorApp {
                 when(!playing, tr_key("Press Stop to edit.")),
             );
         }
+        for decal in axcenity_procedural::wear_decals::WearDecal::ALL {
+            add(
+                Command::InsertWearDecal(decal),
+                &tr_args("Insert {what}", &[("what", &tr(decal.label()))]),
+                &ribbon(tr_key("Decals")),
+                &[decal.label(), "decal", "wear", "road", "damage", "dirt"],
+                None,
+                when(project && !playing, tr_key("Open a project first.")),
+            );
+        }
+        add(
+            Command::RoadWearPalette,
+            tr("Road Wear scatter palette"),
+            &ribbon(tr_key("Decals")),
+            &["road wear palette", "decals", "cracks", "scatter"],
+            None,
+            when(project && !playing, tr_key("Open a project first.")),
+        );
         for environment in axcenity_procedural::debris::Environment::ALL {
             add(
                 Command::DebrisPalette(environment),
@@ -2149,6 +2163,11 @@ impl EditorApp {
             Command::SwitchDebris(environment) if !playing => {
                 self.switch_debris_environment(environment);
             }
+            Command::InsertWearDecal(decal) if !playing => {
+                let near = self.selected;
+                self.insert_wear_decal(decal, near);
+            }
+            Command::RoadWearPalette if !playing => self.new_road_wear_palette(),
             Command::BakeProbes if !playing => self.bake_probes_asked = true,
             Command::FillProbes if !playing => {
                 self.fill_with_probes();
@@ -2209,8 +2228,7 @@ impl EditorApp {
             Command::PluginAction { plugin, action } if !playing => {
                 self.trigger_plugin_action(plugin, action);
             }
-            Command::Palette => self.palette.toggle_commands(),
-            Command::QuickOpen | Command::Search => self.palette.toggle(),
+            Command::Search => self.palette.toggle(),
             Command::FindInScripts => self.find.show_and_focus(),
             Command::UpdateScripts => self.ask_update_scripts(),
             Command::Insert(_)
@@ -2218,6 +2236,8 @@ impl EditorApp {
             | Command::InsertDebris(_)
             | Command::DebrisPalette(_)
             | Command::SwitchDebris(_)
+            | Command::InsertWearDecal(_)
+            | Command::RoadWearPalette
             | Command::BakeProbes
             | Command::FillProbes
             | Command::Solid(_)

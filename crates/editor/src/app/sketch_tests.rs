@@ -675,3 +675,98 @@ fn the_sketches_sample_opens_with_every_solid_made_and_its_bench_held_square() {
         .collect();
     assert!(problems.is_empty(), "{problems:?}");
 }
+
+/// What the Sketch panel says, drawn twice so its layout settles.
+fn panel_texts(app: &mut EditorApp) -> Vec<String> {
+    let ctx = crate::theme::test_context();
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+    let mut texts = Vec::new();
+    for _ in 0..2 {
+        let output = crate::theme::run(&ctx, Default::default(), |ui| {
+            app.sketch_panel(ui.ctx(), rect);
+        });
+        texts = super::tests::drawn_texts(&output)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+    }
+    texts
+}
+
+fn shows(texts: &[String], words: &str) -> bool {
+    texts.iter().any(|text| text.contains(words))
+}
+
+#[test]
+fn the_sketch_panel_shows_one_step_at_a_time_and_more_options_on_request() {
+    let mut app = EditorApp::new(None);
+    // Face: only where to click, and Cancel.
+    app.start_sketch();
+    let texts = panel_texts(&mut app);
+    assert!(
+        shows(&texts, "Click a face or the ground to draw on it."),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "Cancel"));
+    assert!(!shows(&texts, "Rectangle") && !shows(&texts, "Distance"));
+    // Draw: the tools and Finish, nothing about the solid.
+    let sketch = placed(&mut app);
+    let texts = panel_texts(&mut app);
+    assert!(
+        shows(&texts, "Pick a tool and draw a shape on the grid."),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "Rectangle") && shows(&texts, "Finish"));
+    assert!(
+        !shows(&texts, "Distance") && !shows(&texts, "Taper"),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "More options ▾"));
+    app.sketch_action(SketchAction::AddProfile {
+        sketch,
+        shape: plate(),
+    });
+    let texts = panel_texts(&mut app);
+    assert!(shows(&texts, "Then Finish."), "{texts:?}");
+    // Finish: the Extrude's own settings in plain words, Edit Sketch and
+    // Done, and no drawing tools.
+    app.finish_sketch(sketch);
+    let texts = panel_texts(&mut app);
+    assert!(
+        shows(&texts, "Drag the arrow, or type a distance."),
+        "{texts:?}"
+    );
+    for words in [
+        "Distance",
+        "Makes",
+        "New solid",
+        "Grows",
+        "Both ways",
+        "Taper",
+    ] {
+        assert!(shows(&texts, words), "{words} in {texts:?}");
+    }
+    assert!(shows(&texts, "Edit Sketch") && shows(&texts, "Done"));
+    assert!(
+        !shows(&texts, "Rectangle") && !shows(&texts, "Add Revolve"),
+        "{texts:?}"
+    );
+    // More options: everything else, and it stays open.
+    app.viewport.sketch.more = true;
+    let texts = panel_texts(&mut app);
+    for words in [
+        "Parameters",
+        "Formulas",
+        "Pattern",
+        "Add Sweep",
+        "Add Revolve",
+        "Add Loft",
+    ] {
+        assert!(shows(&texts, words), "{words} in {texts:?}");
+    }
+    // Edit Sketch goes back to drawing.
+    app.edit_sketch(sketch);
+    assert_eq!(app.selected, Some(sketch));
+    let texts = panel_texts(&mut app);
+    assert!(shows(&texts, "Rectangle"), "{texts:?}");
+}

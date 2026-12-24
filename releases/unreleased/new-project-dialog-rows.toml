@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Clearer project list rows and a tidier New Project dialog"
+details = "In the start screen's list view each project now sits on its own panel, so the rows are easy to tell apart. New Project shows its templates as full-width rows with the whole description instead of small tiles with cut-off text, puts Browse after the location, and starts with the name New Project already filled in and selected, so pressing Enter makes it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

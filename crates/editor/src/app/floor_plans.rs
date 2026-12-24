@@ -653,7 +653,7 @@ impl EditorApp {
         });
         self.change_many(
             Field::Property("Shape"),
-            format!("Make {who} {}", shape.name()),
+            format!("Make {who} {}", shape.label()),
             vec![(roof, vec![Edit::Property("Shape", value)])],
         );
         self.generate_frame();
@@ -939,6 +939,7 @@ impl EditorApp {
         let mut roof_shape = None;
         let mut own_roof = false;
         let mut change = None;
+        let styles = self.style_menu_state(ui.ctx(), plan);
         let input = &mut self.viewport.plan;
         let mut top_view = false;
         let mut level_above = false;
@@ -1007,11 +1008,9 @@ impl EditorApp {
                 roof_click = true;
             }
             ui.menu_button(theme::with_icon(icons::PALETTE, "Style"), |ui| {
-                for (index, preset) in STYLES.iter().enumerate() {
-                    if ui.button(preset.name).tip(preset.tip).clicked() {
-                        style = Some(index);
-                        ui.close();
-                    }
+                if let Some(index) = super::style_pictures::style_menu(ui, &styles) {
+                    style = Some(index);
+                    ui.close();
                 }
             })
             .response
@@ -1071,6 +1070,12 @@ impl EditorApp {
                             "Slopes meeting at a ridge, with the short ends walled up."
                         }
                         RoofShape::Hip => "Every wall sloping in, meeting at hips and ridges.",
+                        RoofShape::Gambrel => "A barn roof: a gable whose slopes bend, steep below and shallow above. Lower pitch and Break height set the bend.",
+                        RoofShape::Mansard => "A hip roof whose slopes bend: steep sides (room for an attic storey) under a shallow top. Lower pitch and Break height set the bend.",
+                        RoofShape::Saltbox => "A gable with its ridge a third of the way back: a short steep front and a long shallow back over the longest wall.",
+                        RoofShape::DutchGable => "A hip roof with a small gable on top at each short end. Break height sets where the gables start.",
+                        RoofShape::ClippedGable => "A gable whose ends' tops are cut back by small hips. Break height sets where the hips start.",
+                        RoofShape::Pyramid => "Every wall sloping in to one point over the middle.",
                     };
                     if super::option_pictures::roof_button(ui, roof.shape == shape, shape)
                         .tip(tip)
@@ -1181,6 +1186,7 @@ impl EditorApp {
         if let (Some(shape), Some(roof)) = (roof_shape, &roof) {
             self.change_roof_shape(roof.id, shape);
         }
+        self.wall_finish_row(ui, plan);
     }
 
     /// Builds `openings` as a preset, or flips them or swaps their hinge,

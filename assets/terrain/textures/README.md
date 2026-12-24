@@ -1,11 +1,11 @@
 # Terrain ground textures
 
-The maps the Terrain Studio's built-in layers are drawn with (Grass, Dirt, Rock, Sand, Snow, Mud, Gravel, and the biome and world preset layers made from them: `crates/editor/src/terrain_studio/presets.rs`). The editor embeds them and writes a set into a project's `assets/terrain/textures/` when a layer that uses it is added (`crates/editor/src/app/terrain/built_in.rs`). A project's own copy is never overwritten, so a project can repaint one; the one exception is a copy still byte for byte as an older engine wrote it, which opening the project in the editor brings up to date (`refresh_old_ground_textures` in `crates/editor/src/app/terrain/layers.rs`).
+The maps the Terrain Studio's built-in layers are drawn with (Grass, Dirt, Rock, Sand, Snow, Mud, Gravel, the Deciduous Forest biome's Leaf Litter, and the biome and world preset layers made from them: `crates/editor/src/terrain_studio/presets.rs`). The editor embeds them and writes a set into a project's `assets/terrain/textures/` when a layer that uses it is added (`crates/editor/src/app/terrain/built_in.rs`). A project's own copy is never overwritten, so a project can repaint one; the one exception is a copy still byte for byte as an older engine wrote it, which opening the project in the editor brings up to date (`refresh_old_ground_textures` in `crates/editor/src/app/terrain/layers.rs`).
 
 Every set is from Poly Haven, CC0 1.0 Universal (see `LICENSE.txt`; credit isn't required, but appreciated). `bake.py` makes the files from Poly Haven's 1K JPEG maps:
 
 ```
-python3 assets/terrain/textures/bake.py --fetch <empty download folder>
+python3 assets/terrain/textures/bake.py --fetch <empty download folder> [name ...]
 ```
 
 Each set has three 1024 × 1024 JPEG maps:
@@ -23,3 +23,4 @@ Each set has three 1024 × 1024 JPEG maps:
 | `snow_*` | Snow 02 (https://polyhaven.com/a/snow_02) | Rob Tuytel |
 | `mud_*` | Brown Mud 02 (https://polyhaven.com/a/brown_mud_02) | Rob Tuytel |
 | `gravel_*` | Gravel Ground 01 (https://polyhaven.com/a/gravel_ground_01) | Rob Tuytel |
+| `leaf_litter_*` | Dry Decay Leaves (https://polyhaven.com/a/dry_decay_leaves) | Amal Kumar |

@@ -2140,6 +2140,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "On, it shows only where snow lies, as much as lies there, pressed into the snow as slush: its picture's color in place of the snow's, wet and smoother, on the snow's own shape. For tyre ruts, trodden paths and the slushy band along a curb; off (the default), snow covers it like any surface.",
     ),
     (
+        ClassName::ProjectedDecal,
+        "NormalMap",
+        "An OpenGL normal map (green up the picture) for its bumps: cracks, grit and tread show their edges in the light. Empty (the default), it takes the surface's own shape.",
+    ),
+    (
+        ClassName::ProjectedDecal,
+        "NormalStrength",
+        "How strongly NormalMap tips the light: 0 flat, 1 (the default) as painted, up to 4.",
+    ),
+    (
+        ClassName::ProjectedDecal,
+        "Roughness",
+        "How matte it is, 0 (a mirror, like fresh oil) to 1 (dry dust), where there is no RoughnessMap. 0.8 by default.",
+    ),
+    (
+        ClassName::ProjectedDecal,
+        "RoughnessMap",
+        "A picture of how matte it is in each place (its red: black glossy, white matte), in place of Roughness.",
+    ),
+    (
+        ClassName::ProjectedDecal,
+        "HeightMap",
+        "A picture of how deep each place is (its red: white at the surface, black the deepest). Its hollows are shaded, and with Depth up close they sink in.",
+    ),
+    (
+        ClassName::ProjectedDecal,
+        "Depth",
+        "How far below the surface its HeightMap's black lies, in units: up close (within about 40 units) the picture sinks in by parallax, so a crack or a trail looks dug in. 0 (the default) keeps it flat.",
+    ),
+    (
         ClassName::Workspace,
         "GlobalWind",
         "The wind everywhere, in units a second. It carries particles from emitters with WindAffectsDrag, pushes unanchored parts with WindAffected, carries Lighting's Clouds along (its level part), and blows the Weather's rain and snow.",
@@ -4340,6 +4370,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainPath,
+        "Crosswalks",
+        "Whether a zebra crossing is painted in front of the stop line where this road gives way to a bigger one. Off by default (on for the Street preset).",
+    ),
+    (
+        ClassName::TerrainPath,
         "Dip",
         "Units Apply sinks the ground in the strip's middle, rising smoothly to its edges, as feet and wheels wear a trail. Applying again sinks it no further. 0 by default.",
     ),
@@ -4716,6 +4751,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, in Play its glass shatters, its doors' leaves come off their hinges and its railings break when something hits them hard enough (false by default). What breaks stays broken on every player's screen until Play stops. An old Weathering over the plan weakens its wooden doors and railings.",
     ),
     (
+        ClassName::FloorPlan,
+        "OutsideFinish",
+        "The finish on the outside faces of its outside walls (`PlanWallFinish`): Brick, LapSiding, BoardAndBatten, Fieldstone, Stucco, WoodShingles, Concrete, MetalCladding (the outside sheet), Drywall, FloralWallpaper, GeometricWallpaper, Wainscoting, OldBrick, WoodPaneling, SubwayTile or VenetianPlaster (the inside sheet), laid into the wall at its real size and cut round doors and windows. Default and Plain leave the wall as it is (with its Cladding if that's on). A PlanWall's own OutsideFinish wins over it. The editor writes the finish's material file and maps into the project (assets/materials/finishes) the first time it's used.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "OutsideFinishColor",
+        "The colour the outside finish is tinted; white (the default) shows it as pictured. Lap siding and drywall are white, so this paints them.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "InsideFinish",
+        "The finish on the inside faces of its walls (every face round a space the walls close, both sides of a wall between rooms): one of the PlanWallFinish items, as OutsideFinish. A PlanRoom's WallFinish and a PlanWall's InsideFinish win over it; Default and Plain leave the wall's own material and the rooms' paint.",
+    ),
+    (
+        ClassName::FloorPlan,
+        "InsideFinishColor",
+        "The colour the inside finish is tinted; white (the default) shows it as pictured.",
+    ),
+    (
         ClassName::PlanWall,
         "Start",
         "One end of the wall on its FloorPlan, in units: X across, Y deep. Walls whose ends are at the same place share a corner.",
@@ -4739,6 +4794,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanWall,
         "Rise",
         "How much higher its top is at End than at Start, in units: a sloping top, negative to slope down. Openings stay under it. 0 (the default) is level. The editor's up arrow on a corner sets it for every wall there.",
+    ),
+    (
+        ClassName::PlanWall,
+        "OutsideFinish",
+        "Its own outside finish (`PlanWallFinish`), over the plan's OutsideFinish; Default (the default) takes the plan's, Plain leaves this wall bare. Only a wall on the outside of the building has an outside face.",
+    ),
+    (
+        ClassName::PlanWall,
+        "OutsideFinishColor",
+        "The colour its own outside finish is tinted; white shows it as pictured.",
+    ),
+    (
+        ClassName::PlanWall,
+        "InsideFinish",
+        "Its own inside finish (`PlanWallFinish`) on every face it has round a space, over its rooms' WallFinish and the plan's InsideFinish; Default (the default) takes theirs, Plain leaves it bare.",
+    ),
+    (
+        ClassName::PlanWall,
+        "InsideFinishColor",
+        "The colour its own inside finish is tinted; white shows it as pictured.",
     ),
     (
         ClassName::PlanOpening,
@@ -5240,12 +5315,27 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PlanRoof,
         "Shape",
-        "Flat (one slab), Shed (one slope rising from the longest wall), Gable (slopes meeting at a ridge, the short ends walled up to it) or Hip (every wall sloping in), over any outline (`PlanRoofShape`).",
+        "Flat (one slab), Shed (one slope rising from the longest wall), Gable (slopes meeting at a ridge, the short ends walled up to it), Hip (every wall sloping in), Gambrel (a barn's gable, its slopes steep below and shallow above), Mansard (a hip roof with steep sides under a shallow top), Saltbox (a gable with its ridge a third of the way back, its long shallow back over the longest wall), DutchGable (a hip roof with a small gable on top at each short end), ClippedGable (a gable whose ends' tops are cut back by small hips) or Pyramid (every wall sloping in to one point over the middle), over any outline (`PlanRoofShape`).",
     ),
     (
         ClassName::PlanRoof,
         "Pitch",
-        "How steeply its slopes rise, in degrees (0 to 75).",
+        "How steeply its slopes rise, in degrees (0 to 75): a gambrel's or mansard's upper slopes. A pyramid's slopes over the walls farthest from its middle; the nearer ones are steeper.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "Height",
+        "How high its peak (or a shed's high side) stands over the walls' tops, in units. 0 (the default) lets Pitch set it; above 0 it sets the slopes' pitch (a gambrel's or mansard's upper slopes) so the peak reaches it.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "LowerPitch",
+        "How steeply a gambrel's or mansard's lower slopes rise, in degrees. 0 (the default) is the shape's own: 60 for a gambrel, 72 for a mansard.",
+    ),
+    (
+        ClassName::PlanRoof,
+        "BreakHeight",
+        "In units over the walls' tops: where a gambrel's or mansard's slopes bend, where a Dutch gable's small gables start or where a clipped gable's hips start. 0 (the default) is a share of the roof's height.",
     ),
     (
         ClassName::PlanRoof,
@@ -5846,6 +5936,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::PlanRoom,
         "Roof",
         "The PlanRoof of its own over it, such as a lower wing's, or nil for the plan's main roof. A roof that rooms name covers just those rooms (joined where they meet); the main roof, which no room names, leaves them out.",
+    ),
+    (
+        ClassName::PlanRoom,
+        "WallFinish",
+        "The finish on its side of the walls round it (`PlanWallFinish`), so each side of a wall between two rooms can differ; Default (the default) takes the plan's InsideFinish, Plain leaves the walls bare. A wall's own InsideFinish wins over it. A finish covers the room's wall paint.",
+    ),
+    (
+        ClassName::PlanRoom,
+        "WallFinishColor",
+        "The colour its wall finish is tinted; white (the default) shows it as pictured.",
     ),
     (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
     (
@@ -9714,7 +9814,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a FloorPlan: a porch along the outside of a wall from Start to End, reaching Depth out from the wall's face: a deck at the floor closed in by a skirt down into the ground (or on piers), steps down from the middle of its front where it stands high over the ground, posts at most PostSpacing apart carrying a beam, and a shed roof from under the main roof's eaves out over the beam with its own gutter and downspouts. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::PlanRoof => {
-            "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
+            "Inside a FloorPlan: a roof over the outside of its walls, whatever their shape, standing on their tops. Its slopes rise Pitch degrees from the walls' outer faces and run on past them by Overhang: Hip slopes in from every wall to hips and ridges (the outline's straight skeleton), Gable leaves the short ends standing and walls them up to the ridge, Shed is one slope from the longest wall with the other walls filled up under it, and Flat is one slab. Gambrel, Mansard, Saltbox, DutchGable, ClippedGable and Pyramid are built the same way as Gable and Hip: some slopes bend (LowerPitch, BreakHeight), some ends stand still only part of the way up, and Height sets the peak's height instead of Pitch. Put it in the top level. Its parts are made again on every device whenever the plan changes and are never saved."
         }
         ClassName::Sketch => {
             "A sketch (sketch modeling): a flat plane at Position, turned by Orientation, with 2D shapes drawn on it (SketchProfiles) and Extrudes that push them into solids. A shape inside another is a hole through it, and a shape inside that hole is an island again. Draw with AddRectangle, AddCircle, AddPolygon, AddSlot and AddPath, and make solids with Extrude; ToWorld and ToPlane turn points between the sketch and the world. In the editor, New Sketch (the Shape tab) places one on a part's face or the ground, its Sketch panel draws lines and Bezier curves, rectangles, circles, polygons and slots, and Bake keeps the solids as model files."

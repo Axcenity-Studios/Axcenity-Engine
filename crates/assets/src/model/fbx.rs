@@ -20,6 +20,7 @@ use std::sync::Arc;
 use glam::{DMat3, DMat4, DVec3, Mat4, Quat, Vec3};
 use ufbx::{CoordinateAxes, CoordinateAxis, ShaderType};
 
+use super::beside::{self, MapsFound};
 use super::maps::{self, Role};
 use super::objects::{self, Listed, Siblings};
 use super::{
@@ -43,6 +44,8 @@ pub(super) fn load(
     picks: &[Pick],
 ) -> Result<Vec<Model>, ModelError> {
     let scene = parse(bytes, source)?;
+    let loose = loose_textures(&scene);
+    let (beside, chosen) = maps_beside(&scene, &loose, folder);
     let mut reader = Reader {
         animated: animated_nodes(&scene),
         joints: Vec::new(),
@@ -50,7 +53,10 @@ pub(super) fn load(
         in_project,
         images: HashMap::new(),
         materials: HashMap::new(),
-        loose: loose_textures(&scene),
+        loose,
+        beside,
+        chosen,
+        found: Vec::new(),
         embedded: embedded_files(&scene)
             .into_iter()
             .flat_map(|(name, _, ids)| ids.into_iter().map(move |id| (id, name.clone())))
@@ -85,6 +91,7 @@ pub(super) fn load(
         reader.morph_names.clear();
         // A texture that can't be used is noted by the first model that has it.
         model.warnings = std::mem::take(&mut reader.warnings);
+        model.maps_found = std::mem::take(&mut reader.found);
         models.push(model);
     }
     Ok(models)
@@ -123,6 +130,36 @@ fn loose_textures(scene: &ufbx::Scene) -> Vec<(&ufbx::Texture, Option<u32>)> {
             (texture, owner)
         })
         .collect()
+}
+
+/// The packs of maps beside the model in `folder` ([`beside`]), and the
+/// one each of the scene's materials takes, by element ID.
+fn maps_beside(
+    scene: &ufbx::Scene,
+    loose: &[(&ufbx::Texture, Option<u32>)],
+    folder: &Path,
+) -> (Vec<beside::Pack>, HashMap<u32, usize>) {
+    let packs = beside::packs_in(folder);
+    if packs.is_empty() {
+        return (packs, HashMap::new());
+    }
+    let wanting: Vec<beside::Wanting<'_>> = scene
+        .materials
+        .iter()
+        .map(|material| beside::Wanting {
+            name: &material.element.name,
+            has_maps: !material.textures.is_empty()
+                || loose
+                    .iter()
+                    .any(|(_, owner)| *owner == Some(material.element.element_id)),
+        })
+        .collect();
+    let chosen = beside::choose(&packs, &wanting)
+        .into_iter()
+        .zip(&scene.materials)
+        .filter_map(|(pack, material)| Some((material.element.element_id, pack?)))
+        .collect();
+    (packs, chosen)
 }
 
 fn unlinked_textures(scene: &ufbx::Scene) -> Vec<&ufbx::Texture> {
@@ -275,6 +312,14 @@ pub(super) fn files_used(
                 .filter_map(|texture| texture_path(texture, folder)),
         )
         .collect();
+    let loose = loose_textures(&scene);
+    let (beside, chosen) = maps_beside(&scene, &loose, folder);
+    let chosen: Vec<Option<usize>> = chosen.into_values().map(Some).collect();
+    files.extend(
+        beside::files_used(&beside, &chosen)
+            .into_iter()
+            .filter_map(|file| crate::safe_path(&file)),
+    );
     files.sort();
     files.dedup();
     Ok(files)
@@ -711,6 +756,12 @@ struct Reader<'a> {
     /// Textures no material links, and the materials they're for (see
     /// [`loose_textures`]).
     loose: Vec<(&'a ufbx::Texture, Option<u32>)>,
+    /// The packs of maps beside the model ([`beside`]).
+    beside: Vec<beside::Pack>,
+    /// The pack each material takes, by element ID.
+    chosen: HashMap<u32, usize>,
+    /// What this model's materials were given from them.
+    found: Vec<MapsFound>,
     primitives: Vec<Primitive>,
     warnings: Vec<String>,
     /// The level of detail of the objects being read (see [`super::lod`]).
@@ -1129,6 +1180,7 @@ impl Reader<'_> {
         };
         self.named_maps(material, classic, &mut result);
         self.loose_maps(material, &mut result);
+        self.beside_maps(material, &mut result);
         result
     }
 
@@ -1210,8 +1262,37 @@ impl Reader<'_> {
         }
     }
 
+    /// Gives `material` the maps beside the model that are for it
+    /// ([`beside`]), where it has none from the file.
+    fn beside_maps(&mut self, material: &ufbx::Material, result: &mut ModelMaterial) {
+        let Some(&index) = self.chosen.get(&material.element.element_id) else {
+            return;
+        };
+        let pack = self.beside[index].clone();
+        let (folder, in_project) = (self.folder, self.in_project);
+        let mut unreadable = Vec::new();
+        let found = pack.fill(result, |file| {
+            match super::file_image(in_project, folder, file) {
+                Ok(image) => Some(image),
+                Err(reason) => {
+                    unreadable.push(format!(
+                        "is drawn without the map `{file}` beside it: {reason}"
+                    ));
+                    None
+                }
+            }
+        });
+        for warning in unreadable {
+            self.note(warning);
+        }
+        self.found.push(found);
+    }
+
     /// Uses `image` for `role`, noting it if that's a height map.
     fn use_map(&mut self, result: &mut ModelMaterial, role: Role, image: Arc<Image>, name: &str) {
+        if role == Role::Cavity {
+            return;
+        }
         if !result.set_map(role, image) {
             self.note(format!(
                 "has a height map `{name}`, which isn't used; a normal map gives the same bumps"
