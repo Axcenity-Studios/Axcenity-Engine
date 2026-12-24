@@ -940,11 +940,17 @@ fn gutters_are_k_style_hung_on_hangers_and_painted() {
     square(&mut world, plan);
     let hip = roof(&mut world, plan, "Hip");
     // The section: a flat back up against the fascia, a flat bottom, and
-    // its front lip rolled in over the trough, inside 0.6 out and 0.3 down.
+    // its front lip rolled in over the trough, inside 0.4 out and 0.28
+    // down (a 5 inch K-style gutter).
     let gutter = &swept_named(&world, plan, hip, "Gutter")[0].0;
     let top = gutter.iter().map(|p| p.y).fold(f32::MIN, f32::max);
     let bottom = gutter.iter().map(|p| p.y).fold(f32::MAX, f32::min);
-    assert!(top - bottom > 0.3 && top - bottom < 0.45, "{top} {bottom}");
+    assert!(top - bottom > 0.28 && top - bottom < 0.4, "{top} {bottom}");
+    let front = gutter
+        .iter()
+        .map(|p| past_faces(*p))
+        .fold(f32::MIN, f32::max);
+    assert!((front - (1.65 + 0.4)).abs() < 0.02, "{front}");
     let back = gutter
         .iter()
         .filter(|p| (past_faces(**p) - 1.65).abs() < 1e-3)
@@ -961,7 +967,7 @@ fn gutters_are_k_style_hung_on_hangers_and_painted() {
     for hanger in &hangers {
         // Across the trough's top, from the fascia to the front lip.
         let out = past_faces(hanger.center);
-        assert!((out - (1.65 + 0.3)).abs() < 0.05, "{hanger:?}");
+        assert!((out - (1.65 + 0.2)).abs() < 0.05, "{hanger:?}");
         assert!(
             hanger.center.y < top && hanger.center.y > top - 0.1,
             "{hanger:?}"
@@ -1025,4 +1031,51 @@ fn on_a_baseplate_downspouts_and_splash_blocks_reach_it_and_straps_hold_the_pipe
     // Two or three straps up each downspout.
     let straps = named("DownspoutStrap");
     assert!(straps.len() >= 8 && straps.len() <= 12, "{}", straps.len());
+}
+
+#[test]
+fn a_drip_edge_in_the_roofs_colour_laps_over_the_fascia_into_the_gutter() {
+    let past_faces = |p: glam::Vec3| (-p.x).max(-p.z).max(p.x - 20.0).max(p.z - 20.0);
+    let mut world = World::new();
+    let plan = floor_plan(&mut world);
+    square(&mut world, plan);
+    let hip = roof(&mut world, plan, "Hip");
+    let fascia = swept_named(&world, plan, hip, "Fascia");
+    let fascia_top = fascia[0].1[0].y;
+    let drips = swept_named(&world, plan, hip, "DripEdge");
+    // One round the hip roof's eaves, as the fascia goes.
+    assert_eq!(drips.len(), 1);
+    let (points, path, closed) = &drips[0];
+    assert!(*closed && path.len() == 4);
+    // From up the roof's top over the eaves' edge (1.5 out), on over the
+    // fascia's top (0.15 thick) to 0.04 past its face, its lip turned
+    // down into the gutter, whose back is on the fascia's face and whose
+    // rim is 0.1 under the fascia's top.
+    let out = points
+        .iter()
+        .map(|p| past_faces(*p))
+        .fold(f32::MIN, f32::max);
+    assert!((out - (1.5 + 0.15 + 0.04)).abs() < 1e-3, "{out}");
+    let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    assert!(low < fascia_top - 0.1 && low > fascia_top - 0.2, "{low}");
+    let high = points
+        .iter()
+        .filter(|p| past_faces(**p) > 1.5)
+        .map(|p| p.y)
+        .fold(f32::MIN, f32::max);
+    assert!((high - (fascia_top + 0.02)).abs() < 1e-3, "{high}");
+    let read = crate::floor_plan::Plan::of(&world, plan).unwrap();
+    let layout = crate::floor_plan::Layout::of(&read);
+    let made = read.roofs.iter().find(|r| r.id == hip).unwrap();
+    let blocks = crate::floor_plan::roof_blocks(&read, &layout.roof_outlines(&read, made), made);
+    let drip = blocks.iter().find(|b| b.name == "DripEdge").unwrap();
+    let crate::building::Look::Swept(swept) = &drip.look else {
+        panic!("swept");
+    };
+    assert_eq!(swept.color, made.color);
+    // Without a fascia, none.
+    world
+        .set_property(hip, "Fascia", Value::Bool(false))
+        .unwrap();
+    assert!(swept_named(&world, plan, hip, "DripEdge").is_empty());
 }
