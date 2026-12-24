@@ -3846,6 +3846,11 @@ impl ClassName {
                 ("TreeGrateSpacing", Value::Number(0.0)),
                 ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
                 ("CurbRamps", Value::Bool(true)),
+                // Bike lanes along each edge (bikeways): None, Painted (a
+                // 1.5 m lane behind a solid line) or Buffered (and a
+                // hatched 600 mm buffer); BikeLaneGreen paints them green.
+                ("BikeLanes", enum_item("TerrainPathBikeLane", "None")),
+                ("BikeLaneGreen", Value::Bool(false)),
                 // 0 to 1: how worn it is. Above 0 it lays wear decals:
                 // cracks, patches, tyre marks and stains on asphalt,
                 // gravel and leaves against curbs, a worn dirt trail down
