@@ -10,7 +10,7 @@ fit, the parting and the way the hair falls stay MakeHuman's:
 - **Roots.** Strands start where the shell lies over the scalp (within
   `OVER_SCALP` of the body's skin), spread evenly over that part of the
   shell, and are planted on the scalp under it (the nearest point of the
-  body's skin, `ROOT_LIFT` out).
+  body's skin, on its triangles, `ROOT_LIFT` out).
 - **Growth.** From its root a strand rises to its depth in the hair
   (a share of the room between the scalp and the shell, at most
   `DEEPEST`), then walks over the shell along its flow map, away from
@@ -108,23 +108,101 @@ MELANIN_SPREAD = 0.12
 
 
 class Scalp:
-    """The body's skin, for where roots go: its corners and the way out."""
+    """The body's skin, for where roots go: its surface (the nearest point
+    on its triangles, not only on its corners) and the way out there.
+
+    Snapped to the nearest corner, the 24,000 roots of a short hairstyle
+    started from only 470 places (the skin's corners under the hair), so
+    each grew a tuft of about 50 strands from one point, and the grower's
+    clumps, found from the roots, gathered unevenly (2 to 567 strands)."""
 
     def __init__(self, path):
         model = Glb(path)
         mesh = next(m for m in model.json["meshes"] if m.get("name") == "Body")
         primitive = mesh["primitives"][0]
-        self.points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
+        points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
         normals = read(model, primitive["attributes"]["NORMAL"]).astype(np.float64)
-        self.normals = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
+        normals = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
+        triangles = read(model, primitive["indices"]).reshape(-1, 3).astype(np.int64)
         # Only the head and neck matter.
-        keep = self.points[:, 1] > 1.35
-        self.points, self.normals = self.points[keep], self.normals[keep]
+        keep = points[:, 1] > 1.35
+        renumber = np.full(len(points), -1, dtype=np.int64)
+        renumber[keep] = np.arange(int(keep.sum()))
+        triangles = renumber[triangles]
+        self.triangles = triangles[(triangles >= 0).all(axis=1)]
+        self.points, self.normals = points[keep], normals[keep]
         self.near = CoarseNear(self.points)
+        # The triangles round each corner (padded with -1).
+        corner = self.triangles.reshape(-1)
+        owner = np.repeat(np.arange(len(self.triangles)), 3)
+        order = np.argsort(corner, kind="stable")
+        corner, owner = corner[order], owner[order]
+        counts = np.bincount(corner, minlength=len(self.points))
+        starts = np.concatenate([[0], np.cumsum(counts)[:-1]])
+        self.around = np.full((len(self.points), max(int(counts.max()), 1)), -1, dtype=np.int64)
+        slot = np.arange(len(corner)) - starts[corner]
+        self.around[corner, slot] = owner
 
     def under(self, places):
-        index, distance = self.near(places)
-        return self.points[index], self.normals[index], distance
+        """The nearest point of the skin to each of `places`, the skin's
+        (interpolated) normal there and the distance to it. Found on the
+        triangles round the nearest corner, which holds for skin as finely
+        made as the body's."""
+        index, _ = self.near(places)
+        candidates = self.around[index]
+        best = np.full(len(places), np.inf)
+        point = self.points[index].copy()
+        normal = self.normals[index].copy()
+        for k in range(candidates.shape[1]):
+            triangle = candidates[:, k]
+            valid = triangle >= 0
+            corners = self.triangles[np.where(valid, triangle, 0)]
+            closest, weights = closest_on_triangles(places, *(self.points[corners[:, j]] for j in range(3)))
+            distance = np.linalg.norm(places - closest, axis=1)
+            better = valid & (distance < best)
+            best = np.where(better, distance, best)
+            point[better] = closest[better]
+            blended = (self.normals[corners] * weights[..., None]).sum(axis=1)
+            normal[better] = blended[better]
+        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+        return point, normal, np.linalg.norm(places - point, axis=1)
+
+
+def closest_on_triangles(p, a, b, c):
+    """The nearest point to each `p` on the triangle `a`, `b`, `c` (rows
+    alike), and its barycentric weights (Ericson, Real-Time Collision
+    Detection, 5.1.5)."""
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = np.einsum("ij,ij->i", ab, ap), np.einsum("ij,ij->i", ac, ap)
+    bp = p - b
+    d3, d4 = np.einsum("ij,ij->i", ab, bp), np.einsum("ij,ij->i", ac, bp)
+    cp = p - c
+    d5, d6 = np.einsum("ij,ij->i", ab, cp), np.einsum("ij,ij->i", ac, cp)
+    va = d3 * d6 - d5 * d4
+    vb = d5 * d2 - d1 * d6
+    vc = d1 * d4 - d3 * d2
+    # Inside the face first, then overwritten by the edge and corner
+    # regions, the corners last.
+    denom = np.where(np.abs(va + vb + vc) < 1e-30, 1e-30, va + vb + vc)
+    v, w = vb / denom, vc / denom
+    weights = np.stack([1.0 - v - w, v, w], axis=1)
+
+    def edge(mask, t, i, j):
+        t = np.clip(np.nan_to_num(t), 0.0, 1.0)
+        new = np.zeros_like(weights)
+        new[:, i], new[:, j] = 1.0 - t, t
+        weights[mask] = new[mask]
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        edge((va <= 0) & (d4 - d3 >= 0) & (d5 - d6 >= 0), (d4 - d3) / ((d4 - d3) + (d5 - d6)), 1, 2)
+        edge((vb <= 0) & (d2 >= 0) & (d6 <= 0), d2 / (d2 - d6), 0, 2)
+        edge((vc <= 0) & (d1 >= 0) & (d3 <= 0), d1 / (d1 - d3), 0, 1)
+    for mask, i in (((d1 <= 0) & (d2 <= 0), 0), ((d3 >= 0) & (d4 <= d3), 1), ((d6 >= 0) & (d5 <= d6), 2)):
+        corner = np.zeros_like(weights)
+        corner[:, i] = 1.0
+        weights[mask] = corner[mask]
+    closest = a * weights[:, 0:1] + b * weights[:, 1:2] + c * weights[:, 2:3]
+    return closest, weights
 
 
 class CoarseNear(Near):
