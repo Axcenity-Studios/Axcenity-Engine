@@ -8,7 +8,7 @@ description: "Inside a FloorPlan: a room, the smallest space the walls close rou
 Instance.new("PlanRoom")
 ```
 
-Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on, and can paint the walls' faces round it (PaintWalls) and trim them with a Baseboard and a Crown. Its parts are made again on every device whenever the plan changes and are never saved.
+Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on. Its parts are made again on every device whenever the plan changes and are never saved.
 
 It also has every member of [Instance](Instance.md).
 
@@ -61,36 +61,4 @@ PlanRoom.CeilingColor: Color
 ```
 
 Its ceiling's color.
-
-#### PaintWalls
-
-```luau
-PlanRoom.PaintWalls: boolean
-```
-
-Paints the walls' faces round it in WallPaint (cut round doors and windows), so each side of a wall can be its own colour; the outside stays the plan's WallColor.
-
-#### WallPaint
-
-```luau
-PlanRoom.WallPaint: Color
-```
-
-The colour of its walls' paint, while PaintWalls is on.
-
-#### Baseboard
-
-```luau
-PlanRoom.Baseboard: boolean
-```
-
-A trim 0.6 tall along the walls' feet round it, stopping at doors, in the plan's TrimColor.
-
-#### Crown
-
-```luau
-PlanRoom.Crown: boolean
-```
-
-A moulding 0.4 tall along the walls' tops round it (under the ceiling), in the plan's TrimColor.
 

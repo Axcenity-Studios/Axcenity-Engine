@@ -997,25 +997,6 @@ tower.Floors = 6
 tower.Seed = math.random(1, 1000)"#,
     ),
     (
-        "FloorPlan.FindRoom",
-        r#"local house = world.House
-local character = game.Players.LocalPlayer.Character
-local room = house:FindRoom(house:ToPlan(character:GetPivot().Position))
-print(if room then "in the " .. room.Name else "outside")"#,
-    ),
-    (
-        "FloorPlan.AddWalls",
-        r#"local plan = Instance.new("FloorPlan")
-plan.Parent = world
-local walls = plan:AddWalls({
-	Vector2.new(0, 0), Vector2.new(20, 0), Vector2.new(20, 16), Vector2.new(0, 16),
-}, true)
-plan:AddOpening(walls[1], "French Doors", 10)
-local room = Instance.new("PlanRoom")
-room.Point = Vector2.new(10, 8)
-room.Parent = plan"#,
-    ),
-    (
         "Spline.GetPositionAt",
         r#"local track = world.Track
 local cart = world.Cart

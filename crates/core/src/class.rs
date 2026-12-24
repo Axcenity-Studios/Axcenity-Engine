@@ -3466,14 +3466,6 @@ impl ClassName {
                 ("FloorColor", Value::Color3(Color3::new(0.6, 0.45, 0.32))),
                 ("Ceiling", Value::Bool(false)),
                 ("CeilingColor", Value::Color3(Color3::new(0.95, 0.95, 0.93))),
-                // Paint on the walls' faces round it (WallPaint), so each
-                // side of a wall can be its own colour.
-                ("PaintWalls", Value::Bool(false)),
-                ("WallPaint", Value::Color3(Color3::new(0.86, 0.82, 0.72))),
-                // Trims in the plan's TrimColor: along the walls' feet and
-                // under the ceiling.
-                ("Baseboard", Value::Bool(false)),
-                ("Crown", Value::Bool(false)),
             ],
             ClassName::PlanStair => vec![
                 // The middle of its bottom step, on the plan.

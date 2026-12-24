@@ -292,38 +292,6 @@ impl EditorApp {
         self.select_from_viewport(Some(roof));
     }
 
-    /// Turns the room setting `key` (PaintWalls, Baseboard, Crown or
-    /// Ceiling) on or off for `rooms`, as one step.
-    pub(super) fn switch_rooms(
-        &mut self,
-        rooms: &[axcenity_procedural::floor_plan::Room],
-        key: &'static str,
-        on: bool,
-    ) {
-        let edits: Vec<(InstanceId, Vec<Edit>)> = rooms
-            .iter()
-            .map(|room| (room.id, vec![Edit::Property(key, Value::Bool(on))]))
-            .collect();
-        let Some(&(first, _)) = edits.first() else {
-            return;
-        };
-        let who = if edits.len() == 1 {
-            self.world
-                .get(first)
-                .map_or(String::new(), |i| i.name().to_owned())
-        } else {
-            format!("{} Rooms", edits.len())
-        };
-        let what = match key {
-            "PaintWalls" => "Wall Paint",
-            "Baseboard" => "Baseboards",
-            other => other,
-        };
-        let label = format!("{} {what} of {who}", if on { "Add" } else { "Remove" });
-        self.change_many(Field::Property(key), label, edits);
-        self.generate_frame();
-    }
-
     /// Builds `roof` as `shape`, as one step.
     pub(super) fn change_roof_shape(&mut self, roof: InstanceId, shape: RoofShape) {
         let who = self
@@ -521,16 +489,6 @@ impl EditorApp {
         let roof_selected = roof
             .as_ref()
             .is_some_and(|roof| self.selection.contains(&roof.id));
-        // The selected rooms, whose finish the panel switches.
-        let rooms: Vec<axcenity_procedural::floor_plan::Room> = Plan::of(&self.world, plan)
-            .map(|read| {
-                read.rooms
-                    .into_iter()
-                    .filter(|room| self.selection.contains(&room.id))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut finish = None;
         let mut roof_click = false;
         let mut roof_shape = None;
         let mut change = None;
@@ -667,23 +625,6 @@ impl EditorApp {
                                     }
                                 }
                             });
-                        } else if input.tool == PlanTool::Select && !rooms.is_empty() {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("Room");
-                                let all = |on: fn(&axcenity_procedural::floor_plan::Room) -> bool| {
-                                    rooms.iter().all(on)
-                                };
-                                for (key, label, tip, on) in [
-                                    ("PaintWalls", "Paint Walls", "Paint the walls' faces round the room in its WallPaint, so each side of a wall can be its own colour.", all(|r| r.paint.is_some())),
-                                    ("Baseboard", "Baseboards", "A trim along the walls' feet, round the doors, in the plan's TrimColor.", all(|r| r.baseboard)),
-                                    ("Crown", "Crown", "A moulding along the walls' tops, under the ceiling, in the plan's TrimColor.", all(|r| r.crown)),
-                                    ("Ceiling", "Ceiling", "A ceiling under the walls' tops.", all(|r| r.ceiling)),
-                                ] {
-                                    if ui.selectable_label(on, label).tip(tip).clicked() {
-                                        finish = Some((key, !on));
-                                    }
-                                }
-                            });
                         } else if input.tool == PlanTool::Select
                             && let Some(first) = chosen.first()
                         {
@@ -746,9 +687,6 @@ impl EditorApp {
                     self.add_plan_roof(plan);
                 }
             }
-        }
-        if let Some((key, on)) = finish {
-            self.switch_rooms(&rooms, key, on);
         }
         if let (Some(shape), Some(roof)) = (roof_shape, &roof) {
             self.change_roof_shape(roof.id, shape);

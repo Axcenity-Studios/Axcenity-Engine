@@ -319,15 +319,7 @@
                 0.45,
                 0.32
               ],
-              "FloorMaterial": "WoodPlanks",
-              "PaintWalls": true,
-              "WallPaint": [
-                0.86,
-                0.7,
-                0.5
-              ],
-              "Baseboard": true,
-              "Crown": true
+              "FloorMaterial": "WoodPlanks"
             }
           },
           {
@@ -343,15 +335,7 @@
                 0.8,
                 0.76
               ],
-              "FloorMaterial": "Marble",
-              "PaintWalls": true,
-              "WallPaint": [
-                0.66,
-                0.78,
-                0.6
-              ],
-              "Baseboard": true,
-              "Crown": true
+              "FloorMaterial": "Marble"
             }
           },
           {
@@ -367,15 +351,7 @@
                 0.42,
                 0.36
               ],
-              "FloorMaterial": "Fabric",
-              "PaintWalls": true,
-              "WallPaint": [
-                0.58,
-                0.67,
-                0.84
-              ],
-              "Baseboard": true,
-              "Crown": true
+              "FloorMaterial": "Fabric"
             }
           },
           {
@@ -580,14 +556,7 @@
                     0.6,
                     0.45,
                     0.32
-                  ],
-                  "PaintWalls": true,
-                  "WallPaint": [
-                    0.62,
-                    0.74,
-                    0.6
-                  ],
-                  "Baseboard": true
+                  ]
                 }
               },
               {
@@ -603,14 +572,7 @@
                     0.66,
                     0.5,
                     0.36
-                  ],
-                  "PaintWalls": true,
-                  "WallPaint": [
-                    0.84,
-                    0.62,
-                    0.56
-                  ],
-                  "Baseboard": true
+                  ]
                 }
               },
               {

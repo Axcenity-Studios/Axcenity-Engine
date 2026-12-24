@@ -389,34 +389,3 @@ fn a_roof_is_added_over_the_walls_and_its_shape_changed_in_one_step() {
     app.undo();
     assert!(app.world.get(roof).unwrap().parent().is_none());
 }
-
-#[test]
-fn a_rooms_paint_and_trims_are_switched_on_in_one_step() {
-    let mut app = EditorApp::new(None);
-    let plan = inserted(&mut app, Insertable::FloorPlan, None);
-    square(&mut app, plan);
-    let room = children_of(&app, plan, ClassName::PlanRoom)[0];
-    let rooms = |app: &EditorApp| Plan::of(&app.world, plan).unwrap().rooms;
-    app.switch_rooms(&rooms(&app), "Baseboard", true);
-    app.history.seal();
-    assert_eq!(app.history.undo_label(), Some("Add Baseboards of Room"));
-    app.switch_rooms(&rooms(&app), "PaintWalls", true);
-    app.history.seal();
-    app.generate_frame();
-    let count = |app: &EditorApp, name: &str| {
-        app.world
-            .get(room)
-            .unwrap()
-            .children()
-            .iter()
-            .filter(|&&id| app.world.get(id).unwrap().name() == name)
-            .count()
-    };
-    assert_eq!(count(&app, "Baseboard"), 4);
-    assert_eq!(count(&app, "Paint"), 4);
-    assert!(rooms(&app)[0].paint.is_some());
-    app.undo();
-    app.generate_frame();
-    assert_eq!(count(&app, "Paint"), 0);
-    assert!(rooms(&app)[0].baseboard);
-}

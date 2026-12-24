@@ -8,7 +8,7 @@ description: "A floor plan (world building): walls drawn from above as straight 
 Instance.new("FloorPlan")
 ```
 
-A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts.
+A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it; it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts.
 
 It also has every member of [Instance](Instance.md).
 
@@ -85,65 +85,4 @@ FloorPlan.CanCollide: boolean
 ```
 
 If true (the default), its walls, frames and floors are solid.
-
-### Functions
-
-#### AddWalls
-
-```luau
-FloorPlan:AddWalls(corners: {Vector2}, closed: boolean?): {PlanWall}
-```
-
-Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
-
-```lua
-local plan = Instance.new("FloorPlan")
-plan.Parent = world
-local walls = plan:AddWalls({
-	Vector2.new(0, 0), Vector2.new(20, 0), Vector2.new(20, 16), Vector2.new(0, 16),
-}, true)
-plan:AddOpening(walls[1], "French Doors", 10)
-local room = Instance.new("PlanRoom")
-room.Point = Vector2.new(10, 8)
-room.Parent = plan
-```
-
-#### AddOpening
-
-```luau
-FloorPlan:AddOpening(wall: PlanWall, preset: string, offset: number): PlanOpening
-```
-
-Cuts a door, window or opening built as the Floor Plan panel's preset named `preset` ("Panel Door", "French Doors", "Casement", "Wide Opening"...) into `wall`, its middle `offset` units along it from its Start, and returns it. Errors for a preset that doesn't exist or a wall from another plan.
-
-#### FindRoom
-
-```luau
-FloorPlan:FindRoom(point: Vector2): PlanRoom?
-```
-
-The PlanRoom whose space (the smallest the walls close round) `point` on the plan is in, or nil. With ToPlan, which room a character stands in.
-
-```lua
-local house = world.House
-local character = game.Players.LocalPlayer.Character
-local room = house:FindRoom(house:ToPlan(character:GetPivot().Position))
-print(if room then "in the " .. room.Name else "outside")
-```
-
-#### ToWorld
-
-```luau
-FloorPlan:ToWorld(point: Vector2, up: number?): Vector3
-```
-
-Where `point` on the plan is in the world, `up` units above the plan's ground (0 if left out).
-
-#### ToPlan
-
-```luau
-FloorPlan:ToPlan(position: Vector3): Vector2
-```
-
-Where `position` in the world is on the plan (X across, Y deep), whatever its height.
 

@@ -28,11 +28,9 @@ use crate::building::{Block, Look, area, shrink, slab_blocks, triangle_wedges, t
 use crate::rotation_from_orientation;
 use crate::v3;
 
-mod finish;
 mod openings;
 mod roofs;
 mod stairs;
-pub use finish::finish_blocks;
 pub use openings::{PRESETS, Preset, inside_side, opening_blocks};
 pub use roofs::{Roof, RoofShape, Slope, gable_ends, roof_blocks, slopes};
 pub use stairs::{Stair, StairShape, stair_blocks, well};
@@ -175,10 +173,6 @@ pub struct Room {
     pub floor_color: Color3,
     pub ceiling: bool,
     pub ceiling_color: Color3,
-    /// The colour of the paint on the walls' faces round it, if any.
-    pub paint: Option<Color3>,
-    pub baseboard: bool,
-    pub crown: bool,
 }
 
 /// A FloorPlan read from the world: its settings and what's in it, in
@@ -336,10 +330,6 @@ impl Plan {
                     floor_color: color(item, "FloorColor", Color3::new(0.6, 0.45, 0.32)),
                     ceiling: flag(item, "Ceiling", false),
                     ceiling_color: color(item, "CeilingColor", Color3::new(0.95, 0.95, 0.93)),
-                    paint: flag(item, "PaintWalls", false)
-                        .then(|| color(item, "WallPaint", Color3::new(0.86, 0.82, 0.72))),
-                    baseboard: flag(item, "Baseboard", false),
-                    crown: flag(item, "Crown", false),
                 }),
                 ClassName::PlanRoof => roofs.push(Roof {
                     id: child,
@@ -1099,14 +1089,13 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
         return Vec::new();
     };
     let thickness = plan.settings.floor_thickness;
+    let mut out = Vec::new();
+    if thickness < 0.01 {
+        return out;
+    }
     // In from the walls' middles to their faces: the walls run down
     // through the floor and up to the ceiling.
     let inner = shrink(&outline, plan.settings.wall_thickness / 2.0);
-    let mut out = finish_blocks(plan, &inner, room);
-    if thickness < 0.01 {
-        out.truncate(MAX_BLOCKS);
-        return out;
-    }
     if room.floor {
         let look = part(room.floor_material, room.floor_color, 0.0);
         out.extend(stairs::holed_slab(

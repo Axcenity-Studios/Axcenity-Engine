@@ -185,10 +185,6 @@ impl Context {
                 .expect("creating the DataLayerService methods only fails when out of memory"),
         );
         methods.extend(
-            crate::floor_plan::methods(&lua)
-                .expect("creating FloorPlan methods only fails when out of memory"),
-        );
-        methods.extend(
             crate::spline::methods(&lua)
                 .expect("creating Spline methods only fails when out of memory"),
         );

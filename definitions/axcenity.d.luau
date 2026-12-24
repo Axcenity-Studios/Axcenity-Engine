@@ -7968,7 +7968,7 @@ declare extern type BuildingGenerator extends Instance with
 	[string]: any
 end
 
---- A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it (or build them from a script with AddWalls and AddOpening; FindRoom, ToWorld and ToPlan find your way round it); it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts.
+--- A floor plan (world building): walls drawn from above as straight lines between corners, with doors, windows and rooms. Put PlanWalls, PlanOpenings, PlanRooms, PlanStairs and a PlanRoof in it; it stands on its own flat ground at Position, turned round Y by Orientation, its walls running down through its floor. A FloorPlan inside it is the level above, whose floors leave a stairwell over its stairs. Walls whose ends meet share a corner, and walls join cleanly at any angle, where one ends on another (a T) and where two cross. In the editor, its Floor Plan panel draws walls corner by corner or a Room at a time, cuts doors and windows, and drags corners and walls; Bake keeps everything it made as parts.
 declare extern type FloorPlan extends Instance with
 	--- Where the plan's ground is, in units: the top of its room floors, and the foot of its walls. Its walls, openings and rooms are placed from here.
 	Position: Vector3
@@ -7989,16 +7989,6 @@ declare extern type FloorPlan extends Instance with
 	--- If true (the default), its walls, frames and floors are solid.
 	CanCollide: boolean
 	[string]: any
-	--- Adds a PlanWall from each corner to the next (and from the last back to the first when `closed`), so walls meeting at a corner share it, and returns them. Rooms aren't added: put a PlanRoom in each space.
-	function AddWalls(self, corners: {Vector2}, closed: boolean?): {PlanWall}
-	--- Cuts a door, window or opening built as the Floor Plan panel's preset named `preset` ("Panel Door", "French Doors", "Casement", "Wide Opening"...) into `wall`, its middle `offset` units along it from its Start, and returns it. Errors for a preset that doesn't exist or a wall from another plan.
-	function AddOpening(self, wall: PlanWall, preset: string, offset: number): PlanOpening
-	--- The PlanRoom whose space (the smallest the walls close round) `point` on the plan is in, or nil. With ToPlan, which room a character stands in.
-	function FindRoom(self, point: Vector2): PlanRoom?
-	--- Where `point` on the plan is in the world, `up` units above the plan's ground (0 if left out).
-	function ToWorld(self, point: Vector2, up: number?): Vector3
-	--- Where `position` in the world is on the plan (X across, Y deep), whatever its height.
-	function ToPlan(self, position: Vector3): Vector2
 end
 
 --- Inside a FloorPlan: a straight wall from Start to End on the plan, Height tall and Thickness thick (0 takes the plan's). Its ends join the walls that meet them with a mitre, and its PlanOpenings cut holes in it. Its parts are made again on every device whenever the plan changes and are never saved.
@@ -8049,7 +8039,7 @@ declare extern type PlanOpening extends Instance with
 	[string]: any
 end
 
---- Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on, and can paint the walls' faces round it (PaintWalls) and trim them with a Baseboard and a Crown. Its parts are made again on every device whenever the plan changes and are never saved.
+--- Inside a FloorPlan: a room, the smallest space the walls close round Point. It lays a floor there under the plan's ground (Floor), and a ceiling under the top of the walls if Ceiling is on. Its parts are made again on every device whenever the plan changes and are never saved.
 declare extern type PlanRoom extends Instance with
 	--- A point inside the room on its FloorPlan, in units: the room is the smallest space the walls close round it. Where no walls close round it, it makes nothing.
 	Point: Vector2
@@ -8063,14 +8053,6 @@ declare extern type PlanRoom extends Instance with
 	Ceiling: boolean
 	--- Its ceiling's color.
 	CeilingColor: Color
-	--- Paints the walls' faces round it in WallPaint (cut round doors and windows), so each side of a wall can be its own colour; the outside stays the plan's WallColor.
-	PaintWalls: boolean
-	--- The colour of its walls' paint, while PaintWalls is on.
-	WallPaint: Color
-	--- A trim 0.6 tall along the walls' feet round it, stopping at doors, in the plan's TrimColor.
-	Baseboard: boolean
-	--- A moulding 0.4 tall along the walls' tops round it (under the ceiling), in the plan's TrimColor.
-	Crown: boolean
 	[string]: any
 end
 
