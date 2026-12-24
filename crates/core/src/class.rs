@@ -5453,7 +5453,6 @@ impl ClassName {
             | ClassName::Clouds
             | ClassName::Weather
             | ClassName::Season
-            | ClassName::Climate
             | ClassName::ClimateSeason
             | ClassName::Weathering
             | ClassName::OutlineEffect
@@ -5589,6 +5588,16 @@ impl ClassName {
             // player's character;
             // `DestinationReached` fires when it arrives at its Destination.
             ClassName::NavigationAgent => &["PlayerSensed", "PlayerLost", "DestinationReached"],
+            // The clock: `DayStarted` (year, day of the year) at midnight,
+            // `Sunrise` and `Sunset`, `SeasonChanged` (the new season) and
+            // `YearStarted` (the new year), as Day passes them.
+            ClassName::Climate => &[
+                "DayStarted",
+                "Sunrise",
+                "Sunset",
+                "SeasonChanged",
+                "YearStarted",
+            ],
             // Fires once when it breaks past its BreakForce or BreakTorque.
             ClassName::WeldConstraint
             | ClassName::HingeConstraint

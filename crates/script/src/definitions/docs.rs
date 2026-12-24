@@ -9885,6 +9885,31 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "Fires when the agent reaches its Destination. The handler gets no arguments.",
     ),
     (
+        ClassName::Climate,
+        "DayStarted",
+        "Fires at midnight, as a new day starts. The handler gets the Year and the DayOfYear (both from 1).",
+    ),
+    (
+        ClassName::Climate,
+        "Sunrise",
+        "Fires when the clock passes today's sunrise (SunriseTime). Not under the midnight sun or in the polar night, and not when a script jumps Day more than a day.",
+    ),
+    (
+        ClassName::Climate,
+        "Sunset",
+        "Fires when the clock passes today's sunset (SunsetTime).",
+    ),
+    (
+        ClassName::Climate,
+        "SeasonChanged",
+        "Fires when a new season starts, or a script moves Day into another one. The handler gets the new season (`Enum.Season`).",
+    ),
+    (
+        ClassName::Climate,
+        "YearStarted",
+        "Fires when a new year starts (the first day of spring). The handler gets the new Year.",
+    ),
+    (
         ClassName::Sequence,
         "Completed",
         "Fires once when it reaches its end, or is skipped there. The handler gets no arguments.",
