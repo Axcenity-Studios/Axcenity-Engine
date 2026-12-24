@@ -142,6 +142,8 @@ fn encode(model: &Model) -> Option<Vec<u8>> {
         collision,
         proxy,
         warnings,
+        // Only an import reads it, from the file itself.
+        maps_found: _,
         rig,
         morph_targets,
         // A derived model is made again from its base, never kept.
@@ -744,6 +746,7 @@ fn decode(input: &mut Input<'_>, project: &Path, relative: &str) -> Option<Model
         collision,
         proxy,
         warnings: Vec::new(),
+        maps_found: Vec::new(),
         rig,
         morph_targets,
         identity_pose: Vec::new(),

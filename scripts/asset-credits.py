@@ -55,6 +55,8 @@ TREES = ASSETS / "trees" / "textures"
 GROUND = ASSETS / "terrain" / "textures"
 SURFACES = ASSETS / "surfaces"
 DEBRIS = ASSETS / "debris" / "textures"
+PLANTS = ASSETS / "plants"
+FINISHES = ASSETS / "finishes"
 WEAR_DECALS = ASSETS / "decals"
 ROADS = ASSETS / "roads" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
@@ -125,6 +127,7 @@ GROUND_MAPS = {
     "snow": ("Snow 02", "snow_02", "Rob Tuytel"),
     "mud": ("Brown Mud 02", "brown_mud_02", "Rob Tuytel"),
     "gravel": ("Gravel Ground 01", "gravel_ground_01", "Rob Tuytel"),
+    "leaf_litter": ("Dry Decay Leaves", "dry_decay_leaves", "Amal Kumar"),
 }
 
 # The rocks and wood generator's stone and moss photographs
@@ -174,6 +177,21 @@ SURFACE_MAPS = {
     "brick": ("Red Brick 03", "red_brick_03", "Rob Tuytel"),
     "fabric": ("Rough Linen", "rough_linen", "colormass, Rico Cilliers"),
     "sand": ("Dense Sand", "dense_sand", "Dimitrios Savva"),
+}
+
+# The biomes' ground plants (`assets/plants/`, built by `bake.py`): each
+# model and what it is made from, Poly Haven models as (title, id,
+# authors) and ambientCG sets by id.
+PLANT_MODELS = {
+    "Fern": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
+    "FernSmall": ([("Fern 02", "fern_02", "Rob Tuytel, Rico Cilliers")], []),
+    "WoodSorrel": ([("Shrub Sorrel 01", "shrub_sorrel_01", "Rico Cilliers")], []),
+    "OakSeedling": ([], ["LeafSet016"]),
+    "LeafLitter": ([], ["LeafSet012"]),
+    "LeafLitterWide": ([], ["LeafSet012"]),
+    "MossPatch": ([], ["Moss002"]),
+    "MossPatchLarge": ([], ["Moss002"]),
+    "Twigs": ([], ["Bark016"]),
 }
 
 # The road surface photographs (`assets/roads/textures/`, baked by
@@ -541,6 +559,95 @@ def debris(credited: set[str], problems: Problems) -> list[str]:
     return out
 
 
+def plants(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Ground plants")
+    out.append(
+        fill(
+            "assets/plants/ (built into the editor's Terrain Studio and written "
+            "into projects with the biomes' scatter rules that place them) are "
+            "built by bake.py from Poly Haven's 1K models and maps "
+            "(https://polyhaven.com) and ambientCG's 1K scans by Lennart Demes "
+            "(https://ambientcg.com): fronds, leaves and moss laid out into new "
+            f"plants, recoloured to measured albedo. Licence of every source: {CC0}."
+        )
+    )
+    for path in tracked(PLANTS):
+        name = Path(path).name
+        if not name.endswith(".glb"):
+            continue
+        stem = name[: -len(".glb")]
+        problems.need(stem in PLANT_MODELS, f"`{path}` has no credit: add it to PLANT_MODELS")
+        if stem not in PLANT_MODELS:
+            continue
+        credited.add(path)
+        models, sets = PLANT_MODELS[stem]
+        sources = [f"{title} by {authors} (https://polyhaven.com/a/{set_id})" for title, set_id, authors in models]
+        sources += [ambientcg(s) for s in sets]
+        out.append(item(f"{name}: from {', '.join(sources)}."))
+    return out
+
+
+# The floor plan's wall finishes (assets/finishes/bake.py): each one's
+# ambientCG set, or None for the ones the script draws itself.
+FINISH_MAPS = {
+    "brick": "Bricks059",
+    "lap_siding": "WoodSiding009",
+    "board_and_batten": "WoodSiding005",
+    "fieldstone": "Bricks102",
+    "stucco": "Plaster003",
+    "concrete": "Concrete017",
+    "metal_cladding": "CorrugatedSteel007A",
+    "drywall": "PaintedPlaster017",
+    "old_brick": "Bricks090",
+    "wood_paneling": "WoodFloor040",
+    "venetian_plaster": "Plaster005",
+    "wood_shingles": None,
+    "subway_tile": None,
+    "floral_wallpaper": None,
+    "geometric_wallpaper": None,
+    "wainscoting": None,
+}
+
+
+def finishes(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Wall finishes")
+    out.append(
+        fill(
+            "assets/finishes/ (built into the editor and written into a project "
+            "when a floor plan uses one) are baked by bake.py: eleven from "
+            "ambientCG's 1K and 2K JPEG photo sets by Lennart Demes "
+            "(https://ambientcg.com), the colour, OpenGL normal, roughness and "
+            "ambient occlusion maps; the wood shingles, subway tile, both "
+            "wallpapers and the wainscoting drawn by the script itself, and the "
+            "concrete's form joints and tie holes drawn over its photo. Licence "
+            f"of every set: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(FINISHES):
+        name = Path(path).name
+        if not name.endswith(".jpg"):
+            continue
+        prefix = next(
+            (p for p in sorted(FINISH_MAPS, key=len, reverse=True) if name.startswith(p + "_")),
+            None,
+        )
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to FINISH_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, set_id in FINISH_MAPS.items():
+        if prefix not in used:
+            continue
+        source = (
+            f"{set_id} by Lennart Demes (https://ambientcg.com/a/{set_id})"
+            if set_id
+            else "Drawn by assets/finishes/bake.py (Axcenity Engine's own)"
+        )
+        out.append(item(f"{source}: {', '.join(sorted(used[prefix]))}."))
+    return out
+
+
 def wear_decals(credited: set[str], problems: Problems) -> list[str]:
     out = heading("Wear decals")
     out.append(
@@ -823,6 +930,8 @@ def generate() -> tuple[str, Problems]:
         ground(credited, problems),
         surfaces(credited, problems),
         debris(credited, problems),
+        plants(credited, problems),
+        finishes(credited, problems),
         wear_decals(credited, problems),
         roads(credited, problems),
         footsteps(credited, problems),

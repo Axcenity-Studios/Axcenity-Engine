@@ -42,6 +42,8 @@ mod railings;
 mod ramps;
 mod roof_creases;
 mod roof_edges;
+mod roof_faces;
+mod roof_shapes;
 mod roofs;
 mod shutters;
 mod skylights;
@@ -50,6 +52,7 @@ mod structure;
 mod styles;
 mod sweeps;
 mod trims;
+mod wall_sides;
 pub use brackets::Brackets;
 pub use finish::{PaintedFace, finish_blocks, paint_area, room_paint};
 pub use gable_accents::{GableAccent, Peak, Piece as GablePiece};
@@ -60,7 +63,11 @@ pub use porches::{
 };
 pub use railings::{Railing, Sides as RailingSides, railing_blocks};
 pub use ramps::{Ramp, Stretch, ramp_blocks};
-pub use roofs::{Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes};
+pub use roof_faces::{FaceKind, LineKind, RoofFace, RoofLine, roof_faces, roof_lines};
+pub use roof_shapes::{Profile, is_upright};
+pub use roofs::{
+    Roof, RoofShape, Slope, UnderEaves, gable_ends, roof_blocks, slopes, slopes_staged,
+};
 pub use shutters::Fittings;
 pub use skylights::{Skylight, skylight_blocks, skylight_hole};
 pub use stairs::{
@@ -69,6 +76,9 @@ pub use stairs::{
 pub use structure::{Beam, Column, ColumnShape, beam_blocks, column_blocks};
 pub use styles::{STYLES, Style};
 pub use trims::{FORMAT as TRIM_FORMAT, TrimSheet, role_of, trim_model};
+pub use wall_sides::{
+    Finish as WallFinish, Relief as WallRelief, Side as WallSide, inside_finish, outside_finish,
+};
 
 /// Wall ends (and an end on another wall) closer than this, in units,
 /// are one corner.
@@ -279,6 +289,10 @@ pub struct PlanSettings {
     pub plinth: Option<(f32, cladding::Layer)>,
     /// The stem wall and footing under the outside walls, if any.
     pub foundation: Option<foundation::Foundation>,
+    // Wall sides:
+    /// The finish on its walls' outsides, and on their insides.
+    pub outside_finish: wall_sides::Side,
+    pub inside_finish: wall_sides::Side,
 }
 
 /// One wall, on the plan.
@@ -292,6 +306,10 @@ pub struct Wall {
     /// Units its top at `end` is above its top at `start` (`height`): a
     /// sloping top.
     pub rise: f32,
+    // Wall sides:
+    /// Its own finish outside and inside, over its room's and plan's.
+    pub outside_finish: wall_sides::Side,
+    pub inside_finish: wall_sides::Side,
 }
 
 impl Wall {
@@ -388,6 +406,9 @@ pub struct Room {
     /// The PlanRoof over it, if it has its own (a wing's); none is the
     /// plan's main roof.
     pub roof: Option<InstanceId>,
+    // Wall sides:
+    /// The finish on its side of the walls round it, over the plan's.
+    pub wall_finish: wall_sides::Side,
 }
 
 /// A FloorPlan read from the world: its settings and what's in it, in
@@ -533,6 +554,9 @@ impl Plan {
                 }
                 _ => None,
             },
+            // Wall sides:
+            outside_finish: wall_sides::Side::of(instance, "OutsideFinish", "OutsideFinishColor"),
+            inside_finish: wall_sides::Side::of(instance, "InsideFinish", "InsideFinishColor"),
         };
         let mut walls = Vec::new();
         let mut openings = Vec::new();
@@ -566,6 +590,17 @@ impl Plan {
                         height: own("Height", wall_height, 1000.0),
                         thickness: own("Thickness", wall_thickness, 50.0),
                         rise: number(item, "Rise", 0.0).clamp(-1000.0, 1000.0),
+                        // Wall sides:
+                        outside_finish: wall_sides::Side::of(
+                            item,
+                            "OutsideFinish",
+                            "OutsideFinishColor",
+                        ),
+                        inside_finish: wall_sides::Side::of(
+                            item,
+                            "InsideFinish",
+                            "InsideFinishColor",
+                        ),
                     });
                 }
                 ClassName::PlanOpening => openings.push(Opening {
@@ -630,11 +665,16 @@ impl Plan {
                         Some(Value::Instance(roof)) => *roof,
                         _ => None,
                     },
+                    // Wall sides:
+                    wall_finish: wall_sides::Side::of(item, "WallFinish", "WallFinishColor"),
                 }),
                 ClassName::PlanRoof => roofs.push(Roof {
                     id: child,
                     shape: RoofShape::of(item.property("Shape")),
                     pitch: number(item, "Pitch", 30.0).clamp(0.0, 75.0).to_radians(),
+                    height: number(item, "Height", 0.0).clamp(0.0, 1000.0),
+                    lower_pitch: number(item, "LowerPitch", 0.0).clamp(0.0, 85.0),
+                    break_height: number(item, "BreakHeight", 0.0).clamp(0.0, 1000.0),
                     overhang: number(item, "Overhang", 1.0).clamp(0.0, 50.0),
                     thickness: number(item, "Thickness", 0.5).clamp(0.05, 10.0),
                     material: material(item, "Material", Material::Slate),
@@ -1717,6 +1757,7 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
         }
     }
     out.extend(cladding::cladding_blocks(plan, layout, index));
+    out.extend(wall_sides::blocks(plan, layout, index));
     out.extend(foundation::foundation_blocks(plan, layout, index));
     out.truncate(MAX_BLOCKS);
     out

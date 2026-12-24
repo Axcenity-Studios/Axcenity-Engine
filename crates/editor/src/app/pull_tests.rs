@@ -476,3 +476,33 @@ fn an_extrude_pushed_down_over_empty_ground_stays_a_solid() {
         &app.world, extrude, -2.0
     ));
 }
+
+#[test]
+fn the_taper_ring_and_rounding_arrow_each_change_the_extrude_in_one_undo_step() {
+    let mut app = EditorApp::new(None);
+    let (_, _, extrude) = sketch_with_plate(&mut app);
+    let steps = app.history.step_numbers().0.len();
+    let cap = crate::viewport::pull::far_cap(&app.world, extrude).unwrap();
+    let handles = crate::viewport::sketch::edge_handles_of(&app.world, extrude, &cap);
+    assert_eq!(handles, 2);
+    app.sketch_action(SketchAction::SetExtrude {
+        extrude,
+        edits: vec![
+            (
+                "Edges",
+                Value::EnumItem(axcenity_core::EnumItem {
+                    enum_name: "ExtrudeEdges".into(),
+                    item: "Fillet".into(),
+                }),
+            ),
+            ("EdgeSize", Value::Number(0.5)),
+        ],
+    });
+    assert_eq!(number(&app, extrude, "EdgeSize"), 0.5);
+    assert_eq!(app.history.step_numbers().0.len(), steps + 1);
+    app.undo();
+    assert!(matches!(
+        app.world.get(extrude).unwrap().property("Edges"),
+        Some(Value::EnumItem(e)) if e.item == "Sharp"
+    ));
+}

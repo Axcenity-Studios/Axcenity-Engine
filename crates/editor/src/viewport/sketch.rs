@@ -48,6 +48,7 @@ use crate::screen::Screen;
 
 mod arrow;
 mod draw;
+mod edge_handles;
 mod facing;
 mod sizes;
 mod surface;
@@ -57,6 +58,13 @@ mod tests;
 use draw::{Guides, arc_points, bulge, infer, typed_lengths};
 pub use draw::{Hint, Snap};
 pub use facing::facing;
+
+/// How many taper and rounding handles Extrude `id` has on its top `cap`
+/// (tests).
+#[cfg(test)]
+pub fn edge_handles_of(world: &World, id: InstanceId, cap: &pull::Face) -> usize {
+    edge_handles::handles(world, id, cap).len()
+}
 pub use sizes::sized_profile;
 pub use surface::{Surface, surface_under};
 
@@ -192,6 +200,12 @@ pub enum SketchAction {
     /// The extrude arrow let go: pull the Extrude's cap `face` this far
     /// (in when less than 0).
     PullCap { face: pull::Face, distance: f32 },
+    /// The taper ring or rounding arrow let go: set these settings of the
+    /// Extrude, one undo step.
+    SetExtrude {
+        extrude: InstanceId,
+        edits: Vec<(&'static str, axcenity_core::Value)>,
+    },
     /// A size typed on the sketch: set `property` of `target` (a profile,
     /// or a path's point) to `value`.
     SetSize {
@@ -239,6 +253,7 @@ pub struct SketchInput {
     /// arrow (set by the viewport each frame).
     pub extrude: Option<InstanceId>,
     arrow: arrow::ArrowInput,
+    edge_handles: edge_handles::EdgeHandles,
     /// The sketch a Line is being drawn on (none: on `surface`), and its
     /// points so far.
     path: Option<(Option<InstanceId>, Vec<PathPoint>)>,
@@ -292,6 +307,7 @@ impl Default for SketchInput {
             typed: String::new(),
             extrude: None,
             arrow: arrow::ArrowInput::default(),
+            edge_handles: edge_handles::EdgeHandles::default(),
             path: None,
             from: None,
             press_at: None,
@@ -453,6 +469,7 @@ impl SketchInput {
         self.typed.clear();
         self.drag = None;
         self.arrow.stop();
+        self.edge_handles.stop();
         self.sizing = None;
     }
 
@@ -465,7 +482,7 @@ impl SketchInput {
     /// Whether the extrude arrow is being dragged, so number keys, Enter
     /// and Escape are its.
     pub fn arrow_busy(&self) -> bool {
-        self.arrow.busy() || self.sizing.is_some()
+        self.arrow.busy() || self.edge_handles.busy() || self.sizing.is_some()
     }
 
     /// Whether the drawing tools draw on any surface now.
@@ -862,10 +879,31 @@ impl SketchInput {
             self.sizing = None;
         }
         if !self.draws_anywhere() && !self.drawing() && self.drag.is_none() {
-            if let Some(pulled) =
-                self.arrow
-                    .input(ui, response, screen, world, self.extrude, self.grid)
+            // The taper ring and rounding arrow on the top, unless the
+            // extrude arrow is being dragged.
+            let cap = self.extrude.and_then(|id| pull::far_cap(world, id));
+            if !self.arrow.busy()
+                && let Some(done) = self.edge_handles.input(
+                    ui,
+                    response,
+                    screen,
+                    world,
+                    self.extrude,
+                    cap.as_ref(),
+                    self.grid,
+                )
             {
+                return (done, true);
+            }
+            if let Some(pulled) = self.arrow.input(
+                ui,
+                response,
+                screen,
+                world,
+                self.extrude,
+                self.grid,
+                self.tool == SketchTool::Select,
+            ) {
                 let action =
                     pulled.map(|(face, distance)| SketchAction::PullCap { face, distance });
                 return (action, true);
@@ -1463,6 +1501,12 @@ pub fn paint(
                     &sizes::dimensions(world, profile),
                     input.sizing.as_ref(),
                 );
+            }
+            if let Some(extrude) = input.extrude
+                && !input.arrow.busy()
+                && let Some(cap) = pull::far_cap(world, extrude)
+            {
+                edge_handles::paint(painter, screen, world, extrude, &cap, &input.edge_handles);
             }
             arrow::paint(painter, screen, world, &input.arrow);
         }

@@ -87,7 +87,7 @@ pub(crate) fn stair_button(
 
 /// A roof shape's button: a small house under that roof.
 pub(crate) fn roof_button(ui: &mut egui::Ui, on: bool, shape: RoofShape) -> egui::Response {
-    tile(ui, on, shape.name(), |painter, rect, stroke, _| {
+    tile(ui, on, shape.label(), |painter, rect, stroke, _| {
         draw_roof(painter, rect, stroke, shape);
     })
 }
@@ -571,14 +571,123 @@ pub(crate) fn draw_roof(
                 p(sr + 0.04, eave - back + 0.02),
             ]);
         }
-        #[allow(unreachable_patterns)]
-        _ => {
-            let peak = 0.12;
+        RoofShape::Gambrel => {
+            // A gable whose sides bend: steep low slopes, shallow upper ones.
+            let (peak, knee, d) = (0.12, 0.32, sr - fr);
             let mid = (fl + fr) / 2.0;
+            let (kl, kr) = (fl + 0.06, fr - 0.06);
             roof(&[
                 p(fl - 0.04, eave + 0.02),
+                p(kl, knee),
                 p(mid, peak),
+                p(kr, knee),
                 p(fr + 0.04, eave + 0.02),
+            ]);
+            roof(&[
+                p(mid, peak),
+                p(mid + d, peak - back),
+                p(kr + d, knee - back),
+                p(kr, knee),
+            ]);
+            roof(&[
+                p(kr, knee),
+                p(kr + d, knee - back),
+                p(sr + 0.04, eave - back + 0.02),
+                p(fr + 0.04, eave + 0.02),
+            ]);
+        }
+        RoofShape::Mansard => {
+            // Steep sides all round under a low, nearly flat top.
+            let (top, rise) = (0.3, 0.04);
+            let (l, r, s) = (fl + 0.06, fr - 0.04, sr - 0.06);
+            roof(&[
+                p(fl - 0.04, eave + 0.02),
+                p(l, top),
+                p(r, top),
+                p(fr + 0.04, eave + 0.02),
+            ]);
+            roof(&[
+                p(fr + 0.04, eave + 0.02),
+                p(r, top),
+                p(s, top - back),
+                p(sr + 0.04, eave - back + 0.02),
+            ]);
+            roof(&[
+                p(l, top),
+                p(l + 0.1, top - rise - back * 0.5),
+                p(s - 0.1, top - rise - back * 0.5),
+                p(s, top - back),
+                p(r, top),
+            ]);
+        }
+        RoofShape::Saltbox => {
+            // A gable with its ridge off centre: a short steep slope on
+            // one side and a long shallow one on the other.
+            let peak = 0.2;
+            let ridge = fl + (fr - fl) * 0.66;
+            roof(&[
+                p(fl - 0.04, eave + 0.02),
+                p(ridge, peak),
+                p(fr + 0.04, eave + 0.02),
+            ]);
+            roof(&[
+                p(ridge, peak),
+                p(ridge + (sr - fr), peak - back),
+                p(sr + 0.04, eave - back + 0.02),
+                p(fr + 0.04, eave + 0.02),
+            ]);
+        }
+        RoofShape::DutchGable => {
+            // A hip roof with a small gable standing on top of each end.
+            let (step, peak, d) = (0.34, 0.14, sr - fr);
+            let mid = (fl + fr) / 2.0;
+            let (gl, gr) = (mid - 0.1, mid + 0.1);
+            roof(&[
+                p(fl - 0.04, eave + 0.02),
+                p(gl, step),
+                p(gr, step),
+                p(fr + 0.04, eave + 0.02),
+            ]);
+            painter.add(egui::Shape::closed_line(
+                vec![p(gl, step), p(mid, peak), p(gr, step)],
+                thin,
+            ));
+            roof(&[
+                p(fr + 0.04, eave + 0.02),
+                p(gr, step),
+                p(mid, peak),
+                p(mid + d * 0.85, peak - back * 0.85),
+                p(sr + 0.04, eave - back + 0.02),
+            ]);
+        }
+        RoofShape::ClippedGable => {
+            // A gable whose peak is cut back by a small hip.
+            let (clip, peak) = (0.22, 0.13);
+            let mid = (fl + fr) / 2.0;
+            let (cl, cr, top) = (mid - 0.08, mid + 0.08, mid + 0.04);
+            roof(&[
+                p(fl - 0.04, eave + 0.02),
+                p(cl, clip),
+                p(cr, clip),
+                p(fr + 0.04, eave + 0.02),
+            ]);
+            roof(&[p(cl, clip), p(top, peak), p(cr, clip)]);
+            roof(&[
+                p(fr + 0.04, eave + 0.02),
+                p(cr, clip),
+                p(top, peak),
+                p(top + (sr - fr), peak - back),
+                p(sr + 0.04, eave - back + 0.02),
+            ]);
+        }
+        RoofShape::Pyramid => {
+            // Every side slopes in to one point over the middle.
+            let apex = p((fl + sr) / 2.0, 0.1);
+            roof(&[p(fl - 0.04, eave + 0.02), apex, p(fr + 0.04, eave + 0.02)]);
+            roof(&[
+                p(fr + 0.04, eave + 0.02),
+                apex,
+                p(sr + 0.04, eave - back + 0.02),
             ]);
         }
     }
