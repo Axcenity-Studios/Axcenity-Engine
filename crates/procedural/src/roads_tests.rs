@@ -563,3 +563,41 @@ fn a_boardwalk_lays_separate_boards_across_it_over_a_deck_that_is_walked_on() {
         ends.len()
     );
 }
+
+#[test]
+fn a_curb_and_its_gutter_pan_are_street_sized_and_the_same_on_roads_and_corners() {
+    use axcenity_core::units::METRES_PER_UNIT;
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let path = world.create(ClassName::TerrainPath).unwrap();
+    world.set_parent(path, Some(workspace)).unwrap();
+    set(&mut world, path, "Curbs", Value::Bool(true));
+    let settings = PathSettings::of(world.get(path).unwrap()).unwrap();
+    let gutter = f64::from(crate::paths::GUTTER);
+    let curb = crate::roads::curb_profile(&settings, 0.0, gutter);
+    let metres = |units: f64| units * METRES_PER_UNIT;
+    // The pan: 300 to 450 mm across, its lip flush with the surface and
+    // falling to the curb face, about 1 in 12.
+    let lip = curb[6];
+    let foot = curb[5];
+    assert!((0.3..=0.46).contains(&metres(foot.x - lip.x)), "{curb:?}");
+    assert!((lip.y - f64::from(SURFACE_RISE)).abs() < 1e-9, "{curb:?}");
+    let fall = (lip.y - foot.y) / (foot.x - lip.x);
+    assert!((0.06..=0.1).contains(&fall), "{fall}");
+    // The curb: about 150 mm above the pan's lip, and about 150 mm across.
+    let top = curb.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!((0.13..=0.18).contains(&metres(top - lip.y)), "{top}");
+    assert!((0.13..=0.18).contains(&metres(curb[1].x)), "{curb:?}");
+    // A road's own edge is the same outline moved out to its face.
+    let half = f64::from(settings.width) / 2.0;
+    let edge = crate::roads::outlines(&settings)
+        .into_iter()
+        .find(|(name, _, _)| *name == "Curbs")
+        .unwrap()
+        .1;
+    let moved: Vec<_> = curb.iter().map(|p| *p + glam::DVec2::X * half).collect();
+    assert_eq!(edge.len(), moved.len());
+    for (a, b) in edge.iter().zip(&moved) {
+        assert!(a.distance(*b) < 1e-9, "{edge:?} {moved:?}");
+    }
+}

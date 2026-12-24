@@ -54,9 +54,12 @@ const EDGE_LINE_IN: f64 = 0.5;
 /// centre line, each side: clear of the barrier's foot (60 cm across) by
 /// about 50 cm.
 const MEDIAN_LINE: f64 = 2.4;
-/// Units the gutter's outer edge sinks below the surface, so water runs to
-/// the curb.
-const GUTTER_FALL: f64 = 0.06;
+/// Units the gutter pan's edge at the curb sinks below its lip at the
+/// surface, so water runs to the curb: 35 mm over its 450 mm, about 1 in
+/// 12 as a pan is laid.
+pub const GUTTER_FALL: f64 = 0.1;
+/// Units the chamfer at the top of a curb's face cuts off (about 2 cm).
+const CURB_CHAMFER: f64 = 0.06;
 /// Units one copy of a texture covers.
 const TILE: f64 = 8.0;
 /// Units a smaller road's surface sinks under a bigger one's it runs into.
@@ -129,18 +132,7 @@ pub(crate) fn outlines(path: &PathSettings) -> Vec<(&'static str, Vec<DVec2>, bo
     }
     let curb_top = top + f64::from(path.curb_height);
     if path.curbs {
-        let (inner, face, back) = (half - gutter, half, half + f64::from(CURB_WIDTH));
-        // The gutter falling to the curb, the curb's face with a small
-        // chamfer at its top, its top and its back, down to the bottom.
-        let curb = vec![
-            DVec2::new(inner, -BURY),
-            DVec2::new(back, -BURY),
-            DVec2::new(back, curb_top),
-            DVec2::new(face + 0.06, curb_top),
-            DVec2::new(face, curb_top - 0.06),
-            DVec2::new(face, top - GUTTER_FALL),
-            DVec2::new(inner, top),
-        ];
+        let curb = curb_profile(path, half, gutter);
         for flip in [false, true] {
             out.push(("Curbs", curb.clone(), flip));
         }
@@ -564,6 +556,28 @@ fn level(points: &[DVec2], y: f64) -> Vec<DVec3> {
     points.iter().map(|p| DVec3::new(p.x, y, p.y)).collect()
 }
 
+/// A curb and its gutter pan in cross-section, a closed outline with the
+/// curb's face `face` units out from the line and the road on the inside:
+/// the pan, `gutter` units across, from its lip flush with the surface
+/// falling [`GUTTER_FALL`] to the face (so water runs to the curb), the
+/// face with a small chamfer at its top, the top [`CURB_WIDTH`] across and
+/// its back, down to the bottom. Roads' edges and their junction corners
+/// are both swept from it.
+pub(crate) fn curb_profile(path: &PathSettings, face: f64, gutter: f64) -> Vec<DVec2> {
+    let top = f64::from(SURFACE_RISE);
+    let curb_top = top + f64::from(path.curb_height);
+    let (lip, back) = (face - gutter, face + f64::from(CURB_WIDTH));
+    vec![
+        DVec2::new(lip, -BURY),
+        DVec2::new(back, -BURY),
+        DVec2::new(back, curb_top),
+        DVec2::new(face + CURB_CHAMFER, curb_top),
+        DVec2::new(face, curb_top - CURB_CHAMFER),
+        DVec2::new(face, top - GUTTER_FALL),
+        DVec2::new(lip, top),
+    ]
+}
+
 /// What `path` lays where it gives way to a bigger road at `meeting`: each
 /// corner's surface (and, with curbs on both roads, its curb and sidewalk
 /// round the arc), a stop line across the lanes coming in, and a zebra
@@ -594,17 +608,8 @@ fn junction_pieces(
                 round.reverse();
             }
             let round = level(&round, y);
-            let face = 0.0;
             let curb_top = top + f64::from(path.curb_height);
-            let curb = vec![
-                DVec2::new(face - gutter, -BURY),
-                DVec2::new(face + f64::from(CURB_WIDTH), -BURY),
-                DVec2::new(face + f64::from(CURB_WIDTH), curb_top),
-                DVec2::new(face + 0.06, curb_top),
-                DVec2::new(face, curb_top - 0.06),
-                DVec2::new(face, top - GUTTER_FALL),
-                DVec2::new(face - gutter, top),
-            ];
+            let curb = curb_profile(path, 0.0, gutter);
             let how = Sweep {
                 tile: TILE,
                 ..Sweep::default()
