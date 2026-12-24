@@ -478,6 +478,10 @@ pub struct ViewportScene<'a> {
     /// The player's character during Play while its own camera is too
     /// close to draw it (`play::Session::unseen_character`): left out.
     pub unseen: Option<InstanceId>,
+    /// The player's character during Play while its own camera is at its
+    /// eyes (`play::Session::headless_character`): its head is drawn only
+    /// into shadows.
+    pub headless: Option<InstanceId>,
     /// A Terrain Studio brush, which takes the left button while it's on.
     pub terrain_brush: Option<TerrainBrush>,
     /// The Constraint tool, when it's on: the left button picks part
@@ -1511,6 +1515,7 @@ impl Viewport {
             poses,
             blends,
             unseen,
+            headless,
             playing: game_playing,
             terrain_brush,
             constraint_pick,
@@ -2000,6 +2005,7 @@ impl Viewport {
         let poses = poses.unwrap_or(&still);
         self.terrain.set_blends(blends.unwrap_or_default());
         self.terrain.set_unseen(world, unseen);
+        self.terrain.set_headless(headless);
         // During Play the game's frame streams the world, as for particles.
         if !game_playing {
             stream_editing(

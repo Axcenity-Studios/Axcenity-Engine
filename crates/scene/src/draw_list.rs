@@ -146,6 +146,8 @@ pub fn build_draw_list_posed(
         decals,
     } = other;
 
+    // The camera in the player's own head sees the body without it.
+    let shadow_only = terrain.own_head.draw(world, assets, &mut items);
     // The ground under each WaterVolume's water, then big water in tiles,
     // finer near the camera.
     terrain.water_ground.attach(world, &mut items);
@@ -197,6 +199,7 @@ pub fn build_draw_list_posed(
         time: 0.0,
         grid: None,
         section: None,
+        shadow_only,
     }
 }
 

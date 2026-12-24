@@ -305,6 +305,7 @@ impl HostIo for App {
         self.terrain.set_blends(blends_to_draw(&self.sim));
         let unseen = self.unseen_character();
         self.terrain.set_unseen(&self.sim.world, unseen);
+        self.terrain.set_headless(self.headless_character());
         let (mut draw_list, ui_layout) = axcenity_scene::build_draw_list_with_ui_interaction(
             &self.sim.world,
             &self.sim.assets,
