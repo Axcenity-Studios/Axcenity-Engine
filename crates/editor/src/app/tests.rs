@@ -722,6 +722,7 @@ fn every_panel_fits_a_narrow_column_and_a_short_strip() {
                         Pane::Material => app.material_pane(ui, None),
                         Pane::Tags => app.tags_pane(ui),
                         Pane::FloorPlan => app.floor_plan_pane(ui),
+                        Pane::Roads => app.road_pane(ui),
                         Pane::Quantities => app.quantities_pane(ui),
                         Pane::Layers => app.layers_pane(ui),
                         Pane::Levels => app.levels_pane(ui),
