@@ -367,11 +367,14 @@ pub fn group_tinted(
             egui::vec2(row.rect.width(), CAPTION_HEIGHT),
             egui::Sense::hover(),
         );
+        // Under the part of the group that shows: a group the ribbon has
+        // scrolled half out of sight keeps its caption under what's left.
+        let center_x = caption_x(rect.x_range(), ui.clip_rect().x_range());
         // A neutral grey a step brighter than weak text, so the captions
         // read at a glance without competing with the coloured icons; the
         // group's colour is only the short bar under it.
         ui.painter().text(
-            rect.center(),
+            egui::pos2(center_x, rect.center().y),
             egui::Align2::CENTER_CENTER,
             caption,
             FontId::proportional(type_scale::CAPTION),
@@ -380,7 +383,7 @@ pub fn group_tinted(
         if let Some(hue) = hue {
             // A short bar of the group's colour under its caption.
             let bar = egui::Rect::from_center_size(
-                egui::pos2(rect.center().x, rect.bottom() - 0.5),
+                egui::pos2(center_x, rect.bottom() - 0.5),
                 egui::vec2(14.0, 2.0),
             );
             ui.painter().rect_filled(
@@ -392,6 +395,18 @@ pub fn group_tinted(
     });
 }
 
+/// Where a group's caption is centred: under the middle of the group, or,
+/// when the ribbon is scrolled so only part of it shows (`visible`), under
+/// the middle of that part.
+fn caption_x(group: egui::Rangef, visible: egui::Rangef) -> f32 {
+    let shown = group.intersection(visible);
+    if shown.span() > 0.0 {
+        shown.center()
+    } else {
+        group.center()
+    }
+}
+
 /// A ribbon icon's or caption's colour, darkened by a fifth in the light
 /// theme: the thin-stroke icons and small captions are delicate on a light
 /// background and read as clearly as in the dark theme this way.
@@ -400,5 +415,21 @@ fn ink(palette: &theme::Palette, color: egui::Color32) -> egui::Color32 {
         color
     } else {
         theme::mix(color, egui::Color32::BLACK, 0.2)
+    }
+}
+
+#[cfg(test)]
+mod caption_tests {
+    use super::caption_x;
+    use eframe::egui::Rangef;
+
+    /// A group scrolled half out of the ribbon keeps its caption under the
+    /// part that shows (Paul 2026-12-24: Measure on Build had none).
+    #[test]
+    fn a_caption_follows_the_part_of_its_group_that_shows() {
+        let group = Rangef::new(1800.0, 2200.0);
+        assert_eq!(caption_x(group, Rangef::new(0.0, 4000.0)), 2000.0);
+        assert_eq!(caption_x(group, Rangef::new(0.0, 1920.0)), 1860.0);
+        assert_eq!(caption_x(group, Rangef::new(0.0, 1000.0)), 2000.0);
     }
 }
