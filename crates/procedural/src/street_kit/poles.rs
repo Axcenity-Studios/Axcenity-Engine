@@ -58,11 +58,9 @@ pub struct Pole {
 /// line, then the creosote's mid brown, weathered to grey-brown higher up,
 /// with dark checks (the cracks wood splits in as it dries) up its sides.
 const WOOD_TAR: Color3 = Color3::new(0.2, 0.15, 0.11);
-const WOOD_SOAK: Color3 = Color3::new(0.34, 0.26, 0.19);
 const WOOD_POLE: Color3 = Color3::new(0.58, 0.45, 0.33);
-const WOOD_FADING: Color3 = Color3::new(0.6, 0.5, 0.4);
-const WOOD_WEATHERED: Color3 = Color3::new(0.63, 0.56, 0.47);
-const WOOD_CHECK: Color3 = Color3::new(0.1, 0.075, 0.06);
+const WOOD_WEATHERED: Color3 = Color3::new(0.62, 0.58, 0.52);
+const WOOD_CHECK: Color3 = Color3::new(0.08, 0.06, 0.05);
 const CROSSARM: Color3 = Color3::new(0.56, 0.5, 0.42);
 const CONCRETE_POLE: Color3 = Color3::new(0.66, 0.65, 0.62);
 const CONCRETE_BUTT: Color3 = Color3::new(0.47, 0.45, 0.42);
@@ -132,32 +130,55 @@ fn skin(size: &Size, heights: &[f64]) -> Body {
 /// and to what height (metres) and how wide at their widest (mm). Fixed,
 /// so a pole looks the same each time it's made.
 const CHECKS: [(f64, f64, f64, f64); 9] = [
-    (12.0, 0.4, 3.1, 9.0),
-    (71.0, 2.2, 4.0, 6.0),
-    (118.0, 0.9, 2.4, 7.0),
-    (160.0, 3.4, 7.2, 10.0),
-    (205.0, 0.2, 1.6, 6.0),
-    (238.0, 4.6, 6.1, 7.0),
-    (282.0, 1.3, 5.0, 11.0),
-    (317.0, 6.4, 8.6, 6.0),
-    (345.0, 2.8, 3.9, 5.0),
+    (12.0, 0.4, 3.1, 14.0),
+    (71.0, 2.2, 4.0, 9.0),
+    (118.0, 0.9, 2.4, 11.0),
+    (160.0, 3.4, 7.2, 15.0),
+    (205.0, 0.2, 1.6, 9.0),
+    (238.0, 4.6, 6.1, 10.0),
+    (282.0, 1.3, 5.0, 16.0),
+    (317.0, 6.4, 8.6, 9.0),
+    (345.0, 2.8, 3.9, 8.0),
 ];
 
-/// A wooden pole's weathering: the tar-dark foot and the soaked band over
-/// it, the grey-brown upper pole (each a skin over the pole, its top
-/// fading into the next) and the checks.
+/// A wooden pole's weathering: the tar-dark foot fading up into the
+/// brown, the brown fading into the grey-brown upper pole (skins over the
+/// pole in narrow bands), and the checks.
 fn wood_weathering(size: &Size, parts: &mut Vec<Part>) {
     let h = size.height;
-    let bands: [(&'static str, Vec<f64>, Color3); 4] = [
-        ("UtilityPoleFeet", vec![-POLE_BURY * 0.3, m(0.9)], WOOD_TAR),
-        ("UtilityPoleSoak", vec![m(0.9), m(1.6)], WOOD_SOAK),
-        ("UtilityPoleFading", vec![m(5.4), m(6.4)], WOOD_FADING),
-        ("UtilityPoleTops", vec![m(6.4), h - m(0.05)], WOOD_WEATHERED),
+    // Stepped in narrow bands, so the colour fades rather than stops.
+    let mix = |a: Color3, b: Color3, t: f32| {
+        Color3::new(
+            a.r + (b.r - a.r) * t,
+            a.g + (b.g - a.g) * t,
+            a.b + (b.b - a.b) * t,
+        )
+    };
+    let foot: [(&'static str, f64, f64, f32); 5] = [
+        ("UtilityPoleFeet", -POLE_BURY * 0.3, m(0.7), 0.0),
+        ("UtilityPoleSoak1", m(0.7), m(1.05), 0.3),
+        ("UtilityPoleSoak2", m(1.05), m(1.4), 0.55),
+        ("UtilityPoleSoak3", m(1.4), m(1.75), 0.75),
+        ("UtilityPoleSoak4", m(1.75), m(2.1), 0.9),
     ];
-    for (name, heights, color) in bands {
+    for (name, from, to, t) in foot {
+        let color = mix(WOOD_TAR, WOOD_POLE, t);
         put(
             parts,
-            Part::new(name, skin(size, &heights), Material::Wood, color),
+            Part::new(name, skin(size, &[from, to]), Material::Wood, color),
+        );
+    }
+    let top: [(&'static str, f64, f64, f32); 4] = [
+        ("UtilityPoleFading1", m(4.6), m(5.2), 0.3),
+        ("UtilityPoleFading2", m(5.2), m(5.8), 0.6),
+        ("UtilityPoleFading3", m(5.8), m(6.4), 0.82),
+        ("UtilityPoleTops", m(6.4), h - m(0.05), 1.0),
+    ];
+    for (name, from, to, t) in top {
+        let color = mix(WOOD_POLE, WOOD_WEATHERED, t);
+        put(
+            parts,
+            Part::new(name, skin(size, &[from, to]), Material::Wood, color),
         );
     }
     // The top's cone, weathered with it.

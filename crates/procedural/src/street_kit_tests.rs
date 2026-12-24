@@ -311,7 +311,7 @@ fn a_wooden_pole_is_tar_dark_at_its_foot_weathered_up_high_and_checked() {
     };
     let (foot, soak, shaft, top) = (
         part("UtilityPoleFeet"),
-        part("UtilityPoleSoak"),
+        part("UtilityPoleSoak1"),
         part("UtilityPoles"),
         part("UtilityPoleTops"),
     );
@@ -328,7 +328,13 @@ fn a_wooden_pole_is_tar_dark_at_its_foot_weathered_up_high_and_checked() {
     assert!(top.color.b / top.color.r > shaft.color.b / shaft.color.r);
     // The skins stand a hair out of the pole, round it, at their heights.
     let foot_top = corners(&foot.body).map(|p| p.y).fold(f64::MIN, f64::max);
-    assert!((foot_top - m(0.9)).abs() < 1e-6, "{foot_top}");
+    assert!((foot_top - m(0.7)).abs() < 1e-6, "{foot_top}");
+    // Fading up in steps: each band lighter than the one under it.
+    let soaks: Vec<f32> = (1..=4)
+        .map(|k| bright(part(&format!("UtilityPoleSoak{k}")).color))
+        .collect();
+    assert!(soaks.windows(2).all(|w| w[0] < w[1]), "{soaks:?}");
+    assert!(soaks[3] < bright(shaft.color));
     let top_low = corners(&top.body).map(|p| p.y).fold(f64::MAX, f64::min);
     assert!(top_low > m(5.0), "the weathering starts high up: {top_low}");
     // Its checks: thin strips up its sides, just outside the pole, and
