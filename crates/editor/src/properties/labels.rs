@@ -458,10 +458,7 @@ pub const LAYOUTS: &[Layout] = &[
     },
     Layout {
         class: ClassName::PlanDownspout,
-        sections: &[(
-            tr_key("Downspout"),
-            &[("Point", tr_key("Under the gutter at"))],
-        )],
+        sections: &[(tr_key("Downspout"), &[("Point", tr_key("Under the gutter at"))])],
         advanced: &[],
     },
     Layout {

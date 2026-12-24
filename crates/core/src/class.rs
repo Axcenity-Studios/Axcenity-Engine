@@ -3869,10 +3869,7 @@ impl ClassName {
                 ("Verge", Value::Number(0.0)),
                 ("VergeSurface", enum_item("TerrainPathVerge", "Grass")),
                 ("TreeGrateSpacing", Value::Number(0.0)),
-                (
-                    "TreeGrateShape",
-                    enum_item("TerrainPathTreeGrate", "Square"),
-                ),
+                ("TreeGrateShape", enum_item("TerrainPathTreeGrate", "Square")),
                 ("CurbRamps", Value::Bool(true)),
                 // Bike lanes along each edge (bikeways): None, Painted (a
                 // 1.5 m lane behind a solid line) or Buffered (and a
