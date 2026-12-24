@@ -1702,6 +1702,10 @@ impl ClassName {
                 ("TimeZone", Value::Number(0.0)),
                 // Degrees north is turned from -Z, clockwise seen from above.
                 ("NorthOffset", Value::Number(0.0)),
+                // How far north of the equator the Simple sun stands, in
+                // degrees: 0 (the equinox day) by default, about +23.4 in
+                // June. A Climate with SeasonalDaylight sets it.
+                ("SunDeclination", Value::Number(0.0)),
                 // How lights are set (`photometry.rs`): lamps by Brightness
                 // (Artistic), or by Lumens with the sun SunIlluminance lux
                 // (Physical).
@@ -1979,9 +1983,23 @@ impl ClassName {
                 // during Play while ClockRunning is on, and a script can set
                 // it to jump.
                 ("Day", Value::Number(0.25)),
-                // Real seconds a game day takes.
+                // Real seconds a full 24-hour game day takes at an even
+                // pace (the inspector shows minutes).
                 ("DayLength", Value::Number(1200.0)),
                 ("ClockRunning", Value::Bool(true)),
+                // Game days in a year: the biome's seasons stretch to fit
+                // (a ClimateSeason's Length counts as it is).
+                ("DaysPerYear", Value::Number(28.0)),
+                // How many times longer daytime and night last than at an
+                // even pace (2: twice as long), and whether the clock holds
+                // at noon or midnight.
+                ("DaytimeScale", Value::Number(1.0)),
+                ("NightScale", Value::Number(1.0)),
+                ("EndlessDay", Value::Bool(false)),
+                ("EndlessNight", Value::Bool(false)),
+                // The sun follows the seasons from Lighting's latitude:
+                // short low winter days, long high summer ones.
+                ("SeasonalDaylight", Value::Bool(true)),
                 // How a ClimateSeason's Length reads
                 // (`Enum.ClimateLengthUnit`): GameDays or RealMinutes.
                 (
@@ -2011,6 +2029,9 @@ impl ClassName {
                 // day, the Clouds' Cover and Density from the storms, and
                 // the Workspace's GlobalWind.
                 ("DrivesClock", Value::Bool(true)),
+                // Its storms and the Weather (off: day and night, seasons
+                // and temperature only).
+                ("DrivesWeather", Value::Bool(true)),
                 ("DrivesClouds", Value::Bool(true)),
                 ("DrivesWind", Value::Bool(false)),
                 // Lying snow: the deepest it gets (studs, up to 2), studs an
@@ -2054,6 +2075,17 @@ impl ClassName {
                 ),
                 ("SeasonProgress", Value::Number(0.0)),
                 ("Storming", Value::Bool(false)),
+                // The calendar: the year (from 1), the day of the year and
+                // of the season (from 1); and the sun's day: whether it's
+                // up, when it rises and sets (clock hours) and how many
+                // hours it's up.
+                ("Year", Value::Number(1.0)),
+                ("DayOfYear", Value::Number(1.0)),
+                ("DayOfSeason", Value::Number(1.0)),
+                ("IsDaytime", Value::Bool(true)),
+                ("SunriseTime", Value::Number(6.0)),
+                ("SunsetTime", Value::Number(18.0)),
+                ("DaylightHours", Value::Number(12.0)),
                 // How deep snow lies now in the open and under a whole
                 // canopy, in studs.
                 ("SnowDepth", Value::Number(0.0)),

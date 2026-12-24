@@ -609,6 +609,41 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Climate,
+        "Year",
+        "Climate.Year is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfYear",
+        "Climate.DayOfYear is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "DayOfSeason",
+        "Climate.DayOfSeason is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "IsDaytime",
+        "Climate.IsDaytime is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "SunriseTime",
+        "Climate.SunriseTime is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "SunsetTime",
+        "Climate.SunsetTime is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "DaylightHours",
+        "Climate.DaylightHours is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
         "SnowDepth",
         "Climate.SnowDepth is read-only: the climate works it out during Play",
     ),
