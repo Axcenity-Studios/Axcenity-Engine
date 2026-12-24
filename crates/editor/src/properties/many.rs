@@ -172,7 +172,7 @@ pub fn show_many(
                 if renamable && shows("Data", "Name") {
                     shown_any = true;
                     section(ui, tr("Data"), open, true, |ui| {
-                        described_name(ui, class, "Name");
+                        described_name(ui, class, "Data", "Name");
                         let mixed = others.iter().any(|(_, i)| i.name() != primary.name());
                         let opened_id = ui.id().with("show mixed Name");
                         let opened = ui.data(|d| d.get_temp::<bool>(opened_id)).unwrap_or(false);
@@ -223,11 +223,11 @@ pub fn show_many(
                         };
                         match instances.iter().rev().find_map(differs_from_default) {
                             Some(default) => {
-                                if field_name_with_reset(ui, class, name, &default) {
+                                if field_name_with_reset(ui, class, "", name, &default) {
                                     edit = Some(Edit::Reset(name));
                                 }
                             }
-                            None => described_name(ui, class, name),
+                            None => described_name(ui, class, "", name),
                         }
                         let opened_id = ui.id().with(("show mixed", name));
                         let opened = ui.data(|d| d.get_temp::<bool>(opened_id)).unwrap_or(false);
