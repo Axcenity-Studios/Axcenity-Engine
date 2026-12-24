@@ -270,3 +270,45 @@ fn the_limits_are_the_codes_in_units() {
     assert!((units(MIN_SERVICE_CEILING_M) - 5.8057).abs() < 1e-3);
     assert!((units(MAX_SPREAD_M) - 0.027_21).abs() < 1e-4);
 }
+
+/// The panel over a 1000 by 640 view, saved as `name` when snapshots are
+/// asked for, with the checks on and worked out.
+fn panel_picture(app: &mut EditorApp, plan: InstanceId, name: &str) -> usize {
+    app.overlays.clearances = true;
+    app.clearances = Some(ClearanceCache {
+        clearances: clearances(&app.world),
+        revision: app.world.revision_version(),
+        built: Instant::now(),
+    });
+    app.select_from_viewport(Some(plan));
+    let to_review = app.clearances.as_ref().unwrap().to_review();
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let size = egui::vec2(1000.0, 640.0);
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let path = std::path::PathBuf::from(folder).join(name);
+        crate::snapshot::snapshot(&path, size, vec![Vec::new(); 3], |ui| {
+            let colors = crate::theme::palette(ui.ctx());
+            ui.painter().rect_filled(viewport, 0.0, colors.inset);
+            app.floor_plan_panel(ui.ctx(), viewport);
+        });
+    }
+    to_review
+}
+
+#[test]
+fn the_panels_switch_counts_the_notes_to_review() {
+    let mut app = EditorApp::new(None);
+    let plan = super::super::super::plan_drawing_tests::two_rooms(&mut app);
+    let amber = clearances(&app.world)
+        .notes
+        .iter()
+        .filter(|note| !note.ok)
+        .count();
+    assert_eq!(
+        panel_picture(&mut app, plan, "code-checks-clear.png"),
+        amber
+    );
+    // A room with no way in: one to review.
+    let (mut app, plan, _) = boxed_room();
+    assert_eq!(panel_picture(&mut app, plan, "code-checks-review.png"), 1);
+}

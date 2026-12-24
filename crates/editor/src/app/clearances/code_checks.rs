@@ -483,36 +483,31 @@ pub(super) fn evenness(risers: &[f32], treads: &[f32]) -> (Vec<String>, bool) {
     (lines, ok)
 }
 
-/// The Floor Plan panel's Code Checks switch (the Clearances overlay, `on`)
-/// and, while it's on, how many hints there are to look at.
+/// The Floor Plan panel's Code Checks switch (the Clearances overlay, `on`),
+/// saying while it's on how many notes there are to look at.
 pub(in crate::app) fn toggle(ui: &mut egui::Ui, on: &mut bool, to_review: Option<usize>) {
     use crate::widgets::Tip;
-    if ui
-        .selectable_label(*on, theme::with_icon(icons::RULER, "Code Checks"))
-        .tip("Mark common building-code problems in the Scene view: doors swinging over stairs or each other, low ceilings and beams, uneven or steep stairs, narrow doors, and rooms with no way in or out. Green meets the limit, amber doesn't. These are design hints from the US residential code (IRC) and the ADA, not a code review: your local code and building official decide. Also View > Overlays > Code Checks.")
-        .clicked()
-    {
-        *on = !*on;
-    }
-    if !*on {
-        return;
-    }
     let colors = theme::palette(ui.ctx());
-    match to_review {
-        Some(0) => {
-            ui.label(egui::RichText::new("All clear").color(colors.text_weak))
-                .tip("Nothing the checks look for was found.");
-        }
-        Some(count) => {
-            let text = if count == 1 {
-                "1 to review".to_owned()
-            } else {
-                format!("{count} to review")
-            };
-            ui.label(egui::RichText::new(text).color(colors.warning))
-                .tip("Amber notes in the Scene view say what to look at.");
-        }
-        None => {}
+    let label = theme::with_icon(icons::RULER, "Code Checks");
+    let (text, tip) = match to_review.filter(|_| *on) {
+        Some(0) => (
+            egui::RichText::new(label),
+            "All clear: nothing the checks look for was found.".to_owned(),
+        ),
+        Some(count) => (
+            egui::RichText::new(format!("{label} · {count}")).color(colors.warning),
+            format!("{count} to review: the amber notes in the Scene view say what to look at."),
+        ),
+        None => (egui::RichText::new(label), String::new()),
+    };
+    let about = "Mark common building-code problems in the Scene view: doors swinging over stairs or each other, low ceilings and beams, uneven or steep stairs, narrow doors, and rooms with no way in or out. Green meets the limit, amber doesn't. These are design hints from the US residential code (IRC) and the ADA, not a code review: your local code and building official decide. Also View > Overlays > Code Checks.";
+    let tip = if tip.is_empty() {
+        about.to_owned()
+    } else {
+        format!("{tip}\n\n{about}")
+    };
+    if ui.selectable_label(*on, text).tip(tip).clicked() {
+        *on = !*on;
     }
 }
 
