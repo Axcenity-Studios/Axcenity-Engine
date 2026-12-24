@@ -11,6 +11,7 @@
 use std::path::Path;
 
 use axcenity_core::Vector3;
+use axcenity_procedural::wear_decals::WearDecal;
 use axcenity_procedural::{PathPreset, PathSettings};
 use axcenity_render::glam::Vec3;
 
@@ -18,6 +19,9 @@ use axcenity_locale::{tr, tr_args, tr_key};
 
 use super::*;
 use crate::viewport::road::RoadAction;
+
+/// A project's folder and the wear decal looks already in it.
+type KnownLooks = (std::path::PathBuf, Vec<(WearDecal, u32)>);
 
 /// The asphalt photographs (`assets/roads/textures/README.md`), by the
 /// path they're written to in a project.
@@ -406,5 +410,66 @@ impl EditorApp {
             .map(|settings| self.apply_path_to_terrains(path, &settings, &spline_name))
             .is_some_and(|applied| applied.samples > 0);
         Some((path, spline_name, shaped))
+    }
+
+    /// Writes into the project the pictures of the wear decals roads have
+    /// laid (`Wear` above 0) that aren't there yet: each road uses a few
+    /// looks of each kind (`wear_decals::LOOKS_A_ROAD`), made once and
+    /// kept. Run after the generators, so a decal's pictures are there
+    /// before it's first drawn.
+    pub(super) fn install_used_road_wear(&mut self) {
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        // Looks already there, by project, so each is looked for on disk
+        // once rather than every frame.
+        static THERE: std::sync::Mutex<Option<KnownLooks>> = std::sync::Mutex::new(None);
+        let mut there = THERE.lock().unwrap_or_else(|p| p.into_inner());
+        if there.as_ref().is_none_or(|(folder, _)| *folder != project) {
+            *there = Some((project.clone(), Vec::new()));
+        }
+        let Some((_, known)) = there.as_mut() else {
+            return;
+        };
+        let mut looks = Vec::new();
+        for path in self.world.all_below(self.world.workspace(), |class| {
+            class == ClassName::TerrainPath
+        }) {
+            let Some(instance) = self.world.get(path) else {
+                continue;
+            };
+            for &child in instance.children() {
+                let Some(decal) = self.world.get(child) else {
+                    continue;
+                };
+                if decal.class() != ClassName::ProjectedDecal || decal.name() != "Wear" {
+                    continue;
+                }
+                let Some(texture) = decal.property("Texture").and_then(Value::as_str) else {
+                    continue;
+                };
+                let Some(look) = WearDecal::from_picture(texture) else {
+                    continue;
+                };
+                if known.contains(&look) || looks.contains(&look) {
+                    continue;
+                }
+                if project.join(texture).is_file() {
+                    known.push(look);
+                } else {
+                    looks.push(look);
+                }
+            }
+        }
+        if looks.is_empty() {
+            return;
+        }
+        match super::wear_decals::write_wear_decal_looks(&project, &looks) {
+            Ok(()) => known.extend(looks),
+            Err(err) => self.output.error(tr_args(
+                "Could not write the road's wear pictures: {err}",
+                &[("err", &err)],
+            )),
+        }
     }
 }
