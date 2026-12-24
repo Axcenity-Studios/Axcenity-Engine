@@ -278,6 +278,11 @@ impl EditorApp {
                 Command::ExportQuantities(super::quantities::QuantitiesFormat::Json),
                 when(project),
             )
+            .command(
+                tr_key("Print Floor Plan…"),
+                Command::PrintFloorPlan,
+                when(project),
+            )
             .separator();
         let solo = self.team.is_none();
         file.command(

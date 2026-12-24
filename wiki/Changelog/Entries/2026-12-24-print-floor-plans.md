@@ -1,0 +1,4 @@
+---
+date: 2026-12-24
+---
+- **Print floor plans to PDF and SVG** (`editor` `app/plan_print.rs`, `sheets/`): File > Export > Print Floor Plan… (and Print… in the Floor Plan panel's drawing) lays each level of a building out on a sheet of paper at a usual drawing scale (1:100, 1/4" = 1'-0", fitted by default), with door and window tags (D1, W1, alike ones sharing a mark across the building), the door and window schedule, the rooms and their areas, a scale bar, a north arrow from Lighting's NorthOffset and a title block, then saves a PDF (a page a level) or an SVG a level. **Decision:** the PDF writer is hand-written (vector paths, deflated streams, Inter embedded as a Type 0 font with a ToUnicode map) rather than a new dependency, since a drawing needs only paths and text. `docs/editor/floor-plans.md` (Printing a drawing).
