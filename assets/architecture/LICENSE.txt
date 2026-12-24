@@ -1,0 +1,24 @@
+Poly Haven sets laminate_floor_02 (Dario Barresi, Charlotte Baglioni),
+herringbone_parquet (Jenelle van Heerden, Sergej Majboroda),
+terracotta_floor_tiles (Dimitrios Savva), garage_floor (Jenelle van
+Heerden) and linoleum_brown (Rob Tuytel)
+Distributed by Poly Haven (https://polyhaven.com)
+
+ambientCG sets WoodFloor064, Tiles074, Tiles071, Travertine009, Carpet016
+and Carpet015
+Created by Lennart Demes
+Distributed by ambientCG (https://ambientcg.com)
+
+License of every set: Creative Commons Zero, CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The authors have dedicated these works to the public domain by waiving all
+of their rights to them worldwide under copyright law, including all
+related and neighboring rights, to the extent allowed by law. You may copy,
+modify, distribute and use them, even for commercial purposes, without
+asking permission. Poly Haven's license page: https://polyhaven.com/license;
+ambientCG's: https://docs.ambientcg.com/license/
+
+The large porcelain tile and the polished concrete, the travertine's joints
+and the epoxy's flakes are drawn by bake.py: Axcenity Engine's own work,
+dedicated to the public domain under the same CC0 1.0 Universal.
