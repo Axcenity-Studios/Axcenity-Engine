@@ -51,9 +51,9 @@ impl LengthUnit {
     pub fn label(self) -> &'static str {
         match self {
             LengthUnit::Units => "Units",
-            LengthUnit::Millimetres => "Millimetres",
-            LengthUnit::Centimetres => "Centimetres",
-            LengthUnit::Metres => "Metres",
+            LengthUnit::Millimetres => "Millimeters",
+            LengthUnit::Centimetres => "Centimeters",
+            LengthUnit::Metres => "Meters",
             LengthUnit::Inches => "Inches",
             LengthUnit::Feet => "Feet",
             LengthUnit::FeetAndInches => "Feet and inches",

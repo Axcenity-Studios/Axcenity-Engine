@@ -548,6 +548,9 @@ struct Playback {
     heard: (f32, f64),
     /// The group tracks' generation it was played on, for a Sound in a group.
     generation: u64,
+    /// An outdoor bed's spatialization strength, as last set
+    /// ([`Outside::spatialization`]).
+    spatialization: f32,
 }
 
 /// A Sound's own track, kept for as long as it plays: dropping the handle
@@ -621,6 +624,21 @@ impl Outside {
     /// of the sky (the square root).
     fn openness(self) -> f32 {
         (self.share / OUTSIDE_FROM).min(1.0).sqrt()
+    }
+
+    /// How strongly an outdoor bed is heard from the openings' side. Out of
+    /// doors it's all round, not spatialized at all: a kira spatial track
+    /// folds both ears into one, which made rain and ambience beds sound
+    /// like one narrow sound from overhead, as if from inside (Paul,
+    /// 2026-12-24). Shut in, as strongly as a spatial Sound.
+    fn spatialization(self) -> f32 {
+        SPATIALIZATION_STRENGTH * (1.0 - self.openness())
+    }
+
+    /// Which side of the listener the openings are, -1 left to 1 right.
+    fn side(self, right: [f32; 3]) -> f32 {
+        let [x, y, z] = self.way;
+        (right[0] * x + right[1] * y + right[2] * z).clamp(-1.0, 1.0)
     }
 
     /// The walls the outdoors is heard through ([`mix::muffle`]).
@@ -1087,6 +1105,11 @@ where
         };
         bed.control.params.set(self.weather);
         let right = self.listener_right;
+        // The synth makes its own width and side (its track isn't
+        // spatialized: that would fold it to one sound overhead).
+        bed.control
+            .params
+            .set_heard(self.outside.openness(), self.outside.side(right));
         for strike in strikes {
             let [x, z] = strike.way;
             let side = right[0] * x + right[2] * z;
@@ -1122,7 +1145,7 @@ where
             .sound_capacity(1)
             .attenuation_function(None)
             .volume(Decibels(amplitude_db(heard.0)))
-            .spatialization_strength(SPATIALIZATION_STRENGTH);
+            .spatialization_strength(0.0);
         let muffler = builder.add_effect(
             FilterBuilder::new()
                 .mode(FilterMode::LowPass)
@@ -1195,6 +1218,11 @@ where
                 && let SoundTrack::Spatial(track) = &mut playback.track
             {
                 track.set_position(mint_vec(outdoor_at), tween);
+                let strength = self.outside.spatialization();
+                if strength != playback.spatialization {
+                    track.set_spatialization_strength(strength, tween);
+                    playback.spatialization = strength;
+                }
             }
             if (amplitude_db(gain) - amplitude_db(playback.heard.0)).abs() > 0.05 {
                 if let SoundTrack::Spatial(track) = &mut playback.track {
@@ -1489,6 +1517,7 @@ where
         };
         let generation = self.generation_for(settings.group);
         let heard = self.heard(instance, &settings);
+        let spatialization = self.outside.spatialization();
         let parent = settings.group.and_then(|group| self.buses.get_mut(&group));
         let (mut handle, track, chain, zone, muffler, heard) =
             if settings.spatial || settings.outdoors {
@@ -1502,7 +1531,11 @@ where
                     })
                     .attenuation_function(None)
                     .volume(Decibels(amplitude_db(heard.0)))
-                    .spatialization_strength(SPATIALIZATION_STRENGTH);
+                    .spatialization_strength(if settings.outdoors {
+                        spatialization
+                    } else {
+                        SPATIALIZATION_STRENGTH
+                    });
                 let chain = EffectChain::build(&mut builder, &settings.effects);
                 let muffler = builder.add_effect(
                     FilterBuilder::new()
@@ -1569,6 +1602,7 @@ where
                 muffler,
                 heard,
                 generation,
+                spatialization,
             },
         );
         Ok(())

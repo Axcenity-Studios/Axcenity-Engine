@@ -247,7 +247,7 @@ fn albedo(world: &World, placed: &[Placed]) -> Vec<Finding> {
     }
     if parts > 0 {
         evidence.push(tr_args(
-            "With a colour outside what natural surfaces have: {parts}. {example}",
+            "With a color outside what natural surfaces have: {parts}. {example}",
             &[
                 (
                     "parts",
@@ -269,7 +269,7 @@ fn albedo(world: &World, placed: &[Placed]) -> Vec<Finding> {
         basis: Basis::Look,
         severity: Severity::Medium,
         title: tr_args(
-            "{what} with colours too bright, dark or saturated",
+            "{what} with colors too bright, dark or saturated",
             &[("what", &what.join(tr(" and ")))],
         ),
         evidence,
@@ -277,7 +277,7 @@ fn albedo(world: &World, placed: &[Placed]) -> Vec<Finding> {
             "Real non-metal surfaces reflect between about {darkest} and {brightest} of 255 \
              of the light (sRGB brightness), and few are fully saturated. Outside that, light \
              bounces and shades wrongly, so a surface looks painted or glows. Tone the base \
-             colour (or its texture) into that range; for a glow, use emission instead.",
+             color (or its texture) into that range; for a glow, use emission instead.",
             &[
                 ("darkest", &format!("{ALBEDO_DARKEST:.0}")),
                 ("brightest", &format!("{ALBEDO_BRIGHTEST:.0}")),
@@ -551,7 +551,7 @@ fn grading(world: &World) -> Vec<Finding> {
         rule: Rule::LookGrading,
         basis: Basis::Look,
         severity: Severity::Low,
-        title: tr("No colour grading").to_owned(),
+        title: tr("No color grading").to_owned(),
         evidence: vec![
             tr("Lighting has no ColorCorrectionEffect and the world has no GraphicsVolume.")
                 .to_owned(),

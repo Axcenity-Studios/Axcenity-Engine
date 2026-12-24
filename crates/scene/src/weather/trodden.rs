@@ -159,7 +159,7 @@ fn trodden_cells(field: &WeatherField, camera: Vec3) -> HashSet<(i32, i32)> {
     let origin = [field.origin[0] as i32, field.origin[1] as i32];
     for gz in 0..side {
         for gx in 0..side {
-            if field.cells[(gz * side + gx) as usize][2] < TRODDEN {
+            if super::pressed_of(field.cells[(gz * side + gx) as usize][2]) < TRODDEN {
                 continue;
             }
             let (x, z) = (origin[0] + gx, origin[1] + gz);

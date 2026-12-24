@@ -16,7 +16,7 @@ Set `Screen.Theme` (or `Panel.Theme`, `ScrollPanel.Theme`, `Billboard.Theme`) to
 | Theme | What it's like |
 |---|---|
 | Axcenity | Charcoal and blue, like the editor |
-| Daylight | Bright and clean, white cards on soft grey |
+| Daylight | Bright and clean, white cards on soft gray |
 | Midnight | Deep navy with violet and neon touches |
 | Ember | Warm charcoal, fire orange, bold condensed type |
 | Forest | Moss and pine greens with golden accents |
@@ -42,7 +42,7 @@ end)
 
 ## Components
 
-The quickest way in is the UI Designer's **Components** list: switch the top of its left panel from Elements to Components. Pick a **Theme** for the Screen (each shows its colours), a **tone** and a **size**, then drag a component onto the artboard or click it to add it to the selected frame: a button, an alert, a card with its title and buttons, a modal, tabs, a menu, a loading bar and more. Its parts have names (a card's `Title`, `Body` and `Actions.Primary`), so scripts can find them. If the Screen has no Theme yet, it gets the Axcenity theme at the same time. Each is one undo step.
+The quickest way in is the UI Designer's **Components** list: switch the top of its left panel from Elements to Components. Pick a **Theme** for the Screen (each shows its colors), a **tone** and a **size**, then drag a component onto the artboard or click it to add it to the selected frame: a button, an alert, a card with its title and buttons, a modal, tabs, a menu, a loading bar and more. Its parts have names (a card's `Title`, `Body` and `Actions.Primary`), so scripts can find them. If the Screen has no Theme yet, it gets the Axcenity theme at the same time. Each is one undo step.
 
 A component is a class on an ordinary element. Add modifiers in the same `Class`, separated by spaces: `btn primary lg pill` is a large, round primary button. The element's `Size` still decides how big it is.
 
@@ -74,7 +74,7 @@ A component is a class on an ordinary element. Add modifiers in the same `Class`
 | Toasts | Panel | `toast` (a column of alerts) |
 | Collapse | Panel | `collapse` with a `collapse-title` button and `collapse-content` |
 
-Text and surfaces: `text`, `muted`, `title`, `heading`, `caption`, `mono`, `ink` (the tone's colour), `surface`, `surface-2`, `surface-3`, `rounded`, `round`, `shadow`, `shadow-lg`, `glass`. Tooltips in a themed UI take the theme too.
+Text and surfaces: `text`, `muted`, `title`, `heading`, `caption`, `mono`, `ink` (the tone's color), `surface`, `surface-2`, `surface-3`, `rounded`, `round`, `shadow`, `shadow-lg`, `glass`. Tooltips in a themed UI take the theme too.
 
 ## Progress that updates itself
 
@@ -107,7 +107,7 @@ Two more ways to drive a bar:
 
 ## Tones
 
-`primary`, `secondary`, `accent`, `neutral`, `info`, `success`, `warning` and `danger` colour a component: `btn danger`, `badge success soft`, `alert warning`. Buttons and badges are neutral and alerts are info until you give them a tone. Other components take the tone of the nearest element around them that has one, so `steps success` colours every step in it, and `card tinted accent` tints a card.
+`primary`, `secondary`, `accent`, `neutral`, `info`, `success`, `warning` and `danger` color a component: `btn danger`, `badge success soft`, `alert warning`. Buttons and badges are neutral and alerts are info until you give them a tone. Other components take the tone of the nearest element around them that has one, so `steps success` colors every step in it, and `card tinted accent` tints a card.
 
 Scripts can change classes to show state, for example marking the tab that's open:
 

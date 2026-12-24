@@ -140,7 +140,7 @@ ProgressBar.Orientation: string
 ProgressBar.Shape: string
 ```
 
-"Bar" (a filled track) or "Ring" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background colour and its thickness is the width of CSS ProgressBar::fill.
+"Bar" (a filled track) or "Ring" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background color and its thickness is the width of CSS ProgressBar::fill.
 
 #### Indeterminate
 

@@ -839,13 +839,13 @@ fn the_worn_style_shows_only_the_controls_it_declares() {
         texts.iter().any(|t| t.starts_with("Plain crop")),
         "{texts:?}"
     );
-    assert!(!has(&texts, "Hair colour"), "folded: {texts:?}");
+    assert!(!has(&texts, "Hair color"), "folded: {texts:?}");
     let unfold = |id: &str| Intent::Browse(Browse::Unfold(id.to_owned(), true));
     let worn = workspace.description().clone();
     workspace.apply(unfold("test/plain-crop"));
     assert_eq!(*workspace.description(), worn, "a fold is editor state");
     let texts = draw(&mut workspace, Vec::new());
-    assert!(has(&texts, "Hair colour"), "{texts:?}");
+    assert!(has(&texts, "Hair color"), "{texts:?}");
     for absent in ["Highlights", "Roots", "Length", "Variant"] {
         assert!(!has(&texts, absent), "{absent}: {texts:?}");
     }
@@ -856,7 +856,7 @@ fn the_worn_style_shows_only_the_controls_it_declares() {
     workspace.apply(unfold("test/streaked-bob"));
     let texts = draw(&mut workspace, Vec::new());
     for present in [
-        "Hair colour",
+        "Hair color",
         "Highlights",
         "Length",
         "Variant",
@@ -1501,7 +1501,7 @@ fn text_where(output: &egui::FullOutput, wanted: impl Fn(&str) -> bool) -> Optio
 }
 
 /// The filters are one menu beside the search field (they were three rows
-/// of chips): "Fits this body", "Recolourable", favourites and the kind.
+/// of chips): "Fits this body", "Recolorable", favourites and the kind.
 /// The menu stays open while they are picked, and its button says how many
 /// differ from what the page opens with.
 #[test]
@@ -1513,19 +1513,19 @@ fn the_filters_are_a_menu_whose_button_counts_what_is_changed() {
     let output = frame_in(&ctx, &mut workspace, Vec::new());
     let texts = drawn_texts(&output);
     // Folded away: none of them is a row of the page.
-    for text in ["Recolourable", "Fits this body", "Any kind"] {
+    for text in ["Recolorable", "Fits this body", "Any kind"] {
         assert!(!texts.iter().any(|t| t == text), "{text}: {texts:?}");
     }
     let button = text_where(&output, |t| t.ends_with("Filters")).expect("the Filters button");
     click_and_hold_still(&ctx, &mut workspace, button);
     let output = frame_in(&ctx, &mut workspace, Vec::new());
     let texts = drawn_texts(&output);
-    for text in ["Recolourable", "Fits this body", "Any kind"] {
+    for text in ["Recolorable", "Fits this body", "Any kind"] {
         assert!(texts.iter().any(|t| t == text), "{text}: {texts:?}");
     }
     // One picked: the list is narrowed, the menu is still there, and the
     // button counts it.
-    let recolourable = text_where(&output, |t| t == "Recolourable").unwrap();
+    let recolourable = text_where(&output, |t| t == "Recolorable").unwrap();
     click_and_hold_still(&ctx, &mut workspace, recolourable);
     assert!(workspace.browser.hair.recolourable);
     let output = frame_in(&ctx, &mut workspace, Vec::new());
@@ -1570,7 +1570,7 @@ fn the_filters_are_a_menu_whose_button_counts_what_is_changed() {
     let beside = rect.left_center() + egui::vec2(rect.width() * 0.08, 0.0);
     click_and_hold_still(&ctx, &mut workspace, beside);
     let texts = drawn_texts(&frame_in(&ctx, &mut workspace, Vec::new()));
-    assert!(!texts.iter().any(|t| t == "Recolourable"), "{texts:?}");
+    assert!(!texts.iter().any(|t| t == "Recolorable"), "{texts:?}");
     assert!(texts.iter().any(|t| t.ends_with("Filters")), "{texts:?}");
     // Editor state: none of it changed the character.
     assert_eq!(*workspace.description(), before);

@@ -78,7 +78,7 @@ Scripts only: sets the base of the stat `name`. Its current value is worked out 
 Model:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the center of the box around its parts, unturned.
 
 ```lua
 local house = world.House

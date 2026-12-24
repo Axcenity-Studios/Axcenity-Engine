@@ -1386,15 +1386,12 @@ impl ScenePipeline {
         } else {
             self.screen_gi_previous = None;
         }
-        // The field goes up while there's weather to show, shelter from
-        // the wind for plants to sway by, or roofs to keep the sky's light
-        // off what's under them (`sky_open` in lighting.wgsl).
-        if let Some(field) = list.weather_field.as_ref().filter(|field| {
-            (!list.weather.is_clear()
-                || field.shelter.is_some()
-                || list.ambient.sky_occlusion > 0.0)
-                && field.is_valid()
-        }) {
+        // The field goes up whenever there is one: for weather to show,
+        // shelter from the wind for plants to sway by, and roofs to keep
+        // the sky's light off what's under them and to tell ray traced GI
+        // what's open (`sky_open` in lighting.wgsl), `SkyOcclusion` on or
+        // off.
+        if let Some(field) = list.weather_field.as_ref().filter(|field| field.is_valid()) {
             // The snow's print map goes after the field's cells, four of
             // its cells to an entry.
             let prints = field
@@ -2614,11 +2611,8 @@ impl ScenePipeline {
                     pass.set_bind_group(2, self.skin_group(mesh), &[]);
                     pass.set_vertex_buffer(0, mesh.vertices.slice(..));
                     pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
-                    // A whole caster with clusters is its cut for this view.
-                    let clusters = cut_out
-                        .is_none()
-                        .then(|| self.virtual_geometry.shadow_draws(instances.start))
-                        .flatten();
+                    // A caster with clusters is its cut for this view.
+                    let clusters = self.virtual_geometry.shadow_draws(instances.start);
                     count(mesh, instances, clusters);
                     shadow_casters_drawn += instances.end - instances.start;
                     view_casters += instances.end - instances.start;
@@ -3031,9 +3025,18 @@ impl ScenePipeline {
                 };
                 let instances = u64::from(batch.instances.end - batch.instances.start);
                 depth_fill.0 += 1;
-                depth_fill.1 += u64::from(mesh.index_count / 3) * instances;
+                depth_fill.1 += batch
+                    .virtual_draws
+                    .as_ref()
+                    .map_or(u64::from(mesh.index_count / 3) * instances, |drawn| {
+                        drawn.triangles
+                    });
                 depth_fill.2 += u64::from(mesh.vertex_count) * instances;
-                pass.draw_indexed(0..mesh.drawn_indices(snow_caps), 0, batch.instances.clone());
+                // A clustered cut-out (CA3) fills the depth of the cut
+                // the scene pass then lights, which tests it for equal.
+                let drawn = (batch, virtual_geometry::Drawn::Scene);
+                self.virtual_geometry
+                    .draw(&mut pass, drawn, mesh, mesh.drawn_indices(snow_caps));
             }
             draw_batches(&mut pass, solid, true);
             // The terrain's look over what stands in it, where it meets

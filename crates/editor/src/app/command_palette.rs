@@ -197,6 +197,7 @@ pub(super) enum Command {
     NewStylesheet,
     CheckAssets,
     OrganizeTexturePacks,
+    PutBackTextureMaps,
     SetUpAutocomplete,
     Settings,
     Quit,
@@ -761,9 +762,24 @@ impl EditorApp {
         );
         add(
             Command::OrganizeTexturePacks,
-            tr_key("Organize Texture Packs"),
+            tr_key("Move Texture Maps into Folders…"),
             tr_key("Assets"),
-            &["Group texture maps into folders", "Tidy textures"],
+            &[
+                "Organize Texture Packs",
+                "Group texture maps into folders",
+                "Tidy textures",
+            ],
+            None,
+            when(editing, not_editing),
+        );
+        add(
+            Command::PutBackTextureMaps,
+            tr_key("Put Back Moved Texture Maps…"),
+            tr_key("Assets"),
+            &[
+                "Missing textures after Organize",
+                "Undo Organize Texture Packs",
+            ],
             None,
             when(editing, not_editing),
         );
@@ -1810,12 +1826,27 @@ impl EditorApp {
                 (
                     PathPreset::Road,
                     tr_key("Road"),
-                    &["Draw road", "Road tool", "highway", "lane"][..],
+                    &["Draw road", "Road tool", "country road", "lane"][..],
                 ),
                 (
                     PathPreset::Street,
                     tr_key("Street"),
                     &["Draw street", "curb", "kerb", "sidewalk", "pavement"][..],
+                ),
+                (
+                    PathPreset::Highway,
+                    tr_key("Highway"),
+                    &["Draw highway", "divided road", "motorway", "freeway"][..],
+                ),
+                (
+                    PathPreset::CobblestoneStreet,
+                    tr_key("Cobblestone Street"),
+                    &["Draw cobblestone street", "cobbles", "setts", "old town"][..],
+                ),
+                (
+                    PathPreset::Alley,
+                    tr_key("Alley"),
+                    &["Draw alley", "back lane", "service lane"][..],
                 ),
                 (
                     PathPreset::GravelRoad,
@@ -1831,6 +1862,11 @@ impl EditorApp {
                     PathPreset::ConcretePath,
                     tr_key("Concrete Path"),
                     &["Draw path", "walkway", "concrete"][..],
+                ),
+                (
+                    PathPreset::Boardwalk,
+                    tr_key("Boardwalk"),
+                    &["Draw boardwalk", "wooden path", "planks", "pier deck"][..],
                 ),
                 (
                     PathPreset::Footpath,
@@ -2061,6 +2097,7 @@ impl EditorApp {
             Command::NewStylesheet => self.new_stylesheet(),
             Command::CheckAssets => self.run_asset_check(),
             Command::OrganizeTexturePacks => self.organize_texture_packs(),
+            Command::PutBackTextureMaps => self.put_back_texture_maps(),
             Command::SetUpAutocomplete => self.set_up_autocomplete(),
             Command::Settings => self.settings.open = true,
             Command::Quit => self.request_and_go_ahead(ctx, Discard::Quit),

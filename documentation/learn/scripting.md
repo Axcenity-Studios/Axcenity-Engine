@@ -18,7 +18,7 @@ Games are scripted in **Luau**, a fast, typed dialect of Lua. The API is small a
 | ClientScript | `scripts/Name.client.lua` | On each player's side | Input, the camera, UI. |
 | ModuleScript | `scripts/Name.module.lua` | Wherever it's required | Code shared between scripts. |
 
-Make one with the **Script**, **ClientScript** or **ModuleScript** button on the ribbon, or **Insert ▸ Script** on an Explorer row. A Script starts in **ServerScripts**, a ClientScript in **PlayerScripts** and a ModuleScript in **SharedStorage**. With a part or model selected, a script can also live *inside* that object and travel with its copies. Double-click a script to open it in a tab.
+Make one with the **Script**, **ClientScript** or **ModuleScript** button on the ribbon, or **Insert › Script** on an Explorer row. A Script starts in **ServerScripts**, a ClientScript in **PlayerScripts** and a ModuleScript in **SharedStorage**. With a part or model selected, a script can also live *inside* that object and travel with its copies. Double-click a script to open it in a tab.
 
 The script tab highlights Lua, numbers its lines and stays editable during Play: saving a script while the game runs runs it again in place. A ⚠ in the Explorer marks a script that uses something from the wrong side (a ClientScript changing scores, say).
 

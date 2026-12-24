@@ -525,7 +525,10 @@ fn command_description(command: &Command) -> String {
             "Look for missing files, broken references, failed imports and broken dependencies.",
         ),
         Command::OrganizeTexturePacks => tr_key(
-            "Put each material's loose texture maps in a folder of their own, one tile each.",
+            "Move each material's loose texture maps into a folder of their own, one tile each. Shows what moves where first.",
+        ),
+        Command::PutBackTextureMaps => tr_key(
+            "Move texture maps an earlier Organize put in folders back where the project still looks for them. Shows what moves where first.",
         ),
         Command::SetUpAutocomplete => {
             tr_key("Write the files VS Code needs to complete Axcenity's API in your scripts.")
@@ -539,7 +542,7 @@ fn command_description(command: &Command) -> String {
         Command::Rename => tr_key("Give what's selected a new name."),
         Command::Duplicate => tr_key("Make a copy of what's selected, next to it."),
         Command::Delete => tr_key("Remove what's selected from the world."),
-        Command::Theme(_) | Command::Appearance => tr_key("Change the editor's colours and size."),
+        Command::Theme(_) | Command::Appearance => tr_key("Change the editor's colors and size."),
         Command::TogglePane(pane) => {
             return tr_args(
                 "Show or hide the {panel} panel.",
@@ -593,7 +596,7 @@ fn command_description(command: &Command) -> String {
             );
         }
         Command::Learn => tr_key("Tutorials and notes on each part of the editor."),
-        Command::About => tr_key("The editor's version and licences, and Copy diagnostics."),
+        Command::About => tr_key("The editor's version and licenses, and Copy diagnostics."),
         Command::CheckForUpdates => tr_key("Look for a newer Axcenity on your update channel."),
         Command::GraphicsBenchmark => tr_key(
             "Measure how this computer draws the viewport and get recommended editor graphics settings.",
@@ -665,10 +668,10 @@ fn command_description(command: &Command) -> String {
             "Click points in the Scene View to measure the distance between them and the length of the path through them; click the first point again for the area inside. Also gives the selected parts' volume and surface area.",
         ),
         Command::AddPin => tr_key(
-            "Leave a review note: a pin above the selected object, about it, or where the view is centred. Pins are saved with the world and shown only while editing.",
+            "Leave a review note: a pin above the selected object, about it, or where the view is centered. Pins are saved with the world and shown only while editing.",
         ),
         Command::KeepDimensions => tr_key(
-            "Keep the Measure tool's path as dimension lines that stay in the scene, each labelled with its length.",
+            "Keep the Measure tool's path as dimension lines that stay in the scene, each labeled with its length.",
         ),
         Command::InsertReviewKit => tr_key(
             "Add a Review panel for Play and built games: it lists the pins (click one to walk to it) and switches the design options, for everyone when the game is hosted.",
@@ -701,7 +704,7 @@ fn command_description(command: &Command) -> String {
              a different look, where they are. Undo brings the old look back.",
         ),
         Command::RoadWearPalette => tr_key(
-            "Make a scatter palette of cracks, patches, tyre marks and stains, and open \
+            "Make a scatter palette of cracks, patches, tire marks and stains, and open \
              the Scatter panel: paint them onto the terrain with Paint decals.",
         ),
         Command::SwitchDebris(_) => tr_key(
@@ -711,7 +714,7 @@ fn command_description(command: &Command) -> String {
             "Shape a rock or piece of wood with a few sliders and a live preview. Every copy in the scene changes with it.",
         ),
         Command::TreeStudio => tr_key(
-            "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview.",
+            "Shape trees: species, size, branches, bark, leaves and their color, with a live preview.",
         ),
         Command::CharacterStudio => tr_key(
             "Change how the selected character looks: body, clothes, hair and face. Done brings it back here as one undo step.",
@@ -741,7 +744,7 @@ fn tool_description(tool: Tool) -> String {
         Tool::Scale => tr_key("Drag the handles to resize what's selected."),
         Tool::Rotate => tr_key("Drag the rings to turn what's selected."),
         Tool::Transform => tr_key("Move, resize and rotate handles together."),
-        Tool::Paint => tr_key("Click parts to paint them the picked colour."),
+        Tool::Paint => tr_key("Click parts to paint them the picked color."),
         Tool::Material => tr_key("Click parts to give them the picked material."),
         Tool::Anchor => tr_key("Click parts to anchor them in place, or free them."),
         Tool::Lighting => tr_key("Click parts to add or change the light in them."),

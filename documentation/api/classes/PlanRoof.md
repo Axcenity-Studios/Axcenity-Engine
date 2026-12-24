@@ -92,7 +92,7 @@ The height it stands on above the plan's ground, in units. 0 is the top of the l
 PlanRoof.Fascia: boolean
 ```
 
-If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitred round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
+If true (the default), a fascia board runs along its eaves over the slopes' cut edge, mitered round the corners (round a flat roof's edge too), and a rake board up each gable's edge, in the plan's TrimColor. Eaves need an Overhang.
 
 #### Gutters
 
@@ -156,7 +156,7 @@ A material file it's drawn with instead of Material, tinted by Color. Empty for 
 PlanRoof.Color: Color
 ```
 
-Its colour.
+Its color.
 
 #### Brackets
 
@@ -203,4 +203,14 @@ How wide the gable accent is, in units. 0 (the default) makes it 0.3 of its gabl
 ```luau
 PlanRoof.Covering: any
 ```
+
+What covers its slopes (`PlanRoofCovering`): Plain (the default) is a smooth slab in its Material and MaterialVariant; AsphaltShingles, ClayTiles, ConcreteTiles, Slate, SyntheticSlate, StandingSeam, Corrugated, CedarShakes or Copper lay that roofing over it in courses level with each eave, tinted by Color, with ridge and hip caps of the same material; Gravel ballasts a flat roof.
+
+#### BellyBand
+
+```luau
+PlanRoof.BellyBand: boolean
+```
+
+If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.
 

@@ -34,8 +34,13 @@ mod building_tests;
 pub mod debris;
 pub mod decal_scatter;
 mod doors;
+pub mod elevation;
+#[cfg(test)]
+mod elevation_tests;
 mod flatten;
 pub mod floor_plan;
+#[cfg(test)]
+mod floor_plan_belly_band_tests;
 #[cfg(test)]
 mod floor_plan_bracket_tests;
 #[cfg(test)]
@@ -77,9 +82,6 @@ mod floor_plan_trim_tests;
 #[cfg(test)]
 mod floor_plan_wall_sides_tests;
 mod footprint;
-pub mod elevation;
-#[cfg(test)]
-mod elevation_tests;
 pub mod junctions;
 #[cfg(test)]
 mod junctions_tests;
@@ -103,6 +105,9 @@ mod scatter;
 pub mod sketch;
 #[cfg(test)]
 mod sketch_tests;
+pub mod structures;
+#[cfg(test)]
+mod structures_tests;
 mod surface;
 pub mod terrain_scatter;
 #[cfg(test)]
@@ -250,6 +255,7 @@ impl Generators {
                     || world.get(id).is_some_and(|i| {
                         i.property("FollowGround") == Some(&Value::Bool(true))
                             || road_props::reads_ground(i)
+                            || structures::reads_ground(world, id)
                     })
                 {
                     terrains.hash(&mut hasher);
@@ -384,7 +390,13 @@ fn inputs(world: &World, assets: &Assets, generator: InstanceId, hasher: &mut De
         else {
             continue;
         };
-        for name in ["Position", "TangentMode", "InTangent", "OutTangent", "Elevation"] {
+        for name in [
+            "Position",
+            "TangentMode",
+            "InTangent",
+            "OutTangent",
+            "Elevation",
+        ] {
             format!("{:?}", point.property(name)).hash(hasher);
         }
     }

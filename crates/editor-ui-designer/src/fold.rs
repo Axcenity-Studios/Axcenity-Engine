@@ -54,7 +54,7 @@ impl Section {
                 "Where it is and how big, in design pixels, and what it stays pinned to \
                  when the screen is another size: an edge, the middle, or stretched across",
             ),
-            Section::Text => tr("Bold, alignment, size, colour, outline and shadow of its text"),
+            Section::Text => tr("Bold, alignment, size, color, outline and shadow of its text"),
             Section::Widget => tr("Its value, range and the way it shows"),
             Section::Image => tr("The picture it shows"),
             Section::Look => tr("How it's turned, and how see-through each part is"),

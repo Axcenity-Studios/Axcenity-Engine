@@ -30,7 +30,7 @@
 use axcenity_render::glam::Vec3;
 
 use super::{OPEN_SKY_Y, SHELTER_LOW};
-use crate::particles::Surfaces;
+use crate::particles::{SurfaceHit, Surfaces};
 use axcenity_core::Vector3;
 
 /// A field cell's channel 3 carries its shelter code (0 to [`SOLID`]) in
@@ -52,6 +52,16 @@ const CELLS_AN_UPDATE: usize = 24;
 /// The ways round the rays slant, and how far from straight up (degrees).
 const WAYS: usize = 8;
 const SLANTS: [f32; 4] = [15.0, 30.0, 45.0, 60.0];
+/// The sky's light under a roof (2026-12-24, Paul's ablation audit) comes
+/// from all round, low near the horizon too, not mostly from straight up as
+/// the snow does: the same rays and one more ring, this far from straight
+/// up, each ring standing for the band of the sky round it. Each band's
+/// share of the light a floor gets from an even sky (cosine weighted:
+/// sin² of its edges, at 0, 22.5, 37.5, 52.5, 67.5 and 90 degrees).
+const SKY_SLANT: f32 = 75.0;
+const SKY_BANDS: [f32; 5] = [0.146, 0.225, 0.258, 0.225, 0.146];
+/// A cell's sky share is kept in this many steps (`sky_of`).
+pub(super) const SKY_LEVELS: f32 = 15.0;
 /// How closely the falling snow keeps to the way it comes from: a ray's
 /// share of it is `exp(GATHERED × the cosine of its angle from that way)`.
 /// In still air that's 0.46, 0.31, 0.16 and 0.07 of the snow at the four
@@ -89,6 +99,9 @@ const LOOKED_UNDER: u8 = 2;
 #[derive(Debug)]
 pub(super) struct RoofDrift {
     code: Vec<u8>,
+    /// How much of the sky's light reaches the floor under each cell's top,
+    /// 0 to [`SKY_LEVELS`] (0 for a solid cell, or one not looked under).
+    sky: Vec<u8>,
     /// What's known of each cell: nothing yet ([`UNKNOWN`]), that it doesn't
     /// stand over the ground round it ([`PASSED_BY`], by the cells the grid
     /// held then), or what its rays found ([`LOOKED_UNDER`]).
@@ -113,6 +126,7 @@ impl RoofDrift {
         });
         Self {
             code: vec![0; count],
+            sky: vec![0; count],
             known: vec![UNKNOWN; count],
             nearest,
             from: Vec3::Y,
@@ -122,6 +136,11 @@ impl RoofDrift {
     /// Each cell's code, 0 to [`SOLID`].
     pub(super) fn codes(&self) -> &[u8] {
         &self.code
+    }
+
+    /// Each cell's sky code, 0 to [`SKY_LEVELS`] (`sky_of`).
+    pub(super) fn sky_codes(&self) -> &[u8] {
+        &self.sky
     }
 
     /// The share of the snow that reaches the floor under cell `index`'s
@@ -134,6 +153,7 @@ impl RoofDrift {
     /// dz)` of the old (`side` a side); cells new to the grid are unknown.
     pub(super) fn shift(&mut self, dx: i32, dz: i32, side: usize) {
         let mut code = vec![0; side * side];
+        let mut sky = vec![0; side * side];
         let mut known = vec![UNKNOWN; side * side];
         for z in 0..side as i32 {
             for x in 0..side as i32 {
@@ -146,6 +166,7 @@ impl RoofDrift {
                     (oz * side as i32 + ox) as usize,
                 );
                 code[new] = self.code[old];
+                sky[new] = self.sky[old];
                 known[new] = self.known[old];
             }
         }
@@ -163,6 +184,7 @@ impl RoofDrift {
             }
         }
         self.code = code;
+        self.sky = sky;
         self.known = known;
     }
 
@@ -211,6 +233,7 @@ impl RoofDrift {
             }
             if !(known_top(roof_y[index]) && roof_y[index] - lowest[index] >= SHELTER_LOW.0) {
                 self.code[index] = 0;
+                self.sky[index] = 0;
                 self.known[index] = PASSED_BY;
                 continue;
             }
@@ -263,6 +286,7 @@ impl RoofDrift {
                 Some(_) => self.code[index] = SOLID,
                 None => self.code[index] = 0,
             }
+            self.sky[index] = 0;
             self.known[index] = LOOKED_UNDER;
         }
         let under: Vec<bool> = surfaces(None, &up).iter().map(Option::is_some).collect();
@@ -277,30 +301,61 @@ impl RoofDrift {
         if overhangs.is_empty() {
             return;
         }
-        // Slanting up from each overhang's floor to the sky.
+        // Slanting up from each overhang's floor to the sky: the snow's
+        // ways, and the sky's lowest ring after them.
         let ways = slants(self.from);
+        let low = sky_ring();
+        let per_cell = ways.len() + low.len();
         let rays: Vec<(Vector3, Vector3)> = overhangs
             .iter()
             .flat_map(|&(index, floor)| {
                 let from = middle(index) + Vec3::Y * (floor + 0.1);
-                ways.iter().map(move |&(way, _)| {
-                    let to = from + way * DRIFT_RAY_LENGTH;
-                    (
-                        Vector3::new(from.x, from.y, from.z),
-                        Vector3::new(to.x, to.y, to.z),
-                    )
-                })
+                ways.iter()
+                    .map(|&(way, _)| way)
+                    .chain(low.iter().copied())
+                    .map(move |way| {
+                        let to = from + way * DRIFT_RAY_LENGTH;
+                        (
+                            Vector3::new(from.x, from.y, from.z),
+                            Vector3::new(to.x, to.y, to.z),
+                        )
+                    })
             })
             .collect();
+        // And back down each from the sky: a ray that starts inside a
+        // wall (a cell's middle on the wall's face, or in it) passes out
+        // through the wall without meeting it, but the ray back meets the
+        // wall's outside. Until 2026-12-24 only the way up was cast, and
+        // the cells along a closed room's walls read a third to over half
+        // open (the most in its corners), which lit a bright stripe down
+        // each corner of the room with ray traced GI off (Paul's closed
+        // room test).
+        let back: Vec<(Vector3, Vector3)> = rays.iter().map(|&(from, to)| (to, from)).collect();
         let hits = surfaces(None, &rays);
+        let hits_back = surfaces(None, &back);
+        // Through a plant's crown, snow comes (its canopy thins it).
+        let clear = |hit: &Option<SurfaceHit>| hit.as_ref().is_none_or(|hit| hit.plant.is_some());
         for (cell, &(index, _)) in overhangs.iter().enumerate() {
-            let share: f32 = hits[cell * ways.len()..(cell + 1) * ways.len()]
+            let rays = cell * per_cell..(cell + 1) * per_cell;
+            let open: Vec<bool> = hits[rays.clone()]
+                .iter()
+                .zip(&hits_back[rays])
+                .map(|(up, down)| clear(up) && clear(down))
+                .collect();
+            let share: f32 = open
                 .iter()
                 .zip(&ways)
-                // Through a plant's crown, snow comes (its canopy thins it).
-                .filter(|(hit, _)| hit.as_ref().is_none_or(|hit| hit.plant.is_some()))
+                .filter(|(open, _)| **open)
                 .map(|(_, &(_, weight))| weight)
                 .sum();
+            // The sky's light: each ring by its band, its rays sharing it.
+            let sky: f32 = open
+                .iter()
+                .enumerate()
+                .filter(|(_, open)| **open)
+                .map(|(ray, _)| SKY_BANDS[ray / WAYS] / WAYS as f32)
+                .sum();
+            self.sky[index] = (sky.clamp(0.0, 1.0) * SKY_LEVELS).round() as u8;
             self.code[index] = drift_code(share * (1.0 - UNDER_ROOF_KEEPS));
         }
     }
@@ -337,6 +392,18 @@ fn slants(from: Vec3) -> Vec<(Vec3, f32)> {
         *weight /= whole;
     }
     out
+}
+
+/// The sky's lowest ring of rays ([`SKY_SLANT`]), [`WAYS`] ways round, as
+/// the snow's are.
+fn sky_ring() -> Vec<Vec3> {
+    let (sin, cos) = SKY_SLANT.to_radians().sin_cos();
+    (0..WAYS)
+        .map(|way| {
+            let turn = way as f32 / WAYS as f32 * std::f32::consts::TAU;
+            Vec3::new(turn.cos() * sin, cos, turn.sin() * sin)
+        })
+        .collect()
 }
 
 /// A drift share's code, 0 to [`DRIFT_LEVELS`].

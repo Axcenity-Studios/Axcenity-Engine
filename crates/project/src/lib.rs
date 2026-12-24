@@ -56,6 +56,7 @@ mod migrate_colors;
 mod migrate_physics;
 mod migrate_shapes;
 mod object_scripts;
+mod organize;
 mod package;
 mod packed;
 mod prefabs;
@@ -169,6 +170,10 @@ pub use levels::{
 pub use migrate::{FAILED_UPGRADE_DIR, PREVIOUS_FORMAT_DIR, UpgradeStep, upgrade_steps};
 pub use object_scripts::{
     in_start_order, level_code, numbered_path, object_scripts, read_object_file, source_file_fits,
+};
+pub use organize::{
+    KEEP_MAPS_IN, KeptPack, OrganizePlan, PutBack, may_organize, plan_organize, plan_put_back,
+    put_back_on_disk,
 };
 pub use package::{
     Clashes, Contents, ImportPlan, PACKAGE_EXTENSION, Package, PackageError, PackageManifest,

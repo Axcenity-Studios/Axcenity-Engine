@@ -39,7 +39,7 @@ pub const SPEC: ToolSpec = ToolSpec {
         Param::optional("resolution", Kind::String, "1K (default), 2K, 4K..."),
         Param::optional("format", Kind::String, "e.g. JPG, PNG, HDR, GLTF, MP3"),
         Param::optional("parent", Kind::String, "model's parent"),
-        Param::optional("position", Kind::Vector3, "model's centre"),
+        Param::optional("position", Kind::Vector3, "model's center"),
     ],
 };
 

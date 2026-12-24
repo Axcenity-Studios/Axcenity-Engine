@@ -60,7 +60,7 @@ What the solid is made of.
 Extrude.Color: Color
 ```
 
-The solid's colour.
+The solid's color.
 
 #### MaterialVariant
 

@@ -263,10 +263,14 @@ pub(super) struct RayGlobalIllumination {
 }
 
 /// The frame's bindings the pass reads: its uniform, the sun's shadow maps,
-/// its lamps, its sky and the light probes. Only these: with all of the
-/// frame's storage buffers, the pass's own and the cut-outs' would pass the
-/// default limit of eight a stage (with hardware rays it has eight).
-pub(super) const FRAME_BINDINGS: [u32; 8] = [0, 1, 2, 3, 10, 11, 12, 16];
+/// its lamps, its sky, the light probes and the weather field (19, its
+/// roofs keep the sky's light off what the rays hit under them: lighting.wgsl's
+/// `surrounding_diffuse_roofed`). Only these: with all of the frame's
+/// storage buffers, the pass's own and the cut-outs' would pass the default
+/// limit of eight a stage. In software it has eight; with hardware rays
+/// nine, so a device opened with ray queries asks for more
+/// (`adapters::with_ray_queries`, `adapters::RAY_TRACED_STORAGE_BUFFERS`).
+pub(super) const FRAME_BINDINGS: [u32; 9] = [0, 1, 2, 3, 10, 11, 12, 16, 19];
 
 impl RayGlobalIllumination {
     /// `frame_entries` are the frame's bindings; those the pass reads

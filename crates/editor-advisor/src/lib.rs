@@ -144,11 +144,11 @@ impl Rule {
             Rule::ShadowLamps => "Many lamps cast shadows",
             Rule::StreamingOff => "A big world without streaming",
             Rule::LargeUnit => "A Model that streams all at once",
-            Rule::LookAlbedo => "Colours too bright, dark or saturated",
+            Rule::LookAlbedo => "Colors too bright, dark or saturated",
             Rule::LookRoughness => "Materials with one roughness everywhere",
             Rule::LookSunSky => "The sun is away from the sky picture's sun",
             Rule::LookExposure => "Exposure set by hand",
-            Rule::LookGrading => "No colour grading",
+            Rule::LookGrading => "No color grading",
         }
     }
 
@@ -345,7 +345,7 @@ pub fn advise(inputs: &Inputs) -> (Vec<Finding>, Vec<String>) {
     findings.extend(look);
     if unlooked > 0 && loading == 0 {
         notes.push(tr_args(
-            "Not loaded yet, so not checked for how its colours look: {models}. Analyze \
+            "Not loaded yet, so not checked for how its colors look: {models}. Analyze \
              again once the world has finished loading.",
             &[(
                 "models",
