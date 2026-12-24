@@ -77,11 +77,17 @@ from refine import Writer, armature, read  # noqa: E402
 PARTS = "HumanParts.glb"
 DATA = "Human.build.json"
 MARK = "axcenity_face_shapes"
-VERSION = 1
+VERSION = 2
 BODY = "Body"
 #: The face parts that carry the face's shapes (the teeth and the tongue
 #: ride the head and jaw bones).
 CARDS = ("Brows", "Lashes")
+#: Cards whose face shapes follow the skin round them smoothly
+#: (`smooth_binding`) rather than by the fitted binding: the brows, whose
+#: fitted binding bent them at up to 1.5 mm from the skin's move, which
+#: showed as kinks and a heavy bar in Sad, Worried and Fearful (Paul,
+#: 2026-12-24). Version 2.
+SMOOTH_CARDS = ("Brows",)
 
 #: The controls made from MakeHuman's units: control -> [(unit, weight)],
 #: the build's (`face.CONTROLS`) and more. `{side}` is left or right.
@@ -467,6 +473,8 @@ def card_shapes(model, part, body, near, shares, shapes, own):
     points = read(model, primitive["attributes"]["POSITION"]).astype(np.float64)
     theirs = {n: read(model, t["POSITION"]).astype(np.float64) for n, t in zip(names, primitive["targets"])}
     under, _ = nearest(body.rest, points)
+    if part in SMOOTH_CARDS:
+        near, shares = smooth_binding(body.rest, points)
     out = {}
     for control, moves in shapes.items():
         if control in KEPT:
@@ -474,7 +482,10 @@ def card_shapes(model, part, body, near, shares, shapes, own):
                 out[control] = theirs[control]
             continue
         made_here = own.get(control, np.zeros_like(moves))
-        made = carried(near, shares, moves - made_here) + made_here[under]
+        if part in SMOOTH_CARDS:
+            made = carried(near, shares, moves)
+        else:
+            made = carried(near, shares, moves - made_here) + made_here[under]
         if np.abs(made).max() > 1e-5:
             made[np.linalg.norm(made, axis=1) < 1e-6] = 0.0
             out[control] = made
@@ -498,6 +509,27 @@ def unpack(rows):
     for k, row in enumerate(rows):
         for i, (c, w) in enumerate(row):
             near[k, i], shares[k, i] = c, w
+    return near, shares
+
+
+def smooth_binding(points, queries, keep=12):
+    """Each query's `keep` nearest of `points`, with smooth shares (a
+    Gaussian as wide as half the farthest of them, summing to one): a
+    card carried by it moves as the skin round it does, with no step where
+    the nearest skin corner changes."""
+    near = np.zeros((len(queries), keep), dtype=np.int64)
+    shares = np.zeros((len(queries), keep))
+    lo, hi = queries.min(axis=0) - 0.03, queries.max(axis=0) + 0.03
+    around = np.nonzero(((points >= lo) & (points <= hi)).all(axis=1))[0]
+    for start in range(0, len(queries), 1024):
+        q = queries[start:start + 1024]
+        d = np.sqrt(((q[:, None, :] - points[around][None, :, :]) ** 2).sum(axis=2))
+        k = np.argsort(d, axis=1)[:, :keep]
+        dk = np.take_along_axis(d, k, axis=1)
+        width = np.maximum(dk[:, -1:] * 0.5, 1e-6)
+        w = np.exp(-(dk / width) ** 2)
+        near[start:start + 1024] = around[k]
+        shares[start:start + 1024] = w / w.sum(axis=1, keepdims=True)
     return near, shares
 
 

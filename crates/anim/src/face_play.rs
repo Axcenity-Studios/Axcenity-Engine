@@ -798,10 +798,10 @@ mod tests {
         let layer = advance_expressions(&mut state, &project, 0.25, &mut unknown);
         let (value, cover) = at(&layer, "Mouth_Smile_Left");
         assert!((cover - 0.5).abs() < 1e-6, "halfway in, eased: {cover}");
-        // (Happy's smile is 0.85: the cheeks and lip corners do the rest.)
-        assert!((value - 0.85 * 0.5).abs() < 1e-6);
+        // (Happy's smile is 0.8: the cheeks and lip corners do the rest.)
+        assert!((value - 0.8 * 0.5).abs() < 1e-6);
         let layer = advance_expressions(&mut state, &project, 0.5, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.85, 1.0));
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.8, 1.0));
         assert_eq!(
             at(&layer, "Blink_Left"),
             (0.0, 0.0),
@@ -813,10 +813,10 @@ mod tests {
         sad.presence = 1.0;
         state.expressions.push(sad);
         let layer = advance_expressions(&mut state, &project, 0.0, &mut unknown);
-        assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.65, 1.0));
+        assert_eq!(at(&layer, "Mouth_Frown_Left"), (0.7, 1.0));
         assert_eq!(
             at(&layer, "Mouth_Smile_Left"),
-            (0.85, 1.0),
+            (0.8, 1.0),
             "Sad doesn't say"
         );
 
@@ -846,9 +846,9 @@ mod tests {
             0.0,
             &mut Vec::new(),
         );
-        assert_eq!(at(&layer, "Mouth_Smile_Left"), (1.0, 1.0));
+        assert_eq!(at(&layer, "Mouth_Smile_Left"), (0.9, 1.0));
         assert_eq!(at(&layer, "Mouth_Smile_Right"), (0.0, 0.0));
-        assert_eq!(at(&layer, "Mouth_Open"), (0.5, 1.0), "middle controls stay");
+        assert_eq!(at(&layer, "Mouth_Open"), (0.33, 1.0), "middle controls stay");
     }
 
     #[test]
