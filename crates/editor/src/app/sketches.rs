@@ -1136,7 +1136,6 @@ fn point_settings(
         "Length",
         read("Length"),
         0.0..=100_000.0,
-        "",
         "Keep the stretch to the next point this long, in units (0 for any). The other points move to fit; drag one and the rest follow.",
     ) {
         edits.push((id, "Length", number(length)));
@@ -1154,7 +1153,6 @@ fn point_settings(
         "Corner",
         read("CornerRadius"),
         0.0..=100_000.0,
-        "",
         "Round the corner at this point by an arc of this radius (0 for sharp).",
     ) {
         edits.push((id, "CornerRadius", number(radius)));
@@ -1292,25 +1290,57 @@ fn item_of(instance: &axcenity_core::Instance, name: &str, default: &str) -> Str
     }
 }
 
-/// A box to type a size in, `None` unless it changed.
+/// A box to type a length (units) in, `None` unless it changed.
 fn size_box(
     ui: &mut egui::Ui,
     label: &str,
     value: f64,
     range: std::ops::RangeInclusive<f64>,
-    suffix: &str,
     tip: &str,
 ) -> Option<f64> {
     if !label.is_empty() {
         ui.label(label);
     }
     let mut value = value;
+    length_box(ui, &mut value, range)
+        .tip(tip)
+        .changed()
+        .then_some(value)
+}
+
+/// A box for a length in units, shown in the unit chosen for lengths
+/// (Settings > Viewport > Units), where a number typed without a unit is
+/// in that unit and `30cm` or `2'` works too. `changed()` when it changed.
+fn length_box(
+    ui: &mut egui::Ui,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+) -> egui::Response {
+    let current = *value;
+    let drag = egui::DragValue::new(value)
+        .range(range)
+        .speed(0.05)
+        .max_decimals(3)
+        .suffix(axcenity_editor_kit::lengths::box_suffix());
+    axcenity_editor_kit::number_math::add_length(ui, drag, current).0
+}
+
+/// A box for an angle in degrees, `None` unless it changed.
+fn angle_box(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: f64,
+    range: std::ops::RangeInclusive<f64>,
+    tip: &str,
+) -> Option<f64> {
+    ui.label(label);
+    let mut value = value;
     ui.add(
         egui::DragValue::new(&mut value)
             .range(range)
-            .speed(0.05)
-            .suffix(suffix)
-            .max_decimals(3),
+            .speed(0.25)
+            .suffix("°")
+            .max_decimals(2),
     )
     .tip(tip)
     .changed()
@@ -1360,7 +1390,6 @@ fn finish_settings(
             "Size",
             read("EdgeSize"),
             0.001..=100_000.0,
-            "",
             "How far in the rounding or bevel reaches, in units.",
         ) {
             edits.push((id, "EdgeSize", number(size)));
@@ -1395,7 +1424,6 @@ fn finish_settings(
             "Wall",
             thickness,
             0.001..=100_000.0,
-            "",
             "How thick its walls are, in units.",
         ) {
             edits.push((id, "ShellThickness", number(wall)));
@@ -1493,10 +1521,10 @@ fn pattern_settings(
                 tip: &str,
                 edits: &mut Vec<(InstanceId, &'static str, Value)>| {
         let v = vector_of(name);
-        if let Some(x) = size_box(ui, label, v.x, -100_000.0..=100_000.0, "", tip) {
+        if let Some(x) = size_box(ui, label, v.x, -100_000.0..=100_000.0, tip) {
             edits.push((id, name, vector2(DVec2::new(x, v.y))));
         }
-        if let Some(y) = size_box(ui, "", v.y, -100_000.0..=100_000.0, "", tip) {
+        if let Some(y) = size_box(ui, "", v.y, -100_000.0..=100_000.0, tip) {
             edits.push((id, name, vector2(DVec2::new(v.x, y))));
         }
     };
@@ -1559,12 +1587,11 @@ fn pattern_settings(
                 "The point on the sketch they turn round.",
                 edits,
             );
-            if let Some(angle) = size_box(
+            if let Some(angle) = angle_box(
                 ui,
                 "Angle",
                 read("PatternAngle", 360.0),
                 -360.0..=360.0,
-                "°",
                 "How far round they go: 360 shares a whole turn out evenly; less puts a copy at each end.",
             ) {
                 edits.push((id, "PatternAngle", number(angle)));
@@ -1588,24 +1615,15 @@ fn hole_sizes(
             .and_then(Value::as_number)
             .unwrap_or(0.0)
     };
-    let mut size = |ui: &mut egui::Ui, label: &str, name: &'static str, suffix: &str| {
+    let mut size = |ui: &mut egui::Ui, label: &str, name: &'static str| {
         let mut value = read(name);
         ui.label(label);
-        if ui
-            .add(
-                egui::DragValue::new(&mut value)
-                    .range(0.01..=1000.0)
-                    .speed(0.05)
-                    .suffix(suffix)
-                    .max_decimals(3),
-            )
-            .changed()
-        {
+        if length_box(ui, &mut value, 0.01..=1000.0).changed() {
             edits.push((id, name, number(value)));
         }
     };
-    size(ui, "Diameter", "Diameter", "");
-    size(ui, "Depth", "Depth", "");
+    size(ui, "Diameter", "Diameter");
+    size(ui, "Depth", "Depth");
     let kind = match instance.property("HoleType") {
         Some(Value::EnumItem(e)) => e.item.clone(),
         _ => "Simple".to_owned(),
@@ -1618,12 +1636,16 @@ fn hole_sizes(
     }
     match kind.as_str() {
         "Counterbore" => {
-            size(ui, "Head", "HeadDiameter", "");
-            size(ui, "Head depth", "HeadDepth", "");
+            size(ui, "Head", "HeadDiameter");
+            size(ui, "Head depth", "HeadDepth");
         }
         "Countersink" => {
-            size(ui, "Head", "HeadDiameter", "");
-            size(ui, "Angle", "CountersinkAngle", "°");
+            size(ui, "Head", "HeadDiameter");
+            let angle = read("CountersinkAngle");
+            let tip = "The cone's angle across, in degrees (90 or 82 for most screws).";
+            if let Some(angle) = angle_box(ui, "Angle", angle, 0.01..=179.0, tip) {
+                edits.push((id, "CountersinkAngle", number(angle)));
+            }
         }
         _ => {}
     }
