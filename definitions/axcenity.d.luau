@@ -9080,6 +9080,8 @@ declare extern type PlanRoof extends Instance with
 	GableAccentWidth: number
 	--- What covers its slopes (`PlanRoofCovering`): Plain (the default) is a smooth slab in its Material and MaterialVariant; AsphaltShingles, ClayTiles, ConcreteTiles, Slate, SyntheticSlate, StandingSeam, Corrugated, CedarShakes or Copper lay that roofing over it in courses level with each eave, tinted by Color, with ridge and hip caps of the same material; Gravel ballasts a flat roof.
 	Covering: any
+	--- If true (the default), a trim board in the plan's TrimColor runs across the foot of each gable end (and a shed roof's filled-up walls), under a small drip cap, covering the joint between the gable's finish and the wall's. Only over a wall with an outside finish or Cladding.
+	BellyBand: boolean
 	[string]: any
 end
 
