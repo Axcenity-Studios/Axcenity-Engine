@@ -464,8 +464,8 @@ fn barrel(c: &Culvert) -> Body {
     body
 }
 
-/// The `side`'s headwall: round the box's mouth, a jamb each side and a
-/// band over it, down to the apron's foot.
+/// The `side`'s headwall: round the box's mouth, a jamb each side, a
+/// band over it and a sill under it, down to the apron's foot.
 fn headwall(c: &Culvert, side: usize) -> Body {
     let (from, to) = if side == 0 {
         (c.ends[0] - HEADWALL, c.ends[0])
@@ -481,6 +481,7 @@ fn headwall(c: &Culvert, side: usize) -> Body {
         rect(-outer, -inner, -APRON, top),
         rect(inner, outer, -APRON, top),
         rect(-inner, inner, c.rise, top),
+        rect(-inner, inner, -APRON, 0.0),
     ] {
         shapes::add(&mut body, loft(&frames, &[section.clone(), section], 0.0));
     }

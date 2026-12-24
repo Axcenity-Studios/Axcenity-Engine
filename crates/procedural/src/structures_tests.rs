@@ -453,6 +453,18 @@ fn a_fill_over_a_stream_has_a_box_culvert_through_it_at_the_bed() {
         .map(|p| p.y)
         .fold(f64::MIN, f64::max);
     assert!(apron_top > 12.0 && apron_top < 12.0 + 1.5, "{apron_top}");
+    // And the floor runs unbroken from apron to apron, under the
+    // headwalls too, so no light shows through it into the box.
+    let concrete: Vec<&Piece> = pieces
+        .iter()
+        .filter(|p| p.name.starts_with("Culvert"))
+        .collect();
+    for k in 0..=200 {
+        // (out past the box's ends, through the headwalls onto the aprons)
+        let z = (reach + 2.0) * (f64::from(k) / 100.0 - 1.0);
+        let floor = top_under(&concrete, 0.0, z, low + 2.0);
+        assert!(floor.is_some_and(|y| y > low - 0.5), "no floor at z {z}");
+    }
     // None without Culverts, and the same road on raised earth only.
     set(
         &mut world,
@@ -553,8 +565,8 @@ fn culverts_turned_on_after_a_first_apply_still_clear_their_aprons() {
 }
 
 /// The highest of `pieces`' triangles straight over or under world
-/// (`x`, `z`), if any.
-fn cover_at(pieces: &[&Piece], x: f64, z: f64) -> Option<f64> {
+/// (`x`, `z`) lower than `under`, if any.
+fn top_under(pieces: &[&Piece], x: f64, z: f64, under: f64) -> Option<f64> {
     let p = glam::DVec2::new(x, z);
     let mut best: Option<f64> = None;
     for piece in pieces {
@@ -577,10 +589,18 @@ fn cover_at(pieces: &[&Piece], x: f64, z: f64) -> Option<f64> {
                 continue;
             }
             let y = a.y * u + b.y * v + c.y * w;
-            best = Some(best.map_or(y, |b: f64| b.max(y)));
+            if y < under {
+                best = Some(best.map_or(y, |b: f64| b.max(y)));
+            }
         }
     }
     best
+}
+
+/// The highest of `pieces`' triangles straight over or under world
+/// (`x`, `z`), if any.
+fn cover_at(pieces: &[&Piece], x: f64, z: f64) -> Option<f64> {
+    top_under(pieces, x, z, f64::INFINITY)
 }
 
 #[test]
