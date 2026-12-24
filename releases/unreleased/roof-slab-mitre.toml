@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Steep floor plan roofs no longer poke through themselves at the ridge"
+details = "On a floor plan roof steeper than 45°, each slope's slab stood up through the other along the ridge (and hips and valleys), showing as a dark fin beside the ridge cap and under a gable ornament. The slabs are now mitred where slopes meet, so they meet cleanly at any pitch, on every roof shape."
+features = ["editor.floor-plans"]
+prs = [1422]

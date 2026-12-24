@@ -123,7 +123,7 @@ pub(super) fn full_distance(max_distance: f32, share: f32) -> f32 {
 
 /// `color` (sRGB) in linear light, made `saturation` as strong (1 as it
 /// is, 0 grey) and `brightness` as bright, with `w` after it.
-fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -> [f32; 4] {
+pub(super) fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -> [f32; 4] {
     let l = super::lighting::linear_color(color);
     let grey = l.dot(Vec3::new(0.2126, 0.7152, 0.0722));
     let c = (Vec3::splat(grey) + (l - grey) * saturation.clamp(0.0, 2.0)).max(Vec3::ZERO)
@@ -137,7 +137,7 @@ fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -> [f32; 4] 
 /// (`SEASON_STRAW` in lighting.wgsl), so a layer whose own straw is olive
 /// still browns. Until 2026-12-15 Overgrown Street's olive DryColor left
 /// autumn's grass (its dead blades, thatch and tips) reading green.
-fn seasoned_straw(own: [f32; 3], dry: f32) -> [f32; 3] {
+pub(super) fn seasoned_straw(own: [f32; 3], dry: f32) -> [f32; 3] {
     const SEASON_STRAW: [f32; 3] = [0.42, 0.33, 0.15];
     let luminance = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     let scale = luminance(own) / luminance(SEASON_STRAW);

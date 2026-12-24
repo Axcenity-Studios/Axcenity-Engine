@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Brown hair stays brown in shade"
+details = "Hair now gives back the light that passes through the strands inside it, so brown hair in the shade under a blue sky looks dark brown instead of blue-black."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

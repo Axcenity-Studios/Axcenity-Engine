@@ -134,3 +134,9 @@ PlanRoom.HasRoof: boolean
 
 If false, no roof covers it: a courtyard, a walled yard or a garden open to the sky inside the plan's walls. Its walls still stand; set Floor false too for bare ground.
 
+#### LabelOffset
+
+```luau
+PlanRoom.LabelOffset: Vector2
+```
+
