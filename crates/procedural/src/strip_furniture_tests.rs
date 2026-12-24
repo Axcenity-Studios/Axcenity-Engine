@@ -171,7 +171,8 @@ fn a_street_tree_grows_young_and_limbed_up_over_the_sidewalk() {
     for kind in StreetTree::ALL {
         let recipe = kind.recipe();
         assert!((recipe.height() - 8.5 / 0.35).abs() < 0.01, "{kind:?}");
-        assert!((recipe.trunk.radius - 0.16 / 0.35).abs() < 1e-4);
+        assert!((recipe.trunk.radius - 0.1 / 0.35).abs() < 1e-4);
+        assert!(recipe.trunk.flare <= 0.15 && recipe.trunk.buttress == 0.0);
         assert!(recipe.growth.crown_base * recipe.height() >= 2.7 / 0.35 - 1e-3);
         assert_eq!(
             kind.mesh_id(),

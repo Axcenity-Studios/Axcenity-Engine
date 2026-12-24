@@ -41,8 +41,8 @@ const SLAB_EDGE_STEPS: usize = 3;
 /// how bright each is against the sidewalk's colour.
 pub(crate) const SLAB_TONES: [(&str, f32); 3] = [
     ("Sidewalks", 1.0),
-    ("SidewalksPale", 1.08),
-    ("SidewalksDeep", 0.91),
+    ("SidewalksPale", 1.04),
+    ("SidewalksDeep", 0.955),
 ];
 
 /// Units across a curb ramp's level bottom (1.2 m), and along the curb
@@ -299,12 +299,16 @@ pub(crate) fn slabs(
         };
         let mut body = profile::sweep(&slab, &part, &how)?;
         let hash = place_hash(at_along(&open, from + (to - from) / 2.0).0);
-        // Half the slabs are the sidewalk's own shade, a quarter each of
-        // the others.
-        let tone = match hash % 4 {
-            0 => 1,
-            1 => 2,
-            _ => 0,
+        // Most slabs are the sidewalk's own shade, a few each of the
+        // others, falling irregularly: the hash's bits are stirred first,
+        // as evenly spaced slabs' hashes differ by a pattern.
+        let stirred = crate::roads::plank_noise(hash);
+        let tone = if stirred < 0.14 {
+            1
+        } else if stirred < 0.28 {
+            2
+        } else {
+            0
         };
         let shift = [
             ((hash >> 8) % 1000) as f32 / 1000.0,

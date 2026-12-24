@@ -3,8 +3,8 @@
 //!
 //! - **Street trees** (`TreeGrateSpacing` apart, of `StreetTree`): the
 //!   engine's own trees, grown from a recipe the editor writes into the
-//!   project (`assets/trees/StreetMaple.axtree` and its model), young and
-//!   limbed up over the sidewalk. Each is a MeshPart named StreetTree that
+//!   project (`assets/trees/StreetMaple.axtree` and its model), young (a
+//!   200 mm trunk) and limbed up over the sidewalk. Each is a MeshPart named StreetTree that
 //!   doesn't collide (its hull would be its whole crown) over a trunk
 //!   ("TreeTrunks") that does. In a paver strip each stands in a cast iron
 //!   grate ([`streetscape::tree_grates`](crate::streetscape::tree_grates)):
@@ -75,12 +75,15 @@ impl StreetTree {
     }
 
     /// The recipe its trees grow from: its kind's, young (8.5 m tall on a
-    /// trunk 320 mm across) and limbed up 2.7 m, clear over the sidewalk.
+    /// trunk 200 mm across, flaring only a little at its foot) and limbed
+    /// up 2.7 m, clear over the sidewalk.
     pub fn recipe(self) -> TreeRecipe {
         let mut recipe = TreeRecipe::preset(self.preset());
         recipe.name = format!("Street {}", self.name());
         recipe.set_height(TREE_HEIGHT);
         recipe.trunk.radius = TRUNK_RADIUS;
+        recipe.trunk.flare = recipe.trunk.flare.min(TRUNK_FLARE);
+        recipe.trunk.buttress = 0.0;
         let clear = CROWN_CLEAR / TREE_HEIGHT;
         recipe.growth.crown_base = recipe.growth.crown_base.max(clear);
         if let Some(limbs) = recipe.levels.first_mut() {
@@ -118,11 +121,12 @@ pub const TREES_FOLDER: &str = "assets/trees";
 /// Units tall a street tree grows, across its trunk at the ground, and how
 /// high its lowest limbs start.
 const TREE_HEIGHT: f32 = 8.5 / 0.35;
-const TRUNK_RADIUS: f32 = 0.16 / 0.35;
+const TRUNK_RADIUS: f32 = 0.1 / 0.35;
+const TRUNK_FLARE: f32 = 0.15;
 const CROWN_CLEAR: f32 = 2.7 / 0.35;
 /// The trunk a tree collides as: a little inside its bark, up to its
 /// limbs.
-const TRUNK_COLLIDER: f64 = 0.1 / 0.35;
+const TRUNK_COLLIDER: f64 = 0.07 / 0.35;
 const TRUNK_COLLIDER_HEIGHT: f64 = 2.4 / 0.35;
 
 /// Units kept clear before a junction (7.5 m: its corner, curb ramps and
