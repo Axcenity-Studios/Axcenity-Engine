@@ -593,6 +593,13 @@ pub enum ClassName {
     /// varied by `Seed`, under a flat or gable roof. Its parts are made
     /// again whenever its settings change and never saved; Bake keeps them.
     BuildingGenerator,
+    /// A street kit piece standing on its own (a utility pole, and the
+    /// pieces that follow): its real-size model filling its `Size` box,
+    /// and, with `LinesTo` another such pole, the lines strung from its
+    /// points to that pole's, which follow either pole when it moves.
+    /// Made again whenever it or its `LinesTo` changes and never saved;
+    /// Bake keeps it.
+    StreetFixture,
     /// A floor plan (world building): walls drawn as lines between
     /// corners, seen from above, with doors, windows and rooms. It holds
     /// PlanWalls, PlanOpenings and PlanRooms, placed on its own flat
@@ -912,6 +919,7 @@ impl ClassName {
         ClassName::TerrainPath,
         ClassName::GrassLayer,
         ClassName::BuildingGenerator,
+        ClassName::StreetFixture,
         ClassName::FloorPlan,
         ClassName::PlanWall,
         ClassName::PlanOpening,
@@ -1109,6 +1117,7 @@ impl ClassName {
             ClassName::TerrainPath => "TerrainPath",
             ClassName::GrassLayer => "GrassLayer",
             ClassName::BuildingGenerator => "BuildingGenerator",
+            ClassName::StreetFixture => "StreetFixture",
             ClassName::FloorPlan => "FloorPlan",
             ClassName::PlanWall => "PlanWall",
             ClassName::PlanOpening => "PlanOpening",
@@ -3986,6 +3995,24 @@ impl ClassName {
                 ("RoofColor", Value::Color3(Color3::new(0.17, 0.09, 0.08))),
                 ("CanCollide", Value::Bool(true)),
             ],
+            ClassName::StreetFixture => vec![
+                // The street kit piece it is, by its name in the kit
+                // (`WoodUtilityPole`, `ConcreteUtilityPoleTransformer`…).
+                ("Piece", Value::String("WoodUtilityPole".to_owned())),
+                // Its box, which its model fills: a wooden pole's, its foot
+                // at the origin (1.5 units of it in the ground below Y 0).
+                (
+                    "Position",
+                    Value::Vector3(Vector3::new(0.0, 14.133, -0.095)),
+                ),
+                ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+                ("Size", Value::Vector3(Vector3::new(6.971, 31.266, 1.179))),
+                // Another StreetFixture its lines run to, each from one of
+                // its points to the point of the same name there. None
+                // strings nothing.
+                ("LinesTo", Value::Instance(None)),
+                ("CanCollide", Value::Bool(true)),
+            ],
             ClassName::FloorPlan => vec![
                 // Where the plan's ground is (the top of its floors) and
                 // its turn round Y (only Y counts). Its walls, openings and
@@ -5721,6 +5748,7 @@ impl ClassName {
             | ClassName::TerrainPath
             | ClassName::GrassLayer
             | ClassName::BuildingGenerator
+            | ClassName::StreetFixture
             | ClassName::FloorPlan
             | ClassName::PlanWall
             | ClassName::PlanRoom

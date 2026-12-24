@@ -355,7 +355,9 @@ pub fn show(
                 && ((generator
                     && !matches!(
                         instance.class(),
-                        ClassName::BuildingGenerator | ClassName::TerrainPath
+                        ClassName::BuildingGenerator
+                            | ClassName::TerrainPath
+                            | ClassName::StreetFixture
                     )
                     && !plan)
                     || instance.class() == ClassName::Spline)

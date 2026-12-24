@@ -281,6 +281,12 @@ pub(crate) fn cut(
         let Some((cut, middle, size)) = centred(cut) else {
             continue;
         };
+        // A cut pane of glass stays as see-through as it was.
+        let transparency = match &block.look {
+            Look::Part { transparency, .. } => *transparency,
+            Look::Swept(swept) => swept.transparency,
+            _ => 0.0,
+        };
         let swept = Swept {
             body: cut,
             path: Vec::new(),
@@ -288,7 +294,7 @@ pub(crate) fn cut(
             material,
             color,
             variant: variant.clone(),
-            transparency: 0.0,
+            transparency,
         };
         match crate::swept_model(&swept, true) {
             Ok(model) => {
