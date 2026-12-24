@@ -26,8 +26,8 @@ use crate::roads::{Piece, cut, flat, kept};
 
 /// Units between a sidewalk's contraction joints (1.5 m, 5 ft).
 pub const JOINT_SPACING: f64 = 1.5 / 0.35;
-/// Units across a joint (about 10 mm).
-const JOINT: f64 = 0.03;
+/// Units across a joint (about 14 mm, a tooled or sawn joint).
+const JOINT: f64 = 0.04;
 /// Units of the rounded (tooled) edge along a slab's top.
 const SLAB_EDGE: f64 = 0.025;
 
@@ -68,8 +68,9 @@ const GRATE_BAR: f64 = 0.07;
 const GRATE_SLOT: f64 = 0.08;
 /// The gap between a grate's two halves.
 const GRATE_SPLIT: f64 = 0.03;
-/// Units the mulch in a tree pit lies below the grate's top.
-const PIT_DEPTH: f64 = 0.15;
+/// Units the mulch in a tree pit lies below the grate's top: just above
+/// the ground Apply lays behind a curb, so no grass shows through.
+const PIT_DEPTH: f64 = 0.035;
 
 /// Colours (sRGB).
 pub(crate) const PAVERS: Color3 = Color3::new(0.52, 0.31, 0.24);
@@ -172,11 +173,16 @@ fn put(
 /// [`JOINT_SPACING`] or a little less so the run ends on a whole slab,
 /// with a joint between each two and a tooled edge along each slab's top.
 /// `ring` is a run round a closed road (its last point meets its first).
+///
+/// `ends`, if given, are the planes (each as the way it faces) the run's
+/// first slab starts on and its last ends on, where it meets something
+/// cut on a slant, such as a curb ramp.
 pub(crate) fn slabs(
     outline: &[DVec2],
     run: &[DVec3],
     ring: bool,
     how: &Sweep,
+    ends: Option<[DVec3; 2]>,
 ) -> Result<Body, String> {
     let (mut left, mut right) = (f64::MAX, f64::MIN);
     let (mut bottom, mut top) = (f64::MAX, f64::MIN);
@@ -221,33 +227,61 @@ pub(crate) fn slabs(
         if part.len() < 2 {
             continue;
         }
+        let first = k == 0;
+        let how = match ends {
+            Some([start, end]) if (first || last) && !ring => {
+                let way = |a: DVec3, b: DVec3| b - a;
+                let m = part.len();
+                Sweep {
+                    ends: Some([
+                        if first { start } else { way(part[0], part[1]) },
+                        if last {
+                            end
+                        } else {
+                            way(part[m - 2], part[m - 1])
+                        },
+                    ]),
+                    ..how.clone()
+                }
+            }
+            _ => how.clone(),
+        };
         add(&mut body, profile::sweep(&slab, &part, &how)?);
     }
     Ok(body)
 }
 
 /// Where `points` (a flat line seen from above) is `along` units along
-/// it, and its way there.
-fn at_along(points: &[DVec3], along: f64) -> (DVec3, DVec3) {
+/// it, and its way there: turning smoothly from one stretch's way to the
+/// next's across each stretch, as the line's curve does, so what's built
+/// out from it a long way never folds back at a corner of the line.
+pub(crate) fn at_along(points: &[DVec3], along: f64) -> (DVec3, DVec3) {
+    let flat_way = |a: DVec3, b: DVec3| DVec3::new(b.x - a.x, 0.0, b.z - a.z).normalize_or_zero();
+    let n = points.len();
+    if n < 2 {
+        return (points.first().copied().unwrap_or_default(), DVec3::X);
+    }
+    // The way at each point: between the stretches either side.
+    let at_point = |i: usize| {
+        let before = (i > 0).then(|| flat_way(points[i - 1], points[i]));
+        let after = (i + 1 < n).then(|| flat_way(points[i], points[i + 1]));
+        match (before, after) {
+            (Some(a), Some(b)) => (a + b).normalize_or_zero(),
+            (Some(a), None) | (None, Some(a)) => a,
+            (None, None) => DVec3::X,
+        }
+    };
     let mut walked = 0.0;
-    for pair in points.windows(2) {
-        let length = flat(pair[0], pair[1]);
+    for i in 0..n - 1 {
+        let length = flat(points[i], points[i + 1]);
         if length > 0.0 && walked + length >= along {
             let t = ((along - walked) / length).clamp(0.0, 1.0);
-            let way = pair[1] - pair[0];
-            let way = DVec3::new(way.x, 0.0, way.z).normalize_or_zero();
-            return (pair[0].lerp(pair[1], t), way);
+            let way = at_point(i).lerp(at_point(i + 1), t).normalize_or_zero();
+            return (points[i].lerp(points[i + 1], t), way);
         }
         walked += length;
     }
-    let n = points.len();
-    let way = if n >= 2 {
-        let w = points[n - 1] - points[n - 2];
-        DVec3::new(w.x, 0.0, w.z).normalize_or_zero()
-    } else {
-        DVec3::X
-    };
-    (points.last().copied().unwrap_or_default(), way)
+    (points[n - 1], at_point(n - 1))
 }
 
 /// The right of a way along the ground (a sweep profile's X).
@@ -383,7 +417,8 @@ pub(crate) fn corner_ramp(
         let (at, way) = at_along(round, along);
         stations.push((at, right_of(way)));
         let drop = drop_at(along, length);
-        // Every point above the lip comes down towards it.
+        // Every point of the curb itself (its face and behind it, not
+        // the gutter pan in front) above the lip comes down towards it.
         let lower = |y: f64| {
             if y > lip {
                 lip + (y - lip) * (1.0 - drop)
@@ -393,7 +428,13 @@ pub(crate) fn corner_ramp(
         };
         curbs.push(
             curb.iter()
-                .map(|p| DVec2::new(p.x, lower(p.y)))
+                .map(|p| {
+                    if p.x >= -1e-6 {
+                        DVec2::new(p.x, lower(p.y))
+                    } else {
+                        *p
+                    }
+                })
                 .collect::<Vec<_>>(),
         );
         let foot = lower(curb_top);
@@ -432,21 +473,21 @@ pub(crate) fn corner_ramp(
 /// The yellow truncated dome pad at the foot of a corner's ramp, on its
 /// sloped surface (from `lip` behind the curb up to `curb_top` over
 /// `run`), across the ramp's level middle.
-fn tactile_pad(
-    round: &[DVec3],
-    length: f64,
-    lip: f64,
-    curb_top: f64,
-    run: f64,
-) -> Body {
+fn tactile_pad(round: &[DVec3], length: f64, lip: f64, curb_top: f64, run: f64) -> Body {
     let cw = f64::from(CURB_WIDTH);
-    let (x0, x1) = (cw + PAD_BEHIND, (cw + PAD_BEHIND + PAD_DEPTH).min(cw + run - 0.1));
+    let (x0, x1) = (
+        cw + PAD_BEHIND,
+        (cw + PAD_BEHIND + PAD_DEPTH).min(cw + run - 0.1),
+    );
     if x1 <= x0 {
         return Body::default();
     }
     let surface = |x: f64| lip + (curb_top - lip) * ((x - cw) / run).clamp(0.0, 1.0);
     let middle = length / 2.0;
-    let (a, b) = (middle - RAMP_WIDTH / 2.0 + 0.1, middle + RAMP_WIDTH / 2.0 - 0.1);
+    let (a, b) = (
+        middle - RAMP_WIDTH / 2.0 + 0.1,
+        middle + RAMP_WIDTH / 2.0 - 0.1,
+    );
     let count = ((b - a) / RAMP_STEP).ceil().max(1.0) as usize;
     let mut stations = Vec::new();
     let mut outlines = Vec::new();
@@ -641,7 +682,10 @@ fn grate(top_center: DVec3, right: DVec3, way: DVec3, half: f64) -> Body {
     for sx in [-1.0, 1.0] {
         for sy in [-1.0, 1.0] {
             for sz in [-1.0, 1.0] {
-                let p = mid + right * (sx * half) + DVec3::Y * (sy * GRATE_DEPTH / 2.0) + way * (sz * half);
+                let p = mid
+                    + right * (sx * half)
+                    + DVec3::Y * (sy * GRATE_DEPTH / 2.0)
+                    + way * (sz * half);
                 hull.push([p.x as f32, p.y as f32, p.z as f32]);
             }
         }
@@ -665,4 +709,3 @@ pub(crate) fn less(runs: &[(f64, f64)], holes: &[(f64, f64)]) -> Vec<(f64, f64)>
     }
     out
 }
-

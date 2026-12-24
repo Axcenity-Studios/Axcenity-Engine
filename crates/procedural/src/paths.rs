@@ -24,8 +24,8 @@ use axcenity_terrain::noise::{Noise, mix, smoothstep};
 use glam::{Vec2, Vec3};
 
 use crate::elevation::{Held, Shape, held_along, nearest_on, shape, skirt};
-use crate::terrain_scatter::fnv;
 use crate::streetscape::VergeSurface;
+use crate::terrain_scatter::fnv;
 use crate::v3;
 
 /// Units between the points a keep-off strip is followed by.

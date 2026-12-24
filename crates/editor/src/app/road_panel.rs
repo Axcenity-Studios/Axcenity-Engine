@@ -762,8 +762,10 @@ fn walk_options(
         ui,
         tr("Planting strip"),
         "Verge",
-        tr("A strip of grass, mulch or brick pavers between the curb and the sidewalk, \
-            for trees, lamps and signs (0.9 to 1.8 m is usual). 0 for none."),
+        tr(
+            "A strip of grass, mulch or brick pavers between the curb and the sidewalk, \
+            for trees, lamps and signs (0.9 to 1.8 m is usual). 0 for none.",
+        ),
     );
     length_box(ui, &mut options.verge, 0.0, 20.0);
     ui.end_row();
@@ -813,8 +815,10 @@ fn walk_options(
             ui,
             tr("Curb ramps"),
             "CurbRamps",
-            tr("At each corner where two curbed roads meet, a ramp down to the street \
-                with a yellow pad of bumps a cane or a foot can feel."),
+            tr(
+                "At each corner where two curbed roads meet, a ramp down to the street \
+                with a yellow pad of bumps a cane or a foot can feel.",
+            ),
         );
         crate::widgets::toggle(ui, &mut options.curb_ramps);
         ui.end_row();

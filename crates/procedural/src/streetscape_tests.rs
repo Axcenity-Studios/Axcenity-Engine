@@ -95,7 +95,7 @@ fn a_sidewalk_is_poured_as_slabs_with_joints_every_one_and_a_half_metres() {
         DVec2::new(15.0, 0.5),
         DVec2::new(10.0, 0.5),
     ];
-    let body = streetscape::slabs(&outline, &run, false, &Sweep::default()).unwrap();
+    let body = streetscape::slabs(&outline, &run, false, &Sweep::default(), None).unwrap();
     // Seven slabs over 30 units (4.29 apart), each its own solid.
     let count = (30.0 / JOINT_SPACING).round();
     assert_eq!(count, 7.0);
@@ -106,7 +106,7 @@ fn a_sidewalk_is_poured_as_slabs_with_joints_every_one_and_a_half_metres() {
         assert!(
             body.positions.iter().all(|p| {
                 let x = f64::from(p[0]);
-                x <= joint - 0.029 || x >= joint - 1e-3
+                x <= joint - 0.039 || x >= joint - 1e-3
             }),
             "a slab reaches into the joint at {joint}"
         );
@@ -229,7 +229,10 @@ fn curbed_corners_get_a_ramp_down_to_the_gutter_with_a_tactile_pad() {
     let pad = corners(&world, &assets, pads);
     // One pad at each of the two corners, out at the corners' middles.
     assert!(pad.iter().any(|p| p.x > 5.0) && pad.iter().any(|p| p.x < -5.0));
-    assert!(pad.iter().all(|p| p.z > 15.0 && p.x.abs() < 30.0), "near the mouth");
+    assert!(
+        pad.iter().all(|p| p.z > 15.0 && p.x.abs() < 30.0),
+        "near the mouth"
+    );
     // Yellow, and nothing to trip on.
     let Some(Value::String(mesh)) = world.get(pads).unwrap().property("MeshId") else {
         panic!("no mesh");
@@ -268,4 +271,3 @@ fn curbed_corners_get_a_ramp_down_to_the_gutter_with_a_tactile_pad() {
     assert!(generators.update(&mut world, &assets).is_empty());
     assert!(child(&world, minor, "TactilePads").is_none());
 }
-

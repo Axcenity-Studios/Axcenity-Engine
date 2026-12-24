@@ -30,8 +30,8 @@ use crate::paths::{
     CURB_WIDTH, GUTTER, Line, PathSettings, SURFACE_RISE, Surface, road_line, road_line_held,
 };
 use crate::road_props;
-use crate::streetscape::{self, VergeSurface};
 use crate::sketch::material_look;
+use crate::streetscape::{self, VergeSurface};
 use crate::structures::{self, StructureSettings};
 use crate::wear_decals::{PlacedWear, Wear, wear_along};
 use crate::{NEXT_MODEL, Outcome, add_instance, add_result, vector3};
@@ -221,10 +221,11 @@ pub(crate) fn painted_lines(path: &PathSettings) -> Vec<(f64, bool, Color3, bool
 /// An outline's inside and outside edge (units out from the line) and its
 /// top.
 fn verge_box(outline: &[DVec2]) -> (f64, f64, f64) {
-    outline.iter().fold(
-        (f64::MAX, f64::MIN, f64::MIN),
-        |(inner, outer, top), p| (inner.min(p.x), outer.max(p.x), top.max(p.y)),
-    )
+    outline
+        .iter()
+        .fold((f64::MAX, f64::MIN, f64::MIN), |(inner, outer, top), p| {
+            (inner.min(p.x), outer.max(p.x), top.max(p.y))
+        })
 }
 
 fn rectangle(left: f64, right: f64, bottom: f64, top: f64) -> Vec<DVec2> {
@@ -524,7 +525,7 @@ fn pieces(
         }
         for run in runs(&[&cuts.kerb[side]]) {
             let part = if name == "Sidewalks" {
-                streetscape::slabs(&outline, &run, closed, &how(flip))?
+                streetscape::slabs(&outline, &run, closed, &how(flip), None)?
             } else {
                 profile::sweep(&outline, &run, &how(flip))?
             };
@@ -691,11 +692,30 @@ fn junction_pieces(
             };
             let from = f64::from(CURB_WIDTH);
             let outline = rectangle(from, from + walk, -BURY, curb_top);
-            for arc in arcs.iter().filter(|arc| arc.len() >= 2) {
+            // The arc's ends are cut square to the circle (to the straight
+            // curbs it meets), not to its first and last short stretches,
+            // so a wide sidewalk meets the straight one without a gap; and
+            // beside a ramp, on the ramp's own slant.
+            let circle_way =
+                |p: DVec3| DVec3::new(corner.center.y - p.z, 0.0, p.x - corner.center.x);
+            let (first, last) = (round[0], round[round.len() - 1]);
+            for (k, arc) in arcs.iter().enumerate().filter(|(_, arc)| arc.len() >= 2) {
+                let ends = match ramp {
+                    None => [circle_way(first), circle_way(last)],
+                    Some((a, _)) if k == 0 => {
+                        [circle_way(first), streetscape::at_along(&round, a).1]
+                    }
+                    Some((_, b)) => [streetscape::at_along(&round, b).1, circle_way(last)],
+                };
+                let ends = Some(ends);
+                let how = Sweep {
+                    ends,
+                    ..how.clone()
+                };
                 let part = profile::sweep(&curb, arc, &how)?;
                 put(pieces, "Curbs", part, || solid_piece(path, "Curbs"));
                 if walked {
-                    let part = streetscape::slabs(&outline, arc, false, &how)?;
+                    let part = streetscape::slabs(&outline, arc, false, &how, ends)?;
                     put(pieces, "Sidewalks", part, || solid_piece(path, "Sidewalks"));
                 }
             }
