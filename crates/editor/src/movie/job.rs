@@ -119,6 +119,12 @@ struct View {
 }
 
 impl View {
+    /// Draws the Sketch view in place of the lit picture, or not.
+    fn sketch(&mut self, on: bool) {
+        self.renderer
+            .set_debug_view(on.then_some(axcenity_render::DebugView::Sketch));
+    }
+
     fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -150,6 +156,8 @@ pub struct MovieJob {
     total: u32,
     warm_up: u32,
     motion_blur: Option<f32>,
+    /// Drawn as the Sketch view (`MovieSettings::sketch`).
+    sketch: bool,
     output: PathBuf,
     /// The ground-truth passes written beside each frame, where to, and
     /// the renderer that draws them (kept on a debug view, so the movie's
@@ -240,6 +248,7 @@ impl MovieJob {
         let size = settings.size(capabilities.max_texture_size);
         let graphics = settings.graphics(&capabilities);
         let mut main = View::new(device, queue, size, &graphics, settings.warm_up);
+        main.sketch(settings.sketch);
         // Object IDs need every part's items labelled, not only meshes'.
         main.terrain.label_parts = settings.passes.any();
 
@@ -287,6 +296,7 @@ impl MovieJob {
             total,
             warm_up: settings.warm_up,
             motion_blur: settings.motion_blur,
+            sketch: settings.sketch,
             output: settings.output.clone(),
             passes,
             passes_folder,
@@ -487,8 +497,9 @@ impl MovieJob {
             Some((index, _, _)) => {
                 if self.incoming.as_ref().is_none_or(|(own, _)| *own != index) {
                     let warm = cut_warm_up(self.warm_up);
-                    let view =
+                    let mut view =
                         View::new(&self.device, &self.queue, self.size, &self.graphics, warm);
+                    view.sketch(self.sketch);
                     self.incoming = Some((index, view));
                 }
             }

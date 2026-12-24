@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "terrain"
+title = "A road no longer spreads gravel over the whole terrain"
+details = "The Gravel or Dirt layer a road adds for its shoulder grew by itself across the whole terrain, in patches (Dirt on every slope). It now shows only where the road's Apply paints it. A layer added before this keeps its rule: untick 'automatic' in its Auto settings (Terrain Studio) to keep it to the shoulders."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

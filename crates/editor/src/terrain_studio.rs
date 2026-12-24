@@ -59,6 +59,7 @@ pub use biomes::{BiomePreset, biome_of};
 pub use grass::GrassPreset;
 #[cfg(test)]
 pub use presets::DUNE_WIND;
+pub use presets::Rule as LayerRule;
 pub use presets::{DIRT, GRAVEL, LayerPreset, ground_texture_files, layers_for};
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::StudioTab;

@@ -10,8 +10,8 @@ python3 assets/terrain/textures/bake.py --fetch <empty download folder> [name ..
 
 Each set has three 1024 × 1024 JPEG maps:
 
-- `<name>_color.jpg`: the colour (sRGB), Poly Haven's `diff` map with its broad light and dark patches (wider than about a sixteenth of the map) mostly taken out, since they show as stripes or a grid where the ground repeats. Dune Sand's light and dark broader than its grain are toned down (`EVEN`), so a dune's repeats don't line up; its wind ripples are drawn by the engine (a layer's `RippleStrength`), not baked in.
-- `<name>_normal.jpg`: the OpenGL normal map (`nor_gl`), so a layer's `NormalMapDirectX` is off.
+- `<name>_color.jpg`: the colour (sRGB), Poly Haven's `diff` map with its broad light and dark patches (wider than about a sixteenth of the map) mostly taken out, since they show as stripes or a grid where the ground repeats. Dune Sand's light and dark broader than its grain are toned down (`EVEN`), so a dune's repeats don't line up; its wind ripples are drawn by the engine (a layer's `RippleStrength`), not baked in, and its relief is made from its colour's grain (`GRAIN_ONLY`).
+- `<name>_normal.jpg`: the OpenGL normal map (`nor_gl`), so a layer's `NormalMapDirectX` is off, with its average lean taken out: the anti-tiling turns each hexagon a quarter turn, so a map that leans as a whole is lit light and dark hexagon by hexagon. Gravel Ground 01's map is stored sRGB-encoded, and is decoded first (`SRGB_NORMALS`).
 - `<name>_height_rough_ao.jpg`: one packed map, height (`disp`) in red, roughness (`rough`) in green, ambient occlusion (`ao`) in blue. A layer reads it as its `HeightMap` (red), `RoughnessMap` (`RoughnessChannel` Green) and `AmbientOcclusionMap` (`AmbientOcclusionChannel` Blue).
 
 | Files | Poly Haven set | Authors |

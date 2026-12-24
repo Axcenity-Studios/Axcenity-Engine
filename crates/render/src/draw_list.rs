@@ -3052,6 +3052,15 @@ pub struct Material {
     pub clear_coat: f32,
     /// How blurred the coat's reflection is: 0 mirror-smooth, 1 matte.
     pub clear_coat_roughness: f32,
+    /// For a wire's tube, its radius in units (0: not a wire). Far away,
+    /// where the tube would be thinner than a pixel and break into dots,
+    /// it's drawn a pixel wide and blended by how much of that pixel the
+    /// real wire covers (shader.wgsl's `wire_spread`), so it stays a smooth
+    /// line that thins into the sky; it's drawn with the see-through items
+    /// for that, and still casts a solid shadow. The mesh's normals must
+    /// point out from the tube's middle. A solid material of the standard
+    /// shading only.
+    pub wire_radius: f32,
     /// How brightly it shines straight back toward a light near the eye
     /// (sign sheeting, lane studs, reflectors), 0 (none) to 1: lamps
     /// close to the camera, such as a car's headlights, light it up many
@@ -3467,6 +3476,7 @@ impl Default for Material {
             season_shift: 0.0,
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
+            wire_radius: 0.0,
             retroreflection: 0.0,
             outline: None,
             variety: Variety::default(),

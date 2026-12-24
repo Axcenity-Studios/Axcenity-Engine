@@ -555,10 +555,23 @@ impl Animators {
             return None;
         }
         let place = ragdoll::placement_with(world, part, glam::Mat4::IDENTITY)?;
+        // A body hiding the skin under its clothes: the same body whole,
+        // for the ties to find the skin under the cloth.
+        let whole = world
+            .get(part)
+            .and_then(|instance| instance.property("MeshId").and_then(Value::as_str))
+            .and_then(|mesh_id| match axcenity_assets::split_hidden(mesh_id) {
+                (base, Some(_)) => match assets.model_slot(base) {
+                    Slot::Ready(whole) => Some(whole),
+                    _ => None,
+                },
+                _ => None,
+            });
         Some(crate::garment_cloth::Skin {
             model,
             posed,
             place,
+            whole,
         })
     }
 
@@ -847,12 +860,12 @@ impl Animators {
             }
             // One already simulated keeps its place a little longer.
             let rank = if simulated { distance * 0.9 } else { distance };
-            wanted.push((rank, garment, body, settings, posed, model, place));
+            wanted.push((rank, distance, garment, body, settings, posed, model, place));
         }
         wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
         wanted.truncate(MOST_GARMENTS);
         let mut worn = Vec::with_capacity(wanted.len());
-        for (_, garment, body, settings, posed, model, place) in wanted {
+        for (_, distance, garment, body, settings, posed, model, place) in wanted {
             // Cheap to hand over: its corners are read only when the
             // garment starts simulating.
             let skin = self.body_skin(world, assets, body);
@@ -865,6 +878,7 @@ impl Animators {
                 place,
                 body,
                 skin,
+                tie: crate::garment_cloth::tie_for(distance),
             });
         }
         self.garments.step(world, worn, dt);

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "The quantity takeoff counts each renovation phase"
+details = "Once parts are marked Existing, Demolish or New, the Quantities panel's Summary adds up walls, doors, windows, floor area and parts for each phase, and the CSV and JSON exports (and FloorPlan:GetQuantities in scripts) include the same figures."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = [1555]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
